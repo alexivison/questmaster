@@ -23,11 +23,7 @@ func TestRunOwnsServerLifetime(t *testing.T) {
 			dir := runtimeFixture(t)
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
-			command := func(_ string, args ...string) *exec.Cmd {
-				cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestCodexLauncherHelper$", "--"}, args...)...)
-				cmd.Env = append(os.Environ(), "QM_CODEX_HELPER=1", "QM_CODEX_HELPER_DIR="+dir, "QM_CODEX_HELPER_MODE="+mode, "QUESTMASTER_SESSION=example-worker")
-				return cmd
-			}
+			command := launcherFixture(dir, mode)
 			if mode == "cancel" {
 				go func() {
 					ticker := time.NewTicker(10 * time.Millisecond)
@@ -69,6 +65,141 @@ func TestRunOwnsServerLifetime(t *testing.T) {
 	}
 }
 
+func TestRunRecoversStaleSocket(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name          string
+		alias, exists bool
+	}{
+		{name: "missing-target", alias: true},
+		{name: "stale-target", alias: true, exists: true},
+		{name: "stale-direct-socket", exists: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := runtimeFixture(t)
+			path := filepath.Join(dir, SocketName)
+			target := path
+			if tc.alias {
+				targetDir := runtimeFixture(t)
+				target = filepath.Join(targetDir, SocketName)
+				if !tc.exists {
+					// After reboot, even the temporary socket directory may be gone.
+					if err := os.RemoveAll(targetDir); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.exists {
+				listener := privateListener(t, target)
+				listener.SetUnlinkOnClose(false)
+				if err := listener.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			if err := Run(ctx, Options{Binary: "example-codex", RuntimeDir: dir, Args: []string{"resume", "example-thread"}, command: launcherFixture(dir, "tui-exits")}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.alias && tc.exists {
+				if _, err := os.Lstat(target); err != nil {
+					t.Fatalf("launcher changed the socket behind the alias: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestRunPreservesSocketWithLiveOwner(t *testing.T) {
+	t.Parallel()
+	dir := runtimeFixture(t)
+	path := filepath.Join(dir, SocketName)
+	target := filepath.Join(runtimeFixture(t), SocketName)
+	privateListener(t, target)
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{Binary: "example-codex", RuntimeDir: dir, command: func(string, ...string) *exec.Cmd {
+		t.Fatal("launcher tried to start a second app-server")
+		return nil
+	}}
+	if err := Run(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "refusing a second owner") {
+		t.Fatalf("Run with a live socket: %v", err)
+	}
+	if got, err := os.Readlink(path); err != nil || got != target {
+		t.Fatalf("live socket alias changed: %q, %v", got, err)
+	}
+}
+
+func TestRunPreservesUnexpectedSocketEntry(t *testing.T) {
+	t.Parallel()
+	dir := runtimeFixture(t)
+	path := filepath.Join(dir, SocketName)
+	if err := os.WriteFile(path, []byte("example"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{Binary: "example-codex", RuntimeDir: dir, command: func(string, ...string) *exec.Cmd {
+		t.Fatal("launcher reached Codex with an invalid socket entry")
+		return nil
+	}}
+	if err := Run(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "validate Codex app-server socket") {
+		t.Fatalf("Run with a regular file at the socket path: %v", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "example" {
+		t.Fatalf("unexpected socket entry changed: %q, %v", data, err)
+	}
+}
+
+func TestRunRefusesSecondSupervisorBeforeSocketPublication(t *testing.T) {
+	t.Parallel()
+	dir := runtimeFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	opts := Options{Binary: "example-codex", RuntimeDir: dir, Args: []string{"resume", "example-thread"}}
+	duplicate := opts
+	duplicate.command = func(string, ...string) *exec.Cmd {
+		t.Fatal("second supervisor reached Codex during the first launch")
+		return nil
+	}
+	launch := launcherFixture(dir, "tui-exits")
+	opts.command = func(binary string, args ...string) *exec.Cmd {
+		if args[0] == "app-server" {
+			if err := Run(ctx, duplicate); err == nil || !strings.Contains(err.Error(), "supervisor is already running") {
+				t.Fatalf("Run while the first supervisor is starting: %v", err)
+			}
+		}
+		return launch(binary, args...)
+	}
+	if err := Run(ctx, opts); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func privateListener(t *testing.T, path string) *net.UnixListener {
+	t.Helper()
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return listener
+}
+
+func launcherFixture(dir, mode string) func(string, ...string) *exec.Cmd {
+	return func(_ string, args ...string) *exec.Cmd {
+		cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestCodexLauncherHelper$", "--"}, args...)...)
+		cmd.Env = append(os.Environ(), "QM_CODEX_HELPER=1", "QM_CODEX_HELPER_DIR="+dir, "QM_CODEX_HELPER_MODE="+mode, "QUESTMASTER_SESSION=example-worker")
+		return cmd
+	}
+}
+
 func TestRunKeepsRemoteResumePermissionsOnServer(t *testing.T) {
 	t.Parallel()
 	for _, resuming := range []bool{false, true} {
@@ -84,11 +215,7 @@ func TestRunKeepsRemoteResumePermissionsOnServer(t *testing.T) {
 			if resuming {
 				args = []string{"resume", "example-thread"}
 			}
-			command := func(_ string, args ...string) *exec.Cmd {
-				cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestCodexLauncherHelper$", "--"}, args...)...)
-				cmd.Env = append(os.Environ(), "QM_CODEX_HELPER=1", "QM_CODEX_HELPER_DIR="+dir, "QM_CODEX_HELPER_MODE=tui-exits")
-				return cmd
-			}
+			command := launcherFixture(dir, "tui-exits")
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
 			if err := Run(ctx, Options{Binary: "example-codex", RuntimeDir: dir, Config: settings, Args: args, In: strings.NewReader(""), Out: io.Discard, Err: io.Discard, command: command}); err != nil {
