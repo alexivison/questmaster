@@ -109,6 +109,10 @@ remote TUI rejects those overrides. Its model, effort and role overrides remain.
 The private runtime carries `codex-native`, `cx.sock` (Codex's guarded alias to
 an owner-only Unix socket), and a log capped at 1 MiB. Both the alias owner and
 resolved socket's private parent/ownership are validated before connecting.
+The supervisor locks the runtime directory from startup through shutdown. After
+an unclean exit it removes a stale runtime socket entry only when the target is
+missing or a validated socket refuses a connection. Codex owns the physical
+socket behind an alias.
 Session close/delete/prune owns runtime-directory removal.
 Native sends rejoin only the recorded, already-loaded thread on that socket,
 use `turn/start`, which atomically steers an active turn or starts an idle one

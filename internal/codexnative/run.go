@@ -42,8 +42,21 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-		return errors.New("Codex app-server socket already exists; refusing a second owner")
+	// Keep one supervisor in charge from before socket publication until
+	// both children and the socket have been cleaned up.
+	runtimeDir, err := os.OpenFile(opts.RuntimeDir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return fmt.Errorf("open Codex runtime directory: %w", err)
+	}
+	defer runtimeDir.Close()
+	if err := syscall.Flock(int(runtimeDir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return errors.New("Codex app-server supervisor is already running for this session")
+		}
+		return fmt.Errorf("lock Codex runtime directory: %w", err)
+	}
+	if err := clearStaleSocket(ctx, opts.RuntimeDir, path); err != nil {
+		return err
 	}
 	logFile, err := os.OpenFile(filepath.Join(opts.RuntimeDir, "codex-server.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
@@ -79,7 +92,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("start Codex app-server: %w", err)
 	}
-	defer os.Remove(path)
+	defer func() { _ = clearStaleSocket(context.Background(), opts.RuntimeDir, path) }()
 	defer server.stop(true)
 	readyCtx, readyCancel := context.WithTimeout(ctx, 10*time.Second)
 	defer readyCancel()
@@ -103,6 +116,47 @@ func Run(ctx context.Context, opts Options) error {
 	case <-server.done:
 		return fmt.Errorf("Codex app-server exited while the TUI was running: %v; see codex-server.log", server.err)
 	}
+}
+
+// clearStaleSocket removes only the runtime entry after a missing target or a
+// refused connection. Codex manages the physical socket behind an alias.
+func clearStaleSocket(ctx context.Context, dir, path string) error {
+	entry, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect Codex app-server socket: %w", err)
+	}
+	socket, err := resolveSocket(dir)
+	if err == nil {
+		probe, cancel := context.WithTimeout(ctx, time.Second)
+		conn, err := (&net.Dialer{}).DialContext(probe, "unix", socket)
+		cancel()
+		if err == nil {
+			conn.Close()
+			return errors.New("Codex app-server socket already exists; refusing a second owner")
+		}
+		if !errors.Is(err, syscall.ECONNREFUSED) && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("probe Codex app-server socket: %w", err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("validate Codex app-server socket: %w", err)
+	}
+	current, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("recheck Codex app-server socket: %w", err)
+	}
+	if !os.SameFile(entry, current) {
+		return errors.New("Codex app-server socket changed during recovery")
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove stale Codex app-server socket: %w", err)
+	}
+	return nil
 }
 
 type child struct {
