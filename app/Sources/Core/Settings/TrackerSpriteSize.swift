@@ -1,14 +1,28 @@
 import Foundation
 
-public enum TrackerSpriteRole: String, CaseIterable {
+public enum TrackerSpriteRole {
     case master
     case worker
     case company
+}
+
+public enum TrackerSpriteSetting: String, CaseIterable {
+    /// Reuse the saved master preset for the attached sprite.
+    case attached = "master"
+    case company
+
+    public static let legacyWorkerKey = "Questmaster.TrackerSpriteSize.worker"
 
     public var preferenceKey: String { "Questmaster.TrackerSpriteSize.\(rawValue)" }
 
     public func size(in defaults: UserDefaults) -> TrackerSpriteSize {
-        defaults.string(forKey: preferenceKey).flatMap(TrackerSpriteSize.init(rawValue:)) ?? .standard
+        if let saved = defaults.string(forKey: preferenceKey).flatMap(TrackerSpriteSize.init(rawValue:)) {
+            return saved
+        }
+        if self == .attached, let worker = defaults.string(forKey: Self.legacyWorkerKey).flatMap(TrackerSpriteSize.init(rawValue:)) {
+            return worker
+        }
+        return .standard
     }
 
     public func save(_ size: TrackerSpriteSize, in defaults: UserDefaults) {

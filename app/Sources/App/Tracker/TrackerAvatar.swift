@@ -27,7 +27,7 @@ enum TrackerAvatarMetrics {
     }
 
     @MainActor static func sizing(
-        master: TrackerSpriteSize, worker: TrackerSpriteSize, company: TrackerSpriteSize,
+        attached: TrackerSpriteSize, company: TrackerSpriteSize,
         displayScale: CGFloat, height: CGFloat, shellCount: Int
     ) -> TrackerAvatarSizing {
         let shells = shellCount == 0 ? 0 : TrackerShellMetrics.height(for: shellCount) + Space.section + TrackerListMetrics.verticalPadding
@@ -38,8 +38,8 @@ enum TrackerAvatarMetrics {
         let maximumHeight = max(slotHeight, ((height - used) / Space.row).rounded(.down) * Space.row)
         let companyPixel = company.pixelPoints(for: .company, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestCompanyHeight)))
         return TrackerAvatarSizing(
-            masterPixel: master.pixelPoints(for: .master, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestFigureHeight))),
-            workerPixel: worker.pixelPoints(for: .worker, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestFamiliarHeight))),
+            masterPixel: attached.pixelPoints(for: .master, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestFigureHeight))),
+            workerPixel: attached.pixelPoints(for: .worker, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestFamiliarHeight))),
             companySize: company, enlargedCompanyPixel: companyPixel > 1 / displayScale ? companyPixel : nil,
             displayScale: displayScale
         )

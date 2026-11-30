@@ -74,9 +74,9 @@ enum SettingsMetrics {
 enum SettingsSection: CaseIterable {
     case modelsAndReasoning
     case projects
+    case tracker
     case watcher
     case tmux
-    case tracker
 
     var title: String {
         switch self {
@@ -474,8 +474,8 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var reviewerCommand: String
     @Published private(set) var reviewerFieldFocused = false
     @Published private(set) var reviewerFocusNonce = 0
-    @Published private(set) var focusedSpriteRole = TrackerSpriteRole.master
-    @Published private var spriteSizes: [TrackerSpriteRole: TrackerSpriteSize]
+    @Published private(set) var focusedSpriteSetting = TrackerSpriteSetting.attached
+    @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
     let projects: SettingsProjectsModel
     let tmux: TmuxSettingsPageModel
     /// The projects' changes redraw the sheet too, since its error row belongs to the sheet.
@@ -506,7 +506,7 @@ final class SettingsSheetModel: ObservableObject {
         self.dismiss = dismiss
         self.defaults = defaults
         reviewerCommand = PullRequestReviewerPreference.command(in: defaults)
-        spriteSizes = Dictionary(uniqueKeysWithValues: TrackerSpriteRole.allCases.map { ($0, $0.size(in: defaults)) })
+        spriteSizes = Dictionary(uniqueKeysWithValues: TrackerSpriteSetting.allCases.map { ($0, $0.size(in: defaults)) })
         let rowCount = RoleDefaultsSettingsModel.defaultAgents.count * RoleDefaultsSettingsModel.roles.count
         modelRequestIDs = Array(repeating: 0, count: rowCount)
         effortRequestIDs = Array(repeating: 0, count: rowCount)
@@ -767,7 +767,7 @@ final class SettingsSheetModel: ObservableObject {
         state.endPickerSearch()
         focusedAvailabilityToggleAgent = next == .modelsAndReasoning && !canUseAvailability(for: state.selectedAgent) ? state.selectedAgent : nil
         reviewerFieldFocused = false
-        focusedSpriteRole = .master
+        focusedSpriteSetting = .attached
         sinkNonce += 1
         section = next
         if next == .tmux { tmux.loadIfNeeded() }
@@ -778,15 +778,15 @@ final class SettingsSheetModel: ObservableObject {
         PullRequestReviewerPreference.save(command, in: defaults)
     }
 
-    func spriteSize(for role: TrackerSpriteRole) -> TrackerSpriteSize {
-        spriteSizes[role] ?? .standard
+    func spriteSize(for setting: TrackerSpriteSetting) -> TrackerSpriteSize {
+        spriteSizes[setting] ?? .standard
     }
 
-    func setSpriteSize(_ size: TrackerSpriteSize, for role: TrackerSpriteRole) {
-        focusedSpriteRole = role
-        guard spriteSize(for: role) != size else { return }
-        spriteSizes[role] = size
-        role.save(size, in: defaults)
+    func setSpriteSize(_ size: TrackerSpriteSize, for setting: TrackerSpriteSetting) {
+        focusedSpriteSetting = setting
+        guard spriteSize(for: setting) != size else { return }
+        spriteSizes[setting] = size
+        setting.save(size, in: defaults)
     }
 
     func setReviewerFieldFocus(_ focused: Bool) {
@@ -925,7 +925,7 @@ final class SettingsSheetModel: ObservableObject {
             // The sidebar and command field are both focus stops.
             return ModalKeyContext(focus: reviewerFieldFocused ? .line : nil, fieldCount: 2, hasTextFields: true, submitting: false, submits: true)
         case .tracker:
-            return ModalKeyContext(focus: .select, fieldCount: TrackerSpriteRole.allCases.count, hasTextFields: false, submitting: false, submits: false)
+            return ModalKeyContext(focus: .select, fieldCount: TrackerSpriteSetting.allCases.count, hasTextFields: false, submitting: false, submits: false)
         }
     }
 
@@ -976,10 +976,7 @@ final class SettingsSheetModel: ObservableObject {
         case .watcher:
             toggleReviewerFieldFocus()
         case .tracker:
-            let roles = TrackerSpriteRole.allCases
-            if let index = roles.firstIndex(of: focusedSpriteRole) {
-                focusedSpriteRole = roles[(index + delta + roles.count) % roles.count]
-            }
+            focusedSpriteSetting = focusedSpriteSetting == .attached ? .company : .attached
         }
     }
 
@@ -988,7 +985,7 @@ final class SettingsSheetModel: ObservableObject {
         case .modelsAndReasoning:
             cycleFocusedValue(delta)
         case .tracker:
-            setSpriteSize(spriteSize(for: focusedSpriteRole).stepped(by: delta), for: focusedSpriteRole)
+            setSpriteSize(spriteSize(for: focusedSpriteSetting).stepped(by: delta), for: focusedSpriteSetting)
         default:
             break
         }
