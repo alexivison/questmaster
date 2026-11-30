@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/alexivison/questmaster/internal/config"
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 var piSpec = Spec{
@@ -17,6 +18,7 @@ var piSpec = Spec{
 	BinaryEnvVar:   "PI_BIN",
 	FallbackPath:   "/opt/homebrew/bin/pi",
 	SidecarState:   true,
+	Runtime:        piRuntime,
 	Efforts:        EffortSourcePiHelp,
 	Models: ModelPolicy{
 		// Pi owns provider authorization and its model inventory.
@@ -47,8 +49,8 @@ func (p *Pi) BuildCmd(opts CmdOpts) string {
 
 	cmd := fmt.Sprintf("export PATH=%s; %s; exec %s",
 		config.ShellQuote(opts.AgentPath), piIdentityExports(opts), config.ShellQuote(binary))
-	if opts.PiExtension != "" {
-		cmd += " -e " + config.ShellQuote(opts.PiExtension)
+	if extension := state.PiExtensionPath(opts.StateRoot); extension != "" {
+		cmd += " -e " + config.ShellQuote(extension)
 	}
 	if opts.Title != "" {
 		cmd += " --name " + config.ShellQuote(opts.Title)

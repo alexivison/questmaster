@@ -18,6 +18,7 @@ var claudeSpec = Spec{
 	EnvVar:         "CLAUDE_SESSION_ID",
 	BinaryEnvVar:   "CLAUDE_BIN",
 	FallbackPath:   "~/.local/bin/claude",
+	Runtime:        Runtime{Hook: HookClaude, send: sendClaude},
 	Efforts:        EffortSourceClaudeHelp,
 	Models: ModelPolicy{
 		Sources: []ModelSource{{Catalog: "anthropic"}},

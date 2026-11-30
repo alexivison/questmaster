@@ -1,16 +1,27 @@
 //go:build linux || darwin
 
-package message
+package agent
 
 import (
 	"context"
 	"fmt"
 
 	"github.com/alexivison/questmaster/internal/codexnative"
-	"github.com/alexivison/questmaster/internal/state"
 )
 
-func (s *Service) deliverCodex(ctx context.Context, m state.Manifest, text string, beforeSend func() error) error {
+var codexRuntime = Runtime{
+	Hook:                HookCodex,
+	NeedsPrivateRuntime: true,
+	send:                sendCodex,
+	marker:              codexnative.MarkerName,
+	validateMarker: func(dir string) error {
+		_, err := codexnative.SocketPath(dir)
+		return err
+	},
+}
+
+func sendCodex(ctx context.Context, msg Message) error {
+	m := msg.Manifest
 	dir, err := m.RuntimeDirOrLegacy()
 	if err != nil {
 		return err
@@ -20,7 +31,7 @@ func (s *Service) deliverCodex(ctx context.Context, m state.Manifest, text strin
 		return err
 	}
 	if !enabled {
-		return errNativeUnavailable
+		return ErrInboxUnavailable
 	}
 	threadID := m.ExtraString("codex_thread_id")
 	for _, a := range m.Agents {
@@ -29,7 +40,7 @@ func (s *Service) deliverCodex(ctx context.Context, m state.Manifest, text strin
 			break
 		}
 	}
-	if err := codexnative.SendWithCheck(ctx, dir, threadID, text, beforeSend); err != nil {
+	if err := codexnative.SendWithCheck(ctx, dir, threadID, msg.Text, msg.BeforeSend); err != nil {
 		return fmt.Errorf("Codex native delivery: %w", err)
 	}
 	return nil

@@ -15,6 +15,8 @@ import (
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
+const piAccentFile = "pi-accent"
+
 type themeRunner struct {
 	live    []string
 	accents map[string]string

@@ -1,6 +1,6 @@
 //go:build linux || darwin
 
-package message
+package agent
 
 import (
 	"context"
@@ -10,16 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 )
 
 const (
@@ -27,8 +23,6 @@ const (
 	claudeMaxFrameBytes  = 1 << 20
 	claudeMaxRecordBytes = 64 << 10
 )
-
-var errNativeUnavailable = errors.New("native delivery unavailable")
 
 type claudeSessionRecord struct {
 	PID                 int    `json:"pid"`
@@ -46,24 +40,6 @@ type claudeMessageFrame struct {
 	MessageID string `json:"msg_id"`
 	Priority  string `json:"priority"`
 	Type      string `json:"type"`
-}
-
-func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m state.Manifest, target, message string, beforeSend func() error) error {
-	switch m.AgentName() {
-	case "claude":
-		if restricted, err := claudeInboundRestricted(m.Cwd); err != nil {
-			return fmt.Errorf("%w: %v", errNativeUnavailable, err)
-		} else if restricted {
-			return fmt.Errorf("%w: Claude project settings restrict inbound messages", errNativeUnavailable)
-		}
-		return s.deliverClaude(ctx, client, target, message, beforeSend)
-	case "pi":
-		return s.deliverPi(ctx, m, message, beforeSend)
-	case "codex":
-		return s.deliverCodex(ctx, m, message, beforeSend)
-	default:
-		return errNativeUnavailable
-	}
 }
 
 func claudeInboundRestricted(cwd string) (bool, error) {
@@ -97,14 +73,19 @@ func claudeInboundRestricted(cwd string) (bool, error) {
 	return false, nil
 }
 
-func (s *Service) deliverClaude(ctx context.Context, client *tmux.Client, target, message string, beforeSend func() error) error {
-	frame, err := claudeFrame(message)
+func sendClaude(ctx context.Context, msg Message) error {
+	if restricted, err := claudeInboundRestricted(msg.Manifest.Cwd); err != nil {
+		return fmt.Errorf("%w: %v", ErrInboxUnavailable, err)
+	} else if restricted {
+		return fmt.Errorf("%w: Claude project settings restrict inbound messages", ErrInboxUnavailable)
+	}
+	frame, err := claudeFrame(msg.Text)
 	if err != nil {
 		return err
 	}
-	pid, canonical, err := client.PaneIdentity(ctx, target)
+	pid, canonical, err := msg.PaneIdentity(ctx, msg.Target)
 	if err != nil {
-		return fmt.Errorf("%w: resolve Claude pane identity: %v", errNativeUnavailable, err)
+		return fmt.Errorf("%w: resolve Claude pane identity: %v", ErrInboxUnavailable, err)
 	}
 	record, err := claudeRecord(pid, canonical)
 	if err != nil {
@@ -112,15 +93,10 @@ func (s *Service) deliverClaude(ctx context.Context, client *tmux.Client, target
 	}
 	ctx, cancel := context.WithTimeout(ctx, claudeNativeTimeout)
 	defer cancel()
-	dial := s.dial
-	if dial == nil {
-		var dialer net.Dialer
-		dial = dialer.DialContext
-	}
-	conn, err := dial(ctx, "unix", record.MessagingSocketPath)
+	conn, err := msg.DialContext(ctx, "unix", record.MessagingSocketPath)
 	if err != nil {
 		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
-			return fmt.Errorf("%w: Claude socket: %v", errNativeUnavailable, err)
+			return fmt.Errorf("%w: Claude socket: %v", ErrInboxUnavailable, err)
 		}
 		return fmt.Errorf("dial Claude socket: %w", err)
 	}
@@ -130,8 +106,8 @@ func (s *Service) deliverClaude(ctx context.Context, client *tmux.Client, target
 			return fmt.Errorf("set Claude socket write deadline: %w", err)
 		}
 	}
-	if beforeSend != nil {
-		if err := beforeSend(); err != nil {
+	if msg.BeforeSend != nil {
+		if err := msg.BeforeSend(); err != nil {
 			return err
 		}
 	}
@@ -148,7 +124,7 @@ func (s *Service) deliverClaude(ctx context.Context, client *tmux.Client, target
 func claudeRecord(pid int, canonical string) (claudeSessionRecord, error) {
 	configDir := claudeConfigDir()
 	if configDir == "" {
-		return claudeSessionRecord{}, fmt.Errorf("%w: Claude config directory missing", errNativeUnavailable)
+		return claudeSessionRecord{}, fmt.Errorf("%w: Claude config directory missing", ErrInboxUnavailable)
 	}
 	sessionsDir := filepath.Join(configDir, "sessions")
 	if err := validateClaudeSessionsDir(sessionsDir); err != nil {
@@ -158,7 +134,7 @@ func claudeRecord(pid int, canonical string) (claudeSessionRecord, error) {
 	file, err := os.Open(recordPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return claudeSessionRecord{}, fmt.Errorf("%w: Claude session record missing", errNativeUnavailable)
+			return claudeSessionRecord{}, fmt.Errorf("%w: Claude session record missing", ErrInboxUnavailable)
 		}
 		return claudeSessionRecord{}, fmt.Errorf("read Claude session record: %w", err)
 	}
@@ -178,7 +154,7 @@ func claudeRecord(pid int, canonical string) (claudeSessionRecord, error) {
 		return claudeSessionRecord{}, fmt.Errorf("Claude session record pid %d does not match pane pid %d", record.PID, pid)
 	}
 	if record.PeerProtocol != 1 {
-		return claudeSessionRecord{}, fmt.Errorf("%w: Claude peer protocol %d is unsupported", errNativeUnavailable, record.PeerProtocol)
+		return claudeSessionRecord{}, fmt.Errorf("%w: Claude peer protocol %d is unsupported", ErrInboxUnavailable, record.PeerProtocol)
 	}
 	if record.Tmux != canonical {
 		return claudeSessionRecord{}, fmt.Errorf("Claude session record tmux %q does not match pane %q", record.Tmux, canonical)
@@ -187,7 +163,7 @@ func claudeRecord(pid int, canonical string) (claudeSessionRecord, error) {
 		return claudeSessionRecord{}, err
 	}
 	if record.MessagingSocketPath == "" {
-		return claudeSessionRecord{}, fmt.Errorf("%w: Claude messaging socket missing", errNativeUnavailable)
+		return claudeSessionRecord{}, fmt.Errorf("%w: Claude messaging socket missing", ErrInboxUnavailable)
 	}
 	if !filepath.IsAbs(record.MessagingSocketPath) {
 		return claudeSessionRecord{}, fmt.Errorf("Claude messaging socket is not an absolute path")
@@ -213,7 +189,7 @@ func validateClaudeSessionsDir(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("%w: Claude sessions directory missing", errNativeUnavailable)
+			return fmt.Errorf("%w: Claude sessions directory missing", ErrInboxUnavailable)
 		}
 		return fmt.Errorf("stat Claude sessions directory: %w", err)
 	}
@@ -233,7 +209,7 @@ func validateClaudeSocket(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("%w: Claude messaging socket missing", errNativeUnavailable)
+			return fmt.Errorf("%w: Claude messaging socket missing", ErrInboxUnavailable)
 		}
 		return fmt.Errorf("stat Claude messaging socket: %w", err)
 	}
@@ -264,7 +240,7 @@ func claudeProcessAlive(pid int) error {
 	}
 	if err := process.Signal(syscall.Signal(0)); err != nil {
 		if errors.Is(err, syscall.ESRCH) || errors.Is(err, os.ErrProcessDone) {
-			return fmt.Errorf("%w: Claude pane pid %d is not live", errNativeUnavailable, pid)
+			return fmt.Errorf("%w: Claude pane pid %d is not live", ErrInboxUnavailable, pid)
 		}
 		return fmt.Errorf("Claude pane pid %d is not live: %w", pid, err)
 	}
@@ -273,11 +249,11 @@ func claudeProcessAlive(pid int) error {
 
 func claudeFrame(message string) ([]byte, error) {
 	if len(message) > claudeMaxFrameBytes {
-		return nil, fmt.Errorf("%w: Claude message exceeds %d byte frame limit", errNativeUnavailable, claudeMaxFrameBytes)
+		return nil, fmt.Errorf("%w: Claude message exceeds %d byte frame limit", ErrInboxUnavailable, claudeMaxFrameBytes)
 	}
 	id, err := newClaudeMessageID()
 	if err != nil {
-		return nil, fmt.Errorf("%w: generate Claude message id: %v", errNativeUnavailable, err)
+		return nil, fmt.Errorf("%w: generate Claude message id: %v", ErrInboxUnavailable, err)
 	}
 	var frame claudeMessageFrame
 	frame.MsgV = 1
@@ -289,11 +265,11 @@ func claudeFrame(message string) ([]byte, error) {
 	frame.Priority = "next"
 	data, err := json.Marshal(frame)
 	if err != nil {
-		return nil, fmt.Errorf("%w: encode Claude message: %v", errNativeUnavailable, err)
+		return nil, fmt.Errorf("%w: encode Claude message: %v", ErrInboxUnavailable, err)
 	}
 	data = append(data, '\n')
 	if len(data) > claudeMaxFrameBytes {
-		return nil, fmt.Errorf("%w: Claude message exceeds %d byte frame limit", errNativeUnavailable, claudeMaxFrameBytes)
+		return nil, fmt.Errorf("%w: Claude message exceeds %d byte frame limit", ErrInboxUnavailable, claudeMaxFrameBytes)
 	}
 	return data, nil
 }
@@ -304,15 +280,4 @@ func newClaudeMessageID() (string, error) {
 		return "", err
 	}
 	return "cc-msg-" + hex.EncodeToString(raw[:]), nil
-}
-
-func newUUID() (string, error) {
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", err
-	}
-	raw[6] = raw[6]&0x0f | 0x40
-	raw[8] = raw[8]&0x3f | 0x80
-	encoded := hex.EncodeToString(raw[:])
-	return encoded[:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:], nil
 }

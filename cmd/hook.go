@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -494,12 +495,12 @@ func runHook(r *HookRunner, opts hookOptions, stderr io.Writer) {
 		}
 	}
 
-	switch opts.agent {
-	case "claude":
+	switch agent.SpecOf(opts.agent).Runtime.Hook {
+	case agent.HookClaude:
 		handleClaude(r, id, opts, stderr)
-	case "codex":
+	case agent.HookCodex:
 		handleCodex(r, id, opts, stderr)
-	case "pi":
+	case agent.HookPi:
 		handlePi(r, id, opts, stderr)
 	default:
 		fmt.Fprintf(stderr, "questmaster hook: unknown agent %q\n", opts.agent)

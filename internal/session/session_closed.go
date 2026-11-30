@@ -44,7 +44,7 @@ func (s *Service) SessionClosed(ctx context.Context, server, sessionID string) e
 		if alive {
 			return nil
 		}
-		if _, err := s.persistPiResumeFromActivity(sessionID); err != nil {
+		if _, err := s.recoverResumeID(m); err != nil {
 			return err
 		}
 		s.removeRuntimeDir(sessionID)

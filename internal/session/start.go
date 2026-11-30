@@ -207,7 +207,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				Role:            agentRole,
 				Class:           opts.Class,
 				MasterClass:     masterClass,
-				PiExtension:     state.PiExtensionPath(s.Store.Root()),
+				StateRoot:       s.Store.Root(),
 				Model:           model,
 				ReasoningEffort: reasoningEffort,
 				LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
@@ -245,9 +245,10 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 		m.SessionType = "master"
 	}
 	var result StartResult
+	runtime := launchRuntime(launchAgents)
 	launch := func(ctx context.Context, sessionID string) error {
 		runtimeDir := state.NewRuntimeDir(s.Store.Root(), sessionID)
-		if err := prepareRuntimeDir(runtimeDir, sessionID, launchAgents); err != nil {
+		if err := prepareRuntimeDir(runtimeDir, sessionID, runtime); err != nil {
 			_ = s.Store.Delete(sessionID) // rollback manifest
 			return err
 		}
@@ -306,10 +307,10 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 			}
 		}
 
-		// Refuse a conflicting legacy Pi extension before creating a tmux
-		// session. launchSession then starts the configured agent panes.
-		if err := s.checkPiExtensionSymlink(launchAgents); err != nil {
-			return s.startRollbackError(ctx, sessionID, false, handle.Label(), err)
+		if runtime.CheckInstall != nil {
+			if err := runtime.CheckInstall(s.Store.Root()); err != nil {
+				return s.startRollbackError(ctx, sessionID, false, handle.Label(), err)
+			}
 		}
 		if err := s.prepareCreation(ctx, handle); err != nil {
 			return s.startRollbackError(ctx, sessionID, false, handle.Label(), err)
@@ -470,12 +471,11 @@ func (s *Service) seedRepoDisplayColor(cwd, color string) error {
 	return nil
 }
 
-// prepareRuntimeDir makes a session's private runtime directory. A Pi
-// session's messaging socket lives in it, so a directory too deep for a Unix
-// socket path is refused before anything is created.
-func prepareRuntimeDir(dir, sessionID string, agents map[agent.Role]agent.Agent) error {
-	if provider, ok := agents[agent.RoleAgent]; ok && provider.Name() == "pi" {
-		if _, err := state.PiSocketPath(dir); err != nil {
+// prepareRuntimeDir validates any harness constraints before writing the
+// session's private runtime directory.
+func prepareRuntimeDir(dir, sessionID string, runtime agent.Runtime) error {
+	if runtime.ValidateRuntimeDir != nil {
+		if err := runtime.ValidateRuntimeDir(dir); err != nil {
 			return err
 		}
 	}

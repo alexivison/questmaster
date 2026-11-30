@@ -2,14 +2,10 @@ package session
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/alexivison/questmaster/internal/agent"
-	"github.com/alexivison/questmaster/internal/codexnative"
-	"github.com/alexivison/questmaster/internal/hooks"
 	"github.com/alexivison/questmaster/internal/sessiontheme"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -46,8 +42,11 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 	if err := tmux.ValidateNamedLabel(lc.serverLabel); err != nil {
 		return err
 	}
-	if err := s.installPiExtension(lc.agents); err != nil {
-		return err
+	runtime := launchRuntime(lc.agents)
+	if runtime.Install != nil {
+		if err := runtime.Install(s.Store.Root()); err != nil {
+			return err
+		}
 	}
 	if provider, ok := lc.agents[agent.RoleAgent]; ok {
 		if _, hasCmd := lc.agentCmds[agent.RoleAgent]; hasCmd {
@@ -87,7 +86,7 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 		}
 		return nil
 	}
-	if err := prepareCodexNativeRuntime(lc); err != nil {
+	if err := runtime.MarkLaunch(lc.runtimeDir); err != nil {
 		return err
 	}
 
@@ -146,41 +145,11 @@ func (s *Service) syncLaunchedPaneTitle(ctx context.Context, sessionID, pane str
 	return nil
 }
 
-// installPiExtension writes the Questmaster-owned Pi extension when a Pi agent
-// is in agents. Its launch command loads the file with -e, so the file must
-// exist before any pane starts, and a respawn needs it too.
-func (s *Service) installPiExtension(agents map[agent.Role]agent.Agent) error {
-	usesPi := false
-	for _, provider := range agents {
-		usesPi = usesPi || provider.Name() == "pi"
+func launchRuntime(agents map[agent.Role]agent.Agent) agent.Runtime {
+	if provider := agents[agent.RoleAgent]; provider != nil {
+		return agent.SpecOf(provider.Name()).Runtime
 	}
-	if !usesPi {
-		return nil
-	}
-	installer := hooks.NewPiInstaller("")
-	installer.ExtensionDir = state.PiExtensionDir(s.Store.Root())
-	if err := installer.Install(); err != nil {
-		return fmt.Errorf("install Pi extension: %w", err)
-	}
-	return nil
-}
-
-// checkPiExtensionSymlink refuses a known auto-discovered legacy extension
-// before a tmux session is created. The installer runs later in launchSession.
-func (s *Service) checkPiExtensionSymlink(agents map[agent.Role]agent.Agent) error {
-	usesPi := false
-	for _, provider := range agents {
-		usesPi = usesPi || provider.Name() == "pi"
-	}
-	if !usesPi {
-		return nil
-	}
-	installer := hooks.NewPiInstaller("")
-	installer.ExtensionDir = state.PiExtensionDir(s.Store.Root())
-	if err := installer.CheckLegacyExtensionSymlink(); err != nil {
-		return fmt.Errorf("install Pi extension: %w", err)
-	}
-	return nil
+	return agent.Runtime{}
 }
 
 func (s *Service) refreshAppOwnedSessionEnvironment(ctx context.Context, sessionID string) error {
@@ -206,22 +175,4 @@ func (s *Service) refreshAppOwnedSessionEnvironment(ctx context.Context, session
 		}
 	}
 	return nil
-}
-
-func prepareCodexNativeRuntime(lc launchConfig) error {
-	if lc.runtimeDir == "" {
-		return nil
-	}
-	provider := lc.agents[agent.RoleAgent]
-	if provider != nil && provider.Name() == "codex" {
-		if _, err := codexnative.SocketPath(lc.runtimeDir); err != nil {
-			return err
-		}
-		return state.WriteRuntimeFile(lc.runtimeDir, codexnative.MarkerName, []byte("1\n"))
-	}
-	err := os.Remove(filepath.Join(lc.runtimeDir, codexnative.MarkerName))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
 }
