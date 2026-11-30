@@ -6,6 +6,7 @@ struct TrackerAvatarFidgetsTests {
         gapsAreEightToFifteenSeconds()
         aFidgetPlaysItsFramesWithItsTimings()
         aFidgetNeverFollowsItself()
+        aFidgetPlaysItsEffectLayersOnItsOwnClock()
         aFidgetWithMissingArtIsSkipped()
         anyOtherPoseStopsAFidgetAtOnce()
         noFidgetsUnderReduceMotion()
@@ -79,6 +80,45 @@ struct TrackerAvatarFidgetsTests {
         for fidget in played {
             expect(table.contains(fidget), "a fidget should play one table sequence, got \(fidget)")
         }
+    }
+
+    /// A fidget's effect tracks start with it and run on its clock: each shows its own frame at each instant, a change in any of the three
+    /// tracks is a change of the art, and everything ends when the fidget does.
+    private static func aFidgetPlaysItsEffectLayersOnItsOwnClock() {
+        func track(_ steps: [(Int, TimeInterval)]) -> TrackerAvatarTrack {
+            guard let track = TrackerAvatarTrack(steps: steps.map { TrackerAvatarStep(frame: $0.0, seconds: $0.1) }) else {
+                fail("the test track should be valid")
+            }
+            return track
+        }
+        let spark = TrackerAvatarIdleFidget(
+            name: "spark",
+            track: track([(4, 0.1), (5, 0.2), (6, 0.1)]),
+            behind: track([(1, 0.4)]),
+            front: track([(1, 0.1), (2, 0.1), (3, 0.1), (4, 0.1)])
+        )
+        var fidgets = TrackerAvatarFidgets(available: [spark], reducesMotion: false, random: SeededGenerator(state: 4))
+        let due = fidgets.frame(pose: .idle, at: 0).nextChange ?? 0
+        let expected: [(offset: TimeInterval, art: TrackerAvatarFidgetArt, next: TimeInterval)] = [
+            (0, TrackerAvatarFidgetArt(fidget: "spark", frame: 4, behind: 1, front: 1), 0.1),
+            (0.1, TrackerAvatarFidgetArt(fidget: "spark", frame: 5, behind: 1, front: 2), 0.2),
+            (0.2, TrackerAvatarFidgetArt(fidget: "spark", frame: 5, behind: 1, front: 3), 0.3),
+            (0.3, TrackerAvatarFidgetArt(fidget: "spark", frame: 6, behind: 1, front: 4), 0.4),
+        ]
+        for step in expected {
+            let frame = fidgets.frame(pose: .idle, at: due + step.offset + 0.001)
+            expect(frame.art == step.art, "at \(step.offset) s the fidget should show \(step.art), got \(String(describing: frame.art))")
+            expect(abs((frame.nextChange ?? 0) - (due + step.next)) < 1e-9, "at \(step.offset) s the art should change at \(step.next) s, got \(String(describing: frame.nextChange))")
+        }
+        let after = fidgets.frame(pose: .idle, at: due + 0.5)
+        expect(after.art == nil, "the effects should end with the fidget")
+        var plain = TrackerAvatarFidgets(
+            available: [TrackerAvatarIdleFidget(name: "plain", track: track([(2, 0.2)]))], reducesMotion: false, random: SeededGenerator(state: 4)
+        )
+        let start = plain.frame(pose: .idle, at: 0).nextChange ?? 0
+        expect(plain.frame(pose: .idle, at: start).art == TrackerAvatarFidgetArt(fidget: "plain", frame: 2), "a fidget with no effect shows none")
+        var reduced = TrackerAvatarFidgets(available: [spark], reducesMotion: true, random: SeededGenerator(state: 4))
+        expect(fidgetsPlayed(&reduced, until: 100).isEmpty, "no fidget, effect layers included, should play under Reduce Motion")
     }
 
     /// No two fidgets in a row are the same one. Each fidget starts on its own first frame, so the first frame tells them apart.

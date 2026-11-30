@@ -143,6 +143,7 @@ enum LogicSelfTests {
         ("testBundledRangerSpritesReadTheirAnimationFile", testBundledRangerSpritesReadTheirAnimationFile),
         ("testBundledNecromancerSpritesReadTheirAnimationFile", testBundledNecromancerSpritesReadTheirAnimationFile),
         ("testBundledSorcererSpritesReadTheirAnimationFile", testBundledSorcererSpritesReadTheirAnimationFile),
+        ("testAFidgetDrawsItsOwnEffectLayersInStepWithTheFigure", testAFidgetDrawsItsOwnEffectLayersInStepWithTheFigure),
         ("testBundledFighterSpritesReadTheirAnimationFile", testBundledFighterSpritesReadTheirAnimationFile),
         ("testAnIdleEffectLayerPlaysOnItsOwnClockThroughFidgets", testAnIdleEffectLayerPlaysOnItsOwnClockThroughFidgets),
         ("testEveryBundledIdleEffectHasItsArtAndLoops", testEveryBundledIdleEffectHasItsArtAndLoops),
@@ -1696,9 +1697,9 @@ enum LogicSelfTests {
         func tree(_ layer: CALayer) -> [CALayer] {
             [layer] + (layer.sublayers ?? []).flatMap { tree($0) }
         }
-        let switches: [(TrackerAvatarPose, Int?)] = [
+        let switches: [(TrackerAvatarPose, TrackerAvatarFidgetArt?)] = [
             (.channelling, nil), (.release, nil), (.idle, nil), (.pondering, nil), (.summoning, nil), (.bow, nil),
-            (.callingOut, nil), (.catching, nil), (.studying, nil), (.idle, 2), (.idle, nil),
+            (.callingOut, nil), (.catching, nil), (.studying, nil), (.idle, TrackerAvatarFidgetArt(fidget: "synthetic", frame: 2)), (.idle, nil),
         ]
         for reduceMotion in [false, true] {
             Motion.reducesMotion = { reduceMotion }
@@ -2337,23 +2338,65 @@ enum LogicSelfTests {
         try expect(CATransform3DEqualToTransform(rig.bubble.transform, CATransform3DMakeScale(-1, 1, 1)), "the druid's bubble should draw flipped")
     }
 
-    /// The sorcerer's sprites load from the app bundle: her breathing plays its eight authored steps, each with a lid stencil, she blinks
-    /// in her own lid colour, and her bubble's tail points at her.
+    /// The sorcerer's sprites load from the app bundle: her breathing plays its ten authored steps, each with a lid stencil, she blinks in
+    /// her own lid colour, her idle plays no effect, and the spark roll fidget draws its own front layer in step with her.
     @MainActor
     private static func testBundledSorcererSpritesReadTheirAnimationFile() throws {
         guard let sprites = TrackerAvatarSprites.bundled()["sorcerer"] else {
             throw TestFailure("the sorcerer's sprites should load from the app bundle")
         }
         try expect(sprites.animation.idle?.blink == true, "the sorcerer should schedule a blink")
-        try expect(sprites.animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xebae9e), "the sorcerer should blink in her skin colour")
-        try expect(sprites.animation.idle?.breathing?.frames.count == 8 && sprites.idleBreathingArt?.count == 8,
-                   "the sorcerer should load all eight breathing steps and their lid stencils")
+        try expect(sprites.animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xfccc9e), "the sorcerer should blink in her skin colour")
+        try expect(sprites.animation.idle?.breathing?.frames.count == 10 && sprites.idleBreathingArt?.count == 10,
+                   "the sorcerer should load all ten breathing steps and their lid stencils")
         try expect(sprites.idleBreathingArt?.allSatisfy { $0.lids != nil } == true, "every sorcerer breathing frame should carry a blink stencil")
-        try expect(sprites.animation.fidgets.map(\.name) == ["hair-flick"] && sprites.availableFidgets.count == 1,
-                   "the sorcerer should have the hair-flick fidget with its art")
+        try expect(sprites.animation.fidgets.map(\.name) == ["hair-flick", "spark-roll"] && sprites.availableFidgets.count == 2,
+                   "the sorcerer should have the hair-flick and spark-roll fidgets with their art")
+        try expect(sprites.animation.idle?.front == nil && sprites.animation.idle?.behind == nil, "the sorcerer's idle should play no effect")
         try expect(TrackerAvatarPose.masterPoses.allSatisfy { sprites.frame($0, .character, 1) != nil }, "every pose should have the sorcerer's art")
         let missing = missingFrames(of: sprites)
         try expect(missing.isEmpty, "every frame the sorcerer's file plays should have its art, missing: \(missing)")
+        try expect(sprites.fidgetEffectFrame("spark-roll", .front, 1) != nil && sprites.fidgetEffectFrame("spark-roll", .behind, 1) == nil,
+                   "the spark roll should have front art and no behind art")
+    }
+
+    /// A fidget's effect layers draw on the fidget's own frame: the spark roll's front layer sits over her on her canvas, steps with the
+    /// core's art, and goes with the fidget. A fidget with no effect shows no layer art.
+    @MainActor
+    private static func testAFidgetDrawsItsOwnEffectLayersInStepWithTheFigure() throws {
+        guard let sprites = TrackerAvatarSprites.bundled()["sorcerer"],
+              let roll = sprites.animation.fidgets.first(where: { $0.name == "spark-roll" }),
+              let hair = sprites.animation.fidgets.first(where: { $0.name == "hair-flick" }) else {
+            throw TestFailure("the sorcerer's fidgets should load from the app bundle")
+        }
+        let size = CGSize(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
+        let window = HeadlessWindow(size: size)
+        let avatar = TrackerAvatarView(frame: NSRect(origin: .zero, size: size))
+        avatar.sprites = sprites
+        window.contentView = avatar
+        window.show()
+        /// The shown rig's three layers: behind, the figure, front.
+        func layers() -> [CALayer] {
+            (avatar.layer?.sublayers ?? []).first { !$0.isHidden && ($0.sublayers?.count ?? 0) == 3 }?.sublayers ?? []
+        }
+        let front = roll.front?.steps ?? []
+        guard front.count > 2 else {
+            throw TestFailure("the spark roll should have a front track")
+        }
+        for (index, step) in front.enumerated() where index == 0 || index == front.count - 1 {
+            let art = TrackerAvatarFidgetArt(fidget: roll.name, frame: roll.track.steps[min(index, roll.track.steps.count - 1)].frame, front: step.frame)
+            avatar.configure(pose: .idle, fidget: art, beat: 0, finish: nil, reduceMotion: false)
+            let shown = layers()
+            try expect(shown.count == 3, "a fidget should draw behind, figure and front layers, got \(shown.count)")
+            try expect(sameImage(shown[1].contents, sprites.idleFrame(art.frame)), "the figure layer should show the fidget's frame \(art.frame)")
+            try expect(sameImage(shown[2].contents, sprites.fidgetEffectFrame(roll.name, .front, step.frame)),
+                       "the front layer should show the spark roll's frame \(step.frame)")
+            try expect(shown[0].contents == nil, "the spark roll has no behind layer")
+            try expect(shown[2].frame == shown[1].frame, "the effect should stand on the figure's canvas")
+        }
+        let plain = TrackerAvatarFidgetArt(fidget: hair.name, frame: hair.track.steps[0].frame)
+        avatar.configure(pose: .idle, fidget: plain, beat: 0, finish: nil, reduceMotion: false)
+        try expect(layers().count == 3 && layers()[2].contents == nil && layers()[0].contents == nil, "a fidget with no effect should draw none")
     }
 
     /// The fighter's sprites load from the app bundle: his breathing plays its nine authored steps, each with a lid stencil, he blinks in his
@@ -2413,7 +2456,7 @@ enum LogicSelfTests {
         try expect(front.frame.minX == figure.frame.minX - 20 * pixel && front.frame.maxY == figure.frame.maxY + 10 * pixel,
                    "the effect canvas should place the figure's canvas at character_at, got \(front.frame) against \(figure.frame)")
         // A fidget swaps the figure but not the effects.
-        avatar.configure(pose: .idle, fidget: 2, beat: 0, finish: nil, reduceMotion: false)
+        avatar.configure(pose: .idle, fidget: TrackerAvatarFidgetArt(fidget: "synthetic", frame: 2), beat: 0, finish: nil, reduceMotion: false)
         try expect(!front.isHidden && front.animation(forKey: TrackerAvatarMotionKey.frames) != nil, "the front effect should play through a fidget")
         // Reduce Motion rests each layer on its first frame.
         Motion.reducesMotion = { true }
@@ -2754,7 +2797,7 @@ enum LogicSelfTests {
     @MainActor
     private static func testTheBundledIdleFiguresSetTheSlot() throws {
         let sprites = TrackerAvatarSprites.bundled()
-        for (classID, figure) in [("barbarian", 166), ("bard", 157), ("cleric", 156), ("druid", 154), ("fighter", 161), ("necromancer", 161), ("paladin", 173), ("ranger", 153), ("rogue", 118), ("sorcerer", 150), ("wizard", 150)] {
+        for (classID, figure) in [("barbarian", 166), ("bard", 157), ("cleric", 156), ("druid", 154), ("fighter", 161), ("necromancer", 161), ("paladin", 173), ("ranger", 153), ("rogue", 118), ("sorcerer", 155), ("wizard", 150)] {
             try expect(sprites[classID]?.idleFigureHeight == figure,
                        "the \(classID)'s idle figure should be \(figure) px, got \(String(describing: sprites[classID]?.idleFigureHeight))")
         }

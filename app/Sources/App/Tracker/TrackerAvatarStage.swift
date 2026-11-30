@@ -4,15 +4,15 @@ import QuestmasterCore
 
 /// The class avatar's state in the running app: Core's event detector, director and fidgets, fed from each tracker payload and the
 /// attached session, with one timer for the next change. The attached session's art decides the sprites the avatar draws from: its
-/// class's for a master, its master's class's familiar for a worker. The views read `pose`, `fidgetFrame`, `finish`, `enter`,
+/// class's for a master, its master's class's familiar for a worker. The views read `pose`, `fidget`, `finish`, `enter`,
 /// `sprites`; they decide none of them.
 @MainActor
 @Observable
 final class TrackerAvatarStage {
     /// The pose on screen, or nil when the attached session shows no avatar.
     private(set) var pose: TrackerAvatarPose?
-    /// The idle fidget's art frame on screen, while he fidgets; nil while he breathes.
-    private(set) var fidgetFrame: Int?
+    /// The idle fidget's art on screen, its figure frame and effect frames, while he fidgets; nil while he breathes.
+    private(set) var fidget: TrackerAvatarFidgetArt?
     /// The director's beat count (`TrackerAvatarFrame.beat`): it rises when a pose's cue starts.
     private(set) var beat = 0
     /// How far into the pose's finish the avatar is, while it finishes; nil otherwise.
@@ -71,13 +71,13 @@ final class TrackerAvatarStage {
 
     private func refresh(at now: TimeInterval) {
         let frame = director.frame(at: now)
-        let fidget = fidgets.frame(pose: frame.pose, at: now)
+        let fidgetFrame = fidgets.frame(pose: frame.pose, at: now)
         pose = frame.pose
-        fidgetFrame = fidget.artFrame
+        fidget = fidgetFrame.art
         beat = frame.beat
         finish = frame.finishElapsed
         enter = frame.enterElapsed
-        scheduleWake(at: [frame.nextChange, fidget.nextChange].compactMap { $0 }.min())
+        scheduleWake(at: [frame.nextChange, fidgetFrame.nextChange].compactMap { $0 }.min())
     }
 
     /// Wakes the director at its next change, if it has one. A change that is due now still wakes once, so a late frame

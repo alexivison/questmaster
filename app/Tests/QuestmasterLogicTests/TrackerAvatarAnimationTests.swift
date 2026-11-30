@@ -14,6 +14,8 @@ struct TrackerAvatarAnimationTests {
         decodesTheNecromancersFile()
         decodesTheSorcerersFile()
         decodesTheFightersFile()
+        aFidgetMayPlayEffectLayersOnItsOwnClock()
+        aFidgetEffectMustRunAsLongAsTheFigure()
         anIdleMayPlayEffectLayersOnTheirOwnClock()
         anIdleEffectRejectsBadTracksAndOrigins()
         aCatchHoldsItsClosedHandPastTheRecoil()
@@ -843,20 +845,93 @@ struct TrackerAvatarAnimationTests {
             fail("the sorcerer's file should decode")
         }
         expect(animation.idle?.blink == true, "the sorcerer should blink")
-        expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xebae9e), "the sorcerer should keep her eyelid colour")
-        expect(animation.idle?.breathing?.resumeFrame == "01-idle-breath-f8.png", "the sorcerer should resume at the authored rest frame")
-        expect(animation.idle?.breathing?.frames.count == 8, "the sorcerer's breathing should play its 8 authored steps")
+        expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xfccc9e), "the sorcerer should keep her eyelid colour")
+        expect(animation.idle?.breathing?.resumeFrame == "01-idle-breath-f1.png", "the sorcerer should resume at the rest frame")
+        expect(animation.idle?.breathing?.frames.count == 10, "the sorcerer's breathing should play its 10 authored steps")
+        expect(abs((animation.idle?.breathing?.period ?? 0) - 1.2) < 1e-9, "the sorcerer's breathing should last 1.2 s")
         expect(animation.idle?.breathing?.frames.allSatisfy { !$0.lidPixels.isEmpty } == true, "every breathing frame should carry a blink stencil")
-        expect(animation.fidgets.map(\.name) == ["hair-flick"], "the sorcerer should have the hair-flick fidget")
-        expect(animation.fidgets.first?.frames == Array(2...19), "the hair flick should play idle frames 2 to 19")
+        expect(animation.idle?.front == nil && animation.idle?.behind == nil, "the sorcerer's idle should play no effect layer")
+        expect(animation.fidgets.map(\.name) == ["hair-flick", "spark-roll"], "the sorcerer should have the hair-flick and spark-roll fidgets")
+        let hair = animation.fidgets.first { $0.name == "hair-flick" }
+        expect(hair?.frames == Array(2...9) + [9] + Array(10...17), "the hair flick should play idle frames 2 to 17 with 9 held")
+        expect(hair?.behind == nil && hair?.front == nil, "the hair flick should have no effect layers")
+        let roll = animation.fidgets.first { $0.name == "spark-roll" }
+        expect(roll?.frames == Array(18...34), "the spark roll should play idle frames 18 to 34")
+        expect(roll?.behind == nil && roll?.front?.steps.map(\.frame) == Array(1...18), "the spark roll should play its own front track of 18 ticks")
+        expect(abs((roll?.front?.seconds ?? 0) - (roll?.track.seconds ?? -1)) < 1e-9, "the spark's track should run as long as the fidget")
         let idle = animation.animation(for: .idle)
-        expect(idle?.footRow == 162 && idle?.bodyColumn == 50, "idle should stand at the sorcerer's foot row and body column")
+        expect(idle?.footRow == 162 && idle?.bodyColumn == 68, "idle should stand at the sorcerer's foot row and body column")
         let channelling = animation.animation(for: .channelling)
-        expect(channelling?.footRow == 186 && channelling?.bodyColumn == 98, "the effect poses should stand on the 192 x 200 canvas's foot row and body column")
+        expect(channelling?.footRow == 186 && channelling?.bodyColumn == 74, "channelling should stand on its padded canvas's foot row and body column")
+        let spellsong = animation.animation(for: .spellsong)
+        expect(spellsong?.footRow == 247 && spellsong?.bodyColumn == 84, "spellsong should stand on its padded canvas's foot row and body column")
+        let summoning = animation.animation(for: .summoning)
+        expect(summoning?.footRow == 166 && summoning?.bodyColumn == 64, "summoning should stand on its 172-row canvas's foot row")
         let calling = animation.animation(for: .callingOut)
-        expect(calling?.bubble == TrackerAvatarPixel(x: 14, y: 20) && calling?.bubbleTail == .right, "the bubble should sit at the sorcerer's anchor, tail toward her")
-        expect(animation.animation(for: .release)?.strikeFrame == 4, "the sorcerer's release should strike on f4")
-        expect(animation.animation(for: .catching)?.strikeFrame == 5, "the sorcerer's catch should strike on f5")
+        expect(calling?.bubble == TrackerAvatarPixel(x: 53, y: 10) && calling?.bubbleTail == .left, "the bubble should sit at the sorcerer's anchor, tail toward her")
+        expect(animation.animation(for: .release)?.strikeFrame == 2, "the sorcerer's release should strike on f2")
+        expect(animation.animation(for: .catching)?.strikeFrame == 3, "the sorcerer's catch should strike on f3")
+        for pose in TrackerAvatarPose.masterPoses where pose != .idle {
+            guard let poseAnimation = animation.animation(for: pose) else {
+                fail("the sorcerer should name \(pose)")
+            }
+            for block in [poseAnimation.enter, poseAnimation.loop, poseAnimation.finish, poseAnimation.once].compactMap({ $0 }) {
+                for layer in [TrackerAvatarLayer.behind, .front] {
+                    if let effect = block.track(for: layer) {
+                        expect(abs(effect.seconds - block.character.seconds) < 1e-9, "\(pose)'s \(layer) track should run as long as its figure's")
+                    }
+                }
+            }
+        }
+    }
+
+    /// A fidget is its figure's steps, or an object that adds `behind` and `front` tracks of its own. The plain list reads as before, and an
+    /// effect track starts and ends with the fidget.
+    private static func aFidgetMayPlayEffectLayersOnItsOwnClock() {
+        var json = AvatarAnimationFixture.classJSON("sorcerer")
+        json["fidgets"] = [
+            "plain": [[2, 0.1], [3, 0.2]],
+            "spark": ["character": [[4, 0.1], [5, 0.2]], "front": [[1, 0.1], [2, 0.1], [3, 0.1]], "behind": [[1, 0.3]]],
+        ] as [String: Any]
+        guard let animation = try? decode(json) else {
+            fail("a fidget with its own effect tracks should decode")
+        }
+        let plain = animation.fidgets.first { $0.name == "plain" }
+        expect(plain?.frames == [2, 3] && plain?.behind == nil && plain?.front == nil, "the plain list should read as a fidget with no effect")
+        let spark = animation.fidgets.first { $0.name == "spark" }
+        expect(spark?.frames == [4, 5], "the object's character track should be the fidget's figure")
+        expect(spark?.front?.steps.map(\.frame) == [1, 2, 3] && spark?.behind?.steps.map(\.frame) == [1], "both effect tracks should read")
+        expect(spark?.effect(.front) == spark?.front && spark?.effect(.behind) == spark?.behind && spark?.effect(.character) == nil,
+               "an effect is looked up by layer, and the figure is not one")
+        guard let fast = try? TrackerAvatarAnimation(data: JSONSerialization.data(withJSONObject: json), speed: 2) else {
+            fail("the fidget should decode at speed 2")
+        }
+        let quick = fast.fidgets.first { $0.name == "spark" }
+        expect(abs((quick?.front?.seconds ?? 0) - 0.15) < 1e-9 && abs((quick?.track.seconds ?? 0) - 0.15) < 1e-9,
+               "the speed should divide the effect's seconds like the figure's")
+    }
+
+    private static func aFidgetEffectMustRunAsLongAsTheFigure() {
+        let fidgets: [(String, [String: Any])] = [
+            ("front", ["character": [[2, 0.1], [3, 0.2]], "front": [[1, 0.1]]]),
+            ("behind", ["character": [[2, 0.1], [3, 0.2]], "behind": [[1, 0.1], [2, 0.3]]]),
+            ("front", ["character": [[2, 0.1]], "front": []]),
+        ]
+        for (layer, fidget) in fidgets {
+            var json = AvatarAnimationFixture.classJSON("sorcerer")
+            json["fidgets"] = ["spark": fidget] as [String: Any]
+            expectThrows(TrackerAvatarAnimationError.invalidTrack("fidget spark \(layer)"), "a \(layer) track that is not as long as the figure's") {
+                _ = try decode(json)
+            }
+        }
+        var noFigure = AvatarAnimationFixture.classJSON("sorcerer")
+        noFigure["fidgets"] = ["spark": ["front": [[1, 0.1]]]] as [String: Any]
+        do {
+            _ = try decode(noFigure)
+            fail("an effect track with no figure track should be rejected")
+        } catch {
+            // Any decoding error will do: the figure's track is what the fidget is.
+        }
     }
 
     private static func decodesTheFightersFile() {

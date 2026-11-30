@@ -284,19 +284,34 @@ public struct TrackerAvatarIdleAnimation: Equatable, Sendable {
     }
 }
 
-/// An idle fidget: a track of idle frames, played in place. Its name is its key in `animation.json`.
+/// An idle fidget: a track of idle frames, played in place. Its name is its key in `animation.json`. It may also play an effect over
+/// (`front`) or under (`behind`) the figure, a track of `01-idle-fidget-<name>-<layer>-f<n>` art on the idle's canvas. An effect track
+/// starts with the fidget and ends with it, so it runs as long as the figure's track.
 public struct TrackerAvatarIdleFidget: Equatable, Sendable {
     public let name: String
     public let track: TrackerAvatarTrack
+    public let behind: TrackerAvatarTrack?
+    public let front: TrackerAvatarTrack?
 
-    public init(name: String, track: TrackerAvatarTrack) {
+    public init(name: String, track: TrackerAvatarTrack, behind: TrackerAvatarTrack? = nil, front: TrackerAvatarTrack? = nil) {
         self.name = name
         self.track = track
+        self.behind = behind
+        self.front = front
     }
 
     /// The idle frames the fidget plays, in order.
     public var frames: [Int] {
         track.steps.map(\.frame)
+    }
+
+    /// The fidget's effect track for `layer`; nil for a layer it has none for, and for the figure itself (`track`).
+    public func effect(_ layer: TrackerAvatarLayer) -> TrackerAvatarTrack? {
+        switch layer {
+        case .behind: behind
+        case .front: front
+        case .character: nil
+        }
     }
 }
 
@@ -443,11 +458,8 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
             return
         }
         idle = try Self.idle(file.idle)
-        fidgets = try (file.fidgets ?? [:]).sorted { $0.key < $1.key }.map { name, steps in
-            guard let track = TrackerAvatarTrack(steps: steps) else {
-                throw TrackerAvatarAnimationError.invalidTrack("fidget \(name)")
-            }
-            return TrackerAvatarIdleFidget(name: name, track: track)
+        fidgets = try (file.fidgets ?? [:]).sorted { $0.key < $1.key }.map { name, fidget in
+            try Self.fidget(fidget, named: name)
         }
     }
 
@@ -459,6 +471,24 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
     /// How long a one-shot plays: its `once` block's length. Zero for a pose that doesn't play once.
     public func onceSeconds(for pose: TrackerAvatarPose) -> TimeInterval {
         poses[pose]?.once?.seconds ?? 0
+    }
+
+    /// A fidget's figure track and its effect tracks. An effect track must run as long as the figure's, so it starts and ends with the fidget.
+    private static func fidget(_ file: File.Fidget, named name: String) throws -> TrackerAvatarIdleFidget {
+        guard let track = TrackerAvatarTrack(steps: file.character) else {
+            throw TrackerAvatarAnimationError.invalidTrack("fidget \(name)")
+        }
+        var effects: [TrackerAvatarLayer: TrackerAvatarTrack] = [:]
+        for (layer, steps) in [(TrackerAvatarLayer.behind, file.behind), (.front, file.front)] {
+            guard let steps else {
+                continue
+            }
+            guard let effect = TrackerAvatarTrack(steps: steps), abs(effect.seconds - track.seconds) <= 1e-9 else {
+                throw TrackerAvatarAnimationError.invalidTrack("fidget \(name) \(layer.rawValue)")
+            }
+            effects[layer] = effect
+        }
+        return TrackerAvatarIdleFidget(name: name, track: track, behind: effects[.behind], front: effects[.front])
     }
 
     private static func idle(_ file: File.Idle?) throws -> TrackerAvatarIdleAnimation {
@@ -724,8 +754,32 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         let head: Head?
         let entrance: Entrance?
         let idle: Idle?
-        let fidgets: [String: [TrackerAvatarStep]]?
+        let fidgets: [String: Fidget]?
         let poses: [String: Pose]
+
+        /// A fidget is its figure's `[frame, seconds]` steps, or an object with those as `character` and optional `behind` and `front`
+        /// tracks for its own effect layers. A file with the plain list reads as before.
+        struct Fidget: Decodable {
+            let character: [TrackerAvatarStep]
+            let behind: [TrackerAvatarStep]?
+            let front: [TrackerAvatarStep]?
+
+            enum CodingKeys: String, CodingKey {
+                case character, behind, front
+            }
+
+            init(from decoder: Decoder) throws {
+                if let container = try? decoder.container(keyedBy: CodingKeys.self) {
+                    character = try container.decode([TrackerAvatarStep].self, forKey: .character)
+                    behind = try container.decodeIfPresent([TrackerAvatarStep].self, forKey: .behind)
+                    front = try container.decodeIfPresent([TrackerAvatarStep].self, forKey: .front)
+                } else {
+                    character = try decoder.singleValueContainer().decode([TrackerAvatarStep].self)
+                    behind = nil
+                    front = nil
+                }
+            }
+        }
 
         struct Company: Decodable {
             let pitch: Double

@@ -397,7 +397,7 @@ struct TrackerCompanySlot: View {
             TrackerAvatarSlot(
                 pose: avatar.pose,
                 sprites: avatar.sprites,
-                fidget: avatar.fidgetFrame,
+                fidget: avatar.fidget,
                 beat: avatar.beat,
                 finish: avatar.finish,
                 enter: avatar.enter

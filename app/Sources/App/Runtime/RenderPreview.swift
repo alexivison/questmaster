@@ -3708,7 +3708,7 @@ enum RenderPreview {
         let stage: TrackerAvatarStage
 
         var body: some View {
-            TrackerAvatarSlot(pose: stage.pose, sprites: stage.sprites, fidget: stage.fidgetFrame, beat: stage.beat, finish: stage.finish, enter: stage.enter)
+            TrackerAvatarSlot(pose: stage.pose, sprites: stage.sprites, fidget: stage.fidget, beat: stage.beat, finish: stage.finish, enter: stage.enter)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .background(AppPalette.window.swiftUI)
         }
