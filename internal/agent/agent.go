@@ -1,3 +1,5 @@
+// Package agent registers the launch and native runtime behavior of managed
+// coding harnesses, including hook setup and inbox delivery.
 package agent
 
 import (
@@ -57,9 +59,8 @@ type CmdOpts struct {
 	// MasterClass is a worker's master class, which Pi exports to the worker's
 	// extension. Empty for masters and for workers whose master has no class.
 	MasterClass string
-	// PiExtension is the absolute path of the Questmaster-owned Pi extension,
-	// loaded with -e. Empty means none.
-	PiExtension string
+	// StateRoot locates Questmaster-managed launch assets.
+	StateRoot string
 	// Continuing reopens an existing Questmaster session. Providers leave model
 	// selection to the native conversation unless Model explicitly overrides it.
 	Continuing bool

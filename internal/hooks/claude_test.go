@@ -624,8 +624,7 @@ func TestRenderedScriptEmitsJSON(t *testing.T) {
 func TestManagerInstallAllWithTempInstallers(t *testing.T) {
 	setSyntheticManagerEnv(t)
 	m := NewManager()
-	// Replace installers with temp-rooted ones so the all-agent path never
-	// touches real user config.
+	// Use temp-rooted installers so the all-agent path reads test config.
 	m.Register(&ClaudeInstaller{Home: t.TempDir()})
 	m.Register(&CodexInstaller{Home: t.TempDir()})
 	m.Register(&PiInstaller{Home: t.TempDir(), ExtensionDir: t.TempDir()})

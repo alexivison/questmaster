@@ -4039,6 +4039,50 @@ func TestHookPiDiscreteChatEventsAndMetadata(t *testing.T) {
 	}
 }
 
+func TestSidecarHookPreservesAgentIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		action       string
+		payload      string
+		wantEvents   []string
+		wantProgress string
+	}{
+		{action: "agent_start", payload: `{}`, wantEvents: []string{"agent_start"}},
+		{
+			action: "batch",
+			payload: `{"events":[
+				{"action":"agent_start","payload":{}},
+				{"action":"progress","payload":{"progress":"Reading files"}}
+			]}`,
+			wantEvents:   []string{"agent_start", "progress"},
+			wantProgress: "Reading files",
+		},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			runner, recorded := newTestRunner(t)
+			const agentName = "example-agent"
+			handlePi(runner, "qm-sidecar", hookOptions{
+				ctx: t.Context(), agent: agentName, action: tc.action, stdin: []byte(tc.payload),
+			}, io.Discard)
+			var actions []string
+			for _, event := range recorded.events {
+				if event.Agent != agentName {
+					t.Fatalf("event %q owned by %q, want %q", event.Action, event.Agent, agentName)
+				}
+				actions = append(actions, event.Action)
+			}
+			if !slices.Equal(actions, tc.wantEvents) {
+				t.Fatalf("sidecar actions = %v, want %v", actions, tc.wantEvents)
+			}
+			if recorded.lastState == nil || recorded.lastState.Panes["agent"].Agent != agentName {
+				t.Fatalf("sidecar state = %+v, want pane owned by %q", recorded.lastState, agentName)
+			}
+			if progress := recorded.lastState.Panes["agent"].PiProgress; progress != tc.wantProgress {
+				t.Fatalf("sidecar progress = %q, want %q", progress, tc.wantProgress)
+			}
+		})
+	}
+}
+
 func TestHookPiBatchPreservesEventOrderAndChatEntries(t *testing.T) {
 	r, rec := newTestRunner(t)
 	stderr := runHookWithStdin(r, "pi", "batch", "qm-chat", map[string]interface{}{

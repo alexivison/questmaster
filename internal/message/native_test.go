@@ -15,8 +15,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/state"
 )
+
+type claudeSessionRecord struct {
+	PID                 int    `json:"pid"`
+	PeerProtocol        int    `json:"peerProtocol"`
+	Tmux                string `json:"tmux"`
+	MessagingSocketPath string `json:"messagingSocketPath"`
+}
+
+type claudeMessageFrame struct {
+	Message struct {
+		Content string `json:"content"`
+	} `json:"message"`
+}
+
+type piMessageRequest struct {
+	ID      string `json:"id"`
+	Message string `json:"message"`
+}
 
 func TestClaudeNativeWritesFrameWithoutTmux(t *testing.T) {
 	store := setupStore(t)
@@ -92,31 +111,34 @@ func TestClaudeInboundProjectRestriction(t *testing.T) {
 	if err := os.Mkdir(child, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, value := range []string{"hold", "refuse"} {
-		if err := os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(`{"crossSessionInbound":"`+value+`"}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		restricted, err := claudeInboundRestricted(child)
-		if err != nil || !restricted {
-			t.Fatalf("%s restriction = %v, %v", value, restricted, err)
-		}
-	}
 	store := setupStore(t)
 	createManifest(t, store, "qm-restricted-claude", "claude", "worker")
 	if err := store.Update("qm-restricted-claude", func(m *state.Manifest) { m.Cwd = child }); err != nil {
 		t.Fatal(err)
 	}
 	var sent []string
-	svc := newService(store, idleAndSendRunner(&sent))
-	delivery, err := svc.Relay(t.Context(), "qm-restricted-claude", "hello")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if delivery != DeliverySubmitted {
-		t.Fatalf("restricted Claude delivery = %q, want %q", delivery, DeliverySubmitted)
-	}
-	if len(sent) != 1 || sent[0] != "[FROM:external] hello" {
-		t.Fatalf("restricted Claude tmux fallback = %v", sent)
+	base := idleAndSendRunner(&sent)
+	var probedNativeInbox bool
+	svc := newService(store, &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
+		if args[0] == "display-message" && strings.Contains(args[len(args)-1], "#{pane_pid}") {
+			probedNativeInbox = true
+		}
+		return base.Run(ctx, args...)
+	}})
+	for _, value := range []string{"hold", "refuse"} {
+		t.Run(value, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(`{"crossSessionInbound":"`+value+`"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			sent = nil
+			delivery, err := svc.Relay(t.Context(), "qm-restricted-claude", "hello")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if probedNativeInbox || delivery != DeliverySubmitted || len(sent) != 1 || sent[0] != "[FROM:external] hello" {
+				t.Fatalf("restricted Claude delivery = %q, probed native inbox = %v, tmux fallback = %v", delivery, probedNativeInbox, sent)
+			}
+		})
 	}
 }
 
@@ -207,7 +229,7 @@ func TestPiReceiptIsUnconfirmedAndNeverRetried(t *testing.T) {
 	svc.dial = func(context.Context, string, string) (net.Conn, error) {
 		return &failingConn{}, nil
 	}
-	if _, err := svc.Relay(t.Context(), id, "again"); err == nil || errors.Is(err, errNativeUnavailable) {
+	if _, err := svc.Relay(t.Context(), id, "again"); err == nil || errors.Is(err, agent.ErrInboxUnavailable) {
 		t.Fatalf("post-connect error = %v", err)
 	}
 	if len(sent) != 0 {
@@ -241,7 +263,7 @@ func TestPiAcknowledgmentDecidesDelivery(t *testing.T) {
 			svc, typed, id := piAckService(t, tc.reply)
 			delivery, err := svc.Relay(t.Context(), id, "hello")
 			if tc.wantError {
-				if err == nil || errors.Is(err, errNativeUnavailable) {
+				if err == nil || errors.Is(err, agent.ErrInboxUnavailable) {
 					t.Fatalf("Relay error = %v, want a hard error that is not a fallback", err)
 				}
 			} else if err != nil {

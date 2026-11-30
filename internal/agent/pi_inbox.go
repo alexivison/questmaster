@@ -1,10 +1,12 @@
 //go:build linux || darwin
 
-package message
+package agent
 
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,12 +46,12 @@ type piMessageAck struct {
 	Status string `json:"status"`
 }
 
-func (s *Service) deliverPi(ctx context.Context, m state.Manifest, message string, beforeSend func() error) error {
-	frame, id, err := piFrame(message)
+func sendPi(ctx context.Context, msg InboxMessage) error {
+	frame, id, err := piFrame(msg.Text)
 	if err != nil {
 		return err
 	}
-	path, err := piSocketPath(m)
+	path, err := piSocketPath(msg.Manifest)
 	if err != nil {
 		return err
 	}
@@ -58,15 +60,10 @@ func (s *Service) deliverPi(ctx context.Context, m state.Manifest, message strin
 	}
 	ctx, cancel := context.WithTimeout(ctx, piNativeTimeout)
 	defer cancel()
-	dial := s.dial
-	if dial == nil {
-		var dialer net.Dialer
-		dial = dialer.DialContext
-	}
-	conn, err := dial(ctx, "unix", path)
+	conn, err := msg.DialContext(ctx, "unix", path)
 	if err != nil {
 		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
-			return fmt.Errorf("%w: Pi socket: %v", errNativeUnavailable, err)
+			return fmt.Errorf("%w: Pi socket: %v", ErrInboxUnavailable, err)
 		}
 		return fmt.Errorf("dial Pi socket: %w", err)
 	}
@@ -76,8 +73,8 @@ func (s *Service) deliverPi(ctx context.Context, m state.Manifest, message strin
 			return fmt.Errorf("set Pi socket deadline: %w", err)
 		}
 	}
-	if beforeSend != nil {
-		if err := beforeSend(); err != nil {
+	if msg.BeforeSend != nil {
+		if err := msg.BeforeSend(); err != nil {
 			return err
 		}
 	}
@@ -99,11 +96,11 @@ func (s *Service) deliverPi(ctx context.Context, m state.Manifest, message strin
 func piSocketPath(m state.Manifest) (string, error) {
 	dir, err := m.RuntimeDirOrLegacy()
 	if err != nil {
-		return "", fmt.Errorf("%w: %v", errNativeUnavailable, err)
+		return "", fmt.Errorf("%w: %v", ErrInboxUnavailable, err)
 	}
 	path, err := state.PiSocketPath(dir)
 	if err != nil {
-		return "", fmt.Errorf("%w: %v", errNativeUnavailable, err)
+		return "", fmt.Errorf("%w: %v", ErrInboxUnavailable, err)
 	}
 	return path, nil
 }
@@ -111,7 +108,7 @@ func piSocketPath(m state.Manifest) (string, error) {
 func validatePiSocket(path string) error {
 	runtime, err := os.Lstat(filepath.Dir(path))
 	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: Pi runtime directory missing", errNativeUnavailable)
+		return fmt.Errorf("%w: Pi runtime directory missing", ErrInboxUnavailable)
 	}
 	if err != nil {
 		return fmt.Errorf("stat Pi runtime directory: %w", err)
@@ -127,7 +124,7 @@ func validatePiSocket(path string) error {
 	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: Pi messaging socket missing", errNativeUnavailable)
+		return fmt.Errorf("%w: Pi messaging socket missing", ErrInboxUnavailable)
 	}
 	if err != nil {
 		return fmt.Errorf("stat Pi messaging socket: %w", err)
@@ -146,19 +143,19 @@ func validatePiSocket(path string) error {
 
 func piFrame(message string) ([]byte, string, error) {
 	if len(message) > piMaxFrameBytes {
-		return nil, "", fmt.Errorf("%w: Pi message exceeds %d byte limit", errNativeUnavailable, piMaxFrameBytes)
+		return nil, "", fmt.Errorf("%w: Pi message exceeds %d byte limit", ErrInboxUnavailable, piMaxFrameBytes)
 	}
-	id, err := newUUID()
+	id, err := newPiMessageID()
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: generate Pi message id: %v", errNativeUnavailable, err)
+		return nil, "", fmt.Errorf("%w: generate Pi message id: %v", ErrInboxUnavailable, err)
 	}
 	frame, err := json.Marshal(piMessageRequest{ID: id, Message: message})
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: encode Pi message: %v", errNativeUnavailable, err)
+		return nil, "", fmt.Errorf("%w: encode Pi message: %v", ErrInboxUnavailable, err)
 	}
 	frame = append(frame, '\n')
 	if len(frame) > piMaxFrameBytes {
-		return nil, "", fmt.Errorf("%w: Pi message exceeds %d byte limit", errNativeUnavailable, piMaxFrameBytes)
+		return nil, "", fmt.Errorf("%w: Pi message exceeds %d byte limit", ErrInboxUnavailable, piMaxFrameBytes)
 	}
 	return frame, id, nil
 }
@@ -194,10 +191,21 @@ func readPiAck(conn net.Conn, id string) error {
 		return nil
 	case piAckRejected:
 		// Pi took nothing, so typing the text another way cannot duplicate it.
-		return fmt.Errorf("%w: Pi refused the message", errNativeUnavailable)
+		return fmt.Errorf("%w: Pi refused the message", ErrInboxUnavailable)
 	default:
 		// The frame was written, so Pi may have taken it. Typing it again could
 		// duplicate it, so this stays an error instead of a fallback.
 		return fmt.Errorf("Pi acknowledgment has unknown status %q", ack.Status)
 	}
+}
+
+func newPiMessageID() (string, error) {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	raw[6] = raw[6]&0x0f | 0x40
+	raw[8] = raw[8]&0x3f | 0x80
+	encoded := hex.EncodeToString(raw[:])
+	return encoded[:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:], nil
 }

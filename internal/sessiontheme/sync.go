@@ -8,9 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/palette"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
@@ -18,8 +18,6 @@ import (
 )
 
 const AccentOption = "@questmaster_session_accent"
-
-const piAccentFile = "pi-accent"
 
 // Sync refreshes live sessions after a colour change or config reload. A
 // nonempty sessionID targets a newly launched session directly. Otherwise one
@@ -71,15 +69,17 @@ func Sync(ctx context.Context, store *state.Store, router *tmuxroute.Router, ses
 				errs = append(errs, fmt.Errorf("sync tmux colour for %s: %w", m.SessionID, err))
 				continue
 			}
-			if m.RuntimeDir != "" && slices.ContainsFunc(m.Agents, func(a state.AgentManifest) bool { return a.Name == "pi" }) {
-				// An unset or explicitly cleared display colour leaves Pi's
-				// native input border in place.
-				if color == "" || color == "none" {
-					accent = ""
-				}
-				if err := publishPiAccent(m, accent); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					errs = append(errs, fmt.Errorf("publish Pi colour for %s: %w", m.SessionID, err))
-				}
+			spec := agent.SpecOf(m.AgentName())
+			if m.RuntimeDir == "" || spec.Runtime.AccentFile == "" {
+				continue
+			}
+			// An unset or cleared display colour leaves the native input
+			// border in place.
+			if color == "" || color == "none" {
+				accent = ""
+			}
+			if err := publishAccent(m, spec.Runtime.AccentFile, accent); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, fmt.Errorf("publish %s colour for %s: %w", spec.DisplayName, m.SessionID, err))
 			}
 		}
 		return errors.Join(errs...)
@@ -88,16 +88,16 @@ func Sync(ctx context.Context, store *state.Store, router *tmuxroute.Router, ses
 
 // The theme lock serializes writers. Rename publishes a complete value to the
 // directory watcher; writing the watched file in place would expose truncation.
-func publishPiAccent(m state.Manifest, accent string) error {
+func publishAccent(m state.Manifest, name, accent string) error {
 	dir, err := m.RuntimeDirOrLegacy()
 	if err != nil {
 		return err
 	}
-	const temp = "." + piAccentFile + ".tmp"
+	temp := "." + name + ".tmp"
 	if err := state.WriteRuntimeFile(dir, temp, []byte(accent)); err != nil {
 		return err
 	}
 	path := filepath.Join(dir, temp)
 	defer os.Remove(path)
-	return os.Rename(path, filepath.Join(dir, piAccentFile))
+	return os.Rename(path, filepath.Join(dir, name))
 }

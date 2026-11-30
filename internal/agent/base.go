@@ -19,10 +19,8 @@ const (
 
 // Spec is the static, per-agent metadata that does not vary between sessions:
 // identity, the resume/env key naming, the binary discovery hints, the
-// pane-filter choice, model policy and effort sources. It is the single place a
-// new harness declares the rote half of the Agent interface; the behavioural
-// half (BuildCmd, and any
-// PreLaunchSetup) stays in the provider source file.
+// pane-filter choice, runtime, model policy and effort sources. Adapters
+// declare this alongside their command, hooks, and native inbox.
 type Spec struct {
 	Name           string
 	DisplayName    string
@@ -33,8 +31,7 @@ type Spec struct {
 	BinaryEnvVar   string
 	FallbackPath   string
 	Filter         paneFilter
-	// SidecarState marks agents that report structured activity through a sidecar.
-	SidecarState bool
+	Runtime        Runtime
 	// Models declares the catalog sources dynamic model suggestions are drawn
 	// from. See ModelPolicy.
 	Models ModelPolicy

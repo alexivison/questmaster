@@ -58,10 +58,10 @@ func Names() []string {
 	return names
 }
 
-// UsesSidecarState reports whether the named agent emits the activity-sidecar
-// event stream (Pi) and shares the rich read path.
+// UsesSidecarState reports whether the agent uses the Pi event format, which
+// publishes structured activity for worker reads.
 func UsesSidecarState(name string) bool {
-	return specsByName[name].SidecarState
+	return specsByName[name].Runtime.Hook == HookPi
 }
 
 // UsesCodexFilter reports whether the named agent's pane should be read with

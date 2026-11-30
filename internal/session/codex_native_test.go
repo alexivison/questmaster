@@ -18,15 +18,13 @@ func TestCodexNativeRuntimeFollowsProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	lc := launchConfig{runtimeDir: dir, agents: map[agent.Role]agent.Agent{agent.RoleAgent: agent.NewCodex(agent.AgentConfig{})}}
-	if err := prepareCodexNativeRuntime(lc); err != nil {
+	if err := agent.SpecOf("codex").Runtime.MarkLaunch(dir); err != nil {
 		t.Fatal(err)
 	}
 	if enabled, err := codexnative.Enabled(dir); err != nil || !enabled {
 		t.Fatalf("enabled=%v error=%v", enabled, err)
 	}
-	lc.agents[agent.RoleAgent] = agent.NewClaude(agent.AgentConfig{})
-	if err := prepareCodexNativeRuntime(lc); err != nil {
+	if err := agent.SpecOf("claude").Runtime.MarkLaunch(dir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, codexnative.MarkerName)); !os.IsNotExist(err) {

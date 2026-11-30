@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/sessionactivity"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -73,7 +74,7 @@ func (s *Service) NotifyWithCheck(ctx context.Context, sessionID, text string, b
 	}
 	if err := s.nativeDeliver(ctx, client, m, target, text, beforeSend); err == nil {
 		return DeliveryAccepted, nil
-	} else if !errors.Is(err, errNativeUnavailable) {
+	} else if !errors.Is(err, agent.ErrInboxUnavailable) {
 		return "", err
 	}
 	busy, err := client.RecentClientActivity(ctx, sessionID, time.Now(), notificationQuietPeriod)

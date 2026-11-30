@@ -652,7 +652,7 @@ func TestPiBuildCmdWithResume(t *testing.T) {
 func TestPiBuildCmdIdentityAndExtension(t *testing.T) {
 	t.Parallel()
 
-	const extension = "/state/pi/questmaster-pi-messaging.ts"
+	const stateRoot = "/state"
 	base := CmdOpts{Binary: "/opt/homebrew/bin/pi", AgentPath: "/tmp/bin:/usr/bin"}
 	tests := []struct {
 		name     string
@@ -661,13 +661,13 @@ func TestPiBuildCmdIdentityAndExtension(t *testing.T) {
 	}{
 		{
 			name: "master with extension and no title or class",
-			opts: CmdOpts{Binary: base.Binary, AgentPath: base.AgentPath, Role: RoleMaster, PiExtension: extension},
+			opts: CmdOpts{Binary: base.Binary, AgentPath: base.AgentPath, Role: RoleMaster, StateRoot: stateRoot},
 			wantHead: "export PATH='/tmp/bin:/usr/bin'; export QUESTMASTER_ROLE='master'; " +
 				"exec '/opt/homebrew/bin/pi' -e '/state/pi/questmaster-pi-messaging.ts'",
 		},
 		{
 			name:     "master with a quoted title and class",
-			opts:     CmdOpts{Binary: base.Binary, AgentPath: base.AgentPath, Role: RoleMaster, PiExtension: extension, Title: "Fix Bob's auth", Class: "paladin"},
+			opts:     CmdOpts{Binary: base.Binary, AgentPath: base.AgentPath, Role: RoleMaster, StateRoot: stateRoot, Title: "Fix Bob's auth", Class: "paladin"},
 			wantHead: `export PATH='/tmp/bin:/usr/bin'; export QUESTMASTER_ROLE='master' QUESTMASTER_TITLE='Fix Bob'"'"'s auth' QUESTMASTER_CLASS='paladin'; exec '/opt/homebrew/bin/pi' -e '/state/pi/questmaster-pi-messaging.ts' --name 'Fix Bob'"'"'s auth'`,
 		},
 		{

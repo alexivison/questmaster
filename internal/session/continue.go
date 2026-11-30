@@ -78,8 +78,8 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 	if manifestErr != nil {
 		return ContinueResult{}, fmt.Errorf("read manifest for %s: %w", sessionID, manifestErr)
 	}
-	if _, err := s.persistPiResumeFromActivity(sessionID); err != nil {
-		return ContinueResult{}, fmt.Errorf("persist Pi resume ID: %w", err)
+	if _, err := s.recoverResumeID(sessionID, m); err != nil {
+		return ContinueResult{}, err
 	}
 	m, err = s.Store.Read(sessionID)
 	if err != nil {
@@ -105,7 +105,8 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 		}
 	}
 	s = s.onHandle(creation)
-	if err := s.checkPiExtensionSymlink(launch.agents); err != nil {
+	runtime := launchRuntime(launch.agents)
+	if err := runtime.CheckInstall(s.Store.Root()); err != nil {
 		return ContinueResult{}, err
 	}
 
@@ -119,7 +120,7 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 		// every reader finds it.
 		rtDir = state.NewRuntimeDir(s.Store.Root(), sessionID)
 	}
-	if err := prepareRuntimeDir(rtDir, sessionID, launch.agents); err != nil {
+	if err := prepareRuntimeDir(rtDir, sessionID, runtime); err != nil {
 		return ContinueResult{}, err
 	}
 	if m.RuntimeDir != rtDir {
@@ -179,9 +180,13 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 // exited, leaving its pane dead (remain-on-exit), is started again in that
 // pane.
 func (s *Service) reattach(ctx context.Context, sessionID string) (ContinueResult, error) {
-	// Pi resume capture is best-effort.
-	_, _ = s.persistPiResumeFromActivity(sessionID)
 	m, readErr := s.Store.Read(sessionID)
+	if readErr == nil {
+		// Recovering a live conversation's ID is best-effort on reattach.
+		if changed, _ := s.recoverResumeID(sessionID, m); changed {
+			m, readErr = s.Store.Read(sessionID)
+		}
+	}
 	if readErr == nil {
 		if err := s.reuseRuntimeDir(ctx, m); err != nil {
 			return ContinueResult{}, err
@@ -232,11 +237,11 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 	if err != nil {
 		return err
 	}
-	if err := s.installPiExtension(launch.agents); err != nil {
+	runtime := launchRuntime(launch.agents)
+	if err := runtime.Install(s.Store.Root()); err != nil {
 		return err
 	}
-	agentName := launch.agents[agent.RoleAgent].Name()
-	if m.RuntimeDir == "" && (agentName == "codex" || agentName == "pi") {
+	if m.RuntimeDir == "" && runtime.NeedsPrivateRuntime {
 		// Native integrations need a private runtime even when the exited agent
 		// predates recorded runtime directories. Leave its old /tmp path alone.
 		m.RuntimeDir = state.NewRuntimeDir(s.Store.Root(), m.SessionID)
@@ -250,7 +255,7 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 	// A legacy session's directory may be gone and is never recreated; the
 	// manifest and the session environment carry the resume ID either way.
 	if m.RuntimeDir != "" {
-		if err := prepareCodexNativeRuntime(launchConfig{runtimeDir: m.RuntimeDir, agents: launch.agents}); err != nil {
+		if err := runtime.MarkLaunch(m.RuntimeDir); err != nil {
 			return err
 		}
 		if err := s.persistResumeIDs(m.RuntimeDir, launch.agentResume); err != nil {
@@ -260,7 +265,7 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 	if err := s.setResumeEnv(ctx, m.SessionID, launch.agentResume); err != nil {
 		return err
 	}
-	if agentName == "pi" {
+	if runtime.AccentFile != "" {
 		if err := sessiontheme.Sync(ctx, s.Store, s.router(), m.SessionID); err != nil {
 			return err
 		}
@@ -349,7 +354,7 @@ func (s *Service) continueLaunchFor(m state.Manifest) (continueLaunch, error) {
 			Role:            agentRole,
 			Class:           m.DisplayClass(),
 			MasterClass:     masterClass,
-			PiExtension:     state.PiExtensionPath(s.Store.Root()),
+			StateRoot:       s.Store.Root(),
 			SystemBrief:     brief,
 			Continuing:      true,
 			Model:           agentState.Model,
@@ -377,6 +382,15 @@ func (s *Service) continueLaunchFor(m state.Manifest) (continueLaunch, error) {
 		})
 	}
 	return l, nil
+}
+
+func (s *Service) recoverResumeID(sessionID string, m state.Manifest) (bool, error) {
+	spec := agent.SpecOf(m.AgentName())
+	changed, err := spec.Runtime.RecoverResumeID(s.Store, sessionID, m)
+	if err != nil {
+		return false, fmt.Errorf("persist %s resume ID: %w", spec.DisplayName, err)
+	}
+	return changed, nil
 }
 
 // recordResume stores what a relaunch used (the agents, their path and resume

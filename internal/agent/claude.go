@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/alexivison/questmaster/internal/config"
+	"github.com/alexivison/questmaster/internal/hooks"
 )
 
 const claudeDisableTipsSettings = `{"spinnerTipsEnabled":false,"crossSessionInbound":"accept"}`
@@ -18,7 +19,12 @@ var claudeSpec = Spec{
 	EnvVar:         "CLAUDE_SESSION_ID",
 	BinaryEnvVar:   "CLAUDE_BIN",
 	FallbackPath:   "~/.local/bin/claude",
-	Efforts:        EffortSourceClaudeHelp,
+	Runtime: Runtime{
+		Hook:             HookClaude,
+		newHookInstaller: func() hooks.Installer { return hooks.NewClaudeInstaller("") },
+		send:             sendClaude,
+	},
+	Efforts: EffortSourceClaudeHelp,
 	Models: ModelPolicy{
 		Sources: []ModelSource{{Catalog: "anthropic"}},
 	},
