@@ -4468,13 +4468,19 @@ enum LogicSelfTests {
         }
 
         try open()
-        try expect(calls.map { $0[0] } == ["list-panes", "new-window", "set-option", "select-window"], "first open should create, tag, and select a review pane")
+        try expect(calls.map { $0[0] } == ["list-panes", "new-window", "set-option", "select-window"], "first open should create, configure, and select a review pane")
         try expect(calls[0].starts(with: ["list-panes", "-s", "-t", "=qm-attached:"]), "review lookup should stay in the exact session")
-        try expect(calls[1].contains("=qm-attached:") && calls[1].contains("PATH=/test/bin"), "reviewer should launch in the exact session with the app's PATH")
-        try expect(Array(calls[1].suffix(2)) == ["tuicr pr \"$1\"", url.absoluteString], "the configured command and PR URL should be separate arguments")
-        try expect(calls[2].starts(with: ["set-option", "-p", "-t", "%9", "@questmaster_review"]), "the tag should belong to the new pane ID")
+        try expect(calls[1].contains("=qm-attached:") && calls[1].contains("/bin/sleep"), "the setup pane should open in the exact session")
+        let setup = calls[2].split(separator: ";").map { Array($0) }
+        try expect(setup.count == 4, "setup should configure the pane and launch the reviewer")
+        try expect(setup[0] == ["set-option", "-p", "-t", "%9", "remain-on-exit", "on"], "an instant exit must retain its output")
+        try expect(setup[1] == ["set-option", "-q", "-p", "-t", "%9", "remain-on-exit-format", ""], "the tmux exit banner should leave the review output in view")
+        try expect(setup[2].count == 6 && setup[2].starts(with: ["set-option", "-p", "-t", "%9", "@questmaster_review"]),
+                   "the tag should belong to the new pane ID")
+        try expect(setup[3].starts(with: ["respawn-pane", "-k", "-t", "%9", "-e", "PATH=/test/bin"]), "launch should replace the setup process with the reviewer's PATH")
+        try expect(Array(setup[3].suffix(2)) == ["tuicr pr \"$1\"", url.absoluteString], "the configured command and PR URL should be separate arguments")
         try expect(calls[3] == select, "opening should select the returned window and pane IDs")
-        let tag = calls[2][5]
+        let tag = setup[2][5]
 
         calls.removeAll()
         panes += "%9\t@8\t0\t\(tag)\n"
@@ -4485,11 +4491,14 @@ enum LogicSelfTests {
         panes = "%9\t@8\t1\t\(tag)\n"
         try open()
         try expect(calls.map { $0[0] } == ["list-panes", "respawn-pane", "select-window"], "a retained dead pane should reopen the reviewer")
+        try expect(calls[1].starts(with: ["respawn-pane", "-t", "%9", "-e", "PATH=/test/bin"]) && Array(calls[1].suffix(2)) == Array(setup[3].suffix(2)),
+                   "retry should launch the configured command and URL again")
 
         calls.removeAll()
         try open("tuicr pr --appearance dark")
-        try expect(calls.map { $0[0] } == ["list-panes", "new-window", "set-option", "select-window"]
-            && calls[2][5] != tag, "a changed reviewer command should get its own pane")
+        try expect(calls.map { $0[0] } == ["list-panes", "new-window", "set-option", "select-window"], "a changed reviewer command should get its own pane")
+        let newTag = calls[2].split(separator: ";").dropFirst(2).first?.last
+        try expect(newTag != nil && newTag != tag, "the tag should distinguish reviewer commands")
     }
 
     private static func testNavigationTogglesKeepFocusAndHideToTerminal() throws {

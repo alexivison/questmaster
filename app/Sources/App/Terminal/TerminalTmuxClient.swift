@@ -290,6 +290,21 @@ enum TerminalTmuxClientProcess {
             try runCommand(tmuxPath, route.arguments(for: arguments), environment)
         }
 
+        var reviewerArguments: [String] = []
+        if let path = environment["PATH"] {
+            reviewerArguments += ["-e", "PATH=\(path)"]
+        }
+        // Older tmux versions scroll a line for their exit banner. Leave a blank line at the top for it.
+        let script = """
+        printf '\\n'
+        /bin/sh -c "$1" questmaster-review "$2"
+        status=$?
+        printf '\\nReviewer exited with status %s. Press d in Watcher to reopen.\\n' "$status"
+        exit "$status"
+        """
+        // The user supplies the command prefix. The PR URL is a quoted positional argument.
+        reviewerArguments += ["/bin/sh", "-c", script, "questmaster-review", "\(command) \"$1\"", url.absoluteString]
+
         let panes = try tmux(["list-panes", "-s", "-t", session, "-F", "\(paneFormat)\t#{pane_dead}\t#{\(option)}"])
         let existing = panes.split(whereSeparator: \.isNewline).lazy
             .map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
@@ -299,31 +314,24 @@ enum TerminalTmuxClientProcess {
         if let existing, let match = ReviewPane(existing) {
             pane = match
             if existing[2] == "1" {
-                _ = try tmux(["respawn-pane", "-t", pane.id])
+                _ = try tmux(["respawn-pane", "-t", pane.id] + reviewerArguments)
             }
         } else {
-            // The user supplies the command prefix. Pass the PR URL as a quoted positional argument.
-            let script = """
-            /bin/sh -c "$1" questmaster-review "$2"
-            status=$?
-            if [ "$status" -ne 0 ]; then
-                printf '\\nReviewer exited with status %s. Press Return to close.\\n' "$status"
-                read -r unused
-            fi
-            """
             let title = key.split(separator: "/").last.map(String.init) ?? key
-            var arguments = ["new-window", "-d", "-P", "-F", paneFormat, "-t", session, "-n", "Review \(title)"]
-            if let path = environment["PATH"] {
-                arguments += ["-e", "PATH=\(path)"]
-            }
-            arguments += ["/bin/sh", "-c", script, "questmaster-review", "\(command) \"$1\"", url.absoluteString]
+            // The setup process keeps the pane alive until its exit behavior is set, and expires if setup is interrupted.
+            let arguments = ["new-window", "-d", "-P", "-F", paneFormat, "-t", session, "-n", "Review \(title)", "/bin/sleep", "30"]
             let output = try tmux(arguments).trimmingCharacters(in: .newlines)
             guard let created = ReviewPane(output.split(separator: "\t")) else {
                 throw ReviewPaneError.invalidResponse
             }
             pane = created
             do {
-                _ = try tmux(["set-option", "-p", "-t", pane.id, option, reviewID])
+                _ = try tmux([
+                    "set-option", "-p", "-t", pane.id, "remain-on-exit", "on", ";",
+                    "set-option", "-q", "-p", "-t", pane.id, "remain-on-exit-format", "", ";",
+                    "set-option", "-p", "-t", pane.id, option, reviewID, ";",
+                    "respawn-pane", "-k", "-t", pane.id,
+                ] + reviewerArguments)
             } catch {
                 _ = try? tmux(["kill-pane", "-t", pane.id])
                 throw error

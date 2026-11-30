@@ -518,7 +518,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard self.terminalSessionController.attachedRoute == route else { return }
                 switch result {
                 case .success:
-                    if self.navigation.hasKeys(.top) {
+                    if self.navigation.hasKeys(.top), NSApp.isActive, self.shellHandles?.window.isKeyWindow == true {
                         self.focusCoordinator.focusTerminal()
                     }
                 case .failure(let error as TerminalTmuxCommandError):
