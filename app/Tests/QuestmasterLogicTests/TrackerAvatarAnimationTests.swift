@@ -845,7 +845,11 @@ struct TrackerAvatarAnimationTests {
             fail("the sorcerer's file should decode")
         }
         expect(animation.idle?.blink == true, "the sorcerer should blink")
-        expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xfccc9e), "the sorcerer should keep her eyelid colour")
+        expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xdcac85), "the sorcerer should keep her eyelid colour")
+        expect(animation.idle?.stillLidPixels == (65...69).map { TrackerAvatarPixel(x: $0, y: 24) },
+               "her lid should cover the eye whites and iris on the still frame only, under the lash line")
+        expect(animation.idle?.breathing?.frames.allSatisfy { (2...5).contains($0.lidPixels.count) } == true,
+               "every breathing frame's lid should cover only the open eye, two to five pixels, not the lash line or the skin round it")
         expect(animation.idle?.breathing?.resumeFrame == "01-idle-breath-f1.png", "the sorcerer should resume at the rest frame")
         expect(animation.idle?.breathing?.frames.count == 10, "the sorcerer's breathing should play its 10 authored steps")
         expect(abs((animation.idle?.breathing?.period ?? 0) - 1.2) < 1e-9, "the sorcerer's breathing should last 1.2 s")

@@ -2346,7 +2346,7 @@ enum LogicSelfTests {
             throw TestFailure("the sorcerer's sprites should load from the app bundle")
         }
         try expect(sprites.animation.idle?.blink == true, "the sorcerer should schedule a blink")
-        try expect(sprites.animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xfccc9e), "the sorcerer should blink in her skin colour")
+        try expect(sprites.animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xdcac85), "the sorcerer should blink in her lid shade")
         try expect(sprites.animation.idle?.breathing?.frames.count == 10 && sprites.idleBreathingArt?.count == 10,
                    "the sorcerer should load all ten breathing steps and their lid stencils")
         try expect(sprites.idleBreathingArt?.allSatisfy { $0.lids != nil } == true, "every sorcerer breathing frame should carry a blink stencil")
