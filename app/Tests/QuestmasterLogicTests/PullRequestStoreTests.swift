@@ -165,6 +165,7 @@ struct PullRequestStoreTests {
         let store = loadedStore([1, 2])
         let url = URL(string: "https://github.com/Owner/Repo/pull/2")!
         expect(store.handle(.open) == .open(url), "open takes the cursor row's page")
+        expect(store.handle(.openDiff) == .openDiff(key: "github.com/owner/repo#2", url: url), "open diff takes the cursor row's key and URL")
         expect(store.handle(.copyURL) == .copy(url.absoluteString), "copy URL takes the cursor row's page")
         expect(store.handle(.copyID) == .copy("github.com/owner/repo#2"), "copy ID takes the cursor row's key")
         expect(store.handle(.move(1)) == nil, "moving builds no effect")
@@ -180,6 +181,7 @@ struct PullRequestStoreTests {
         expect(data?["session_id"] as? String == "master" && data?["wait"] as? Bool == true, "refresh scope, and the daemon replies once it has refreshed")
         let empty = PullRequestStore()
         expect(empty.handle(.open) == nil && empty.handle(.refresh) == nil, "nothing selected, nothing to open or refresh")
+        expect(empty.handle(.openDiff) == nil, "nothing selected, no diff to open")
         expect(empty.handle(.copyID) == nil && empty.handle(.copyURL) == nil, "nothing selected, nothing to copy")
     }
 

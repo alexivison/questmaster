@@ -34,6 +34,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dockCoordinator = DockCoordinator()
     private let workerChatStore = WorkerChatStore()
     private let pullRequestStore = PullRequestStore()
+    private var isOpeningPullRequestDiff = false
     private let questLogStore = QuestLogStore()
     private let questLogFilter = QuestLogFilter()
     private let questLogPageScroll = QuestLogPageScroll()
@@ -475,6 +476,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         switch effect {
         case .open(let url):
             NSWorkspace.shared.open(url)
+        case .openDiff(let key, let url):
+            openPullRequestDiff(key: key, url: url)
         case .copy(let text):
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
@@ -485,6 +488,48 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             toastPresenter.show("Copied \(text)")
         case .refresh(let request):
             pullRequestController.refresh(request)
+        }
+    }
+
+    private func openPullRequestDiff(key: String, url: URL) {
+        guard !isOpeningPullRequestDiff else { return }
+        guard let route = terminalSessionController.attachedRoute, route.label != "default",
+              route.sessionID == runtimeStore.currentTerminalSessionID else {
+            errorPresenter.showTransientError("Attach to the session's terminal to open a PR diff.")
+            return
+        }
+        guard let tmuxPath = resolveExecutable("tmux") else {
+            errorPresenter.showTransientError("tmux is required to open the PR reviewer.")
+            return
+        }
+        let command = PullRequestReviewerPreference.command()
+        let environment = appChildProcessEnvironment()
+        isOpeningPullRequestDiff = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result {
+                try TerminalTmuxClientProcess.openReviewWindow(
+                    tmuxPath: tmuxPath, route: route, key: key, url: url,
+                    command: command, environment: environment
+                )
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.isOpeningPullRequestDiff = false
+                guard self.terminalSessionController.attachedRoute == route else { return }
+                switch result {
+                case .success:
+                    if self.navigation.hasKeys(.top), NSApp.isActive, self.shellHandles?.window.isKeyWindow == true {
+                        self.focusCoordinator.focusTerminal()
+                    }
+                case .failure(let error as TerminalTmuxCommandError):
+                    let detail = error.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    self.errorPresenter.showMutationFailure(
+                        label: "Open PR diff", errorDescription: detail.isEmpty ? "tmux exited \(error.status)" : detail
+                    )
+                case .failure(let error):
+                    self.errorPresenter.showMutationFailure(label: "Open PR diff", error: error)
+                }
+            }
         }
     }
 

@@ -186,7 +186,7 @@ final class DockPaneModel: ObservableObject {
             return focusArtifactFilter()
         case .delete:
             return deleteSelectedArtifacts()
-        case .copyURL, .page, .halfPage, .refresh, .edit, .editRepo, .toggleWorkersCollapsed,
+        case .copyURL, .openDiff, .page, .halfPage, .refresh, .edit, .editRepo, .toggleWorkersCollapsed,
              .toggleAllWorkersCollapsed, .start, .close:
             return false
         }

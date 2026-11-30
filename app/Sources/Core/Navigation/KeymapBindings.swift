@@ -16,6 +16,7 @@ extension Keymap {
         case jumpToBottom
         case open
         case openExternal
+        case openDiff
         case back
         case toggleMark
         case focusFilter
@@ -98,6 +99,7 @@ extension Keymap {
         case .jumpToBottom: return [.character("G")]
         case .open: return [.code(36), .code(76)]
         case .openExternal: return [.character("o")]
+        case .openDiff: return [.character("d")]
         case .back: return [.character("h"), .code(53), .code(123), .character("[", [.control])]
         case .toggleMark: return [.character(" ")]
         case .focusFilter: return [.character("/")]

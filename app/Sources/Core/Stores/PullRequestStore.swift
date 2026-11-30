@@ -29,6 +29,7 @@ public enum PullRequestCommand: Equatable {
     case jumpToTop
     case jumpToBottom
     case open
+    case openDiff
     case copyID
     case copyURL
     case refresh
@@ -37,6 +38,7 @@ public enum PullRequestCommand: Equatable {
 /// What the App target runs for a command.
 public enum PullRequestEffect: Equatable {
     case open(URL)
+    case openDiff(key: String, url: URL)
     case copy(String)
     case refresh(PullRequestRefreshRequest)
 }
@@ -119,6 +121,9 @@ public final class PullRequestStore {
             return nil
         case .open:
             return selectedRow?.url.map(PullRequestEffect.open)
+        case .openDiff:
+            guard let row = selectedRow, let url = row.url else { return nil }
+            return .openDiff(key: row.pullRequest.key, url: url)
         case .copyID:
             return selectedRow.map { .copy($0.pullRequest.key) }
         case .copyURL:
