@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import QuestmasterCore
@@ -269,6 +270,84 @@ enum TerminalTmuxClientProcess {
         """
         let command = [shell, "-lic", script, "_", path].map(editorShellQuote).joined(separator: " ")
         return route.arguments(for: ["new-window", "-t", exactSessionTarget(route.sessionID), "-n", "Artifact", "-c", URL(fileURLWithPath: path).deletingLastPathComponent().path, command])
+    }
+
+    static func openReviewWindow(
+        tmuxPath: String,
+        route: TmuxRoute,
+        key: String,
+        url: URL,
+        command: String,
+        environment: [String: String],
+        runCommand: (String, [String], [String: String]?) throws -> String = run
+    ) throws {
+        let session = "\(exactSessionTarget(route.sessionID)):"
+        let option = "@questmaster_review"
+        let digest = SHA256.hash(data: Data("\(key)\n\(command)".utf8))
+        let reviewID = digest.map { String(format: "%02x", $0) }.joined()
+        let paneFormat = "#{pane_id}\t#{window_id}"
+        func tmux(_ arguments: [String]) throws -> String {
+            try runCommand(tmuxPath, route.arguments(for: arguments), environment)
+        }
+
+        let panes = try tmux(["list-panes", "-s", "-t", session, "-F", "\(paneFormat)\t#{pane_dead}\t#{\(option)}"])
+        let existing = panes.split(whereSeparator: \.isNewline).lazy
+            .map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+            .first { $0.count == 4 && $0[3] == reviewID }
+
+        let pane: ReviewPane
+        if let existing, let match = ReviewPane(existing) {
+            pane = match
+            if existing[2] == "1" {
+                _ = try tmux(["respawn-pane", "-t", pane.id])
+            }
+        } else {
+            // The user supplies the command prefix. Pass the PR URL as a quoted positional argument.
+            let script = """
+            /bin/sh -c "$1" questmaster-review "$2"
+            status=$?
+            if [ "$status" -ne 0 ]; then
+                printf '\\nReviewer exited with status %s. Press Return to close.\\n' "$status"
+                read -r unused
+            fi
+            """
+            let title = key.split(separator: "/").last.map(String.init) ?? key
+            var arguments = ["new-window", "-d", "-P", "-F", paneFormat, "-t", session, "-n", "Review \(title)"]
+            if let path = environment["PATH"] {
+                arguments += ["-e", "PATH=\(path)"]
+            }
+            arguments += ["/bin/sh", "-c", script, "questmaster-review", "\(command) \"$1\"", url.absoluteString]
+            let output = try tmux(arguments).trimmingCharacters(in: .newlines)
+            guard let created = ReviewPane(output.split(separator: "\t")) else {
+                throw ReviewPaneError.invalidResponse
+            }
+            pane = created
+            do {
+                _ = try tmux(["set-option", "-p", "-t", pane.id, option, reviewID])
+            } catch {
+                _ = try? tmux(["kill-pane", "-t", pane.id])
+                throw error
+            }
+        }
+        _ = try tmux(["select-window", "-t", "\(session)\(pane.window)", ";", "select-pane", "-t", pane.id])
+    }
+
+    private struct ReviewPane {
+        let id: String
+        let window: String
+
+        init?(_ fields: [Substring]) {
+            guard fields.count >= 2, fields[0].first == "%", Int(fields[0].dropFirst()) != nil,
+                  fields[1].first == "@", Int(fields[1].dropFirst()) != nil else { return nil }
+            id = String(fields[0])
+            window = String(fields[1])
+        }
+    }
+
+    private enum ReviewPaneError: LocalizedError {
+        case invalidResponse
+
+        var errorDescription: String? { "tmux did not return the review pane and window IDs." }
     }
 
     private static func editorShellQuote(_ value: String) -> String {

@@ -8,7 +8,7 @@ struct ListKeysTests {
         sharedMovesAndTheirAliases()
         ggAndGArePerSurface()
         returnOpensOnlyWhereTheListOpens()
-        externalOpenBelongsToArtifacts()
+        externalOpenBelongsToArtifactsAndWatcher()
         leftAndRightNeverOpenOrMove()
         tabsAreBracketsWhereTheSurfaceHasThem()
         copyKeysAreScopedToTheirSurfaces()
@@ -77,17 +77,18 @@ struct ListKeysTests {
         expect(command(press("\r", keyCode: 36), .tracker) == .open, "Return should open the tracker's selection")
         expect(command(press(nil, keyCode: 76), .tracker) == .open, "keypad Enter should open the tracker's selection")
         expect(command(press("\r", keyCode: 36), .artifacts) == .open, "Return should open the artifact")
-        expect(command(press("\r", keyCode: 36), .watcher) == .open, "Return should open the pull request")
+        expect(command(press("\r", keyCode: 36), .watcher) == nil, "Return should do nothing in Watcher")
+        expect(command(press(nil, keyCode: 76), .watcher) == nil, "keypad Enter should do nothing in Watcher")
         expect(command(press("\r", keyCode: 36), .questLog) == nil, "Return should do nothing in the Quest Log: e edits")
         expect(command(press(nil, keyCode: 76), .questLog) == nil, "keypad Enter should do nothing in the Quest Log")
         expect(command(press("\r", [.shift], keyCode: 36), .tracker) == nil, "shift-Return is no list key")
         expect(command(press("\r", keyCode: 36), .workerLogMenu) == .open, "Return ticks a row in the Worker Log's dropdown")
     }
 
-    private static func externalOpenBelongsToArtifacts() {
+    private static func externalOpenBelongsToArtifactsAndWatcher() {
         expect(command(press("o", keyCode: 31), .artifacts) == .openExternal, "o should open the highlighted artifact externally")
         expect(command(press("o", keyCode: 31), .tracker) == nil, "o should pass through the tracker")
-        expect(command(press("o", keyCode: 31), .watcher) == nil, "o should pass through Watcher")
+        expect(command(press("o", keyCode: 31), .watcher) == .openExternal, "o should open the pull request externally")
         expect(command(press("o", keyCode: 31), .questLog) == nil, "o should pass through the Quest Log")
     }
 
@@ -137,7 +138,7 @@ struct ListKeysTests {
         expect(command(press("d", keyCode: 2), .tracker) == .delete, "d should delete in the tracker")
         expect(command(press("d", keyCode: 2), .artifacts) == .delete, "d should delete an artifact")
         expect(command(press("d", keyCode: 2), .questLog) == .delete, "d should delete a quest")
-        expect(command(press("d", keyCode: 2), .watcher) == nil, "d does nothing in Watcher")
+        expect(command(press("d", keyCode: 2), .watcher) == .openDiff, "d should open the diff in Watcher")
         expect(command(press("d", [.control], keyCode: 2), .artifacts) == .halfPage(1), "⌃d is half a page, not delete")
 
         expect(command(press(" ", keyCode: 49), .artifacts) == .toggleMark, "Space should mark an artifact")

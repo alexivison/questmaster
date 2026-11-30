@@ -1,6 +1,10 @@
 # Watcher
 
-- `y` copies the cursor row's PR ID (`host/owner/repo#number`), and `Y` copies its URL.
+- `o` opens the cursor row's PR page, as a click does. `d` opens its diff in the terminal. Return and keypad Enter
+  are unbound in Watcher. `y` copies the PR ID (`host/owner/repo#number`), and `Y` copies its URL.
+- Settings → Watcher saves the reviewer command as it is edited. The default is `tuicr pr`. The PR URL is passed as
+  the final argument. A review pane is tagged by PR and command in the attached tmux session. Reopening it selects the
+  same pane while it is live, including after a window rename.
 
 - Watcher's rows list the pull requests the attached session watches. Core decides what a row shows
   (`PullRequestDisplayRow`); `WatcherRow` only draws it. The first line is the git state, `#number` and the title. The

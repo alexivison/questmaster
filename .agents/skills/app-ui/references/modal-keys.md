@@ -4,7 +4,7 @@
 path's, the prompt's), then `ModalKeys.command` (`Core/Navigation/ModalKeys.swift`). A sheet states whether it has text
 fields (`ModalKeyContext.hasTextFields`), and the focused part decides the rest:
 
-- **A form with text fields** (New Session, Settings' Models, Add or Edit Project, the tracker's edit sheets, New Quest): Tab, ⇧Tab, ⌃J and
+- **A form with text fields** (New Session, Settings' Models or Watcher, Add or Edit Project, the tracker's edit sheets, New Quest): Tab, ⇧Tab, ⌃J and
   ⌃K move between its fields, from a select too, so a form never gets stuck. j and k type. The prompt keeps Tab as text.
 - **A list or a select-only modal** (the Projects list, the Quest Log's list, a delete confirmation,
   Edit Repo's colour): j and k move its rows or fields. Tab, ⇧Tab, ⌃J and ⌃K take the press and do nothing, so it never
@@ -16,6 +16,8 @@ fields (`ModalKeyContext.hasTextFields`), and the focused part decides the rest:
   keys in those searches type, and Tab or Return picks a suggestion. ⌥k is no field key.
 - **Settings' model and reasoning pickers**: printable keys, including h/l and j/k, start a search. ←/→ cycle in
   SELECT; Esc or leaving the field discards the query without changing its default.
+- **Settings' Watcher command** uses Return to enter and leave its text field. While editing, letters belong to the
+  command. In the sidebar, J/K move between sections.
 - **The Quest Log** applies the rule per focused part: its filter is a text field, its list is a list
   (`ListCapabilities.modalMoves`). With no suggestion showing, the filter's ↑/↓ are the caret's (`FilterFieldKey`'s
   `arrowsMoveList` is off there), while ⌃p and ⌃n still move the list, as vim's previous and next do.

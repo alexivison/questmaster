@@ -21,8 +21,8 @@ struct WatcherPaneRoot: View {
     }
 }
 
-/// The dock's top panel body: the watched pull requests, with the keys while the panel is the dock's focused one. The list
-/// keys move and open as in the artifact list. `y` copies the PR ID, `Y` copies its URL and `r` refreshes.
+/// The dock's top panel body: the watched pull requests, with the keys while the panel is the dock's focused one.
+/// `o` opens the page, `d` opens the diff, `y` copies the PR ID, `Y` copies its URL and `r` refreshes.
 /// What a key asks for goes to `PullRequestStore.handle`, and the App runs the effect it returns.
 final class WatcherDockPane: NSHostingView<WatcherPaneRoot> {
     private let store: PullRequestStore
@@ -116,8 +116,10 @@ final class WatcherDockPane: NSHostingView<WatcherPaneRoot> {
             return perform(.jumpToTop)
         case .jumpToBottom:
             return perform(.jumpToBottom)
-        case .open:
-            return perform(.open)
+        case .openExternal:
+            return event.isARepeat || perform(.open)
+        case .openDiff:
+            return event.isARepeat || perform(.openDiff)
         case .copyID:
             return perform(.copyID)
         case .copyURL:

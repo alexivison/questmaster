@@ -75,6 +75,7 @@ enum SettingsSection: CaseIterable {
     case modelsAndReasoning
     case projects
     case tmux
+    case watcher
 
     var title: String {
         switch self {
@@ -84,10 +85,11 @@ enum SettingsSection: CaseIterable {
             return "Projects"
         case .tmux:
             return "Tmux"
+        case .watcher:
+            return "Watcher"
         }
     }
 
-    /// The tab's decided icon: the Projects folder, and the tmux tab's shell disc.
     var icon: AppIcon {
         switch self {
         case .modelsAndReasoning:
@@ -96,6 +98,8 @@ enum SettingsSection: CaseIterable {
             return .settingsProjectsFolder
         case .tmux:
             return .discShellTerminal
+        case .watcher:
+            return .watcherEye
         }
     }
 }
@@ -171,9 +175,39 @@ struct SettingsSheetView: View {
                 SettingsProjectsView(model: model.projects)
             case .tmux:
                 TmuxSettingsView(model: model.tmux)
+            case .watcher:
+                watcherColumn
             }
         }
         .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+    }
+
+    private var watcherColumn: some View {
+        VStack(alignment: .leading, spacing: Space.section) {
+            VStack(alignment: .leading, spacing: Space.item) {
+                Text("Watcher")
+                    .font(Font(AppFonts.settingsSectionTitle))
+                    .foregroundStyle(AppPalette.text.swiftUI)
+                SettingsSectionRule(width: SettingsMetrics.columnWidth)
+            }
+            VStack(alignment: .leading, spacing: Space.item) {
+                Text("Reviewer command")
+                    .font(Font(AppFonts.settingsLabel))
+                    .foregroundStyle(AppPalette.textBody.swiftUI)
+                FormTextField(
+                    text: Binding(get: { model.reviewerCommand }, set: model.setReviewerCommand),
+                    placeholder: PullRequestReviewerPreference.defaultCommand,
+                    focusNonce: model.reviewerFocusNonce,
+                    focused: model.reviewerFieldFocused,
+                    onFocusChanged: model.setReviewerFieldFocus
+                )
+                .accessibilityLabel("Reviewer command")
+                Text("The PR URL is passed as the final argument. Clear the field to use \(PullRequestReviewerPreference.defaultCommand).")
+                    .font(Font(AppFonts.settingsDescription))
+                    .foregroundStyle(AppPalette.settingsDescription.swiftUI)
+            }
+        }
+        .padding(.top, Space.section)
     }
 
     private var modelsColumn: some View {
@@ -430,6 +464,9 @@ final class SettingsSheetModel: ObservableObject {
     @Published private var availabilityUnverifiedAgents: Set<String> = []
     @Published private(set) var focusNonces: [String: [RoleDefaultField: Int]] = [:]
     @Published private(set) var sinkNonce = 0
+    @Published private(set) var reviewerCommand: String
+    @Published private(set) var reviewerFieldFocused = false
+    @Published private(set) var reviewerFocusNonce = 0
     let projects: SettingsProjectsModel
     let tmux: TmuxSettingsPageModel
     /// The projects' changes redraw the sheet too, since its error row belongs to the sheet.
@@ -439,6 +476,7 @@ final class SettingsSheetModel: ObservableObject {
     private let modelClient: ServeModelSuggesting?
     private let effortClient: ServeReasoningEffortSuggesting?
     private let dismiss: () -> Void
+    private let defaults: UserDefaults
 
     /// Guards each row's in-flight suggestion fetches independently, so a
     /// response for a model the user has since cycled away from can't
@@ -452,11 +490,13 @@ final class SettingsSheetModel: ObservableObject {
     private var isShowing = false
     private var focusedAvailabilityToggleAgent: String?
 
-    init(presentation: SettingsSheetPresentation, dismiss: @escaping () -> Void) {
+    init(presentation: SettingsSheetPresentation, defaults: UserDefaults = .standard, dismiss: @escaping () -> Void) {
         mutationClient = presentation.mutationClient
         modelClient = presentation.modelClient
         effortClient = presentation.effortClient
         self.dismiss = dismiss
+        self.defaults = defaults
+        reviewerCommand = PullRequestReviewerPreference.command(in: defaults)
         let rowCount = RoleDefaultsSettingsModel.defaultAgents.count * RoleDefaultsSettingsModel.roles.count
         modelRequestIDs = Array(repeating: 0, count: rowCount)
         effortRequestIDs = Array(repeating: 0, count: rowCount)
@@ -716,9 +756,20 @@ final class SettingsSheetModel: ObservableObject {
     func selectSection(_ next: SettingsSection) {
         state.endPickerSearch()
         focusedAvailabilityToggleAgent = next == .modelsAndReasoning && !canUseAvailability(for: state.selectedAgent) ? state.selectedAgent : nil
+        reviewerFieldFocused = false
         sinkNonce += 1
         section = next
         if next == .tmux { tmux.loadIfNeeded() }
+    }
+
+    func setReviewerCommand(_ command: String) {
+        reviewerCommand = command
+        PullRequestReviewerPreference.save(command, in: defaults)
+    }
+
+    func setReviewerFieldFocus(_ focused: Bool) {
+        guard section == .watcher else { return }
+        reviewerFieldFocused = focused
     }
 
     /// K and J step up and down through the sidebar's sections, wrapping as the agent tabs do. Arranging holds the section: Save
@@ -830,7 +881,7 @@ final class SettingsSheetModel: ObservableObject {
         ).handle(event)
     }
 
-    /// The models section is a form with searchable fields. Projects and Tmux remain lists.
+    /// Models and Watcher have text fields. Projects and Tmux take list keys.
     private var modalKeyContext: ModalKeyContext {
         switch section {
         case .modelsAndReasoning:
@@ -839,6 +890,8 @@ final class SettingsSheetModel: ObservableObject {
             return ModalKeyContext(focus: nil, fieldCount: projects.entries.count, hasTextFields: false, submitting: false, submits: true)
         case .tmux:
             return ModalKeyContext(focus: nil, fieldCount: TmuxSettingsAction.allCases.count, hasTextFields: false, submitting: false, submits: true)
+        case .watcher:
+            return ModalKeyContext(focus: reviewerFieldFocused ? .line : nil, fieldCount: 1, hasTextFields: true, submitting: false, submits: true)
         }
     }
 
@@ -847,6 +900,13 @@ final class SettingsSheetModel: ObservableObject {
         case .modelsAndReasoning: break
         case .projects: projects.submit()
         case .tmux: tmux.performFocused()
+        case .watcher:
+            if reviewerFieldFocused {
+                reviewerFieldFocused = false
+                sinkNonce += 1
+            } else {
+                reviewerFocusNonce += 1
+            }
         }
     }
 
@@ -885,6 +945,8 @@ final class SettingsSheetModel: ObservableObject {
             projects.moveHighlight(by: delta)
         case .tmux:
             tmux.moveFocus(delta)
+        case .watcher:
+            break
         }
     }
 
@@ -897,6 +959,9 @@ final class SettingsSheetModel: ObservableObject {
 
     private func handleFieldKey(_ event: NSEvent) -> Bool {
         let press = event.keymapPress
+        if section == .watcher && reviewerFieldFocused {
+            return false
+        }
         if section == .modelsAndReasoning,
            state.pickerMode != .search,
            isAvailabilityToggleFocused(for: state.selectedAgent),
@@ -922,6 +987,9 @@ final class SettingsSheetModel: ObservableObject {
         }
         if section == .projects {
             return projects.handleKey(press)
+        }
+        if section == .watcher {
+            return false
         }
         if Keymap.matches(press, .previousTab) {
             moveTab(-1)

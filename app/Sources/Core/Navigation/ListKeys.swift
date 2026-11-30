@@ -18,8 +18,10 @@ public enum ListCommand: Equatable {
     case jumpToBottom
     /// Return and keypad Enter open the selection.
     case open
-    /// `o` opens the artifact in its external app.
+    /// `o` opens the selection in its external app.
     case openExternal
+    /// `d` opens the pull request in the configured reviewer.
+    case openDiff
     /// `[` and `]` step the surface's tabs.
     case previousTab
     case nextTab
@@ -90,10 +92,11 @@ public struct ListCapabilities: OptionSet, Equatable, Sendable {
     public static let copyID = ListCapabilities(rawValue: 1 << 14)
     public static let copyURL = ListCapabilities(rawValue: 1 << 15)
     public static let copyPath = ListCapabilities(rawValue: 1 << 16)
+    public static let openDiff = ListCapabilities(rawValue: 1 << 17)
 
     public static let tracker: ListCapabilities = [.opensOnReturn, .controlRows, .delete, .edit, .editRepo, .collapseWorkers, .copyID]
     public static let artifacts: ListCapabilities = [.opensOnReturn, .externalOpen, .controlRows, .tabs, .filter, .mark, .delete, .copyID, .copyPath]
-    public static let watcher: ListCapabilities = [.opensOnReturn, .controlRows, .refresh, .copyID, .copyURL]
+    public static let watcher: ListCapabilities = [.externalOpen, .openDiff, .controlRows, .refresh, .copyID, .copyURL]
     public static let questLog: ListCapabilities = [.modalMoves, .filter, .mark, .delete, .edit, .start, .closes, .tabs, .copyID]
     /// The Worker Log's dropdown: Return and Space tick a row, Esc closes it, and the tab keys still step the tabs.
     public static let workerLogMenu: ListCapabilities = [.tabs, .opensOnReturn, .mark, .closes]
@@ -144,6 +147,7 @@ public struct ListKeyResolver {
         }
         if capabilities.contains(.opensOnReturn), Keymap.matches(press, .open) { return .open }
         if capabilities.contains(.externalOpen), Keymap.matches(press, .openExternal) { return .openExternal }
+        if capabilities.contains(.openDiff), Keymap.matches(press, .openDiff) { return .openDiff }
         if capabilities.contains(.tabs) {
             if Keymap.matches(press, .previousTab) { return .previousTab }
             if Keymap.matches(press, .nextTab) { return .nextTab }
