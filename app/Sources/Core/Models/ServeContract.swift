@@ -22,6 +22,28 @@ public enum ServeContract {
     }
 }
 
+/// Advisory signals to reread live tmux state. Multiple firings can be coalesced.
+public struct TmuxHookUpdate: Decodable, Equatable {
+    public struct Notification: Decodable, Equatable {
+        public let server: String
+        public let name: String
+    }
+
+    /// Recheck all relevant state on connect or if the stream fell behind.
+    public let refresh: Bool
+    public let notifications: [Notification]
+
+    private enum CodingKeys: String, CodingKey {
+        case refresh, notifications
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        refresh = try container.decodeIfPresent(Bool.self, forKey: .refresh) ?? false
+        notifications = try container.decodeIfPresent([Notification].self, forKey: .notifications) ?? []
+    }
+}
+
 public struct WorkerFeedPayload: Decodable, Equatable {
     public var entries: [WorkerFeedEntry]
     public var cursors: [String: WorkerFeedCursor]
@@ -121,6 +143,8 @@ private struct ServeEnvelope: Decodable {
         case "tracker":
             let observed = try ObservedPayload(from: payload).observedLabel
             update = RuntimeUpdate(tracker: try TrackerSnapshot(from: payload), observedLabel: observed)
+        case "tmux_hooks":
+            update = RuntimeUpdate(tmuxHooks: try TmuxHookUpdate(from: payload))
         default:
             update = nil
         }

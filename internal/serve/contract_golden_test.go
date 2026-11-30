@@ -298,6 +298,14 @@ func serveContractFixtures() []contractFixture {
 			},
 		}},
 		{name: "pr_refresh_request.json", value: Request{ID: json.RawMessage(`"pr-refresh-request"`), Method: "pr.refresh", Data: json.RawMessage(`{"session_id":"qm-demo","keys":["github.com/owner/repo#42"]}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "tmux_hook_notification_event.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion, Type: "event", Topic: topicTmuxHooks,
+			Data: TmuxHookUpdate{Notifications: []tmuxconfig.HookNotification{{Server: "questmaster", Name: "session-closed"}}},
+		}},
+		{name: "tmux_hook_refresh_event.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion, Type: "event", Topic: topicTmuxHooks,
+			Data: TmuxHookUpdate{Refresh: true},
+		}},
 		{name: "tmux_routes_request.json", value: Request{ID: json.RawMessage(`"tmux-routes-request"`), Method: "tmux.routes", Data: json.RawMessage(`{"session_ids":["qm-example"],"live":true}`), ProtocolVersion: ServeProtocolVersion}},
 		{name: "tmux_routes_response_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion, Type: "response", ID: json.RawMessage(`"tmux-routes-request"`), OK: boolPtr(true), Topic: "tmux.routes",

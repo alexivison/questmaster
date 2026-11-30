@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/tmuxconfig"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -33,6 +34,7 @@ type Change struct {
 	// content rewrite. Only lifecycle changes invalidate the tmux
 	// list-sessions TTL cache. Survives coalescing like BroadTracker.
 	Lifecycle bool
+	TmuxHooks TmuxHookUpdate
 }
 
 // Affects reports whether the change should wake a subscriber for topic.
@@ -44,7 +46,10 @@ func (c Change) Affects(topic string) bool {
 }
 
 func allTopicsChange() Change {
-	return Change{Topics: []string{topicTracker}}
+	return Change{
+		Topics:    []string{topicTracker, topicTmuxHooks},
+		TmuxHooks: TmuxHookUpdate{Refresh: true},
+	}
 }
 
 func topicChange(topics ...string) Change {
@@ -314,6 +319,7 @@ func (s *FileChangeSource) runWith(
 				flush()
 				return
 			}
+			queue(Change{Topics: []string{topicTmuxHooks}, TmuxHooks: TmuxHookUpdate{Refresh: true}})
 		}
 	}
 }
@@ -371,6 +377,12 @@ func (s *FileChangeSource) classify(path string) Change {
 		return Change{}
 	}
 	if filepath.Dir(path) == s.stateRoot {
+		if hook, ok := tmuxconfig.ParseHookNotification(base); ok {
+			return Change{
+				Topics:    []string{topicTmuxHooks},
+				TmuxHooks: TmuxHookUpdate{Notifications: []tmuxconfig.HookNotification{hook}},
+			}
+		}
 		if base == filepath.Base(state.ArtifactsRegistryPath(s.stateRoot)) {
 			change := topicChange(topicTracker)
 			change.BroadTracker = true
@@ -516,5 +528,6 @@ func mergeChanges(a, b Change) Change {
 		Clock:        a.Clock || b.Clock,
 		BroadTracker: a.BroadTracker || b.BroadTracker,
 		Lifecycle:    a.Lifecycle || b.Lifecycle,
+		TmuxHooks:    mergeTmuxHookUpdates(a.TmuxHooks, b.TmuxHooks),
 	}
 }

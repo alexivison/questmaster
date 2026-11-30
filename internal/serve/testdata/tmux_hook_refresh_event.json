@@ -1,0 +1,8 @@
+{
+  "protocol_version": 3,
+  "type": "event",
+  "topic": "tmux_hooks",
+  "data": {
+    "refresh": true
+  }
+}

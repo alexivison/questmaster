@@ -151,6 +151,7 @@ func WriteEnforced(root string) error {
 	shellCommand := qm + " tmux session-closed --server " + config.ShellQuote(label) + " -- #{q:hook_session_name}"
 	hook := `run-shell -b "` + tmuxQuoted(shellCommand) + `"`
 	block += "set-hook -g session-closed \"" + tmuxQuoted(hook) + "\"\n"
+	block += hookNotificationConfig(filepath.Dir(dir), label)
 	// The binding in an existing user config may still name the old shared
 	// enforced.conf. Regenerating it here also upgrades that binding in memory.
 	block += "set -g @questmaster_reload_file " + quotePath(paths.Reload) + "\n"
