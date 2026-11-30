@@ -299,7 +299,9 @@ enum TerminalTmuxClientProcess {
         printf '\\nOpening PR reviewer…\\n'
         /bin/sh -c "$1" questmaster-review "$2"
         status=$?
-        printf '\\nReviewer exited with status %s. Press d in Watcher to reopen.\\n' "$status"
+        if [ "$status" -ne 0 ]; then
+          printf '\\nReviewer exited with status %s. Press d in Watcher to reopen.\\n' "$status"
+        fi
         exit "$status"
         """
         // The user supplies the command prefix. The PR URL is a quoted positional argument.
@@ -311,11 +313,16 @@ enum TerminalTmuxClientProcess {
             .first { $0.count == 4 && $0[3] == reviewID }
 
         if let existing, let pane = ReviewPane(existing) {
-            var arguments: [String] = []
+            var arguments = [
+                "set-option", "-p", "-t", pane.id, "remain-on-exit", "failed", ";",
+                "select-window", "-t", "\(session)\(pane.window)", ";",
+                "select-pane", "-t", pane.id,
+            ]
             if existing[2] == "1" {
-                arguments = ["respawn-pane", "-t", pane.id] + reviewerArguments + [";"]
+                // A quick success can close the pane, so select it before starting the reviewer.
+                arguments += [";", "respawn-pane", "-t", pane.id] + reviewerArguments
             }
-            _ = try tmux(arguments + ["select-window", "-t", "\(session)\(pane.window)", ";", "select-pane", "-t", pane.id])
+            _ = try tmux(arguments)
             return
         }
 
@@ -328,7 +335,7 @@ enum TerminalTmuxClientProcess {
         }
         do {
             _ = try tmux([
-                "set-option", "-p", "-t", pane.id, "remain-on-exit", "on", ";",
+                "set-option", "-p", "-t", pane.id, "remain-on-exit", "failed", ";",
                 "set-option", "-q", "-p", "-t", pane.id, "remain-on-exit-format", "", ";",
                 "set-option", "-p", "-t", pane.id, option, reviewID, ";",
                 "respawn-pane", "-k", "-t", pane.id,

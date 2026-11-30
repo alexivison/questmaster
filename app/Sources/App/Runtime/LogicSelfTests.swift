@@ -4448,7 +4448,8 @@ enum LogicSelfTests {
         let route = try TmuxRoute(sessionID: "qm-attached", label: "dev-review", configFiles: ["/tmp/config.conf"], live: true, createdUnix: 1)
         let url = URL(string: "https://github.com/example/repo/pull/42?label=$(example)&ref=base")!
         let prefix = ["-L", "dev-review", "-f", "/tmp/config.conf"]
-        let select = ["select-window", "-t", "=qm-attached:@8", ";", "select-pane", "-t", "%9"]
+        let exitPolicy = ["set-option", "-p", "-t", "%9", "remain-on-exit", "failed"]
+        let select = exitPolicy + [";", "select-window", "-t", "=qm-attached:@8", ";", "select-pane", "-t", "%9"]
         var calls: [[String]] = []
         var panes = "%1\t@0\t0\t\n"
         func open(_ command: String = "tuicr pr") throws {
@@ -4474,7 +4475,7 @@ enum LogicSelfTests {
         try expect(!calls[1].contains("-d"), "the review window should be visible during startup")
         let setup = calls[2].split(separator: ";").map { Array($0) }
         try expect(setup.count == 4, "setup should configure the pane and launch the reviewer")
-        try expect(setup[0] == ["set-option", "-p", "-t", "%9", "remain-on-exit", "on"], "an instant exit must retain its output")
+        try expect(setup[0] == exitPolicy, "successful exits should close the pane and failures should retain their output")
         try expect(setup[1] == ["set-option", "-q", "-p", "-t", "%9", "remain-on-exit-format", ""], "the tmux exit banner should leave the review output in view")
         try expect(setup[2].count == 6 && setup[2].starts(with: ["set-option", "-p", "-t", "%9", "@questmaster_review"]),
                    "the tag should belong to the new pane ID")
@@ -4486,16 +4487,16 @@ enum LogicSelfTests {
         calls.removeAll()
         panes += "%9\t@8\t0\t\(tag)\n"
         try open()
-        try expect(calls.count == 2 && calls.last == select, "opening the same PR should reuse the live reviewer")
+        try expect(calls.count == 2 && calls.last == select, "opening the same PR should reuse the live reviewer and update its exit policy")
 
         calls.removeAll()
         panes = "%9\t@8\t1\t\(tag)\n"
         try open()
-        try expect(calls.map { $0[0] } == ["list-panes", "respawn-pane"], "a retained dead pane should restart and select the reviewer in one tmux call")
-        let retry = calls[1].prefix { $0 != ";" }
+        let selectBeforeRetry = select + [";"]
+        try expect(calls.count == 2 && calls[1].starts(with: selectBeforeRetry), "a retained pane should be selected before the reviewer restarts in the same tmux call")
+        let retry = calls[1].dropFirst(selectBeforeRetry.count)
         try expect(retry.starts(with: ["respawn-pane", "-t", "%9", "-e", "PATH=/test/bin"]) && Array(retry.suffix(2)) == Array(setup[3].suffix(2)),
                    "retry should launch the configured command and URL again")
-        try expect(Array(calls[1].suffix(select.count)) == select, "retry should select the same window and pane")
 
         calls.removeAll()
         try open("tuicr pr --appearance dark")
