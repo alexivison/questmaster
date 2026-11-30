@@ -446,6 +446,12 @@ final class TrackerAvatarSprites {
         frame(.idle, .character, number)
     }
 
+    /// A fidget's own effect art, frame `number` of its `behind` or `front` track: `01-idle-fidget-<name>-<layer>-f<n>`. Nil while its art
+    /// is missing, and for the character layer, which a fidget draws from `01-idle-f<n>`.
+    func fidgetEffectFrame(_ fidget: String, _ layer: TrackerAvatarLayer, _ number: Int) -> CGImage? {
+        layer == .character ? nil : image(named: "01-idle-fidget-\(fidget)-\(layer.rawValue)-f\(number)")
+    }
+
     /// A company size's entrance PNG in its folder, named as the file names it; nil while it is missing. Its figure parts carry the outline,
     /// and its effect layers stand bare, as the frames do.
     func entranceImage(_ file: String) -> CGImage? {
@@ -575,9 +581,14 @@ final class TrackerAvatarSprites {
         image(named: "bubble", in: bubbleFolder)
     }
 
-    /// The fidgets whose every frame has its art, so the core may play them.
+    /// The fidgets whose every frame has its art, effect layers included, so the core may play them.
     var availableFidgets: [TrackerAvatarIdleFidget] {
-        animation.fidgets.filter { fidget in fidget.frames.allSatisfy { idleFrame($0) != nil } }
+        animation.fidgets.filter { fidget in
+            fidget.frames.allSatisfy { idleFrame($0) != nil }
+                && [TrackerAvatarLayer.behind, .front].allSatisfy { layer in
+                    (fidget.effect(layer)?.steps ?? []).allSatisfy { fidgetEffectFrame(fidget.name, layer, $0.frame) != nil }
+                }
+        }
     }
 
     /// The PNG `name` in `directory` (this class's folder by default), decoded on a cache miss; nil when it is missing.
@@ -870,11 +881,11 @@ enum TrackerAvatarDecodeProbe {
 
 /// The class avatar in the tracker column, in its slot. `beat` is the director's beat count: it rises whenever a pose's cue
 /// starts, so a one-shot that repeats on the same pose plays again. `finish` is how far into the pose's finish the avatar is, while it
-/// finishes, and `enter` how far into the pose's enter, while it enters. `fidget` is the idle fidget's art frame, while he fidgets.
+/// finishes, and `enter` how far into the pose's enter, while it enters. `fidget` is the idle fidget's art, while he fidgets.
 struct TrackerAvatarSlot: View {
     let pose: TrackerAvatarPose?
     var sprites: TrackerAvatarSprites?
-    var fidget: Int?
+    var fidget: TrackerAvatarFidgetArt?
     var beat = 0
     var finish: TimeInterval?
     var enter: TimeInterval?
@@ -893,7 +904,7 @@ struct TrackerAvatarSlot: View {
 struct TrackerAvatar: NSViewRepresentable {
     let pose: TrackerAvatarPose?
     var sprites: TrackerAvatarSprites?
-    var fidget: Int?
+    var fidget: TrackerAvatarFidgetArt?
     var beat = 0
     var finish: TimeInterval?
     var enter: TimeInterval?
@@ -1339,35 +1350,46 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
     }
 }
 
-/// One of the idle fidgets: a frame of the idle pose, shown in place on the idle anchor. The core decides which frame and when;
-/// each frame lands as a snap, so the sprite moves in whole frames on the core's steps. A frame whose art is missing shows nothing.
+/// One of the idle fidgets: a frame of the idle pose, shown in place on the idle anchor, with the fidget's own effect layers (`behind` under
+/// the figure, `front` over it) on the same canvas. The core decides which frames and when, all on one clock; each change lands as a snap,
+/// so the sprite moves in whole frames on the core's steps. A frame whose art is missing shows nothing.
 @MainActor
 fileprivate final class TrackerAvatarFidgetRig: TrackerAvatarPoseRig {
     let pose = TrackerAvatarPose.idle
     let root = CALayer()
+    private let behind = CALayer()
+    private let character = CALayer()
+    private let front = CALayer()
     private let placement: TrackerAvatarPoseAnimation
     private let sprites: TrackerAvatarSprites
     private var bounds = CGRect.zero
     private var canvas = CGSize.zero
     private var scale: CGFloat = TrackerAvatarDesign.pixelPoints
-    private var frame: Int?
+    private var art: TrackerAvatarFidgetArt?
 
     init(placement: TrackerAvatarPoseAnimation, sprites: TrackerAvatarSprites) {
         self.placement = placement
         self.sprites = sprites
-        root.actions = TrackerAvatarLayerActions.immediate
-        root.magnificationFilter = .nearest
-        root.minificationFilter = .nearest
+        for layer in [behind, character, front] {
+            root.addSublayer(layer)
+        }
+        for layer in [root, behind, character, front] {
+            layer.actions = TrackerAvatarLayerActions.immediate
+            layer.magnificationFilter = .nearest
+            layer.minificationFilter = .nearest
+        }
     }
 
-    /// Shows art frame `frame` on the idle anchor.
-    func show(frame: Int) {
-        guard frame != self.frame else {
+    /// Shows the fidget's frames on the idle anchor.
+    func show(art: TrackerAvatarFidgetArt) {
+        guard art != self.art else {
             return
         }
-        self.frame = frame
-        let image = sprites.idleFrame(frame)
-        root.contents = image
+        self.art = art
+        let image = sprites.idleFrame(art.frame)
+        character.contents = image
+        behind.contents = art.behind.flatMap { sprites.fidgetEffectFrame(art.fidget, .behind, $0) }
+        front.contents = art.front.flatMap { sprites.fidgetEffectFrame(art.fidget, .front, $0) }
         canvas = image.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
         place(in: bounds, scale: scale)
     }
@@ -1376,6 +1398,10 @@ fileprivate final class TrackerAvatarFidgetRig: TrackerAvatarPoseRig {
         self.bounds = bounds
         self.scale = scale
         placeRoot(pixels: canvas, footRow: placement.footRow, bodyColumn: placement.bodyColumn, in: bounds, scale: scale)
+        let local = CGRect(origin: .zero, size: root.bounds.size)
+        for layer in [behind, character, front] {
+            layer.frame = local
+        }
     }
 
     /// A fidget has no motion of its own: the core steps its frames.
@@ -1456,13 +1482,13 @@ final class TrackerAvatarView: NSView {
         updateMotion()
     }
 
-    /// Shows `pose`. While `fidget` names an art frame and the pose is idle, the fidget's frame shows in its place. When `beat`
+    /// Shows `pose`. While `fidget` has art and the pose is idle, the fidget's art shows in its place. When `beat`
     /// has risen on the same pose, starts that pose's one-shot again from its lead-in. A `finish` (how far into the pose's finish
     /// it is) holds the pose's loop still while it shows. An `enter` (how far into the pose's enter it is) plays in place of the loop
     /// until it has run, and then the loop starts from its first frame.
     /// While `entrance` names how far into a familiar's entrance it is, the entrance shows in place of `pose` (its art has no entrance: the pose
     /// shows as before). Nothing shows for a nil `pose` with no entrance.
-    func configure(pose: TrackerAvatarPose?, fidget: Int? = nil, beat: Int, finish: TimeInterval?, enter: TimeInterval? = nil,
+    func configure(pose: TrackerAvatarPose?, fidget: TrackerAvatarFidgetArt? = nil, beat: Int, finish: TimeInterval?, enter: TimeInterval? = nil,
                    entrance: TimeInterval? = nil, reduceMotion: Bool) {
         self.reduceMotion = reduceMotion
         let playsEntrance = entrance != nil && sprites?.animation.entrance != nil
@@ -1473,7 +1499,7 @@ final class TrackerAvatarView: NSView {
             shown?.stopMotion()
         }
         if let fidget, let rig = shown as? TrackerAvatarFidgetRig {
-            rig.show(frame: fidget)
+            rig.show(art: fidget)
         }
         if let entrance, playsEntrance, let rig = shown as? TrackerAvatarEntranceRig {
             rig.show(elapsed: entrance)
@@ -1484,7 +1510,7 @@ final class TrackerAvatarView: NSView {
         updateMotion()
     }
 
-    private static func key(pose: TrackerAvatarPose?, fidget: Int?) -> RigKey? {
+    private static func key(pose: TrackerAvatarPose?, fidget: TrackerAvatarFidgetArt?) -> RigKey? {
         guard let pose else {
             return nil
         }
