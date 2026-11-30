@@ -40,8 +40,8 @@ the silhouette margin is only in its layers. Under the list,
 `TrackerListMetrics.avatarClearance` (`Space.group`) precedes the avatar slot. Its sole stands
 `TrackerListMetrics.avatarBannerGap` (`Space.item`, 10) above the session banner's id tab: the gap sits below the slot, so
 the slot keeps its size, every pose moves up with it, and the plate list gives up the room. The slot and banner are 290pt wide (the plates and the PR badge column, `TrackerListMetrics.columnWidth`), left-aligned with the master plates at
-`TrackerListMetrics.sidePadding`. Settings → Tracker saves separate sizes for the master, the attached worker and workers beside the
-master. Each setting applies app-wide as it changes.
+`TrackerListMetrics.sidePadding`. Settings → Tracker saves one **Attached sprite size** preset for the attached master or worker and
+a separate preset for **Workers beside master**. Both apply app-wide as they change.
 The slot reserves the tallest idle figure at those sizes so attaching to another class or worker keeps the banner in place.
 See [class-avatar behavior](../../class-avatar/references/behaviour.md) for size fitting and effects beyond the slot. `Space.section` separates the banner's bottom from the shells. With no
 shells, the banner ends on the column's bottom edge, which the shell's `sideCardInset` already holds 20pt above the window's

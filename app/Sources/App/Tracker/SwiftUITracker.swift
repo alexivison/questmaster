@@ -225,9 +225,9 @@ struct TrackerRootView: View {
     private let keyboardBridge: TrackerKeyboardBridge?
     @ObservedObject private var newSessionPresenter: NewSessionSheetPresenter
     @ObservedObject private var destructiveConfirmationPresenter: DestructiveConfirmationPresenter
-    @AppStorage(TrackerSpriteRole.master.preferenceKey) private var masterSpriteSize = TrackerSpriteSize.standard
-    @AppStorage(TrackerSpriteRole.worker.preferenceKey) private var workerSpriteSize = TrackerSpriteSize.standard
-    @AppStorage(TrackerSpriteRole.company.preferenceKey) private var companySpriteSize = TrackerSpriteSize.standard
+    @AppStorage(TrackerSpriteSetting.attached.preferenceKey) private var attachedSpriteSize: TrackerSpriteSize?
+    @AppStorage(TrackerSpriteSetting.legacyWorkerKey) private var legacyWorkerSpriteSize: TrackerSpriteSize?
+    @AppStorage(TrackerSpriteSetting.company.preferenceKey) private var companySpriteSize = TrackerSpriteSize.standard
     @Environment(\.displayScale) private var displayScale
 
     @State private var commandState = TrackerCommandState()
@@ -265,7 +265,8 @@ struct TrackerRootView: View {
     var body: some View {
         GeometryReader { geometry in
             let sizing = TrackerAvatarMetrics.sizing(
-                master: masterSpriteSize, worker: workerSpriteSize, company: companySpriteSize, displayScale: displayScale,
+                attached: attachedSpriteSize ?? legacyWorkerSpriteSize ?? .standard,
+                company: companySpriteSize, displayScale: displayScale,
                 height: geometry.size.height, shellCount: trackerProjection.tracker.shells.count
             )
             trackerContent(sizing: sizing)

@@ -3423,7 +3423,7 @@ enum LogicSelfTests {
             var widths: [CGFloat] = []
             for size in TrackerSpriteSize.allCases {
                 stage.setSizing(TrackerAvatarMetrics.sizing(
-                    master: .small, worker: .small, company: size,
+                    attached: .small, company: size,
                     displayScale: displayScale, height: 720, shellCount: 0
                 ))
                 stage.observe(sessions: [master, workers[0]], attachedID: master.id)
@@ -10176,7 +10176,8 @@ enum LogicSelfTests {
 
         let nextSection = try keyEvent("J", keyCode: 38, modifierFlags: [.shift])
         try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should be the second section")
-        try expect(reopened.handle(nextSection) && reopened.section == .watcher, "Watcher should be the third section")
+        try expect(reopened.handle(nextSection) && reopened.section == .tracker, "Tracker should follow Projects")
+        try expect(reopened.handle(nextSection) && reopened.section == .watcher, "Watcher should follow Tracker")
         try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Watcher")
     }
 
@@ -10217,6 +10218,7 @@ enum LogicSelfTests {
         let suiteName = "Questmaster.TrackerSizeTests.\(UUID())"
         guard let defaults = UserDefaults(suiteName: suiteName) else { throw TestFailure("test preferences should be available") }
         defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(TrackerSpriteSize.large.rawValue, forKey: TrackerSpriteSetting.legacyWorkerKey)
 
         let master = try testRow(["id": "qm-master", "session_type": "master", "class": "wizard", "state": "idle"])
         let worker = try testRow(["id": "qm-worker", "session_type": "worker", "parent_id": master.id, "class": "wizard", "state": "idle"])
@@ -10228,7 +10230,8 @@ enum LogicSelfTests {
         )
         let model = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
         model.selectSection(.tracker)
-        try expect(TrackerSpriteRole.allCases.allSatisfy { model.spriteSize(for: $0) == .standard }, "each size should start at Standard")
+        try expect(model.spriteSize(for: .attached) == .large && model.spriteSize(for: .company) == .standard,
+                   "the saved worker preset should supply the attached size when no master preset was saved")
 
         let view = NSHostingView(rootView: TrackerRootView(
             store: store, newSessionPresenter: NewSessionSheetPresenter(),
@@ -10244,21 +10247,20 @@ enum LogicSelfTests {
         func shows(_ kind: TrackerAvatarArtKind, at scale: CGFloat) -> Bool {
             descendants(of: view).compactMap { $0 as? TrackerAvatarView }.contains { $0.sprites?.kind == kind && $0.scale == scale }
         }
-        try expect(waitUntil { shows(.master, at: 1.5) }, "the Tracker should open at the original master size")
-        try expect(model.handle(try keyEvent("l", keyCode: 37)), "l should increase the focused master size")
-        try expect(waitUntil { shows(.master, at: 2) }, "the master should grow without another snapshot or reopening the Tracker")
-        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.focusedSpriteRole == .worker, "j should focus the worker size")
-        try expect(model.handle(try keyEvent("h", keyCode: 4)), "h should decrease the worker size")
-        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.focusedSpriteRole == .company,
-                   "j should move from the attached worker size to the company size")
+        try expect(waitUntil { shows(.master, at: 2) }, "the attached master should start at the saved Large preset")
+        let previousSize = try keyEvent("h", keyCode: 4)
+        try expect(model.handle(previousSize) && model.handle(previousSize), "h should decrease the attached size to Small")
+        try expect(waitUntil { shows(.master, at: 1) }, "the attached master should resize without another snapshot")
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.focusedSpriteSetting == .company,
+                   "j should move from the shared attached size to the company size")
         try expect(model.handle(try keyEvent("l", keyCode: 37)), "l should increase the company size")
-        try expect(waitUntil { shows(.familiar, at: 1) }, "a worker beside its master should grow while the attached worker size is Small")
+        try expect(waitUntil { shows(.familiar, at: 1) }, "a worker beside its master should grow while the attached preset is Small")
         store.setCurrentTerminalSessionID(worker.id)
-        try expect(waitUntil { shows(.familiar, at: 0.5) }, "the attached worker should use its own smaller size while the company size is Large")
+        try expect(waitUntil { shows(.familiar, at: 0.5) }, "the attached worker should use the same Small preset as the attached master")
 
         let reopened = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
-        try expect(reopened.spriteSize(for: .master) == .large && reopened.spriteSize(for: .worker) == .small
-                   && reopened.spriteSize(for: .company) == .large, "Settings should remember all three sizes independently")
+        try expect(reopened.spriteSize(for: .attached) == .small && reopened.spriteSize(for: .company) == .large,
+                   "Settings should remember the shared attached preset and the company preset independently")
     }
 
     private static func testSettingsCyclingAFieldSendsItsRoleDefaultImmediately() throws {
