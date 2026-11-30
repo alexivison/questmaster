@@ -1,6 +1,6 @@
 ---
 name: tmux-lifecycle
-description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, server inventory, manifests, runtime directories and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, and the continue, delete, prune and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
+description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, server inventory, manifests, runtime directories and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, and the continue, delete, prune and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
 ---
 
 # Questmaster tmux routing and session lifecycle
@@ -48,6 +48,15 @@ The always-needed tmux rules (name the server and the exact session on every cal
   restart refuse running servers with a missing or foreign root marker. A manifest
   without the field predates it and keeps its old path until the session stops
   (`Manifest.RuntimeDirOrLegacy`, the one legacy branch).
+- For a daemon consumer that needs a built-in tmux hook, register its name in
+  `forwardedHooks` in `internal/tmuxconfig/hook_notifications.go`. Generated
+  hooks write a marker per server and hook name under the state root. Swift
+  consumers opt in to `tmux_hooks` through
+  `UnixSocketServeClient(connection:includeTmuxHooks:)` and read
+  `RuntimeUpdate.tmuxHooks`. Read current tmux state on `refresh` or when a
+  notification matches the server and hook. Notifications are coalesced by
+  server and hook. Read target IDs from tmux. `session-closed` is the first
+  forwarded hook and also has its lifecycle handler described above.
 - **Closing is not deleting.** `SessionClosed` preserves the manifest and the
   master's `workers` membership, so stopped workers remain in the tracker and
   Worker Log and a master Continue can resume them (including on reattach).

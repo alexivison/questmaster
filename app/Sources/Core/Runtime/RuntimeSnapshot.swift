@@ -50,6 +50,7 @@ public struct RuntimeSnapshot {
 
 public struct RuntimeUpdate: Decodable {
     public var tracker: TrackerSnapshot?
+    public var tmuxHooks: TmuxHookUpdate?
     public var observedLabel: String?
     /// Set by the serve client, never decoded: the wire carries no connection state.
     public var connection: ConnectionState?
@@ -63,10 +64,12 @@ public struct RuntimeUpdate: Decodable {
 
     public init(
         tracker: TrackerSnapshot? = nil,
+        tmuxHooks: TmuxHookUpdate? = nil,
         observedLabel: String? = nil,
         connection: ConnectionState? = nil
     ) {
         self.tracker = tracker
+        self.tmuxHooks = tmuxHooks
         self.observedLabel = observedLabel
         self.connection = connection
     }

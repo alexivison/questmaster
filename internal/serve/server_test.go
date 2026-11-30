@@ -960,7 +960,7 @@ func TestFileChangeSourceSlowSubscriberCoalescesWithoutBlockingOthers(t *testing
 		close(done)
 	}()
 	_ = receiveServeTestValue(t, done, "second publish to finish")
-	if got := receiveServeTestValue(t, slow, "slow subscriber update"); !reflect.DeepEqual(got.Topics, []string{topicTracker}) {
+	if got := receiveServeTestValue(t, slow, "slow subscriber update"); !got.Affects(topicTracker) || !got.Affects(topicTmuxHooks) || !got.TmuxHooks.Refresh {
 		t.Fatalf("slow subscriber did not coalesce to all topics: %+v", got)
 	}
 	first := receiveServeTestValue(t, fast, "first fast subscriber update")

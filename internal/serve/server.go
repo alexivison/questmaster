@@ -148,6 +148,13 @@ func (s *Server) pushChanged(ctx context.Context, enc *json.Encoder, topics []st
 		if !change.Affects(topic) {
 			continue
 		}
+		if topic == topicTmuxHooks {
+			// Identical hook notifications can signal different changes to tmux.
+			if err := WriteEnvelope(enc, Envelope{Type: "event", Topic: topic, Data: change.TmuxHooks}); err != nil {
+				return err
+			}
+			continue
+		}
 		data, err := s.snapshotForChange(ctx, topic, change)
 		if err != nil {
 			return WriteEnvelope(enc, errorEnvelope(nil, err))
@@ -191,7 +198,7 @@ func (s *Server) snapshotSubscribeTopics(req Request) []string {
 	seen := make(map[string]bool, len(req.Topics))
 	for _, topic := range req.Topics {
 		switch topic {
-		case topicTracker:
+		case topicTracker, topicTmuxHooks:
 			if !seen[topic] {
 				topics = append(topics, topic)
 				seen[topic] = true

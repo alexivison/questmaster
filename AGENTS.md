@@ -210,6 +210,6 @@ tool whenever its row applies**.
 |---|---|
 | Editing any SwiftUI/AppKit view, token, colour, spacing, animation, key handling, empty or loading state, or modal | `.agents/skills/app-ui/SKILL.md` (then the reference it names) |
 | Editing the tracker, Worker Log, Watcher, dock column, action bar header or Quest Log | `.agents/skills/app-surfaces/SKILL.md` |
-| Changing tmux routing, server inventory, manifests, runtime dirs, or close/delete/prune/audit | `.agents/skills/tmux-lifecycle/SKILL.md` |
+| Changing tmux routing, hook notifications, server inventory, manifests, runtime dirs, or close/delete/prune/audit | `.agents/skills/tmux-lifecycle/SKILL.md` |
 | Building, installing, rolling back or running `Questmaster.app`, or touching `app/Scripts/` | `.agents/skills/app-bundle/SKILL.md` |
 | Changing the class avatar, a worker's familiar or a master's company, their sprites, `animation.json`, cues or the session banner | `.agents/skills/class-avatar/SKILL.md` |

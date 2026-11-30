@@ -6,6 +6,12 @@ struct ContractFixtureTests {
         do {
             try payloadFixturesDecode()
             try envelopeFixturesDecode()
+            let hookUpdate = try requireUpdate("tmux_hook_notification_event.json").tmuxHooks
+            expect(hookUpdate?.refresh == false, "a named hook should be scoped to its server")
+            expect(hookUpdate?.notifications.first?.server == "questmaster", "tmux hook server did not decode")
+            expect(hookUpdate?.notifications.first?.name == "session-closed", "tmux hook name did not decode")
+            let hookRefresh = try requireUpdate("tmux_hook_refresh_event.json").tmuxHooks
+            expect(hookRefresh?.refresh == true && hookRefresh?.notifications.isEmpty == true, "tmux hook refresh did not decode")
             try agentAvailabilityFixturesMatch()
             let emptyCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data("{}".utf8))
             expect(emptyCounts == PullRequestCounts(), "omitted PR counts should default to zero")

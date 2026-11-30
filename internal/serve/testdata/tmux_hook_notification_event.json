@@ -1,0 +1,13 @@
+{
+  "protocol_version": 3,
+  "type": "event",
+  "topic": "tmux_hooks",
+  "data": {
+    "notifications": [
+      {
+        "server": "questmaster",
+        "name": "session-closed"
+      }
+    ]
+  }
+}

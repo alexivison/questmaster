@@ -96,6 +96,7 @@ final class ServeConnectionCancellation: @unchecked Sendable {
 final class UnixSocketServeClient: @unchecked Sendable {
     private let connect: () throws -> Int32
     private let invalidate: () -> Void
+    private let includeTmuxHooks: Bool
     // A self-test can synchronize on a partial socket read without sleeping.
     private let onRead: (() -> Void)?
     // A self-test can stop after the client has entered its condition wait.
@@ -117,11 +118,12 @@ final class UnixSocketServeClient: @unchecked Sendable {
     private var reportedState: ConnectionState?
     private var onUpdate: ((RuntimeUpdate) -> Void)?
 
-    convenience init(connection: DaemonConnection) {
+    convenience init(connection: DaemonConnection, includeTmuxHooks: Bool = false) {
         let cancellation = ServeConnectionCancellation()
         self.init(
             connect: { try connection.connect(cancellation: cancellation) },
             invalidate: { connection.invalidate() },
+            includeTmuxHooks: includeTmuxHooks,
             cancellation: cancellation
         )
     }
@@ -130,6 +132,7 @@ final class UnixSocketServeClient: @unchecked Sendable {
     init(
         connect: @escaping () throws -> Int32,
         invalidate: @escaping () -> Void,
+        includeTmuxHooks: Bool = false,
         onRead: (() -> Void)? = nil,
         onRetryWait: (() -> Void)? = nil,
         retryDelays: [TimeInterval]? = nil,
@@ -137,13 +140,14 @@ final class UnixSocketServeClient: @unchecked Sendable {
     ) {
         self.connect = connect
         self.invalidate = invalidate
+        self.includeTmuxHooks = includeTmuxHooks
         self.onRead = onRead
         self.onRetryWait = onRetryWait
         self.retryDelays = retryDelays ?? Self.defaultRetryDelays
         self.cancellation = cancellation
     }
 
-    /// Streams tracker updates, each carrying `.connected`, and every other connection state as an update of its own.
+    /// Streams tracker and opted-in tmux hook updates, and reports other connection states as standalone updates.
     func start(onUpdate: @escaping (RuntimeUpdate) -> Void) {
         self.onUpdate = onUpdate
 
@@ -266,7 +270,8 @@ final class UnixSocketServeClient: @unchecked Sendable {
 
     private func sendInitialRequests(on socket: Int32) throws {
         try send(["id": "1", "method": "tracker"], on: socket)
-        try send(["id": "2", "method": "subscribe", "topics": ["tracker"]], on: socket)
+        let topics = includeTmuxHooks ? ["tracker", "tmux_hooks"] : ["tracker"]
+        try send(["id": "2", "method": "subscribe", "topics": topics], on: socket)
     }
 
     private func send(_ object: [String: Any], on socket: Int32) throws {
@@ -340,13 +345,14 @@ final class UnixSocketServeClient: @unchecked Sendable {
 
     private func handle(_ line: Data) -> LineHandleResult {
         do {
-            // A decoded line is a tracker (the only topic the stream subscribes to), so the connection is live.
             guard var update = try ServeContract.update(fromLine: line) else {
                 return .handled
             }
-            connection.receivedTracker()
-            reportedState = connection.state
-            update.connection = connection.state
+            if update.tracker != nil {
+                connection.receivedTracker()
+                reportedState = connection.state
+                update.connection = connection.state
+            }
             onUpdate?(update)
         } catch ServeClientError.protocolMismatch(let message) {
             connection.incompatible(message)
