@@ -18,6 +18,10 @@ enum TrackerShellMetrics {
     /// The section is as tall as its rows up to this: five of them. Past it the section scrolls inside itself, so many
     /// shells never push the section past the column's bottom (at the 600pt minimum window the plates still keep room).
     static let maxHeight: CGFloat = 175
+
+    static func height(for count: Int) -> CGFloat {
+        min(CGFloat(count) * rowHeight, maxHeight)
+    }
 }
 
 /// The icon disc of a shell row: the panel's fill, a 1pt border in the look's icon-border colour (`item` at rest, as the
@@ -149,7 +153,7 @@ struct TrackerShellRows: View {
             ListScrollView {
                 rows
             }
-            .frame(height: min(CGFloat(shells.count) * TrackerShellMetrics.rowHeight, TrackerShellMetrics.maxHeight))
+            .frame(height: TrackerShellMetrics.height(for: shells.count))
             .onAppear { reveal(with: proxy) }
             .onChange(of: sessions.map(\.id)) { reveal(with: proxy) }
             .onChange(of: selectedID) { _, id in

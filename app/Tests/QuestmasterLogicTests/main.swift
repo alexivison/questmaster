@@ -66,6 +66,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("TrackerCastTests") { TrackerCastTests.run() }
         timed("TrackerAvatarPoseTests") { TrackerAvatarPoseTests.run() }
         timed("TrackerAvatarFamiliarTests") { TrackerAvatarFamiliarTests.run() }
+        timed("TrackerSpriteSizeTests") { TrackerSpriteSizeTests.run() }
         timed("TrackerCompanyLayoutTests") { TrackerCompanyLayoutTests.run() }
         timed("TrackerCompanyNameTagsTests") { TrackerCompanyNameTagsTests.run() }
         timed("TrackerCompanyEntranceTests") { TrackerCompanyEntranceTests.run() }

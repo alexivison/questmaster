@@ -76,6 +76,7 @@ enum SettingsSection: CaseIterable {
     case projects
     case watcher
     case tmux
+    case tracker
 
     var title: String {
         switch self {
@@ -87,6 +88,8 @@ enum SettingsSection: CaseIterable {
             return "Tmux"
         case .watcher:
             return "Watcher"
+        case .tracker:
+            return "Tracker"
         }
     }
 
@@ -100,6 +103,8 @@ enum SettingsSection: CaseIterable {
             return .discShellTerminal
         case .watcher:
             return .watcherEye
+        case .tracker:
+            return .trackerBanner
         }
     }
 }
@@ -177,6 +182,8 @@ struct SettingsSheetView: View {
                 TmuxSettingsView(model: model.tmux)
             case .watcher:
                 watcherColumn
+            case .tracker:
+                TrackerSettingsView(model: model)
             }
         }
         .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
@@ -467,6 +474,8 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var reviewerCommand: String
     @Published private(set) var reviewerFieldFocused = false
     @Published private(set) var reviewerFocusNonce = 0
+    @Published private(set) var focusedSpriteRole = TrackerSpriteRole.master
+    @Published private var spriteSizes: [TrackerSpriteRole: TrackerSpriteSize]
     let projects: SettingsProjectsModel
     let tmux: TmuxSettingsPageModel
     /// The projects' changes redraw the sheet too, since its error row belongs to the sheet.
@@ -497,6 +506,7 @@ final class SettingsSheetModel: ObservableObject {
         self.dismiss = dismiss
         self.defaults = defaults
         reviewerCommand = PullRequestReviewerPreference.command(in: defaults)
+        spriteSizes = Dictionary(uniqueKeysWithValues: TrackerSpriteRole.allCases.map { ($0, $0.size(in: defaults)) })
         let rowCount = RoleDefaultsSettingsModel.defaultAgents.count * RoleDefaultsSettingsModel.roles.count
         modelRequestIDs = Array(repeating: 0, count: rowCount)
         effortRequestIDs = Array(repeating: 0, count: rowCount)
@@ -757,6 +767,7 @@ final class SettingsSheetModel: ObservableObject {
         state.endPickerSearch()
         focusedAvailabilityToggleAgent = next == .modelsAndReasoning && !canUseAvailability(for: state.selectedAgent) ? state.selectedAgent : nil
         reviewerFieldFocused = false
+        focusedSpriteRole = .master
         sinkNonce += 1
         section = next
         if next == .tmux { tmux.loadIfNeeded() }
@@ -765,6 +776,17 @@ final class SettingsSheetModel: ObservableObject {
     func setReviewerCommand(_ command: String) {
         reviewerCommand = command
         PullRequestReviewerPreference.save(command, in: defaults)
+    }
+
+    func spriteSize(for role: TrackerSpriteRole) -> TrackerSpriteSize {
+        spriteSizes[role] ?? .standard
+    }
+
+    func setSpriteSize(_ size: TrackerSpriteSize, for role: TrackerSpriteRole) {
+        focusedSpriteRole = role
+        guard spriteSize(for: role) != size else { return }
+        spriteSizes[role] = size
+        role.save(size, in: defaults)
     }
 
     func setReviewerFieldFocus(_ focused: Bool) {
@@ -890,7 +912,7 @@ final class SettingsSheetModel: ObservableObject {
         ).handle(event)
     }
 
-    /// Models and Watcher have text fields. Projects and Tmux take list keys.
+    /// Models and Watcher have text fields. Tracker's size controls take select-only keys.
     private var modalKeyContext: ModalKeyContext {
         switch section {
         case .modelsAndReasoning:
@@ -902,12 +924,14 @@ final class SettingsSheetModel: ObservableObject {
         case .watcher:
             // The sidebar and command field are both focus stops.
             return ModalKeyContext(focus: reviewerFieldFocused ? .line : nil, fieldCount: 2, hasTextFields: true, submitting: false, submits: true)
+        case .tracker:
+            return ModalKeyContext(focus: .select, fieldCount: TrackerSpriteRole.allCases.count, hasTextFields: false, submitting: false, submits: false)
         }
     }
 
     private func submit() {
         switch section {
-        case .modelsAndReasoning: break
+        case .modelsAndReasoning, .tracker: break
         case .projects: projects.submit()
         case .tmux: tmux.performFocused()
         case .watcher: toggleReviewerFieldFocus()
@@ -951,14 +975,23 @@ final class SettingsSheetModel: ObservableObject {
             tmux.moveFocus(delta)
         case .watcher:
             toggleReviewerFieldFocus()
+        case .tracker:
+            let roles = TrackerSpriteRole.allCases
+            if let index = roles.firstIndex(of: focusedSpriteRole) {
+                focusedSpriteRole = roles[(index + delta + roles.count) % roles.count]
+            }
         }
     }
 
     private func cycleFocused(_ delta: Int) {
-        guard section == .modelsAndReasoning else {
-            return
+        switch section {
+        case .modelsAndReasoning:
+            cycleFocusedValue(delta)
+        case .tracker:
+            setSpriteSize(spriteSize(for: focusedSpriteRole).stepped(by: delta), for: focusedSpriteRole)
+        default:
+            break
         }
-        cycleFocusedValue(delta)
     }
 
     private func handleFieldKey(_ event: NSEvent) -> Bool {
@@ -992,7 +1025,7 @@ final class SettingsSheetModel: ObservableObject {
         if section == .projects {
             return projects.handleKey(press)
         }
-        if section == .watcher {
+        if section == .watcher || section == .tracker {
             return false
         }
         if Keymap.matches(press, .previousTab) {

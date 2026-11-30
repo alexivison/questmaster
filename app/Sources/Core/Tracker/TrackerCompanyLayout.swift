@@ -51,6 +51,10 @@ public enum TrackerCompanyLayout {
             return Result(familiars: [], overflow: overflow)
         }
         let start = slotWidth / 2 + soloOffset
+        if row.capacity == 1 {
+            let left = min(start - restWidth / 2, slotWidth - restWidth)
+            return Result(familiars: [Familiar(index: 0, restWidth: restWidth, left: max(designInset, left))], overflow: overflow)
+        }
         let fullCentre = designInset + (Double(row.capacity - 1) * row.pitch + restWidth) / 2
         let progress = shown == row.capacity ? 1 : Double(shown - 1) / Double(row.capacity - 1)
         // The first familiar's left edge: `designInset` for a full row, and for fewer workers the full row's first place, moved toward the
@@ -70,6 +74,16 @@ public enum TrackerCompanyLayout {
             return nil
         }
         return rows.firstIndex { count <= $0.capacity } ?? rows.count - 1
+    }
+
+    /// At a larger pixel step, keep the authored pitch proportional to the art and recompute how
+    /// many figures can fit before the marker. The available width starts at `designInset`.
+    public static func scaledRow(_ row: TrackerCompanyRow, by scale: Double, restWidth: Double, availableWidth: Double) -> TrackerCompanyRow? {
+        let pitch = row.pitch * scale
+        guard pitch > 0, restWidth <= availableWidth else { return nil }
+        let fits = 1 + ((availableWidth - restWidth) / pitch).rounded(.down)
+        let capacity = fits >= Double(row.capacity) ? row.capacity : Int(fits)
+        return TrackerCompanyRow(pitch: pitch, capacity: capacity)
     }
 
     /// How far a familiar's art moves down from the baseline, in points, so its visible bottom sits `belowFeet` below the master's feet.

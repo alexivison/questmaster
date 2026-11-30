@@ -225,6 +225,10 @@ struct TrackerRootView: View {
     private let keyboardBridge: TrackerKeyboardBridge?
     @ObservedObject private var newSessionPresenter: NewSessionSheetPresenter
     @ObservedObject private var destructiveConfirmationPresenter: DestructiveConfirmationPresenter
+    @AppStorage(TrackerSpriteRole.master.preferenceKey) private var masterSpriteSize = TrackerSpriteSize.standard
+    @AppStorage(TrackerSpriteRole.worker.preferenceKey) private var workerSpriteSize = TrackerSpriteSize.standard
+    @AppStorage(TrackerSpriteRole.company.preferenceKey) private var companySpriteSize = TrackerSpriteSize.standard
+    @Environment(\.displayScale) private var displayScale
 
     @State private var commandState = TrackerCommandState()
     @State private var listKeys = ListKeyResolver()
@@ -259,7 +263,21 @@ struct TrackerRootView: View {
     }
 
     var body: some View {
-        trackerContent()
+        GeometryReader { geometry in
+            let sizing = TrackerAvatarMetrics.sizing(
+                master: masterSpriteSize, worker: workerSpriteSize, company: companySpriteSize, displayScale: displayScale,
+                height: geometry.size.height, shellCount: trackerProjection.tracker.shells.count
+            )
+            trackerContent(sizing: sizing)
+                .onChange(of: sizing, initial: true) { _, sizing in
+                    if companyStage.sizing != sizing {
+                        companyStage.setSizing(sizing)
+                        TrackerAvatarLibrary.prefetch(for: trackerProjection.sessions, sizing: sizing)
+                    }
+                }
+        }
+        // Under the full-size-content titlebar, the safe area would lower the Tracker relative to the action bar.
+        .ignoresSafeArea()
         .background(TrackerKeyboardHandlerUpdater(
             bridge: keyboardBridge,
             onKeyDown: { handleKeyDown($0) },
@@ -299,7 +317,7 @@ struct TrackerRootView: View {
         .onDisappear(perform: removeRuntimeObservation)
     }
 
-    private func trackerContent() -> some View {
+    private func trackerContent(sizing: TrackerAvatarSizing) -> some View {
         let tracker = trackerProjection.tracker
         let repos = tracker.repos
         let rows = trackerProjection.selectableRows
@@ -359,7 +377,7 @@ struct TrackerRootView: View {
         let content = VStack(alignment: .leading, spacing: 0) {
             list
             if let tagContent {
-                avatarBlock()
+                avatarBlock(sizing: sizing)
                 SelectedSessionTag(content: tagContent, onCopyID: copySessionID)
                     .padding(.leading, TrackerListMetrics.sidePadding)
                     // Last in the column, the tag's bottom sits on the column's own inset, level with the dock's bottom.
@@ -393,14 +411,11 @@ struct TrackerRootView: View {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // The tracker's top is `sideCardInset` below the window's top, under the full-size-content titlebar, whose safe
-        // area would push the banner down off the action bar header's top (which ignores it too).
-        .ignoresSafeArea()
     }
 
-    /// The avatar's sole stands `avatarBannerGap` above the banner below its fixed slot, above the pinned shell section.
-    private func avatarBlock() -> some View {
-        TrackerCompanySlot(avatar: avatarStage, company: companyStage)
+    /// The avatar's sole stands `avatarBannerGap` above the banner, above the pinned shell section.
+    private func avatarBlock(sizing: TrackerAvatarSizing) -> some View {
+        TrackerCompanySlot(avatar: avatarStage, company: companyStage, sizing: sizing)
         .padding(.leading, TrackerListMetrics.sidePadding)
         .padding(.bottom, TrackerListMetrics.avatarBannerGap)
         // Tall poses reach over the scrolling plates; the banner above this layer covers art below the sole.
@@ -444,7 +459,7 @@ struct TrackerRootView: View {
     private func feedAvatar() {
         let sessions = trackerProjection.sessions
         let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
-        TrackerAvatarLibrary.prefetch(for: sessions)
+        TrackerAvatarLibrary.prefetch(for: sessions, sizing: companyStage.sizing)
         avatarStage.observe(sessions: sessions, attachedID: attachedID)
         companyStage.observe(sessions: sessions, attachedID: attachedID)
     }

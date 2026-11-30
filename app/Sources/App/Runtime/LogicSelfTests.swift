@@ -169,6 +169,8 @@ enum LogicSelfTests {
         ("testEveryClassHasAHeadBoxInItsArt", testEveryClassHasAHeadBoxInItsArt),
         ("testEveryCompanyFrameIsPresentAtItsDeviceSize", testEveryCompanyFrameIsPresentAtItsDeviceSize),
         ("testTheCompanySizeFollowsTheCount", testTheCompanySizeFollowsTheCount),
+        ("testCompanySpriteSizesFollowTheBackingGridAndFit", testCompanySpriteSizesFollowTheBackingGridAndFit),
+        ("testAvatarAnchorAlignsToWindowPixels", testAvatarAnchorAlignsToWindowPixels),
         ("testCompanyFramesCarryAOnePixelOutlineAndTheWorkerSlotDoesNot", testCompanyFramesCarryAOnePixelOutlineAndTheWorkerSlotDoesNot),
         ("testTheWarHoundDrawsAtItsScaleOnTheBaseline", testTheWarHoundDrawsAtItsScaleOnTheBaseline),
         ("testMotionTokensShareOneEasingAndFollowReduceMotion", testMotionTokensShareOneEasingAndFollowReduceMotion),
@@ -303,6 +305,7 @@ enum LogicSelfTests {
         ("testSettingsSearchOwnsTypingAndRestoresOnEscape", testSettingsSearchOwnsTypingAndRestoresOnEscape),
         ("testSettingsArrangeMovesAProjectWithShiftJAndK", testSettingsArrangeMovesAProjectWithShiftJAndK),
         ("testWatcherSettingsKeyboardFocusAndCommandPersistence", testWatcherSettingsKeyboardFocusAndCommandPersistence),
+        ("testTrackerSettingsApplyAndPersistSpriteSizes", testTrackerSettingsApplyAndPersistSpriteSizes),
         ("testTmuxSettingsRendersAtSheetSize", testTmuxSettingsRendersAtSheetSize),
         ("testSettingsCloseDoesNotWaitForInFlightSaves", testSettingsCloseDoesNotWaitForInFlightSaves),
         ("testSettingsFailedSaveSurfacesErrorMessage", testSettingsFailedSaveSurfacesErrorMessage),
@@ -2648,11 +2651,13 @@ enum LogicSelfTests {
         }
         avatar.sprites = art.sprites
         avatar.configure(pose: .callingOut, beat: 0, finish: nil, reduceMotion: true)
-        let slot = fixture.view.convert(avatar.bounds, from: avatar)
+        let windowSlot = avatar.convert(avatar.bounds, to: nil)
+        let alignedSlot = fixture.window.backingAlignedRect(windowSlot, options: .alignAllEdgesNearest)
+        let slot = fixture.view.convert(alignedSlot, from: nil)
         let sole = fixture.view.isFlipped ? slot.maxY : fixture.size.height - slot.minY
         let scale: CGFloat = 2
         // Art column 7 of the marker, measured from the body column at the slot's centre.
-        let column = Int((slot.minX + slot.width / 2 + CGFloat(7 - pose.bodyColumn) * TrackerAvatarDesign.pixelPoints) * scale)
+        let column = Int((slot.midX + (CGFloat(7 - pose.bodyColumn) + 0.5) * avatar.scale) * scale)
         let soleRow = Int(sole * scale) - 1
         let hangingRow = Int((sole + 2) * scale)
         var probe: PixelProbe?
@@ -3408,6 +3413,65 @@ enum LogicSelfTests {
         }
     }
 
+    private static func testCompanySpriteSizesFollowTheBackingGridAndFit() throws {
+        let stage = TrackerCompanyStage(clock: { 0 })
+        let master = try testRow(["id": "qm-master", "session_type": "master", "class": "wizard"])
+        let workers = try (0..<8).map { index in
+            try testRow(["id": "qm-w\(index)", "session_type": "worker", "parent_id": master.id, "class": "wizard"])
+        }
+        for displayScale: CGFloat in [1, 2] {
+            var widths: [CGFloat] = []
+            for size in TrackerSpriteSize.allCases {
+                stage.setSizing(TrackerAvatarMetrics.sizing(
+                    master: .small, worker: .small, company: size,
+                    displayScale: displayScale, height: 720, shellCount: 0
+                ))
+                stage.observe(sessions: [master, workers[0]], attachedID: master.id)
+                guard let solo = stage.companions.first else { throw TestFailure("a lone worker should draw at every size") }
+                widths.append(solo.sprites.restWidth(pixel: solo.pixel))
+
+                stage.observe(sessions: [master] + workers, attachedID: master.id)
+                try expect(!stage.companions.isEmpty && stage.companions.count + stage.overflow == workers.count,
+                           "every worker should be drawn or counted at \(size) on a \(displayScale)x display")
+                let markerLeft = TrackerAvatarMetrics.slotWidth - Space.row - TrackerCompanyMetrics.discSize
+                try expect(stage.hoverAreas.allSatisfy { $0.left >= 0 && $0.left + $0.width <= markerLeft },
+                           "a full company should fit before the overflow marker")
+                try expect(([solo] + stage.companions).allSatisfy { companion in
+                    [companion.pixel, companion.bodyX, companion.drop].allSatisfy { point in
+                        (point * displayScale).rounded() == point * displayScale
+                    }
+                }, "each familiar and its placement should land on the backing grid")
+            }
+            try expect(widths == widths.sorted() && Set(widths).count == widths.count,
+                       "a lone worker beside a master should grow at each company setting, got \(widths)")
+        }
+    }
+
+    private static func testAvatarAnchorAlignsToWindowPixels() throws {
+        guard let art = TrackerAvatarLibrary.sprites[TrackerAvatarArtKey(kind: .master, classID: "wizard")] else {
+            throw TestFailure("the avatar test needs its sprite")
+        }
+        for displayScale: CGFloat in [1, 2] {
+            let size = CGSize(width: 300, height: 300)
+            let window = HeadlessWindow(size: size, scale: displayScale)
+            let container = NSView(frame: CGRect(origin: .zero, size: size))
+            let avatar = TrackerAvatarView(frame: CGRect(
+                x: 0.25, y: 0.25, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight
+            ))
+            container.addSubview(avatar)
+            window.contentView = container
+            defer { window.close() }
+            avatar.sprites = art
+            avatar.scale = TrackerSpriteSize.standard.pixelPoints(for: .master, displayScale: displayScale)
+            avatar.configure(pose: .idle, beat: 0, finish: nil, reduceMotion: true)
+            avatar.layoutSubtreeIfNeeded()
+            guard let figure = avatar.layer?.sublayers?.first else { throw TestFailure("the idle figure should have a layer") }
+            let backing = window.convertToBacking(avatar.convert(figure.frame, to: nil))
+            try expect([backing.minX, backing.minY, backing.maxX, backing.maxY].allSatisfy { abs($0 - $0.rounded()) < 1e-6 },
+                       "the sprite should land on whole backing pixels even when its slot starts between pixels, got \(backing)")
+        }
+    }
+
     /// A PNG's pixel size, read from its file. Nil when it can't be read.
     private static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
         guard let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) else {
@@ -3498,8 +3562,9 @@ enum LogicSelfTests {
         return (first.column...last.column, first.row...last.row)
     }
 
-    /// Masters and workers reserve one fixed-width banner and avatar slot, with or without shells or class art.
+    /// At the same sizes, masters and workers reserve the same banner and avatar slot with or without shells or class art.
     private static func testTheAvatarStandsOnTheFullWidthBannerAboveTheShells() throws {
+        let slotHeight = TrackerAvatarMetrics.slotHeight(for: TrackerAvatarSizing(masterPixel: 1, workerPixel: 1, displayScale: 1))
         for shells in [0, 3] {
             for sessionClass in ["wizard", "paladin", ""] {
                 for viewed in ["master-0", "worker-0"] {
@@ -3515,7 +3580,7 @@ enum LogicSelfTests {
                     let slot = fixture.view.convert(avatar.bounds, from: avatar)
                     let sole = fixture.view.isFlipped ? slot.maxY : fixture.size.height - slot.minY
                     try expect(abs(sole + TrackerListMetrics.avatarBannerGap - bannerTop) < 1, "\(sessionClass) with \(shells) shells: the sole should stand \(TrackerListMetrics.avatarBannerGap) above the banner top at \(bannerTop), got \(sole)")
-                    try expect(slot.size == CGSize(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight),
+                    try expect(slot.size == CGSize(width: TrackerAvatarMetrics.slotWidth, height: slotHeight),
                                "the reserved slot should keep the same size for every class")
                     try expect(abs(slot.minX - TrackerListMetrics.sidePadding) < 1, "the avatar and banner should start at the plates' leading inset")
 
@@ -10146,6 +10211,54 @@ enum LogicSelfTests {
         try expect(model.projects.projectRows.map(\.name) == ["alpha", "gamma", "beta"], "J should move beta down, got \(model.projects.projectRows.map(\.name))")
         try expect(try press("K", ignoring: "K", keyCode: 40, flags: .shift), "K should be taken")
         try expect(model.projects.projectRows.map(\.name) == ["alpha", "beta", "gamma"], "K should move beta back up, got \(model.projects.projectRows.map(\.name))")
+    }
+
+    private static func testTrackerSettingsApplyAndPersistSpriteSizes() throws {
+        let suiteName = "Questmaster.TrackerSizeTests.\(UUID())"
+        guard let defaults = UserDefaults(suiteName: suiteName) else { throw TestFailure("test preferences should be available") }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let master = try testRow(["id": "qm-master", "session_type": "master", "class": "wizard", "state": "idle"])
+        let worker = try testRow(["id": "qm-worker", "session_type": "worker", "parent_id": master.id, "class": "wizard", "state": "idle"])
+        let store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: master.id)
+        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", sessions: [master, worker])])))
+        let presentation = SettingsSheetPresentation(
+            mutationClient: StubMutationClient(result: .success(ServeMutationAck(data: nil))),
+            modelClient: nil, effortClient: nil, runtime: store
+        )
+        let model = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
+        model.selectSection(.tracker)
+        try expect(TrackerSpriteRole.allCases.allSatisfy { model.spriteSize(for: $0) == .standard }, "each size should start at Standard")
+
+        let view = NSHostingView(rootView: TrackerRootView(
+            store: store, newSessionPresenter: NewSessionSheetPresenter(),
+            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
+        )
+        .environment(\.displayScale, 2)
+        .defaultAppStorage(defaults))
+        let window = HeadlessWindow(size: CGSize(width: 340, height: 720), scale: 2)
+        window.contentView = view
+        window.show()
+        defer { window.close() }
+
+        func shows(_ kind: TrackerAvatarArtKind, at scale: CGFloat) -> Bool {
+            descendants(of: view).compactMap { $0 as? TrackerAvatarView }.contains { $0.sprites?.kind == kind && $0.scale == scale }
+        }
+        try expect(waitUntil { shows(.master, at: 1.5) }, "the Tracker should open at the original master size")
+        try expect(model.handle(try keyEvent("l", keyCode: 37)), "l should increase the focused master size")
+        try expect(waitUntil { shows(.master, at: 2) }, "the master should grow without another snapshot or reopening the Tracker")
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.focusedSpriteRole == .worker, "j should focus the worker size")
+        try expect(model.handle(try keyEvent("h", keyCode: 4)), "h should decrease the worker size")
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.focusedSpriteRole == .company,
+                   "j should move from the attached worker size to the company size")
+        try expect(model.handle(try keyEvent("l", keyCode: 37)), "l should increase the company size")
+        try expect(waitUntil { shows(.familiar, at: 1) }, "a worker beside its master should grow while the attached worker size is Small")
+        store.setCurrentTerminalSessionID(worker.id)
+        try expect(waitUntil { shows(.familiar, at: 0.5) }, "the attached worker should use its own smaller size while the company size is Large")
+
+        let reopened = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
+        try expect(reopened.spriteSize(for: .master) == .large && reopened.spriteSize(for: .worker) == .small
+                   && reopened.spriteSize(for: .company) == .large, "Settings should remember all three sizes independently")
     }
 
     private static func testSettingsCyclingAFieldSendsItsRoleDefaultImmediately() throws {

@@ -16,6 +16,7 @@ struct TrackerCompanyLayoutTests {
         groupCentreMovesInEqualStepsTowardTheFullRow()
         designedRowCountsWorkersPastItsCapacity()
         designedRowsEndLeftOfTheMarker()
+        enlargedRowsKeepTheirPitchAndFitBeforeTheMarker()
         visibleBottomsDropBelowTheFeet()
         familiarScalesComeFromTheirFiles()
         companyRowComesFromTheFile()
@@ -295,6 +296,22 @@ struct TrackerCompanyLayoutTests {
             expect(TrackerCompanyLayout.sizeIndex(count: rows[2].capacity + 1, rows: rows) == 2,
                    "past the \(entry.name)'s 1x full row the 1x size should draw, with the marker")
         }
+    }
+
+    private static func enlargedRowsKeepTheirPitchAndFitBeforeTheMarker() {
+        let row = TrackerCompanyRow(pitch: 47, capacity: 5)
+        let availableWidth = markerLeft - TrackerCompanyLayout.designInset
+        let fitted = TrackerCompanyLayout.scaledRow(row, by: 2, restWidth: 100, availableWidth: availableWidth)
+        expect(fitted == TrackerCompanyRow(pitch: 94, capacity: 2), "twice the pitch should leave room for two workers")
+        let solo = TrackerCompanyLayout.scaledRow(row, by: 4, restWidth: 200, availableWidth: availableWidth)
+        expect(solo == TrackerCompanyRow(pitch: 188, capacity: 1), "four times the pitch should leave room for one worker")
+        if let solo {
+            let result = designed(1, solo, width: 200)
+            expect(rowCentre(result, width: 200) == bodyCentre + TrackerCompanyLayout.soloOffset,
+                   "a worker that fills its row should still stand to the right of the master when alone")
+        }
+        expect(TrackerCompanyLayout.scaledRow(row, by: 6, restWidth: 300, availableWidth: availableWidth) == nil,
+               "art wider than the available row should be skipped")
     }
 
     // MARK: Helpers
