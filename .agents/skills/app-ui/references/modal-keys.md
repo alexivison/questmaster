@@ -16,8 +16,8 @@ fields (`ModalKeyContext.hasTextFields`), and the focused part decides the rest:
   keys in those searches type, and Tab or Return picks a suggestion. ⌥k is no field key.
 - **Settings' model and reasoning pickers**: printable keys, including h/l and j/k, start a search. ←/→ cycle in
   SELECT; Esc or leaving the field discards the query without changing its default.
-- **Settings' Watcher command** uses Return to enter and leave its text field. While editing, letters belong to the
-  command. In the sidebar, J/K move between sections.
+- **Settings' Watcher command** uses the form's movement keys and Return to switch between the sidebar and the command
+  field. While editing, letters belong to the command. In the sidebar, J/K move between sections.
 - **The Quest Log** applies the rule per focused part: its filter is a text field, its list is a list
   (`ListCapabilities.modalMoves`). With no suggestion showing, the filter's ↑/↓ are the caret's (`FilterFieldKey`'s
   `arrowsMoveList` is off there), while ⌃p and ⌃n still move the list, as vim's previous and next do.

@@ -301,7 +301,7 @@ enum LogicSelfTests {
         ("testSettingsSearchPicksDefaultsWithoutSavingQueries", testSettingsSearchPicksDefaultsWithoutSavingQueries),
         ("testSettingsSearchOwnsTypingAndRestoresOnEscape", testSettingsSearchOwnsTypingAndRestoresOnEscape),
         ("testSettingsArrangeMovesAProjectWithShiftJAndK", testSettingsArrangeMovesAProjectWithShiftJAndK),
-        ("testWatcherSettingsSavesReviewerCommand", testWatcherSettingsSavesReviewerCommand),
+        ("testWatcherSettingsKeyboardFocusAndCommandPersistence", testWatcherSettingsKeyboardFocusAndCommandPersistence),
         ("testTmuxSettingsRendersAtSheetSize", testTmuxSettingsRendersAtSheetSize),
         ("testSettingsCloseDoesNotWaitForInFlightSaves", testSettingsCloseDoesNotWaitForInFlightSaves),
         ("testSettingsFailedSaveSurfacesErrorMessage", testSettingsFailedSaveSurfacesErrorMessage),
@@ -4448,7 +4448,8 @@ enum LogicSelfTests {
         let route = try TmuxRoute(sessionID: "qm-attached", label: "dev-review", configFiles: ["/tmp/config.conf"], live: true, createdUnix: 1)
         let url = URL(string: "https://github.com/example/repo/pull/42?label=$(example)&ref=base")!
         let prefix = ["-L", "dev-review", "-f", "/tmp/config.conf"]
-        let select = ["select-window", "-t", "=qm-attached:@8", ";", "select-pane", "-t", "%9"]
+        let exitPolicy = ["set-option", "-p", "-t", "%9", "remain-on-exit", "failed"]
+        let select = exitPolicy + [";", "select-window", "-t", "=qm-attached:@8", ";", "select-pane", "-t", "%9"]
         var calls: [[String]] = []
         var panes = "%1\t@0\t0\t\n"
         func open(_ command: String = "tuicr pr") throws {
@@ -4468,35 +4469,38 @@ enum LogicSelfTests {
         }
 
         try open()
-        try expect(calls.map { $0[0] } == ["list-panes", "new-window", "set-option", "select-window"], "first open should create, configure, and select a review pane")
+        try expect(calls.map { $0[0] } == ["list-panes", "new-window", "set-option"], "first open should select the review window as it creates it")
         try expect(calls[0].starts(with: ["list-panes", "-s", "-t", "=qm-attached:"]), "review lookup should stay in the exact session")
         try expect(calls[1].contains("=qm-attached:") && calls[1].contains("/bin/sleep"), "the setup pane should open in the exact session")
+        try expect(!calls[1].contains("-d"), "the review window should be visible during startup")
         let setup = calls[2].split(separator: ";").map { Array($0) }
         try expect(setup.count == 4, "setup should configure the pane and launch the reviewer")
-        try expect(setup[0] == ["set-option", "-p", "-t", "%9", "remain-on-exit", "on"], "an instant exit must retain its output")
+        try expect(setup[0] == exitPolicy, "successful exits should close the pane and failures should retain their output")
         try expect(setup[1] == ["set-option", "-q", "-p", "-t", "%9", "remain-on-exit-format", ""], "the tmux exit banner should leave the review output in view")
         try expect(setup[2].count == 6 && setup[2].starts(with: ["set-option", "-p", "-t", "%9", "@questmaster_review"]),
                    "the tag should belong to the new pane ID")
         try expect(setup[3].starts(with: ["respawn-pane", "-k", "-t", "%9", "-e", "PATH=/test/bin"]), "launch should replace the setup process with the reviewer's PATH")
         try expect(Array(setup[3].suffix(2)) == ["tuicr pr \"$1\"", url.absoluteString], "the configured command and PR URL should be separate arguments")
-        try expect(calls[3] == select, "opening should select the returned window and pane IDs")
+        try expect(setup[3].contains { $0.contains("Opening PR reviewer…") }, "the launcher should show feedback while the reviewer starts")
         let tag = setup[2][5]
 
         calls.removeAll()
         panes += "%9\t@8\t0\t\(tag)\n"
         try open()
-        try expect(calls.count == 2 && calls.last == select, "opening the same PR should reuse the live reviewer")
+        try expect(calls.count == 2 && calls.last == select, "opening the same PR should reuse the live reviewer and update its exit policy")
 
         calls.removeAll()
         panes = "%9\t@8\t1\t\(tag)\n"
         try open()
-        try expect(calls.map { $0[0] } == ["list-panes", "respawn-pane", "select-window"], "a retained dead pane should reopen the reviewer")
-        try expect(calls[1].starts(with: ["respawn-pane", "-t", "%9", "-e", "PATH=/test/bin"]) && Array(calls[1].suffix(2)) == Array(setup[3].suffix(2)),
+        let selectBeforeRetry = select + [";"]
+        try expect(calls.count == 2 && calls[1].starts(with: selectBeforeRetry), "a retained pane should be selected before the reviewer restarts in the same tmux call")
+        let retry = calls[1].dropFirst(selectBeforeRetry.count)
+        try expect(retry.starts(with: ["respawn-pane", "-t", "%9", "-e", "PATH=/test/bin"]) && Array(retry.suffix(2)) == Array(setup[3].suffix(2)),
                    "retry should launch the configured command and URL again")
 
         calls.removeAll()
         try open("tuicr pr --appearance dark")
-        try expect(calls.map { $0[0] } == ["list-panes", "new-window", "set-option", "select-window"], "a changed reviewer command should get its own pane")
+        try expect(calls.map { $0[0] } == ["list-panes", "new-window", "set-option"], "a changed reviewer command should get its own pane")
         let newTag = calls[2].split(separator: ";").dropFirst(2).first?.last
         try expect(newTag != nil && newTag != tag, "the tag should distinguish reviewer commands")
     }
@@ -10027,7 +10031,7 @@ enum LogicSelfTests {
                    "tmux section should fit inside Settings, got \(size)")
     }
 
-    private static func testWatcherSettingsSavesReviewerCommand() throws {
+    private static func testWatcherSettingsKeyboardFocusAndCommandPersistence() throws {
         let suiteName = "Questmaster.ReviewerTests.\(UUID())"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             throw TestFailure("test preferences should be available")
@@ -10041,7 +10045,16 @@ enum LogicSelfTests {
         let model = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
         model.selectSection(.watcher)
         try expect(model.reviewerCommand == "tuicr pr", "Settings should default to tuicr")
-        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && model.reviewerFocusNonce == 1, "Return should focus the command field")
+        let tab = try keyEvent("\t", keyCode: 48)
+        let backTab = try keyEvent("\t", keyCode: 48, modifierFlags: [.shift])
+        let enter = try keyEvent("\r", keyCode: 36)
+        try expect(model.handle(tab) && model.reviewerFocusNonce == 1, "Tab should focus the reviewer command from the sidebar")
+
+        model.setReviewerFieldFocus(true)
+        let sidebarFocus = model.sinkNonce
+        try expect(model.handle(backTab) && !model.reviewerFieldFocused && model.sinkNonce == sidebarFocus + 1,
+                   "Shift-Tab should move focus back to the sidebar")
+        try expect(model.handle(enter) && model.reviewerFocusNonce == 2, "Return should focus the command field")
 
         model.setReviewerFieldFocus(true)
         try expect(!model.handle(try keyEvent("J", keyCode: 38, modifierFlags: [.shift])) && model.section == .watcher,
@@ -10049,9 +10062,14 @@ enum LogicSelfTests {
         model.setReviewerCommand("  custom-reviewer pr --split  ")
         let reopened = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
         try expect(reopened.reviewerCommand == "custom-reviewer pr --split", "a new Settings sheet should see the saved command")
-        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && !model.reviewerFieldFocused, "Return should leave the command field")
+        try expect(model.handle(enter) && !model.reviewerFieldFocused, "Return should leave the command field")
         model.setReviewerCommand(" ")
         try expect(PullRequestReviewerPreference.command(in: defaults) == "tuicr pr", "clearing the command should restore tuicr")
+
+        let nextSection = try keyEvent("J", keyCode: 38, modifierFlags: [.shift])
+        try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should be the second section")
+        try expect(reopened.handle(nextSection) && reopened.section == .watcher, "Watcher should be the third section")
+        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Watcher")
     }
 
     private static func testSettingsArrangeMovesAProjectWithShiftJAndK() throws {

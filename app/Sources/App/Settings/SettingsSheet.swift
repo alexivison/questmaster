@@ -74,8 +74,8 @@ enum SettingsMetrics {
 enum SettingsSection: CaseIterable {
     case modelsAndReasoning
     case projects
-    case tmux
     case watcher
+    case tmux
 
     var title: String {
         switch self {
@@ -772,6 +772,15 @@ final class SettingsSheetModel: ObservableObject {
         reviewerFieldFocused = focused
     }
 
+    private func toggleReviewerFieldFocus() {
+        if reviewerFieldFocused {
+            reviewerFieldFocused = false
+            sinkNonce += 1
+        } else {
+            reviewerFocusNonce += 1
+        }
+    }
+
     /// K and J step up and down through the sidebar's sections, wrapping as the agent tabs do. Arranging holds the section: Save
     /// or Esc ends it first.
     private func moveSection(_ delta: Int) {
@@ -891,7 +900,8 @@ final class SettingsSheetModel: ObservableObject {
         case .tmux:
             return ModalKeyContext(focus: nil, fieldCount: TmuxSettingsAction.allCases.count, hasTextFields: false, submitting: false, submits: true)
         case .watcher:
-            return ModalKeyContext(focus: reviewerFieldFocused ? .line : nil, fieldCount: 1, hasTextFields: true, submitting: false, submits: true)
+            // The sidebar and command field are both focus stops.
+            return ModalKeyContext(focus: reviewerFieldFocused ? .line : nil, fieldCount: 2, hasTextFields: true, submitting: false, submits: true)
         }
     }
 
@@ -900,13 +910,7 @@ final class SettingsSheetModel: ObservableObject {
         case .modelsAndReasoning: break
         case .projects: projects.submit()
         case .tmux: tmux.performFocused()
-        case .watcher:
-            if reviewerFieldFocused {
-                reviewerFieldFocused = false
-                sinkNonce += 1
-            } else {
-                reviewerFocusNonce += 1
-            }
+        case .watcher: toggleReviewerFieldFocus()
         }
     }
 
@@ -946,7 +950,7 @@ final class SettingsSheetModel: ObservableObject {
         case .tmux:
             tmux.moveFocus(delta)
         case .watcher:
-            break
+            toggleReviewerFieldFocus()
         }
     }
 
