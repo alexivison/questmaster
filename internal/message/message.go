@@ -130,13 +130,14 @@ func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message str
 }
 
 func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m state.Manifest, target, text string, beforeSend func() error) error {
-	return agent.SpecOf(m.AgentName()).Runtime.Send(ctx, agent.Message{
-		Manifest:     m,
-		PaneIdentity: client.PaneIdentity,
-		Target:       target,
-		Text:         text,
-		BeforeSend:   beforeSend,
-		DialContext:  s.dial,
+	return agent.SpecOf(m.AgentName()).Runtime.Send(ctx, agent.InboxMessage{
+		Manifest: m,
+		PaneIdentity: func(ctx context.Context) (int, string, error) {
+			return client.PaneIdentity(ctx, target)
+		},
+		Text:        text,
+		BeforeSend:  beforeSend,
+		DialContext: s.dial,
 	})
 }
 
@@ -290,7 +291,7 @@ func (s *Service) Read(ctx context.Context, workerID string, lines int) (string,
 		return "", err
 	}
 	if usesSidecar {
-		return formatPiRawPaneOutput(raw, lines), nil
+		return formatSidecarPaneOutput(raw, lines, agent.SpecOf(agentName).DisplayName), nil
 	}
 	filtered := filterAgentPaneLines(m, raw, lines)
 	return strings.Join(filtered, "\n"), nil
@@ -531,12 +532,13 @@ func readHookActivityOutput(sessionID string, lines int, agentName string) (stri
 	return strings.Join(tailLines(strings.Split(snippet, "\n"), lines), "\n"), true
 }
 
-func formatPiRawPaneOutput(raw string, lines int) string {
+func formatSidecarPaneOutput(raw string, lines int, displayName string) string {
+	header := "[raw " + displayName + " pane output — no usable activity sidecar]\n"
 	cleaned := cleanRawPaneLines(raw, lines)
 	if len(cleaned) == 0 {
-		return "[raw Pi pane output — no usable activity sidecar]\n(no captured output)"
+		return header + "(no captured output)"
 	}
-	return "[raw Pi pane output — no usable activity sidecar]\n" + strings.Join(cleaned, "\n")
+	return header + strings.Join(cleaned, "\n")
 }
 
 func cleanRawPaneLines(raw string, max int) []string {

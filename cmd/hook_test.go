@@ -4039,6 +4039,30 @@ func TestHookPiDiscreteChatEventsAndMetadata(t *testing.T) {
 	}
 }
 
+func TestSidecarHookPreservesAgentIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		action  string
+		payload string
+	}{
+		{action: "agent_start", payload: `{}`},
+		{action: "batch", payload: `{"events":[{"action":"agent_start","payload":{}}]}`},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			runner, recorded := newTestRunner(t)
+			const agentName = "example-agent"
+			handlePi(runner, "qm-sidecar", hookOptions{
+				ctx: t.Context(), agent: agentName, action: tc.action, stdin: []byte(tc.payload),
+			}, io.Discard)
+			if len(recorded.events) != 1 || recorded.events[0].Agent != agentName {
+				t.Fatalf("sidecar events = %+v, want one event owned by %q", recorded.events, agentName)
+			}
+			if recorded.lastState == nil || recorded.lastState.Panes["agent"].Agent != agentName {
+				t.Fatalf("sidecar state = %+v, want pane owned by %q", recorded.lastState, agentName)
+			}
+		})
+	}
+}
+
 func TestHookPiBatchPreservesEventOrderAndChatEntries(t *testing.T) {
 	r, rec := newTestRunner(t)
 	stderr := runHookWithStdin(r, "pi", "batch", "qm-chat", map[string]interface{}{

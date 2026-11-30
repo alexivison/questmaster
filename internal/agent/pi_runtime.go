@@ -14,12 +14,13 @@ import (
 
 var piRuntime = Runtime{
 	Hook:                HookPi,
-	CheckInstall:        checkPiInstall,
-	Install:             installPiExtension,
-	ValidateRuntimeDir:  validatePiRuntimeDir,
-	RecoverResumeID:     recoverPiResumeID,
 	NeedsPrivateRuntime: true,
 	AccentFile:          "pi-accent",
+	newHookInstaller:    func() hooks.Installer { return hooks.NewPiInstaller("") },
+	checkInstall:        checkPiInstall,
+	install:             installPiExtension,
+	validateRuntimeDir:  validatePiRuntimeDir,
+	recoverResumeID:     recoverPiResumeID,
 	send:                sendPi,
 }
 
@@ -55,8 +56,8 @@ var (
 
 // recoverPiResumeID captures Pi's resume UUID from hook state and stores it
 // in both the typed agent entry and the legacy extra field.
-func recoverPiResumeID(store *state.Store, m state.Manifest) (bool, error) {
-	resumeID, ok := readPiResumeID(store.Root(), m.SessionID)
+func recoverPiResumeID(store *state.Store, sessionID string, m state.Manifest) (bool, error) {
+	resumeID, ok := readPiResumeID(store.Root(), sessionID)
 	if !ok {
 		return false, nil
 	}
@@ -64,17 +65,20 @@ func recoverPiResumeID(store *state.Store, m state.Manifest) (bool, error) {
 		return false, nil
 	}
 
-	if err := store.Update(m.SessionID, func(m *state.Manifest) {
+	var changed bool
+	err := store.Update(sessionID, func(m *state.Manifest) {
+		if m.AgentName() != "pi" || piResumePersisted(*m, resumeID) {
+			return
+		}
 		for i := range m.Agents {
 			if m.Agents[i].Name == "pi" {
 				m.Agents[i].ResumeID = resumeID
 			}
 		}
 		m.SetExtra("pi_session_id", resumeID)
-	}); err != nil {
-		return false, err
-	}
-	return true, nil
+		changed = true
+	})
+	return changed && err == nil, err
 }
 
 func readPiResumeID(root, sessionID string) (string, bool) {

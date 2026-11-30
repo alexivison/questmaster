@@ -140,15 +140,15 @@ func (r *HookRunner) recordToolDuration(ctx context.Context, agent string, compl
 	}
 }
 
-func toolCommandKey(agent, tool string, input interface{}) string {
+func toolCommandKey(agentName, tool string, input interface{}) string {
 	name := strings.TrimSpace(tool)
 	shellTool := false
-	switch agent {
-	case "claude":
+	switch agent.SpecOf(agentName).Runtime.Hook {
+	case agent.HookClaude:
 		shellTool = name == "Bash"
-	case "codex":
+	case agent.HookCodex:
 		shellTool = name == "Bash" || name == "shell" || name == "exec_command"
-	case "pi":
+	case agent.HookPi:
 		shellTool = name == "bash" || name == "shell" || name == "sh"
 	}
 	if !shellTool {
@@ -1347,14 +1347,14 @@ func pruneActiveSubagents(pane *state.PaneState, now time.Time) {
 	}
 }
 
-func isSubagentSpawnTool(agent, name string) bool {
+func isSubagentSpawnTool(agentName, name string) bool {
 	name = strings.TrimSpace(name)
-	switch agent {
-	case "claude":
+	switch agent.SpecOf(agentName).Runtime.Hook {
+	case agent.HookClaude:
 		return strings.EqualFold(name, "Agent") || strings.EqualFold(name, "Task")
-	case "codex":
+	case agent.HookCodex:
 		return strings.EqualFold(name, "spawn_agent") || strings.EqualFold(name, "collaborationspawn_agent")
-	case "pi":
+	case agent.HookPi:
 		return strings.EqualFold(name, "Agent")
 	default:
 		return false
@@ -2936,11 +2936,11 @@ func handlePi(r *HookRunner, sessionID string, opts hookOptions, stderr io.Write
 			} `json:"events"`
 		}
 		if err := json.Unmarshal(opts.stdin, &batch); err != nil {
-			fmt.Fprintf(stderr, "questmaster hook pi: decode batch: %v\n", err)
+			fmt.Fprintf(stderr, "questmaster hook %s: decode batch: %v\n", opts.agent, err)
 			return
 		}
 		if len(batch.Events) > 32 {
-			fmt.Fprintf(stderr, "questmaster hook pi: batch has %d events, maximum is 32\n", len(batch.Events))
+			fmt.Fprintf(stderr, "questmaster hook %s: batch has %d events, maximum is 32\n", opts.agent, len(batch.Events))
 			return
 		}
 		prepared := make([]preparedPiEvent, 0, len(batch.Events))
@@ -2948,16 +2948,16 @@ func handlePi(r *HookRunner, sessionID string, opts hookOptions, stderr io.Write
 			batchOpts := opts
 			batchOpts.action = event.Action
 			batchOpts.stdin = event.Payload
-			item, ok := preparePiLike(r, sessionID, batchOpts, stderr, "pi")
+			item, ok := preparePiLike(r, sessionID, batchOpts, stderr, opts.agent)
 			if !ok {
 				return
 			}
 			prepared = append(prepared, item)
 		}
-		applyPiBatch(opts.ctx, r, sessionID, prepared, stderr, "pi")
+		applyPiBatch(opts.ctx, r, sessionID, prepared, stderr, opts.agent)
 		return
 	}
-	handlePiLike(r, sessionID, opts, stderr, "pi")
+	handlePiLike(r, sessionID, opts, stderr, opts.agent)
 }
 
 type preparedPiEvent struct {

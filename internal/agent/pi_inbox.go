@@ -46,7 +46,7 @@ type piMessageAck struct {
 	Status string `json:"status"`
 }
 
-func sendPi(ctx context.Context, msg Message) error {
+func sendPi(ctx context.Context, msg InboxMessage) error {
 	frame, id, err := piFrame(msg.Text)
 	if err != nil {
 		return err

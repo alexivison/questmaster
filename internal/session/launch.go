@@ -43,10 +43,8 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 		return err
 	}
 	runtime := launchRuntime(lc.agents)
-	if runtime.Install != nil {
-		if err := runtime.Install(s.Store.Root()); err != nil {
-			return err
-		}
+	if err := runtime.Install(s.Store.Root()); err != nil {
+		return err
 	}
 	if provider, ok := lc.agents[agent.RoleAgent]; ok {
 		if _, hasCmd := lc.agentCmds[agent.RoleAgent]; hasCmd {

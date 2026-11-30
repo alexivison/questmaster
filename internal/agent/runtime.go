@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/alexivison/questmaster/internal/hooks"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
@@ -25,23 +26,63 @@ const (
 // Optional callbacks supplement the normal command launch and saved resume ID.
 type Runtime struct {
 	Hook HookProtocol
-	// CheckInstall runs before creating a tmux session. Install runs before
-	// starting or respawning the agent process.
-	CheckInstall func(stateRoot string) error
-	Install      func(stateRoot string) error
-	// ValidateRuntimeDir checks path constraints before the directory is made.
-	ValidateRuntimeDir func(dir string) error
-	// RecoverResumeID returns true when it persisted a new resume ID, so
-	// callers can reread the manifest before launching.
-	RecoverResumeID func(*state.Store, state.Manifest) (bool, error)
 	// NeedsPrivateRuntime applies when respawning from a legacy manifest.
 	NeedsPrivateRuntime bool
 	// AccentFile names a runtime file watched by the agent's terminal UI.
 	AccentFile string
 
-	send           func(context.Context, Message) error
-	marker         string
-	validateMarker func(dir string) error
+	newHookInstaller   func() hooks.Installer
+	checkInstall       func(stateRoot string) error
+	install            func(stateRoot string) error
+	validateRuntimeDir func(dir string) error
+	recoverResumeID    func(store *state.Store, sessionID string, manifest state.Manifest) (bool, error)
+	send               func(context.Context, InboxMessage) error
+	marker             string
+	validateMarker     func(dir string) error
+}
+
+// NewHookManager registers the installers declared by built-in adapters.
+func NewHookManager() *hooks.Manager {
+	manager := hooks.NewManager()
+	for _, provider := range providerDefs {
+		if newInstaller := provider.spec.Runtime.newHookInstaller; newInstaller != nil {
+			manager.Register(newInstaller())
+		}
+	}
+	return manager
+}
+
+// CheckInstall runs before creating a tmux session.
+func (r Runtime) CheckInstall(stateRoot string) error {
+	if r.checkInstall != nil {
+		return r.checkInstall(stateRoot)
+	}
+	return nil
+}
+
+// Install prepares launch assets before starting or respawning the agent.
+func (r Runtime) Install(stateRoot string) error {
+	if r.install != nil {
+		return r.install(stateRoot)
+	}
+	return nil
+}
+
+// ValidateRuntimeDir checks path constraints before the directory is made.
+func (r Runtime) ValidateRuntimeDir(dir string) error {
+	if r.validateRuntimeDir != nil {
+		return r.validateRuntimeDir(dir)
+	}
+	return nil
+}
+
+// RecoverResumeID uses the caller's locked session ID to read activity and
+// persist a native conversation ID. True means the manifest changed.
+func (r Runtime) RecoverResumeID(store *state.Store, sessionID string, manifest state.Manifest) (bool, error) {
+	if r.recoverResumeID != nil {
+		return r.recoverResumeID(store, sessionID, manifest)
+	}
+	return false, nil
 }
 
 // MarkLaunch refreshes the runtime files that tell senders which transport a
@@ -74,12 +115,11 @@ func (r Runtime) MarkLaunch(dir string) error {
 // submission is safe. A failed or ambiguous write must return a different error.
 var ErrInboxUnavailable = errors.New("native delivery unavailable")
 
-// Message addresses the manifest and pane already resolved by the caller.
+// InboxMessage addresses a session and pane already resolved by the caller.
 // The adapter calls BeforeSend just before submission when it is supplied.
-type Message struct {
+type InboxMessage struct {
 	Manifest     state.Manifest
-	PaneIdentity func(context.Context, string) (int, string, error)
-	Target       string
+	PaneIdentity func(context.Context) (int, string, error)
 	Text         string
 	BeforeSend   func() error
 	DialContext  func(context.Context, string, string) (net.Conn, error)
@@ -87,7 +127,7 @@ type Message struct {
 
 // Send delivers a message to the live native inbox. A successful send means
 // the adapter took the frame, with no guarantee it has been processed.
-func (r Runtime) Send(ctx context.Context, msg Message) error {
+func (r Runtime) Send(ctx context.Context, msg InboxMessage) error {
 	if r.send == nil {
 		return ErrInboxUnavailable
 	}

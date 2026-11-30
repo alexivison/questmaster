@@ -3023,47 +3023,80 @@ func TestDelete_NotRunning(t *testing.T) {
 	}
 }
 
-// Test Continue with bad cwd (falls back to getwd)
 func TestContinue_PersistsPiResumeFromActivityAndUsesSessionFlag(t *testing.T) {
-	svc, runner := setupService(t)
-	cwd := t.TempDir()
-	sessionID := "qm-pi-activity-resume"
-	resumeID := "019dee69-5623-75c9-9317-04bf7f94e92b"
-	writePiResumeState(t, svc.Store, sessionID, resumeID)
+	const sessionID = "qm-pi-activity-resume"
+	const resumeID = "019dee69-5623-75c9-9317-04bf7f94e92b"
+	const otherSessionID = "qm-pi-other"
+	const otherResumeID = "019dee69-5623-75c9-9317-04bf7f94e92c"
+	for _, tc := range []struct {
+		name       string
+		embeddedID string
+	}{
+		{name: "matching", embeddedID: sessionID},
+		{name: "empty embedded ID"},
+		{name: "foreign embedded ID", embeddedID: otherSessionID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, runner := setupService(t)
+			writePiResumeState(t, svc.Store, sessionID, resumeID)
 
-	if err := svc.Store.Create(state.Manifest{TmuxServer: "questmaster",
-		SessionID: sessionID,
-		Title:     "pi-activity",
-		Cwd:       cwd,
-		AgentPath: "/usr/bin",
-		Agents: []state.AgentManifest{
-			{Name: "pi", Role: "agent", CLI: "/usr/bin/pi", Window: 1},
-		},
-	}); err != nil {
-		t.Fatalf("create manifest: %v", err)
-	}
+			m := state.Manifest{
+				TmuxServer: "questmaster",
+				SessionID:  tc.embeddedID,
+				Title:      "pi-activity",
+				Cwd:        t.TempDir(),
+				AgentPath:  "/usr/bin",
+				Agents: []state.AgentManifest{
+					{Name: "pi", Role: "agent", CLI: "/usr/bin/pi", Window: 1},
+				},
+			}
+			// A restored manifest may carry an ID different from its filename.
+			data, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(svc.Store.Root(), sessionID+".json"), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.embeddedID == otherSessionID {
+				writePiResumeState(t, svc.Store, otherSessionID, otherResumeID)
+				if err := svc.Store.Create(m); err != nil {
+					t.Fatal(err)
+				}
+			}
 
-	if _, err := svc.Continue(t.Context(), sessionID); err != nil {
-		t.Fatalf("continue: %v", err)
-	}
+			_, continueErr := svc.Continue(t.Context(), sessionID)
+			if tc.embeddedID == otherSessionID {
+				other, err := svc.Store.Read(otherSessionID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if other.Agents[0].ResumeID != "" || other.ExtraString("pi_session_id") != "" {
+					t.Errorf("Continue persisted another session's resume ID: %+v", other.Agents[0])
+				}
+			}
+			if continueErr != nil {
+				t.Fatalf("continue: %v", continueErr)
+			}
 
-	launch := findLaunchArgContaining(runner, "/usr/bin/pi")
-	if !strings.Contains(launch, " --session '"+resumeID+"'") {
-		t.Fatalf("continued Pi command missing --session UUID: %q", launch)
-	}
-	if got := runner.envVars[sessionID+":PI_SESSION_ID"]; got != resumeID {
-		t.Fatalf("PI_SESSION_ID: got %q, want %q", got, resumeID)
-	}
-
-	m, err := svc.Store.Read(sessionID)
-	if err != nil {
-		t.Fatalf("read manifest: %v", err)
-	}
-	if got := manifestAgentResumeID(m.Agents, "agent"); got != resumeID {
-		t.Fatalf("agent resume_id: got %q, want %q", got, resumeID)
-	}
-	if got := m.ExtraString("pi_session_id"); got != resumeID {
-		t.Fatalf("pi_session_id: got %q, want %q", got, resumeID)
+			launch := findLaunchArgContaining(runner, "/usr/bin/pi")
+			if !strings.Contains(launch, " --session '"+resumeID+"'") {
+				t.Fatalf("continued Pi command missing --session UUID: %q", launch)
+			}
+			if got := runner.envVars[sessionID+":PI_SESSION_ID"]; got != resumeID {
+				t.Fatalf("PI_SESSION_ID: got %q, want %q", got, resumeID)
+			}
+			saved, err := svc.Store.Read(sessionID)
+			if err != nil {
+				t.Fatalf("read manifest: %v", err)
+			}
+			if got := manifestAgentResumeID(saved.Agents, "agent"); got != resumeID {
+				t.Fatalf("agent resume_id: got %q, want %q", got, resumeID)
+			}
+			if got := saved.ExtraString("pi_session_id"); got != resumeID {
+				t.Fatalf("pi_session_id: got %q, want %q", got, resumeID)
+			}
+		})
 	}
 }
 

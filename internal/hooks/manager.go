@@ -65,8 +65,7 @@ type Report struct {
 	Detail string
 }
 
-// Installer is the per-agent contract. Implementations are registered
-// with Manager via RegisterDefault.
+// Installer is the per-agent contract. Implementations are registered with Manager.
 type Installer interface {
 	// Name is the agent identifier used in CLI arguments and hook payloads.
 	Name() string
@@ -80,32 +79,18 @@ type Installer interface {
 	Status() Report
 }
 
-// Manager orchestrates a fixed set of installers.
+// Manager orchestrates registered installers.
 type Manager struct {
 	installers map[string]Installer
 	order      []string
 }
 
-// defaultInstallers returns a fresh set of the built-in installers.
-func defaultInstallers() []Installer {
-	return []Installer{
-		NewClaudeInstaller(""),
-		NewCodexInstaller(""),
-		NewPiInstaller(""),
-	}
-}
-
-// NewManager returns a Manager seeded with the built-in installers.
+// NewManager returns an empty installer manager.
 func NewManager() *Manager {
-	m := &Manager{installers: map[string]Installer{}}
-	for _, inst := range defaultInstallers() {
-		m.Register(inst)
-	}
-	return m
+	return &Manager{installers: map[string]Installer{}}
 }
 
-// Register adds an installer to the manager. Used by tests to inject
-// stub installers rooted at temp directories.
+// Register adds or replaces an installer by name.
 func (m *Manager) Register(inst Installer) {
 	if _, ok := m.installers[inst.Name()]; !ok {
 		m.order = append(m.order, inst.Name())

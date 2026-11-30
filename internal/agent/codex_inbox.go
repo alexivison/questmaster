@@ -7,11 +7,13 @@ import (
 	"fmt"
 
 	"github.com/alexivison/questmaster/internal/codexnative"
+	"github.com/alexivison/questmaster/internal/hooks"
 )
 
 var codexRuntime = Runtime{
 	Hook:                HookCodex,
 	NeedsPrivateRuntime: true,
+	newHookInstaller:    func() hooks.Installer { return hooks.NewCodexInstaller("") },
 	send:                sendCodex,
 	marker:              codexnative.MarkerName,
 	validateMarker: func(dir string) error {
@@ -20,7 +22,7 @@ var codexRuntime = Runtime{
 	},
 }
 
-func sendCodex(ctx context.Context, msg Message) error {
+func sendCodex(ctx context.Context, msg InboxMessage) error {
 	m := msg.Manifest
 	dir, err := m.RuntimeDirOrLegacy()
 	if err != nil {

@@ -69,24 +69,17 @@ func Sync(ctx context.Context, store *state.Store, router *tmuxroute.Router, ses
 				errs = append(errs, fmt.Errorf("sync tmux colour for %s: %w", m.SessionID, err))
 				continue
 			}
-			if m.RuntimeDir == "" {
+			spec := agent.SpecOf(m.AgentName())
+			if m.RuntimeDir == "" || spec.Runtime.AccentFile == "" {
 				continue
 			}
-			for _, entry := range m.Agents {
-				spec := agent.SpecOf(entry.Name)
-				name := spec.Runtime.AccentFile
-				if name == "" {
-					continue
-				}
-				// An unset or cleared display colour leaves the native input
-				// border in place.
-				if color == "" || color == "none" {
-					accent = ""
-				}
-				if err := publishAccent(m, name, accent); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					errs = append(errs, fmt.Errorf("publish %s colour for %s: %w", spec.DisplayName, m.SessionID, err))
-				}
-				break
+			// An unset or cleared display colour leaves the native input
+			// border in place.
+			if color == "" || color == "none" {
+				accent = ""
+			}
+			if err := publishAccent(m, spec.Runtime.AccentFile, accent); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, fmt.Errorf("publish %s colour for %s: %w", spec.DisplayName, m.SessionID, err))
 			}
 		}
 		return errors.Join(errs...)

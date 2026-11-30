@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/hooks"
 	"github.com/spf13/cobra"
 )
@@ -33,7 +34,7 @@ func newHooksInstallCmd() *cobra.Command {
 		Use:   "install [agent...]",
 		Short: "Install state hooks for the given agents (default: all)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			m := hooks.NewManager()
+			m := agent.NewHookManager()
 			if check {
 				ok, reports, err := m.CheckCurrent(args)
 				if err != nil {
@@ -62,7 +63,7 @@ func newHooksStatusCmd() *cobra.Command {
 		Use:   "status [agent...]",
 		Short: "Show per-agent install status",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			m := hooks.NewManager()
+			m := agent.NewHookManager()
 			reports, err := m.Status(args)
 			if err != nil {
 				return err
@@ -79,7 +80,7 @@ func newHooksUninstallCmd() *cobra.Command {
 		Use:   "uninstall [agent...]",
 		Short: "Remove tagged state hook entries (leaves user-managed hooks alone)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			m := hooks.NewManager()
+			m := agent.NewHookManager()
 			log := cmd.ErrOrStderr()
 			if dryRun {
 				log = cmd.OutOrStdout()

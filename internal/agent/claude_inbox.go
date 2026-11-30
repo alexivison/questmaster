@@ -73,7 +73,7 @@ func claudeInboundRestricted(cwd string) (bool, error) {
 	return false, nil
 }
 
-func sendClaude(ctx context.Context, msg Message) error {
+func sendClaude(ctx context.Context, msg InboxMessage) error {
 	if restricted, err := claudeInboundRestricted(msg.Manifest.Cwd); err != nil {
 		return fmt.Errorf("%w: %v", ErrInboxUnavailable, err)
 	} else if restricted {
@@ -83,7 +83,7 @@ func sendClaude(ctx context.Context, msg Message) error {
 	if err != nil {
 		return err
 	}
-	pid, canonical, err := msg.PaneIdentity(ctx, msg.Target)
+	pid, canonical, err := msg.PaneIdentity(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: resolve Claude pane identity: %v", ErrInboxUnavailable, err)
 	}

@@ -1,3 +1,5 @@
+// Package agent registers the launch and native runtime behavior of managed
+// coding harnesses, including hook setup and inbox delivery.
 package agent
 
 import (

@@ -78,7 +78,7 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 	if manifestErr != nil {
 		return ContinueResult{}, fmt.Errorf("read manifest for %s: %w", sessionID, manifestErr)
 	}
-	if _, err := s.recoverResumeID(m); err != nil {
+	if _, err := s.recoverResumeID(sessionID, m); err != nil {
 		return ContinueResult{}, err
 	}
 	m, err = s.Store.Read(sessionID)
@@ -106,10 +106,8 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 	}
 	s = s.onHandle(creation)
 	runtime := launchRuntime(launch.agents)
-	if runtime.CheckInstall != nil {
-		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
-			return ContinueResult{}, err
-		}
+	if err := runtime.CheckInstall(s.Store.Root()); err != nil {
+		return ContinueResult{}, err
 	}
 
 	rtDir, err := m.RuntimeDirOrLegacy()
@@ -185,7 +183,7 @@ func (s *Service) reattach(ctx context.Context, sessionID string) (ContinueResul
 	m, readErr := s.Store.Read(sessionID)
 	if readErr == nil {
 		// Recovering a live conversation's ID is best-effort on reattach.
-		if changed, _ := s.recoverResumeID(m); changed {
+		if changed, _ := s.recoverResumeID(sessionID, m); changed {
 			m, readErr = s.Store.Read(sessionID)
 		}
 	}
@@ -240,10 +238,8 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 		return err
 	}
 	runtime := launchRuntime(launch.agents)
-	if runtime.Install != nil {
-		if err := runtime.Install(s.Store.Root()); err != nil {
-			return err
-		}
+	if err := runtime.Install(s.Store.Root()); err != nil {
+		return err
 	}
 	if m.RuntimeDir == "" && runtime.NeedsPrivateRuntime {
 		// Native integrations need a private runtime even when the exited agent
@@ -388,18 +384,13 @@ func (s *Service) continueLaunchFor(m state.Manifest) (continueLaunch, error) {
 	return l, nil
 }
 
-func (s *Service) recoverResumeID(m state.Manifest) (bool, error) {
-	for _, entry := range m.Agents {
-		spec := agent.SpecOf(entry.Name)
-		if recover := spec.Runtime.RecoverResumeID; recover != nil {
-			changed, err := recover(s.Store, m)
-			if err != nil {
-				return false, fmt.Errorf("persist %s resume ID: %w", spec.DisplayName, err)
-			}
-			return changed, nil
-		}
+func (s *Service) recoverResumeID(sessionID string, m state.Manifest) (bool, error) {
+	spec := agent.SpecOf(m.AgentName())
+	changed, err := spec.Runtime.RecoverResumeID(s.Store, sessionID, m)
+	if err != nil {
+		return false, fmt.Errorf("persist %s resume ID: %w", spec.DisplayName, err)
 	}
-	return false, nil
+	return changed, nil
 }
 
 // recordResume stores what a relaunch used (the agents, their path and resume

@@ -307,10 +307,8 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 			}
 		}
 
-		if runtime.CheckInstall != nil {
-			if err := runtime.CheckInstall(s.Store.Root()); err != nil {
-				return s.startRollbackError(ctx, sessionID, false, handle.Label(), err)
-			}
+		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
+			return s.startRollbackError(ctx, sessionID, false, handle.Label(), err)
 		}
 		if err := s.prepareCreation(ctx, handle); err != nil {
 			return s.startRollbackError(ctx, sessionID, false, handle.Label(), err)
@@ -474,10 +472,8 @@ func (s *Service) seedRepoDisplayColor(cwd, color string) error {
 // prepareRuntimeDir validates any harness constraints before writing the
 // session's private runtime directory.
 func prepareRuntimeDir(dir, sessionID string, runtime agent.Runtime) error {
-	if runtime.ValidateRuntimeDir != nil {
-		if err := runtime.ValidateRuntimeDir(dir); err != nil {
-			return err
-		}
+	if err := runtime.ValidateRuntimeDir(dir); err != nil {
+		return err
 	}
 	return ensureRuntimeDir(dir, sessionID)
 }
