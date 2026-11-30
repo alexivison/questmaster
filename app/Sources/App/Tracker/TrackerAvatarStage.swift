@@ -120,6 +120,41 @@ enum TrackerAvatarLibrary {
     /// A designed familiar's company sizes, by class id, largest first: what the master's company draws in place of its full frames.
     static let companions: [String: [TrackerAvatarSprites]] = TrackerAvatarSprites.bundledCompanions()
 
+    struct CompanySize {
+        let artIndex: Int
+        let sprites: TrackerAvatarSprites
+        let row: TrackerCompanyRow
+        let pixel: CGFloat
+    }
+
+    /// Use the authored sizes at one backing pixel per art pixel. Large can first try the smallest
+    /// artwork at two backing pixels, then fall back through the authored sizes as the row fills.
+    static func companySizes(for classID: String, sizing: TrackerAvatarSizing) -> [CompanySize] {
+        guard let sprites = companions[classID], let smallest = sprites.indices.last else { return [] }
+        let pixel = 1 / sizing.displayScale
+        let availableWidth = Double(TrackerAvatarMetrics.slotWidth - Space.row - TrackerCompanyMetrics.discSize) - TrackerCompanyLayout.designInset
+
+        func size(at index: Int, pixel: CGFloat) -> CompanySize? {
+            let art = sprites[index]
+            guard let row = art.animation.companyRow else { return nil }
+            let factor = Double(pixel) / TrackerCompanyLayout.companyPixelPoints
+            let fitted = factor == 1 ? row : TrackerCompanyLayout.scaledRow(
+                row, by: factor, restWidth: Double(art.restWidth(pixel: pixel)), availableWidth: availableWidth
+            )
+            return fitted.map { CompanySize(artIndex: index, sprites: art, row: $0, pixel: pixel) }
+        }
+
+        if sizing.companySize == .small {
+            return [size(at: smallest, pixel: pixel)].compactMap { $0 }
+        }
+        let authored = sprites.indices.compactMap { size(at: $0, pixel: pixel) }
+        if let largerPixel = sizing.enlargedCompanyPixel,
+           let large = size(at: smallest, pixel: largerPixel) {
+            return [large] + authored
+        }
+        return authored
+    }
+
     static let catalog: TrackerAvatarCatalog = {
         var animations: [String: TrackerAvatarAnimation] = [:]
         var familiars: [String: TrackerAvatarAnimation] = [:]
@@ -146,7 +181,7 @@ enum TrackerAvatarLibrary {
     /// designed familiar's pose at the company's current size and the nearest size boundary. The tracker calls it on every update, so a
     /// session's frames decode before the attach that shows them. Each pose is prefetched once while it remains demanded; unchanged
     /// snapshots do not restart work after eviction, and a pose may be prefetched again after its demand leaves and returns.
-    static func prefetch(for sessions: [TrackerSession]) {
+    static func prefetch(for sessions: [TrackerSession], sizing: TrackerAvatarSizing = TrackerAvatarSizing()) {
         var posesByArt: [TrackerAvatarArtKey: Set<TrackerAvatarPose>] = [:]
         var artOrder: [TrackerAvatarArtKey] = []
         var seenArt: Set<TrackerAvatarArtKey> = []
@@ -189,12 +224,13 @@ enum TrackerAvatarLibrary {
             guard let classID = workers.first.flatMap({ catalog.art(for: $0)?.classID }), !workers.isEmpty else {
                 continue
             }
-            let sizes = companions[classID] ?? []
-            let rows = sizes.compactMap { $0.animation.companyRow }
+            let sizes = companySizes(for: classID, sizing: sizing)
+            let rows = sizes.map(\.row)
             let count = workers.count
-            guard let currentIndex = TrackerCompanyLayout.sizeIndex(count: count, rows: rows), sizes.indices.contains(currentIndex) else {
+            guard let current = TrackerCompanyLayout.sizeIndex(count: count, rows: rows) else {
                 continue
             }
+            let currentIndex = sizes[current].artIndex
             let workerPoses = workers.compactMap { posesBySession[$0.id] }
             guard !workerPoses.isEmpty else { continue }
 
@@ -204,7 +240,8 @@ enum TrackerAvatarLibrary {
 
             let adjacentCounts = [max(1, count - 1), count + 1]
             let adjacentIndices = Set(adjacentCounts.compactMap { TrackerCompanyLayout.sizeIndex(count: $0, rows: rows) })
-                .filter { $0 != currentIndex && sizes.indices.contains($0) }
+                .map { sizes[$0].artIndex }
+                .filter { $0 != currentIndex }
                 .sorted()
             for index in adjacentIndices {
                 for pose in workerPoses {

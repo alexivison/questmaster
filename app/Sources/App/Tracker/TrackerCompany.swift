@@ -18,7 +18,7 @@ final class TrackerCompanyStage {
         /// The worker's status: a working worker's name shows among two or more familiars (`TrackerCompanyNameTags.visibility`).
         let status: TrackerStatusKind
         let sprites: TrackerAvatarSprites
-        /// The points one frame pixel draws at: a familiar's company frame draws at its half point a pixel.
+        /// The points one frame pixel draws at, aligned to the backing grid.
         let pixel: CGFloat
         /// The body column's x in the slot, in points. The familiar's art stands on it.
         let bodyX: CGFloat
@@ -73,6 +73,7 @@ final class TrackerCompanyStage {
     @ObservationIgnored private let catalog: TrackerAvatarCatalog
     @ObservationIgnored private let art: [TrackerAvatarArtKey: TrackerAvatarSprites]
     @ObservationIgnored private let companionArt: [String: [TrackerAvatarSprites]]
+    @ObservationIgnored private(set) var sizing = TrackerAvatarSizing()
     @ObservationIgnored private var directors: [String: TrackerAvatarDirector] = [:]
     /// Which familiars join the company and where each row slide and entrance stands (Core). Its baseline is the company as first seen.
     @ObservationIgnored private var entrance = TrackerCompanyEntrance()
@@ -85,6 +86,11 @@ final class TrackerCompanyStage {
         art = TrackerAvatarLibrary.sprites
         companionArt = TrackerAvatarLibrary.companions
         self.clock = clock
+    }
+
+    func setSizing(_ sizing: TrackerAvatarSizing) {
+        self.sizing = sizing
+        refresh(at: clock())
     }
 
     /// Feeds the tracker's sessions and the attached session's id. Each live worker of an attached master gets a director, fed its
@@ -125,17 +131,20 @@ final class TrackerCompanyStage {
             }
         // The workers of one master share its class, so the first worker's sizes decide for all. The company draws at the largest size whose
         // full row holds every familiar, with that size's frames, row and resting width.
-        guard let classID = familiars.first?.classID, let sizes = companionArt[classID],
-              let index = TrackerCompanyLayout.sizeIndex(count: familiars.count, rows: sizes.compactMap { $0.animation.companyRow }),
-              let row = sizes[index].animation.companyRow else {
+        guard let classID = familiars.first?.classID else {
             clear()
             return
         }
-        let size = sizes[index]
-        // Each size's frames are on the 2x device grid, so they draw at a half point a pixel at every size.
-        let pixel = CGFloat(TrackerCompanyLayout.companyPixelPoints)
+        let sizes = TrackerAvatarLibrary.companySizes(for: classID, sizing: sizing)
+        guard let index = TrackerCompanyLayout.sizeIndex(count: familiars.count, rows: sizes.map(\.row)) else {
+            clear()
+            return
+        }
+        let selected = sizes[index]
+        let size = selected.sprites
+        let pixel = selected.pixel
         let layout = TrackerCompanyLayout.designLayout(
-            count: familiars.count, row: row, restWidth: Double(size.restWidth(pixel: pixel)),
+            count: familiars.count, row: selected.row, restWidth: Double(size.restWidth(pixel: pixel)),
             slotWidth: Double(TrackerAvatarMetrics.slotWidth)
         )
         // The familiars on the row, with the seconds their entrances play. A join slides the row and starts the newcomers' entrances.
@@ -170,8 +179,8 @@ final class TrackerCompanyStage {
             // A row that is sliding stands at its slide's left edge; otherwise at its laid-out place. Its rest's left edge stands there: the
             // body column sits the rest's offset to the right of that edge.
             let left = entrance.slideLeft(of: entry.id, at: now) ?? placed.left
-            let bodyX = Self.halfPoint(left - Self.restOffset(of: size) * Double(pixel))
-            let drop = Self.halfPoint(Self.drop(of: size, pixel: Double(pixel)))
+            let bodyX = sizing.snapToPixel(left - Self.restOffset(of: size) * Double(pixel))
+            let drop = sizing.snapToPixel(Self.drop(of: size, pixel: Double(pixel)))
             var elapsed: TimeInterval?
             if case .entering(let seconds)? = phase {
                 elapsed = seconds
@@ -182,8 +191,8 @@ final class TrackerCompanyStage {
                 status: entry.status,
                 sprites: size,
                 pixel: pixel,
-                bodyX: CGFloat(bodyX),
-                drop: CGFloat(drop),
+                bodyX: bodyX,
+                drop: drop,
                 // A newcomer waiting for the gap to open shows nothing yet.
                 pose: phase == .waiting ? nil : frame?.pose,
                 beat: frame?.beat ?? 0,
@@ -198,7 +207,7 @@ final class TrackerCompanyStage {
             self.hoveredID = nil
         }
         nameTags = Self.nameTags(for: companions, familiarCount: familiars.count, hovered: hoveredID, master: masterArt,
-                                 slotWidth: Double(TrackerAvatarMetrics.slotWidth))
+                                 masterPixel: Double(sizing.masterPixel), slotWidth: Double(TrackerAvatarMetrics.slotWidth))
         hoverAreas = companions.map(Self.hoverArea(of:))
         overflow = layout.overflow
         overflowPortrait = overflow > 0 ? SessionClass(id: master.sessionClass).map(SessionPortrait.familiar) : nil
@@ -255,7 +264,7 @@ final class TrackerCompanyStage {
     /// above its visible top, and placed by Core's tiers around the master's face. A name that fits nowhere gets no tag. `familiarCount` is the
     /// company's familiars, the "+n" workers included, which decides whether a working name shows (`TrackerCompanyNameTags.visibility`).
     private static func nameTags(for companions: [Companion], familiarCount: Int, hovered: String?, master: TrackerAvatarSprites,
-                                 slotWidth: Double) -> [NameTag] {
+                                 masterPixel: Double, slotWidth: Double) -> [NameTag] {
         let tags = companions.map { companion in
             TrackerCompanyNameTags.Tag(
                 name: companion.title,
@@ -266,7 +275,7 @@ final class TrackerCompanyStage {
                                                               familiarCount: familiarCount, entering: companion.entering)
             )
         }
-        let placements = TrackerCompanyNameTags.place(tags, face: faceBox(master: master, slotWidth: slotWidth), slotWidth: slotWidth) {
+        let placements = TrackerCompanyNameTags.place(tags, face: faceBox(master: master, pixel: masterPixel, slotWidth: slotWidth), slotWidth: slotWidth) {
             text, maxWidth in cutName(text, maxTextWidth: maxWidth)
         }
         return zip(companions, placements).compactMap { companion, placement in
@@ -322,13 +331,12 @@ final class TrackerCompanyStage {
 
     /// The master's face box in slot points, y up from the bottom, from its head box in the class's `animation.json` at the master's pixel;
     /// nil for a class with none. The master's body column stands at the slot's centre, and its feet row sits on the baseline.
-    private static func faceBox(master: TrackerAvatarSprites, slotWidth: Double) -> TrackerCompanyNameTags.Box? {
+    private static func faceBox(master: TrackerAvatarSprites, pixel: Double, slotWidth: Double) -> TrackerCompanyNameTags.Box? {
         guard let head = master.animation.headBox, let idle = master.animation.animation(for: .idle) else {
             return nil
         }
         let body = Double(idle.bodyColumn)
         let feet = Double(idle.footRow)
-        let pixel = Double(master.pixelPoints)
         let minX = slotWidth / 2 + (Double(head.x) - body) * pixel
         return TrackerCompanyNameTags.Box(
             minX: minX,
@@ -369,11 +377,6 @@ final class TrackerCompanyStage {
         }
         return TrackerCompanyLayout.drop(footRow: footRow, lowestRow: lowest, scale: pixel)
     }
-
-    /// Snaps to half a point, so the art lands on whole device pixels at 2x.
-    private static func halfPoint(_ value: Double) -> Double {
-        (value * 2).rounded() / 2
-    }
 }
 
 extension TrackerAvatarSprites {
@@ -387,12 +390,14 @@ extension TrackerAvatarSprites {
 }
 
 /// The master's slot with its company: the master where it stands, each familiar beside it or in front of it in spawn order, and the `+n`
-/// marker at the right. Each figure is a slot-sized avatar offset to its place, so the slot itself never moves or resizes.
+/// marker at the right. Each figure is a slot-sized avatar offset to its place.
 struct TrackerCompanySlot: View {
     let avatar: TrackerAvatarStage
     let company: TrackerCompanyStage
+    var sizing = TrackerAvatarSizing()
 
     var body: some View {
+        let height = TrackerAvatarMetrics.slotHeight(for: sizing)
         ZStack(alignment: .bottomLeading) {
             TrackerAvatarSlot(
                 pose: avatar.pose,
@@ -400,7 +405,9 @@ struct TrackerCompanySlot: View {
                 fidget: avatar.fidget,
                 beat: avatar.beat,
                 finish: avatar.finish,
-                enter: avatar.enter
+                enter: avatar.enter,
+                scale: avatar.sprites?.kind == .familiar ? sizing.workerPixel : sizing.masterPixel,
+                slotHeight: height
             )
             ForEach(company.companions) { companion in
                 TrackerAvatarSlot(
@@ -410,7 +417,8 @@ struct TrackerCompanySlot: View {
                     finish: companion.finish,
                     enter: companion.enter,
                     entrance: companion.entrance,
-                    scale: companion.pixel
+                    scale: companion.pixel,
+                    slotHeight: height
                 )
                 .offset(x: companion.bodyX - TrackerAvatarMetrics.slotWidth / 2, y: companion.drop)
             }
@@ -427,10 +435,10 @@ struct TrackerCompanySlot: View {
                 }
             }
             if company.overflow > 0 {
-                TrackerCompanyOverflow(count: company.overflow, portrait: company.overflowPortrait)
+                TrackerCompanyOverflow(count: company.overflow, portrait: company.overflowPortrait, slotHeight: height)
             }
         }
-        .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight, alignment: .bottomLeading)
+        .frame(width: TrackerAvatarMetrics.slotWidth, height: height, alignment: .bottomLeading)
     }
 }
 
@@ -454,6 +462,7 @@ struct TrackerCompanyHoverArea: View {
 struct TrackerCompanyOverflow: View {
     let count: Int
     let portrait: SessionPortrait?
+    var slotHeight: CGFloat = TrackerAvatarMetrics.slotHeight
 
     var body: some View {
         VStack(spacing: TrackerCompanyMetrics.chipGap) {
@@ -468,7 +477,7 @@ struct TrackerCompanyOverflow: View {
             }
         }
         .padding(.trailing, Space.row)
-        .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight, alignment: .bottomTrailing)
+        .frame(width: TrackerAvatarMetrics.slotWidth, height: slotHeight, alignment: .bottomTrailing)
         .offset(y: TrackerCompanyLayout.belowFeet)
     }
 }

@@ -7,7 +7,7 @@ fields (`ModalKeyContext.hasTextFields`), and the focused part decides the rest:
 - **A form with text fields** (New Session, Settings' Models or Watcher, Add or Edit Project, the tracker's edit sheets, New Quest): Tab, ⇧Tab, ⌃J and
   ⌃K move between its fields, from a select too, so a form never gets stuck. j and k type. The prompt keeps Tab as text.
 - **A list or a select-only modal** (the Projects list, the Quest Log's list, a delete confirmation,
-  Edit Repo's colour): j and k move its rows or fields. Tab, ⇧Tab, ⌃J and ⌃K take the press and do nothing, so it never
+  Tracker's sprite sizes, Edit Repo's colour): j and k move its rows or fields. Tab, ⇧Tab, ⌃J and ⌃K take the press and do nothing, so it never
   reaches the terminal.
 - **Arrows**: ↑ and ↓ never move a modal. A suggestion dropdown takes them first (`suggestionUp` and `suggestionDown`),
   a text field's caret takes them, and anywhere else they are taken and do nothing.

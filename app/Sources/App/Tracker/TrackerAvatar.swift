@@ -6,22 +6,62 @@ import SwiftUI
 enum TrackerAvatarMetrics {
     /// The fixed avatar slot spans the tracker column: the plates and the PR badge column, the same width as the session banner.
     static let slotWidth = TrackerListMetrics.columnWidth
-    /// The tallest bundled class's idle figure, in sprite pixels above its sole.
-    @MainActor static let tallestFigureHeight = TrackerAvatarSprites.bundled().values.compactMap(\.idleFigureHeight).max() ?? 0
-    /// The slot's reserved height: the tallest figure in points at the master's pixel, rounded up to the 5 pt step. It is the same for every class.
-    @MainActor static let slotHeight = CGFloat(TrackerTagLayout.reservedHeight(
-        tallestFigure: Int((CGFloat(tallestFigureHeight) * TrackerAvatarDesign.pixelPoints).rounded(.up)), step: Int(Space.row)
-    ))
+    /// The tallest idle figures, in sprite pixels above their soles.
+    @MainActor static let tallestFigureHeight = tallestFigure(.master)
+    @MainActor static let tallestFamiliarHeight = tallestFigure(.familiar)
+    /// Large companies first try an enlargement of the smallest authored variant.
+    @MainActor private static let tallestCompanyHeight =
+        TrackerAvatarLibrary.companions.values.compactMap { $0.last?.idleFigureHeight }.max() ?? 0
+    @MainActor static let slotHeight = slotHeight(for: TrackerAvatarSizing())
+
+    @MainActor private static func tallestFigure(_ kind: TrackerAvatarArtKind) -> Int {
+        TrackerAvatarLibrary.sprites.values.filter { $0.kind == kind }.compactMap(\.idleFigureHeight).max() ?? 0
+    }
+
+    /// Keep one height across class and session switches at the current sizes.
+    @MainActor static func slotHeight(for sizing: TrackerAvatarSizing) -> CGFloat {
+        let companyHeight = sizing.enlargedCompanyPixel.map { CGFloat(tallestCompanyHeight) * $0 } ?? 0
+        let height = max(CGFloat(tallestFigureHeight) * sizing.masterPixel,
+                         CGFloat(tallestFamiliarHeight) * sizing.workerPixel, companyHeight)
+        return CGFloat(TrackerTagLayout.reservedHeight(tallestFigure: Int(height.rounded(.up)), step: Int(Space.row)))
+    }
+
+    @MainActor static func sizing(
+        master: TrackerSpriteSize, worker: TrackerSpriteSize, company: TrackerSpriteSize,
+        displayScale: CGFloat, height: CGFloat, shellCount: Int
+    ) -> TrackerAvatarSizing {
+        let shells = shellCount == 0 ? 0 : TrackerShellMetrics.height(for: shellCount) + Space.section + TrackerListMetrics.verticalPadding
+        let plateRoom = TrackerPlateDesign.topLevelSize.height + TrackerListMetrics.firstSectionTopInset
+        let used = TrackerListMetrics.headerHeight + plateRoom + TrackerListMetrics.avatarClearance
+            + TrackerListMetrics.avatarBannerGap + SelectedSessionTagMetrics.height + shells
+        // Keep larger sizes from taking any more room from the list than the original slot did in a short window.
+        let maximumHeight = max(slotHeight, ((height - used) / Space.row).rounded(.down) * Space.row)
+        let companyPixel = company.pixelPoints(for: .company, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestCompanyHeight)))
+        return TrackerAvatarSizing(
+            masterPixel: master.pixelPoints(for: .master, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestFigureHeight))),
+            workerPixel: worker.pixelPoints(for: .worker, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestFamiliarHeight))),
+            companySize: company, enlargedCompanyPixel: companyPixel > 1 / displayScale ? companyPixel : nil,
+            displayScale: displayScale
+        )
+    }
 }
 
-/// The avatar's drawing settings. A class's sprite pixel draws at `pixelPoints`, nearest-neighbour: each is a 3x3 block of device pixels
-/// on a 2x screen. A worker's familiar alone in the attached slot draws at `familiarPixelPoints`, one point, as before. A class's frames,
-/// timings and placements come from its `animation.json` (`TrackerAvatarSprites`), not from here.
+struct TrackerAvatarSizing: Equatable {
+    var masterPixel = TrackerAvatarDesign.pixelPoints
+    var workerPixel = TrackerAvatarDesign.familiarPixelPoints
+    var companySize = TrackerSpriteSize.standard
+    var enlargedCompanyPixel: CGFloat?
+    var displayScale: CGFloat = 2
+
+    func snapToPixel(_ points: Double) -> CGFloat {
+        (CGFloat(points) * displayScale).rounded() / displayScale
+    }
+}
+
+/// The defaults used by the standard 2x Tracker and the standalone avatar previews.
 enum TrackerAvatarDesign {
-    /// A class's sprite pixel: 1.5 pt, so every art pixel edge lands on a whole device pixel at 2x.
-    static let pixelPoints: CGFloat = 1.5
-    /// A worker's familiar in the attached slot: one point a sprite pixel, its size before the masters grew.
-    static let familiarPixelPoints: CGFloat = 1
+    static let pixelPoints = TrackerSpriteSize.standard.pixelPoints(for: .master, displayScale: 2)
+    static let familiarPixelPoints = TrackerSpriteSize.standard.pixelPoints(for: .worker, displayScale: 2)
     /// How long the lids stay down. A blink snaps shut and open, so no motion step applies.
     static let blinkClosedSeconds: TimeInterval = 0.15
     static let blinkIntervalSeconds: ClosedRange<TimeInterval> = 3...6
@@ -893,10 +933,11 @@ struct TrackerAvatarSlot: View {
     var entrance: TimeInterval?
     /// Points a sprite pixel draws at, or nil for the sprites' own (a class's pixel, or a familiar's in the attached slot).
     var scale: CGFloat?
+    var slotHeight: CGFloat = TrackerAvatarMetrics.slotHeight
 
     var body: some View {
         TrackerAvatar(pose: pose, sprites: sprites, fidget: fidget, beat: beat, finish: finish, enter: enter, entrance: entrance, scale: scale)
-            .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
+            .frame(width: TrackerAvatarMetrics.slotWidth, height: slotHeight)
     }
 }
 
@@ -962,13 +1003,12 @@ protocol TrackerAvatarPoseRig: AnyObject {
 @MainActor
 extension TrackerAvatarPoseRig {
     /// Frames the sprite (`pixels` on its canvas) with its body centre column (`bodyColumn`) on the centre column of `bounds`,
-    /// and its feet (`footRow`) on the baseline at the bottom edge. Rows below the feet hang under the baseline. Both positions
-    /// are multiples of half a point, so every art pixel edge falls on a whole device pixel at 2x (a class's 1.5 pt pixel is three of them).
+    /// and its feet (`footRow`) on the baseline at the bottom edge. Rows below the feet hang under the baseline.
     func placeRoot(pixels: CGSize, footRow: Int, bodyColumn: Int, in bounds: CGRect, scale: CGFloat) {
         let pixel = scale
         let hang = (pixels.height - 1 - CGFloat(footRow)) * pixel
         let size = CGSize(width: pixels.width * pixel, height: pixels.height * pixel)
-        root.frame = CGRect(x: bounds.midX - CGFloat(bodyColumn) * pixel, y: -hang, width: size.width, height: size.height)
+        root.frame = CGRect(x: bounds.midX - CGFloat(bodyColumn) * pixel, y: bounds.minY - hang, width: size.width, height: size.height)
     }
 
     /// Shows the rig at once. A pose change snaps, so there is no fade.
@@ -1452,7 +1492,8 @@ final class TrackerAvatarView: NSView {
     var scale: CGFloat = TrackerAvatarDesign.pixelPoints {
         didSet {
             if scale != oldValue {
-                needsLayout = true
+                shown?.stopMotion()
+                placeRigs()
             }
         }
     }
@@ -1473,13 +1514,40 @@ final class TrackerAvatarView: NSView {
 
     override func layout() {
         super.layout()
-        rigs.values.forEach { $0.place(in: bounds, scale: scale) }
-        effectRigs.forEach { $0.place(in: bounds, scale: scale) }
+        placeRigs()
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        needsLayout = true
         updateMotion()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        if newOrigin != frame.origin { needsLayout = true }
+        super.setFrameOrigin(newOrigin)
+    }
+
+    /// The slot can have a fractional origin, for instance above the session banner. Snap the shared
+    /// body and foot anchor in window backing coordinates so every layer begins on the same pixel grid.
+    private var spriteBounds: CGRect {
+        guard let window else { return bounds }
+        let anchor = CGPoint(x: bounds.midX, y: bounds.minY)
+        let anchorRect = CGRect(origin: convert(anchor, to: nil), size: .zero)
+        let snapped = window.backingAlignedRect(anchorRect, options: .alignAllEdgesNearest)
+        let aligned = convert(snapped.origin, from: nil)
+        return bounds.offsetBy(dx: aligned.x - anchor.x, dy: aligned.y - anchor.y)
+    }
+
+    private func placeRigs() {
+        let bounds = spriteBounds
+        rigs.values.forEach { $0.place(in: bounds, scale: scale) }
+        effectRigs.forEach { $0.place(in: bounds, scale: scale) }
     }
 
     /// Shows `pose`. While `fidget` has art and the pose is idle, the fidget's art shows in its place. When `beat`
@@ -1540,7 +1608,7 @@ final class TrackerAvatarView: NSView {
                     TrackerAvatarIdleEffectRig(kind: $0, placement: placement, sprites: sprites)
                 }
                 for rig in effectRigs {
-                    rig.place(in: bounds, scale: scale)
+                    rig.place(in: spriteBounds, scale: scale)
                     rig.root.isHidden = true
                     layer?.addSublayer(rig.root)
                 }
@@ -1567,7 +1635,7 @@ final class TrackerAvatarView: NSView {
         guard let sprites, let rig = makeRig(for: key, sprites: sprites) else {
             return nil
         }
-        rig.place(in: bounds, scale: scale)
+        rig.place(in: spriteBounds, scale: scale)
         rig.root.isHidden = true
         layer?.addSublayer(rig.root)
         rigs[key] = rig

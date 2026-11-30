@@ -37,11 +37,13 @@ and the letters' angular gradient as a squashed conic gradient clipped to the le
 section starts at `TrackerListMetrics.firstSectionTopInset` (`Space.section`, 20) below the banner, inside the plates' list, as does the
 loading skeleton, so the plates' visible top is `headerHeight` + 20 below the pane's top; no project header is drawn above it, and
 the silhouette margin is only in its layers. Under the list,
-`TrackerListMetrics.avatarClearance` (`Space.group`) precedes the fixed avatar slot. Its sole stands
+`TrackerListMetrics.avatarClearance` (`Space.group`) precedes the avatar slot. Its sole stands
 `TrackerListMetrics.avatarBannerGap` (`Space.item`, 10) above the session banner's id tab: the gap sits below the slot, so
 the slot keeps its size, every pose moves up with it, and the plate list gives up the room. The slot and banner are 290pt wide (the plates and the PR badge column, `TrackerListMetrics.columnWidth`), left-aligned with the master plates at
-`TrackerListMetrics.sidePadding`; the slot reserves the tallest bundled class's idle figure, rounded up to 5pt (260pt now, the tallest figure at a class's 1.5pt pixel),
-so changing classes never moves the layout. Effects past the slot, the column or above it are never clipped (`class-avatar` behaviour.md, Slot). `Space.section` separates the banner's bottom from the shells. With no
+`TrackerListMetrics.sidePadding`. Settings → Tracker saves separate sizes for the master, the attached worker and workers beside the
+master. Each setting applies app-wide as it changes.
+The slot reserves the tallest idle figure at those sizes so attaching to another class or worker keeps the banner in place.
+See [class-avatar behavior](../../class-avatar/references/behaviour.md) for size fitting and effects beyond the slot. `Space.section` separates the banner's bottom from the shells. With no
 shells, the banner ends on the column's bottom edge, which the shell's `sideCardInset` already holds 20pt above the window's
 bottom, level with the dock's bottom (2026-11-26; it used to add `verticalPadding` on top and stood 20pt higher). Only an attached plate (master or worker) reserves
 the avatar slot and banner. With a shell, tmux or orphan attached, or no known attachment, both disappear and the plates
@@ -56,7 +58,7 @@ when no sprite is available. The banner resolver (`SelectedSessionTagContent.mak
 nothing attached or an unknown id, so neither banner nor avatar slot appears. A click copies the attached id. The sprite
 draws over the list; the banner draws in front of the sprite, keeping its raised shadow; art hanging below the sole shows in the gap.
 `SelectedSessionPanel` remains for its standalone previews and self-tests. An attached worker's slot draws its master's class's familiar
-in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`); its size and place never change for a worker. An
+in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`). An
 attached master's slot also holds its live workers' familiars, small, in one row: its workers stand at their pitch, in spawn
 order, centred on a point that starts 20 pt right of the master's body column for one worker and moves toward the full row's centre as
 workers are added (the newest is the right-most). Each familiar in the company has a one-pixel black outline, painted into its company frames. A `+n`
