@@ -32,8 +32,6 @@ type Spec struct {
 	FallbackPath   string
 	Filter         paneFilter
 	Runtime        Runtime
-	// SidecarState marks agents that report structured activity through a sidecar.
-	SidecarState bool
 	// Models declares the catalog sources dynamic model suggestions are drawn
 	// from. See ModelPolicy.
 	Models ModelPolicy

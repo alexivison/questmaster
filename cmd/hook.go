@@ -3033,12 +3033,12 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		return preparedPiEvent{}, false
 	}
 	now := r.Now().UTC()
-	if agentName == "pi" && opts.action == "progress" {
+	if opts.action == "progress" {
 		return preparedPiEvent{
 			event: &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action},
 			mutate: func(ss *state.SessionState) bool {
 				pane := ss.Panes["agent"]
-				if payload.Progress == nil || pane.Agent != "pi" || pane.State != "working" || overtaken(now, pane.LastEvent) {
+				if payload.Progress == nil || pane.Agent != agentName || pane.State != "working" || overtaken(now, pane.LastEvent) {
 					return false
 				}
 				label := capNarration(redactCredentials(*payload.Progress))
@@ -3283,7 +3283,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 			if !preserveBlockedQuestion && pane.State != prev.State {
 				addVisibleStatusAt(ev, &pane, pane.State, occurredAt)
 			}
-			if !isSubagentSpawnTool("pi", piToolName(payload)) {
+			if !isSubagentSpawnTool(agentName, piToolName(payload)) {
 				addChatEntryAt(ev, &pane, "action", piToolName(payload), occurredAt)
 			}
 		}

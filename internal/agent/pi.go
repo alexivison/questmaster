@@ -17,7 +17,6 @@ var piSpec = Spec{
 	EnvVar:         "PI_SESSION_ID",
 	BinaryEnvVar:   "PI_BIN",
 	FallbackPath:   "/opt/homebrew/bin/pi",
-	SidecarState:   true,
 	Runtime:        piRuntime,
 	Efforts:        EffortSourcePiHelp,
 	Models: ModelPolicy{
