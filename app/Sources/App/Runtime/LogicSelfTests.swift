@@ -301,7 +301,7 @@ enum LogicSelfTests {
         ("testSettingsSearchPicksDefaultsWithoutSavingQueries", testSettingsSearchPicksDefaultsWithoutSavingQueries),
         ("testSettingsSearchOwnsTypingAndRestoresOnEscape", testSettingsSearchOwnsTypingAndRestoresOnEscape),
         ("testSettingsArrangeMovesAProjectWithShiftJAndK", testSettingsArrangeMovesAProjectWithShiftJAndK),
-        ("testWatcherSettingsSavesReviewerCommand", testWatcherSettingsSavesReviewerCommand),
+        ("testWatcherSettingsKeyboardFocusAndCommandPersistence", testWatcherSettingsKeyboardFocusAndCommandPersistence),
         ("testTmuxSettingsRendersAtSheetSize", testTmuxSettingsRendersAtSheetSize),
         ("testSettingsCloseDoesNotWaitForInFlightSaves", testSettingsCloseDoesNotWaitForInFlightSaves),
         ("testSettingsFailedSaveSurfacesErrorMessage", testSettingsFailedSaveSurfacesErrorMessage),
@@ -10030,7 +10030,7 @@ enum LogicSelfTests {
                    "tmux section should fit inside Settings, got \(size)")
     }
 
-    private static func testWatcherSettingsSavesReviewerCommand() throws {
+    private static func testWatcherSettingsKeyboardFocusAndCommandPersistence() throws {
         let suiteName = "Questmaster.ReviewerTests.\(UUID())"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             throw TestFailure("test preferences should be available")
@@ -10044,7 +10044,16 @@ enum LogicSelfTests {
         let model = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
         model.selectSection(.watcher)
         try expect(model.reviewerCommand == "tuicr pr", "Settings should default to tuicr")
-        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && model.reviewerFocusNonce == 1, "Return should focus the command field")
+        let tab = try keyEvent("\t", keyCode: 48)
+        let backTab = try keyEvent("\t", keyCode: 48, modifierFlags: [.shift])
+        let enter = try keyEvent("\r", keyCode: 36)
+        try expect(model.handle(tab) && model.reviewerFocusNonce == 1, "Tab should focus the reviewer command from the sidebar")
+
+        model.setReviewerFieldFocus(true)
+        let sidebarFocus = model.sinkNonce
+        try expect(model.handle(backTab) && !model.reviewerFieldFocused && model.sinkNonce == sidebarFocus + 1,
+                   "Shift-Tab should move focus back to the sidebar")
+        try expect(model.handle(enter) && model.reviewerFocusNonce == 2, "Return should focus the command field")
 
         model.setReviewerFieldFocus(true)
         try expect(!model.handle(try keyEvent("J", keyCode: 38, modifierFlags: [.shift])) && model.section == .watcher,
@@ -10052,9 +10061,14 @@ enum LogicSelfTests {
         model.setReviewerCommand("  custom-reviewer pr --split  ")
         let reopened = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
         try expect(reopened.reviewerCommand == "custom-reviewer pr --split", "a new Settings sheet should see the saved command")
-        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && !model.reviewerFieldFocused, "Return should leave the command field")
+        try expect(model.handle(enter) && !model.reviewerFieldFocused, "Return should leave the command field")
         model.setReviewerCommand(" ")
         try expect(PullRequestReviewerPreference.command(in: defaults) == "tuicr pr", "clearing the command should restore tuicr")
+
+        let nextSection = try keyEvent("J", keyCode: 38, modifierFlags: [.shift])
+        try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should be the second section")
+        try expect(reopened.handle(nextSection) && reopened.section == .watcher, "Watcher should be the third section")
+        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Watcher")
     }
 
     private static func testSettingsArrangeMovesAProjectWithShiftJAndK() throws {
