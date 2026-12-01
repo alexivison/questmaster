@@ -88,6 +88,8 @@ final class MenuController {
     static func commandKeyHandler(_ actions: CommandKeyActions) -> (NSEvent) -> NSEvent? {
         let table = actions.table
         return { event in
+            let window = (event.window ?? NSApp.keyWindow) as? ShellWindow
+            guard window?.modalHost?.isDrawing != true else { return event }
             guard let match = table.first(where: { matches(event, binding: $0.binding) }), match.action.handles() else {
                 return event
             }

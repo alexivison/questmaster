@@ -178,6 +178,7 @@ enum LogicSelfTests {
         ("testStartupTmuxSessionChoice", testStartupTmuxSessionChoice),
         ("testDockContentRoutingRequiresASession", testDockContentRoutingRequiresASession),
         ("testArtifactDockCommandSwitchesFromWorkerChat", testArtifactDockCommandSwitchesFromWorkerChat),
+        ("testModalKeysStayAboveTheTerminal", testModalKeysStayAboveTheTerminal),
         ("testModalsPresentInsideTheWindowNotAsSystemSheets", testModalsPresentInsideTheWindowNotAsSystemSheets),
         ("testModalStackClosesTheTopModalFirstAndRestoresFocus", testModalStackClosesTheTopModalFirstAndRestoresFocus),
         ("testShellFocusRequestsWaitForTheModals", testShellFocusRequestsWaitForTheModals),
@@ -5506,6 +5507,14 @@ enum LogicSelfTests {
             try expect(handler(event) === event, "a key that is no chord of the monitor's goes on to the terminal and the menu")
         }
         try expect(ran.isEmpty, "and runs nothing")
+
+        let stack = InWindowModalStack()
+        let host = InWindowModalHost(stack: stack)
+        host.frame = terminal.bounds
+        terminal.addSubview(host)
+        window.modalHost = host
+        stack.present(id: "modal", AnyView(Color.clear))
+        try expect(handler(premise) === premise && ran.isEmpty, "the shell monitor should yield its chords to an open modal")
     }
 
     /// A panel appearing or going away while the dock stays up is one short transition that ends on its own: the panel
@@ -6125,6 +6134,107 @@ enum LogicSelfTests {
         try expect(
             DockCommandRouting.shouldHideArtifactDock(isDockVisible: true, content: .artifactViewer),
             "Cmd-3 should hide a visible artifact viewer"
+        )
+    }
+
+    private static func testModalKeysStayAboveTheTerminal() throws {
+        final class TerminalStandIn: NSView {
+            var keyEquivalents = 0
+            var keyDowns = 0
+            var keyUps = 0
+            var modifierChanges = 0
+
+            override var acceptsFirstResponder: Bool { true }
+
+            override func performKeyEquivalent(with event: NSEvent) -> Bool {
+                guard event.modifierFlags.contains(.command) else { return false }
+                keyEquivalents += 1
+                return true
+            }
+
+            override func keyDown(with event: NSEvent) { keyDowns += 1 }
+            override func keyUp(with event: NSEvent) { keyUps += 1 }
+            override func flagsChanged(with event: NSEvent) { modifierChanges += 1 }
+        }
+
+        let size = CGSize(width: 600, height: 400)
+        let window = HeadlessWindow(size: size)
+        let container = NSView(frame: NSRect(origin: .zero, size: size))
+        let terminal = TerminalStandIn(frame: container.bounds)
+        let stack = InWindowModalStack()
+        let host = InWindowModalHost(stack: stack)
+        window.modalHost = host
+        host.frame = container.bounds
+        container.addSubview(terminal)
+        container.addSubview(host)
+        window.contentView = container
+        window.show(key: true)
+        defer { window.close() }
+
+        func send(_ characters: String, keyCode: UInt16, flags: NSEvent.ModifierFlags = [], type: NSEvent.EventType = .keyDown) throws {
+            guard let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: false, keyCode: keyCode
+            ) else {
+                throw TestFailure("could not create key event \(type)")
+            }
+            if type == .keyDown && flags.contains(.command) {
+                _ = window.performKeyEquivalent(with: event)
+            } else {
+                NSApp.sendEvent(event)
+            }
+        }
+
+        try expect(window.makeFirstResponder(terminal), "the terminal should initially take the keys")
+        try send("b", keyCode: 11, flags: .command)
+        try expect(terminal.keyEquivalents == 1, "the terminal should receive command-key equivalents without a modal")
+
+        var modalCommands = 0
+        stack.present(id: "modal", AnyView(
+            FormTextField(text: .constant(""), placeholder: "Name", focusNonce: 0, focused: true)
+                .frame(width: 180)
+                .background(SheetKeyEventMonitor { event in
+                    guard event.keyCode == 53 else { return false }
+                    modalCommands += 1
+                    return true
+                })
+        ))
+        try expect(waitUntil { descendant(NSTextField.self, in: host) != nil }, "the modal's field should mount")
+        guard let field = descendant(NSTextField.self, in: host) else {
+            throw TestFailure("the modal should contain a field")
+        }
+        try expect(window.makeFirstResponder(field), "the modal's field should take the keys")
+        try send("a", keyCode: 0)
+        try expect((field.currentEditor() as? NSTextView)?.string == "a", "typing should reach the modal's active field")
+        try send("b", keyCode: 11, flags: .command)
+        try expect(terminal.keyEquivalents == 1, "an unhandled modal shortcut must never reach the terminal as a key equivalent")
+        try send("\u{1b}", keyCode: 53)
+        try expect(modalCommands == 1, "the modal should still receive its own commands")
+
+        // Try each event with stale focus so the first event's focus recovery cannot hide a leak in another path.
+        window.makeFirstResponder(terminal)
+        try send("x", keyCode: 7, type: .keyUp)
+        window.makeFirstResponder(terminal)
+        try send("", keyCode: 55, flags: .command, type: .flagsChanged)
+        window.makeFirstResponder(terminal)
+        try send("x", keyCode: 7)
+        try expect(
+            terminal.keyUps == 0 && terminal.modifierChanges == 0 && terminal.keyDowns == 0,
+            "even a pane that attempts to retake focus must receive no keyboard events"
+        )
+
+        stack.dismiss(id: "modal")
+        try send("b", keyCode: 11, flags: .command)
+        try expect(terminal.keyEquivalents == 1, "the terminal must remain isolated while the modal is fading out")
+        try expect(waitUntil { !host.isDrawing && window.firstResponder === terminal }, "closing the modal should restore terminal focus")
+        try send("b", keyCode: 11, flags: .command)
+        try send("x", keyCode: 7)
+        try send("x", keyCode: 7, type: .keyUp)
+        try send("", keyCode: 55, flags: .command, type: .flagsChanged)
+        try expect(
+            terminal.keyEquivalents == 2 && terminal.keyDowns == 1 && terminal.keyUps == 1 && terminal.modifierChanges == 1,
+            "keyboard events should return to the terminal"
         )
     }
 

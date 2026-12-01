@@ -363,8 +363,7 @@ struct InWindowModalStackView: View {
 }
 
 /// Draws the modal stack over the whole window. Hidden while the stack is empty so it never takes a click.
-/// Whenever a modal opens the host takes first responder, so focus never stays in the modal it covers and keys
-/// a modal doesn't claim never reach the terminal; a modal's own text field still takes focus as it appears.
+/// Whenever a modal opens the host takes first responder until the modal's own text field takes focus.
 /// When a modal closes, focus goes back to what had it in the modal it uncovers (the host when that is gone).
 /// Once the last modal's fade-out ends, focus goes back to what had it before the first one opened, or to
 /// `onEmpty` when that is gone or a shell focus request came in meanwhile (`deferFocus`).
@@ -423,6 +422,19 @@ final class InWindowModalHost: NSHostingView<InWindowModalStackView> {
     var isDrawing: Bool { !isHidden }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // The sheet's key monitor has already seen the press. If there is no focused field, discard it here.
+    override func keyDown(with event: NSEvent) {}
+
+    /// Keep AppKit's field editor when it belongs to a modal field. Reclaim focus from any pane below the overlay.
+    func keepKeyFocus() -> Bool {
+        guard let window else { return false }
+        if let view = Self.focusTarget(window.firstResponder) as? NSView, view === self || view.isDescendant(of: self) {
+            return true
+        }
+        window.makeFirstResponder(self)
+        return window.firstResponder === self
+    }
 
     /// A shell focus request (a region, the terminal, the dock) while a modal is drawn: the keys stay on the
     /// modal, and the request replaces the focus recorded before the first modal, so `onEmpty` carries it out
