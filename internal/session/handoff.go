@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
+	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/sessionactivity"
 	"github.com/alexivison/questmaster/internal/sessiontheme"
 	"github.com/alexivison/questmaster/internal/state"
@@ -22,6 +23,7 @@ const (
 	handoffStopTimeout   = 15 * time.Second
 	handoffStartTimeout  = 60 * time.Second
 	previousResumeKey    = "handoff_previous_resume_id"
+	handoffScriptName    = "handoff-launch.sh"
 )
 
 // QueueHandoff snapshots the exact panes to be replaced. The queue also holds
@@ -155,7 +157,7 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
 			return nil, err
 		}
-		dir, err := s.freshRuntimeDir(m, runtime)
+		dir, err := s.handoffRuntimeDir(m)
 		if err != nil {
 			return nil, err
 		}
@@ -310,11 +312,14 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
 			return fail(err)
 		}
-		dir, err := s.freshRuntimeDir(m, runtime)
+		dir, err := s.handoffRuntimeDir(m)
 		if err != nil {
 			return fail(err)
 		}
 		if err := runtime.ValidateRuntimeDir(dir); err != nil {
+			return fail(err)
+		}
+		if err := state.EnsureRuntimeDir(dir); err != nil {
 			return fail(err)
 		}
 		member.Status, member.Deadline = state.HandoffStopping, time.Now().Add(handoffStopTimeout)
@@ -408,8 +413,8 @@ func (s *Service) stopHandoffAgent(ctx context.Context, m state.Manifest, pane t
 	return nil
 }
 
-func (s *Service) freshRuntimeDir(m state.Manifest, runtime agent.Runtime) (string, error) {
-	if m.RuntimeDir == "" && runtime.NeedsPrivateRuntime {
+func (s *Service) handoffRuntimeDir(m state.Manifest) (string, error) {
+	if m.RuntimeDir == "" {
 		return state.NewRuntimeDir(s.Store.Root(), m.SessionID), nil
 	}
 	return m.RuntimeDirOrLegacy()
@@ -420,19 +425,20 @@ func (s *Service) respawnHandoffAgent(ctx context.Context, m state.Manifest, pan
 	if err := runtime.Install(s.Store.Root()); err != nil {
 		return err
 	}
-	dir, err := s.freshRuntimeDir(m, runtime)
+	dir, err := s.handoffRuntimeDir(m)
 	if err != nil {
 		return err
 	}
-	if dir != "" && (m.RuntimeDir != "" || runtime.NeedsPrivateRuntime) {
-		if err := prepareRuntimeDir(dir, m.SessionID, runtime); err != nil {
-			return err
-		}
-		if err := runtime.MarkLaunch(dir); err != nil {
-			return err
-		}
-		m.RuntimeDir = dir
+	if err := prepareRuntimeDir(dir, m.SessionID, runtime); err != nil {
+		return err
 	}
+	if err := runtime.MarkLaunch(dir); err != nil {
+		return err
+	}
+	if err := launch.stageHandoffCommand(dir); err != nil {
+		return err
+	}
+	m.RuntimeDir = dir
 	provider := launch.agents[agent.RoleAgent]
 	if err := provider.PreLaunchSetup(ctx, s.Client, m.SessionID); err != nil {
 		return err
@@ -455,6 +461,18 @@ func (s *Service) respawnHandoffAgent(ctx context.Context, m state.Manifest, pan
 		}
 	}
 	return s.Client.RespawnPane(ctx, pane, m.Cwd, launch.agentCmds[agent.RoleAgent])
+}
+
+// stageHandoffCommand keeps the note out of tmux's bounded command message.
+// The shell opens the private script before unlinking it and starting the agent.
+func (l *continueLaunch) stageHandoffCommand(dir string) error {
+	cmd := l.agentCmds[agent.RoleAgent]
+	script := "#!/bin/sh\ncommand -p unlink \"$0\" 2>/dev/null\n" + cmd + "\n"
+	if err := state.WriteRuntimeFile(dir, handoffScriptName, []byte(script)); err != nil {
+		return fmt.Errorf("stage handoff launch: %w", err)
+	}
+	l.agentCmds[agent.RoleAgent] = "exec /bin/sh " + config.ShellQuote(filepath.Join(dir, handoffScriptName))
+	return nil
 }
 
 func activeResumeID(m state.Manifest) string {
