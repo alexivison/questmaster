@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -42,7 +43,9 @@ func (s *Service) Continue(ctx context.Context, sessionID string) (ContinueResul
 	var result ContinueResult
 	err := s.locked(ctx, []string{parent, sessionID}, func(ctx context.Context) error {
 		var err error
-		result, err = s.continueLocked(ctx, sessionID)
+		if err = s.Store.RequireNoHandoff(handoffMasterForSession(parent, sessionID)); err == nil {
+			result, err = s.continueLocked(ctx, sessionID)
+		}
 		return err
 	})
 	if err != nil {
@@ -90,7 +93,11 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 	if err != nil {
 		return ContinueResult{}, err
 	}
-	launch, err := s.continueLaunchFor(m)
+	note, err := s.continueHandoffNote(m)
+	if err != nil {
+		return ContinueResult{}, err
+	}
+	launch, err := s.buildSavedLaunch(m, note.Note)
 	if err != nil {
 		return ContinueResult{}, err
 	}
@@ -100,7 +107,7 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 		return ContinueResult{}, err
 	}
 	if !launch.shell {
-		if _, ok := launch.agentResume[agent.RoleAgent]; !ok {
+		if _, ok := launch.agentResume[agent.RoleAgent]; !ok && note.Note == "" {
 			return ContinueResult{}, fmt.Errorf("session %s has no saved agent resume ID; Continue cannot start a new conversation", sessionID)
 		}
 	}
@@ -145,12 +152,19 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 
 	isMaster := roleForManifest(m) == roleMaster
 
+	m.RuntimeDir = rtDir
+	launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.agents[agent.RoleAgent])
+	if err != nil {
+		return ContinueResult{}, s.continueRollback(ctx, sessionID, previousServer, creation.Label(), true, err)
+	}
+
 	if err := s.launchSession(ctx, launchConfig{
 		serverLabel: creation.Label(),
 		sessionID:   sessionID,
 		pane:        pane,
 		cwd:         cwd,
 		runtimeDir:  rtDir,
+		launchID:    launchID,
 		agentPath:   launch.agentPath,
 		master:      isMaster,
 		worker:      m.ExtraString("parent_session") != "",
@@ -162,7 +176,11 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 		return ContinueResult{}, s.continueRollback(ctx, sessionID, previousServer, creation.Label(), true, err)
 	}
 
-	if err := s.recordResume(sessionID, launch, ""); err != nil {
+	if note.Note != "" {
+		if err := s.Store.ClearHandoffNote(sessionID); err != nil {
+			return ContinueResult{}, err
+		}
+	} else if err := s.recordResume(sessionID, launch, ""); err != nil {
 		return ContinueResult{}, s.continueRollback(ctx, sessionID, previousServer, creation.Label(), true, err)
 	}
 
@@ -225,11 +243,15 @@ func (s *Service) reattach(ctx context.Context, sessionID string) (ContinueResul
 // ended. Without a saved ID the harness would start a new conversation in
 // place of the one that ended, so it refuses and names the recovery.
 func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus) error {
-	launch, err := s.continueLaunchFor(m)
+	note, err := s.continueHandoffNote(m)
 	if err != nil {
 		return err
 	}
-	if _, ok := launch.agentResume[agent.RoleAgent]; !ok {
+	launch, err := s.buildSavedLaunch(m, note.Note)
+	if err != nil {
+		return err
+	}
+	if _, ok := launch.agentResume[agent.RoleAgent]; !ok && note.Note == "" {
 		name := agent.SpecOf(launch.agents[agent.RoleAgent].Name()).DisplayName
 		return fmt.Errorf("the agent in session %s exited (%s) and there is no saved %s resume ID, so Continue cannot resume its conversation; delete the session (questmaster delete %s) and start a new one", m.SessionID, pane.Exit, name, m.SessionID)
 	}
@@ -270,10 +292,59 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 			return err
 		}
 	}
+	launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.agents[agent.RoleAgent])
+	if err != nil {
+		return err
+	}
+	if launchID != "" {
+		if err := s.Client.SetEnvironment(ctx, m.SessionID, state.AgentLaunchEnv, launchID); err != nil {
+			return err
+		}
+	}
 	if err := s.Client.RespawnPane(ctx, pane.ID, cwd, launch.agentCmds[agent.RoleAgent]); err != nil {
 		return fmt.Errorf("respawn agent in %s: %w", m.SessionID, err)
 	}
+	if note.Note != "" {
+		return s.Store.ClearHandoffNote(m.SessionID)
+	}
 	return s.recordResume(m.SessionID, launch, pane.Exit)
+}
+
+// A staged note is consumed by the next actual worker launch. A matching
+// launch ID means a previous Continue may already have submitted the prompt.
+func (s *Service) continueHandoffNote(m state.Manifest) (state.HandoffNote, error) {
+	if m.AgentSessionType() != "worker" {
+		return state.HandoffNote{}, nil
+	}
+	note, err := s.Store.HandoffNote(m.SessionID)
+	if err != nil {
+		return state.HandoffNote{}, err
+	}
+	if note.LaunchID != "" && note.LaunchID == m.AgentLaunchID {
+		return state.HandoffNote{}, s.Store.ClearHandoffNote(m.SessionID)
+	}
+	return note, nil
+}
+
+func (s *Service) prepareContinuedLaunch(ctx context.Context, m state.Manifest, note state.HandoffNote, provider agent.Agent) (string, error) {
+	if note.Note == "" && m.AgentLaunchID == "" {
+		return "", nil
+	}
+	id := note.LaunchID
+	if id == "" {
+		id = rand.Text()
+	}
+	err := s.Store.WithHandoffLock(ctx, m.HandoffMasterID(), true, func() error {
+		if note.Note != "" {
+			previousID := activeResumeID(m)
+			if previousID == "" {
+				previousID = state.SanitizeResumeID(m.ExtraString(previousResumeKey))
+			}
+			return s.markHandoffLaunch(ctx, m, id, previousID, provider)
+		}
+		return s.Store.Update(m.SessionID, func(current *state.Manifest) { current.AgentLaunchID = id })
+	})
+	return id, err
 }
 
 // savedCwd returns the directory a session is relaunched in. It is never
@@ -299,9 +370,9 @@ type continueLaunch struct {
 	manifestAgents []state.AgentManifest
 }
 
-// continueLaunchFor builds the agent commands that resume a session's
-// conversation from its manifest.
-func (s *Service) continueLaunchFor(m state.Manifest) (continueLaunch, error) {
+// buildSavedLaunch preserves the saved role and launch settings. A handoff
+// note selects a fresh conversation and becomes its initial user turn.
+func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunch, error) {
 	l := continueLaunch{
 		shell:       len(m.Agents) == 0,
 		agentPath:   mergePathLists(os.Getenv("QUESTMASTER_PATH_PREFIX"), m.AgentPath, defaultAgentPath()),
@@ -336,15 +407,25 @@ func (s *Service) continueLaunchFor(m state.Manifest) (continueLaunch, error) {
 		}
 		l.agentPath = resolvedPath
 
-		resumeID := agentState.ResumeID
-		if resumeID == "" {
-			resumeID = m.ExtraString(provider.ResumeKey())
+		resumeID := ""
+		if note == "" {
+			resumeID = agentState.ResumeID
+			if resumeID == "" {
+				resumeID = m.ExtraString(provider.ResumeKey())
+			}
+			if resumeID == "" && role == agent.RoleAgent {
+				resumeID = state.SanitizeResumeID(m.ExtraString(previousResumeKey))
+			}
 		}
 
 		l.agents[role] = provider
 		brief := ""
 		if role == agent.RoleAgent && agentRole == agent.RoleWorker {
 			brief = workerParentBrief(m.ExtraString("parent_session"), "")
+		}
+		prompt := note
+		if prompt != "" {
+			prompt = "Handoff from the previous conversation.\n\n" + prompt
 		}
 		l.agentCmds[role] = provider.BuildCmd(agent.CmdOpts{
 			Binary:          cli,
@@ -356,7 +437,8 @@ func (s *Service) continueLaunchFor(m state.Manifest) (continueLaunch, error) {
 			MasterClass:     masterClass,
 			StateRoot:       s.Store.Root(),
 			SystemBrief:     brief,
-			Continuing:      true,
+			Continuing:      note == "",
+			Prompt:          prompt,
 			Model:           agentState.Model,
 			ReasoningEffort: agentState.ReasoningEffort,
 			LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
@@ -404,6 +486,7 @@ func (s *Service) recordResume(sessionID string, l continueLaunch, agentExit str
 		for _, info := range l.agentResume {
 			if info.provider != nil {
 				m2.SetExtra(info.provider.ResumeKey(), info.resumeID)
+				delete(m2.Extra, previousResumeKey)
 			}
 		}
 		m2.SetExtra("last_resumed_at", state.NowUTC())

@@ -16,8 +16,17 @@ func (s *Service) Delete(ctx context.Context, sessionID string) (int, error) {
 	if err := validateSessionID(sessionID); err != nil {
 		return 0, err
 	}
+	parent := ""
+	if m, err := s.Store.Read(sessionID); err == nil {
+		if owner := m.HandoffMasterID(); owner != sessionID {
+			parent = owner
+		}
+	}
 	dropped := 0
-	err := s.locked(ctx, []string{sessionID}, func(ctx context.Context) error {
+	err := s.locked(ctx, []string{parent, sessionID}, func(ctx context.Context) error {
+		if err := s.Store.RequireNoHandoff(handoffMasterForSession(parent, sessionID)); err != nil {
+			return err
+		}
 		m, readErr := s.Store.Read(sessionID)
 		if readErr == nil {
 			if _, err := s.router().Route(m); err != nil {

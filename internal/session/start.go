@@ -347,6 +347,11 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 	// A worker holds its master's lifecycle lock through registration and
 	// launch; claimSessionID adds the new session's own.
 	if err := s.locked(ctx, []string{opts.MasterID}, func(ctx context.Context) error {
+		if opts.MasterID != "" {
+			if err := s.Store.RequireNoHandoff(opts.MasterID); err != nil {
+				return err
+			}
+		}
 		return s.claimSessionID(ctx, m, launch)
 	}); err != nil {
 		return StartResult{}, err

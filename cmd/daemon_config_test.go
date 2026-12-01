@@ -23,7 +23,7 @@ func daemonConfigForTest(store *state.Store, client *tmux.Client) (daemon.Config
 	return newDaemonConfigWithRouter(store, client, router)
 }
 
-func TestDaemonConfigRegistersSessionClassBackfillJob(t *testing.T) {
+func TestDaemonConfigRegistersSessionJobs(t *testing.T) {
 	t.Parallel()
 
 	store, err := state.NewStore(t.TempDir())
@@ -34,8 +34,9 @@ func TestDaemonConfigRegistersSessionClassBackfillJob(t *testing.T) {
 	if err != nil {
 		t.Fatalf("daemon config: %v", err)
 	}
-	if len(config.Jobs) != 2 || config.Jobs[0].Name() != "session-class-backfill" || config.Jobs[1].Name() != "worker-attention" {
-		t.Fatalf("daemon jobs = %#v, want class-backfill and worker-attention jobs", config.Jobs)
+	if len(config.Jobs) != 3 || config.Jobs[0].Name() != "session-class-backfill" ||
+		config.Jobs[1].Name() != "worker-attention" || config.Jobs[2].Name() != "session-handoff" {
+		t.Fatalf("daemon jobs = %#v, want class-backfill, worker-attention and session handoff jobs", config.Jobs)
 	}
 }
 

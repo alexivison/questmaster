@@ -144,6 +144,31 @@ func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m stat
 // deliver tries the native socket, then tmux send-keys. A native success means the
 // socket accepted the frame; a send-keys success means the text and Enter were typed.
 func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Delivery, error) {
+	return s.withDeliveryLock(ctx, m, func() (Delivery, error) {
+		return s.deliverToPane(ctx, m, handle, target, message, pointer, pointerPrefix)
+	})
+}
+
+func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func() (Delivery, error)) (Delivery, error) {
+	var delivered Delivery
+	err := s.store.WithHandoffLock(ctx, m.HandoffMasterID(), false, func() error {
+		if err := s.store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
+			return err
+		}
+		current, err := s.store.Read(m.SessionID)
+		if err != nil {
+			return err
+		}
+		if current.AgentLaunchID != m.AgentLaunchID {
+			return state.ErrHandoffInProgress
+		}
+		delivered, err = send()
+		return err
+	})
+	return delivered, err
+}
+
+func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Delivery, error) {
 	if err := s.nativeDeliver(ctx, handle.Client(), m, target, message, nil); err == nil {
 		return DeliveryAccepted, nil
 	} else if !errors.Is(err, agent.ErrInboxUnavailable) {

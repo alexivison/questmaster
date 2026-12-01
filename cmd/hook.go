@@ -232,6 +232,14 @@ func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState)
 		if !ok {
 			return changed
 		}
+		firstTurn := ev.Action == "working" && (ev.Agent == "claude" || ev.Agent == "codex") ||
+			ev.Action == "agent_start" && ev.Agent == "pi"
+		if firstTurn && pane.State == "working" {
+			if launchID := os.Getenv(state.AgentLaunchEnv); launchID != "" && ss.HandoffTurn != launchID {
+				ss.HandoffTurn = launchID
+				changed = true
+			}
+		}
 		if !pane.HasBlockedEpisode() {
 			pane.BlockedSince, pane.BlockedAlerted = time.Time{}, false
 		} else if !previous.HasBlockedEpisode() || previous.BlockedSince.IsZero() {
@@ -437,7 +445,34 @@ func runHook(r *HookRunner, opts hookOptions, stderr io.Writer) {
 		tag := opts.agent + "/" + opts.action + " "
 		stderr = hookErrorWriter{stderr: stderr, log: func(text string) { _ = r.LogHookError(id, tag+text) }}
 	}
-	if validID && r.Store != nil && (r.TmuxRouter != nil || r.TmuxRouteErr != nil) {
+	if opts.stdinErr != nil {
+		fmt.Fprintf(stderr, "questmaster hook: read stdin: %v\n", opts.stdinErr)
+		return
+	}
+	if !validID {
+		if id != "" {
+			fmt.Fprintf(stderr, "questmaster hook: invalid QUESTMASTER_SESSION %q\n", id)
+		}
+		return
+	}
+	run := func() error {
+		runHookAction(r, opts, id, stderr)
+		return nil
+	}
+	if store, ok := r.Store.(*state.Store); ok {
+		manifest, err := store.Read(id)
+		if err == nil {
+			if err := store.WithHandoffLock(ctx, manifest.HandoffMasterID(), false, run); err != nil {
+				fmt.Fprintf(stderr, "questmaster hook: %v\n", err)
+			}
+			return
+		}
+	}
+	_ = run()
+}
+
+func runHookAction(r *HookRunner, opts hookOptions, id string, stderr io.Writer) {
+	if r.Store != nil && (r.TmuxRouter != nil || r.TmuxRouteErr != nil) {
 		manifest, err := r.Store.Read(id)
 		if err == nil {
 			origin := os.Getenv("QUESTMASTER_TMUX_SERVER")
@@ -465,22 +500,14 @@ func runHook(r *HookRunner, opts hookOptions, stderr io.Writer) {
 			}
 		}
 	}
-	if opts.stdinErr != nil {
-		fmt.Fprintf(stderr, "questmaster hook: read stdin: %v\n", opts.stdinErr)
-		return
-	}
-	if id == "" {
-		return
-	}
-	if !validID {
-		fmt.Fprintf(stderr, "questmaster hook: invalid QUESTMASTER_SESSION %q\n", id)
-		return
-	}
 	// A final hook can arrive after deletion has removed the manifest and state.
 	// Do not recreate the deleted session just to record that late event.
 	if r.Store != nil {
 		manifest, err := r.Store.Read(id)
 		if errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		if err == nil && manifest.AgentLaunchID != "" && manifest.AgentLaunchID != os.Getenv(state.AgentLaunchEnv) {
 			return
 		}
 		// Child harnesses inherit QUESTMASTER_SESSION. Their hooks must not

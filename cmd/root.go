@@ -128,6 +128,7 @@ When invoked with no subcommand, this CLI shows help.`,
 	root.AddCommand(newPruneCmd(o.store, o.client, router, routerErr))
 	root.AddCommand(newStartCmd(o.store, o.client, o.repoRoot, router))
 	root.AddCommand(newContinueCmd(o.store, o.client, o.repoRoot, router))
+	root.AddCommand(newHandoffCmd(o.store, o.client, o.repoRoot, router))
 	root.AddCommand(newDeleteCmd(o.store, o.client, o.repoRoot, router))
 	root.AddCommand(newSpawnCmd(o.store, o.client, o.repoRoot, router))
 	root.AddCommand(newAttachCmd(o.store, router, routerErr))

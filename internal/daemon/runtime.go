@@ -206,6 +206,12 @@ func Run(ctx context.Context, config Config, jobsRequested bool) error {
 		return err
 	}
 	s.record = Record{Running: true, PID: os.Getpid(), Root: config.Root, Identity: id, Socket: socket, Executable: executableForRecord(config.Root, id, config.Executable), ShimDirectory: filepath.Join(config.Root, "daemon", "bin", id), Build: build, Generation: s.record.Generation, Jobs: s.jobsLock != nil, Accepting: true}
+	for _, job := range config.Jobs {
+		if job.Name() == "session-handoff" {
+			s.record.Handoffs = true
+			break
+		}
+	}
 	if err := s.publish(); err != nil {
 		return err
 	}

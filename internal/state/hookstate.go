@@ -70,10 +70,11 @@ type Artifact struct {
 // hooks and read by the tracker. One file per session at
 // <state_root>/<session_id>/state.json.
 type SessionState struct {
-	SessionID string               `json:"session_id"`
-	Version   int                  `json:"version"`
-	Panes     map[string]PaneState `json:"panes"`
-	SeenAt    time.Time            `json:"seen_at"`
+	SessionID   string               `json:"session_id"`
+	Version     int                  `json:"version"`
+	Panes       map[string]PaneState `json:"panes"`
+	SeenAt      time.Time            `json:"seen_at"`
+	HandoffTurn string               `json:"handoff_turn,omitempty"`
 
 	// Artifacts are runtime-only viewer references for this session. The bytes
 	// remain at Path.
@@ -1552,6 +1553,10 @@ func withFileLockContext(ctx context.Context, lockPath string, fn func() error) 
 // the file stays open until then, so its descriptor is not reused under the
 // waiting call. A hook exits right after, which drops it anyway.
 func lockFile(ctx context.Context, lockPath string) (func(), error) {
+	return lockFileMode(ctx, lockPath, syscall.LOCK_EX)
+}
+
+func lockFileMode(ctx context.Context, lockPath string, mode int) (func(), error) {
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("open: %w", err)
@@ -1562,14 +1567,14 @@ func lockFile(ctx context.Context, lockPath string) (func(), error) {
 		f.Close()
 	}
 	if _, bounded := ctx.Deadline(); !bounded {
-		if err := syscall.Flock(fd, syscall.LOCK_EX); err != nil {
+		if err := syscall.Flock(fd, mode); err != nil {
 			f.Close()
 			return nil, err
 		}
 		return unlock, nil
 	}
 	granted := make(chan error, 1)
-	go func() { granted <- syscall.Flock(fd, syscall.LOCK_EX) }()
+	go func() { granted <- syscall.Flock(fd, mode) }()
 	select {
 	case err := <-granted:
 		if err != nil {
