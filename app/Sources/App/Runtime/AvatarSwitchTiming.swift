@@ -16,13 +16,18 @@ import SwiftUI
 enum AvatarSwitchTiming {
     static func runIfRequested(to dir: String) {
         let modes = ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",") ?? []
-        guard modes.contains("avatar-switch-timing") || modes.contains("avatar-cache-sweep") else {
+        guard modes.contains("avatar-switch-timing") || modes.contains("avatar-cache-sweep") || modes.contains("avatar-company-timing") else {
             return
         }
         var lines: [String] = []
         func log(_ line: String) {
             print(line)
             lines.append(line)
+        }
+        if modes.contains("avatar-company-timing") {
+            companyTimingReport(log)
+            try? (lines.joined(separator: "\n") + "\n").write(toFile: "\(dir)/avatar-company-timing.txt", atomically: true, encoding: .utf8)
+            return
         }
         if modes.contains("avatar-cache-sweep") {
             cacheSweepReport(log)
@@ -40,6 +45,44 @@ enum AvatarSwitchTiming {
         trackerSwitchReport(noWait: noWait, log)
         stageRepeatReport(log)
         try? (lines.joined(separator: "\n") + "\n").write(toFile: "\(dir)/avatar-switch-timing.txt", atomically: true, encoding: .utf8)
+    }
+
+    /// A production 1.5x Fighter working rig, including its figure, front and behind tracks. A separate process measures either
+    /// an immediate switch or a settled prefetch, so the shared cache and attempted-demand state start cold in both cases.
+    private static func companyTimingReport(_ log: (String) -> Void) {
+        guard let sprites = TrackerAvatarLibrary.companions["fighter"]?.first else {
+            log("missing Fighter company sprites")
+            exit(1)
+        }
+        let beforeBytes = sprites.cachedByteCount
+        if ProcessInfo.processInfo.environment["AVATAR_COMPANY_PREFETCH"] == "1" {
+            let start = now()
+            sprites.prefetch([.working], priority: .activeCompany)
+            guard waitForCacheStability(timeout: 120).settled else {
+                log("company prefetch timed out")
+                exit(1)
+            }
+            log(String(format: "fighter 1.5x working prefetch: %.2f ms, prepared %@, retained %.2f MiB",
+                       ms(since: start), sprites.hasPreparedPose(.working) ? "yes" : "no",
+                       Double(sprites.cachedByteCount - beforeBytes) / 1_048_576))
+        }
+        let view = TrackerAvatarView(frame: NSRect(x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight))
+        view.sprites = sprites
+        let decodes = TrackerAvatarDecodeProbe.count
+        let start = now()
+        view.configure(pose: .working, beat: 0, finish: nil, reduceMotion: false)
+        let coldMs = ms(since: start)
+        guard view.probePose == .working else { log("working pose did not show"); exit(1) }
+        log(String(format: "fighter 1.5x working switch: %.2f ms, %d synchronous decodes, retained %.2f MiB",
+                   coldMs, TrackerAvatarDecodeProbe.count - decodes,
+                   Double(sprites.cachedByteCount - beforeBytes) / 1_048_576))
+        view.sprites = nil
+        view.sprites = sprites
+        let warmDecodes = TrackerAvatarDecodeProbe.count
+        let warmStart = now()
+        view.configure(pose: .working, beat: 0, finish: nil, reduceMotion: false)
+        log(String(format: "fighter 1.5x working warm switch: %.2f ms, %d synchronous decodes",
+                   ms(since: warmStart), TrackerAvatarDecodeProbe.count - warmDecodes))
     }
 
     /// A 33-session sweep followed by the oversubscribed all-class idle demand that previously re-decoded on every snapshot.
@@ -316,24 +359,13 @@ enum AvatarSwitchTiming {
         window.close()
     }
 
-    /// Runs the run loop until the tracker's prefetch has stopped adding frames for 0.6 s, and reports what it decoded.
+    /// Waits for all queued and active prefetch work, including replacements in a full cache, before measuring warm switches.
     private static func awaitPrefetch(_ log: (String) -> Void) {
-        let waitStart = now()
-        var stableSince = now()
-        var last = TrackerAvatarLibrary.cachedFrameCount
-        while now() - waitStart < 20 {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-            let count = TrackerAvatarLibrary.cachedFrameCount
-            if count != last {
-                last = count
-                stableSince = now()
-            } else if now() - stableSince > 0.6 {
-                break
-            }
-        }
+        let wait = waitForCacheStability(timeout: 240)
+        guard wait.settled else { log("prefetch did not settle before timeout"); exit(1) }
         log(String(
             format: "prefetch settled: %d frames, %.1f MB decoded, after %.0f ms",
-            last, Double(TrackerAvatarLibrary.cachedByteCount) / 1_048_576, ms(since: waitStart)
+            TrackerAvatarLibrary.cachedFrameCount, Double(TrackerAvatarLibrary.cachedByteCount) / 1_048_576, wait.elapsed * 1000
         ))
     }
 

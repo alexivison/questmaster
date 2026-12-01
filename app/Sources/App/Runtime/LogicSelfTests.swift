@@ -160,6 +160,17 @@ enum LogicSelfTests {
         ("testAWorkerAvatarDrawsItsFamiliar", testAWorkerAvatarDrawsItsFamiliar),
         ("testAPrefetchedPoseIsDecodedBeforeASwitchShowsIt", testAPrefetchedPoseIsDecodedBeforeASwitchShowsIt),
         ("testAvatarCacheBoundsCompanySizesAndKeepsWarmSwitches", testAvatarCacheBoundsCompanySizesAndKeepsWarmSwitches),
+        ("testCompanyPrefetchPrioritizesAttachedWork", testCompanyPrefetchPrioritizesAttachedWork),
+        ("testCompanyPrefetchReordersQueuedPosesOnAttach", testCompanyPrefetchReordersQueuedPosesOnAttach),
+        ("testSharedCompanyPosesKeepTheirQueuePriorities", testSharedCompanyPosesKeepTheirQueuePriorities),
+        ("testActiveCompanyGroupYieldsToDirectArt", testActiveCompanyGroupYieldsToDirectArt),
+        ("testAttachedCompanyDoesNotDisplaceDirectPoses", testAttachedCompanyDoesNotDisplaceDirectPoses),
+        ("testAttachedCompanyPrefetchUsesTheShownPose", testAttachedCompanyPrefetchUsesTheShownPose),
+        ("testAttachedCompanyRetriesAnEvictedPose", testAttachedCompanyRetriesAnEvictedPose),
+        ("testCroppedCompanyPosesMatchTheOriginalCanvas", testCroppedCompanyPosesMatchTheOriginalCanvas),
+        ("testCompanyEntrancesMatchTheOriginalCanvas", testCompanyEntrancesMatchTheOriginalCanvas),
+        ("testCompanyEntranceReusesAFullCanvasPoseFrame", testCompanyEntranceReusesAFullCanvasPoseFrame),
+        ("testLargeCompanyPosePrefetches", testLargeCompanyPosePrefetches),
         ("testOversubscribedAvatarDemandQuiescesAndKeepsWarmSwitches", testOversubscribedAvatarDemandQuiescesAndKeepsWarmSwitches),
         ("testTheMastersCompanyFitsItsSlot", testTheMastersCompanyFitsItsSlot),
         ("testOneWorkerStandsSoloOffsetRightOfTheMastersBody", testOneWorkerStandsSoloOffsetRightOfTheMastersBody),
@@ -2978,6 +2989,421 @@ enum LogicSelfTests {
             TrackerAvatarDecodeProbe.count == decodesBeforeSwitch,
             "a warm switch should not decode frames synchronously on the main thread"
         )
+    }
+
+    @MainActor
+    private static func testCompanyPrefetchPrioritizesAttachedWork() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        let companies = TrackerAvatarSprites.bundledCompanions()
+        guard let first = companies["fighter"]?.first, let speculative = companies["ranger"]?.first,
+              let attached = companies["rogue"]?.first else { throw TestFailure("company sprites should load") }
+        defer { first.prefetch([]); speculative.prefetch([]); attached.prefetch([]) }
+        first.prefetch([.working], priority: .speculativeCompany)
+        speculative.prefetch([.working], priority: .speculativeCompany)
+        attached.prefetch([.pondering], priority: .attachedCompany)
+        let queued = TrackerAvatarSprites.queuedPrefetchForTesting
+        try expect(queued.first?.0 === attached, "the attached company should run before queued speculative art")
+        try expect(queued.contains { $0.0 === speculative }, "the speculative pose should be queued")
+        speculative.prefetch([])
+        try expect(!TrackerAvatarSprites.queuedPrefetchForTesting.contains { $0.0 === speculative },
+                   "work no longer demanded should leave the queue")
+        try expect(TrackerAvatarSprites.outstandingPrefetchWork <= 64, "the prefetch queue should remain bounded")
+        try waitForMainQueue("priority prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+    }
+
+    @MainActor
+    private static func testCompanyPrefetchReordersQueuedPosesOnAttach() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        let companies = TrackerAvatarSprites.bundledCompanions()
+        guard let blocker = companies["ranger"]?.first, let fighter = companies["fighter"]?.first else {
+            throw TestFailure("company sprites should load")
+        }
+        defer { blocker.prefetch([]); fighter.prefetch([]) }
+        // The active item cannot complete on the main actor until this test yields, so the Fighter work stays queued.
+        blocker.prefetch([.working], priority: .directlySelectable)
+        fighter.prefetch([.idle, .pondering], priority: .activeCompany)
+        fighter.prefetch([.working, .idle, .pondering], priority: .attachedCompany)
+        func queuedPoses() -> [TrackerAvatarPose] {
+            TrackerAvatarSprites.queuedPrefetchForTesting.filter { $0.0 === fighter }.flatMap(\.1)
+        }
+        try expect(queuedPoses() == [.working, .idle, .pondering],
+                   "a newly requested visible pose should move ahead of the same folder's queued poses")
+
+        fighter.prefetch([])
+        fighter.prefetch([.idle, .pondering, .working], priority: .activeCompany)
+        fighter.prefetch([.working, .idle, .pondering], priority: .attachedCompany)
+        try expect(queuedPoses() == [.working, .idle, .pondering],
+                   "an already queued visible pose should move to the front of its group")
+
+        fighter.prefetch([])
+        fighter.prefetch([.idle, .pondering, .callingOut, .bow], priority: .activeCompany)
+        try expect(TrackerAvatarSprites.queuedPrefetchForTesting.filter { $0.0 === fighter }.count == 2,
+                   "the larger demand should span two queued groups")
+        fighter.prefetch([.working, .idle, .pondering, .callingOut, .bow], priority: .attachedCompany)
+        try expect(queuedPoses() == [.working, .idle, .pondering, .callingOut, .bow],
+                   "the preferred pose should move to the front across queued groups")
+        try expect(TrackerAvatarSprites.outstandingPrefetchWork <= 64, "reordering must keep the queue bounded")
+        fighter.prefetch([])
+        try waitForMainQueue("reordered company prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+    }
+
+    @MainActor
+    private static func testSharedCompanyPosesKeepTheirQueuePriorities() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        let companies = TrackerAvatarSprites.bundledCompanions()
+        guard let blocker = companies["ranger"]?.first, let shared = companies["cleric"]?.first,
+              let direct = TrackerAvatarSprites.bundled()["paladin"] else {
+            throw TestFailure("the queue fixture's sprites should load")
+        }
+        defer { blocker.prefetch([]); shared.prefetch([]); direct.prefetch([]) }
+        blocker.prefetch([.working], priority: .directlySelectable)
+        shared.prefetch([.idle, .working, .pondering], priority: .speculativeCompany,
+                        overrides: [.idle: .attachedCompany, .working: .activeCompany])
+        direct.prefetch([.idle], priority: .directlySelectable)
+        let queued = TrackerAvatarSprites.queuedPrefetchForTesting
+        try expect(queued.count == 4, "the fixture should queue three company tiers and one direct pose")
+        try expect(queued[0].0 === shared && queued[0].1 == [.idle] && queued[0].2 == .attachedCompany,
+                   "only the visible company pose should lead the queue")
+        try expect(queued[1].0 === direct && queued[1].2 == .directlySelectable,
+                   "direct art should run before non-visible company poses")
+        try expect(queued[2].0 === shared && queued[2].1 == [.working] && queued[2].2 == .activeCompany,
+                   "the other active company pose should retain its lower tier")
+        try expect(queued[3].0 === shared && queued[3].1 == [.pondering] && queued[3].2 == .speculativeCompany,
+                   "an adjacent-size pose should keep its speculative tier")
+        shared.prefetch([])
+        direct.prefetch([])
+        try waitForMainQueue("priority fixture prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+    }
+
+    @MainActor
+    private static func testActiveCompanyGroupYieldsToDirectArt() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        guard let company = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first,
+              let direct = TrackerAvatarSprites.bundled()["paladin"] else { throw TestFailure("the priority fixture should load") }
+        var order: [String] = []
+        TrackerAvatarSprites.prefetchAdoptedForTesting = { owner, pose in
+            if owner === company && pose == .idle {
+                order.append("company idle")
+                company.prefetch([.idle, .working], priority: .activeCompany, overrides: [.idle: .attachedCompany])
+                direct.prefetch([.idle], priority: .directlySelectable)
+            } else if owner === company && pose == .working {
+                order.append("company working")
+            } else if owner === direct && pose == .idle {
+                order.append("direct idle")
+            }
+        }
+        defer {
+            TrackerAvatarSprites.prefetchAdoptedForTesting = nil
+            company.prefetch([])
+            direct.prefetch([])
+        }
+        company.prefetch([.idle, .working], priority: .activeCompany)
+        try waitForMainQueue("active group priority change", timeout: 90, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try expect(order == ["company idle", "direct idle", "company working"],
+                   "a grouped job should yield after its current pose when direct art gains priority, got \(order)")
+        try expect(TrackerAvatarSprites.outstandingPrefetchWork <= 64, "yielding must keep the queue bounded")
+    }
+
+    @MainActor
+    private static func testAttachedCompanyDoesNotDisplaceDirectPoses() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        var sessions: [TrackerSession] = []
+        for sessionClass in SessionClass.allCases {
+            let classID = sessionClass.rawValue
+            let masterID = "qm-priority-\(classID)"
+            sessions.append(try testRow(["id": masterID, "title": "Sample Master", "class": classID, "state": "idle"]))
+            if classID != "wizard" {
+                sessions.append(try testRow([
+                    "id": "\(masterID)-worker", "title": "Sample Worker", "class": classID,
+                    "parent_id": masterID, "state": "idle",
+                ]))
+            }
+        }
+        sessions.append(try testRow(["id": "qm-priority-cleric-second", "title": "Another Master", "class": "cleric", "state": "idle"]))
+        sessions.append(try testRow([
+            "id": "qm-priority-cleric-second-worker", "title": "Another Worker", "class": "cleric",
+            "parent_id": "qm-priority-cleric-second", "state": "working",
+            "cast": ["tool": "Edit", "started_at": "2026-01-01T00:00:00Z", "typical_ms": 0],
+        ]))
+        try expect(sessions.count == 23, "the oversubscribed fixture should contain 23 sessions")
+        guard let company = TrackerAvatarLibrary.companions["cleric"]?.first else { throw TestFailure("the Cleric company should load") }
+        TrackerAvatarLibrary.prefetch(for: [])
+        defer { TrackerAvatarLibrary.prefetch(for: []) }
+        TrackerAvatarLibrary.prefetch(for: sessions, attachedID: "qm-priority-cleric",
+                                      visibleCompanyPoses: ["qm-priority-cleric-worker": .idle])
+        try waitForMainQueue("shared company demand", timeout: 90, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        let direct = sessions.compactMap { session -> (TrackerAvatarSprites, TrackerAvatarPose)? in
+            guard let key = TrackerAvatarLibrary.catalog.art(for: session), let sprites = TrackerAvatarLibrary.sprites[key],
+                  let pose = TrackerAvatarPose.pose(for: session, catalog: TrackerAvatarLibrary.catalog,
+                                                    turnUsedTool: TrackerAvatarDirector.turnUsedToolWhenSwitched(to: session)) else { return nil }
+            return (sprites, pose)
+        }
+        try expect(direct.count == sessions.count, "every fixture session should have direct art")
+        try expect(company.hasPreparedPose(.idle), "the visible Cleric idle company should stay prepared")
+        try expect(direct.allSatisfy { $0.0.hasPreparedPose($0.1) },
+                   "another master's company pose must not evict directly selectable poses that fit with the visible company")
+        try expect(!company.hasPreparedPose(.working), "the unrelated working company pose should yield its cache space first")
+        try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
+    }
+
+    @MainActor
+    private static func testAttachedCompanyPrefetchUsesTheShownPose() throws {
+        let master = try testRow(["id": "qm-prefetch-master", "title": "Sample Master", "class": "fighter", "state": "idle"])
+        let worker = try testRow([
+            "id": "qm-prefetch-worker", "title": "Sample Worker", "class": "fighter", "state": "working",
+            "parent_id": master.id,
+        ])
+        guard let company = TrackerAvatarLibrary.companions["fighter"]?.first else { throw TestFailure("missing Fighter company") }
+        TrackerAvatarLibrary.prefetch(for: [])
+        defer { TrackerAvatarLibrary.prefetch(for: []) }
+        TrackerAvatarLibrary.prefetch(for: [master, worker], attachedID: master.id, visibleCompanyPoses: [worker.id: .working])
+        try waitForMainQueue("attached company prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try expect(company.hasPreparedPose(.working), "the director's shown pose should prefetch even if the payload alone predicts pondering")
+    }
+
+    @MainActor
+    private static func testAttachedCompanyRetriesAnEvictedPose() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        guard let company = TrackerAvatarSprites.bundledCompanions()["ranger"]?.first,
+              let context = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 4096,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let filler = context.makeImage() else { throw TestFailure("could not prepare the eviction fixture") }
+        let fillerOwner = UUID()
+        defer {
+            company.prefetch([])
+            TrackerAvatarFrameCache.shared.setPriority(ownerID: fillerOwner, priority: .incidental)
+        }
+        company.prefetch([.idle, .working], priority: .activeCompany, overrides: [.idle: .attachedCompany])
+        try waitForMainQueue("speculative company prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try expect(company.hasPreparedPose(.working), "the speculative pose should initially be prepared")
+        // Shared images still count at their declared decoded size. This fills the real LRU without allocating 132 MiB of fixture pixels.
+        for index in 0..<33 {
+            TrackerAvatarFrameCache.shared.insert(ownerID: fillerOwner, name: "fixture-\(index)", image: filler,
+                                                  priority: .directlySelectable, pose: nil)
+        }
+        try expect(!company.hasPreparedPose(.working), "higher-priority entries should evict the speculative pose")
+        company.prefetch([.idle, .working], priority: .activeCompany, overrides: [.working: .attachedCompany])
+        try waitForMainQueue("attached company retry", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try expect(company.hasPreparedPose(.working), "attaching should retry the evicted pose even while demand is unchanged")
+        try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
+    }
+
+    /// Compare the checked crops with the original full-canvas production path, including the eight-neighbour figure outline, bare
+    /// effects, enter/finish frames, anchors and layer composition. All rendering is off-screen.
+    @MainActor
+    private static func testCroppedCompanyPosesMatchTheOriginalCanvas() throws {
+        guard let resources = AppSymbolStyle.resourceBundle().resourceURL,
+              let masks = try? Data(contentsOf: resources.appendingPathComponent("Familiars/company-outlines.bin"), options: .mappedIfSafe) else {
+            throw TestFailure("missing bundled company crop masks")
+        }
+        let cases: [(String, Int, String, TrackerAvatarPose)] = [
+            ("fighter", 0, "1.5x", .working), ("ranger", 0, "1.5x", .working),
+            ("rogue", 0, "1.5x", .pondering), ("bard", 1, "1.25x", .callingOut), ("fighter", 2, "1x", .bow),
+        ]
+        for (classID, index, size, pose) in cases {
+            let folder = resources.appendingPathComponent("Familiars/\(classID)/company/\(size)", isDirectory: true)
+            guard let cropped = TrackerAvatarLibrary.companions[classID]?[index], let crop = cropped.crop(for: pose),
+                  let original = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
+                                                      bubbleFolder: resources.appendingPathComponent("Sprites/shared", isDirectory: true),
+                                                      outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)),
+                  let placement = cropped.animation.animation(for: pose),
+                  let oldRig = TrackerAvatarFrameRig(pose: pose, placement: placement, sprites: original),
+                  let newRig = TrackerAvatarFrameRig(pose: pose, placement: placement, sprites: cropped) else {
+                throw TestFailure("\(classID) \(size) \(pose) should have checked company art")
+            }
+            let firstName = "\(pose.resourceName)-f1"
+            guard let ring = crop.ring(named: firstName, in: masks),
+                  let raw = TrackerAvatarSprites.decodeFrame(at: folder.appendingPathComponent("\(firstName).png")),
+                  let rawCrop = raw.cropping(to: crop.bounds),
+                  let prepared = TrackerAvatarSprites.outlined(rawCrop, ink: TrackerAvatarOutlineInk(AppPalette.familiarOutline), ring: ring),
+                  let expected = original.frame(pose, .character, 1)?.cropping(to: crop.bounds) else {
+                throw TestFailure("\(classID) \(pose) should use its precomputed figure outline")
+            }
+            try expect(try rgbaBytes(prepared) == rgbaBytes(expected), "the precomputed outline must match the original eight-neighbour ring")
+            let blocks = [placement.enter, placement.loop, placement.finish, placement.once].compactMap { $0 }
+            for layer in TrackerAvatarLayer.allCases {
+                let numbers = Set(blocks.flatMap { $0.track(for: layer)?.steps.map(\.frame) ?? [] })
+                for number in numbers.sorted() {
+                    guard let full = original.frame(pose, layer, number), let expected = full.cropping(to: crop.bounds),
+                          let actual = cropped.frame(pose, layer, number) else {
+                        throw TestFailure("missing \(classID) \(pose) \(layer) frame \(number)")
+                    }
+                    try expect(try rgbaBytes(expected) == rgbaBytes(actual),
+                               "\(classID) \(pose) \(layer) frame \(number) must keep every pixel")
+                }
+            }
+            let slot = CGRect(x: 140, y: 80, width: 320, height: 160)
+            for (scale, backing) in [(CGFloat(0.5), CGFloat(2)), (1, 2), (1, 1)] {
+                oldRig.place(in: slot, scale: scale)
+                newRig.place(in: slot, scale: scale)
+                for mode in 0..<3 {
+                    if mode == 1 { oldRig.showEnter(elapsed: 0); newRig.showEnter(elapsed: 0) }
+                    if mode == 2 { oldRig.showFinish(elapsed: 0); newRig.showFinish(elapsed: 0) }
+                    let before = try renderCompanyRig(oldRig, backing: backing)
+                    let after = try renderCompanyRig(newRig, backing: backing)
+                    try expect(before.contains(where: { $0 != 0 }), "the off-screen rig should draw pixels")
+                    let differences = zip(before, after).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
+                    try expect(before == after, "\(classID) \(pose) scale \(scale), backing \(backing), mode \(mode) should compose at the same position and layer order (\(differences) bytes differ, old \(oldRig.root.frame), new \(newRig.root.frame))")
+                }
+            }
+            let stale = TrackerCompanyCrop(canvas: crop.canvas, rect: crop.rect, signature: "stale", rings: crop.rings)
+            guard let fallback = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
+                                                       outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline),
+                                                       crops: [pose.resourceName: stale]),
+                  fallback.crop(for: pose) == nil, let frame = fallback.frame(pose, .character, 1) else {
+                throw TestFailure("stale crop metadata should fall back to the original canvas")
+            }
+            try expect(frame.width == crop.canvas[0] && frame.height == crop.canvas[1], "stale metadata must not clip the art")
+            if classID == "fighter" && size == "1.5x" {
+                let wrongCanvas = TrackerCompanyCrop(canvas: [crop.canvas[0] + 1, crop.canvas[1]], rect: crop.rect,
+                                                     signature: crop.signature, rings: crop.rings)
+                guard let invalidGeometry = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
+                                                                 outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline),
+                                                                 crops: [pose.resourceName: wrongCanvas], outlineMasks: masks),
+                      invalidGeometry.crop(for: pose) == nil,
+                      let fallback = invalidGeometry.frame(pose, .character, 1),
+                      let full = original.frame(pose, .character, 1) else {
+                    throw TestFailure("a wrong canvas must fall back to full-canvas art")
+                }
+                try expect(fallback.width == crop.canvas[0] && fallback.height == crop.canvas[1]
+                           && (try rgbaBytes(fallback) == rgbaBytes(full)),
+                           "a valid PNG signature with a wrong canvas must not hide or alter the figure")
+                guard let noMasks = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
+                                                         outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline),
+                                                         crops: [pose.resourceName: crop], outlineMasks: Data([0])),
+                      let actual = noMasks.frame(pose, .character, 1),
+                      let expected = original.frame(pose, .character, 1)?.cropping(to: crop.bounds) else {
+                    throw TestFailure("missing masks should fall back to the runtime outline")
+                }
+                try expect(try rgbaBytes(actual) == rgbaBytes(expected), "a missing or corrupt mask must retain the same outline")
+            }
+        }
+    }
+
+    @MainActor
+    private static func renderCompanyRig(_ rig: TrackerAvatarPoseRig, backing: CGFloat = 2) throws -> [UInt8] {
+        let width = Int(640 * backing), height = Int(360 * backing)
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let root = CALayer()
+        root.bounds = CGRect(x: 0, y: 0, width: 640, height: 360)
+        root.addSublayer(rig.root)
+        defer { rig.root.removeFromSuperlayer() }
+        let rendered = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.scaleBy(x: backing, y: backing)
+            root.render(in: context)
+            return true
+        }
+        guard rendered else { throw TestFailure("could not render company rig") }
+        return pixels
+    }
+
+    @MainActor
+    private static func testCompanyEntrancesMatchTheOriginalCanvas() throws {
+        guard let resources = AppSymbolStyle.resourceBundle().resourceURL else { throw TestFailure("missing bundled resources") }
+        for (classID, index, size) in [("fighter", 0, "1.5x"), ("ranger", 1, "1.25x"), ("rogue", 2, "1x")] {
+            let folder = resources.appendingPathComponent("Familiars/\(classID)/company/\(size)", isDirectory: true)
+            guard let current = TrackerAvatarLibrary.companions[classID]?[index], let entrance = current.animation.entrance,
+                  let original = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
+                                                      outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)),
+                  let oldRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: original),
+                  let newRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: current) else {
+                throw TestFailure("\(classID) \(size) entrance should load")
+            }
+            let slot = CGRect(x: 140, y: 80, width: 320, height: 160)
+            oldRig.place(in: slot, scale: 0.5)
+            newRig.place(in: slot, scale: 0.5)
+            oldRig.show()
+            newRig.show()
+            var visibleTicks = 0
+            for tick in 0..<entrance.steps {
+                let elapsed = Double(tick) * entrance.tickSeconds
+                oldRig.show(elapsed: elapsed)
+                newRig.show(elapsed: elapsed)
+                let before = try renderCompanyRig(oldRig)
+                let after = try renderCompanyRig(newRig)
+                if before.contains(where: { $0 != 0 }) { visibleTicks += 1 }
+                try expect(before == after,
+                           "\(classID) entrance tick \(tick) must preserve its windows, offsets and effects")
+            }
+            try expect(visibleTicks > 0, "\(classID) entrance should draw at least one visible tick")
+        }
+    }
+
+    @MainActor
+    private static func testCompanyEntranceReusesAFullCanvasPoseFrame() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        guard let resources = AppSymbolStyle.resourceBundle().resourceURL,
+              let company = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first,
+              let original = TrackerAvatarSprites(
+                  classID: "fighter", folder: resources.appendingPathComponent("Familiars/fighter/company/1.5x", isDirectory: true),
+                  kind: .familiar, outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)
+              ), let crop = company.crop(for: .working) else { throw TestFailure("Fighter company art should load") }
+        defer { company.prefetch([]) }
+        company.prefetch([.working], priority: .attachedCompany)
+        try waitForMainQueue("fighter working prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try expect(company.hasPreparedPose(.working), "the reused pose should be prefetched")
+        let file = "03-working-f1.png"
+        guard let beforeEntrance = company.frame(.working, .character, 1), let full = company.entranceImage(file),
+              let originalFull = original.entranceImage(file) else { throw TestFailure("the reused pose frame should load") }
+        try expect(beforeEntrance.width == crop.rect[2] && beforeEntrance.height == crop.rect[3], "the pose should use its crop")
+        try expect(full.width == crop.canvas[0] && full.height == crop.canvas[1] && (try rgbaBytes(full) == rgbaBytes(originalFull)),
+                   "an entrance should read the full outlined pose canvas even after prefetch")
+
+        let window = TrackerAvatarEntrance.Window(x0: 200, y0: 220, x1: 420, y1: 440)
+        let entrance = try TrackerAvatarEntrance(
+            tick: MotionTick.seconds, origin: .init(x: 0, y: 0),
+            parts: [.init(name: "figure", steps: [
+                .init(image: file, dx: 0, dy: 0, window: nil),
+                .init(image: file, dx: 0, dy: 0, window: window),
+                .init(image: nil, dx: 0, dy: 0, window: nil),
+            ])],
+            behind: ["03-working-behind-f1.png", nil, nil],
+            front: ["03-working-front-f1.png", nil, nil]
+        )
+        guard let oldRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: original),
+              let newRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: company) else {
+            throw TestFailure("the reused-frame entrance should load")
+        }
+        let slot = CGRect(x: 140, y: 80, width: 320, height: 160)
+        oldRig.place(in: slot, scale: 0.5)
+        newRig.place(in: slot, scale: 0.5)
+        oldRig.show()
+        newRig.show()
+        for tick in 0..<entrance.steps {
+            let elapsed = Double(tick) * entrance.tickSeconds
+            oldRig.show(elapsed: elapsed)
+            newRig.show(elapsed: elapsed)
+            let before = try renderCompanyRig(oldRig)
+            let after = try renderCompanyRig(newRig)
+            try expect(before.contains(where: { $0 != 0 }), "reused-frame entrance tick \(tick) must draw visible pixels")
+            try expect(before == after, "reused-frame entrance tick \(tick) must retain full-canvas windows and effects")
+        }
+        guard let afterEntrance = company.frame(.working, .character, 1) else { throw TestFailure("the cropped pose should remain cached") }
+        try expect(afterEntrance.width == crop.rect[2] && afterEntrance.height == crop.rect[3],
+                   "a full-canvas entrance read must not replace the cropped pose cache entry")
+        try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
+    }
+
+    @MainActor
+    private static func testLargeCompanyPosePrefetches() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        guard let fighter = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first else {
+            throw TestFailure("the fighter's company should load")
+        }
+        defer { fighter.prefetch([]) }
+        fighter.prefetch([.working], priority: .attachedCompany)
+        try waitForMainQueue("fighter company working prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try expect(fighter.hasPreparedPose(.working), "the largest company pose should fit the per-pose prefetch budget")
+        let view = TrackerAvatarView(frame: NSRect(x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight))
+        view.sprites = fighter
+        let before = TrackerAvatarDecodeProbe.count
+        view.configure(pose: .working, beat: 0, finish: nil, reduceMotion: false)
+        try expect(view.probePose == .working && TrackerAvatarDecodeProbe.count == before,
+                   "a prefetched fighter company should switch without synchronous decodes")
+        try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should stay bounded")
     }
 
     @MainActor
