@@ -3,6 +3,7 @@ package codexnative
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -63,6 +64,69 @@ func TestRunOwnsServerLifetime(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunCancelsBeforeSocketReadiness(t *testing.T) {
+	t.Parallel()
+	dir := runtimeFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, Options{Binary: "example-codex", RuntimeDir: dir, command: launcherFixture(dir, "server-never-ready")})
+	}()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case err := <-done:
+			t.Fatalf("supervisor exited before cancellation: %v", err)
+		case <-ctx.Done():
+			t.Fatal("server did not start")
+		case <-ticker.C:
+			if _, err := os.Stat(filepath.Join(dir, "server-waiting")); err != nil {
+				continue
+			}
+			cancel()
+			select {
+			case err := <-done:
+				if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "Codex app-server startup") {
+					t.Fatalf("startup cancellation: %v", err)
+				}
+			case <-time.After(8 * time.Second):
+				t.Fatal("supervisor did not stop after cancellation")
+			}
+			if _, err := os.Stat(filepath.Join(dir, "tui.json")); !os.IsNotExist(err) {
+				t.Fatalf("TUI started before socket readiness: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "server-stopped")); err != nil {
+				t.Fatalf("server not reaped: %v", err)
+			}
+			return
+		}
+	}
+}
+
+func TestWaitSocketHonorsDeadlineAndValidation(t *testing.T) {
+	t.Parallel()
+	t.Run("deadline", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+		defer cancel()
+		if err := waitSocket(ctx, runtimeFixture(t), &child{done: make(chan struct{})}); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("waiting without a socket: %v", err)
+		}
+	})
+	t.Run("invalid socket", func(t *testing.T) {
+		t.Parallel()
+		dir := runtimeFixture(t)
+		if err := os.WriteFile(filepath.Join(dir, SocketName), []byte("example"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := waitSocket(t.Context(), dir, &child{done: make(chan struct{})}); err == nil || !strings.Contains(err.Error(), "Codex app-server socket must be owner-only") {
+			t.Fatalf("waiting with an invalid socket: %v", err)
+		}
+	})
 }
 
 func TestRunRecoversStaleSocket(t *testing.T) {
@@ -265,6 +329,14 @@ func TestCodexLauncherHelper(t *testing.T) {
 		// socket umask are in place, as Codex's guarded rendezvous does.
 		signals := make(chan os.Signal, 1)
 		signal.Notify(signals, syscall.SIGTERM)
+		if mode == "server-never-ready" {
+			if err := os.WriteFile(filepath.Join(dir, "server-waiting"), []byte("yes"), 0o600); err != nil {
+				os.Exit(9)
+			}
+			<-signals
+			_ = os.WriteFile(filepath.Join(dir, "server-stopped"), []byte("yes"), 0o600)
+			return
+		}
 		syscall.Umask(0o077)
 		listener, err := net.Listen("unix", filepath.Join(dir, SocketName))
 		if err != nil {
