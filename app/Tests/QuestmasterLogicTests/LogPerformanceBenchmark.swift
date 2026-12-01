@@ -1,7 +1,7 @@
 import Foundation
 import QuestmasterCore
 
-/// Run with `QM_LOG_PERF_BENCH=1 swift run --package-path app QuestmasterLogicTests`.
+/// Run with `QM_LOG_PERF_BENCH=1 swift run -c release --package-path app QuestmasterLogicTests`.
 /// Inputs and timed operations stay in memory; no app instance or live state is used.
 enum LogPerformanceBenchmark {
     private static let workerCount = 8
@@ -11,11 +11,14 @@ enum LogPerformanceBenchmark {
     static func run() {
         let entries = syntheticEntries(count: 3_200)
         let boundedEntries = Array(entries.suffix(WorkerChatStore.maxRecords))
+        let fractionalEntries = Array(syntheticEntries(count: 3_200, fractional: true).suffix(WorkerChatStore.maxRecords))
         let fullSamples = receiveSamples(entries: entries)
         let boundedSamples = receiveSamples(entries: boundedEntries)
+        let fractionalSamples = receiveSamples(entries: fractionalEntries)
         let questSamples = questSyncSamples()
         print("WorkerChatStore.receive, 3200 synthetic entries: median \(milliseconds(fullSamples)) ms, n=\(fullSamples.count)")
         print("WorkerChatStore.receive, newest 400 of those entries: median \(milliseconds(boundedSamples)) ms, n=\(boundedSamples.count)")
+        print("WorkerChatStore.receive, newest 400 with fractional timestamps: median \(milliseconds(fractionalSamples)) ms, n=\(fractionalSamples.count)")
         print("QuestLogStore.sync, 500 synthetic 1 KiB quests, unchanged no-match filter: median \(milliseconds(questSamples)) ms, n=\(questSamples.count)")
     }
 
@@ -80,11 +83,12 @@ enum LogPerformanceBenchmark {
         }
     }
 
-    private static func syntheticEntries(count: Int) -> [WorkerFeedEntry] {
+    private static func syntheticEntries(count: Int, fractional: Bool = false) -> [WorkerFeedEntry] {
         (0..<count).map { index in
             let prefix = "Synthetic log entry \(index) "
+            let fraction = fractional ? String(format: ".%09d", (index * 12_345_679) % 1_000_000_000) : ""
             return WorkerFeedEntry(
-                timestamp: String(format: "2026-11-27T12:%02d:%02dZ", (index / 60) % 60, index % 60),
+                timestamp: String(format: "2026-11-27T12:%02d:%02d", (index / 60) % 60, index % 60) + fraction + "Z",
                 workerID: "synthetic-worker-\(index % workerCount)",
                 workerTitle: "Synthetic Worker \(index % workerCount)",
                 kind: "say",
