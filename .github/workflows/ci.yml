@@ -39,6 +39,9 @@ jobs:
       - name: Test
         run: go test -timeout 10m ./...
 
+      - name: Test Codex startup benchmark cleanup
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_bench_codex_startup.py'
+
   tmux-integration:
     name: tmux integration (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

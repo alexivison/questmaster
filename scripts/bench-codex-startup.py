@@ -92,6 +92,17 @@ def read_events(path):
     return events
 
 
+def kill_process_groups(proc, log):
+    # The server owns a separate process group from the supervisor and TUI.
+    events = read_events(log)
+    for pid in (events.get("server", (0, 0))[1], proc.pid):
+        if pid:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
 def sample(qm, codex, shim, base):
     # Reserve a port without listening, so the example provider cannot reply.
     with tempfile.TemporaryDirectory(prefix="run-", dir=base) as tmp, socket.socket() as provider:
@@ -173,20 +184,17 @@ def sample(qm, codex, shim, base):
                     break
         finally:
             try:
-                if proc.poll() is None:
+                exited_early = proc.poll() is not None
+                if not exited_early:
                     proc.send_signal(signal.SIGTERM)
                 try:
                     proc.wait(timeout=4)
                 except subprocess.TimeoutExpired:
-                    # The server owns a separate process group from the TUI.
-                    events = read_events(log)
-                    for pid in (events.get("server", (0, 0))[1], proc.pid):
-                        if pid:
-                            try:
-                                os.killpg(pid, signal.SIGKILL)
-                            except ProcessLookupError:
-                                pass
+                    kill_process_groups(proc, log)
                     proc.wait(timeout=4)
+                else:
+                    if exited_early or proc.returncode < 0 or "echo" not in observed:
+                        kill_process_groups(proc, log)
             finally:
                 os.close(master)
         events = read_events(log)
