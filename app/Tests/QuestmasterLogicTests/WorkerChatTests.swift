@@ -19,6 +19,8 @@ struct WorkerChatTests {
         summonLinesCutCastRunsAndNeverFoldIntoThem()
         actionRunCollapsesWithCountsAndNoCommas()
         actionRunSplitsAtCalendarMinute()
+        timestampsKeepFormatterOrderingAndStableTies()
+        timestampsMatchLegacyFormatterAcrossDatesAndOffsets()
         lateNarrationSortsBeforeEarlierActionArrival()
         lateOtherWorkerEntryDoesNotSplitCastRun()
         actionRunClosesWhenAnotherWorkerAddsALine()
@@ -209,6 +211,78 @@ struct WorkerChatTests {
         expect(entries.count == 2, "same-minute actions should fold and the next minute should split, got \(entries.count)")
         expect(entries[0].segments.dropFirst().map(\.text) == [" Cast ", "[Bash] [Edit]"], "same-minute actions should fold, got \(entries[0].segments)")
         expect(entries[1].segments.dropFirst().map(\.text) == [" Cast ", "[Bash]"], "the next-minute action should start a fresh run, got \(entries[1].segments)")
+    }
+
+    private static func timestampsKeepFormatterOrderingAndStableTies() {
+        let store = makeStore()
+        let first = open(store)
+        func item(_ timestamp: String, _ text: String) -> WorkerFeedEntry {
+            WorkerFeedEntry(timestamp: timestamp, workerID: "w1", kind: "say", text: text)
+        }
+        let entries = [
+            item("2026-10-07T00:00:00.123999999Z", "first 123"),
+            item("2026-10-07T00:00:00Z", "first second"),
+            item("2026-10-07T00:00:00.123000001Z", "second 123"),
+            item("2026-10-07T00:00:00.000999999Z", "second second"),
+            item("2026-10-07T00:00:00.1Z", "100"),
+            item("2026-10-07T00:00:00.12Z", "120"),
+            item("2026-10-07T09:00:00.123+09:00", "third 123"),
+            item("2026-10-06T19:30:00.123-04:30", "fourth 123"),
+            // The old formatter accepts these persisted, noncanonical forms too.
+            item("2026-10-07T00:00:00.123Zsuffix", "fifth 123"),
+            item("2026-10-07T09:00:00.123+0900", "sixth 123"),
+            item("2026-10-07T00:00:00.124Z", "first 124"),
+            item("2026-10-06T23:59:59.999999999Z", "previous minute"),
+            item("not a timestamp", "invalid"),
+            item("2026-10-07T00:00:60Z", "invalid leap second"),
+            item("2026-10-07T00:00:00.123", "missing zone"),
+        ]
+        guard let followUp = store.receive(WorkerFeedPayload(entries: entries, hasMore: ["w1": true]), for: first) else {
+            fail("has_more should request the next page")
+        }
+        _ = store.receive(WorkerFeedPayload(entries: [
+            item("2026-10-07T00:00:00.123456789Z", "seventh 123"),
+            item("2026-10-07T00:00:00.00001Z", "third second"),
+            item("2026-10-07T00:00:00.124999999Z", "second 124"),
+        ]), for: followUp)
+
+        let expected = [
+            "previous minute", "first second", "second second", "third second", "100", "120",
+            "first 123", "second 123", "third 123", "fourth 123", "fifth 123", "sixth 123", "seventh 123",
+            "first 124", "second 124",
+        ].map { " " + $0 }
+        expect(store.lines.map(lastText) == expected, "timestamps should keep millisecond ties in arrival order and skip invalid input, got \(store.lines.map(lastText))")
+        expect(store.lines.first?.time == "08:59" && store.lines.last?.time == "09:00", "timestamps should keep their calendar minute across the boundary")
+        expect(!store.lastUpdateAppended, "a later batch inserted among existing ties is not an append")
+    }
+
+    private static func timestampsMatchLegacyFormatterAcrossDatesAndOffsets() {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        let dates = ["1969-12-31", "2001-01-01", "2026-10-07", "2050-01-01"]
+        let fractions = ["", ".000999999", ".001", ".001999999", ".01", ".1", ".10", ".100", ".123000001", ".123999999", ".999999999"]
+        let offsets = ["Z", "+09:00", "-04:30"]
+        let timestamps = dates.flatMap { date in
+            fractions.flatMap { fraction in offsets.map { "\(date)T12:34:56\(fraction)\($0)" } }
+        } + [
+            "2026-10-07T00:00:00.123000000123Z", // More than Go's nine fractional digits.
+            "2026-10-07T00:00:00.123Zsuffix",
+            "2026-10-07T09:00:00.123+0900",
+            "2026-02-30T12:00:00Z", // The old formatter normalizes invalid dates.
+            "2026-10-07T24:00:00Z",
+        ]
+        let inputs = Array(timestamps.reversed())
+        let expected = inputs.enumerated().map { index, timestamp -> (Date, Int, String) in
+            guard let date = fractional.date(from: timestamp) ?? plain.date(from: timestamp) else {
+                fail("legacy formatter rejected fixture \(timestamp)")
+            }
+            return (date, index, timestamp)
+        }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map { " " + $0.2 }
+
+        let store = makeStore()
+        feed(store, inputs.map { WorkerFeedEntry(timestamp: $0, workerID: "w1", kind: "say", text: $0) })
+        expect(store.lines.map(lastText) == expected, "timestamp ordering and ties should match the legacy formatter across dates and offsets")
     }
 
     private static func lateNarrationSortsBeforeEarlierActionArrival() {

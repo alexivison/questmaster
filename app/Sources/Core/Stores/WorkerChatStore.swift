@@ -509,8 +509,62 @@ public final class WorkerChatStore {
         return formatter
     }()
     private static let plainTimestampFormatter = ISO8601DateFormatter()
+    private static let fractionalTimestampStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    private static let plainTimestampStyle = Date.ISO8601FormatStyle()
 
     private static func parseTimestamp(_ raw: String) -> Date? {
-        fractionalTimestampFormatter.date(from: raw) ?? plainTimestampFormatter.date(from: raw)
+        fastTimestamp(raw) ?? fractionalTimestampFormatter.date(from: raw) ?? plainTimestampFormatter.date(from: raw)
+    }
+
+    /// Go's RFC3339 timestamps are common. Leave noncanonical and malformed forms to the old formatters, whose
+    /// leniency differs from the format style (and which also cover older persisted entries).
+    private static func fastTimestamp(_ raw: String) -> Date? {
+        let utf8 = raw.utf8
+        guard (20...35).contains(utf8.count) else { return nil }
+        let bytes = Array(utf8)
+        func number(_ index: Int) -> Int? {
+            let first = bytes[index], second = bytes[index + 1]
+            guard (48...57).contains(first), (48...57).contains(second) else { return nil }
+            return Int(first - 48) * 10 + Int(second - 48)
+        }
+        guard bytes[4] == 45, bytes[7] == 45, bytes[10] == 84, bytes[13] == 58, bytes[16] == 58,
+              let century = number(0), let yearPart = number(2), let month = number(5), let day = number(8),
+              let hour = number(11), let minute = number(14), let second = number(17),
+              (1...12).contains(month), hour <= 23, minute <= 59, second <= 59 else { return nil }
+        let year = century * 100 + yearPart
+        let leap = year.isMultiple(of: 4) && (!year.isMultiple(of: 100) || year.isMultiple(of: 400))
+        let daysInMonth: Int
+        switch month {
+        case 2: daysInMonth = leap ? 29 : 28
+        case 4, 6, 9, 11: daysInMonth = 30
+        default: daysInMonth = 31
+        }
+        guard year >= 1, (1...daysInMonth).contains(day) else { return nil }
+
+        var zone = 19
+        if bytes[zone] == 46 { // "."
+            zone += 1
+            while zone < bytes.count, (48...57).contains(bytes[zone]) { zone += 1 }
+            guard (1...9).contains(zone - 20) else { return nil }
+        }
+        guard zone < bytes.count else { return nil }
+        if bytes[zone] == 90 { // "Z"
+            guard zone + 1 == bytes.count else { return nil }
+        } else {
+            guard zone + 6 == bytes.count, bytes[zone] == 43 || bytes[zone] == 45,
+                  bytes[zone + 3] == 58, let zoneHour = number(zone + 1), let zoneMinute = number(zone + 4),
+                  zoneHour <= 23, zoneMinute <= 59 else { return nil }
+        }
+
+        let hasFraction = zone > 19
+        var shortened = bytes
+        if zone > 23 { shortened.removeSubrange(23..<zone) }
+        let value = zone > 23 ? String(decoding: shortened, as: UTF8.self) : raw
+        guard let parsed = try? (hasFraction ? fractionalTimestampStyle : plainTimestampStyle).parse(value) else {
+            return nil
+        }
+        // ISO8601DateFormatter truncates to milliseconds and constructs its Date from Unix milliseconds. Recreate
+        // that representation so equivalent timestamps tie even when the format style rounds differently.
+        return hasFraction ? Date(timeIntervalSince1970: (parsed.timeIntervalSince1970 * 1_000).rounded() / 1_000) : parsed
     }
 }
