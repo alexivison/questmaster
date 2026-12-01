@@ -162,6 +162,9 @@ enum LogicSelfTests {
         ("testAvatarCacheBoundsCompanySizesAndKeepsWarmSwitches", testAvatarCacheBoundsCompanySizesAndKeepsWarmSwitches),
         ("testCompanyPrefetchPrioritizesAttachedWork", testCompanyPrefetchPrioritizesAttachedWork),
         ("testCompanyPrefetchReordersQueuedPosesOnAttach", testCompanyPrefetchReordersQueuedPosesOnAttach),
+        ("testSharedCompanyPosesKeepTheirQueuePriorities", testSharedCompanyPosesKeepTheirQueuePriorities),
+        ("testActiveCompanyGroupYieldsToDirectArt", testActiveCompanyGroupYieldsToDirectArt),
+        ("testAttachedCompanyDoesNotDisplaceDirectPoses", testAttachedCompanyDoesNotDisplaceDirectPoses),
         ("testAttachedCompanyPrefetchUsesTheShownPose", testAttachedCompanyPrefetchUsesTheShownPose),
         ("testAttachedCompanyRetriesAnEvictedPose", testAttachedCompanyRetriesAnEvictedPose),
         ("testCroppedCompanyPosesMatchTheOriginalCanvas", testCroppedCompanyPosesMatchTheOriginalCanvas),
@@ -3045,6 +3048,105 @@ enum LogicSelfTests {
     }
 
     @MainActor
+    private static func testSharedCompanyPosesKeepTheirQueuePriorities() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        let companies = TrackerAvatarSprites.bundledCompanions()
+        guard let blocker = companies["ranger"]?.first, let shared = companies["cleric"]?.first,
+              let direct = TrackerAvatarSprites.bundled()["paladin"] else {
+            throw TestFailure("the queue fixture's sprites should load")
+        }
+        defer { blocker.prefetch([]); shared.prefetch([]); direct.prefetch([]) }
+        blocker.prefetch([.working], priority: .directlySelectable)
+        shared.prefetch([.idle, .working, .pondering], priority: .speculativeCompany,
+                        overrides: [.idle: .attachedCompany, .working: .activeCompany])
+        direct.prefetch([.idle], priority: .directlySelectable)
+        let queued = TrackerAvatarSprites.queuedPrefetchForTesting
+        try expect(queued.count == 4, "the fixture should queue three company tiers and one direct pose")
+        try expect(queued[0].0 === shared && queued[0].1 == [.idle] && queued[0].2 == .attachedCompany,
+                   "only the visible company pose should lead the queue")
+        try expect(queued[1].0 === direct && queued[1].2 == .directlySelectable,
+                   "direct art should run before non-visible company poses")
+        try expect(queued[2].0 === shared && queued[2].1 == [.working] && queued[2].2 == .activeCompany,
+                   "the other active company pose should retain its lower tier")
+        try expect(queued[3].0 === shared && queued[3].1 == [.pondering] && queued[3].2 == .speculativeCompany,
+                   "an adjacent-size pose should keep its speculative tier")
+        shared.prefetch([])
+        direct.prefetch([])
+        try waitForMainQueue("priority fixture prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+    }
+
+    @MainActor
+    private static func testActiveCompanyGroupYieldsToDirectArt() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        guard let company = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first,
+              let direct = TrackerAvatarSprites.bundled()["paladin"] else { throw TestFailure("the priority fixture should load") }
+        var order: [String] = []
+        TrackerAvatarSprites.prefetchAdoptedForTesting = { owner, pose in
+            if owner === company && pose == .idle {
+                order.append("company idle")
+                company.prefetch([.idle, .working], priority: .activeCompany, overrides: [.idle: .attachedCompany])
+                direct.prefetch([.idle], priority: .directlySelectable)
+            } else if owner === company && pose == .working {
+                order.append("company working")
+            } else if owner === direct && pose == .idle {
+                order.append("direct idle")
+            }
+        }
+        defer {
+            TrackerAvatarSprites.prefetchAdoptedForTesting = nil
+            company.prefetch([])
+            direct.prefetch([])
+        }
+        company.prefetch([.idle, .working], priority: .activeCompany)
+        try waitForMainQueue("active group priority change", timeout: 90, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try expect(order == ["company idle", "direct idle", "company working"],
+                   "a grouped job should yield after its current pose when direct art gains priority, got \(order)")
+        try expect(TrackerAvatarSprites.outstandingPrefetchWork <= 64, "yielding must keep the queue bounded")
+    }
+
+    @MainActor
+    private static func testAttachedCompanyDoesNotDisplaceDirectPoses() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        var sessions: [TrackerSession] = []
+        for sessionClass in SessionClass.allCases {
+            let classID = sessionClass.rawValue
+            let masterID = "qm-priority-\(classID)"
+            sessions.append(try testRow(["id": masterID, "title": "Sample Master", "class": classID, "state": "idle"]))
+            if classID != "wizard" {
+                sessions.append(try testRow([
+                    "id": "\(masterID)-worker", "title": "Sample Worker", "class": classID,
+                    "parent_id": masterID, "state": "idle",
+                ]))
+            }
+        }
+        sessions.append(try testRow(["id": "qm-priority-cleric-second", "title": "Another Master", "class": "cleric", "state": "idle"]))
+        sessions.append(try testRow([
+            "id": "qm-priority-cleric-second-worker", "title": "Another Worker", "class": "cleric",
+            "parent_id": "qm-priority-cleric-second", "state": "working",
+            "cast": ["tool": "Edit", "started_at": "2026-01-01T00:00:00Z", "typical_ms": 0],
+        ]))
+        try expect(sessions.count == 23, "the oversubscribed fixture should contain 23 sessions")
+        guard let company = TrackerAvatarLibrary.companions["cleric"]?.first else { throw TestFailure("the Cleric company should load") }
+        TrackerAvatarLibrary.prefetch(for: [])
+        defer { TrackerAvatarLibrary.prefetch(for: []) }
+        TrackerAvatarLibrary.prefetch(for: sessions, attachedID: "qm-priority-cleric",
+                                      visibleCompanyPoses: ["qm-priority-cleric-worker": .idle])
+        try waitForMainQueue("shared company demand", timeout: 90, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        let direct = sessions.compactMap { session -> (TrackerAvatarSprites, TrackerAvatarPose)? in
+            guard let key = TrackerAvatarLibrary.catalog.art(for: session), let sprites = TrackerAvatarLibrary.sprites[key],
+                  let pose = TrackerAvatarPose.pose(for: session, catalog: TrackerAvatarLibrary.catalog,
+                                                    turnUsedTool: TrackerAvatarDirector.turnUsedToolWhenSwitched(to: session)) else { return nil }
+            return (sprites, pose)
+        }
+        try expect(direct.count == sessions.count, "every fixture session should have direct art")
+        try expect(company.hasPreparedPose(.idle), "the visible Cleric idle company should stay prepared")
+        try expect(direct.allSatisfy { $0.0.hasPreparedPose($0.1) },
+                   "another master's company pose must not evict directly selectable poses that fit with the visible company")
+        try expect(!company.hasPreparedPose(.working), "the unrelated working company pose should yield its cache space first")
+        try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
+    }
+
+    @MainActor
     private static func testAttachedCompanyPrefetchUsesTheShownPose() throws {
         let master = try testRow(["id": "qm-prefetch-master", "title": "Sample Master", "class": "fighter", "state": "idle"])
         let worker = try testRow([
@@ -3071,7 +3173,7 @@ enum LogicSelfTests {
             company.prefetch([])
             TrackerAvatarFrameCache.shared.setPriority(ownerID: fillerOwner, priority: .incidental)
         }
-        company.prefetch([.working], priority: .speculativeCompany)
+        company.prefetch([.idle, .working], priority: .activeCompany, overrides: [.idle: .attachedCompany])
         try waitForMainQueue("speculative company prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         try expect(company.hasPreparedPose(.working), "the speculative pose should initially be prepared")
         // Shared images still count at their declared decoded size. This fills the real LRU without allocating 132 MiB of fixture pixels.
@@ -3080,7 +3182,7 @@ enum LogicSelfTests {
                                                   priority: .directlySelectable, pose: nil)
         }
         try expect(!company.hasPreparedPose(.working), "higher-priority entries should evict the speculative pose")
-        company.prefetch([.working], priority: .attachedCompany)
+        company.prefetch([.idle, .working], priority: .activeCompany, overrides: [.working: .attachedCompany])
         try waitForMainQueue("attached company retry", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         try expect(company.hasPreparedPose(.working), "attaching should retry the evicted pose even while demand is unchanged")
         try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")

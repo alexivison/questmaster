@@ -120,7 +120,7 @@ private enum TrackerAvatarIdleFramesAnimation {
 }
 
 /// The app-wide decoded sprite cache. One byte-bounded, priority-aware LRU keeps the attached avatar and company ahead of speculative art.
-enum TrackerAvatarCachePriority: Int {
+enum TrackerAvatarCachePriority: Int, Hashable {
     case incidental = 0
     case speculativeCompany = 1
     case activeCompany = 2
@@ -148,6 +148,7 @@ final class TrackerAvatarFrameCache {
         let image: CGImage
         let byteCount: Int
         let pose: TrackerAvatarPose?
+        let affectsPreparedPose: Bool
         var priority: TrackerAvatarCachePriority
         var access: UInt64
     }
@@ -190,8 +191,17 @@ final class TrackerAvatarFrameCache {
     }
 
     func setPriority(ownerID: UUID, priority: TrackerAvatarCachePriority) {
+        setPriorities(ownerID: ownerID) { _ in priority }
+    }
+
+    func setPosePriorities(ownerID: UUID, priorities: [TrackerAvatarPose: TrackerAvatarCachePriority]) {
+        setPriorities(ownerID: ownerID) { pose in pose.flatMap { priorities[$0] } ?? .incidental }
+    }
+
+    private func setPriorities(ownerID: UUID, resolve: (TrackerAvatarPose?) -> TrackerAvatarCachePriority) {
         for key in entries.keys.filter({ $0.ownerID == ownerID }) {
             guard var entry = entries[key] else { continue }
+            let priority = resolve(entry.pose)
             if priority.rawValue > entry.priority.rawValue {
                 entry.access = nextAccess()
             }
@@ -206,7 +216,8 @@ final class TrackerAvatarFrameCache {
         name: String,
         image: CGImage,
         priority: TrackerAvatarCachePriority,
-        pose: TrackerAvatarPose?
+        pose: TrackerAvatarPose?,
+        affectsPreparedPose: Bool = true
     ) {
         let key = Key(ownerID: ownerID, name: name)
         if var existing = entries[key] {
@@ -219,7 +230,8 @@ final class TrackerAvatarFrameCache {
         guard byteCount > 0, byteCount <= Self.maximumRetainedBytes else {
             return
         }
-        entries[key] = Entry(image: image, byteCount: byteCount, pose: pose, priority: priority, access: nextAccess())
+        entries[key] = Entry(image: image, byteCount: byteCount, pose: pose, affectsPreparedPose: affectsPreparedPose,
+                             priority: priority, access: nextAccess())
         retainedBytes += byteCount
         trimToLimit()
     }
@@ -252,7 +264,7 @@ final class TrackerAvatarFrameCache {
               }) {
             entries.removeValue(forKey: oldest.key)
             retainedBytes -= oldest.value.byteCount
-            if let pose = oldest.value.pose {
+            if oldest.value.affectsPreparedPose, let pose = oldest.value.pose {
                 preparedPoses.remove(PoseKey(ownerID: oldest.key.ownerID, pose: pose))
             }
         }
@@ -288,16 +300,18 @@ final class TrackerAvatarSprites {
     }
     private var checkedCrops: [TrackerAvatarPose: CropCheck] = [:]
     private let defaultCachePriority: TrackerAvatarCachePriority
-    private var cachePriority: TrackerAvatarCachePriority
+    private var posePriorities: [TrackerAvatarPose: TrackerAvatarCachePriority] = [:]
     private let cacheID = UUID()
     private var prefetchingPoses: Set<TrackerAvatarPose> = []
     private var demandedPoses: Set<TrackerAvatarPose> = []
+    private var orderedDemand: [TrackerAvatarPose] = []
     private var attemptedPrefetchPoses: Set<TrackerAvatarPose> = []
     private var unprefetchablePoses: Set<TrackerAvatarPose> = []
 
     private struct PrefetchWork {
         let owner: TrackerAvatarSprites
         let poses: [TrackerAvatarPose]
+        let priority: TrackerAvatarCachePriority
     }
 
     private static var prefetchQueue: [PrefetchWork] = []
@@ -313,9 +327,10 @@ final class TrackerAvatarSprites {
     }
 
     #if DEBUG
-    static var queuedPrefetchForTesting: [(TrackerAvatarSprites, [TrackerAvatarPose])] {
-        prefetchQueue.map { ($0.owner, $0.poses) }
+    static var queuedPrefetchForTesting: [(TrackerAvatarSprites, [TrackerAvatarPose], TrackerAvatarCachePriority)] {
+        prefetchQueue.map { ($0.owner, $0.poses, $0.priority) }
     }
+    static var prefetchAdoptedForTesting: ((TrackerAvatarSprites, TrackerAvatarPose) -> Void)?
     #endif
 
     /// The art from its parsed file, with its idle figure measured from the art beside it.
@@ -331,7 +346,6 @@ final class TrackerAvatarSprites {
         cropCandidates = crops
         self.outlineMasks = outlineMasks
         defaultCachePriority = cachePriority
-        self.cachePriority = .incidental
         idleFigureHeight = measureIdleFigure()
     }
 
@@ -616,8 +630,9 @@ final class TrackerAvatarSprites {
         guard let image = Self.lidImage(size: size, pixels: pixels, colour: colour) else {
             return nil
         }
+        let pose = Self.pose(forFrameNamed: frameName)
         TrackerAvatarFrameCache.shared.insert(
-            ownerID: cacheID, name: name, image: image, priority: cachePriority, pose: Self.pose(forFrameNamed: frameName)
+            ownerID: cacheID, name: name, image: image, priority: priority(for: pose), pose: pose
         )
         return image
     }
@@ -693,9 +708,10 @@ final class TrackerAvatarSprites {
         #if DEBUG
         TrackerAvatarDecodeProbe.record(seconds: ProcessInfo.processInfo.systemUptime - started)
         #endif
+        let pose: TrackerAvatarPose? = directory == bubbleFolder ? .callingOut : Self.pose(forFrameNamed: name)
         TrackerAvatarFrameCache.shared.insert(
-            ownerID: cacheID, name: cacheName, image: image, priority: cachePriority,
-            pose: fullCanvas ? nil : Self.pose(forFrameNamed: name)
+            ownerID: cacheID, name: cacheName, image: image, priority: priority(for: pose),
+            pose: pose, affectsPreparedPose: !fullCanvas && directory == nil
         )
         return image
     }
@@ -714,103 +730,83 @@ final class TrackerAvatarSprites {
         TrackerAvatarFrameCache.shared.isPrepared(ownerID: cacheID, pose: pose)
     }
 
+    private func priority(for pose: TrackerAvatarPose?) -> TrackerAvatarCachePriority {
+        pose.flatMap { posePriorities[$0] } ?? .incidental
+    }
+
     /// Decodes demanded poses on a bounded background queue. A pose is attempted once while it remains demanded; eviction does not cause
     /// unchanged snapshots to decode it again. A missing pose can be retried when demand returns or it becomes attached.
-    func prefetch(_ poses: [TrackerAvatarPose], priority: TrackerAvatarCachePriority? = nil) {
+    func prefetch(
+        _ poses: [TrackerAvatarPose], priority: TrackerAvatarCachePriority? = nil,
+        overrides: [TrackerAvatarPose: TrackerAvatarCachePriority] = [:]
+    ) {
         let demand = Set(poses.filter { animation.animation(for: $0) != nil })
-        let requestedPriority = priority ?? (demand.isEmpty ? .incidental : defaultCachePriority)
-        let promotedToAttached = requestedPriority.rawValue > cachePriority.rawValue
-            && (requestedPriority == .attachedAvatar || requestedPriority == .attachedCompany)
-        if cachePriority != requestedPriority {
-            cachePriority = requestedPriority
-            TrackerAvatarFrameCache.shared.setPriority(ownerID: cacheID, priority: requestedPriority)
+        var seen: Set<TrackerAvatarPose> = []
+        orderedDemand = poses.filter { demand.contains($0) && seen.insert($0).inserted }
+        let basePriority = priority ?? defaultCachePriority
+        let nextPriorities = Dictionary(uniqueKeysWithValues: demand.map { ($0, overrides[$0] ?? basePriority) })
+        let promoted = demand.filter { pose in
+            guard let next = nextPriorities[pose], next == .attachedAvatar || next == .attachedCompany else { return false }
+            return next.rawValue > (posePriorities[pose] ?? .incidental).rawValue
+        }
+        if posePriorities != nextPriorities {
+            posePriorities = nextPriorities
+            TrackerAvatarFrameCache.shared.setPosePriorities(ownerID: cacheID, priorities: nextPriorities)
         }
         attemptedPrefetchPoses.formIntersection(demand)
         unprefetchablePoses.formIntersection(demand)
         // An evicted pose attempted for another session deserves a fresh chance when it becomes visible.
-        if promotedToAttached {
-            attemptedPrefetchPoses.subtract(demand)
-            unprefetchablePoses.subtract(demand)
-        }
+        attemptedPrefetchPoses.subtract(promoted)
+        unprefetchablePoses.subtract(promoted)
         demandedPoses = demand
-        // Drop obsolete queued work before adding the latest demand. The active item finishes, but it cannot publish a stale pose.
-        Self.prefetchQueue = Self.prefetchQueue.compactMap { work in
-            guard work.owner === self else { return work }
-            let kept = work.poses.filter { demand.contains($0) }
-            prefetchingPoses.subtract(work.poses.filter { !demand.contains($0) })
-            return kept.isEmpty ? nil : PrefetchWork(owner: self, poses: kept)
-        }
+        // Rebuild this owner's queued work into single-priority groups. The active item finishes, but it cannot publish a stale pose.
+        let firstQueued = Self.prefetchQueue.firstIndex { $0.owner === self }
+        let queued = Self.prefetchQueue.filter { $0.owner === self }.flatMap(\.poses)
+        prefetchingPoses.subtract(queued)
+        attemptedPrefetchPoses.subtract(queued)
+        Self.prefetchQueue.removeAll { $0.owner === self }
         Self.orderPrefetchQueue()
         for pose in demand where TrackerAvatarFrameCache.shared.isPrepared(ownerID: cacheID, pose: pose) {
             attemptedPrefetchPoses.insert(pose)
         }
 
-        var seen: Set<TrackerAvatarPose> = []
-        let fresh = poses.filter { pose in
-            animation.animation(for: pose) != nil
-                && seen.insert(pose).inserted
-                && !attemptedPrefetchPoses.contains(pose)
+        let fresh = orderedDemand.filter { pose in
+            !attemptedPrefetchPoses.contains(pose)
                 && !prefetchingPoses.contains(pose)
                 && !unprefetchablePoses.contains(pose)
                 && !TrackerAvatarFrameCache.shared.isPrepared(ownerID: cacheID, pose: pose)
         }
-        // Fill any queued groups for this art before allocating another work item. This leaves room for promoted work even when the
-        // queue is full, and preserves the original group's place among equal priorities.
-        var remaining = fresh
-        for index in Self.prefetchQueue.indices where Self.prefetchQueue[index].owner === self {
-            let work = Self.prefetchQueue[index]
-            let additions = Array(remaining.prefix(Self.maximumPosesPerPrefetchWork - work.poses.count))
-            guard !additions.isEmpty else { continue }
-            Self.prefetchQueue[index] = PrefetchWork(owner: self, poses: work.poses + additions)
-            prefetchingPoses.formUnion(additions)
-            attemptedPrefetchPoses.formUnion(additions)
-            remaining.removeFirst(additions.count)
-        }
-        var groups: [[TrackerAvatarPose]] = []
-        for pose in remaining {
-            if groups.last?.count == Self.maximumPosesPerPrefetchWork {
-                groups.append([pose])
-            } else if groups.isEmpty {
-                groups.append([pose])
-            } else {
-                groups[groups.count - 1].append(pose)
+        var groups: [PrefetchWork] = []
+        let tiers = Set(fresh.map { self.priority(for: $0) }).sorted { $0.rawValue > $1.rawValue }
+        for tier in tiers {
+            let tierPoses = fresh.filter { self.priority(for: $0) == tier }
+            for start in stride(from: 0, to: tierPoses.count, by: Self.maximumPosesPerPrefetchWork) {
+                let end = min(start + Self.maximumPosesPerPrefetchWork, tierPoses.count)
+                groups.append(PrefetchWork(owner: self, poses: Array(tierPoses[start..<end]), priority: tier))
             }
         }
-        for group in groups {
+        var insertion = min(firstQueued ?? Self.prefetchQueue.count, Self.prefetchQueue.count)
+        for work in groups {
             if Self.outstandingPrefetchWork >= Self.maximumOutstandingPrefetchWork {
-                guard let index = Self.prefetchQueue.lastIndex(where: { $0.owner.cachePriority.rawValue < requestedPriority.rawValue }) else { break }
+                guard let index = Self.prefetchQueue.lastIndex(where: { $0.priority.rawValue < work.priority.rawValue }) else { break }
                 let displaced = Self.prefetchQueue.remove(at: index)
                 displaced.owner.prefetchingPoses.subtract(displaced.poses)
                 displaced.owner.attemptedPrefetchPoses.subtract(displaced.poses)
+                if index < insertion { insertion -= 1 }
             }
-            prefetchingPoses.formUnion(group)
-            attemptedPrefetchPoses.formUnion(group)
-            Self.prefetchQueue.append(PrefetchWork(owner: self, poses: group))
+            prefetchingPoses.formUnion(work.poses)
+            attemptedPrefetchPoses.formUnion(work.poses)
+            Self.prefetchQueue.insert(work, at: insertion)
+            insertion += 1
         }
-        Self.orderQueuedPoses(for: self, preferred: poses)
         Self.orderPrefetchQueue()
         Self.startPrefetchWork()
-    }
-
-    private static func orderQueuedPoses(for owner: TrackerAvatarSprites, preferred: [TrackerAvatarPose]) {
-        let indices = prefetchQueue.indices.filter { prefetchQueue[$0].owner === owner }
-        guard !indices.isEmpty else { return }
-        let ranks = Dictionary(preferred.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
-        let ordered = indices.flatMap { prefetchQueue[$0].poses }.sorted {
-            ranks[$0, default: Int.max] < ranks[$1, default: Int.max]
-        }
-        var offset = 0
-        for index in indices {
-            let count = prefetchQueue[index].poses.count
-            prefetchQueue[index] = PrefetchWork(owner: owner, poses: Array(ordered[offset..<(offset + count)]))
-            offset += count
-        }
     }
 
     private static func orderPrefetchQueue() {
         // Keep FIFO within each priority, including when a queued owner is promoted on an attach.
         prefetchQueue = prefetchQueue.enumerated().sorted { left, right in
-            let a = left.element.owner.cachePriority.rawValue, b = right.element.owner.cachePriority.rawValue
+            let a = left.element.priority.rawValue, b = right.element.priority.rawValue
             return a == b ? left.offset < right.offset : a > b
         }.map(\.element)
     }
@@ -824,9 +820,11 @@ final class TrackerAvatarSprites {
     }
 
     private func decodePrefetch(_ poses: [TrackerAvatarPose]) {
+        guard let pose = poses.first else { finishPrefetch([], deferred: []); return }
+        let deferred = Array(poses.dropFirst())
         let folder = folder
         let bubbleURL = bubbleFolder.appendingPathComponent("bubble.png")
-        let wantsBubble = poses.contains(.callingOut) && TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: "bubble") == nil
+        let wantsBubble = pose == .callingOut && TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: "bubble") == nil
         let maximumPoseBytes = Self.maximumPrefetchPoseBytes
         let owner = self
         let outline = self.outline
@@ -836,21 +834,15 @@ final class TrackerAvatarSprites {
             let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
                 .filter { $0.pathExtension == "png" }
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            for pose in poses {
-                let prefix = "\(pose.resourceName)-"
-                let matching = files.filter { $0.lastPathComponent.hasPrefix(prefix) }
-                let candidate = candidates[pose.resourceName]
-                let crop = candidate.flatMap { $0.valid(for: matching) ? $0 : nil }
-                await MainActor.run { owner.checkedCrops[pose] = .checked(crop) }
-                let estimatedBytes = crop.map { $0.decodedBytesPerFrame * matching.count } ?? matching.reduce(into: 0) { total, url in
-                    total += Self.estimatedDecodedByteCount(at: url) ?? maximumPoseBytes + 1
-                }
-                guard estimatedBytes <= maximumPoseBytes else {
-                    await MainActor.run {
-                        owner.skipPrefetch(pose)
-                    }
-                    continue
-                }
+            let prefix = "\(pose.resourceName)-"
+            let matching = files.filter { $0.lastPathComponent.hasPrefix(prefix) }
+            let candidate = candidates[pose.resourceName]
+            let crop = candidate.flatMap { $0.valid(for: matching) ? $0 : nil }
+            await MainActor.run { owner.checkedCrops[pose] = .checked(crop) }
+            let estimatedBytes = crop.map { $0.decodedBytesPerFrame * matching.count } ?? matching.reduce(into: 0) { total, url in
+                total += Self.estimatedDecodedByteCount(at: url) ?? maximumPoseBytes + 1
+            }
+            if estimatedBytes <= maximumPoseBytes {
                 let frames = matching.compactMap { url in
                     Self.decodedFrame(at: url, outline: Self.outlinesFrame(named: url.lastPathComponent) ? outline : nil, crop: crop, masks: masks)
                         .map { (url.deletingPathExtension().lastPathComponent, $0) }
@@ -862,13 +854,15 @@ final class TrackerAvatarSprites {
                         owner.skipPrefetch(pose)
                     }
                 }
+            } else {
+                await MainActor.run { owner.skipPrefetch(pose) }
             }
             let bubble = wantsBubble ? Self.decodeFrame(at: bubbleURL) : nil
             await MainActor.run {
                 if let bubble {
                     owner.adoptBubble(bubble)
                 }
-                owner.finishPrefetch(poses)
+                owner.finishPrefetch([pose], deferred: deferred)
             }
         }
     }
@@ -879,13 +873,17 @@ final class TrackerAvatarSprites {
         TrackerAvatarDecodeProbe.recordPrefetched(frames)
         #endif
         TrackerAvatarFrameCache.shared.insertPrefetched(
-            frames, ownerID: cacheID, priority: cachePriority, pose: pose
+            frames, ownerID: cacheID, priority: priority(for: pose), pose: pose
         )
+        #if DEBUG
+        Self.prefetchAdoptedForTesting?(self, pose)
+        #endif
     }
 
     private func adoptBubble(_ image: CGImage) {
         TrackerAvatarFrameCache.shared.insert(
-            ownerID: cacheID, name: "bubble", image: image, priority: cachePriority, pose: nil
+            ownerID: cacheID, name: "bubble", image: image, priority: priority(for: .callingOut),
+            pose: .callingOut, affectsPreparedPose: false
         )
     }
 
@@ -895,7 +893,7 @@ final class TrackerAvatarSprites {
         }
     }
 
-    private func finishPrefetch(_ poses: [TrackerAvatarPose]) {
+    private func finishPrefetch(_ poses: [TrackerAvatarPose], deferred: [TrackerAvatarPose]) {
         prefetchingPoses.subtract(poses)
         for pose in poses {
             if demandedPoses.contains(pose) {
@@ -906,7 +904,14 @@ final class TrackerAvatarSprites {
             }
         }
         Self.activePrefetchWork = max(0, Self.activePrefetchWork - 1)
-        Self.startPrefetchWork()
+        guard !deferred.isEmpty else {
+            Self.startPrefetchWork()
+            return
+        }
+        // A group reserves one queue slot, but each pose yields before the next so newer higher-priority demand can run.
+        prefetchingPoses.subtract(deferred)
+        attemptedPrefetchPoses.subtract(deferred)
+        prefetch(orderedDemand, priority: .incidental, overrides: posePriorities)
     }
 
     /// The PNG at `url`, decoded when it is read rather than at its first draw (`kCGImageSourceShouldCacheImmediately`). The pixels and

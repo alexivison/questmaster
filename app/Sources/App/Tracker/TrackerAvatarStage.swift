@@ -255,13 +255,13 @@ enum TrackerAvatarLibrary {
         let attachedArt = preferredPose == nil ? nil : catalog.art(for: attached)
         if let attachedArt, let pose = preferredPose {
             let poses = (posesByArt[attachedArt] ?? []).union([pose])
-            sprites[attachedArt]?.prefetch(orderedPoses(poses, first: [pose]), priority: .attachedAvatar)
+            sprites[attachedArt]?.prefetch(orderedPoses(poses, first: [pose]), priority: .directlySelectable,
+                                           overrides: [pose: .attachedAvatar])
         }
         // Schedule the attached company's visible poses before other selectable art, then retain the usual fallback order.
         if let company = attachedCompany, let sizes = companions[company.classID], sizes.indices.contains(company.index) {
-            let poses = (currentCompanyPoses[company.classID]?[company.index] ?? [])
-                .union(neighboringCompanyPoses[company.classID]?[company.index] ?? [])
-            sizes[company.index].prefetch(orderedPoses(poses, first: company.poses), priority: .attachedCompany)
+            requestCompany(sizes[company.index], current: currentCompanyPoses[company.classID]?[company.index] ?? [],
+                           neighboring: neighboringCompanyPoses[company.classID]?[company.index] ?? [], visible: company.poses)
         }
         for key in artOrder where key != attachedArt {
             sprites[key]?.prefetch(orderedPoses(posesByArt[key] ?? []), priority: .directlySelectable)
@@ -279,6 +279,15 @@ enum TrackerAvatarLibrary {
         return order.filter { first.contains($0) } + order.filter { !first.contains($0) }
     }
 
+    private static func requestCompany(
+        _ sprites: TrackerAvatarSprites, current: Set<TrackerAvatarPose>, neighboring: Set<TrackerAvatarPose>,
+        visible: Set<TrackerAvatarPose> = []
+    ) {
+        var overrides = Dictionary(uniqueKeysWithValues: current.map { ($0, TrackerAvatarCachePriority.activeCompany) })
+        for pose in visible { overrides[pose] = .attachedCompany }
+        sprites.prefetch(orderedPoses(current.union(neighboring), first: visible), priority: .speculativeCompany, overrides: overrides)
+    }
+
     private static func prefetchCompanyPoses(
         _ current: [String: [Int: Set<TrackerAvatarPose>]],
         neighboring: [String: [Int: Set<TrackerAvatarPose>]],
@@ -290,8 +299,8 @@ enum TrackerAvatarLibrary {
             guard let sizes = companions[classID], let currentBySize = current[classID] else { continue }
             for index in currentBySize.keys.sorted() where sizes.indices.contains(index) {
                 guard !(requestedSizes[classID]?.contains(index) ?? false) else { continue }
-                let poses = currentBySize[index, default: []].union(neighboring[classID]?[index] ?? [])
-                sizes[index].prefetch(orderedPoses(poses), priority: .activeCompany)
+                requestCompany(sizes[index], current: currentBySize[index, default: []],
+                               neighboring: neighboring[classID]?[index] ?? [])
                 requestedSizes[classID, default: []].insert(index)
             }
         }
