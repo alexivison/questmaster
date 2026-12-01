@@ -38,7 +38,7 @@ func TestInstallFreshAndRepeated(t *testing.T) {
 		if report.Status != Current {
 			t.Errorf("after install status = %s for %s/%s", report.Status, report.Destination, report.Skill)
 		}
-		path := filepath.Join(installer.destination(report.Destination).root, report.Skill, "SKILL.md")
+		path := filepath.Join(report.root, report.Skill, "SKILL.md")
 		body, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
@@ -138,25 +138,64 @@ func TestInstallDoesNotPartiallyWriteAfterPreflightFailure(t *testing.T) {
 	assertFile(t, filepath.Join(collisionDir, "notes.txt"), "keep")
 }
 
-func TestManagedSymlinksAreRefused(t *testing.T) {
-	t.Run("skills directory", func(t *testing.T) {
-		installer, _, _ := testInstaller(t)
-		dest := installer.destinations[0]
-		target := t.TempDir()
-		if err := os.MkdirAll(filepath.Dir(dest.root), 0o755); err != nil {
+func TestInstallAndUninstallThroughSharedSkillsDirectory(t *testing.T) {
+	t.Parallel()
+	installer, home, claude := testInstaller(t)
+	shared, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	agentSkills := filepath.Join(home, ".agents", "skills")
+	claudeSkills := filepath.Join(claude, "skills")
+	for _, link := range []struct{ path, target string }{
+		{agentSkills, shared},
+		{claudeSkills, agentSkills},
+	} {
+		if err := os.MkdirAll(filepath.Dir(link.path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(target, dest.root); err != nil {
-			t.Skipf("symlinks unavailable: %v", err)
+		if err := os.Symlink(link.target, link.path); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := installer.Install(false); err == nil {
-			t.Fatal("install accepted symlinked skills directory")
-		}
-		if _, err := os.Stat(filepath.Join(target, "questmaster-watch-pr")); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("wrote through skills-directory symlink: %v", err)
-		}
-	})
+	}
 
+	installer.assets = []Asset{{Name: "questmaster-handoff", Body: []byte("first version\n")}}
+	reports, err := installer.Install(false)
+	if err != nil {
+		t.Fatalf("install into linked skills directory: %v", err)
+	}
+	path := filepath.Join(shared, installer.assets[0].Name, "SKILL.md")
+	if len(reports) != 2 || reports[0].ResolvedPath != path || reports[1].ResolvedPath != path {
+		t.Fatalf("install reports = %+v, want both destinations at %s", reports, path)
+	}
+	assertFile(t, path, "first version\n")
+
+	installer.assets[0].Body = []byte("second version\n")
+	for _, report := range mustStatus(t, installer) {
+		if report.Status != Outdated {
+			t.Errorf("%s status = %s, want Outdated", report.Destination, report.Status)
+		}
+	}
+	if _, err := installer.Install(false); err != nil {
+		t.Fatalf("update linked skill: %v", err)
+	}
+	assertFile(t, path, "second version\n")
+	for _, report := range mustStatus(t, installer) {
+		if report.Status != Current {
+			t.Errorf("%s status = %s, want Current", report.Destination, report.Status)
+		}
+	}
+	if _, err := installer.Uninstall(false); err != nil {
+		t.Fatalf("uninstall linked skill: %v", err)
+	}
+	for _, report := range mustStatus(t, installer) {
+		if report.Status != NotInstalled {
+			t.Errorf("%s status = %s, want NotInstalled", report.Destination, report.Status)
+		}
+	}
+}
+
+func TestManagedSymlinksAreRefused(t *testing.T) {
 	t.Run("skill directory", func(t *testing.T) {
 		installer, home, _ := testInstaller(t)
 		dest := installer.destinations[0]

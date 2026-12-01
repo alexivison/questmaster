@@ -53,8 +53,8 @@ const (
 	Collision    Status = "Collision"
 )
 
-// Report describes one skill copy and both the path supplied by the user and
-// the physical path reached after resolving parent symlinks.
+// Report describes a skill at a user-facing destination and the path reached
+// after resolving the skills directory.
 type Report struct {
 	Skill        string
 	Destination  string
@@ -62,6 +62,7 @@ type Report struct {
 	Detail       string
 	UserPath     string
 	ResolvedPath string
+	root         string
 }
 
 // Installer owns the explicitly installed skill files in its destinations.
@@ -138,12 +139,12 @@ func (i *Installer) Install(dryRun bool) ([]Report, error) {
 	if dryRun {
 		return reports, nil
 	}
-	for _, report := range reports {
+	for _, report := range distinctSkillCopies(reports) {
 		if report.Status == Current {
 			continue
 		}
 		asset := i.asset(report.Skill)
-		if err := i.installOne(report, asset); err != nil {
+		if err := installOne(report, asset); err != nil {
 			return reports, err
 		}
 	}
@@ -163,11 +164,11 @@ func (i *Installer) Uninstall(dryRun bool) ([]Report, error) {
 	if dryRun {
 		return reports, nil
 	}
-	for _, report := range reports {
+	for _, report := range distinctSkillCopies(reports) {
 		if report.Status != Current && report.Status != Outdated {
 			continue
 		}
-		if err := i.uninstallOne(report); err != nil {
+		if err := uninstallOne(report); err != nil {
 			return reports, err
 		}
 	}
@@ -178,8 +179,12 @@ func (i *Installer) inspect() ([]Report, error) {
 	assets := i.assets
 	reports := make([]Report, 0, len(assets)*len(i.destinations))
 	for _, dest := range i.destinations {
+		root, err := resolvePath(dest.root)
+		if err != nil {
+			return nil, fmt.Errorf("resolve %s skills directory: %w", dest.name, err)
+		}
 		for _, asset := range assets {
-			report, err := inspectPair(i.home, dest, asset)
+			report, err := inspectPair(i.home, dest, root, asset)
 			if err != nil {
 				return reports, err
 			}
@@ -189,37 +194,27 @@ func (i *Installer) inspect() ([]Report, error) {
 	return reports, nil
 }
 
-func inspectPair(home string, dest destination, asset Asset) (Report, error) {
-	dir := filepath.Join(dest.root, asset.Name)
+func inspectPair(home string, dest destination, root string, asset Asset) (Report, error) {
+	userPath := filepath.Join(dest.root, asset.Name, "SKILL.md")
+	dir := filepath.Join(root, asset.Name)
 	skillPath := filepath.Join(dir, "SKILL.md")
 	report := Report{
 		Skill:       asset.Name,
 		Destination: dest.name,
 		Status:      NotInstalled,
-		UserPath:    displayPath(skillPath, home),
+		UserPath:    displayPath(userPath, home),
+		root:        root,
 	}
-	resolved, err := resolvePath(skillPath)
-	if err != nil {
-		return Report{}, fmt.Errorf("resolve %s path: %w", asset.Name, err)
-	}
-	absPath, err := filepath.Abs(skillPath)
-	if err != nil {
-		return Report{}, fmt.Errorf("resolve user-facing skill path: %w", err)
-	}
-	if filepath.Clean(absPath) != resolved {
-		report.ResolvedPath = resolved
+	if skillPath != userPath {
+		report.ResolvedPath = skillPath
 	}
 
-	rootInfo, err := os.Lstat(dest.root)
+	rootInfo, err := os.Lstat(root)
 	if errors.Is(err, os.ErrNotExist) {
 		return report, nil
 	}
 	if err != nil {
-		return Report{}, fmt.Errorf("inspect skills directory %s: %w", dest.root, err)
-	}
-	if rootInfo.Mode()&os.ModeSymlink != 0 {
-		report.Status, report.Detail = Collision, "skills directory is a symlink"
-		return report, nil
+		return Report{}, fmt.Errorf("inspect skills directory %s: %w", root, err)
 	}
 	if !rootInfo.IsDir() {
 		report.Status, report.Detail = Collision, "skills destination is not a directory"
@@ -310,11 +305,25 @@ func rejectUnsafe(reports []Report) error {
 	return nil
 }
 
-func (i *Installer) installOne(report Report, asset Asset) error {
-	dest := i.destination(report.Destination)
-	dir := filepath.Join(dest.root, report.Skill)
-	if err := ensureDirectory(dest.root, 0o755); err != nil {
-		return fmt.Errorf("create skills directory %s: %w", dest.root, err)
+// distinctSkillCopies keeps shared destinations visible in reports and writes
+// each physical skill directory once.
+func distinctSkillCopies(reports []Report) []Report {
+	copies := make([]Report, 0, len(reports))
+	seen := make(map[string]struct{}, len(reports))
+	for _, report := range reports {
+		path := filepath.Join(report.root, report.Skill)
+		if _, ok := seen[path]; !ok {
+			copies = append(copies, report)
+			seen[path] = struct{}{}
+		}
+	}
+	return copies
+}
+
+func installOne(report Report, asset Asset) error {
+	dir := filepath.Join(report.root, report.Skill)
+	if err := ensureDirectory(report.root, 0o755); err != nil {
+		return fmt.Errorf("create skills directory %s: %w", report.root, err)
 	}
 	if report.Status == NotInstalled {
 		if err := os.Mkdir(dir, 0o755); err != nil {
@@ -346,8 +355,8 @@ func (i *Installer) installOne(report Report, asset Asset) error {
 	return nil
 }
 
-func (i *Installer) uninstallOne(report Report) error {
-	dir := filepath.Join(i.destination(report.Destination).root, report.Skill)
+func uninstallOne(report Report) error {
+	dir := filepath.Join(report.root, report.Skill)
 	filePath := filepath.Join(dir, "SKILL.md")
 	metadataPath := filepath.Join(dir, ownerFileName)
 	if err := verifyOwnedCopy(filePath, metadataPath, report.Skill); err != nil {
@@ -456,15 +465,6 @@ func (i *Installer) asset(name string) Asset {
 		}
 	}
 	panic("missing bundled skill " + name)
-}
-
-func (i *Installer) destination(name string) destination {
-	for _, dest := range i.destinations {
-		if dest.name == name {
-			return dest
-		}
-	}
-	panic("missing skill destination " + name)
 }
 
 func hash(data []byte) string {
