@@ -282,7 +282,11 @@ struct TrackerRootView: View {
                 .onChange(of: sizing, initial: true) { _, sizing in
                     if companyStage.sizing != sizing {
                         companyStage.setSizing(sizing)
-                        TrackerAvatarLibrary.prefetch(for: trackerProjection.sessions, sizing: sizing)
+                        TrackerAvatarLibrary.prefetch(
+                            for: trackerProjection.sessions, sizing: sizing,
+                            attachedID: TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID),
+                            attachedPose: avatarStage.pose, visibleCompanyPoses: visibleCompanyPoses
+                        )
                     }
                 }
         }
@@ -469,9 +473,18 @@ struct TrackerRootView: View {
     private func feedAvatar() {
         let sessions = trackerProjection.sessions
         let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
-        TrackerAvatarLibrary.prefetch(for: sessions, sizing: companyStage.sizing)
         avatarStage.observe(sessions: sessions, attachedID: attachedID)
         companyStage.observe(sessions: sessions, attachedID: attachedID)
+        TrackerAvatarLibrary.prefetch(
+            for: sessions, sizing: companyStage.sizing, attachedID: attachedID,
+            attachedPose: avatarStage.pose, visibleCompanyPoses: visibleCompanyPoses
+        )
+    }
+
+    private var visibleCompanyPoses: [String: TrackerAvatarPose] {
+        Dictionary(companyStage.companions.compactMap { companion in
+            companion.pose.map { (companion.id, $0) }
+        }, uniquingKeysWith: { _, latest in latest })
     }
 
     private func installRuntimeObservation() {

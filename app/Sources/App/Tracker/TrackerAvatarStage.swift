@@ -180,8 +180,11 @@ enum TrackerAvatarLibrary {
     /// Decodes, ahead of any switch, the art the tracker's sessions show when switched to: each session's pose on its own art, and a
     /// designed familiar's pose at the company's current size and the nearest size boundary. The tracker calls it on every update, so a
     /// session's frames decode before the attach that shows them. Each pose is prefetched once while it remains demanded; unchanged
-    /// snapshots do not restart work after eviction, and a pose may be prefetched again after its demand leaves and returns.
-    static func prefetch(for sessions: [TrackerSession], sizing: TrackerAvatarSizing = TrackerAvatarSizing()) {
+    /// snapshots do not restart work after eviction; an evicted pose may be retried when demand returns or it becomes attached.
+    static func prefetch(
+        for sessions: [TrackerSession], sizing: TrackerAvatarSizing = TrackerAvatarSizing(), attachedID: String? = nil,
+        attachedPose: TrackerAvatarPose? = nil, visibleCompanyPoses: [String: TrackerAvatarPose] = [:]
+    ) {
         var posesByArt: [TrackerAvatarArtKey: Set<TrackerAvatarPose>] = [:]
         var artOrder: [TrackerAvatarArtKey] = []
         var seenArt: Set<TrackerAvatarArtKey> = []
@@ -205,17 +208,9 @@ enum TrackerAvatarLibrary {
             liveWorkersByMaster[session.parentID, default: []].append(session)
         }
 
-        // Individual avatar art comes first, so a large company cache cannot delay the poses shown when a plate is selected. Empty
-        // requests clear demand for art that is no longer in the snapshot, allowing it to be prefetched if it returns later.
-        for key in artOrder {
-            sprites[key]?.prefetch(orderedPoses(posesByArt[key] ?? []), priority: .directlySelectable)
-        }
-        for key in sprites.keys where !seenArt.contains(key) {
-            sprites[key]?.prefetch([])
-        }
-
         var currentCompanyPoses: [String: [Int: Set<TrackerAvatarPose>]] = [:]
         var neighboringCompanyPoses: [String: [Int: Set<TrackerAvatarPose>]] = [:]
+        var attachedCompany: (classID: String, index: Int, poses: Set<TrackerAvatarPose>)?
         for master in sessions where master.parentID.isEmpty {
             let workers = (liveWorkersByMaster[master.id] ?? []).filter { worker in
                 guard let key = catalog.art(for: worker), key.kind == .familiar else { return false }
@@ -233,6 +228,11 @@ enum TrackerAvatarLibrary {
             let currentIndex = sizes[current].artIndex
             let workerPoses = workers.compactMap { posesBySession[$0.id] }
             guard !workerPoses.isEmpty else { continue }
+            if master.id == attachedID {
+                let visible = workers.prefix(rows[current].capacity).compactMap { visibleCompanyPoses[$0.id] ?? posesBySession[$0.id] }
+                attachedCompany = (classID, currentIndex, Set(visible))
+                for pose in visible { currentCompanyPoses[classID, default: [:]][currentIndex, default: []].insert(pose) }
+            }
 
             for pose in workerPoses {
                 currentCompanyPoses[classID, default: [:]][currentIndex, default: []].insert(pose)
@@ -250,22 +250,46 @@ enum TrackerAvatarLibrary {
             }
         }
 
+        let attached = attachedID.flatMap { id in sessions.first { $0.id == id } }
+        let preferredPose = attachedPose ?? attachedID.flatMap { posesBySession[$0] }
+        let attachedArt = preferredPose == nil ? nil : catalog.art(for: attached)
+        if let attachedArt, let pose = preferredPose {
+            let poses = (posesByArt[attachedArt] ?? []).union([pose])
+            sprites[attachedArt]?.prefetch(orderedPoses(poses, first: [pose]), priority: .attachedAvatar)
+        }
+        // Schedule the attached company's visible poses before other selectable art, then retain the usual fallback order.
+        if let company = attachedCompany, let sizes = companions[company.classID], sizes.indices.contains(company.index) {
+            let poses = (currentCompanyPoses[company.classID]?[company.index] ?? [])
+                .union(neighboringCompanyPoses[company.classID]?[company.index] ?? [])
+            sizes[company.index].prefetch(orderedPoses(poses, first: company.poses), priority: .attachedCompany)
+        }
+        for key in artOrder where key != attachedArt {
+            sprites[key]?.prefetch(orderedPoses(posesByArt[key] ?? []), priority: .directlySelectable)
+        }
+        for key in sprites.keys where !seenArt.contains(key) {
+            sprites[key]?.prefetch([])
+        }
+
         // Adjacent sizes warm familiar adds and removes that cross a capacity boundary. Other sizes load on demand.
-        prefetchCompanyPoses(currentCompanyPoses, neighboring: neighboringCompanyPoses)
+        prefetchCompanyPoses(currentCompanyPoses, neighboring: neighboringCompanyPoses, attached: attachedCompany)
     }
 
-    private static func orderedPoses(_ poses: Set<TrackerAvatarPose>) -> [TrackerAvatarPose] {
-        TrackerAvatarPose.allCases.filter { poses.contains($0) }
+    private static func orderedPoses(_ poses: Set<TrackerAvatarPose>, first: Set<TrackerAvatarPose> = []) -> [TrackerAvatarPose] {
+        let order = TrackerAvatarPose.allCases.filter { poses.contains($0) }
+        return order.filter { first.contains($0) } + order.filter { !first.contains($0) }
     }
 
     private static func prefetchCompanyPoses(
         _ current: [String: [Int: Set<TrackerAvatarPose>]],
-        neighboring: [String: [Int: Set<TrackerAvatarPose>]]
+        neighboring: [String: [Int: Set<TrackerAvatarPose>]],
+        attached: (classID: String, index: Int, poses: Set<TrackerAvatarPose>)?
     ) {
         var requestedSizes: [String: Set<Int>] = [:]
+        if let attached { requestedSizes[attached.classID, default: []].insert(attached.index) }
         for classID in current.keys.sorted() {
             guard let sizes = companions[classID], let currentBySize = current[classID] else { continue }
             for index in currentBySize.keys.sorted() where sizes.indices.contains(index) {
+                guard !(requestedSizes[classID]?.contains(index) ?? false) else { continue }
                 let poses = currentBySize[index, default: []].union(neighboring[classID]?[index] ?? [])
                 sizes[index].prefetch(orderedPoses(poses), priority: .activeCompany)
                 requestedSizes[classID, default: []].insert(index)

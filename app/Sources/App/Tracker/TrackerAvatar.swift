@@ -119,12 +119,14 @@ private enum TrackerAvatarIdleFramesAnimation {
     }
 }
 
-/// The app-wide decoded sprite cache. One byte-bounded, priority-aware LRU keeps current row art ahead of company prefetch.
+/// The app-wide decoded sprite cache. One byte-bounded, priority-aware LRU keeps the attached avatar and company ahead of speculative art.
 enum TrackerAvatarCachePriority: Int {
     case incidental = 0
     case speculativeCompany = 1
     case activeCompany = 2
     case directlySelectable = 3
+    case attachedCompany = 4
+    case attachedAvatar = 5
 }
 
 @MainActor
@@ -279,6 +281,12 @@ final class TrackerAvatarSprites {
     /// The outline painted round each figure frame of this folder, or nil for none: a company's figure frames carry it, its effect layers and
     /// the worker slot's frames don't.
     private let outline: TrackerAvatarOutlineInk?
+    private let cropCandidates: [String: TrackerCompanyCrop]
+    private let outlineMasks: Data?
+    private enum CropCheck {
+        case checked(TrackerCompanyCrop?)
+    }
+    private var checkedCrops: [TrackerAvatarPose: CropCheck] = [:]
     private let defaultCachePriority: TrackerAvatarCachePriority
     private var cachePriority: TrackerAvatarCachePriority
     private let cacheID = UUID()
@@ -304,8 +312,15 @@ final class TrackerAvatarSprites {
         prefetchQueue.count + activePrefetchWork
     }
 
+    #if DEBUG
+    static var queuedPrefetchForTesting: [(TrackerAvatarSprites, [TrackerAvatarPose])] {
+        prefetchQueue.map { ($0.owner, $0.poses) }
+    }
+    #endif
+
     /// The art from its parsed file, with its idle figure measured from the art beside it.
     init(classID: String, animation: TrackerAvatarAnimation, folder: URL, bubbleFolder: URL? = nil, outline: TrackerAvatarOutlineInk? = nil,
+         crops: [String: TrackerCompanyCrop] = [:], outlineMasks: Data? = nil,
          kind: TrackerAvatarArtKind = .master, cachePriority: TrackerAvatarCachePriority = .incidental) {
         self.classID = classID
         self.animation = animation
@@ -313,6 +328,8 @@ final class TrackerAvatarSprites {
         self.folder = folder
         self.bubbleFolder = bubbleFolder ?? folder.deletingLastPathComponent().appendingPathComponent("shared", isDirectory: true)
         self.outline = outline
+        cropCandidates = crops
+        self.outlineMasks = outlineMasks
         defaultCachePriority = cachePriority
         self.cachePriority = .incidental
         idleFigureHeight = measureIdleFigure()
@@ -321,6 +338,8 @@ final class TrackerAvatarSprites {
     /// The sprites in `folder`, or nil when it has no `animation.json`, or the file doesn't read. A familiar's file is read as one.
     convenience init?(classID: String, folder: URL, kind: TrackerAvatarArtKind = .master, bubbleFolder: URL? = nil,
                       outline: TrackerAvatarOutlineInk? = nil,
+                      crops: [String: TrackerCompanyCrop] = [:],
+                      outlineMasks: Data? = nil,
                       cachePriority: TrackerAvatarCachePriority = .incidental) {
         let file = folder.appendingPathComponent("animation.json")
         guard FileManager.default.fileExists(atPath: file.path) else {
@@ -339,7 +358,7 @@ final class TrackerAvatarSprites {
         }
         self.init(
             classID: classID, animation: animation, folder: folder, bubbleFolder: bubbleFolder,
-            outline: outline, kind: kind, cachePriority: cachePriority
+            outline: outline, crops: crops, outlineMasks: outlineMasks, kind: kind, cachePriority: cachePriority
         )
     }
 
@@ -452,6 +471,8 @@ final class TrackerAvatarSprites {
         }
         let root = resources.appendingPathComponent("Familiars", isDirectory: true)
         let shared = resources.appendingPathComponent("Sprites/shared", isDirectory: true)
+        let crops = TrackerCompanyCropManifest.load(from: root)
+        let masks = try? Data(contentsOf: root.appendingPathComponent("company-outlines.bin"), options: .mappedIfSafe)
         var companies: [String: [TrackerAvatarSprites]] = [:]
         for sessionClass in SessionClass.allCases {
             let classID = sessionClass.rawValue
@@ -462,7 +483,9 @@ final class TrackerAvatarSprites {
             companies[classID] = folders.compactMap { folder in
                 TrackerAvatarSprites(
                     classID: classID, folder: folder, kind: .familiar, bubbleFolder: shared,
-                    outline: outline, cachePriority: .speculativeCompany
+                    outline: outline, crops: crops["\(classID)/\(folder.lastPathComponent)"] ?? [:],
+                    outlineMasks: masks,
+                    cachePriority: .speculativeCompany
                 )
             }
             .sorted { $0.animation.scalePercent > $1.animation.scalePercent }
@@ -479,6 +502,22 @@ final class TrackerAvatarSprites {
         case .front: "-front-"
         }
         return image(named: "\(pose.resourceName)\(infix)f\(number)")
+    }
+
+    /// Verify the pose's complete set before using its shared rectangle. A changed, added or missing frame uses the original canvas.
+    func crop(for pose: TrackerAvatarPose) -> TrackerCompanyCrop? {
+        if case let .checked(crop)? = checkedCrops[pose] { return crop }
+        guard let candidate = cropCandidates[pose.resourceName] else { return nil }
+        let files = Self.poseFiles(in: folder, pose: pose)
+        let crop = candidate.valid(for: files) ? candidate : nil
+        checkedCrops[pose] = .checked(crop)
+        return crop
+    }
+
+    nonisolated private static func poseFiles(in folder: URL, pose: TrackerAvatarPose) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "png" && $0.lastPathComponent.hasPrefix("\(pose.resourceName)-") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     /// The idle fidget's art frame `number` (`01-idle-f<n>`); nil while its art hasn't landed.
@@ -641,7 +680,8 @@ final class TrackerAvatarSprites {
         let started = ProcessInfo.processInfo.systemUptime
         #endif
         // A frame of this folder carries the outline; a shared bubble doesn't.
-        let decoded = directory == nil ? Self.decodedFrame(at: url, outline: Self.outlinesFrame(named: url.lastPathComponent) ? outline : nil) : Self.decodeFrame(at: url)
+        let crop = directory == nil ? Self.pose(forFrameNamed: name).flatMap { self.crop(for: $0) } : nil
+        let decoded = directory == nil ? Self.decodedFrame(at: url, outline: Self.outlinesFrame(named: url.lastPathComponent) ? outline : nil, crop: crop, masks: outlineMasks) : Self.decodeFrame(at: url)
         guard let image = decoded else {
             return nil
         }
@@ -669,17 +709,32 @@ final class TrackerAvatarSprites {
     }
 
     /// Decodes demanded poses on a bounded background queue. A pose is attempted once while it remains demanded; eviction does not cause
-    /// unchanged snapshots to decode it again. When demand leaves and later returns, a missing pose can be prefetched again.
+    /// unchanged snapshots to decode it again. A missing pose can be retried when demand returns or it becomes attached.
     func prefetch(_ poses: [TrackerAvatarPose], priority: TrackerAvatarCachePriority? = nil) {
         let demand = Set(poses.filter { animation.animation(for: $0) != nil })
         let requestedPriority = priority ?? (demand.isEmpty ? .incidental : defaultCachePriority)
+        let promotedToAttached = requestedPriority.rawValue > cachePriority.rawValue
+            && (requestedPriority == .attachedAvatar || requestedPriority == .attachedCompany)
         if cachePriority != requestedPriority {
             cachePriority = requestedPriority
             TrackerAvatarFrameCache.shared.setPriority(ownerID: cacheID, priority: requestedPriority)
         }
         attemptedPrefetchPoses.formIntersection(demand)
         unprefetchablePoses.formIntersection(demand)
+        // An evicted pose attempted for another session deserves a fresh chance when it becomes visible.
+        if promotedToAttached {
+            attemptedPrefetchPoses.subtract(demand)
+            unprefetchablePoses.subtract(demand)
+        }
         demandedPoses = demand
+        // Drop obsolete queued work before adding the latest demand. The active item finishes, but it cannot publish a stale pose.
+        Self.prefetchQueue = Self.prefetchQueue.compactMap { work in
+            guard work.owner === self else { return work }
+            let kept = work.poses.filter { demand.contains($0) }
+            prefetchingPoses.subtract(work.poses.filter { !demand.contains($0) })
+            return kept.isEmpty ? nil : PrefetchWork(owner: self, poses: kept)
+        }
+        Self.orderPrefetchQueue()
         for pose in demand where TrackerAvatarFrameCache.shared.isPrepared(ownerID: cacheID, pose: pose) {
             attemptedPrefetchPoses.insert(pose)
         }
@@ -706,12 +761,26 @@ final class TrackerAvatarSprites {
             }
         }
         for group in groups {
-            guard Self.outstandingPrefetchWork < Self.maximumOutstandingPrefetchWork else { break }
+            if Self.outstandingPrefetchWork >= Self.maximumOutstandingPrefetchWork {
+                guard let index = Self.prefetchQueue.lastIndex(where: { $0.owner.cachePriority.rawValue < requestedPriority.rawValue }) else { break }
+                let displaced = Self.prefetchQueue.remove(at: index)
+                displaced.owner.prefetchingPoses.subtract(displaced.poses)
+                displaced.owner.attemptedPrefetchPoses.subtract(displaced.poses)
+            }
             prefetchingPoses.formUnion(group)
             attemptedPrefetchPoses.formUnion(group)
             Self.prefetchQueue.append(PrefetchWork(owner: self, poses: group))
         }
+        Self.orderPrefetchQueue()
         Self.startPrefetchWork()
+    }
+
+    private static func orderPrefetchQueue() {
+        // Keep FIFO within each priority, including when a queued owner is promoted on an attach.
+        prefetchQueue = prefetchQueue.enumerated().sorted { left, right in
+            let a = left.element.owner.cachePriority.rawValue, b = right.element.owner.cachePriority.rawValue
+            return a == b ? left.offset < right.offset : a > b
+        }.map(\.element)
     }
 
     private static func startPrefetchWork() {
@@ -729,6 +798,8 @@ final class TrackerAvatarSprites {
         let maximumPoseBytes = Self.maximumPrefetchPoseBytes
         let owner = self
         let outline = self.outline
+        let candidates = cropCandidates
+        let masks = outlineMasks
         Task.detached(priority: .utility) {
             let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
                 .filter { $0.pathExtension == "png" }
@@ -736,7 +807,10 @@ final class TrackerAvatarSprites {
             for pose in poses {
                 let prefix = "\(pose.resourceName)-"
                 let matching = files.filter { $0.lastPathComponent.hasPrefix(prefix) }
-                let estimatedBytes = matching.reduce(into: 0) { total, url in
+                let candidate = candidates[pose.resourceName]
+                let crop = candidate.flatMap { $0.valid(for: matching) ? $0 : nil }
+                await MainActor.run { owner.checkedCrops[pose] = .checked(crop) }
+                let estimatedBytes = crop.map { $0.decodedBytesPerFrame * matching.count } ?? matching.reduce(into: 0) { total, url in
                     total += Self.estimatedDecodedByteCount(at: url) ?? maximumPoseBytes + 1
                 }
                 guard estimatedBytes <= maximumPoseBytes else {
@@ -746,11 +820,15 @@ final class TrackerAvatarSprites {
                     continue
                 }
                 let frames = matching.compactMap { url in
-                    Self.decodedFrame(at: url, outline: Self.outlinesFrame(named: url.lastPathComponent) ? outline : nil)
+                    Self.decodedFrame(at: url, outline: Self.outlinesFrame(named: url.lastPathComponent) ? outline : nil, crop: crop, masks: masks)
                         .map { (url.deletingPathExtension().lastPathComponent, $0) }
                 }
                 await MainActor.run {
-                    owner.adopt(frames, for: pose)
+                    if frames.count == matching.count && !matching.isEmpty {
+                        owner.adopt(frames, for: pose)
+                    } else {
+                        owner.skipPrefetch(pose)
+                    }
                 }
             }
             let bubble = wantsBubble ? Self.decodeFrame(at: bubbleURL) : nil
@@ -764,6 +842,7 @@ final class TrackerAvatarSprites {
     }
 
     private func adopt(_ frames: [(name: String, image: CGImage)], for pose: TrackerAvatarPose) {
+        guard demandedPoses.contains(pose) else { return }
         #if DEBUG
         TrackerAvatarDecodeProbe.recordPrefetched(frames)
         #endif
@@ -832,9 +911,23 @@ final class TrackerAvatarSprites {
     }
 
     /// The PNG at `url`, with the outline painted round its art when `outline` is given. The PNG as it is when the outline can't be painted.
-    nonisolated static func decodedFrame(at url: URL, outline: TrackerAvatarOutlineInk?) -> CGImage? {
-        guard let image = decodeFrame(at: url) else {
+    nonisolated static func decodedFrame(at url: URL, outline: TrackerAvatarOutlineInk?, crop: TrackerCompanyCrop? = nil, masks: Data? = nil) -> CGImage? {
+        guard var image = decodeFrame(at: url) else {
             return nil
+        }
+        if let crop {
+            guard image.width == crop.canvas[0], image.height == crop.canvas[1],
+                  let cut = image.cropping(to: crop.bounds) else { return nil }
+            if let outline, let ring = crop.ring(named: url.deletingPathExtension().lastPathComponent, in: masks),
+               let prepared = outlined(cut, ink: outline, ring: ring) {
+                return prepared
+            }
+            guard let context = CGContext(data: nil, width: cut.width, height: cut.height, bitsPerComponent: 8,
+                                          bytesPerRow: cut.width * bytesPerPixel, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            context.draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
+            guard let compact = context.makeImage() else { return nil }
+            image = compact
         }
         guard let outline else {
             return image
@@ -860,6 +953,31 @@ final class TrackerAvatarSprites {
             pixels[offset + 2] = ink.blue
             pixels[offset + 3] = 0xff
         }
+        return Self.image(pixels: pixels, width: width, height: height)
+    }
+
+    /// Paint the same ring from the bundled bit mask, avoiding a neighbourhood scan during a cold company switch.
+    nonisolated static func outlined(_ image: CGImage, ink: TrackerAvatarOutlineInk, ring: [UInt8]) -> CGImage? {
+        let count = image.width * image.height
+        guard ring.count == (count + 7) / 8, var pixels = premultipliedPixels(of: image) else { return nil }
+        for (byteIndex, byte) in ring.enumerated() where byte != 0 {
+            var remaining = byte
+            while remaining != 0 {
+                let index = byteIndex * 8 + remaining.trailingZeroBitCount
+                guard index < count else { return nil }
+                let offset = index * bytesPerPixel
+                guard pixels[offset + alphaByte] == 0 else { return nil }
+                pixels[offset] = ink.red
+                pixels[offset + 1] = ink.green
+                pixels[offset + 2] = ink.blue
+                pixels[offset + 3] = 0xff
+                remaining &= remaining - 1
+            }
+        }
+        return self.image(pixels: pixels, width: image.width, height: image.height)
+    }
+
+    nonisolated private static func image(pixels: [UInt8], width: Int, height: Int) -> CGImage? {
         guard let provider = CGDataProvider(data: Data(pixels) as CFData) else {
             return nil
         }
@@ -1251,7 +1369,9 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
     func place(in bounds: CGRect, scale: CGFloat) {
         self.scale = scale
         let canvas = restImage(.character).map { CGSize(width: $0.width, height: $0.height) } ?? .zero
-        placeRoot(pixels: canvas, footRow: placement.footRow, bodyColumn: placement.bodyColumn, in: bounds, scale: scale)
+        let crop = sprites.crop(for: pose)
+        placeRoot(pixels: canvas, footRow: placement.footRow - (crop?.rect[1] ?? 0),
+                  bodyColumn: placement.bodyColumn - (crop?.rect[0] ?? 0), in: bounds, scale: scale)
         let local = CGRect(origin: .zero, size: root.bounds.size)
         for layer in [behind, figure, character, front] {
             layer.frame = local
@@ -1266,10 +1386,11 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
             return
         }
         let pixel = scale
-        let bottom = CGFloat(Int(canvas.height) - 1 - anchor.y) * pixel
+        let crop = sprites.crop(for: pose)
+        let bottom = CGFloat(Int(canvas.height) - 1 - anchor.y + (crop?.rect[1] ?? 0)) * pixel
         bubble.transform = CATransform3DIdentity
         bubble.frame = CGRect(
-            x: CGFloat(anchor.x - image.width / 2) * pixel,
+            x: CGFloat(anchor.x - (crop?.rect[0] ?? 0) - image.width / 2) * pixel,
             y: bottom,
             width: CGFloat(image.width) * pixel,
             height: CGFloat(image.height) * pixel

@@ -26,8 +26,16 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   scale (each frame `round(260 x 2 x scale)` by `round(188 x 2 x scale)` pixels, palette-snapped) and its own `animation.json`, whose
   `scale` and `company` row are that size's and whose pixel coordinates are on that grid. A size's `scale` may go up to 150 (the parser's
   cap; the War Hound's 1.5x is 123). The converter writes all of it from its tables, and a size's full row is measured from its frames.
+  After copying changed familiar art into this repo, run `swift -O app/Scripts/generate-company-crops.swift` and commit the resulting
+  `app/Sources/App/Resources/Familiars/company-crops.json` and `company-outlines.bin`. They record a common rectangle for each non-idle company pose, enclosing the figure and all
+  effects plus the one-pixel outline and a transparent pixel for sampling, and compressed figure-only outline masks. It is derived solely
+  from the bundled PNGs; `--check` verifies the result. The app verifies each pose's PNG signature before using its rectangle and masks,
+  and falls back to the original canvas if art and metadata differ. Each compressed mask is checked against its stored digest; a missing or
+  unreadable mask uses the normal outline calculation. Idle frames and
+  entrance images retain their authored canvases and entrance windows.
   The master's company draws those frames with nearest-neighbour filtering at the chosen whole backing pixel size. It paints a
-  one-pixel outline on decoded figure frames (`TrackerAvatarSprites.outlined`, `AppPalette.familiarOutline`). Effect layers and the
+  one-pixel outline on decoded figure frames (`TrackerAvatarSprites.outlined`, `AppPalette.familiarOutline`), using those masks for non-idle
+  poses. Effect layers and the
   attached worker use their original frames. A class's file omits `scale` and gives its `head` box,
   `{"x", "y", "width", "height"}` in art pixels from the top left of its idle frame, so worker names can avoid its face.
   The box is measured from the idle art and checked against an overlay. It must have positive width and height and fit inside the art.
