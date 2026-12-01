@@ -87,13 +87,23 @@ struct TrackerAvatarAnimationTests {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("bard")) else {
             fail("the bard's file should decode")
         }
-        expect(animation.idle == nil, "the bard's strumming idle should draw no idle layers")
-        expect(animation.fidgets.isEmpty, "the bard's strumming idle should leave him no fidgets")
-        expect(animation.animation(for: .idle)?.loop?.character.steps.map(\.frame) == Array(1...9), "idle should strum through f1 to f9")
+        expect(animation.animation(for: .idle)?.loop == nil, "the bard's idle should be layered, with no loop")
+        expect(animation.idle?.blink == true && animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xd28149), "the bard should blink with his mid skin as the eyelid colour")
+        expect(animation.idle?.stillLidPixels.count == 4, "the bard's open eye should take four lid pixels, got \(animation.idle?.stillLidPixels.count ?? -1)")
+        expect(animation.idle?.breathing?.resumeFrame == "01-idle-breath-f9.png", "the bard should resume at his still")
+        expect(animation.idle?.breathing?.frames.count == 9, "the bard's breathing should play its nine authored steps")
+        expect(abs((animation.idle?.breathing?.period ?? 0) - 1.2) < 1e-9, "the bard's breath should last 1.2 s")
+        expect(animation.fidgets.isEmpty && animation.idle?.front == nil && animation.idle?.behind == nil, "the bard should have no fidgets or idle effect")
         let pondering = animation.animation(for: .pondering)
-        expect(pondering?.footRow == 179 && pondering?.bodyColumn == 56, "pondering should stand at the bard's foot row and body column (its canvas is padded 17 rows on top for the thought staff)")
-        expect(pondering?.finish?.character.steps.map(\.frame) == [4, 2, 1], "pondering's finish should play its entrance backwards to f1")
-        expect(animation.animation(for: .callingOut)?.bubble == TrackerAvatarPixel(x: 58, y: 10), "calling out should anchor the shared bubble at the bard's head")
+        expect(pondering?.footRow == 178 && pondering?.bodyColumn == 64, "pondering should stand at the bard's foot row and body column (its canvas is padded 16 rows on top for the thought)")
+        expect(pondering?.finish?.character.steps.map(\.frame) == Array(16...23), "pondering's finish should play f16 to f23, ending on his still")
+        expect(near(pondering?.loop?.seconds ?? 0, 1), "pondering's loop should keep its authored 1.0 s")
+        for pose in [TrackerAvatarPose.release, .catching, .bow] {
+            let once = animation.animation(for: pose)?.once
+            expect(near(once?.seconds ?? 0, 1), "the bard's \(pose.resourceName) should last 1.0 s, ending on his still")
+            expect(once?.character.steps.last?.frame == 9, "the bard's \(pose.resourceName) should end on its still step, f9")
+        }
+        expect(animation.animation(for: .callingOut)?.bubble == TrackerAvatarPixel(x: 47, y: 15), "calling out should anchor the shared bubble at the bard's head")
     }
 
     /// A catch hovers on f1, then closes on f3 at the catch. The hand holds f3 through the recoil's return at 0.54 s, which is a step
@@ -337,11 +347,11 @@ struct TrackerAvatarAnimationTests {
             fail("the director's fixture should decode")
         }
         expect(TrackerAvatarPose.masterPoses.allSatisfy { fixture.animation(for: $0)?.strikeFrame == nil }, "the director's fixture should name no strike frame")
-        for (classID, catchFrame) in [("bard", 5), ("wizard", 4)] {
+        for (classID, releaseFrame, catchFrame) in [("bard", 5, 3), ("wizard", 6, 4)] {
             guard let animation = try? decode(AvatarAnimationFixture.classJSON(classID)) else {
                 fail("the \(classID)'s file should decode")
             }
-            expect(animation.animation(for: .release)?.strikeFrame == 6, "the \(classID)'s release should strike on its peak, f6")
+            expect(animation.animation(for: .release)?.strikeFrame == releaseFrame, "the \(classID)'s release should strike on its peak, f\(releaseFrame)")
             expect(animation.animation(for: .catching)?.strikeFrame == catchFrame, "the \(classID)'s catch should strike on its peak, f\(catchFrame)")
         }
         guard let paladin = try? decode(AvatarAnimationFixture.classJSON("paladin")) else {
@@ -486,7 +496,8 @@ struct TrackerAvatarAnimationTests {
         }
     }
 
-    /// Every class breathes and loops on one rhythm: each pose loop and each idle breath lasts 1.2 s as authored.
+    /// Every class breathes and loops on one rhythm: each pose loop and each idle breath lasts 1.2 s as authored. The bard's redo keeps
+    /// the lengths it was authored and fitted with (0.9 to 1.0 s loops, its breath 1.2 s), so his loops are not held to the 1.2 s rhythm.
     private static func everyClassBreathesAndLoopsOnOneRhythm() {
         for sessionClass in SessionClass.allCases {
             guard let animation = try? decode(AvatarAnimationFixture.classJSON(sessionClass.rawValue)) else {
@@ -494,6 +505,9 @@ struct TrackerAvatarAnimationTests {
             }
             let breath = animation.idle?.breathing?.period ?? animation.animation(for: .idle)?.loop?.seconds ?? 0
             expect(abs(breath - 1.2) < 1e-9, "the \(sessionClass.rawValue)'s breath should last 1.2 s, got \(breath)")
+            if sessionClass == .bard {
+                continue
+            }
             for pose in TrackerAvatarPose.masterPoses where pose != .idle {
                 guard let loop = animation.animation(for: pose)?.loop else {
                     continue

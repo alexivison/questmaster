@@ -14,9 +14,9 @@ struct TrackerTagLayoutTests {
     }
 
     /// The bundled classes' idle art, as their `animation.json` and first frame give it: every canvas has two clear rows above
-    /// the head, so the top opaque row is 2.
+    /// the head, so the top opaque row is 2, except the bard's, whose hat starts at row 11.
     private static let bundledClasses: [(name: String, topRow: Int, footRow: Int, figure: Int)] = [
-        ("bard", 2, 160, 159),
+        ("bard", 11, 162, 152),
         ("cleric", 2, 156, 155),
         ("paladin", 2, 172, 171),
         ("wizard", 2, 151, 150),
