@@ -117,9 +117,11 @@ Lifecycle operations take the master and then the worker lock before the
 handoff lock. A distinct launch ID in the manifest and in the pane
 environment rejects hooks from the previous process. The daemon waits for
 the outgoing pane process to exit before starting the replacement, then
-checks the first-turn hook and the new native ID. Only the pane process is
-replaced, so the session manifest, worker registry, PR watches, artifact
-links and Worker Log retain their Questmaster IDs.
+checks the first-turn hook and the new native ID. Handoff launches and Continue
+with a staged note pass a private runtime script's path to tmux to stay within
+its command size limit. The launch shell unlinks the script after opening it.
+The session manifest, worker registry, PR watches, artifact links and Worker
+Log retain their Questmaster IDs across the pane process replacement.
 
 ## Codex app-server ownership
 

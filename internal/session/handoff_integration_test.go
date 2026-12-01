@@ -91,7 +91,9 @@ exec sleep 600
 	if _, err := state.WatchPullRequest(root, worker.SessionID, ref, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	noteText := map[string]string{master.SessionID: "master note", worker.SessionID: "worker note", stopped.SessionID: "stopped note"}
+	const noteLine = "A handoff note with 'single' and \"double\" quotes.\n"
+	longNote := strings.Repeat(noteLine, state.MaxHandoffNoteBytes/len(noteLine))
+	noteText := map[string]string{master.SessionID: longNote, worker.SessionID: "worker note", stopped.SessionID: longNote}
 	if workerFails {
 		noteText[worker.SessionID] = "worker cannot start"
 	}

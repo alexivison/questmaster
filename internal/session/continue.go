@@ -130,6 +130,11 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 	if err := prepareRuntimeDir(rtDir, sessionID, runtime); err != nil {
 		return ContinueResult{}, err
 	}
+	if note.Note != "" {
+		if err := launch.stageHandoffCommand(rtDir); err != nil {
+			return ContinueResult{}, err
+		}
+	}
 	if m.RuntimeDir != rtDir {
 		if err := s.Store.Update(sessionID, func(m2 *state.Manifest) { m2.RuntimeDir = rtDir }); err != nil {
 			return ContinueResult{}, fmt.Errorf("record runtime dir: %w", err)
@@ -263,9 +268,9 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 	if err := runtime.Install(s.Store.Root()); err != nil {
 		return err
 	}
-	if m.RuntimeDir == "" && runtime.NeedsPrivateRuntime {
-		// Native integrations need a private runtime even when the exited agent
-		// predates recorded runtime directories. Leave its old /tmp path alone.
+	if m.RuntimeDir == "" && (runtime.NeedsPrivateRuntime || note.Note != "") {
+		// Native integrations and staged notes need a private runtime. The
+		// exited agent's legacy /tmp directory belongs to its previous launch.
 		m.RuntimeDir = state.NewRuntimeDir(s.Store.Root(), m.SessionID)
 		if err := s.reuseRuntimeDir(ctx, m); err != nil {
 			return err
@@ -281,6 +286,11 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 			return err
 		}
 		if err := s.persistResumeIDs(m.RuntimeDir, launch.agentResume); err != nil {
+			return err
+		}
+	}
+	if note.Note != "" {
+		if err := launch.stageHandoffCommand(m.RuntimeDir); err != nil {
 			return err
 		}
 	}
