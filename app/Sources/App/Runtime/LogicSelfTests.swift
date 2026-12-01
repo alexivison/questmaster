@@ -2216,14 +2216,18 @@ enum LogicSelfTests {
     }
 
     /// The bard's sprites load from the app bundle: their animation file reads, and the art the avatar draws from it is there. His
-    /// idle is a strumming loop, so it has no idle layers and no fidgets.
+    /// idle is layered, breathing through nine steps and blinking, with no fidgets and no idle effect.
     @MainActor
     private static func testBundledBardSpritesReadTheirAnimationFile() throws {
         guard let sprites = TrackerAvatarSprites.bundled()["bard"] else {
             throw TestFailure("the bard's sprites should load from the app bundle")
         }
-        try expect(sprites.animation.animation(for: .idle)?.loop != nil, "the bard's idle should be a strumming loop")
-        try expect(sprites.animation.idle == nil && sprites.animation.fidgets.isEmpty, "the bard's looping idle should have no idle layers or fidgets")
+        try expect(sprites.animation.animation(for: .idle)?.loop == nil, "the bard's idle should be layered, with no loop")
+        try expect(sprites.animation.idle?.breathing?.frames.count == 9 && sprites.idleBreathingArt?.count == 9,
+                   "the bard should load his nine breathing images and lid stencils")
+        try expect(sprites.animation.idle?.blink == true, "the bard should blink")
+        try expect(sprites.animation.fidgets.isEmpty && sprites.animation.idle?.front == nil && sprites.animation.idle?.behind == nil,
+                   "the bard should have no fidgets or idle effect")
         try expect(TrackerAvatarPose.masterPoses.allSatisfy { sprites.frame($0, .character, 1) != nil }, "every pose should have the bard's art")
         let missing = missingFrames(of: sprites)
         try expect(missing.isEmpty, "every frame the bard's file plays should have its art, missing: \(missing)")
@@ -2802,7 +2806,7 @@ enum LogicSelfTests {
     @MainActor
     private static func testTheBundledIdleFiguresSetTheSlot() throws {
         let sprites = TrackerAvatarSprites.bundled()
-        for (classID, figure) in [("barbarian", 166), ("bard", 157), ("cleric", 156), ("druid", 154), ("fighter", 161), ("necromancer", 161), ("paladin", 173), ("ranger", 153), ("rogue", 118), ("sorcerer", 155), ("wizard", 150)] {
+        for (classID, figure) in [("barbarian", 166), ("bard", 152), ("cleric", 156), ("druid", 154), ("fighter", 161), ("necromancer", 161), ("paladin", 173), ("ranger", 153), ("rogue", 118), ("sorcerer", 155), ("wizard", 150)] {
             try expect(sprites[classID]?.idleFigureHeight == figure,
                        "the \(classID)'s idle figure should be \(figure) px, got \(String(describing: sprites[classID]?.idleFigureHeight))")
         }
@@ -3683,8 +3687,8 @@ enum LogicSelfTests {
     }
 
     @MainActor
-    /// A bundled class whose idle stands still, breathing and blinking between fidgets: the wizard. The bard's idle is a strumming
-    /// loop, so the idle-layer tests read the wizard.
+    /// A bundled class whose idle stands still, breathing and blinking between fidgets: the wizard. The bard breathes and blinks too,
+    /// but has no fidgets, so the idle-layer tests read the wizard.
     private static func stillIdleSprites() throws -> TrackerAvatarSprites {
         guard let sprites = TrackerAvatarSprites.bundled()["wizard"] else {
             throw TestFailure("the wizard's sprites should load from the app bundle")

@@ -451,7 +451,7 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         companyRow = try Self.readCompanyRow(file.company, kind: kind)
         headBox = try Self.readHeadBox(file.head)
         entrance = try Self.readEntrance(file.entrance, speed: speed)
-        // Bard and Barbarian's authored idle loops keep their existing frame-loop behavior and do not read layered-idle metadata.
+        // Barbarian's authored idle loop keeps its existing frame-loop behavior and does not read layered-idle metadata.
         if poses[.idle]?.loop != nil {
             idle = nil
             fidgets = []

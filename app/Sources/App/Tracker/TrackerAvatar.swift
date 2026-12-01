@@ -1661,7 +1661,7 @@ final class TrackerAvatarView: NSView {
             if pose.playKind == .layers && placement.loop == nil {
                 return TrackerAvatarIdleRig(pose: pose, placement: placement, sprites: sprites)
             }
-            // Bard and Barbarian keep their authored idle loops, with no layered-idle blink or fidgets.
+            // Barbarian keeps its authored idle loop, with no layered-idle blink or fidgets.
             return TrackerAvatarFrameRig(pose: pose, placement: placement, sprites: sprites)
         }
     }
