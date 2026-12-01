@@ -21,6 +21,7 @@ type launchConfig struct {
 	pane        string
 	cwd         string
 	runtimeDir  string
+	launchID    string
 	agentPath   string
 	master      bool
 	worker      bool
@@ -65,6 +66,11 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 	}
 	if err := s.Client.SetEnvironment(ctx, lc.sessionID, state.RuntimeDirEnv, lc.runtimeDir); err != nil {
 		return err
+	}
+	if lc.launchID != "" || os.Getenv(state.AgentLaunchEnv) != "" {
+		if err := s.Client.SetEnvironment(ctx, lc.sessionID, state.AgentLaunchEnv, lc.launchID); err != nil {
+			return err
+		}
 	}
 	if lc.agentPath != "" {
 		if err := s.Client.SetEnvironment(ctx, lc.sessionID, "PATH", lc.agentPath); err != nil {

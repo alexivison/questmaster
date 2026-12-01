@@ -26,8 +26,8 @@ func TestInstallFreshAndRepeated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first install: %v", err)
 	}
-	if len(first) != 4 {
-		t.Fatalf("reports = %d, want both skills in both destinations", len(first))
+	if len(first) != 6 {
+		t.Fatalf("reports = %d, want three skills in both destinations", len(first))
 	}
 	for _, report := range first {
 		if report.Status != NotInstalled {
@@ -317,10 +317,10 @@ func TestUninstallPreflightPreventsPartialRemoval(t *testing.T) {
 
 func TestEmbeddedAssetsHaveNamespacedTriggerDescriptions(t *testing.T) {
 	assets := Bundled()
-	if len(assets) != 2 {
-		t.Fatalf("embedded assets = %d, want 2", len(assets))
+	if len(assets) != 3 {
+		t.Fatalf("embedded assets = %d, want 3", len(assets))
 	}
-	want := map[string]bool{"questmaster-write-quest": false, "questmaster-watch-pr": false}
+	want := map[string]bool{"questmaster-handoff": false, "questmaster-write-quest": false, "questmaster-watch-pr": false}
 	for _, asset := range assets {
 		if _, ok := want[asset.Name]; !ok {
 			t.Errorf("unexpected asset %q", asset.Name)

@@ -116,6 +116,7 @@ type Record struct {
 	Generation       int    `json:"generation"`
 	Clients          int    `json:"clients"`
 	Jobs             bool   `json:"jobs"`
+	Handoffs         bool   `json:"handoffs,omitempty"`
 	HasWork          bool   `json:"has_work"`
 	UpgradeAvailable bool   `json:"upgrade_available"`
 	UpgradeStarted   bool   `json:"upgrade_started"`

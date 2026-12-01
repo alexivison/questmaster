@@ -103,6 +103,24 @@ The always-needed tmux rules (name the server and the exact session on every cal
   updated/live/already-set/failed counts,
   and keep it idempotent.
 
+## Session handoff
+
+`questmaster handoff --notes-file` stages a master and its live workers under
+their existing session IDs. A daemon job waits for idle turn boundaries and
+rechecks membership and exact panes before replacing the master, then each
+worker. It keeps the old native resume IDs for recovery. A staged note for a
+stopped worker is used by the next Continue that launches that worker.
+
+The durable record under `handoffs/` holds sends while pending. The group
+handoff lock excludes a cutover from hook writes and message submission.
+Lifecycle operations take the master and then the worker lock before the
+handoff lock. A distinct launch ID in the manifest and in the pane
+environment rejects hooks from the previous process. The daemon waits for
+the outgoing pane process to exit before starting the replacement, then
+checks the first-turn hook and the new native ID. Only the pane process is
+replaced, so the session manifest, worker registry, PR watches, artifact
+links and Worker Log retain their Questmaster IDs.
+
 ## Codex app-server ownership
 
 Every new or continued Codex process uses native messaging through a session-owned

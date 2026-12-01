@@ -12,6 +12,7 @@ import (
 	"github.com/alexivison/questmaster/internal/sessionactivity"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
 const notificationQuietPeriod = 15 * time.Second
@@ -35,6 +36,17 @@ func (s *Service) NotifyWithCheck(ctx context.Context, sessionID, text string, b
 	if err := validateRecipient(m, sessionID); err != nil {
 		return "", err
 	}
+	delivery, err := s.withDeliveryLock(ctx, m, func() (Delivery, error) {
+		return s.notifyPane(ctx, m, handle, text, beforeSend)
+	})
+	if errors.Is(err, state.ErrHandoffInProgress) {
+		return "", nil
+	}
+	return delivery, err
+}
+
+func (s *Service) notifyPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, text string, beforeSend func() error) (Delivery, error) {
+	sessionID := m.SessionID
 	client := handle.Client()
 	alive, err := client.HasSession(ctx, sessionID)
 	if err != nil || !alive {

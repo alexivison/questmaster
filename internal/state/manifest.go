@@ -53,18 +53,19 @@ func SanitizeResumeID(v string) string {
 // Manifest represents a questmaster session's persisted state.
 // Extra holds unknown fields to preserve fields this version does not interpret.
 type Manifest struct {
-	SessionID   string           `json:"session_id"`
-	TmuxServer  TmuxServer       `json:"tmux_server,omitempty"`
-	CreatedAt   string           `json:"created_at,omitempty"`
-	UpdatedAt   string           `json:"updated_at,omitempty"`
-	Title       string           `json:"title,omitempty"`
-	Cwd         string           `json:"cwd,omitempty"`
-	WindowName  string           `json:"window_name,omitempty"`
-	Agents      []AgentManifest  `json:"agents,omitempty"`
-	AgentPath   string           `json:"agent_path,omitempty"`
-	SessionType string           `json:"session_type,omitempty"`
-	Workers     []string         `json:"workers,omitempty"`
-	Display     *DisplayMetadata `json:"display,omitempty"`
+	SessionID     string           `json:"session_id"`
+	TmuxServer    TmuxServer       `json:"tmux_server,omitempty"`
+	CreatedAt     string           `json:"created_at,omitempty"`
+	UpdatedAt     string           `json:"updated_at,omitempty"`
+	Title         string           `json:"title,omitempty"`
+	Cwd           string           `json:"cwd,omitempty"`
+	WindowName    string           `json:"window_name,omitempty"`
+	Agents        []AgentManifest  `json:"agents,omitempty"`
+	AgentPath     string           `json:"agent_path,omitempty"`
+	AgentLaunchID string           `json:"agent_launch_id,omitempty"`
+	SessionType   string           `json:"session_type,omitempty"`
+	Workers       []string         `json:"workers,omitempty"`
+	Display       *DisplayMetadata `json:"display,omitempty"`
 	// RuntimeDir is the session's runtime directory (NewRuntimeDir). It is
 	// empty for a session started before it was recorded; read it through
 	// RuntimeDirOrLegacy.
@@ -107,7 +108,7 @@ type AgentManifest struct {
 // sync with the struct tags above.
 var knownManifestKeys = map[string]struct{}{
 	"session_id": {}, "tmux_server": {}, "created_at": {}, "updated_at": {}, "title": {},
-	"cwd": {}, "window_name": {}, "agents": {}, "agent_path": {},
+	"cwd": {}, "window_name": {}, "agents": {}, "agent_path": {}, "agent_launch_id": {},
 	"session_type": {}, "workers": {}, "display": {}, "runtime_dir": {},
 }
 
@@ -286,6 +287,11 @@ func (m Manifest) marshalFields() (map[string]json.RawMessage, error) {
 	}
 	if len(m.Agents) > 0 {
 		if err := marshalField(fields, "agents", m.Agents); err != nil {
+			return nil, err
+		}
+	}
+	if m.AgentLaunchID != "" {
+		if err := marshalField(fields, "agent_launch_id", m.AgentLaunchID); err != nil {
 			return nil, err
 		}
 	}
