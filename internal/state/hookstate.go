@@ -75,6 +75,7 @@ type SessionState struct {
 	Panes       map[string]PaneState `json:"panes"`
 	SeenAt      time.Time            `json:"seen_at"`
 	HandoffTurn string               `json:"handoff_turn,omitempty"`
+	Health      ConversationState    `json:"health,omitzero"`
 
 	// Artifacts are runtime-only viewer references for this session. The bytes
 	// remain at Path.

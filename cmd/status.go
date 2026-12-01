@@ -14,9 +14,10 @@ import (
 )
 
 type statusJSONOutput struct {
-	SessionID string             `json:"session_id"`
-	Status    string             `json:"status"`
-	Manifest  statusManifestJSON `json:"manifest"`
+	SessionID string              `json:"session_id"`
+	Status    string              `json:"status"`
+	Manifest  statusManifestJSON  `json:"manifest"`
+	Health    state.SessionHealth `json:"health,omitzero"`
 }
 
 type statusManifestJSON struct {
@@ -100,14 +101,16 @@ func collectStatusRouted(ctx context.Context, store *state.Store, client *tmux.C
 	}
 
 	result := statusJSONOutput{SessionID: sessionID, Status: "error"}
+	agentName := m.AgentName()
+	var ss *state.SessionState
+	if isLive || agentName != "" {
+		ss, _ = state.LoadSessionState(sessionID)
+	}
 	if liveErr == nil {
-		results := sessionactivity.Evaluate([]sessionactivity.Observation{{
-			Key:       sessionID,
-			SessionID: sessionID,
-			Agent:     m.AgentName(),
-			Enabled:   isLive,
-		}})
-		result.Status = sessionactivity.Label(results[sessionID].State, isLive)
+		result.Status = "stopped"
+		if isLive {
+			result.Status = sessionactivity.Label(sessionactivity.FromState(ss, agentName).State, true)
+		}
 	}
 
 	if readErr != nil {
@@ -128,5 +131,6 @@ func collectStatusRouted(ctx context.Context, store *state.Store, client *tmux.C
 		UpdatedAt:   m.UpdatedAt,
 		Workers:     m.Workers,
 	}
+	result.Health = state.SessionHealthFromState(agentName, m.CreatedAt, ss)
 	return result, nil
 }

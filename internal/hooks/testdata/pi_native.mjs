@@ -166,6 +166,9 @@ try {
 	await handlers.get("agent_end")({ messages: [{ role: "assistant", content: [{ type: "text", text: "Done." }], usage: { output: 3 } }] }, context);
 	await handlers.get("agent_settled")({ aborted: false }, context);
 	const settled = hookCalls("agent_settled").at(-1);
+	assert.equal(hookCalls("compacted").length, 2, "only successful compactions should be reported");
+	assert(hookCalls("compacted").every(({ payload }) => payload.pi_session_id === "pi-session"));
+	assert(hookCalls("compacted").every(({ payload }) => payload.compaction_reason === "manual"));
 	assert.equal(settled.payload.busy, false);
 	assert.equal(settled.payload.phase, "done");
 	assert.equal(settled.payload.message.content, "Done.");

@@ -194,6 +194,7 @@ func TestClaudeInstallSkipsCurrentSettingsWithoutReformatting(t *testing.T) {
     "SubagentStart": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh subagent_start", "type": "command"}]}],
     "SubagentStop": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh subagent_stop", "type": "command"}]}],
     "SessionStart": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh starting", "type": "command"}]}],
+    "PostCompact": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh compacted", "type": "command"}]}],
     "Stop": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh done", "type": "command"}]}],
     "PostToolUse": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh tool_end", "type": "command"}]}],
     "PostToolUseFailure": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh tool_end", "type": "command"}]}],

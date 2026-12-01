@@ -39,6 +39,7 @@ type SessionRow struct {
 	ID           string
 	Title        string
 	Cwd          string
+	CreatedAt    string
 	Agent        string
 	Status       string // "active" or "stopped"
 	SessionType  string // "master", "worker", or "shell"
@@ -187,6 +188,7 @@ func ManifestToSessionRow(id string, m state.Manifest, alive bool) SessionRow {
 		ID:           id,
 		Title:        m.Title,
 		Cwd:          m.Cwd,
+		CreatedAt:    m.CreatedAt,
 		Agent:        strings.TrimSpace(m.AgentName()),
 		Status:       status,
 		SessionType:  sessionType,

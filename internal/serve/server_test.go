@@ -2791,6 +2791,61 @@ func TestSnapshotterTrackerSessionChangeIncludesLastChatAt(t *testing.T) {
 	}
 }
 
+func TestTrackerSessionHealthIsIndependentForMasterAndStoppedWorker(t *testing.T) {
+	env := seedServeFixture(t)
+	worker := state.Manifest{
+		SessionID: "qm-worker", TmuxServer: "dev_previous", Cwd: env.worktree,
+		Agents: []state.AgentManifest{{Name: "pi", Role: "agent"}},
+	}
+	worker.SetExtra("parent_session", "qm-demo")
+	if err := env.store.Create(worker); err != nil {
+		t.Fatal(err)
+	}
+	observedSince := env.now.Add(-time.Hour)
+	if err := state.UpdateSessionState("qm-worker", func(ss *state.SessionState) bool {
+		ss.Health = state.ConversationState{
+			Agent: "pi", ID: "worker-context",
+			ConversationHealth: state.ConversationHealth{ObservedSince: observedSince, Compactions: 2},
+		}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snap := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
+	before, err := snap.TrackerForChange(Change{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	masterIndex := trackerSessionIndex(before.Sessions, "qm-demo")
+	workerIndex := trackerSessionIndex(before.Sessions, "qm-worker")
+	if masterIndex < 0 || workerIndex < 0 {
+		t.Fatalf("missing master or worker: %+v", before.Sessions)
+	}
+	master, workerRow := before.Sessions[masterIndex], before.Sessions[workerIndex]
+	if master.Health.CreatedAt == "" || !master.Health.Conversation.ObservedSince.IsZero() ||
+		workerRow.Status != "stopped" || workerRow.Health.Conversation.Compactions != 2 {
+		t.Fatalf("initial health: master = %+v, worker = %+v", master.Health, workerRow.Health)
+	}
+
+	if err := state.UpdateSessionState("qm-demo", func(ss *state.SessionState) bool {
+		ss.Health = state.ConversationState{
+			Agent: "codex", ID: "master-context",
+			ConversationHealth: state.ConversationHealth{ObservedSince: observedSince, Compactions: 1, LastCompactionAt: env.now},
+		}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := snap.TrackerForChange(Change{Topics: []string{topicTracker}, SessionIDs: []string{"qm-demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Sessions[masterIndex].Health.Conversation.Compactions != 1 ||
+		after.Sessions[workerIndex].Health != workerRow.Health || after.Sessions[masterIndex].State != master.State {
+		t.Fatalf("updated rows: %+v", after.Sessions)
+	}
+}
+
 func TestSnapshotterTrackerLastExchangeOnlyWhenSet(t *testing.T) {
 	exchangeAt := time.Date(2026, 10, 29, 9, 0, 0, 0, time.UTC)
 	tests := []struct {

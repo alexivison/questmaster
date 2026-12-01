@@ -705,7 +705,7 @@ export default function (pi: ExtensionAPI) {
 	function refreshMetadata(ctx?: PiContext): void {
 		if (!ctx) return;
 		model = modelState(ctx.model) ?? model;
-		contextUsage = contextState(ctx) ?? contextUsage;
+		contextUsage = contextState(ctx);
 		cwd = ctx.cwd || cwd;
 		try {
 			const level = cleanString(pi.getThinkingLevel(), 40);
@@ -994,7 +994,7 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
-	pi.on("session_start", async (_event, rawContext) => {
+	pi.on("session_start", async (event, rawContext) => {
 		const occurredAtMS = Date.now();
 		await stop();
 		const runtimeDir = await ownedRuntimeDirectory();
@@ -1013,7 +1013,7 @@ export default function (pi: ExtensionAPI) {
 		const line = identityLine(identity);
 		if (line && ctx?.hasUI) ctx.ui?.setStatus?.("questmaster", line);
 		setBusy(false, "idle");
-		await emitHook("session_start", undefined, false, occurredAtMS);
+		await emitHook("session_start", { start_reason: event?.reason }, false, occurredAtMS);
 	});
 
 	pi.on("before_agent_start", async (event: unknown, rawContext) => {
@@ -1242,9 +1242,11 @@ export default function (pi: ExtensionAPI) {
 		await setProgress("");
 	});
 
-	pi.on("session_compact", () => {
+	pi.on("session_compact", async (event) => {
 		compacting = false;
+		contextUsage = undefined;
 		scheduleHeldFlush();
+		await emitHook("compacted", { compaction_reason: event?.reason });
 	});
 
 	pi.on("session_compact_failed", () => {

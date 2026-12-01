@@ -174,6 +174,8 @@ type SessionSnapshot struct {
 	Repo              RepoSnapshot       `json:"repo,omitempty"`
 	DisplayColor      string             `json:"display_color,omitempty"`
 	Class             string             `json:"class,omitempty"`
+
+	Health state.SessionHealth `json:"health,omitzero"`
 }
 
 type CastSnapshot struct {
@@ -374,6 +376,7 @@ func (s *Snapshotter) reconcileClockTrackerRow(row *SessionSnapshot, observedAt 
 func sameClockTrackerRow(a, b SessionSnapshot) bool {
 	return a.Status == b.Status &&
 		a.State == b.State &&
+		a.Health == b.Health &&
 		a.LatestActivity == b.LatestActivity &&
 		a.Narration == b.Narration &&
 		a.PiProgress == b.PiProgress &&
@@ -517,6 +520,7 @@ func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionS
 	if row == nil || ss == nil {
 		return
 	}
+	row.Health = state.SessionHealthFromState(row.Agent, row.Health.CreatedAt, ss)
 	if row.Status != "active" {
 		row.State = "stopped"
 		row.ElapsedMS = 0
@@ -590,20 +594,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 	var prScopes map[string]map[string]bool
 	if len(prs) > 0 {
 		prScopes = make(map[string]map[string]bool)
-	}
-	observations := make([]sessionactivity.Observation, 0, len(rows))
-	keys := make([]string, len(rows))
-	for i := range rows {
-		row := rows[i]
-		key := sessionactivity.AgentKey(rows[i].ID)
-		keys[i] = key
-		observations = append(observations, sessionactivity.Observation{
-			Key:       key,
-			SessionID: row.ID,
-			Agent:     row.Agent,
-			Enabled:   row.Status == "active",
-		})
-		if len(prs) > 0 {
+		for _, row := range rows {
 			if row.SessionType == "master" {
 				if prScopes[row.ID] == nil {
 					prScopes[row.ID] = map[string]bool{}
@@ -617,16 +608,16 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			}
 		}
 	}
-	activity := sessionactivity.Evaluate(observations)
 
 	out := make([]SessionSnapshot, len(rows))
+	root := s.StateRoot()
 	for i, row := range rows {
-		result := activity[keys[i]]
-		if row.Status != "active" {
-			if ss, err := state.LoadSessionStateAt(s.StateRoot(), row.ID); err == nil && ss != nil {
-				result.Narration = sessionactivity.FromState(ss, "").Narration
-			}
-			result.State = "stopped"
+		ss, _ := state.LoadSessionStateAt(root, row.ID)
+		var result sessionactivity.Result
+		if row.Status == "active" {
+			result = sessionactivity.FromState(ss, row.Agent)
+		} else {
+			result = sessionactivity.Result{State: "stopped", Narration: sessionactivity.FromState(ss, "").Narration}
 		}
 		var running *state.RunningTool
 		if row.Status == "active" {
@@ -678,6 +669,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			Title:             row.Title,
 			Status:            row.Status,
 			State:             stateName,
+			Health:            state.SessionHealthFromState(row.Agent, row.CreatedAt, ss),
 			ElapsedMS:         elapsedMS(observedAt, elapsedSince),
 			ElapsedSince:      timePtr(elapsedSince),
 			LastChatAt:        timePtr(result.LastChatAt),

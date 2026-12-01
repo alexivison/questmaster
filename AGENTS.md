@@ -135,6 +135,9 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded; the object is omitted
   when all counts are zero. It is additive and needs no protocol version bump.
+  Managed rows and `qm status` expose optional `health` with creation time
+  and the current native conversation's observed metrics. See
+  [session health](docs/session-health-research.md) for event sources and field semantics.
 - **No model or reasoning-effort list is hardcoded.** Each harness declares its
   native model listing, optional catalog sources and effort source in `agent.Spec`;
   model ids are passed through verbatim. Pi uses its authorized native inventory,
