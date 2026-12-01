@@ -225,6 +225,9 @@ func (r *HookRunner) updateAndLog(ctx context.Context, sessionID string, ev *sta
 // trackWorkerAttention maintains the alert tokens under the same lock as the hook.
 // All harnesses pass through here, including each individual event in a Pi batch.
 func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState) bool) func(*state.SessionState) bool {
+	if ev.Action == "compacted" {
+		return mutate
+	}
 	return func(ss *state.SessionState) bool {
 		previous := ss.Panes["agent"]
 		changed := mutate(ss)
@@ -381,6 +384,7 @@ type hookOptions struct {
 	agent    string
 	action   string
 	session  string
+	launchID string
 	stdin    []byte
 	stdinErr error
 }
@@ -509,6 +513,9 @@ func runHookAction(r *HookRunner, opts hookOptions, id string, stderr io.Writer)
 		}
 		if err == nil && manifest.AgentLaunchID != "" && manifest.AgentLaunchID != os.Getenv(state.AgentLaunchEnv) {
 			return
+		}
+		if err == nil {
+			opts.launchID = manifest.AgentLaunchID
 		}
 		// Child harnesses inherit QUESTMASTER_SESSION. Their hooks must not
 		// overwrite the managed agent's state or enter its worker feed. An
@@ -660,6 +667,10 @@ func suppressSpuriousStartingRegression(setState, prevState string) string {
 }
 
 func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.Writer) {
+	if opts.action == "compacted" {
+		handlePostCompact(r, sessionID, opts, stderr)
+		return
+	}
 	payload := decodeClaude(opts.stdin)
 	now := r.Now().UTC()
 	isSubagent := payload.AgentID != ""
@@ -818,9 +829,10 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		commandKey = toolCommandKey("claude", payload.ToolName, payload.ToolInput)
 	}
 	firstPrompt := false
+	health := nativeConversationObservation(opts, payload.Source, payload.SessionID, payload.AgentID, now)
 	suppressFinalMessage := false
 	var completed *completedTool
-	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, func(ss *state.SessionState) bool {
+	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
 		role := "agent"
 		pane, exists := ss.Panes[role]
 		isOvertaken := overtaken(now, pane.LastEvent)
@@ -1097,7 +1109,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			return false
 		}
 		return true
-	})
+	}))
 	if appendErr != nil {
 		fmt.Fprintf(stderr, "questmaster hook claude: append event: %v\n", appendErr)
 	}
@@ -2282,6 +2294,10 @@ func catchUpCodexRolloutUnderLock(ctx context.Context, r *HookRunner, sessionID,
 }
 
 func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Writer) {
+	if opts.action == "compacted" {
+		handlePostCompact(r, sessionID, opts, stderr)
+		return
+	}
 	payload := decodeCodex(opts.stdin)
 	isSubagent := payload.AgentID != ""
 	threadID := codexResumeID(payload)
@@ -2371,12 +2387,19 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 
 	firstPrompt := false
 	rolloutConflict := false
+	// The native payload identifies the thread that fired the hook. Older
+	// hook versions can report the same ID through the existing fallbacks.
+	conversationID := payload.SessionID
+	if conversationID == "" {
+		conversationID = threadID
+	}
+	health := nativeConversationObservation(opts, payload.Source, conversationID, payload.AgentID, now)
 	commandKey := ""
 	if payload.AgentID == "" && opts.action == "tool_start" {
 		commandKey = toolCommandKey("codex", payload.ToolName, payload.ToolInput)
 	}
 	var completed *completedTool
-	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, func(ss *state.SessionState) bool {
+	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
 		role := "agent"
 		pane, exists := ss.Panes[role]
 		isOvertaken := overtaken(now, pane.LastEvent)
@@ -2537,7 +2560,7 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 			return false
 		}
 		return true
-	})
+	}))
 	if appendErr != nil {
 		fmt.Fprintf(stderr, "questmaster hook codex: append event: %v\n", appendErr)
 	}
@@ -2897,6 +2920,8 @@ type piPayload struct {
 	ID                    string                  `json:"id"`
 	SessionID             string                  `json:"session_id"`
 	PiSessionID           string                  `json:"pi_session_id"`
+	StartReason           string                  `json:"start_reason"`
+	CompactionReason      string                  `json:"compaction_reason"`
 	SessionFile           string                  `json:"session_file"`
 	Recent                []string                `json:"recent"`
 	Snippet               string                  `json:"snippet"`
@@ -3085,6 +3110,17 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 			occurredAt = candidate
 		}
 	}
+	piSessionID := strings.TrimSpace(payload.PiSessionID)
+	if opts.action == "compacted" {
+		health := healthObservation{
+			agent: agentName, conversation: piSessionID, launchID: opts.launchID, at: occurredAt, compacted: true,
+			automatic: payload.CompactionReason == "threshold" || payload.CompactionReason == "overflow",
+		}
+		return preparedPiEvent{
+			event:  &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action, Kind: "session_compact"},
+			mutate: health.apply,
+		}, true
+	}
 	lastKind := opts.action
 
 	var (
@@ -3178,7 +3214,6 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 
 	recent, hasRecent := piRecentForAction(opts.action, payload)
 	sessionFile := strings.TrimSpace(payload.SessionFile)
-	piSessionID := strings.TrimSpace(payload.PiSessionID)
 	commandKey := ""
 	if opts.action == "tool_execution_start" {
 		commandKey = toolCommandKey(agentName, piToolName(payload), piToolArgs(payload))
@@ -3348,6 +3383,15 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 			return false
 		}
 		return true
+	}
+	started := opts.action == "session_start" && payload.StartReason != "reload"
+	sampleUsage := opts.action == "session_start" || opts.action == "turn_end" || piRunEnded(opts.action)
+	if sampleUsage || opts.action == "agent_start" {
+		health := healthObservation{
+			agent: agentName, conversation: piSessionID, launchID: opts.launchID, at: occurredAt,
+			started: started, sampleUsage: sampleUsage, usage: piContextUsage(payload.Context, occurredAt),
+		}
+		mutate = health.with(mutate)
 	}
 	return preparedPiEvent{
 		event: ev, mutate: mutate, after: after,
