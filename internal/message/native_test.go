@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,6 +25,9 @@ type claudeSessionRecord struct {
 	PeerProtocol        int    `json:"peerProtocol"`
 	Tmux                string `json:"tmux"`
 	MessagingSocketPath string `json:"messagingSocketPath"`
+	Kind                string `json:"kind,omitempty"`
+	JobID               string `json:"jobId,omitempty"`
+	ParkedJobID         string `json:"parkedJobId,omitempty"`
 }
 
 type claudeMessageFrame struct {
@@ -99,6 +103,99 @@ func TestClaudeNativeWritesFrameWithoutTmux(t *testing.T) {
 	frame := <-received
 	if frame.Message.Content != "<cross-session-message from-name=\"Questmaster\">\n[FROM:external] hello\n</cross-session-message>" || len(sent) != 0 {
 		t.Fatalf("frame = %+v, tmux = %v", frame, sent)
+	}
+}
+
+func TestClaudeParkedSessionDeliversToJob(t *testing.T) {
+	dead := exec.Command("true")
+	if err := dead.Run(); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name     string
+		jobPID   int
+		writeJob bool
+		want     Delivery
+	}{
+		{name: "live job takes the frame", jobPID: os.Getppid(), writeJob: true, want: DeliveryAccepted},
+		{name: "missing job falls back", jobPID: os.Getppid(), want: DeliverySubmitted},
+		{name: "dead job falls back", jobPID: dead.Process.Pid, writeJob: true, want: DeliverySubmitted},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := setupStore(t)
+			createManifest(t, store, "qm-claude-parked", "claude", "worker")
+			configDir, err := os.MkdirTemp("/tmp", "qm-claude-parked-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.RemoveAll(configDir) })
+			t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+			sessionsDir := filepath.Join(configDir, "sessions")
+			if err := os.Mkdir(sessionsDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			listen := func(name string) *net.UnixListener {
+				t.Helper()
+				listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(configDir, name), Net: "unix"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { listener.Close() })
+				if err := os.Chmod(listener.Addr().String(), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return listener
+			}
+			writeRecord := func(record claudeSessionRecord) {
+				t.Helper()
+				data, _ := json.Marshal(record)
+				if err := os.WriteFile(filepath.Join(sessionsDir, strconv.Itoa(record.PID)+".json"), data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			parked := listen("parked.sock")
+			job := listen("job.sock")
+			pid := os.Getpid()
+			canonical := "qm-claude-parked:@0.%1"
+			writeRecord(claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: parked.Addr().String(), Kind: "interactive", ParkedJobID: "job1"})
+			if tc.writeJob {
+				writeRecord(claudeSessionRecord{PID: tc.jobPID, PeerProtocol: 1, MessagingSocketPath: job.Addr().String(), Kind: "bg", JobID: "job1"})
+			}
+			var sent []string
+			base := idleAndSendRunner(&sent)
+			svc := newService(store, &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
+				if len(args) > 0 && args[0] == "display-message" && strings.Contains(args[len(args)-1], "#{pane_pid}") {
+					return strconv.Itoa(pid) + "\t" + canonical, nil
+				}
+				return base.Run(ctx, args...)
+			}})
+			delivery, err := svc.Relay(t.Context(), "qm-claude-parked", "hello")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if delivery != tc.want {
+				t.Fatalf("parked Claude delivery = %q, want %q (tmux = %v)", delivery, tc.want, sent)
+			}
+			accepted := func(listener *net.UnixListener) bool {
+				t.Helper()
+				if err := listener.SetDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+					t.Fatal(err)
+				}
+				conn, err := listener.Accept()
+				if err != nil {
+					return false
+				}
+				conn.Close()
+				return true
+			}
+			if accepted(parked) {
+				t.Fatal("frame went to the parked client's socket")
+			}
+			if got := accepted(job); got != (tc.want == DeliveryAccepted) {
+				t.Fatalf("job socket accepted = %v, want %v", got, tc.want == DeliveryAccepted)
+			}
+		})
 	}
 }
 
