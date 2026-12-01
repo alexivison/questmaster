@@ -353,7 +353,7 @@ struct TrackerAvatarAnimationTests {
             fail("the cleric's file should decode")
         }
         expect(cleric.animation(for: .release)?.strikeFrame == 4, "the cleric's release should strike on its peak, f4")
-        expect(cleric.animation(for: .catching)?.strikeFrame == 4, "the cleric's catch should strike on its peak, f4")
+        expect(cleric.animation(for: .catching)?.strikeFrame == 3, "the cleric's catch should strike on its peak, f3")
     }
 
     /// Only a release and a catch move, so only they may name a strike, and the frame must be one the character shows: a frame only
@@ -810,13 +810,13 @@ struct TrackerAvatarAnimationTests {
             fail("the cleric's file should decode: \(error)")
         }
         expect(animation.idle?.blink == true, "the cleric should blink")
-        expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xe3a372), "the cleric should keep the eyelid colour")
-        expect(animation.idle?.stillLidPixels.count == 2, "the cleric's two eye-ink pixels should take two lid pixels")
+        expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xd89364), "the cleric should keep the eyelid colour")
+        expect(animation.idle?.stillLidPixels.count == 4, "the cleric's four eye-ink pixels should take four lid pixels")
         expect(animation.idle?.breathing?.resumeFrame == "01-idle-breath-f1.png", "the cleric should resume at the authored rest frame")
         expect(animation.idle?.breathing?.frames.count == 9, "the cleric's breathing should play its nine authored steps")
         expect(abs((animation.idle?.breathing?.period ?? 0) - 1.2) < 1e-9, "the cleric's breath should last 1.2 s, a pose loop's length")
         expect(animation.fidgets.map(\.name) == ["capelet", "circlet"], "the cleric should have the capelet and circlet fidgets")
-        expect(animation.fidgets.first(where: { $0.name == "circlet" })?.frames == Array(37...55), "the circlet should play idle frames 37 to 55")
+        expect(animation.fidgets.first(where: { $0.name == "circlet" })?.frames == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 14, 14, 1], "the circlet should reach out through idle frames 2 to 14, then return to the still")
         let pondering = animation.animation(for: .pondering)
         expect(pondering?.footRow == 202 && pondering?.bodyColumn == 76, "pondering should stand at the cleric's foot row and body column")
         expect(animation.animation(for: .callingOut)?.footRow == 202, "calling out should stand at the cleric's foot row")
@@ -1019,17 +1019,17 @@ struct TrackerAvatarAnimationTests {
         expect(animation.animation(for: .channelling)?.finish != nil, "the necromancer's channelling should finish")
     }
 
-    /// The cleric's frames at given times, read from his file: the summoning's ground circle opens below the figure, and the
-    /// studying's finish plays its entrance backwards, from f7 down to f1.
+    /// The cleric's frames at given times, read from her file: the summoning's ground circle is drawn by the end of its 0.3 s enter,
+    /// and the studying's finish plays from f17 to its last frame, f24.
     private static func theClericsBlocksPlayAtTheirTimes() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("cleric")),
               let summoning = animation.animation(for: .summoning), let enter = summoning.enter,
               let studyingFinish = animation.animation(for: .studying)?.finish else {
             fail("the cleric's summoning and studying should have their blocks")
         }
-        expect(enter.behind?.frame(at: 0.35, looping: false) == 20, "the effect should reach frame 20 at 0.35 s of the summoning's enter")
-        expect(studyingFinish.character.frame(at: 0, looping: false) == 13, "the studying's finish should start on its generated f13")
-        expect(studyingFinish.character.frame(at: 9, looping: false) == 17, "the studying's finish should end on its f17")
+        expect(enter.behind?.frame(at: 0.25, looping: false) == 3, "the effect should reach its last enter frame, f3, by 0.25 s of the summoning's 0.3 s enter")
+        expect(studyingFinish.character.frame(at: 0, looping: false) == 17, "the studying's finish should start on its generated f17")
+        expect(studyingFinish.character.frame(at: 9, looping: false) == 24, "the studying's finish should end on its f24")
     }
 
     private static func aCatalogShowsEachClassWithArtAndNoOthers() {
