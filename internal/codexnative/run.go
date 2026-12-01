@@ -200,7 +200,9 @@ func (c *child) stop(group bool) {
 }
 
 func waitSocket(ctx context.Context, dir string, server *child) error {
-	ticker := time.NewTicker(25 * time.Millisecond)
+	// Pace checks during the bounded startup window without leaving the TUI
+	// waiting long after the socket becomes ready.
+	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		path, err := resolveSocket(dir)
