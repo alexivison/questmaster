@@ -22,6 +22,8 @@ const (
 	claudeNativeTimeout  = time.Second
 	claudeMaxFrameBytes  = 1 << 20
 	claudeMaxRecordBytes = 64 << 10
+	// claudeMaxSessionRecords bounds the scan for a parked session's job.
+	claudeMaxSessionRecords = 4096
 )
 
 type claudeSessionRecord struct {
@@ -29,6 +31,9 @@ type claudeSessionRecord struct {
 	PeerProtocol        int    `json:"peerProtocol"`
 	Tmux                string `json:"tmux"`
 	MessagingSocketPath string `json:"messagingSocketPath"`
+	Kind                string `json:"kind"`
+	JobID               string `json:"jobId"`
+	ParkedJobID         string `json:"parkedJobId"`
 }
 
 type claudeMessageFrame struct {
@@ -130,25 +135,12 @@ func claudeRecord(pid int, canonical string) (claudeSessionRecord, error) {
 	if err := validateClaudeSessionsDir(sessionsDir); err != nil {
 		return claudeSessionRecord{}, err
 	}
-	recordPath := filepath.Join(sessionsDir, strconv.Itoa(pid)+".json")
-	file, err := os.Open(recordPath)
+	record, err := readClaudeRecord(filepath.Join(sessionsDir, strconv.Itoa(pid)+".json"))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return claudeSessionRecord{}, fmt.Errorf("%w: Claude session record missing", ErrInboxUnavailable)
 		}
-		return claudeSessionRecord{}, fmt.Errorf("read Claude session record: %w", err)
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, claudeMaxRecordBytes+1))
-	if err != nil {
-		return claudeSessionRecord{}, fmt.Errorf("read Claude session record: %w", err)
-	}
-	if len(data) > claudeMaxRecordBytes {
-		return claudeSessionRecord{}, fmt.Errorf("Claude session record exceeds %d bytes", claudeMaxRecordBytes)
-	}
-	var record claudeSessionRecord
-	if err := json.Unmarshal(data, &record); err != nil {
-		return claudeSessionRecord{}, fmt.Errorf("decode Claude session record: %w", err)
+		return claudeSessionRecord{}, err
 	}
 	if record.PID != pid {
 		return claudeSessionRecord{}, fmt.Errorf("Claude session record pid %d does not match pane pid %d", record.PID, pid)
@@ -162,16 +154,96 @@ func claudeRecord(pid int, canonical string) (claudeSessionRecord, error) {
 	if err := claudeProcessAlive(pid); err != nil {
 		return claudeSessionRecord{}, err
 	}
-	if record.MessagingSocketPath == "" {
-		return claudeSessionRecord{}, fmt.Errorf("%w: Claude messaging socket missing", ErrInboxUnavailable)
+	if record.ParkedJobID != "" {
+		// Claude moved this conversation into a background job. The pane's
+		// client is parked: its socket still accepts frames but only queues
+		// them in the old transcript, so deliver to the job instead.
+		return claudeJobRecord(sessionsDir, record.ParkedJobID)
 	}
-	if !filepath.IsAbs(record.MessagingSocketPath) {
-		return claudeSessionRecord{}, fmt.Errorf("Claude messaging socket is not an absolute path")
-	}
-	if err := validateClaudeSocket(record.MessagingSocketPath); err != nil {
+	if err := validateClaudeRecordSocket(record); err != nil {
 		return claudeSessionRecord{}, err
 	}
 	return record, nil
+}
+
+// claudeJobRecord finds the live background-job record that carries jobID.
+// A missing or dead job is ErrInboxUnavailable, never a parked delivery.
+func claudeJobRecord(sessionsDir, jobID string) (claudeSessionRecord, error) {
+	entries, err := os.ReadDir(sessionsDir)
+	if err != nil {
+		return claudeSessionRecord{}, fmt.Errorf("read Claude sessions directory: %w", err)
+	}
+	if len(entries) > claudeMaxSessionRecords {
+		return claudeSessionRecord{}, fmt.Errorf("%w: Claude sessions directory has more than %d entries", ErrInboxUnavailable, claudeMaxSessionRecords)
+	}
+	for _, entry := range entries {
+		pidText, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok || !entry.Type().IsRegular() {
+			continue
+		}
+		pid, err := strconv.Atoi(pidText)
+		if err != nil || pid <= 0 {
+			continue
+		}
+		record, err := readClaudeRecord(filepath.Join(sessionsDir, entry.Name()))
+		if err != nil || record.Kind != "bg" || record.JobID != jobID {
+			continue
+		}
+		if record.PID != pid {
+			return claudeSessionRecord{}, fmt.Errorf("Claude job %s record pid %d does not match file pid %d", jobID, record.PID, pid)
+		}
+		if record.PeerProtocol != 1 {
+			return claudeSessionRecord{}, fmt.Errorf("%w: Claude job %s peer protocol %d is unsupported", ErrInboxUnavailable, jobID, record.PeerProtocol)
+		}
+		if err := claudeProcessAlive(pid); err != nil {
+			return claudeSessionRecord{}, fmt.Errorf("%w: Claude job %s: %v", ErrInboxUnavailable, jobID, err)
+		}
+		if err := validateClaudeRecordSocket(record); err != nil {
+			return claudeSessionRecord{}, err
+		}
+		return record, nil
+	}
+	return claudeSessionRecord{}, fmt.Errorf("%w: Claude session is parked and its job %s has no session record", ErrInboxUnavailable, jobID)
+}
+
+func readClaudeRecord(path string) (claudeSessionRecord, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return claudeSessionRecord{}, err
+		}
+		return claudeSessionRecord{}, fmt.Errorf("read Claude session record: %w", err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return claudeSessionRecord{}, fmt.Errorf("stat Claude session record: %w", err)
+	}
+	if err := validateUserOwned(info); err != nil {
+		return claudeSessionRecord{}, fmt.Errorf("Claude session record: %w", err)
+	}
+	data, err := io.ReadAll(io.LimitReader(file, claudeMaxRecordBytes+1))
+	if err != nil {
+		return claudeSessionRecord{}, fmt.Errorf("read Claude session record: %w", err)
+	}
+	if len(data) > claudeMaxRecordBytes {
+		return claudeSessionRecord{}, fmt.Errorf("Claude session record exceeds %d bytes", claudeMaxRecordBytes)
+	}
+	var record claudeSessionRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return claudeSessionRecord{}, fmt.Errorf("decode Claude session record: %w", err)
+	}
+	return record, nil
+}
+
+func validateClaudeRecordSocket(record claudeSessionRecord) error {
+	if record.MessagingSocketPath == "" {
+		return fmt.Errorf("%w: Claude messaging socket missing", ErrInboxUnavailable)
+	}
+	if !filepath.IsAbs(record.MessagingSocketPath) {
+		return fmt.Errorf("Claude messaging socket is not an absolute path")
+	}
+	return validateClaudeSocket(record.MessagingSocketPath)
 }
 
 func claudeConfigDir() string {
