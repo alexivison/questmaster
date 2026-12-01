@@ -86,10 +86,11 @@ private struct TrackerKeyboardHandlerUpdater: NSViewRepresentable {
 }
 
 private struct TrackerCommandKeyMonitor: NSViewRepresentable {
+    let navigation: NavigationStore
     let updateCommandLongPress: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(navigation: navigation)
     }
 
     func makeNSView(context: Context) -> NSView {
@@ -109,6 +110,7 @@ private struct TrackerCommandKeyMonitor: NSViewRepresentable {
     final class Coordinator {
         private static let longPressDelay = DispatchTimeInterval.milliseconds(500)
 
+        private let navigation: NavigationStore
         var updateCommandLongPress: ((Bool) -> Void)?
         private var monitor: Any?
         private var resignActiveObserver: NSObjectProtocol?
@@ -117,6 +119,10 @@ private struct TrackerCommandKeyMonitor: NSViewRepresentable {
         private var commandIsDown = false
         private var commandPressGeneration = 0
         private var longPressWorkItem: DispatchWorkItem?
+
+        init(navigation: NavigationStore) {
+            self.navigation = navigation
+        }
 
         func start() {
             guard monitor == nil else {
@@ -172,7 +178,7 @@ private struct TrackerCommandKeyMonitor: NSViewRepresentable {
         }
 
         func update(_ flags: NSEvent.ModifierFlags) {
-            let commandIsDown = flags.contains(.command)
+            let commandIsDown = !navigation.isModalDrawn && flags.contains(.command)
             guard commandIsDown != self.commandIsDown else {
                 return
             }
@@ -190,6 +196,7 @@ private struct TrackerCommandKeyMonitor: NSViewRepresentable {
             let workItem = DispatchWorkItem { [weak self] in
                 guard let self,
                       self.commandIsDown,
+                      !self.navigation.isModalDrawn,
                       self.commandPressGeneration == generation else {
                     return
                 }
@@ -232,7 +239,7 @@ struct TrackerRootView: View {
 
     @State private var commandState = TrackerCommandState()
     @State private var listKeys = ListKeyResolver()
-    @State private var commandLongPressIsActive = false
+    @State private var commandLongPress = false
     @State private var editSession: TrackerEditSession?
     @State private var editRepo: TrackerEditRepo?
     @State private var connection: ConnectionState
@@ -262,6 +269,8 @@ struct TrackerRootView: View {
         _currentTerminalSessionID = State(initialValue: store.currentTerminalSessionID)
     }
 
+    private var commandLongPressIsActive: Bool { commandLongPress && !navigation.isModalDrawn }
+
     var body: some View {
         GeometryReader { geometry in
             let sizing = TrackerAvatarMetrics.sizing(
@@ -285,7 +294,7 @@ struct TrackerRootView: View {
             onEditSession: { presentEditSession(sessionID: $0) },
             onEditRepo: { presentEditRepo(sessionID: $0) }
         ))
-        .background(TrackerCommandKeyMonitor { commandLongPressIsActive = $0 })
+        .background(TrackerCommandKeyMonitor(navigation: navigation) { commandLongPress = $0 })
         .inWindowSheet(item: $newSessionPresenter.presentation) { presentation in
             NewSessionSheetView(
                 presentation: presentation,

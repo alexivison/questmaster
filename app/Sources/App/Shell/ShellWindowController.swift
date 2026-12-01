@@ -56,7 +56,7 @@ final class ShellWindowController {
     @discardableResult
     func createWindow(makeTrackerEffectExecutor: (NSWindow) -> TrackerEffectExecutor) -> Handles {
         let frame = NSRect(x: 0, y: 0, width: 1520, height: 900)
-        let window = NSWindow(
+        let window = ShellWindow(
             contentRect: frame,
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
@@ -119,6 +119,7 @@ final class ShellWindowController {
         let root = ShellRootContainerView(splitView: splitView)
         let modalHost = InWindowModalHost(stack: .shared)
         root.addOverlay(modalHost)
+        window.modalHost = modalHost
         window.contentView = root
 
         splitView.cellMetricsProvider = { [weak terminalHost] in terminalHost?.cellMetrics ?? .unavailable }
@@ -192,5 +193,33 @@ final class ShellWindowController {
             window.setContentSize(NSSize(width: contentView.bounds.width, height: CGFloat(snappedHeight)))
         }
         window.contentResizeIncrements = NSSize(width: 1, height: cell.cellHeight)
+    }
+}
+
+/// Restricts AppKit's two keyboard delivery paths to the modal while it covers the shell.
+class ShellWindow: NSWindow {
+    weak var modalHost: InWindowModalHost?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let modalHost, modalHost.isDrawing else {
+            return super.performKeyEquivalent(with: event)
+        }
+        guard modalHost.keepKeyFocus() else {
+            return true
+        }
+        // AppKit searches the view hierarchy for shortcuts, including views without focus.
+        return modalHost.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if let modalHost, modalHost.isDrawing {
+            switch event.type {
+            case .keyDown, .keyUp, .flagsChanged:
+                guard modalHost.keepKeyFocus() else { return }
+            default:
+                break
+            }
+        }
+        super.sendEvent(event)
     }
 }

@@ -5,7 +5,7 @@ import AppKit
 /// constrained back onto a screen, so nothing shows up on the user's display; it can still become key, so
 /// first-responder and key-event tests work. `--run-logic-tests` and the render modes also run with the
 /// `.prohibited` activation policy (QuestmasterMain), so they get no Dock icon and never take focus.
-final class HeadlessWindow: NSWindow {
+final class HeadlessWindow: ShellWindow {
     private static let origin = CGPoint(x: -20000, y: -20000)
 
     /// The backing scale renders rasterize at; nil uses the screen's.
