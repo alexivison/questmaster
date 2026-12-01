@@ -2,6 +2,7 @@ import CoreGraphics
 import Compression
 import CryptoKit
 import Foundation
+import ImageIO
 
 /// A rectangle shared by every layer and frame of one company pose, in the original canvas's top-left coordinates.
 /// Its signature binds it to all the PNGs used to derive it, so changed or missing art falls back to the full canvas.
@@ -43,7 +44,12 @@ struct TrackerCompanyCrop: Decodable, Sendable {
               !files.isEmpty else { return false }
         var digest = SHA256()
         for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            guard let data = try? Data(contentsOf: file) else { return false }
+            guard let data = try? Data(contentsOf: file),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+                  let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+                  width == canvas[0], height == canvas[1] else { return false }
             digest.update(data: Data(file.lastPathComponent.utf8))
             digest.update(data: Data([0]))
             digest.update(data: Data(SHA256.hash(data: data)))

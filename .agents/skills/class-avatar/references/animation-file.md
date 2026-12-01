@@ -29,10 +29,10 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   After copying changed familiar art into this repo, run `swift -O app/Scripts/generate-company-crops.swift` and commit the resulting
   `app/Sources/App/Resources/Familiars/company-crops.json` and `company-outlines.bin`. They record a common rectangle for each non-idle company pose, enclosing the figure and all
   effects plus the one-pixel outline and a transparent pixel for sampling, and compressed figure-only outline masks. It is derived solely
-  from the bundled PNGs; `--check` verifies the result. The app verifies each pose's PNG signature before using its rectangle and masks,
-  and falls back to the original canvas if art and metadata differ. Each compressed mask is checked against its stored digest; a missing or
+  from the bundled PNGs; `--check` verifies the result. The app verifies each pose's PNG signature and canvas dimensions before using its
+  rectangle and masks, and falls back to the original canvas if the PNGs or their canvas dimensions do not match. Each compressed mask is checked against its stored digest; a missing or
   unreadable mask uses the normal outline calculation. Idle frames and
-  entrance images retain their authored canvases and entrance windows.
+  entrance images retain their authored canvases and entrance windows, including when an entrance reuses a cropped pose PNG.
   The master's company draws those frames with nearest-neighbour filtering at the chosen whole backing pixel size. It paints a
   one-pixel outline on decoded figure frames (`TrackerAvatarSprites.outlined`, `AppPalette.familiarOutline`), using those masks for non-idle
   poses. Effect layers and the
