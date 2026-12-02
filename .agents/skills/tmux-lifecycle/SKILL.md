@@ -151,8 +151,8 @@ its tools stop promptly: stdin EOF alone does not stop a running turn. `Start`
 refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
 
 - **System prompt and project memory.** A launcher's session flags (after `--`) are the
-  TUI's from the same `BuildCmd`: the worker prompt, the framed project memory note and the
-  parent brief are one `--append-system-prompt` value (Claude, Pi), or Codex's
+  TUI's from the same `BuildCmd`: the worker prompt, the memory guide and the framed project
+  memory note (both only while memory is on) and the parent brief are one `--append-system-prompt` value (Claude, Pi), or Codex's
   `developer_instructions` on the app-server's `-c`, which `thread/start` and
   `thread/resume` never override. The launcher gives them to the headless harness and
   again to the TUI a jump execs, so every launch kind (spawn, Continue, restart, handoff,

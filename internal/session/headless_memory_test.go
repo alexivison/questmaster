@@ -156,9 +156,10 @@ func lastCommandWith(runner *mockRunner, match func(string) bool) string {
 }
 
 // requireWorkerPrompt checks a worker launch's system prompt: the worker's own
-// text, no class voice, and the project note exactly when want says so, after
-// the worker's text and before the parent brief.
-func requireWorkerPrompt(t *testing.T, harness, cmd, note, absent string) {
+// text, no class voice, and the memory guide exactly when memory is on, then the
+// project note when note is not empty, all after the worker's text and before
+// the parent brief. With memory off the prompt has neither.
+func requireWorkerPrompt(t *testing.T, harness, cmd string, memoryOn bool, note, absent string) {
 	t.Helper()
 	prompts := launchSystemPrompts(t, harness, cmd)
 	if len(prompts) != 1 {
@@ -180,19 +181,31 @@ func requireWorkerPrompt(t *testing.T, harness, cmd, note, absent string) {
 	if absent != "" && strings.Contains(prompt, absent) {
 		t.Fatalf("prompt still carries %q: %q", absent, prompt)
 	}
+	guide := strings.Index(prompt, projectMemoryGuideLead)
+	if !memoryOn {
+		if guide >= 0 || strings.Contains(prompt, projectMemoryBlockOpen) {
+			t.Fatalf("prompt carries project memory while memory is off: %q", prompt)
+		}
+		return
+	}
+	if guide < worker || strings.Count(prompt, projectMemoryGuideLead) != 1 {
+		t.Fatalf("prompt lacks exactly one memory guide after the worker text (at %d, worker at %d): %q", guide, worker, prompt)
+	}
+	end := guide
 	if note == "" {
 		if strings.Contains(prompt, projectMemoryBlockOpen) {
 			t.Fatalf("prompt carries a project note it should not: %q", prompt)
 		}
-		return
+	} else {
+		block := projectMemoryBlockOpen + "\n" + note + "\n</project-memory>"
+		at := strings.Index(prompt, block)
+		if at < guide || strings.Count(prompt, projectMemoryBlockOpen) != 1 {
+			t.Fatalf("prompt lacks exactly one project note after the guide (at %d, guide at %d): %q", at, guide, prompt)
+		}
+		end = at
 	}
-	block := projectMemoryBlockOpen + "\n" + note + "\n</project-memory>"
-	at := strings.Index(prompt, block)
-	if at < worker || strings.Count(prompt, projectMemoryBlockOpen) != 1 {
-		t.Fatalf("prompt lacks exactly one project note after the worker text (at %d, worker at %d): %q", at, worker, prompt)
-	}
-	if brief := strings.Index(prompt, "Your parent master session ID is"); brief < at {
-		t.Fatalf("the parent brief (at %d) must come after the project note (at %d): %q", brief, at, prompt)
+	if brief := strings.Index(prompt, "Your parent master session ID is"); brief >= 0 && brief < end {
+		t.Fatalf("the parent brief (at %d) must come after the memory text (at %d): %q", brief, end, prompt)
 	}
 }
 
@@ -239,7 +252,7 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" {
 					t.Fatalf("worker was not launched under the %s launcher; calls=%v", h.name, runner.calls)
 				}
-				requireWorkerPrompt(t, h.name, cmd, headlessMemoryNote, "")
+				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "")
 			})
 
 			t.Run("continue launches the current note", func(t *testing.T) {
@@ -257,7 +270,7 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" || !strings.Contains(cmd, "--resume 'conversation-1'") {
 					t.Fatalf("worker was not resumed under the launcher: %q", cmd)
 				}
-				requireWorkerPrompt(t, h.name, cmd, headlessMemoryNote, "Stale note")
+				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "Stale note")
 			})
 
 			t.Run("continue after the note was cleared", func(t *testing.T) {
@@ -275,7 +288,7 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" {
 					t.Fatalf("worker was not resumed under the launcher; calls=%v", runner.calls)
 				}
-				requireWorkerPrompt(t, h.name, cmd, "", "Use 'make check'")
+				requireWorkerPrompt(t, h.name, cmd, true, "", "Use 'make check'")
 			})
 
 			t.Run("restart of an exited agent", func(t *testing.T) {
@@ -295,7 +308,7 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" {
 					t.Fatalf("agent was not respawned under the launcher; calls=%v", runner.calls)
 				}
-				requireWorkerPrompt(t, h.name, cmd, headlessMemoryNote, "")
+				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "")
 			})
 
 			t.Run("handoff starts a fresh conversation with the note", func(t *testing.T) {
@@ -314,7 +327,7 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 					!strings.Contains(cmd, "Handoff from the previous conversation.") {
 					t.Fatalf("handoff launch should be a fresh headless conversation carrying the note: %s", cmd)
 				}
-				requireWorkerPrompt(t, h.name, cmd, headlessMemoryNote, "")
+				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "")
 				if got := launch.manifestAgents[0].Mode; got != state.ModeHeadless {
 					t.Fatalf("handoff mode = %q, want headless kept", got)
 				}
@@ -336,7 +349,7 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" || strings.Contains(cmd, h.launcherMarker()) {
 					t.Fatalf("worker was not relaunched as a TUI; calls=%v", runner.calls)
 				}
-				requireWorkerPrompt(t, h.name, cmd, headlessMemoryNote, "Stale note")
+				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "Stale note")
 			})
 		})
 	}
@@ -393,7 +406,7 @@ func TestHeadlessWorkerLaunchesRespectBothMemorySwitches(t *testing.T) {
 				if cmd == "" {
 					t.Fatalf("worker was not launched under the %s launcher", h.name)
 				}
-				requireWorkerPrompt(t, h.name, cmd, note, "")
+				requireWorkerPrompt(t, h.name, cmd, tc.wantNote, note, "")
 
 				stopWithConversation(t, svc, runner, result.SessionID)
 				if _, err := svc.Continue(t.Context(), result.SessionID); err != nil {
@@ -403,7 +416,7 @@ func TestHeadlessWorkerLaunchesRespectBothMemorySwitches(t *testing.T) {
 				if cmd == "" {
 					t.Fatalf("worker was not resumed under the %s launcher", h.name)
 				}
-				requireWorkerPrompt(t, h.name, cmd, note, "")
+				requireWorkerPrompt(t, h.name, cmd, tc.wantNote, note, "")
 			})
 		}
 	}

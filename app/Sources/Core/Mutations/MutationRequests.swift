@@ -294,8 +294,8 @@ public enum ServeMutationRequests {
         return ServeMutationRequest(method: "project.reorder", lists: ["project_ids": ids])
     }
 
-    /// Opens the project's memory note in an editor window of a managed session in that project. The backend refuses a
-    /// session outside the project.
+    /// Opens the project's memory note in an editor window of the attached session, which may be in any project. The backend
+    /// refuses a project the tracker does not list, and a session it does not know.
     public static func projectMemoryEdit(projectID: String, sessionID: String) throws -> ServeMutationRequest {
         ServeMutationRequest(method: "project.memory.edit", data: [
             "project_id": try required("project_id", projectID),

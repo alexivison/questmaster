@@ -9,16 +9,16 @@ import (
 	"github.com/alexivison/questmaster/internal/state"
 )
 
-func TestMemorySwitchesDecideWhetherTheNoteLaunches(t *testing.T) {
+func TestMemorySwitchesDecideWhetherMemoryLaunches(t *testing.T) {
 	t.Parallel()
 
 	const note = "Prefer table-driven tests."
 	tests := []struct {
-		name     string
-		apply    func(t *testing.T, root, projectID string)
-		wantNote bool
+		name       string
+		apply      func(t *testing.T, root, projectID string)
+		wantMemory bool
 	}{
-		{name: "no settings file", wantNote: true},
+		{name: "no settings file", wantMemory: true},
 		{name: "feature switch off", apply: func(t *testing.T, root, _ string) {
 			if err := state.NewMemorySettingsStore(root).SetEnabled(false); err != nil {
 				t.Fatalf("SetEnabled(false): %v", err)
@@ -29,7 +29,7 @@ func TestMemorySwitchesDecideWhetherTheNoteLaunches(t *testing.T) {
 				t.Fatalf("SetProjectEnabled(false): %v", err)
 			}
 		}},
-		{name: "both switches on", wantNote: true, apply: func(t *testing.T, root, projectID string) {
+		{name: "both switches on", wantMemory: true, apply: func(t *testing.T, root, projectID string) {
 			store := state.NewMemorySettingsStore(root)
 			if err := store.SetEnabled(true); err != nil {
 				t.Fatalf("SetEnabled(true): %v", err)
@@ -38,12 +38,12 @@ func TestMemorySwitchesDecideWhetherTheNoteLaunches(t *testing.T) {
 				t.Fatalf("SetProjectEnabled(true): %v", err)
 			}
 		}},
-		{name: "another project switched off", wantNote: true, apply: func(t *testing.T, root, _ string) {
+		{name: "another project switched off", wantMemory: true, apply: func(t *testing.T, root, _ string) {
 			if err := state.NewMemorySettingsStore(root).SetProjectEnabled("/example/other/.git", false); err != nil {
 				t.Fatalf("SetProjectEnabled(other): %v", err)
 			}
 		}},
-		{name: "unreadable settings file", wantNote: true, apply: func(t *testing.T, root, _ string) {
+		{name: "unreadable settings file", wantMemory: true, apply: func(t *testing.T, root, _ string) {
 			dir := filepath.Join(root, state.ProjectMemoryDir)
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				t.Fatalf("create memory directory: %v", err)
@@ -62,15 +62,19 @@ func TestMemorySwitchesDecideWhetherTheNoteLaunches(t *testing.T) {
 			if tt.apply != nil {
 				tt.apply(t, svc.Store.Root(), projectID)
 			}
-			if got := svc.projectMemoryNote(cwd) != ""; got != tt.wantNote {
-				t.Fatalf("projectMemoryNote() returns the note = %t, want %t", got, tt.wantNote)
+			got := svc.projectMemoryFor(cwd)
+			if got.On != tt.wantMemory || (got.Note != "") != tt.wantMemory {
+				t.Fatalf("projectMemoryFor() = %+v, want memory on = %t with its note", got, tt.wantMemory)
 			}
 			if _, err := svc.Start(t.Context(), StartOpts{Cwd: cwd}); err != nil {
 				t.Fatalf("Start(): %v", err)
 			}
 			launch := findLaunchArgContaining(runner, "exec '/bin/sh'")
-			if got := strings.Contains(launch, projectMemoryBlockOpen); got != tt.wantNote {
-				t.Fatalf("master launch carries project memory = %t, want %t: %q", got, tt.wantNote, launch)
+			if got := strings.Contains(launch, projectMemoryBlockOpen); got != tt.wantMemory {
+				t.Fatalf("master launch carries the project memory block = %t, want %t: %q", got, tt.wantMemory, launch)
+			}
+			if got := strings.Contains(launch, projectMemoryGuideLead); got != tt.wantMemory {
+				t.Fatalf("master launch carries the memory guide = %t, want %t: %q", got, tt.wantMemory, launch)
 			}
 		})
 	}

@@ -3,19 +3,21 @@ import QuestmasterCore
 
 struct ProjectMemoryEditTests {
     private static let alphaID = "/tmp/alpha/.git"
+    private static let betaID = "/tmp/beta/.git"
 
     static func run() {
         memoryEditEncodesProjectAndSession()
         memoryEditRequiresProjectAndSession()
         availableForAnAttachedMasterInTheProject()
         availableForAnAttachedWorkerInTheProject()
+        availableForAnAttachedPlainShell()
         attachedSessionIDIsTrimmed()
         noProjectBlocksTheAction()
         noAttachedSessionBlocksTheAction()
-        plainShellsAndPanesAreNotManaged()
-        sessionMissingFromTheTrackerIsNotManaged()
-        sessionInAnotherProjectBlocksTheAction()
-        ungroupedSessionIsNotInTheProject()
+        panesAreNotQuestmasterSessions()
+        sessionMissingFromTheTrackerIsNotAttached()
+        sessionInAnotherProjectIsAvailable()
+        ungroupedSessionIsAvailable()
         onlyAnAvailableActionIsAvailable()
         print("ProjectMemoryEditTests: all tests passed")
     }
@@ -55,14 +57,20 @@ struct ProjectMemoryEditTests {
 
     private static func availableForAnAttachedMasterInTheProject() {
         expect(decide() == .available(ProjectMemoryEditTarget(projectID: alphaID, sessionID: "qm-master")),
-               "a managed master attached in the highlighted project should open its note")
+               "a master attached in the selected project should open its note")
         expect(decide().isAvailable, "an available action should report itself available")
     }
 
     private static func availableForAnAttachedWorkerInTheProject() {
         let worker = session(id: "qm-worker", role: "worker", project: alphaID, parentID: "qm-master")
         expect(decide(attached: "qm-worker", sessions: [worker]) == .available(ProjectMemoryEditTarget(projectID: alphaID, sessionID: "qm-worker")),
-               "a worker attached in the highlighted project is a managed session")
+               "a worker attached in the selected project should open its note")
+    }
+
+    private static func availableForAnAttachedPlainShell() {
+        let shell = session(id: "qm-shell", role: "shell", project: alphaID)
+        expect(decide(attached: "qm-shell", sessions: [shell]) == .available(ProjectMemoryEditTarget(projectID: alphaID, sessionID: "qm-shell")),
+               "a plain shell attached in the selected project should open its note")
     }
 
     private static func attachedSessionIDIsTrimmed() {
@@ -72,38 +80,37 @@ struct ProjectMemoryEditTests {
 
     private static func noProjectBlocksTheAction() {
         expect(decide(projectID: nil) == .unavailable(.noProject), "a folder or empty highlight should block the note")
-        expect(decide(projectID: "  ") == .unavailable(.noProject), "a blank highlighted project should count as none")
+        expect(decide(projectID: "  ") == .unavailable(.noProject), "a blank selected project should count as none")
     }
 
     private static func noAttachedSessionBlocksTheAction() {
-        expect(decide(attached: nil) == .unavailable(.noManagedSession), "no attached session should block the note")
-        expect(decide(attached: " ") == .unavailable(.noManagedSession), "a blank attached session should count as none")
+        expect(decide(attached: nil) == .unavailable(.noAttachedSession), "no attached session should block the note")
+        expect(decide(attached: " ") == .unavailable(.noAttachedSession), "a blank attached session should count as none")
     }
 
-    private static func plainShellsAndPanesAreNotManaged() {
-        for role in ["shell", "tmux", "orphan"] {
+    private static func panesAreNotQuestmasterSessions() {
+        for role in ["tmux", "orphan"] {
             let pane = session(id: "qm-pane", role: role, project: alphaID)
-            expect(decide(attached: "qm-pane", sessions: [pane]) == .unavailable(.noManagedSession),
-                   "a \(role) session is not managed, so it should not open the note")
+            expect(decide(attached: "qm-pane", sessions: [pane]) == .unavailable(.noAttachedSession),
+                   "a \(role) pane is not a Questmaster session, so it should not open the note")
         }
     }
 
-    private static func sessionMissingFromTheTrackerIsNotManaged() {
-        expect(decide(attached: "qm-gone") == .unavailable(.noManagedSession),
+    private static func sessionMissingFromTheTrackerIsNotAttached() {
+        expect(decide(attached: "qm-gone") == .unavailable(.noAttachedSession),
                "an attached session the tracker does not list should not open the note")
     }
 
-    private static func sessionInAnotherProjectBlocksTheAction() {
-        let other = session(id: "qm-master", role: "master", project: "/tmp/beta/.git")
-        expect(decide(sessions: [other]) == .unavailable(.otherProject),
-               "a managed session in another project should not open this project's note")
-        expect(!decide(sessions: [other]).isAvailable, "another project's session should leave the action unavailable")
+    private static func sessionInAnotherProjectIsAvailable() {
+        let other = session(id: "qm-master", role: "master", project: betaID)
+        expect(decide(sessions: [other]) == .available(ProjectMemoryEditTarget(projectID: alphaID, sessionID: "qm-master")),
+               "a session in another project should open the selected project's note")
     }
 
-    private static func ungroupedSessionIsNotInTheProject() {
-        let ungrouped = session(id: "qm-master", role: "master", project: "")
-        expect(decide(sessions: [ungrouped]) == .unavailable(.otherProject),
-               "a managed session outside any repo belongs to no project, so it should not open a project's note")
+    private static func ungroupedSessionIsAvailable() {
+        let ungrouped = session(id: "qm-shell", role: "shell", project: "")
+        expect(decide(attached: "qm-shell", sessions: [ungrouped]) == .available(ProjectMemoryEditTarget(projectID: alphaID, sessionID: "qm-shell")),
+               "a session outside any repo should open the selected project's note")
     }
 
     private static func onlyAnAvailableActionIsAvailable() {
@@ -111,7 +118,7 @@ struct ProjectMemoryEditTests {
         expect(!decide(attached: nil).isAvailable, "a session-less action should not report itself available")
     }
 
-    /// The project, the attached session and the tracker's sessions; each default is the case that opens.
+    /// The selected project, the attached session and the tracker's sessions; each default is the case that opens.
     private static func decide(
         projectID: String? = alphaID,
         attached: String? = "qm-master",

@@ -10,10 +10,12 @@ import (
 )
 
 const (
-	// Each role's prompt text, to tell the master and worker launches apart.
+	// Text that tells the launches apart: each role's prompt, and the project
+	// memory block with its guide.
 	projectMemoryMasterMarker = "You can work directly or coordinate Questmaster workers"
 	projectMemoryWorkerMarker = "Work only the assigned worker task in this session"
 	projectMemoryBlockOpen    = "<project-memory>"
+	projectMemoryGuideLead    = "The user keeps a local memory note for this project"
 )
 
 // addMemoryFolderProject adds folder as a project, then writes note to it.
@@ -45,10 +47,11 @@ func TestStartMasterLaunchCarriesProjectMemory(t *testing.T) {
 		addFolder bool
 		note      string
 		wantBlock bool
+		wantGuide bool
 	}{
-		{name: "added folder with a note", addFolder: true, note: note, wantBlock: true},
-		{name: "added folder without a note", addFolder: true},
-		{name: "added folder with a blank note", addFolder: true, note: " \n\t"},
+		{name: "added folder with a note", addFolder: true, note: note, wantBlock: true, wantGuide: true},
+		{name: "added folder without a note", addFolder: true, wantGuide: true},
+		{name: "added folder with a blank note", addFolder: true, note: " \n\t", wantGuide: true},
 		{name: "folder outside any project"},
 	}
 	for _, tt := range tests {
@@ -65,6 +68,9 @@ func TestStartMasterLaunchCarriesProjectMemory(t *testing.T) {
 			launch := findLaunchArgContaining(runner, "exec '/bin/sh'")
 			if got := strings.Contains(launch, projectMemoryBlockOpen); got != tt.wantBlock {
 				t.Fatalf("master launch carries project memory = %t, want %t: %q", got, tt.wantBlock, launch)
+			}
+			if got := strings.Contains(launch, projectMemoryGuideLead); got != tt.wantGuide {
+				t.Fatalf("master launch carries the memory guide = %t, want %t: %q", got, tt.wantGuide, launch)
 			}
 			if tt.wantBlock && !strings.Contains(launch, projectMemoryBlockOpen+"\n"+note+"\n</project-memory>") {
 				t.Fatalf("master launch missing the framed note: %q", launch)
@@ -98,6 +104,9 @@ func TestStartWorkerLaunchUsesItsOwnProjectMemory(t *testing.T) {
 	if !strings.Contains(workerLaunch, "Worker project: use the scratch folder.") || strings.Contains(workerLaunch, "Master project") {
 		t.Fatalf("worker launch should carry only its own project's note: %q", workerLaunch)
 	}
+	if !strings.Contains(masterLaunch, projectMemoryGuideLead) || !strings.Contains(workerLaunch, projectMemoryGuideLead) {
+		t.Fatal("both launches should carry the memory guide while memory is on")
+	}
 }
 
 func TestStartShellSessionGetsNoProjectMemory(t *testing.T) {
@@ -111,7 +120,7 @@ func TestStartShellSessionGetsNoProjectMemory(t *testing.T) {
 	}
 	for _, call := range runner.calls {
 		for _, arg := range call.args {
-			if strings.Contains(arg, projectMemoryBlockOpen) || strings.Contains(arg, "Shell project note.") {
+			if strings.Contains(arg, projectMemoryBlockOpen) || strings.Contains(arg, projectMemoryGuideLead) || strings.Contains(arg, "Shell project note.") {
 				t.Fatalf("shell launch carries project memory: %q", arg)
 			}
 		}
@@ -128,8 +137,8 @@ func TestStartWithUnreadableProjectMemoryStillLaunches(t *testing.T) {
 	if err := os.WriteFile(noteFile, []byte(strings.Repeat("a", state.ProjectMemoryNoteLimit+1)), 0o600); err != nil {
 		t.Fatalf("grow note past the limit: %v", err)
 	}
-	if got := svc.projectMemoryNote(cwd); got != "" {
-		t.Fatalf("projectMemoryNote() = %d bytes, want none for an unreadable note", len(got))
+	if got := svc.projectMemoryFor(cwd); !got.On || got.Note != "" {
+		t.Fatalf("projectMemoryFor() = %+v, want memory on with no readable note", got)
 	}
 
 	if _, err := svc.Start(t.Context(), StartOpts{Cwd: cwd}); err != nil {
@@ -138,6 +147,9 @@ func TestStartWithUnreadableProjectMemoryStillLaunches(t *testing.T) {
 	launch := findLaunchArgContaining(runner, "exec '/bin/sh'")
 	if launch == "" || strings.Contains(launch, projectMemoryBlockOpen) {
 		t.Fatalf("launch = %q, want a launch without a project memory block", launch)
+	}
+	if !strings.Contains(launch, projectMemoryGuideLead) {
+		t.Fatalf("launch = %q, want the memory guide while memory is on", launch)
 	}
 }
 
@@ -150,7 +162,7 @@ func TestContinueLaunchCarriesCurrentProjectMemory(t *testing.T) {
 		want    string
 	}{
 		{name: "the note written last is the one launched", current: "Current project note.", want: "Current project note."},
-		{name: "a cleared note adds nothing", current: "  "},
+		{name: "a cleared note adds only the guide", current: "  "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -178,6 +190,9 @@ func TestContinueLaunchCarriesCurrentProjectMemory(t *testing.T) {
 			launch := findLaunchArgContaining(runner, "exec '/bin/sh'")
 			if strings.Contains(launch, "Stale project note.") {
 				t.Fatalf("continued launch kept the stale note: %q", launch)
+			}
+			if !strings.Contains(launch, projectMemoryGuideLead) {
+				t.Fatalf("continued launch with memory on lacks the guide: %q", launch)
 			}
 			if tt.want == "" {
 				if strings.Contains(launch, projectMemoryBlockOpen) {

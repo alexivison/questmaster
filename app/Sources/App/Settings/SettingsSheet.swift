@@ -38,8 +38,8 @@ struct SettingsSheetPresentation: Identifiable {
     var openTmuxConfig: TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
 }
 
-/// settings-models.svg, widened to the sheet's 1000 x 860: the sections as pill tabs down the left (280 wide, with a
-/// project's tab indented under Projects), and the selected section on the right (660 wide): the agent tabs and
+/// settings-models.svg, widened to the sheet's 1200 x 940: the sections as pill tabs down the left (280 wide, with a
+/// project's tab indented under Projects), and the selected section on the right (860 wide): the agent tabs and
 /// availability switch, then a "Master" and a "Worker" section, each a bold title over a vine-ended rule and separate
 /// searchable model and reasoning fields.
 enum SettingsMetrics {
@@ -49,7 +49,7 @@ enum SettingsMetrics {
     static let projectIndent = Space.section
     static let columnSpacing = Space.section
     static let columnWidth = SettingsSheetModel.sheetSize.width - 2 * inset - sidebarWidth - columnSpacing
-    static let sidebarSpacing = Space.section
+    static let sidebarSpacing = Space.item
     /// A section's glyph fills its tab's 20pt icon square. The keylined brain, folder and terminal measure 15 x 15, 15 x 14
     /// and 15 x 13 there, against the SF symbols' 15.6 x 15, 16.3 x 13.2 and 16.0 x 12.5 that the tab fitted into that square.
     static let sectionIconSide: CGFloat = PillTabMetrics.iconSide
@@ -137,7 +137,7 @@ struct SettingsSheetView: View {
                 sectionColumn
             }
             .padding(.horizontal, SettingsMetrics.inset)
-            // Greedy on height so this area absorbs the sheet's fixed 1000 x 860 footprint and the
+            // Greedy on height so this area absorbs the sheet's fixed 1200 x 940 footprint and the
             // content stays pinned to the top.
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -461,7 +461,7 @@ private struct SettingsSkeletonControl: View {
 final class SettingsSheetModel: ObservableObject {
     /// The sheet's fixed footprint, sized for the sidebar's project pages. A window shorter than it scales the modal down to
     /// fit (`ModalScaleView`). Content is anchored to the top (`alignment: .top` on the frame below), not centred.
-    nonisolated static let sheetSize = CGSize(width: 1000, height: 860)
+    nonisolated static let sheetSize = CGSize(width: 1200, height: 940)
 
     @Published var state = RoleDefaultsSettingsModel()
     @Published var section = SettingsSection.modelsAndReasoning
