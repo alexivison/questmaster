@@ -2524,20 +2524,18 @@ enum LogicSelfTests {
         }
     }
 
-    /// The necromancer's sprites load from the app bundle: his breathing plays its authored steps with their eyelid stencils,
-    /// and he never blinks.
+    /// The necromancer's sprites load from the app bundle: his breathing plays its authored steps, and he never blinks.
     @MainActor
     private static func testBundledNecromancerSpritesReadTheirAnimationFile() throws {
         guard let sprites = TrackerAvatarSprites.bundled()["necromancer"] else {
             throw TestFailure("the necromancer's sprites should load from the app bundle")
         }
         try expect(sprites.animation.idle?.blink == false, "the necromancer should not schedule a blink")
-        try expect(sprites.animation.idle?.breathing?.frames.count == 9 && sprites.idleBreathingArt?.count == 9,
-                   "the necromancer should load all nine breathing steps and their lid stencils")
+        try expect(sprites.animation.idle?.breathing?.frames.count == 8 && sprites.idleBreathingArt?.count == 8,
+                   "the necromancer should load all eight breathing steps")
         try expect(sprites.animation.fidgets.map(\.name) == ["cough"], "the necromancer should have the cough fidget")
         try expect(sprites.availableFidgets.count == 1, "the necromancer's fidget should have its art")
-        // Pondering and bow start on frame 2 now (their keyed tracks never play frame 1), so each pose needs some art here;
-        // missingFrames below checks every frame the tracks play.
+        // Each pose needs some art in frames 1 to 40; missingFrames below checks every frame the tracks play.
         try expect(TrackerAvatarPose.masterPoses.allSatisfy { pose in (1...40).contains { sprites.frame(pose, .character, $0) != nil } },
                    "every pose should have the necromancer's art")
         let missing = missingFrames(of: sprites)
@@ -2818,7 +2816,7 @@ enum LogicSelfTests {
     @MainActor
     private static func testTheBundledIdleFiguresSetTheSlot() throws {
         let sprites = TrackerAvatarSprites.bundled()
-        for (classID, figure) in [("barbarian", 166), ("bard", 152), ("cleric", 156), ("druid", 154), ("fighter", 161), ("necromancer", 161), ("paladin", 173), ("ranger", 153), ("rogue", 118), ("sorcerer", 155), ("wizard", 150)] {
+        for (classID, figure) in [("barbarian", 166), ("bard", 152), ("cleric", 156), ("druid", 154), ("fighter", 161), ("necromancer", 158), ("paladin", 173), ("ranger", 153), ("rogue", 118), ("sorcerer", 155), ("wizard", 150)] {
             try expect(sprites[classID]?.idleFigureHeight == figure,
                        "the \(classID)'s idle figure should be \(figure) px, got \(String(describing: sprites[classID]?.idleFigureHeight))")
         }
