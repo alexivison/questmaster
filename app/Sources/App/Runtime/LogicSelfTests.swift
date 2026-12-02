@@ -12211,11 +12211,14 @@ enum LogicSelfTests {
         let sized = try fittingSize(of: WorkerTagView(tag: WorkerTag(worker: workerTagRow(), title: "Worker 1")).frame(width: width))
         try expect(sized.height == height, "the tag should be \(height) high, got \(sized.height)")
 
+        // A line's lowest ink is its baseline plus the round glyphs' overshoot and a half point of antialiasing, which the
+        // runner's font makes larger than the developer's, so it is read with a point of slack, as the panel titles are.
+        let slack: CGFloat = 1
         func baselineBottom(_ bitmap: NSBitmapImageRep, columns: Range<Int>, rows: Range<Int>) -> CGFloat? {
             inkEdges(bitmap, scale: scale, columns: columns, rows: rows, over: AppPalette.item)?.bottom
         }
         let titled = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle"), title: "worker-title")), size: size, scale: scale)
-        try expect(abs((baselineBottom(titled, columns: textColumns, rows: 5..<30) ?? -1) - WorkerTagMetrics.titleBaseline) <= 0.5,
+        try expect(abs((baselineBottom(titled, columns: textColumns, rows: 5..<30) ?? -1) - WorkerTagMetrics.titleBaseline) <= slack,
                    "the title should end on its baseline \(WorkerTagMetrics.titleBaseline), got \(String(describing: baselineBottom(titled, columns: textColumns, rows: 5..<30)))")
         try expectInkColor(brightestInk(titled, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the title")
         try expect(baselineBottom(titled, columns: timeColumns, rows: 15..<35) == nil, "an idle worker should show no time")
@@ -12223,14 +12226,14 @@ enum LogicSelfTests {
         let model = try drawnBitmap(
             WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", model: "claude-haiku-5-5", effort: "max"), title: "")), size: size, scale: scale
         )
-        try expect(abs((baselineBottom(model, columns: textColumns, rows: 28..<46) ?? -1) - WorkerTagMetrics.detailBaseline) <= 0.5,
+        try expect(abs((baselineBottom(model, columns: textColumns, rows: 28..<46) ?? -1) - WorkerTagMetrics.detailBaseline) <= slack,
                    "the model line should end on its baseline \(WorkerTagMetrics.detailBaseline), got \(String(describing: baselineBottom(model, columns: textColumns, rows: 28..<46)))")
         try expectInkColor(brightestInk(model, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the model line")
 
         let working = try drawnBitmap(
             WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776)), title: "")), size: size, scale: scale
         )
-        try expect(abs((baselineBottom(working, columns: timeColumns, rows: 15..<35) ?? -1) - WorkerTagMetrics.timeBaseline) <= 0.5,
+        try expect(abs((baselineBottom(working, columns: timeColumns, rows: 15..<35) ?? -1) - WorkerTagMetrics.timeBaseline) <= slack,
                    "the time should end on its baseline \(WorkerTagMetrics.timeBaseline), got \(String(describing: baselineBottom(working, columns: timeColumns, rows: 15..<35)))")
         try expectInkColor(brightestInk(working, scale: scale, columns: CGFloat(timeColumns.lowerBound)..<CGFloat(timeColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the time")
 
