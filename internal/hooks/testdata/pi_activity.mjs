@@ -12,6 +12,7 @@ const runtimeDir = join("/tmp", sessionID);
 const hooks = installPiHookStub();
 await mkdir(runtimeDir, { mode: 0o700 });
 process.env.QUESTMASTER_SESSION = sessionID;
+process.env.QUESTMASTER_ROLE = "worker"; // only a worker's thinking is recorded
 process.env.PI_HOME = root;
 
 const { default: extension } = await import(pathToFileURL(extensionPath));
@@ -222,11 +223,32 @@ try {
 	await handlers.get("session_shutdown")();
 	stopped = true;
 	const thinking = entries.slice(thinkingFrom).filter(({ args }) => args[2] === "thinking");
-	assert.deepEqual(thinking.map(({ payload }) => payload.message.content), ["Whole first block.", "Fallback block.", "x".repeat(8 * 1024)]);
+	assert.deepEqual(thinking.map(({ payload }) => payload.message.content), ["Whole first block.", "Fallback block.", "x".repeat(4 * 1024)]);
 	assert.deepEqual(Object.keys(thinking[0].payload).sort(), ["message", "occurred_at_ms", "session_id"]);
 	assert.equal(thinking[0].payload.session_id, sessionID);
 	assert.equal(thinking[0].payload.message.role, "assistant");
 	assert.equal(typeof thinking[0].payload.occurred_at_ms, "number");
+
+	// A master's thinking is not recorded: nothing reads it.
+	process.env.QUESTMASTER_ROLE = "master";
+	const masterHandlers = new Map();
+	extension({
+		on(event, handler) { masterHandlers.set(event, handler); },
+		events: { on() {} },
+		registerMessageRenderer() {},
+		registerEntryRenderer() {},
+		registerCommand() {},
+		appendEntry() {},
+		sendMessage() {},
+		getThinkingLevel() { return "high"; },
+	});
+	const masterFrom = entries.length;
+	stopped = false;
+	await masterHandlers.get("session_start")({}, context);
+	await masterHandlers.get("message_update")({ assistantMessageEvent: { type: "thinking_end", contentIndex: 0, content: "A master's block." } }, context);
+	await masterHandlers.get("session_shutdown")();
+	stopped = true;
+	assert.equal(entries.slice(masterFrom).filter(({ args }) => args[2] === "thinking").length, 0);
 } finally {
 	if (!stopped) await handlers.get("session_shutdown")?.();
 	await rm(runtimeDir, { recursive: true, force: true });

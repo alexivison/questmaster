@@ -26,10 +26,11 @@ const maxIDBytes = 128;
 const recentLimit = 40;
 const snippetLimit = 180;
 const progressLimit = 80;
-// A thinking block is sent whole up to this size; the feed keeps its first 1,500
-// characters. Deltas are buffered only up to the lower bound, as a fallback.
-const thinkingSendLimit = 16 * 1024;
-const thinkingBufferLimit = 8 * 1024;
+// A thinking block is sent up to this size; the feed keeps its first 1,500
+// characters, so this leaves room for redaction to see what surrounds the cut.
+// Deltas are buffered only up to the same bound, as a fallback.
+const thinkingSendLimit = 4 * 1024;
+const thinkingBufferLimit = 4 * 1024;
 const responsesAPIs = new Set(["openai-codex-responses", "openai-responses", "azure-openai-responses"]);
 // The hook bounds itself (800 ms), so this only catches a hook that hangs.
 const hookTimeoutMs = 5_000;
@@ -1138,7 +1139,8 @@ export default function (pi: ExtensionAPI) {
 		if (delta?.type === "thinking_end") {
 			const text = typeof delta.content === "string" && delta.content.trim() ? delta.content : thinkingText;
 			thinkingText = "";
-			if (text.trim()) await emitHook("thinking", { message: { role: "assistant", content: text.slice(0, thinkingSendLimit) } }, false, occurredAtMS);
+			// Only a worker's thinking is recorded: nothing reads a master's.
+			if (identity.role === "worker" && text.trim()) await emitHook("thinking", { message: { role: "assistant", content: text.slice(0, thinkingSendLimit) } }, false, occurredAtMS);
 			return;
 		}
 		if (delta?.type !== "text_end") return;

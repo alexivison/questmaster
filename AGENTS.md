@@ -134,9 +134,11 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
   outside active work and is separate from narration and the Worker Log. It is additive.
   The worker feed has a hidden `thinking` entry kind: one per completed thinking or reasoning block, capped with
-  `workerfeed.CapText`, credentials redacted, and recording one never advances `last_chat_at`. `worker_feed`
-  (`ReadSince`) and `ReadHistory` drop it before any window or limit counts, so the app neither shows it nor loses a
-  visible entry to it; `qm chat --thinking` (`ReadHistoryWithThinking`) opts in. The wire shape is unchanged.
+  `workerfeed.CapText`, credentials redacted, and recording one never advances `last_chat_at`. It is stored apart,
+  in the session's `thinking.jsonl` (own 256 KiB cap, one rolled file), never in `state.jsonl`, so it takes no
+  bytes from the app's first-load tail or the history of visible entries. `worker_feed` (`ReadSince`) and
+  `ReadHistory` do not read that file; `qm chat --thinking` (`ReadHistoryWithThinking`) merges it by time. The wire
+  shape is unchanged.
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded; the object is omitted
@@ -161,7 +163,9 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   the pane, for agents. A headless worker's `AskUserQuestion` (Pi: an extension
   select, confirm, input or editor dialog) is reported to its master, who answers
   with a plain `questmaster send <worker> "<answer>"` (only that master or the user
-  can), not tmux keys.
+  can), not tmux keys. A launcher marks a question it holds and has reported
+  (`launcher.Held`); `worker-attention` withholds the blocked alert only while that
+  marker exists. A harness routes its held questions through `launcher.Held`.
 - Workers ask the master for clarification through `send master`, rather than an
   ask-user tool. The daemon's `worker-attention` job alerts masters between
   turns when a live, registered worker blocks or stays working without activity.

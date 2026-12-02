@@ -174,11 +174,23 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   asked). `AskUserQuestion` is held open: the launcher reports the question and
   its options to the master through the normal report path (the Worker Log shows
   it) and the existing `AskUserQuestion` hook keeps the tracker row `blocked`.
-  The report is the master's notice: `worker-attention` does not alert for a
-  headless worker's open question. Up to 4 are queued and reported in order, the
+  The report is the master's notice: once it has arrived the launcher marks the
+  question held, and `worker-attention` does not alert for a headless worker's block
+  while the marker exists (see **Held-question marker** below). Up to 4 are queued and reported in order, the
   oldest first; more are denied. A `result` event or a `control_cancel_request` drops
   them. The `control_response` is
   `{"behavior":"allow","updatedInput":{...input,"answers":{"<question text>":"<answer>"}}}`.
+- **Held-question marker** (`internal/launcher/held.go`, harness-neutral). A
+  launcher routes every question through `launcher.Held`: `Open` when it holds one,
+  `Reported` only after its report to the master returned no error, `Close` on
+  answer, cancel or expiry, `Clear` when the turn ends or before the launcher stops
+  its harness, execs the TUI or exits. While a question is both open and reported,
+  `question-held` (the launcher's PID) is in the runtime dir.
+  `workeralert.headlessQuestion` withholds the blocked alert only for a headless
+  worker whose `launcher.QuestionHeld(dir)` is true; a dead PID's marker is
+  ignored and `NewHeld` removes a predecessor's. Any other block alerts as usual:
+  a question whose report failed, an ask tool that bypasses the dialog path, an
+  error. A new harness's launcher (Codex) must use `Held` and add its own test.
 - **Answering** is a plain `questmaster send <worker> "<answer>"`: for a headless
   worker `Runtime.Send` offers the message (sender tag stripped) to the launcher's
   `answer` op first. With a question open it is the answer, delivery is
@@ -259,9 +271,9 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   `notify`, `setStatus`, `setWidget`, `setTitle` and `set_editor_text` need no reply
   and are ignored. A dialog that arrives while the run is stopping is cancelled,
   not reported. Only the worker's master or the user answers, as for Claude, and
-  `worker-attention` does not alert for the block (the pane's `waiting_for_user`
-  event, which Pi's hook records for every dialog and `ask_user`); an error block
-  still alerts.
+  `worker-attention` is quiet only while the held-question marker exists. Pi's
+  `waiting_for_user` pane event is not used: it also fires for an `ask_user` tool
+  that never raises a dialog, which must still alert.
 - **Jump to the TUI** stops Pi in order (cancel dialogs, `clear_queue`, `abort`, each
   waited up to 2 s; close stdin; then SIGTERM, SIGTERM, SIGKILL a second apart, as Pi
   ignores a first SIGTERM once it is shutting down), records `mode: tui`, replies,
@@ -271,9 +283,15 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   `session_shutdown` hook marks the worker `stopped` and the TUI's `session_start`
   `starting`, as for any restart.
 - **Hooks** are unchanged and drive state, narration, actions, reports, health and
-  `worker-attention`. The extension also forwards each completed `thinking` block as
-  a hidden `thinking` feed entry (`workerfeed.KindThinking`): capped, credentials
-  redacted, not in `worker_feed` or `qm chat`, shown by `qm chat --thinking`.
+  `worker-attention`. A Pi worker's extension also forwards each completed `thinking`
+  block (not a master's) as a hidden `thinking` feed entry (`workerfeed.KindThinking`):
+  capped, credentials redacted, stored in `thinking.jsonl` beside `state.jsonl` (own
+  256 KiB cap, one rolled file; deleted with the session's state dir), not in
+  `worker_feed` or `qm chat`, shown by `qm chat --thinking`.
+- **TUI inbox wait.** Pi has `Runtime.InboxReady` too: ready once `pi.sock` exists and
+  accepts a connection (no frame is sent). The jump holds the delivery lock until
+  then, as for Claude, so a send during the TUI's start-up goes over the socket
+  (`accepted`), not into the pane.
 
 ## Codex app-server ownership
 

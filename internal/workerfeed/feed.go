@@ -20,11 +20,14 @@ import (
 )
 
 // KindThinking is a completed thinking or reasoning block. It is recorded for
-// the CLI only: ReadSince, which feeds the app, and ReadHistory leave it out so
-// it can neither be shown nor push a visible entry out of a bounded window.
-// ReadHistoryWithThinking opts in. Recording one never advances the pane's chat
-// timestamp, because that timestamp is what the app treats as visible activity.
-const KindThinking = "thinking"
+// the CLI only, in the session's own thinking.jsonl with its own byte cap
+// (state.ThinkingLogMaxSize), never in state.jsonl: ReadSince, which feeds the app,
+// and ReadHistory do not read that file, so thinking can neither be shown nor
+// take bytes from the first-load tail or the on-disk history of what is.
+// ReadHistoryWithThinking reads it and merges by time. Recording one never
+// advances the pane's chat timestamp, because that timestamp is what the app
+// treats as visible activity.
+const KindThinking = state.ChatKindThinking
 
 const (
 	maxTextChars            = 1500
@@ -300,7 +303,7 @@ func readHistory(root, masterID, workerID, before string, limit int, includeThin
 	page := HistoryPage{MasterID: masterID, WorkerID: workerID, Entries: []Entry{}}
 	var pageCandidates []Entry
 	for _, worker := range workers {
-		entries, err := readWorkerHistory(root, worker, constraint)
+		entries, err := readWorkerHistory(root, worker, constraint, includeThinking)
 		if err != nil {
 			if workerID != "" {
 				return HistoryPage{}, fmt.Errorf("read worker %s history: %w", worker.id, err)
@@ -568,8 +571,12 @@ func readForward(file *os.File, worker worker, fileID string, offset int64, maxB
 	return allEntries, cursor, used, skipping, nil
 }
 
-func readWorkerHistory(root string, worker worker, before beforeConstraint) ([]Entry, error) {
+func readWorkerHistory(root string, worker worker, before beforeConstraint, includeThinking bool) ([]Entry, error) {
 	paths := []string{state.SessionStateLogPath(root, worker.id), state.SessionStateLogPath(root, worker.id) + ".1"}
+	if includeThinking {
+		thinking := state.SessionThinkingLogPath(root, worker.id)
+		paths = append(paths, thinking, thinking+".1")
+	}
 	var entries []Entry
 	for _, path := range paths {
 		file, err := os.Open(path)

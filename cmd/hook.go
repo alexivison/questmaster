@@ -1673,6 +1673,8 @@ var (
 	authorizationHeaderValue = regexp.MustCompile(`(?i)(\bauthorization\s*[:=]\s*)(?:(?:bearer|basic|token|digest)\s+)?[^\s"',;]+`)
 	bearerTokenValue         = regexp.MustCompile(`(?i)(\bbearer\s+)[^\s"',;]+`)
 	secretAssignmentValue    = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|credential)s?[A-Za-z0-9_.-]*=)(?:"[^"]*"?|'[^']*'?|[^\s"';&|]+)`)
+	// The same names written as JSON or YAML: "api_key": "value", password: value.
+	secretKeyValue = regexp.MustCompile(`(?i)(["']?[A-Za-z0-9_.-]*(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|credential)s?[A-Za-z0-9_.-]*["']?\s*:\s*)(?:"[^"]*"?|'[^']*'?|[^\s"',;{}\[\]]+)`)
 )
 
 const redactedValue = "[redacted]"
@@ -1683,6 +1685,7 @@ func redactCredentials(s string) string {
 	}
 	s = authorizationHeaderValue.ReplaceAllString(s, "${1}"+redactedValue)
 	s = bearerTokenValue.ReplaceAllString(s, "${1}"+redactedValue)
+	s = secretKeyValue.ReplaceAllString(s, "${1}"+redactedValue)
 	return secretAssignmentValue.ReplaceAllString(s, "${1}"+redactedValue)
 }
 
