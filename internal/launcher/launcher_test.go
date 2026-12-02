@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -22,6 +23,27 @@ func shortDir(t *testing.T) string {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	return dir
+}
+
+// staleSocket leaves a socket file at path that nothing listens on, as a dead
+// launcher does. It binds and closes without ever listening. A listener that was
+// open could have its descriptor copied into a child that a parallel test forks,
+// and the child keeps it listening until it execs, so a dial would connect and
+// then be reset instead of refused.
+func staleSocket(t *testing.T, path string) {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindErr := syscall.Bind(fd, &syscall.SockaddrUnix{Name: path})
+	syscall.Close(fd)
+	if bindErr != nil {
+		t.Fatal(bindErr)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func serve(t *testing.T, dir string, h Handler) *Server {
@@ -90,12 +112,7 @@ func TestSendWithoutLauncher(t *testing.T) {
 	}
 	// A socket file nobody listens on is just as absent.
 	path, _ := SocketPath(dir)
-	l, err := net.Listen("unix", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.(*net.UnixListener).SetUnlinkOnClose(false)
-	l.Close()
+	staleSocket(t, path)
 	if _, err := Send(context.Background(), dir, OpTUI); !errors.Is(err, ErrNoLauncher) {
 		t.Fatalf("stale socket: err = %v, want ErrNoLauncher", err)
 	}
@@ -105,12 +122,7 @@ func TestListenReplacesStaleAndRefusesLive(t *testing.T) {
 	t.Parallel()
 	dir := shortDir(t)
 	path, _ := SocketPath(dir)
-	stale, err := net.Listen("unix", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stale.(*net.UnixListener).SetUnlinkOnClose(false)
-	stale.Close()
+	staleSocket(t, path)
 
 	live, err := Listen(dir)
 	if err != nil {
