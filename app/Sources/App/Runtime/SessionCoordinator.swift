@@ -219,6 +219,13 @@ final class SessionCoordinator {
         }
     }
 
+    /// An explicit activation of the session that is already attached (a click, Return or ⌘1-9 on it) only moves the
+    /// keys to the terminal. Like any later jump it supersedes a waiting headless jump: the user chose to stay.
+    func focusCurrentSession() {
+        cancelPendingSwitch()
+        dependencies.focusTerminal()
+    }
+
     private func evaluateSwitch(_ token: Int) {
         guard let pending = pendingSwitch, pending.token == token else {
             return

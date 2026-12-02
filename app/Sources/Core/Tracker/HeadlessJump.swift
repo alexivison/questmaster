@@ -98,17 +98,17 @@ public struct HeadlessJumpGate: Equatable {
     }
 
     /// The row decides first: a worker that reports its TUI is ready whatever the mutation said (a reply lost to the
-    /// switch's exec reads as a failure). A mutation that succeeded still waits for the row.
+    /// switch's exec reads as a failure). A worker that left the tracker is gone, whatever the mutation said: deleting
+    /// it fails the mutation too, and there is nothing to show. A mutation that succeeded still waits for the row.
     public func outcome(in rows: [TrackerSession]) -> Outcome {
-        let row = rows.first { $0.id == sessionID }
-        if let row, HeadlessJump.runsAsTUI(row) {
+        guard let row = rows.first(where: { $0.id == sessionID }) else {
+            return .gone
+        }
+        if HeadlessJump.runsAsTUI(row) {
             return .ready
         }
         if case .failed(let description) = mutation {
             return .failed(description)
-        }
-        if row == nil {
-            return .gone
         }
         return expired ? .timedOut : .waiting
     }

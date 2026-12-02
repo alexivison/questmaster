@@ -12,8 +12,17 @@
   `TrackerActivationAction.switchToTUI`). The worker already attached is switched in place. A stopped headless worker
   takes the same `tui` mutation, which starts it again as a TUI (`.agents/skills/tmux-lifecycle/SKILL.md`); the app then
   attaches afresh after `didContinueSession`, even to the worker it still counts as attached. Restoring the last-viewed session at launch, delete recovery and moving the highlight
-  never switch a worker. A later jump supersedes a waiting one. The row's `model` and `reasoning_effort` decode on
-  `TrackerSession` and show nowhere yet.
+  never switch a worker. Any later activation supersedes a waiting jump, a click, Return or ⌘1-9 on the session already
+  attached included (`SessionCoordinator.focusCurrentSession`): the user stays, the veil lifts, and the late row flip
+  attaches nothing. A deleted worker lifts the veil as gone, even when its `tui` mutation failed, and attaches nothing.
+  The row's `model` and `reasoning_effort` (and the launch request's `requested_*`) show in the Worker Log's worker tag
+  (`worker-log.md`), not on the plates.
+- Launch restore attaches the last-viewed session while it is live, a headless worker included (its pane stays blank
+  until a click switches it). When it is not live, the fallback is the newest live master (`TmuxRoute.startupChoice`),
+  not the newest live session: workers are newer than their master and run headless, so that would be a blank one.
+  Workers come last, with shells and sessions the tracker does not list in between. The roles come from the tracker, so
+  the pick waits for its first snapshot while the connection is still `connecting` (5 s at most), then falls back to
+  the newest live session.
 - Shells are not plates: every shell, tmux and orphan row leaves its repo group for the shell rows (`TrackerShellSection`,
   drawn by `TrackerShellRow`), pinned below the avatar's session banner. A shell's own display colour tints its title in every
   state; none leaves the state's text colour.

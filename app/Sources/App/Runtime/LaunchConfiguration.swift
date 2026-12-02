@@ -49,7 +49,7 @@ struct LaunchConfiguration {
 }
 
 /// Remembers the last session the terminal viewed so a cold start can reattach
-/// it instead of defaulting to the newest-created session. A stale value is
+/// it instead of defaulting to the newest live master. A stale value is
 /// harmless (startup validates it against daemon routes), so the key is
 /// never cleared.
 enum LastSessionPreference {

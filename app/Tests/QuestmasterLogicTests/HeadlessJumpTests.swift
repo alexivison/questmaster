@@ -204,7 +204,12 @@ struct HeadlessJumpTests {
         expect(outcome == .gone, "a worker missing from the tracker should lift the gate, got \(outcome)")
         expect(outcome.failureDescription != nil && !outcome.showsSession, "a deleted worker is logged and has nothing to show")
         gate.mutationFailed("session qm-w not found")
-        expect(gate.outcome(in: []) == .failed("session qm-w not found"), "a failed mutation names the failure before the missing row")
+        let failedAndGone = gate.outcome(in: [])
+        expect(failedAndGone == .gone, "a deleted worker is gone, not a failed switch, even when the mutation failed, got \(failedAndGone)")
+        expect(!failedAndGone.showsSession, "and nothing is attached for it")
+        gate.expire()
+        expect(gate.outcome(in: []) == .gone, "a timeout does not outrank a missing row either")
+        expect(gate.outcome(in: rows) == .failed("session qm-w not found"), "a failed mutation on a worker still listed is a failure")
     }
 
     private static func theTUIRequestNamesTheSession() {
