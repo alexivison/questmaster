@@ -155,7 +155,9 @@ chooses the conversation ID itself and starts Claude with `--session-id <uuid>`,
 because Claude names the conversation only when the first turn arrives; a jump
 before that still resumes the right one. On SIGTERM or SIGHUP (closing the tmux
 session) it stops Claude the way a jump does, interrupt first, so a busy turn and
-its tools stop promptly: stdin EOF alone does not stop a running turn. `Start`
+its tools stop promptly: stdin EOF alone does not stop a running turn. A stopping
+launcher lets go of the runtime directory within about 13.5 s (1.5 s interrupt, 3 s
+drain, 5 s close, two 2 s kills), which the 15 s wait covers. `Start`
 refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
 
 - **System prompt and project memory.** A launcher's session flags (after `--`) are the
@@ -181,7 +183,10 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   `{"op":"tui"}` replies `{"ok":true,"mode":"tui"}`; `{"op":"answer","text":"..."}`
   (text at most 32 KiB) replies `{"ok":true,"answered":true|false}`; a refusal is
   `{"ok":false,"error":"..."}`. The reply is flushed before the launcher's
-  follow-up runs. The launcher also writes `launcher-child.pid`, which the Claude
+  follow-up runs. `Server.Serve` retries a temporary accept error (descriptor
+  exhaustion, an aborted connection, a timeout) with a wait doubling from 5 ms to
+  1 s, and returns on a closed listener, a cancelled context or any other error.
+  The launcher also writes `launcher-child.pid`, which the Claude
   messaging socket lookup uses because the pane's own process is the launcher. A
   session record must still name the pane, and a headless send never falls back
   to tmux keystrokes.
@@ -215,13 +220,19 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   the worker's own master (a send or a broadcast tagged `[MASTER:<parent>]`) and
   the user (no sender, `[FROM:external]`) can answer; any other sender, such as
   another worker, a peer master or an alert, is an ordinary message and the
-  question stays open. One
+  question stays open. A send from inside any session, a Questmaster shell tab included,
+  is tagged with that session's id (`[FROM:qm-...]`) and is not the user's; a master's
+  broadcast (`send all`) is the master's send. One
   question: the whole message is the answer. Several: one non-empty line per
   question in order, otherwise the send fails naming the count and the question
   stays open. An option label (any case) wins over a 1-based option number; other
   text passes through as free text. Multi-select is comma-separated, each part
-  matched, joined with `, `. `launcher.Question` and `launcher.MatchAnswers` are
-  harness-neutral: Pi's confirm and select prompts reuse them.
+  matched, joined with `, `; a multi-select answer that names nothing is refused.
+  `launcher.Question` and `launcher.MatchAnswers` are
+  harness-neutral: Pi's confirm and select prompts reuse them. A question that
+  ended while its answer was being written (Pi timed the dialog out, the run was
+  stopping) has nothing to take the answer, so the reply is `answered: false` and
+  the text is delivered as an ordinary message.
 - **Delivery lock** (`Store.WithDeliveryLock`, `<id>.delivery.lock`, never
   removed) serializes one worker's deliveries against its switch to the TUI. It is
   the innermost lock: after the handoff lock (shared for deliveries) and the
@@ -231,12 +242,18 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
 - **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both
   `session.SwitchToTUI`) holds the lifecycle lock and the delivery lock for the
   whole switch. The launcher forgets its child's pid, stops Claude (an interrupt
-  ends a turn in flight and cancels an open question, then stdin closes, then
+  ends a turn in flight and cancels an open question; a message queued behind it
+  would start its own turn, so the launcher interrupts again for each one until
+  Claude reports `idle`, bounded at 3 s; then stdin closes, then
   SIGTERM and SIGKILL, each bounded), records `mode: tui`, replies, and `exec`s
   the TUI with the same flags in the same pane: `--resume <id>` once Claude has
   taken a turn, `--resume <ResumeID>` for an earlier conversation, otherwise
   `--session-id <id>` (a conversation that never started cannot be resumed), plus
   the first prompt when Claude never took it, so the assignment is not lost. A
+  message that was queued behind the interrupted turn stays in the conversation as
+  an interrupted user turn: the resumed TUI has it in its context but does not act
+  on it. (`qm send` writes to Claude's own socket, so the launcher never holds the
+  text and cannot pass it on as a prompt.) A
   message that arrived meanwhile waits and is delivered to the TUI over its
   socket: the switch keeps the delivery lock until the TUI's Claude session
   record and socket exist (`Runtime.InboxReady`, polled; bounded at 10 s). A
@@ -249,7 +266,14 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   (`continueLocked` with a mode override, or `respawnDeadAgent` for a dead pane),
   resuming the same conversation by the path Continue takes for a TUI worker, with
   no interrupt and no chained `continue`. That takes Continue's locks, the
-  master's first (a running switch takes only the worker's own). The `mode: tui`
+  master's first (a running switch takes only the worker's own), and relaunches
+  without the delivery lock: the relaunch takes the handoff lock exclusively, which
+  comes before the delivery lock, so the delivery lock is taken once it returns and
+  held until the TUI's inbox is open (a send in that instant takes the keystroke
+  fallback). A worker found running once the locks are held is switched through its
+  launcher like any other. The jump runs under a 60 s bound (`jumpTimeout`) and
+  the `tui` mutation under twice the usual mutation timeout (60 s): the launcher's
+  stop takes up to about 14 s and the inbox wait up to 10 s. The `mode: tui`
   is recorded with the relaunch, after the tmux session exists, so a row that
   reports the TUI has a session to attach to; the headless run's `actual_model`
   and `actual_reasoning_effort` are kept. A conversation that cannot be resumed
@@ -259,67 +283,43 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   text, which `--thinking-display summarized` keeps), actions, reports, health and
   `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from
   Claude's environment (no `--bare`), so hooks fire.
+- **Events the launcher reads.** Claude's `result` line does not lead with `type`: the
+  usage blocks come first and `type` sits past byte 1000, so the launcher holds any
+  line that is not type-first (up to 1 MiB) and decodes its `type`. The events that
+  do lead with `type` (`system/init`, `control_request` with `can_use_tool`,
+  `control_cancel_request`, `control_response`, `session_state_changed`) are told
+  apart by the first 256 bytes. `internal/claudeheadless/testdata` holds real lines;
+  fixtures for these events must keep Claude's real key order. The launcher starts
+  Claude with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` for `session_state_changed`
+  (`running`, `idle`, `requires_action`; `idle` only once the queue has drained). A
+  result ends the turn: open questions drop and a stop waiting on it goes on.
+- **Failed turns and exits** (`cmd/agent_failure.go`, all three headless harnesses).
+  The pane is empty and a failed turn fires no `Stop` hook (`StopFailure` is not
+  used), so the launcher records it. A Claude result with `is_error` (an expired
+  login, a usage limit, an API error), unless the launcher itself is interrupting
+  Claude, leaves the row `blocked` with `Error: <text>` as its activity and adds an
+  `Error: <text>` `message` entry to the feed (the `status` kind keeps only
+  working, done and blocked text, so free text must be a message), credentials
+  redacted. A launcher that ends with an error (Claude or Pi exited by itself, a
+  failed start) leaves the row `stopped` with the error and the same feed entry. A
+  launcher whose launch the manifest no longer names writes nothing, and a newer hook
+  event is not overwritten. The blocked alert for a headless worker names no dialog
+  and no pane, only `qm read`. Pi's own extension already records its failed turns.
 - **`qm read`** never captures an agent session's pane: it renders the worker feed,
-  then Pi's recent lines or the latest activity. Plain terminals still capture.
+  then Pi's recent lines or the latest activity, and a stopped worker reads too (the
+  feed is on disk). Plain terminals still capture, and need to be running.
 - Old binaries rewrite `AgentManifest` without `mode`, so a `session-closed` hook
   run by a stale install turns a headless worker into a TUI on the next restart.
 
 ## Headless Pi workers
 
 A Pi worker's pane runs `qm agent pi` (hidden; `internal/piheadless`), which
-supervises `pi --mode rpc` (JSON lines on stdin and stdout) with the TUI's flags: the
-Questmaster extension (`-e`), name, system prompt, model and `--thinking`. Mode,
-`ctl.sock`, `qm tui`, the answer path and the empty pane are the Claude workers'
-(above); this section is what differs. Pi exits when its stdin closes; stderr goes
-to a 1 MiB `pi-headless.log` in the runtime dir.
-
-- **Conversation id.** The launcher picks it up front (`--session-id <uuid>`, or the
-  resume id) and writes it to the manifest (`resume_id`, `pi_session_id`) before Pi
-  starts, so a jump or restart at any moment resumes the right session.
-  `--session-id` resumes the cwd's session with that id or creates it. There is no
-  `launcher-child.pid`: Pi's socket is found from the runtime dir. The launcher
-  takes `launcher.Lock` like Claude's, and `Start` refuses a state root whose
-  `ctl.sock` path is over the socket limit.
-- **Messaging** is the extension's `pi.sock`, unchanged: it runs under RPC and a
-  frame on an idle worker starts a turn (`accepted`; `steer` into a running turn is
-  the extension's own). A headless send never falls back to tmux keystrokes.
-- **First turn** is the RPC `prompt` after `get_state`. A refused prompt is reported
-  to the master, since no hook fires for a worker that never started.
-- **Model and effort** come from `get_state`: `actual_model` is `provider/id`,
-  `actual_reasoning_effort` is `thinkingLevel`.
-- **Dialogs.** An extension's `select`, `confirm`, `input` or `editor` call arrives
-  as `extension_ui_request`; the launcher holds it as a question (reported like
-  Claude's, up to 4 open, more cancelled) and answers with
-  `extension_ui_response`: `{"value":...}` for select, input and editor,
-  `{"confirmed":bool}` for confirm, `{"cancelled":true}` to cancel. Select and
-  confirm take an option (label or number; confirm also `y`/`n`/`true`/`false`) and
-  refuse anything else, leaving the question open (`launcher.Question.OptionsOnly`).
-  A dialog's own `timeout` drops the question, since Pi resolves it silently.
-  `notify`, `setStatus`, `setWidget`, `setTitle` and `set_editor_text` need no reply
-  and are ignored. A dialog that arrives while the run is stopping is cancelled,
-  not reported. Only the worker's master or the user answers, as for Claude, and
-  `worker-attention` is quiet only while the held-question marker exists. Pi's
-  `waiting_for_user` pane event is not used: it also fires for an `ask_user` tool
-  that never raises a dialog, which must still alert.
-- **Jump to the TUI** stops Pi in order (cancel dialogs, `clear_queue`, `abort`, each
-  waited up to 2 s; the cancels of dialogs that arrived meanwhile finish, up to 1 s;
-  close stdin; then SIGTERM, SIGTERM, SIGKILL a second apart, as Pi
-  ignores a first SIGTERM once it is shutting down), records `mode: tui`, replies,
-  then `exec`s `pi <session flags> --session-id <id>` in the same pane. If the session
-  file holds no user message (Pi never took the assignment, or it was a slash
-  command), `-- <prompt>` is appended so the TUI is not left idle. Pi's
-  `session_shutdown` hook marks the worker `stopped` and the TUI's `session_start`
-  `starting`, as for any restart.
-- **Hooks** are unchanged and drive state, narration, actions, reports, health and
-  `worker-attention`. A Pi worker's extension also forwards each completed `thinking`
-  block (not a master's) as a hidden `thinking` feed entry (`workerfeed.KindThinking`):
-  capped, credentials redacted, stored in `thinking.jsonl` beside `state.jsonl` (own
-  256 KiB cap, one rolled file; deleted with the session's state dir), not in
-  `worker_feed` or `qm chat`, shown by `qm chat --thinking`.
-- **TUI inbox wait.** Pi has `Runtime.InboxReady` too: ready once `pi.sock` exists and
-  accepts a connection (no frame is sent). The jump holds the delivery lock until
-  then, as for Claude, so a send during the TUI's start-up goes over the socket
-  (`accepted`), not into the pane.
+supervises `pi --mode rpc` with the TUI's flags. Mode, `ctl.sock`, `qm tui`, the
+answer path and the empty pane are the Claude workers' (above). What differs (the
+conversation id, messaging through the extension's `pi.sock`, dialogs as questions,
+the jump's `clear_queue` and `abort` and the queued text it carries to the TUI, hooks
+and the TUI inbox wait) is in `references/headless-pi.md`: read it before changing
+`internal/piheadless`.
 
 ## Codex app-server ownership
 
@@ -406,13 +406,15 @@ go; a TUI worker's supervisor keeps the immediate refusal. Logs go to
   (`launcher.Held`: Open when a question is queued, Reported once its report reached
   the master, Close on answer or resolution, Clear on turn end, jump and exit) is what
   keeps `worker-attention` from alerting about it too.
-- **Failed turns.** A `turn/completed` with status `failed` writes one
-  `The turn failed: <message>` status entry to the worker feed (credentials redacted),
+- **Failed turns.** A `turn/completed` with status `failed` records the turn as
+  Claude's failures are (`recordWorkerFailure`): the row goes `blocked` and the worker
+  feed gets one `Error: The turn failed: <message>` message (credentials redacted),
   because the pane is empty and a usage limit or expired login would otherwise leave a
-  silent worker. The launcher goes on: the app-server decides the lifetime.
+  silent worker. The launcher goes on: the app-server decides the lifetime. A
+  launcher that exits with an error leaves the row `stopped`, as Claude's does.
 - **Thinking.** A completed `reasoning` item's `summary` becomes one `thinking`
   feed entry (credentials redacted, capped), stored in the worker's `thinking.jsonl`
-  as the Pi section describes; a master's is not recorded (`recordCodexThinking`).
+  as `references/headless-pi.md` describes; a master's is not recorded (`recordCodexThinking`).
   Raw reasoning content is never recorded, and `model_reasoning_summary` is left at
   Codex's default, so a model that returns no summary records none.
 - **Jump to the TUI** (`qm tui <id>`, the `tui` mutation, `session.SwitchToTUI`):
