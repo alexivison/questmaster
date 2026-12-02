@@ -27,7 +27,8 @@
 - The worker tag (`WorkerTagView`, from `Chat Worker Tag.png`) is pinned under the chip, `contentGap` (20) under it, or
   `bodyTopInset` (10) under the bar with no chip, and over the feed. It names the worker whose tab is selected, or a
   master's only worker, whose tabs are hidden; the All tab never shows it (`WorkerTag.resolve`, held in
-  `WorkerChatStore.tag`). The plate is 50 high and as wide as the log's content: `item` fill, a 1pt `line` border, a notch
+  `WorkerChatStore.tag`). Switching workers swaps the tag at once: it is one view per worker, so its ring never plays
+  the previous worker's exit or crossfade. The plate is 50 high and as wide as the log's content: `item` fill, a 1pt `line` border, a notch
   cut from each corner, the raised shadow. On it the tracker's worker disc and status ring (a worker with no known class
   shows its agent's logo), then the worker's whole title, not the capped name the tabs and lines draw, over
   `model · effort` in `textMeta` with a `line` dot between, each on its design baseline (`WorkerTagMetrics`). Model and effort are
