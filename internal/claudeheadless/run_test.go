@@ -345,7 +345,12 @@ type execCall struct {
 }
 
 func TestSwitchToTUIInterruptsBusyTurnAndExecsResume(t *testing.T) {
-	t.Parallel()
+	// Not parallel: it widens the interrupt grace (a package variable), so a
+	// switch that waited the grace out is told from one that was only slow by a
+	// wide margin, however loaded the machine is.
+	oldGrace := interruptGrace
+	interruptGrace = 30 * time.Second
+	t.Cleanup(func() { interruptGrace = oldGrace })
 	h := newHarness(t, "busy")
 	h.opts.Prompt = "long task"
 	execs := make(chan execCall, 1)
@@ -373,8 +378,8 @@ func TestSwitchToTUIInterruptsBusyTurnAndExecsResume(t *testing.T) {
 	}
 	// The interrupt is acknowledged by a control_response, so the switch must not
 	// wait out the interrupt grace period.
-	if elapsed := time.Since(start); elapsed > interruptGrace {
-		t.Errorf("switch took %v, longer than the %v interrupt grace", elapsed, interruptGrace)
+	if elapsed := time.Since(start); elapsed > interruptGrace/2 {
+		t.Errorf("switch took %v, over half the %v interrupt grace", elapsed, interruptGrace)
 	}
 
 	select {
@@ -471,9 +476,9 @@ func TestUnknownCommandIsRefused(t *testing.T) {
 }
 
 func TestStopChildEscalatesToKill(t *testing.T) {
-	oldClose, oldTerm := closeGrace, termGrace
-	closeGrace, termGrace = 100*time.Millisecond, 100*time.Millisecond
-	t.Cleanup(func() { closeGrace, termGrace = oldClose, oldTerm })
+	oldInterrupt, oldClose, oldTerm := interruptGrace, closeGrace, termGrace
+	interruptGrace, closeGrace, termGrace = 100*time.Millisecond, 100*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { interruptGrace, closeGrace, termGrace = oldInterrupt, oldClose, oldTerm })
 
 	h := newHarness(t, "deaf")
 	r := &run{opts: h.opts, exit: make(chan error, 1)}
