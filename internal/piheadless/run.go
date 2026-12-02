@@ -74,6 +74,10 @@ var (
 	promptGrace = 2 * time.Minute
 	// stateGrace bounds the wait for get_state at start.
 	stateGrace = 2 * time.Minute
+	// lockWait is how long a launch waits for a previous launcher to let go of
+	// the runtime directory. A stopping launcher takes at most 2*callGrace +
+	// closeGrace + 3*termGrace, which this covers.
+	lockWait = 15 * time.Second
 )
 
 // Options configures one launcher process.
@@ -114,20 +118,14 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.execTUI == nil {
 		opts.execTUI = syscall.Exec
 	}
-	// One launcher owns the runtime directory from before its socket exists until
-	// it is cleaned up, as the Codex supervisor does. The lock goes with the
-	// process, including across the exec into the TUI.
-	lockDir, err := os.OpenFile(opts.RuntimeDir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	// One launcher at a time owns the runtime directory. A previous launcher that
+	// is still stopping its Pi (a Continue right after a close) holds the lock
+	// until its cleanup is done, so it cannot delete this one's socket.
+	release, err := launcher.Lock(ctx, opts.RuntimeDir, lockWait)
 	if err != nil {
-		return fmt.Errorf("open runtime directory: %w", err)
+		return err
 	}
-	defer lockDir.Close()
-	if err := syscall.Flock(int(lockDir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return errors.New("another launcher is already running for this session")
-		}
-		return fmt.Errorf("lock runtime directory: %w", err)
-	}
+	defer release()
 	logFile, err := launcher.OpenLog(opts.RuntimeDir, LogName, maxLogBytes)
 	if err != nil {
 		return fmt.Errorf("open launcher log: %w", err)

@@ -24,9 +24,16 @@ import (
 // into one directory, which also holds the fake's log.
 func buildHeadlessBinaries(t *testing.T) (dir, qm, fake string) {
 	t.Helper()
+	return buildHeadlessBinariesFor(t, "claude")
+}
+
+// buildHeadlessBinariesFor builds the real qm and the fake of one harness
+// (cmd/testdata/fake<harness>), which is installed under the harness's name.
+func buildHeadlessBinariesFor(t *testing.T, harness string) (dir, qm, fake string) {
+	t.Helper()
 	dir = t.TempDir()
-	qm, fake = filepath.Join(dir, "qm"), filepath.Join(dir, "claude")
-	for out, pkg := range map[string]string{qm: "..", fake: "./testdata/fakeclaude"} {
+	qm, fake = filepath.Join(dir, "qm"), filepath.Join(dir, harness)
+	for out, pkg := range map[string]string{qm: "..", fake: "./testdata/fake" + harness} {
 		build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", out, pkg)
 		if output, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("build %s: %v\n%s", pkg, err, output)

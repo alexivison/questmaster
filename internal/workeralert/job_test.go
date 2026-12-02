@@ -152,20 +152,31 @@ func TestBlockedAlertSkipsOnlyAHeadlessWorkersQuestion(t *testing.T) {
 		mode      string
 		tool      string
 		wantAlert bool
+		agent     string
+		lastKind  string
 	}{
-		{"headless question", state.ModeHeadless, "AskUserQuestion", false},
-		{"headless block on another tool", state.ModeHeadless, "Bash", true},
-		{"headless block with no tool", state.ModeHeadless, "", true},
-		{"TUI question", state.ModeTUI, "AskUserQuestion", true},
-		{"worker with no recorded mode", "", "AskUserQuestion", true},
+		{"headless question", state.ModeHeadless, "AskUserQuestion", false, "", ""},
+		{"headless block on another tool", state.ModeHeadless, "Bash", true, "", ""},
+		{"headless block with no tool", state.ModeHeadless, "", true, "", ""},
+		{"TUI question", state.ModeTUI, "AskUserQuestion", true, "", ""},
+		{"worker with no recorded mode", "", "AskUserQuestion", true, "", ""},
+		{"headless Pi dialog", state.ModeHeadless, "", false, "pi", "waiting_for_user"},
+		{"headless Pi error", state.ModeHeadless, "", true, "pi", "agent_settled"},
+		{"TUI Pi dialog", state.ModeTUI, "", true, "pi", "waiting_for_user"},
+		{"headless Claude block that only looks like a dialog", state.ModeHeadless, "", true, "claude", "waiting_for_user"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			j, runner := newAlertFixture(t)
-			if err := j.store.Update("qm-worker", func(m *state.Manifest) { m.Agents[0].Mode = tc.mode }); err != nil {
+			if err := j.store.Update("qm-worker", func(m *state.Manifest) {
+				m.Agents[0].Mode = tc.mode
+				if tc.agent != "" {
+					m.Agents[0].Name = tc.agent
+				}
+			}); err != nil {
 				t.Fatal(err)
 			}
-			writePane(t, j.store.Root(), "qm-worker", state.PaneState{State: "blocked", Role: "agent", Tool: tc.tool, Activity: "Question: Skip invalid entries?", BlockedSince: blockedAt})
+			writePane(t, j.store.Root(), "qm-worker", state.PaneState{State: "blocked", Role: "agent", Tool: tc.tool, LastKind: tc.lastKind, Activity: "Question: Skip invalid entries?", BlockedSince: blockedAt})
 			step(t, j)
 			if got := len(runner.sends) == 1; got != tc.wantAlert {
 				t.Fatalf("sends = %v, want an alert: %v", runner.sends, tc.wantAlert)

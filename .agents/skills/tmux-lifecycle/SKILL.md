@@ -238,7 +238,9 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   resume id) and writes it to the manifest (`resume_id`, `pi_session_id`) before Pi
   starts, so a jump or restart at any moment resumes the right session.
   `--session-id` resumes the cwd's session with that id or creates it. There is no
-  `launcher-child.pid`: Pi's socket is found from the runtime dir.
+  `launcher-child.pid`: Pi's socket is found from the runtime dir. The launcher
+  takes `launcher.Lock` like Claude's, and `Start` refuses a state root whose
+  `ctl.sock` path is over the socket limit.
 - **Messaging** is the extension's `pi.sock`, unchanged: it runs under RPC and a
   frame on an idle worker starts a turn (`accepted`; `steer` into a running turn is
   the extension's own). A headless send never falls back to tmux keystrokes.
@@ -256,7 +258,10 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   A dialog's own `timeout` drops the question, since Pi resolves it silently.
   `notify`, `setStatus`, `setWidget`, `setTitle` and `set_editor_text` need no reply
   and are ignored. A dialog that arrives while the run is stopping is cancelled,
-  not reported.
+  not reported. Only the worker's master or the user answers, as for Claude, and
+  `worker-attention` does not alert for the block (the pane's `waiting_for_user`
+  event, which Pi's hook records for every dialog and `ask_user`); an error block
+  still alerts.
 - **Jump to the TUI** stops Pi in order (cancel dialogs, `clear_queue`, `abort`, each
   waited up to 2 s; close stdin; then SIGTERM, SIGTERM, SIGKILL a second apart, as Pi
   ignores a first SIGTERM once it is shutting down), records `mode: tui`, replies,

@@ -240,9 +240,14 @@ func (j *Job) step(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// headlessQuestion reports whether a block is a headless worker's open question.
+// headlessQuestion reports whether a block is a headless worker's open question:
+// Claude's AskUserQuestion tool, or an extension dialog in Pi, whose hook reports
+// it as waiting_for_user.
 func headlessQuestion(worker state.Manifest, pane state.PaneState) bool {
-	return worker.AgentMode() == state.ModeHeadless && pane.Tool == "AskUserQuestion"
+	if worker.AgentMode() != state.ModeHeadless {
+		return false
+	}
+	return pane.Tool == "AskUserQuestion" || (worker.AgentName() == "pi" && pane.LastKind == "waiting_for_user")
 }
 
 func (j *Job) checkPendingAlert(workerID string, episode alertEpisode, now time.Time) error {

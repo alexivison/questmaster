@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/alexivison/questmaster/internal/hooks"
-	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
@@ -46,13 +45,8 @@ func installPiExtension(root string) error {
 	return nil
 }
 
-// validatePiRuntimeDir checks both sockets the runtime directory holds: the
-// extension's, and the launcher's, whose name is one byte longer.
 func validatePiRuntimeDir(dir string) error {
-	if _, err := state.PiSocketPath(dir); err != nil {
-		return err
-	}
-	_, err := launcher.SocketPath(dir)
+	_, err := state.PiSocketPath(dir)
 	return err
 }
 

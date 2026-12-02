@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -65,12 +64,6 @@ func fakePi(mode string) int {
 		}
 	}
 	logf("args %s", strings.Join(os.Args[1:], " "))
-	if !slices.Contains(os.Args[1:], "rpc") {
-		// Started without --mode rpc this is the TUI: it shows itself and stays.
-		fmt.Println("FAKE-PI-TUI " + strings.Join(os.Args[1:], " "))
-		time.Sleep(time.Hour)
-		return 0
-	}
 	switch mode {
 	case "fail":
 		fmt.Fprintln(os.Stderr, "boom: cannot start")
@@ -417,24 +410,32 @@ func TestRunReportsPiFailureWithLogTail(t *testing.T) {
 	}
 }
 
-func TestRunRefusesBadOptionsAndASecondLauncher(t *testing.T) {
+func TestRunRefusesBadOptions(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "idle")
 	if err := Run(context.Background(), Options{}); err == nil {
 		t.Fatal("Run accepted empty options")
 	}
-	// A directory of its own: a lock released by a Run can stay held for a moment
-	// by a child another test is forking, which would refuse the next Run here.
 	missing := h.opts
-	missing.RuntimeDir = shortDir(t)
-	missing.Binary = filepath.Join(missing.RuntimeDir, "no-such-pi")
+	missing.Binary = filepath.Join(h.dir, "no-such-pi")
 	if err := Run(context.Background(), missing); err == nil || !strings.Contains(err.Error(), "start Pi") {
 		t.Fatalf("Run with a missing binary: %v", err)
 	}
+}
 
+// Not parallel: it shortens lockWait.
+func TestASecondLauncherGivesUpWhileTheFirstRuns(t *testing.T) {
+	oldWait := lockWait
+	lockWait = 300 * time.Millisecond
+	t.Cleanup(func() { lockWait = oldWait })
+	h := newHarness(t, "idle")
 	r := h.run()
-	if err := Run(context.Background(), h.opts); err == nil || !strings.Contains(err.Error(), "another launcher") {
-		t.Errorf("a second launcher err = %v, want a refusal", err)
+	if err := Run(context.Background(), h.opts); err == nil || !strings.Contains(err.Error(), "another launcher is still running") {
+		t.Errorf("a second launcher err = %v, want it to give up", err)
+	}
+	// The first one is untouched.
+	if _, err := launcher.Send(context.Background(), h.dir, "ping"); err == nil || !strings.Contains(err.Error(), "unknown command") {
+		t.Errorf("the first launcher's socket was disturbed: %v", err)
 	}
 	if err := r.stop(t); err != nil {
 		t.Fatalf("Run: %v", err)
