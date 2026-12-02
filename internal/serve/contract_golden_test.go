@@ -283,9 +283,6 @@ func serveContractFixtures() []contractFixture {
 		Errors:  map[string]string{"qm-other": "permission denied"},
 	}
 
-	projectMemoryNote := "Prefer table-driven tests.\n"
-	memorySnapshot := ProjectMemorySnapshot{ProjectID: "/tmp/questmaster/.git", Note: projectMemoryNote, Bytes: len(projectMemoryNote), LimitBytes: state.ProjectMemoryNoteLimit}
-
 	return []contractFixture{
 		{name: "tracker_payload.json", value: tracker},
 		{name: "dir_suggest_payload.json", value: dirSuggest},
@@ -356,18 +353,12 @@ func serveContractFixtures() []contractFixture {
 				Hosts        map[string]prstatus.HostResult `json:"hosts"`
 			}{[]state.PullRequest{{Key: "github.com/owner/repo#42", Host: "github.com", Owner: "Owner", Repo: "Repo", Number: 42, Watchers: []state.PullRequestWatcher{{SessionID: "qm-demo", AddedAt: observedAt.Format(time.RFC3339)}}, Status: &state.PullRequestStatus{Title: "Ready to merge", State: "open", ChangedAt: observedAt.Format(time.RFC3339)}}}, map[string]prstatus.HostResult{"github.com": {RateLimit: &prstatus.RateLimit{Cost: 1, Remaining: 4999, ResetAt: observedAt.Format(time.RFC3339)}, CheckedAt: observedAt.Format(time.RFC3339)}}},
 		}},
-		// The project memory note: a read, and a replace that answers with the note it stored.
-		{name: "project_memory_request.json", value: Request{ID: json.RawMessage(`"project-memory-request"`), Method: "project.memory", Data: json.RawMessage(`{"project_id":"/tmp/questmaster/.git"}`), ProtocolVersion: ServeProtocolVersion}},
-		{name: "project_memory_response_envelope.json", value: Envelope{
+		// Opening a project's memory note in an editor: the request, and the window the session opened for it.
+		{name: "project_memory_edit_request.json", value: Request{ID: json.RawMessage(`"project-memory-edit-request"`), Method: "project.memory.edit", Data: json.RawMessage(`{"project_id":"/tmp/questmaster/.git","session_id":"qm-demo"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "project_memory_edit_response_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,
-			Type:            "response", ID: json.RawMessage(`"project-memory-request"`), OK: boolPtr(true), Topic: "project.memory",
-			Data: memorySnapshot,
-		}},
-		{name: "project_memory_set_request.json", value: Request{ID: json.RawMessage(`"project-memory-set-request"`), Method: "project.memory.set", Data: json.RawMessage(`{"project_id":"/tmp/questmaster/.git","note":"Prefer table-driven tests.\n"}`), ProtocolVersion: ServeProtocolVersion}},
-		{name: "project_memory_set_response_envelope.json", value: Envelope{
-			ProtocolVersion: ServeProtocolVersion,
-			Type:            "response", ID: json.RawMessage(`"project-memory-set-request"`), OK: boolPtr(true), Topic: "project.memory.set",
-			Data: memorySnapshot,
+			Type:            "response", ID: json.RawMessage(`"project-memory-edit-request"`), OK: boolPtr(true), Topic: "project.memory.edit",
+			Data: ProjectMemoryEditResult{ProjectID: "/tmp/questmaster/.git", SessionID: "qm-demo", WindowID: "@7"},
 		}},
 		{name: "tracker_event_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,

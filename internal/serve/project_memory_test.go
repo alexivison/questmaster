@@ -1,193 +1,183 @@
-//go:build linux || darwin
-
 package serve
 
 import (
+	"context"
 	"encoding/json"
-	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-// addMemoryProject adds a known project folder, as the tracker shows it, and
-// returns its snapshot.
-func addMemoryProject(t *testing.T, server *Server) ProjectSnapshot {
-	t.Helper()
-	folder := mkProjectFolder(t, filepath.Join(resolvedProjectTempDir(t), "example-app"))
-	return addProjectFolder(t, server, folder, "example-app", "")
-}
 
 func projectMemoryTestRequest(t *testing.T, method string, data map[string]any) Request {
 	t.Helper()
 	return Request{ID: json.RawMessage(`"memory-test"`), Method: method, Data: mustProjectJSON(t, data)}
 }
 
-func TestProjectMemoryReadReturnsTheNote(t *testing.T) {
-	t.Parallel()
+// windowRunner answers the new-window call a memory edit makes and records every
+// tmux call it receives.
+type windowRunner struct {
+	mu    sync.Mutex
+	calls [][]string
+}
 
-	tests := []struct {
-		name string
-		note string
-	}{
-		{name: "project with a note", note: "Prefer table-driven tests.\n"},
-		{name: "project without a note"},
+func (r *windowRunner) Run(_ context.Context, args ...string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, slices.Clone(args))
+	if len(args) > 0 && args[0] == "new-window" {
+		return "@4\n", nil
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			server, store := newProjectTestServer(t)
-			project := addMemoryProject(t, server)
-			if err := state.NewProjectMemoryStore(store.Root()).Write(project.ID, tt.note); err != nil {
-				t.Fatalf("write note: %v", err)
-			}
+	return "", nil
+}
 
-			resp := server.HandleRequest(t.Context(), projectMemoryTestRequest(t, "project.memory", map[string]any{"project_id": project.ID}))
-			if resp.OK == nil || !*resp.OK {
-				t.Fatalf("project.memory: %s", resp.Error)
-			}
-			got, ok := resp.Data.(ProjectMemorySnapshot)
-			if !ok {
-				t.Fatalf("project.memory data = %T, want ProjectMemorySnapshot", resp.Data)
-			}
-			want := ProjectMemorySnapshot{ProjectID: project.ID, Note: tt.note, Bytes: len(tt.note), LimitBytes: state.ProjectMemoryNoteLimit}
-			if got != want {
-				t.Fatalf("project.memory = %+v, want %+v", got, want)
-			}
-		})
+func (r *windowRunner) recorded() [][]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.calls)
+}
+
+// memoryEditFixture is a managed session in an added project folder. Its
+// session is recorded on the questmaster tmux server, and the router also knows
+// the default server, dev_previous, so a call to the wrong one shows up.
+type memoryEditFixture struct {
+	srv       *Server
+	store     *state.Store
+	folder    string
+	projectID string
+	legacy    *windowRunner
+	named     *windowRunner
+}
+
+func newMemoryEditFixture(t *testing.T) memoryEditFixture {
+	t.Helper()
+	env := seedServeFixture(t)
+	folder := mkProjectFolder(t, filepath.Join(resolvedProjectTempDir(t), "example-app"))
+	id, resolved, err := state.ProjectIDForFolder(folder)
+	if err != nil {
+		t.Fatalf("project ID for %s: %v", folder, err)
+	}
+	if err := state.NewProjectStore(env.store.Root()).Update(func(reg *state.ProjectRegistry) error {
+		reg.SetPath(id, resolved)
+		return nil
+	}); err != nil {
+		t.Fatalf("add project folder: %v", err)
+	}
+	if err := env.store.Update("qm-demo", func(m *state.Manifest) {
+		m.Cwd = resolved
+		m.TmuxServer = "questmaster"
+	}); err != nil {
+		t.Fatalf("point session at project: %v", err)
+	}
+	legacy, named := &windowRunner{}, &windowRunner{}
+	router := tmuxroute.New(env.store, map[string]*tmux.Client{"dev_previous": tmux.NewClient(legacy), "questmaster": tmux.NewClient(named)}, func() string { return "dev_previous" }, nil)
+	return memoryEditFixture{
+		srv:       &Server{Snapshotter: testSnapshotter(env.store, tmux.NewClient(legacy), nil), TmuxRouter: router},
+		store:     env.store,
+		folder:    resolved,
+		projectID: id,
+		legacy:    legacy,
+		named:     named,
 	}
 }
 
-func TestProjectMemorySetPersistsNote(t *testing.T) {
-	t.Parallel()
-
-	server, store := newProjectTestServer(t)
-	project := addMemoryProject(t, server)
-	const note = "# Notes\n\n\t- indented item\n- café ✓\n"
-
-	resp := server.HandleRequest(t.Context(), projectMemoryTestRequest(t, "project.memory.set", map[string]any{"project_id": project.ID, "note": note}))
-	if resp.OK == nil || !*resp.OK {
-		t.Fatalf("project.memory.set: %s", resp.Error)
+func (f memoryEditFixture) assertNoTmuxCalls(t *testing.T) {
+	t.Helper()
+	if calls := f.legacy.recorded(); len(calls) != 0 {
+		t.Fatalf("legacy server received %q, want no calls", calls)
 	}
-	got, ok := resp.Data.(ProjectMemorySnapshot)
+	if calls := f.named.recorded(); len(calls) != 0 {
+		t.Fatalf("recorded server received %q, want no calls", calls)
+	}
+}
+
+func TestProjectMemoryEditOpensWindowOnTheSessionsServer(t *testing.T) {
+	t.Setenv("QUESTMASTER_BIN", "/opt/questmaster-dev/qm")
+	f := newMemoryEditFixture(t)
+
+	resp := f.srv.HandleRequest(t.Context(), projectMemoryTestRequest(t, "project.memory.edit", map[string]any{"project_id": f.projectID, "session_id": "qm-demo"}))
+	if resp.OK == nil || !*resp.OK {
+		t.Fatalf("project.memory.edit: %s", resp.Error)
+	}
+	got, ok := resp.Data.(ProjectMemoryEditResult)
 	if !ok {
-		t.Fatalf("project.memory.set data = %T, want ProjectMemorySnapshot", resp.Data)
+		t.Fatalf("project.memory.edit data = %T, want ProjectMemoryEditResult", resp.Data)
 	}
-	want := ProjectMemorySnapshot{ProjectID: project.ID, Note: note, Bytes: len(note), LimitBytes: state.ProjectMemoryNoteLimit}
-	if got != want {
-		t.Fatalf("project.memory.set = %+v, want %+v", got, want)
+	if want := (ProjectMemoryEditResult{ProjectID: f.projectID, SessionID: "qm-demo", WindowID: "@4"}); got != want {
+		t.Fatalf("project.memory.edit = %+v, want %+v", got, want)
 	}
-	if stored, err := state.NewProjectMemoryStore(store.Root()).Read(project.ID); err != nil || stored != note {
-		t.Fatalf("stored note = %q, %v; want the set note", stored, err)
+	if calls := f.legacy.recorded(); len(calls) != 0 {
+		t.Fatalf("legacy server received %q, want no calls", calls)
 	}
-}
-
-func TestProjectMemorySetBlankNoteClears(t *testing.T) {
-	t.Parallel()
-
-	server, store := newProjectTestServer(t)
-	project := addMemoryProject(t, server)
-	if err := state.NewProjectMemoryStore(store.Root()).Write(project.ID, "to be cleared"); err != nil {
-		t.Fatalf("write note: %v", err)
+	calls := f.named.recorded()
+	if len(calls) != 1 || len(calls[0]) != 11 {
+		t.Fatalf("recorded server received %q, want one new-window call", calls)
 	}
-
-	resp := server.HandleRequest(t.Context(), projectMemoryTestRequest(t, "project.memory.set", map[string]any{"project_id": project.ID, "note": " \n\t"}))
-	if resp.OK == nil || !*resp.OK {
-		t.Fatalf("project.memory.set: %s", resp.Error)
+	wantArgs := []string{"new-window", "-P", "-F", "#{window_id}", "-t", "=qm-demo:", "-n", "memory", "-c", f.folder}
+	if !slices.Equal(calls[0][:10], wantArgs) {
+		t.Fatalf("new-window args = %q, want %q", calls[0][:10], wantArgs)
 	}
-	if got := resp.Data.(ProjectMemorySnapshot); got.Note != "" || got.Bytes != 0 {
-		t.Fatalf("project.memory.set after blank = %+v, want no note", got)
-	}
-	if stored, _ := state.NewProjectMemoryStore(store.Root()).Read(project.ID); stored != "" {
-		t.Fatalf("stored note after blank set = %q, want none", stored)
+	command := calls[0][10]
+	for _, want := range []string{
+		"unset TMUX TMUX_PANE TMUX_TMPDIR; ",
+		"export QUESTMASTER_STATE_ROOT=" + config.ShellQuote(f.store.Root()) + "; ",
+		config.ShellQuote("/opt/questmaster-dev/qm") + " memory edit --project " + config.ShellQuote(f.folder),
+		"read -r _;",
+	} {
+		if !strings.Contains(command, want) {
+			t.Fatalf("window command = %q, want it to contain %q", command, want)
+		}
 	}
 }
 
-func TestProjectMemorySetRejectsInvalidNoteAndKeepsStoredNote(t *testing.T) {
-	t.Parallel()
+func TestProjectMemoryEditRejectsSessionsOutsideTheProject(t *testing.T) {
+	f := newMemoryEditFixture(t)
+	if err := f.store.Create(state.Manifest{SessionID: "qm-shell", TmuxServer: "questmaster", Cwd: f.folder}); err != nil {
+		t.Fatalf("create shell session: %v", err)
+	}
 
 	tests := []struct {
 		name    string
-		note    string
+		data    map[string]any
 		wantErr string
 	}{
-		{name: "over the limit", note: strings.Repeat("a", state.ProjectMemoryNoteLimit+1), wantErr: "too large"},
-		{name: "escape sequence", note: "colour \x1b[31mred", wantErr: "not plain text"},
+		{name: "unknown session", data: map[string]any{"project_id": f.projectID, "session_id": "qm-missing"}, wantErr: "is not a managed session"},
+		{name: "plain shell session", data: map[string]any{"project_id": f.projectID, "session_id": "qm-shell"}, wantErr: "is not a managed session"},
+		{name: "session in another project", data: map[string]any{"project_id": "/example/other/.git", "session_id": "qm-demo"}, wantErr: "is not in project"},
+		{name: "no project ID", data: map[string]any{"session_id": "qm-demo"}, wantErr: "project_id is required"},
+		{name: "no session ID", data: map[string]any{"project_id": f.projectID}, wantErr: "session_id is required"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			server, store := newProjectTestServer(t)
-			project := addMemoryProject(t, server)
-			if err := state.NewProjectMemoryStore(store.Root()).Write(project.ID, "kept"); err != nil {
-				t.Fatalf("write note: %v", err)
-			}
-
-			resp := server.HandleRequest(t.Context(), projectMemoryTestRequest(t, "project.memory.set", map[string]any{"project_id": project.ID, "note": tt.note}))
+			resp := f.srv.HandleRequest(t.Context(), projectMemoryTestRequest(t, "project.memory.edit", tt.data))
 			if resp.OK == nil || *resp.OK {
-				t.Fatalf("project.memory.set accepted an invalid note")
+				t.Fatalf("project.memory.edit accepted %v", tt.data)
 			}
 			if !strings.Contains(resp.Error, tt.wantErr) {
-				t.Fatalf("project.memory.set error = %q, want it to mention %q", resp.Error, tt.wantErr)
+				t.Fatalf("project.memory.edit error = %q, want it to mention %q", resp.Error, tt.wantErr)
 			}
-			if stored, _ := state.NewProjectMemoryStore(store.Root()).Read(project.ID); stored != "kept" {
-				t.Fatalf("stored note after rejected set = %q, want %q", stored, "kept")
-			}
+			f.assertNoTmuxCalls(t)
 		})
 	}
 }
 
-func TestProjectMemoryRejectsUnknownProject(t *testing.T) {
-	t.Parallel()
+func TestProjectMemoryEditRejectsMalformedData(t *testing.T) {
+	f := newMemoryEditFixture(t)
 
-	server, store := newProjectTestServer(t)
-	const unknown = "/example/workspace/unknown/.git"
-	for _, method := range []string{"project.memory", "project.memory.set"} {
-		t.Run(method, func(t *testing.T) {
-			t.Parallel()
-			resp := server.HandleRequest(t.Context(), projectMemoryTestRequest(t, method, map[string]any{"project_id": unknown, "note": "a note"}))
-			if resp.OK == nil || *resp.OK {
-				t.Fatalf("%s accepted an unknown project", method)
-			}
-			if !strings.Contains(resp.Error, "not found") {
-				t.Fatalf("%s error = %q, want a not-found error", method, resp.Error)
-			}
-		})
+	// The shared mutation decoder reads the request first, so malformed JSON
+	// fails there; the handler's own decoder names the edit itself.
+	resp := f.srv.HandleRequest(t.Context(), Request{Method: "project.memory.edit", Data: json.RawMessage(`{"project_id":`)})
+	if resp.OK == nil || *resp.OK || !strings.Contains(resp.Error, "decode mutation data") {
+		t.Fatalf("malformed project.memory.edit: OK=%v error=%q, want a decode error", resp.OK, resp.Error)
 	}
-	if _, err := os.Stat(state.NewProjectMemoryStore(store.Root()).Dir(unknown)); !os.IsNotExist(err) {
-		t.Fatalf("a note directory was created for an unknown project: %v", err)
+	if _, err := f.srv.mutateProjectMemoryEdit(t.Context(), json.RawMessage(`{"project_id":`)); err == nil || !strings.Contains(err.Error(), "decode project memory edit") {
+		t.Fatalf("mutateProjectMemoryEdit error = %v, want a decode error", err)
 	}
-}
-
-func TestProjectMemoryRejectsMalformedRequests(t *testing.T) {
-	t.Parallel()
-
-	// A set request is decoded by the shared mutation payload first, so its
-	// malformed-JSON error names the mutation decoder, as every mutation's does.
-	tests := []struct {
-		name    string
-		method  string
-		data    string
-		wantErr string
-	}{
-		{name: "read with malformed JSON", method: "project.memory", data: `{"project_id":`, wantErr: "decode project memory"},
-		{name: "set with malformed JSON", method: "project.memory.set", data: `{"project_id":`, wantErr: "decode mutation data"},
-		{name: "read with no project ID", method: "project.memory", data: `{"note":"a note"}`, wantErr: "project_id is required"},
-		{name: "set with no project ID", method: "project.memory.set", data: `{"note":"a note"}`, wantErr: "project_id is required"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			server, _ := newProjectTestServer(t)
-			resp := server.HandleRequest(t.Context(), Request{Method: tt.method, Data: json.RawMessage(tt.data)})
-			if resp.OK == nil || *resp.OK {
-				t.Fatalf("%s accepted %s", tt.method, tt.data)
-			}
-			if !strings.Contains(resp.Error, tt.wantErr) {
-				t.Fatalf("%s error = %q, want it to mention %q", tt.method, resp.Error, tt.wantErr)
-			}
-		})
-	}
+	f.assertNoTmuxCalls(t)
 }

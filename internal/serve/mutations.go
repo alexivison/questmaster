@@ -152,8 +152,8 @@ var mutationRegistry = map[string]mutationHandler{
 	"project.reorder": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateProjectReorder(req.Data)
 	},
-	"project.memory.set": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
-		return s.mutateProjectMemorySet(req.Data)
+	"project.memory.edit": func(s *Server, ctx context.Context, req Request, _ mutationPayload) (any, error) {
+		return s.mutateProjectMemoryEdit(ctx, req.Data)
 	},
 	"quest.add": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateQuestAdd(payload)
@@ -335,24 +335,13 @@ func (s *Server) mutateRename(ctx context.Context, payload mutationPayload) (any
 		return nil, err
 	}
 	store := s.mutationStore()
-	client := s.TmuxClient
-	if client == nil && s.Snapshotter != nil {
-		client = s.Snapshotter.tmuxClient
-	}
-	if client == nil {
-		paths := tmuxconfig.Paths(store.Root())
-		client = tmux.NewClient(tmux.DefaultServer(paths.Config, paths.Enforced))
-	}
 	manifest, err := store.Read(sessionID)
 	if err != nil {
 		return nil, err
 	}
-	router := s.TmuxRouter
-	if router == nil {
-		router, err = tmuxroute.NewProduction(store, client)
-		if err != nil {
-			return nil, err
-		}
+	router, err := s.mutationRouter(store)
+	if err != nil {
+		return nil, err
 	}
 	handle, err := router.Route(manifest)
 	if err != nil {
@@ -638,6 +627,23 @@ func (s *Server) mutationStore() *state.Store {
 		return s.Snapshotter.store
 	}
 	return state.OpenStore(state.StateRoot())
+}
+
+// mutationRouter routes a mutation's session to its tmux server through the
+// server's router, or else through a production router over the server's client.
+func (s *Server) mutationRouter(store *state.Store) (*tmuxroute.Router, error) {
+	if s.TmuxRouter != nil {
+		return s.TmuxRouter, nil
+	}
+	client := s.TmuxClient
+	if client == nil && s.Snapshotter != nil {
+		client = s.Snapshotter.tmuxClient
+	}
+	if client == nil {
+		paths := tmuxconfig.Paths(store.Root())
+		client = tmux.NewClient(tmux.DefaultServer(paths.Config, paths.Enforced))
+	}
+	return tmuxroute.NewProduction(store, client)
 }
 
 func mutationDisplayColor(color string) (string, error) {

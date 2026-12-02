@@ -203,13 +203,14 @@ func (c *Client) KillWindow(ctx context.Context, target string) error {
 	return nil
 }
 
-// NewWindow creates a new window in a session.
-func (c *Client) NewWindow(ctx context.Context, session, name, cwd string) error {
-	_, err := c.runner.Run(ctx, "new-window", "-t", SessionTarget(session), "-n", name, "-c", cwd)
+// NewWindow opens a window named name in a session, starting in cwd and running
+// command, and returns the new window's ID. The window closes when command exits.
+func (c *Client) NewWindow(ctx context.Context, session, name, cwd, command string) (string, error) {
+	out, err := c.runner.Run(ctx, "new-window", "-P", "-F", "#{window_id}", "-t", SessionTarget(session), "-n", name, "-c", cwd, command)
 	if err != nil {
-		return fmt.Errorf("new-window in %s: %w", session, err)
+		return "", fmt.Errorf("new-window in %s: %w", session, err)
 	}
-	return nil
+	return strings.TrimSpace(out), nil
 }
 
 // RenameWindow renames a window.

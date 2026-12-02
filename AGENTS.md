@@ -157,9 +157,15 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
 - **Project memory** is the user's local Markdown note for one project:
   `<state root>/memory/<project key>/note.md`, with `project.json` beside it naming
   the project. The cap is 8 KiB (8192 bytes), and the note must be UTF-8 with tabs
-  and line breaks as the only control characters. `questmaster memory show|edit`
-  reads and replaces it; the socket has `project.memory` (read) and
-  `project.memory.set` (write). A fresh launch, and a Continue or restart, of a
+  and line breaks as the only control characters. `questmaster memory show` prints
+  it (`--text` for raw). `questmaster memory edit` opens `$VISUAL`, then `$EDITOR`,
+  then `vi` on a private copy and saves it when the editor exits; `--file <path|->`
+  replaces it without an editor, for scripts. The socket has `project.memory.edit`
+  (`project_id`, `session_id`), which opens a window named `memory` in that managed
+  session running the same edit, and no read or write method for the note. That
+  window takes its environment from the tmux server, not from a shell startup file,
+  so an editor set only in `.zshrc` is seen only if the server inherited it. A fresh
+  launch, and a Continue or restart, of a
   master or worker gets the note framed in its system prompt
   (`internal/agent/prompts/project_memory.md`); shells do not. On Claude and Codex,
   Continue resumes the recorded conversation, so an edit reaches it only after

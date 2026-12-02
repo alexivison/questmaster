@@ -1,83 +1,110 @@
-//go:build linux || darwin
-
 package serve
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 
+	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
-// ProjectMemorySnapshot is one project's local memory note. Bytes is the note's
-// size and LimitBytes the cap a write must fit under.
-type ProjectMemorySnapshot struct {
-	ProjectID  string `json:"project_id"`
-	Note       string `json:"note"`
-	Bytes      int    `json:"bytes"`
-	LimitBytes int    `json:"limit_bytes"`
-}
+// projectMemoryWindowName names the tmux window that edits a project's note.
+const projectMemoryWindowName = "memory"
 
-// projectMemoryPayload is the data of project.memory, which reads only the
-// project ID, and of project.memory.set, which also carries the new note.
-type projectMemoryPayload struct {
+// ProjectMemoryEditResult names the window that opened a project's note in an editor.
+type ProjectMemoryEditResult struct {
 	ProjectID string `json:"project_id"`
-	Note      string `json:"note"`
+	SessionID string `json:"session_id"`
+	WindowID  string `json:"window_id"`
 }
 
-// projectMemory reads one known project's note (project.memory).
-func (s *Server) projectMemory(req Request) (any, error) {
-	payload, err := decodeProjectMemoryPayload(req.Data)
-	if err != nil {
-		return nil, err
-	}
-	id, err := requiredValue("project_id", payload.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.project(id); err != nil {
-		return nil, err
-	}
-	return s.projectMemorySnapshot(id)
+// projectMemoryEditPayload is the data of project.memory.edit.
+type projectMemoryEditPayload struct {
+	ProjectID string `json:"project_id"`
+	SessionID string `json:"session_id"`
 }
 
-// mutateProjectMemorySet replaces one known project's note (project.memory.set).
-// The state package validates the note first, so a note over the limit leaves
-// the stored note unchanged.
-func (s *Server) mutateProjectMemorySet(raw json.RawMessage) (any, error) {
-	payload, err := decodeProjectMemoryPayload(raw)
+// mutateProjectMemoryEdit opens a project's note in an editor. It starts a window
+// named memory in a managed session of that project, on the session's tmux
+// server, running `qm memory edit`. The window closes when the editor exits, so
+// the user edits the note in the terminal the session is attached to.
+func (s *Server) mutateProjectMemoryEdit(ctx context.Context, raw json.RawMessage) (any, error) {
+	payload, err := decodeProjectMemoryEditPayload(raw)
 	if err != nil {
 		return nil, err
 	}
-	id, err := requiredValue("project_id", payload.ProjectID)
+	projectID, err := requiredValue("project_id", payload.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.project(id); err != nil {
+	sessionID, err := requiredValue("session_id", payload.SessionID)
+	if err != nil {
 		return nil, err
 	}
-	if err := state.NewProjectMemoryStore(s.mutationStore().Root()).Write(id, payload.Note); err != nil {
+	store := s.mutationStore()
+	manifest, err := store.Read(sessionID)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("session %s is not a managed session", sessionID)
+	}
+	if err != nil {
 		return nil, err
 	}
-	return s.projectMemorySnapshot(id)
+	if manifest.AgentSessionType() == "" {
+		return nil, fmt.Errorf("session %s is not a managed session", sessionID)
+	}
+	if manifest.Cwd == "" || state.ProjectIDAt(store.Root(), manifest.Cwd) != projectID {
+		return nil, fmt.Errorf("session %s is not in project %s", sessionID, projectID)
+	}
+	router, err := s.mutationRouter(store)
+	if err != nil {
+		return nil, err
+	}
+	handle, err := router.Route(manifest)
+	if err != nil {
+		return nil, err
+	}
+	windowID, err := handle.Client().NewWindow(ctx, sessionID, projectMemoryWindowName, manifest.Cwd,
+		projectMemoryEditCommand(store.Root(), projectMemoryBinary(), manifest.Cwd))
+	if err != nil {
+		return nil, err
+	}
+	return ProjectMemoryEditResult{ProjectID: projectID, SessionID: sessionID, WindowID: windowID}, nil
 }
 
-func decodeProjectMemoryPayload(raw json.RawMessage) (projectMemoryPayload, error) {
-	var payload projectMemoryPayload
+func decodeProjectMemoryEditPayload(raw json.RawMessage) (projectMemoryEditPayload, error) {
+	var payload projectMemoryEditPayload
 	if len(raw) == 0 {
 		return payload, nil
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return projectMemoryPayload{}, fmt.Errorf("decode project memory: %w", err)
+		return projectMemoryEditPayload{}, fmt.Errorf("decode project memory edit: %w", err)
 	}
 	return payload, nil
 }
 
-// projectMemorySnapshot reads a project's note for the wire.
-func (s *Server) projectMemorySnapshot(id string) (ProjectMemorySnapshot, error) {
-	note, err := state.NewProjectMemoryStore(s.mutationStore().Root()).Read(id)
-	if err != nil {
-		return ProjectMemorySnapshot{}, err
+// projectMemoryEditCommand is the shell command the memory window runs. The qm
+// binary edits the project's note against the state root this server reads. A
+// failed edit waits for Enter, so its message stays on screen when the window
+// would otherwise close.
+func projectMemoryEditCommand(stateRoot, bin, cwd string) string {
+	return "unset TMUX TMUX_PANE TMUX_TMPDIR; " +
+		"export " + state.StateRootEnv + "=" + config.ShellQuote(stateRoot) + "; " +
+		config.ShellQuote(bin) + " memory edit --project " + config.ShellQuote(cwd) +
+		` || { s=$?; printf '\nmemory edit failed (exit %s); press Enter to close.' "$s"; read -r _; }`
+}
+
+// projectMemoryBinary is the qm binary a memory window runs: the one that launches
+// the session (QUESTMASTER_BIN), else this process's own executable.
+func projectMemoryBinary() string {
+	if bin := os.Getenv("QUESTMASTER_BIN"); bin != "" {
+		return bin
 	}
-	return ProjectMemorySnapshot{ProjectID: id, Note: note, Bytes: len(note), LimitBytes: state.ProjectMemoryNoteLimit}, nil
+	if exe, err := os.Executable(); err == nil {
+		return exe
+	}
+	return "questmaster"
 }

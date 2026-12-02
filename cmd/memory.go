@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"strings"
@@ -65,22 +66,35 @@ func newMemoryEditCmd(store *state.Store) *cobra.Command {
 	var file string
 	cmd := &cobra.Command{
 		Use:   "edit",
-		Short: "Replace a project's memory note from a file or stdin",
-		Long:  `Replace the project's memory note with the contents of --file, or with stdin when --file is -. An empty or blank note clears it. A note is capped at 8 KiB (8192 bytes) and must be plain text: UTF-8 with tabs and line breaks as the only control characters.`,
-		Args:  cobra.NoArgs,
+		Short: "Edit a project's memory note in an editor, or replace it from a file",
+		Long: `Edit the project's memory note in $VISUAL, then $EDITOR, then vi. The editor works on a private copy. When it exits, a changed note is saved if it passes the checks below. A note that fails them stays in the copy, and you choose whether to reopen the editor or discard the edit.
+
+With --file, the note is replaced by the contents of that file, or by stdin when --file is -, and no editor opens. Scripts and agents use this form. An empty or blank note clears it.
+
+A note is capped at 8 KiB (8192 bytes) and must be plain text: UTF-8 with tabs and line breaks as the only control characters.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			meta, err := memoryProject(store, cmd, project)
 			if err != nil {
 				return err
 			}
+			notes := state.NewProjectMemoryStore(store.Root())
 			if !cmd.Flags().Changed("file") {
-				return fmt.Errorf("memory edit needs --file <path>, or --file - to read the note from stdin")
+				saved, err := editMemoryNote(notes, meta.id, memoryEditOptions{
+					editor: resolveMemoryEditor(os.Getenv),
+					run:    runMemoryEditor,
+					in:     bufio.NewReader(cmd.InOrStdin()),
+					out:    cmd.ErrOrStderr(),
+				})
+				if err != nil {
+					return err
+				}
+				return writeJSON(cmd.OutOrStdout(), memoryNoteFor(meta, saved))
 			}
 			note, err := readFileOrStdin(cmd, file, "memory note")
 			if err != nil {
 				return err
 			}
-			notes := state.NewProjectMemoryStore(store.Root())
 			if err := notes.Write(meta.id, note); err != nil {
 				return err
 			}
@@ -92,7 +106,7 @@ func newMemoryEditCmd(store *state.Store) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&project, "project", "", "project path (defaults to the current directory)")
-	cmd.Flags().StringVar(&file, "file", "", "read the note from a file, or '-' for stdin")
+	cmd.Flags().StringVar(&file, "file", "", "replace the note from a file, or '-' for stdin, instead of opening an editor")
 	return cmd
 }
 

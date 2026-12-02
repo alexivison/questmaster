@@ -194,19 +194,6 @@ func TestMemoryEditRejectsInvalidNoteAndKeepsStoredNote(t *testing.T) {
 	}
 }
 
-func TestMemoryEditRequiresFileFlag(t *testing.T) {
-	t.Parallel()
-
-	store := setupStore(t)
-	folder := t.TempDir()
-	addMemoryTestFolder(t, store, folder)
-
-	_, err := runCmdErr(t, store, allPassRunner(), "memory", "edit", "--project", folder)
-	if err == nil || !strings.Contains(err.Error(), "needs --file") {
-		t.Fatalf("memory edit without --file error = %v, want a message naming --file", err)
-	}
-}
-
 func TestMemoryNeedsAProject(t *testing.T) {
 	t.Parallel()
 
