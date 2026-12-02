@@ -53,6 +53,9 @@ timed("ProjectMutationRequestTests") { ProjectMutationRequestTests.run() }
         timed("QuestTagsTests") { QuestTagsTests.run() }
 timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("ProjectSettingsTests") { ProjectSettingsTests.run() }
+        timed("ProjectMemoryEditTests") { ProjectMemoryEditTests.run() }
+        timed("SettingsSidebarTests") { SettingsSidebarTests.run() }
+        timed("MemorySettingsTests") { MemorySettingsTests.run() }
         timed("ShellChromeTests") { ShellChromeTests.run() }
         timed("CaffeineStateTests") { CaffeineStateTests.run() }
         timed("ListEmptyReasonTests") { ListEmptyReasonTests.run() }

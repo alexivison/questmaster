@@ -15,8 +15,8 @@ enum SettingsProjectsMetrics {
 }
 
 /// Settings > Projects (settings-projects-mock.png): the header with its rule, then the projects in the user's order. The
-/// header's icons arrange the list and add a project; arranging swaps them for cancel and save. The edit sheet is a
-/// child modal over Settings.
+/// header's icons arrange the list and add a project; arranging swaps them for cancel and save. A project's quill opens its
+/// settings page; Add Project is a child modal over Settings.
 struct SettingsProjectsView: View {
     @ObservedObject var model: SettingsProjectsModel
 
