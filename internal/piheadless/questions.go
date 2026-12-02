@@ -84,9 +84,14 @@ func (r *run) handleUIRequest(line []byte) {
 	}
 	q := &question{id: req.ID, method: req.Method, q: describe(req)}
 	r.mu.Lock()
-	if len(r.questions) >= maxOpenQuestions {
+	if r.stopping || len(r.questions) >= maxOpenQuestions {
+		stopping := r.stopping
 		r.mu.Unlock()
-		r.logf("too many open questions; cancelling dialog %s", req.ID)
+		if stopping {
+			r.logf("dialog %s cancelled: Pi is being stopped", req.ID)
+		} else {
+			r.logf("too many open questions; cancelling dialog %s", req.ID)
+		}
 		go r.sendUI(req.ID, map[string]any{"cancelled": true})
 		return
 	}

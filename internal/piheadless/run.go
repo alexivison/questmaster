@@ -208,6 +208,10 @@ type run struct {
 	// reported to the master and takes the next answer.
 	questions []*question
 	reports   chan string
+	// stopping is set once the run is being stopped: a dialog that arrives after
+	// that, such as the next one an extension raises when its last was cancelled,
+	// is cancelled too, not reported.
+	stopping bool
 
 	switching atomic.Bool
 	exit      chan error
@@ -613,6 +617,9 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 // messages and abort the run in flight, then close stdin (Pi shuts down on EOF)
 // and signal it if it lingers. The whole sequence is bounded.
 func (r *run) stopChild(interrupt bool) {
+	r.mu.Lock()
+	r.stopping = true
+	r.mu.Unlock()
 	if interrupt {
 		r.cancelQuestions()
 		// A queued message would otherwise run once the abort ends the turn.

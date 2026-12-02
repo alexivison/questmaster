@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -32,6 +33,7 @@ const (
 	fakeUIEnv          = "QM_FAKE_UI"
 	fakeSessionFileEnv = "QM_FAKE_SESSION_FILE"
 	fakeRecordEnv      = "QM_FAKE_RECORD"
+	fakeFollowEnv      = "QM_FAKE_FOLLOWUP"
 	fakeModelName      = "fakeprov/fake-model"
 )
 
@@ -63,6 +65,12 @@ func fakePi(mode string) int {
 		}
 	}
 	logf("args %s", strings.Join(os.Args[1:], " "))
+	if !slices.Contains(os.Args[1:], "rpc") {
+		// Started without --mode rpc this is the TUI: it shows itself and stays.
+		fmt.Println("FAKE-PI-TUI " + strings.Join(os.Args[1:], " "))
+		time.Sleep(time.Hour)
+		return 0
+	}
 	switch mode {
 	case "fail":
 		fmt.Fprintln(os.Stderr, "boom: cannot start")
@@ -120,6 +128,10 @@ func fakePi(mode string) int {
 			respond(msg.ID, msg.Type, true, "")
 		case "extension_ui_response":
 			logf("ui %s", strings.TrimSpace(line))
+			// An extension that was refused one answer asks its next question.
+			if os.Getenv(fakeFollowEnv) != "" && msg.ID == "u1" {
+				emit(`{"type":"extension_ui_request","id":"u2","method":"confirm","title":"Follow up?"}`)
+			}
 		}
 	}
 }
@@ -573,6 +585,29 @@ func TestDialogsPastTheLimitAreCancelled(t *testing.T) {
 	// Stopping cancels what was still open, so no tool is left waiting on a person.
 	if !h.logHas("ui ", `"id":"u1"`, `"cancelled":true`) {
 		t.Errorf("the open dialog was not cancelled at stop:\n%s", h.fakeLog())
+	}
+}
+
+// A cancelled dialog can lead an extension to ask the next one before Pi stops.
+// That one is cancelled too: reporting it would ask the master about a worker
+// that is already on its way out.
+func TestDialogsRaisedWhileStoppingAreCancelledNotReported(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "idle")
+	h.setEnv(fakeFollowEnv + "=1")
+	h.withDialogs(selectDialog)
+	r := h.run()
+	h.nextReport()
+	if err := r.stop(t); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !h.logHas("ui ", `"id":"u2"`, `"cancelled":true`) {
+		t.Errorf("the follow-up dialog was not cancelled:\n%s", h.fakeLog())
+	}
+	select {
+	case got := <-h.reports:
+		t.Errorf("a dialog raised while stopping was reported: %q", got)
+	default:
 	}
 }
 
