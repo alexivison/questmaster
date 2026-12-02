@@ -46,10 +46,13 @@ struct ContractFixtureTests {
         }
         expect(headless.mode == "headless", "tracker mode did not decode")
         expect(headless.model == "claude-sonnet-5-5" && headless.reasoningEffort == "medium", "tracker model and reasoning_effort did not decode")
+        expect(headless.requestedModel == "sonnet" && headless.requestedReasoningEffort == "high", "tracker requested_model and requested_reasoning_effort did not decode")
+        expect(session.requestedModel.isEmpty && session.requestedReasoningEffort.isEmpty, "a row that took its defaults gained a launch request")
         expect(HeadlessJump.needsTUI(headless) && !HeadlessJump.needsTUI(session), "only the headless golden row needs the TUI")
         guard var pi = tracker.repos.flatMap(\.sessions).first(where: { $0.id == "qm-pi" }) else {
             fail("Pi tracker session missing")
         }
+        expect(pi.requestedModel == "example-model" && pi.requestedReasoningEffort.isEmpty, "the Pi row's requested model did not decode on its own")
         expect(TrackerRowText.snippet(for: pi) == "Reviewing index changes", "the active Pi heading should appear on its plate")
         pi.state = "done"
         expect(TrackerRowText.snippet(for: pi) == "I will look at the changed files.", "the plate should return to narration after Pi finishes")

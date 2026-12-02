@@ -66,6 +66,9 @@ public final class WorkerChatStore {
     public private(set) var workers: [WorkerLogWorker] = []
     /// Whether the tab row shows: from two workers on. The view, the dropdown's room and the tab keys all follow this.
     public var showsTabs: Bool { WorkerLogFilter.showsTabs(for: workers) }
+    /// The worker tag under the Action chip: the selected tab's worker, or a master's only worker. Nil on the All tab, and
+    /// with no worker attached. It follows the worker's row, so it changes as the worker's state, model and turn do.
+    public private(set) var tag: WorkerTag?
     /// A single muted notice naming the workers whose log the last pull couldn't read; cleared by a clean pull.
     public private(set) var readNotice: String?
     /// Changes with every replacement of `lines`, so a view can tell one update from the next.
@@ -89,6 +92,8 @@ public final class WorkerChatStore {
     /// Each master's selected worker tab, by master id; a master on the All tab has no entry.
     @ObservationIgnored private var savedWorkerTabs: [String: String] = [:]
     @ObservationIgnored private var workerOrder: [String] = []
+    /// The attached master's worker rows as the last sync saw them, which the tag draws from.
+    @ObservationIgnored private var workerRows: [TrackerSession] = []
     @ObservationIgnored private var nextSequence = 0
     @ObservationIgnored private var trackerNames: [String: String] = [:]
     @ObservationIgnored private var feedNames: [String: String] = [:]
@@ -219,7 +224,9 @@ public final class WorkerChatStore {
             fingerprint = nextFingerprint
             pullWanted = masterID != nil
         }
+        workerRows = group
         updateWorkerInfo(group)
+        refreshTag()
         return nextRequest()
     }
 
@@ -308,6 +315,8 @@ public final class WorkerChatStore {
         menu = WorkerLogMenu()
         workers = []
         workerOrder = []
+        workerRows = []
+        tag = nil
         allLines = []
         generation += 1
         cursors = [:]
@@ -389,6 +398,7 @@ public final class WorkerChatStore {
         allLines = build.lines
         setLines(allLines.filter(filter.allows), replaced: filterChanged)
         updateReadNotice()
+        refreshTag()
     }
 
     /// Brings `workers` up to date with the tracker and falls back to All when the selected worker is gone. Returns
@@ -407,6 +417,15 @@ public final class WorkerChatStore {
 
     private func refilter() {
         setLines(allLines.filter(filter.allows), replaced: true)
+        refreshTag()
+    }
+
+    /// Sets the tag only when it changed, so a sync that changes nothing the tag shows invalidates nothing.
+    private func refreshTag() {
+        let next = WorkerTag.resolve(workers: workers, selectedID: filter.workerID, rows: workerRows)
+        if next != tag {
+            tag = next
+        }
     }
 
     /// True when the raw-record cap dropped every record of a line on screen. The cap drops the oldest

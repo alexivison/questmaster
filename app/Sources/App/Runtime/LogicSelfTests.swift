@@ -364,6 +364,9 @@ enum LogicSelfTests {
         ("testWorkerLogChipNamesTheTicksInTheDesignsColoursAndGrowsWithThem", testWorkerLogChipNamesTheTicksInTheDesignsColoursAndGrowsWithThem),
         ("testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody", testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody),
         ("testWorkerLogChipShowsOnlyWhileAMasterIsAttached", testWorkerLogChipShowsOnlyWhileAMasterIsAttached),
+        ("testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours", testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours),
+        ("testWorkerTagSitsUnderTheChipAndOverTheFeed", testWorkerTagSitsUnderTheChipAndOverTheFeed),
+        ("testWorkerTagTimeReadsAsTheTrackerPlateDoes", testWorkerTagTimeReadsAsTheTrackerPlateDoes),
         ("testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond", testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond),
         ("testWorkerLogTabsScrollToTheSelection", testWorkerLogTabsScrollToTheSelection),
         ("testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs", testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs),
@@ -12184,6 +12187,142 @@ enum LogicSelfTests {
         try expect(try ink() == nil, "a log with nothing attached should be blank, without the chip")
         _ = chat.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
         try expect(try ink() != nil, "the chip should come back with the master")
+    }
+
+    private static func workerTagRow(state: String = "working", lifecycle: String = "active", since: Date? = nil, model: String = "", effort: String = "") -> TrackerSession {
+        TrackerSession(
+            id: "w1", title: "Worker 1", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: state,
+            lifecycle: lifecycle, parentID: "m", elapsedSince: since, model: model, reasoningEffort: effort
+        )
+    }
+
+    /// The tag is the design's plate: 50 high, its title on the 21st line from the plate's top, its model line on the 38th and
+    /// its time on the 29th, the title and the time in the body colour and the model line in the meta colour. A worker that is
+    /// not working shows no time, and the outline's corners are cut.
+    private static func testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours() throws {
+        let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
+        let height = WorkerTagMetrics.height
+        let size = CGSize(width: width, height: height)
+        let scale: CGFloat = 2
+        let textColumns = Int(WorkerTagMetrics.textX)..<Int(WorkerTagMetrics.textX) + 90
+        let timeStart = width - WorkerTagMetrics.inset - WorkerTagMetrics.timeWidth
+        let timeColumns = Int(timeStart) - 2..<Int(width - WorkerTagMetrics.inset) + 2
+
+        let sized = try fittingSize(of: WorkerTagView(tag: WorkerTag(worker: workerTagRow(), title: "Worker 1")).frame(width: width))
+        try expect(sized.height == height, "the tag should be \(height) high, got \(sized.height)")
+
+        func baselineBottom(_ bitmap: NSBitmapImageRep, columns: Range<Int>, rows: Range<Int>) -> CGFloat? {
+            inkEdges(bitmap, scale: scale, columns: columns, rows: rows, over: AppPalette.item)?.bottom
+        }
+        let titled = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle"), title: "worker-title")), size: size, scale: scale)
+        try expect(abs((baselineBottom(titled, columns: textColumns, rows: 5..<30) ?? -1) - WorkerTagMetrics.titleBaseline) <= 0.5,
+                   "the title should end on its baseline \(WorkerTagMetrics.titleBaseline), got \(String(describing: baselineBottom(titled, columns: textColumns, rows: 5..<30)))")
+        try expectInkColor(brightestInk(titled, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the title")
+        try expect(baselineBottom(titled, columns: timeColumns, rows: 15..<35) == nil, "an idle worker should show no time")
+
+        let model = try drawnBitmap(
+            WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", model: "claude-haiku-5-5", effort: "max"), title: "")), size: size, scale: scale
+        )
+        try expect(abs((baselineBottom(model, columns: textColumns, rows: 28..<46) ?? -1) - WorkerTagMetrics.detailBaseline) <= 0.5,
+                   "the model line should end on its baseline \(WorkerTagMetrics.detailBaseline), got \(String(describing: baselineBottom(model, columns: textColumns, rows: 28..<46)))")
+        try expectInkColor(brightestInk(model, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the model line")
+
+        let working = try drawnBitmap(
+            WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776)), title: "")), size: size, scale: scale
+        )
+        try expect(abs((baselineBottom(working, columns: timeColumns, rows: 15..<35) ?? -1) - WorkerTagMetrics.timeBaseline) <= 0.5,
+                   "the time should end on its baseline \(WorkerTagMetrics.timeBaseline), got \(String(describing: baselineBottom(working, columns: timeColumns, rows: 15..<35)))")
+        try expectInkColor(brightestInk(working, scale: scale, columns: CGFloat(timeColumns.lowerBound)..<CGFloat(timeColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the time")
+
+        let outline = WorkerTagPlateShape().path(in: CGRect(origin: .zero, size: size))
+        try expect(outline.boundingRect == CGRect(origin: .zero, size: size), "the outline should fill the tag, got \(outline.boundingRect)")
+        try expect(outline.contains(CGPoint(x: width / 2, y: height / 2)) && outline.contains(CGPoint(x: 1, y: height / 2)) && outline.contains(CGPoint(x: width / 2, y: 1)), "the plate should be solid along its edges")
+        for corner in [CGPoint(x: 1, y: 1), CGPoint(x: width - 1, y: 1), CGPoint(x: 1, y: height - 1), CGPoint(x: width - 1, y: height - 1)] {
+            try expect(!outline.contains(corner), "the corner at \(corner) should be cut")
+        }
+    }
+
+    /// The tag sits `contentGap` under the chip, or `bodyTopInset` under the top with no chip, and the feed starts where the
+    /// tag ends, so its lines never run under the plate.
+    private static func testWorkerTagSitsUnderTheChipAndOverTheFeed() throws {
+        func host(chip: Bool) throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize) {
+            let chat = WorkerChatStore()
+            let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+                + (1...2).map { TrackerSession(id: "w\($0)", title: "Worker \($0)", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: "working", parentID: "m", elapsedSince: Date().addingTimeInterval(-60)) }
+            guard let request = chat.sync(selectedSessionID: "m", sessions: sessions, isVisible: true) else {
+                throw TestFailure("opening the dock should have produced a request")
+            }
+            let entries = (0..<30).map { WorkerFeedEntry(timestamp: String(format: "2026-10-07T08:%02d:00.000Z", $0), workerID: "w1", workerTitle: "Worker 1", kind: "say", text: "line \($0)") }
+            _ = chat.receive(WorkerFeedPayload(entries: entries), for: request)
+            if chip {
+                chat.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .message) ?? 0)
+            }
+            chat.selectWorker("w1")
+            let size = CGSize(width: DockWidthPreference.panelWidth, height: 400)
+            let hosting = NSHostingView(rootView: AnyView(WorkerChatDockView(store: chat, areaFocused: true).background(AppPalette.panel.swiftUI)))
+            hosting.frame = NSRect(origin: .zero, size: size)
+            let window = HeadlessWindow(size: size)
+            window.contentView = hosting
+            window.show()
+            try pumpOneMainRunLoopTurn()
+            hosting.layoutSubtreeIfNeeded()
+            return (window, hosting, size)
+        }
+        /// Where the plate's top border is, in points from the top, in the column `x` past the chip's right edge.
+        func plateTop(_ view: (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize), x: Int, above limit: CGFloat) throws -> CGFloat? {
+            let bitmap = try snapshot(view.hosting, size: view.size, scale: 2)
+            return inkEdges(bitmap, scale: 2, columns: x..<x + 1, rows: 0..<Int(limit), over: AppPalette.panel)?.top
+        }
+        func feedTop(_ view: (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize)) -> CGFloat? {
+            func scrollViews(in root: NSView) -> [NSScrollView] {
+                (root as? NSScrollView).map { [$0] } ?? root.subviews.flatMap { scrollViews(in: $0) }
+            }
+            let tops = scrollViews(in: view.hosting).map { scrollView -> CGFloat in
+                let rect = scrollView.convert(scrollView.bounds, to: view.hosting)
+                return view.hosting.isFlipped ? rect.minY : view.hosting.bounds.height - rect.maxY
+            }
+            return tops.min()
+        }
+        let chipHeight = try fittingSize(of: WorkerLogChipRow(summary: "Message", onClear: {}).fixedSize(horizontal: true, vertical: false)).height
+
+        // The chip is the first thing in the dock, so the tag stands `contentGap` under its row.
+        let chipped = try host(chip: true)
+        defer { chipped.window.close() }
+        let expectedChipped = chipHeight + PanelHeaderMetrics.contentGap
+        let chippedFeed = feedTop(chipped)
+        try expect(chippedFeed.map { abs($0 - (expectedChipped + WorkerTagMetrics.height)) <= 0.5 } == true,
+                   "the feed should start where the tag ends, \(expectedChipped + WorkerTagMetrics.height) down, got \(String(describing: chippedFeed))")
+        // The plate's border is one point of `line` and its fill all but the panel's, so the first ink in a column past the chip is its top.
+        let chippedPlate = try plateTop(chipped, x: 300, above: expectedChipped + WorkerTagMetrics.height)
+        try expect(chippedPlate.map { abs($0 - expectedChipped) <= 0.5 } == true,
+                   "the tag should sit \(PanelHeaderMetrics.contentGap) under the chip row (\(expectedChipped) down), got \(String(describing: chippedPlate))")
+
+        // With no chip the tag takes the chip's place, `bodyTopInset` under the top.
+        let bare = try host(chip: false)
+        defer { bare.window.close() }
+        let expectedBare = PanelHeaderMetrics.bodyTopInset
+        let bareFeed = feedTop(bare)
+        try expect(bareFeed.map { abs($0 - (expectedBare + WorkerTagMetrics.height)) <= 0.5 } == true,
+                   "with no chip the feed should start \(expectedBare + WorkerTagMetrics.height) down, got \(String(describing: bareFeed))")
+        let barePlate = try plateTop(bare, x: 300, above: expectedBare + WorkerTagMetrics.height)
+        try expect(barePlate.map { abs($0 - expectedBare) <= 0.5 } == true,
+                   "with no chip the tag should sit \(expectedBare) under the top, got \(String(describing: barePlate))")
+    }
+
+    /// The tag's time is the plate's: the same elapsed instant, the same units, and the same rule that only a working
+    /// worker has one.
+    private static func testWorkerTagTimeReadsAsTheTrackerPlateDoes() throws {
+        let since = Date().addingTimeInterval(-776)
+        for (state, lifecycle) in [("working", "active"), ("idle", "active"), ("blocked", "active"), ("done", "active"), ("needs-input", "active"), ("working", "stopped")] {
+            let row = workerTagRow(state: state, lifecycle: lifecycle, since: since)
+            for offset in [776.0, 777, 835, 3_599, 3_600, 5_400, 90_000] {
+                let now = since.addingTimeInterval(offset)
+                let plate = TrackerRenderer.durationLabel(for: row, now: now)
+                let expected = plate.isEmpty ? nil : TrackerSession.unitTime(plate)
+                let shown = WorkerTag(worker: row, title: "Worker 1").turnTime(at: now)
+                try expect(shown == expected, "a \(state) (\(lifecycle)) worker \(Int(offset)) s into its turn should read \(String(describing: expected)) as on its plate, got \(String(describing: shown))")
+            }
+        }
     }
 
     /// The tab row alone at the panel's width, over the panel fill, selecting `selected`. Assign `rootView` to change it.

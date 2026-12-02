@@ -205,6 +205,9 @@ func serveContractFixtures() []contractFixture {
 			Model:           "claude-sonnet-5-5",
 			ReasoningEffort: "medium",
 			Repo:            RepoSnapshot{Identity: "/tmp/questmaster/.git", Name: "questmaster", Color: "green"},
+
+			RequestedModel:           "sonnet",
+			RequestedReasoningEffort: "high",
 		}, {
 			ID:         "qm-pi",
 			Title:      "Inspect the index",
@@ -215,6 +218,8 @@ func serveContractFixtures() []contractFixture {
 			PiProgress: "Reviewing index changes",
 			Narration:  "I will look at the changed files.",
 			Repo:       RepoSnapshot{Identity: "/tmp/questmaster/.git", Name: "questmaster", Color: "green"},
+
+			RequestedModel: "example-model",
 		}},
 		Projects: []ProjectSnapshot{{
 			ID:          "/tmp/questmaster/.git",

@@ -246,6 +246,17 @@ func (m Manifest) ActualAgentRuntime() (model, reasoningEffort string) {
 	return "", ""
 }
 
+// RequestedAgentRuntime returns the model and reasoning effort the agent was
+// launched with on request, empty for a value that took its default.
+func (m Manifest) RequestedAgentRuntime() (model, reasoningEffort string) {
+	for _, spec := range m.Agents {
+		if spec.Role == "agent" && spec.Name != "" {
+			return spec.Model, spec.ReasoningEffort
+		}
+	}
+	return "", ""
+}
+
 // AgentSessionType derives managed roles from the agent and parent fields.
 func (m Manifest) AgentSessionType() string {
 	if m.ExtraString("parent_session") != "" {

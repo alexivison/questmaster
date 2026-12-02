@@ -130,7 +130,11 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   `quest-files`, capped at 20 per quest and 25 MiB each; add/edit mutations accept `attach_paths` and edit accepts
   `detach_ids`. Removing an attachment or its quest removes the copy. These fields are additive.
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the
-  `model` and `reasoning_effort` it reported at start. They are additive.
+  `model` and `reasoning_effort` it reported at start. They are additive. Rows may also carry
+  `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever the
+  mode), each omitted when the launch took its default; the Worker Log's worker tag shows the
+  reported value, else the requested one. They are additive. The tag's turn time is `elapsed_since`,
+  as on the plates.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
   outside active work and is separate from narration and the Worker Log. It is additive.
   The worker feed has a hidden `thinking` entry kind: one per completed thinking or reasoning block, capped with
