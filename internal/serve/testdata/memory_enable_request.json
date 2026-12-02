@@ -1,0 +1,8 @@
+{
+  "id": "memory-enable-request",
+  "method": "memory.enable",
+  "data": {
+    "enabled": false
+  },
+  "protocol_version": 3
+}

@@ -2,7 +2,6 @@ package state
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -42,8 +41,7 @@ func CreateArtifactAt(root, sessionID string, opts ArtifactCreateOptions) (Artif
 	id := fmt.Sprintf("art-%x", idBytes)
 	key := "ungrouped"
 	if opts.ProjectID != "" {
-		sum := sha256.Sum256([]byte(opts.ProjectID))
-		key = fmt.Sprintf("project-%x", sum[:8])
+		key = ProjectStorageKey(opts.ProjectID)
 	}
 	library := filepath.Join(root, "artifact-files")
 	projectDir := filepath.Join(library, key)

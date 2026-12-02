@@ -157,7 +157,7 @@ func TestSystemPromptForRoleClassVoice(t *testing.T) {
 	for _, class := range classVoiceClasses() {
 		t.Run(class, func(t *testing.T) {
 			t.Parallel()
-			if got, want := systemPromptForRole(RoleMaster, class, master, worker, ""), master+"\n\n"+ClassVoice(class); got != want {
+			if got, want := systemPromptForRole(RoleMaster, class, master, worker, "", ""), master+"\n\n"+ClassVoice(class); got != want {
 				t.Fatalf("master systemPromptForRole(%q) = %q, want %q", class, got, want)
 			}
 		})
@@ -165,14 +165,14 @@ func TestSystemPromptForRoleClassVoice(t *testing.T) {
 	t.Run("worker ignores class", func(t *testing.T) {
 		t.Parallel()
 		for _, class := range classVoiceClasses() {
-			if got, want := systemPromptForRole(RoleWorker, class, master, worker, "worker brief"), worker+"\n\nworker brief"; got != want {
+			if got, want := systemPromptForRole(RoleWorker, class, master, worker, "worker brief", ""), worker+"\n\nworker brief"; got != want {
 				t.Fatalf("worker systemPromptForRole(%q) = %q, want %q", class, got, want)
 			}
 		}
 	})
 	t.Run("classless master", func(t *testing.T) {
 		t.Parallel()
-		if got := systemPromptForRole(RoleMaster, "", master, worker, ""); got != master {
+		if got := systemPromptForRole(RoleMaster, "", master, worker, "", ""); got != master {
 			t.Fatalf("classless master systemPromptForRole() = %q, want %q", got, master)
 		}
 	})

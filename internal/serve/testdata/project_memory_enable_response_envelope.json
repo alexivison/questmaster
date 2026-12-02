@@ -1,0 +1,11 @@
+{
+  "protocol_version": 3,
+  "type": "response",
+  "id": "project-memory-enable-request",
+  "ok": true,
+  "topic": "project.memory.enable",
+  "data": {
+    "project_id": "/tmp/questmaster/.git",
+    "enabled": false
+  }
+}
