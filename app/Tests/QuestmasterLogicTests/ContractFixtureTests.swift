@@ -13,6 +13,8 @@ struct ContractFixtureTests {
             let hookRefresh = try requireUpdate("tmux_hook_refresh_event.json").tmuxHooks
             expect(hookRefresh?.refresh == true && hookRefresh?.notifications.isEmpty == true, "tmux hook refresh did not decode")
             try agentAvailabilityFixturesMatch()
+            try projectMemoryEditFixturesMatch()
+            try memorySwitchFixturesMatch()
             let emptyCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data("{}".utf8))
             expect(emptyCounts == PullRequestCounts(), "omitted PR counts should default to zero")
             let sparseCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data(#"{"merged":2,"future":7}"#.utf8))
@@ -77,6 +79,9 @@ struct ContractFixtureTests {
         expect(tracker.projects.first?.id == "/tmp/questmaster/.git", "tracker project id did not decode")
         expect(tracker.projects.first?.path == "/tmp/questmaster", "tracker project path did not decode")
         expect(tracker.unlistedFolders == [TrackerUnlistedFolder(path: "/tmp/questmaster/loose-notes", sessionCount: 2)], "tracker unlisted folders did not decode")
+        let memorySwitch = try decodeFixture(TrackerSnapshot.self, "tracker_memory_switch_payload.json")
+        expect(memorySwitch.memoryDisabled, "the tracker's memory_disabled should decode as memory off")
+        expect(memorySwitch.projects.map(\.memoryDisabled) == [true, false], "each project's memory_disabled should decode, with an omitted key meaning memory on")
 
         let suggestions = try decodeFixture(DirSuggestFixture.self, "dir_suggest_payload.json")
         expect(suggestions.suggestions == ["/tmp/project-app", "/tmp/project-log"], "dir_suggest suggestions did not decode")
@@ -198,6 +203,38 @@ struct ContractFixtureTests {
         expect(golden?.isEqual(actual) == true, "agent availability mutation drifted from the golden")
     }
 
+    private static func projectMemoryEditFixturesMatch() throws {
+        let request = try ServeMutationRequests.projectMemoryEdit(projectID: "/tmp/questmaster/.git", sessionID: "qm-demo")
+        let golden = try decodeFixture(ProjectMemoryEditRequestFixture.self, "project_memory_edit_request.json")
+        expect(golden.method == request.method, "project memory edit method drifted from the golden")
+        expect(golden.data == request.data, "project memory edit data drifted from the golden")
+
+        let response = try decodeFixture(ProjectMemoryEditEnvelopeFixture.self, "project_memory_edit_response_envelope.json")
+        expect(response.ok, "the project memory edit reply should be ok")
+        expect(response.topic == request.method, "project memory edit reply topic drifted from the request method")
+        expect(response.data.projectID == "/tmp/questmaster/.git" && response.data.sessionID == "qm-demo" && response.data.windowID == "@7",
+               "project memory edit reply fields drifted from the golden")
+    }
+
+    private static func memorySwitchFixturesMatch() throws {
+        let request = ServeMutationRequests.memoryEnable(enabled: false)
+        let sent = request.jsonObject(id: "memory-enable-request")
+        let golden = try JSONSerialization.jsonObject(with: fixtureData("memory_enable_request.json")) as? [String: Any]
+        expect(sent["id"] as? String == golden?["id"] as? String && sent["method"] as? String == golden?["method"] as? String, "memory.enable id or method drifted from the golden")
+        expect((sent["data"] as? NSDictionary)?.isEqual(golden?["data"] as? NSDictionary) == true, "memory.enable data drifted from the golden: enabled must be a JSON boolean")
+        let reply = try decodeFixture(MemorySwitchEnvelopeFixture.self, "memory_enable_response_envelope.json")
+        expect(reply.ok && reply.topic == request.method && reply.data.enabled == false, "memory.enable reply drifted from the golden")
+
+        let projectRequest = try ServeMutationRequests.projectMemoryEnable(projectID: "/tmp/questmaster/.git", enabled: false)
+        let projectSent = projectRequest.jsonObject(id: "project-memory-enable-request")
+        let projectGolden = try JSONSerialization.jsonObject(with: fixtureData("project_memory_enable_request.json")) as? [String: Any]
+        expect(projectSent["id"] as? String == projectGolden?["id"] as? String && projectSent["method"] as? String == projectGolden?["method"] as? String, "project.memory.enable id or method drifted from the golden")
+        expect((projectSent["data"] as? NSDictionary)?.isEqual(projectGolden?["data"] as? NSDictionary) == true, "project.memory.enable data drifted from the golden")
+        let projectReply = try decodeFixture(MemorySwitchEnvelopeFixture.self, "project_memory_enable_response_envelope.json")
+        expect(projectReply.ok && projectReply.topic == projectRequest.method && projectReply.data.projectID == "/tmp/questmaster/.git" && projectReply.data.enabled == false,
+               "project.memory.enable reply drifted from the golden")
+    }
+
     private static func decodeFixture<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
         try JSONDecoder().decode(T.self, from: fixtureData(name))
     }
@@ -251,6 +288,45 @@ struct ContractFixtureTests {
 private struct AgentAvailabilityEnvelopeFixture: Decodable {
     let topic: String
     let data: AgentAvailability
+}
+
+private struct ProjectMemoryEditRequestFixture: Decodable {
+    let method: String
+    let data: [String: String]
+}
+
+private struct ProjectMemoryEditEnvelopeFixture: Decodable {
+    struct Payload: Decodable {
+        let projectID: String
+        let sessionID: String
+        let windowID: String
+
+        enum CodingKeys: String, CodingKey {
+            case projectID = "project_id"
+            case sessionID = "session_id"
+            case windowID = "window_id"
+        }
+    }
+
+    let ok: Bool
+    let topic: String
+    let data: Payload
+}
+
+private struct MemorySwitchEnvelopeFixture: Decodable {
+    struct Payload: Decodable {
+        let projectID: String?
+        let enabled: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case projectID = "project_id"
+            case enabled
+        }
+    }
+
+    let ok: Bool
+    let topic: String
+    let data: Payload
 }
 
 private struct DirSuggestFixture: Decodable {

@@ -38,12 +38,15 @@ struct SettingsSheetPresentation: Identifiable {
     var openTmuxConfig: TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
 }
 
-/// settings-models.svg (900 x 780): the sections as pill tabs down the left (250 wide), and the selected
-/// section on the right (x 290-880): the agent tabs and availability switch, then a "Master" and a "Worker"
-/// section, each a bold title over a vine-ended rule and separate searchable model and reasoning fields.
+/// settings-models.svg, widened to the sheet's 1000 x 860: the sections as pill tabs down the left (280 wide, with a
+/// project's tab indented under Projects), and the selected section on the right (660 wide): the agent tabs and
+/// availability switch, then a "Master" and a "Worker" section, each a bold title over a vine-ended rule and separate
+/// searchable model and reasoning fields.
 enum SettingsMetrics {
     static let inset = PanelMetrics.contentInset
-    static let sidebarWidth: CGFloat = 250
+    static let sidebarWidth: CGFloat = 280
+    /// A project's tab sits this far in from the sidebar's edge, under Projects.
+    static let projectIndent = Space.section
     static let columnSpacing = Space.section
     static let columnWidth = SettingsSheetModel.sheetSize.width - 2 * inset - sidebarWidth - columnSpacing
     static let sidebarSpacing = Space.section
@@ -70,20 +73,18 @@ enum SettingsMetrics {
     static let skeletonPulseTo = 0.7
 }
 
-/// The sidebar's sections. Only the ones that exist are listed; a new one is a new case.
-enum SettingsSection: CaseIterable {
-    case modelsAndReasoning
-    case projects
-    case tracker
-    case watcher
-    case tmux
-
-    var title: String {
+extension SettingsSection {
+    /// The sidebar's label. A project's is its name, which the sheet reads from the snapshot.
+    func title(projectName: String?) -> String {
         switch self {
         case .modelsAndReasoning:
             return "Models and Reasoning"
         case .projects:
             return "Projects"
+        case .project:
+            return projectName ?? "Project"
+        case .memory:
+            return "Memory"
         case .tmux:
             return "Tmux"
         case .watcher:
@@ -97,8 +98,10 @@ enum SettingsSection: CaseIterable {
         switch self {
         case .modelsAndReasoning:
             return .settingsModelsBrain
-        case .projects:
+        case .projects, .project:
             return .settingsProjectsFolder
+        case .memory:
+            return .artifactMarkdownNotebook
         case .tmux:
             return .discShellTerminal
         case .watcher:
@@ -134,7 +137,7 @@ struct SettingsSheetView: View {
                 sectionColumn
             }
             .padding(.horizontal, SettingsMetrics.inset)
-            // Greedy on height so this area absorbs the sheet's fixed 900 x 780 footprint and the
+            // Greedy on height so this area absorbs the sheet's fixed 1000 x 860 footprint and the
             // content stays pinned to the top.
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -151,24 +154,49 @@ struct SettingsSheetView: View {
         section.icon.image(glyphSide: SettingsMetrics.sectionIconSide, canvasSide: PillTabMetrics.iconSide, tint: tint)
     }
 
+    /// Every page in sidebar order, in a list that scrolls once the projects no longer fit. A project's tab is indented under
+    /// Projects, and the list keeps the selected page in view.
     private var sidebar: some View {
-        VStack(spacing: SettingsMetrics.sidebarSpacing) {
-            ForEach(SettingsSection.allCases, id: \.self) { section in
-                let selected = section == model.section
-                let look: OutlineLook = selected ? .tabSelected : .tabRest
-                PillTab(
-                    title: section.title,
-                    icon: sectionImage(section, tint: look.label.color),
-                    look: look,
-                    selected: selected,
-                    help: "\(section.title) settings",
-                    accessibilityLabel: "Settings section \(section.title)"
-                )
-                .contentShape(Rectangle())
-                .onTapGesture { model.selectSection(section) }
+        ScrollViewReader { reader in
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: SettingsMetrics.sidebarSpacing) {
+                    ForEach(SettingsSidebar.sections(projectIDs: model.projectIDs), id: \.self) { section in
+                        sidebarTab(section)
+                            .padding(.leading, sidebarIndent(section))
+                            .id(section)
+                    }
+                }
+                .frame(width: SettingsMetrics.sidebarWidth)
+            }
+            .onChange(of: model.section) { _, next in
+                reader.scrollTo(next)
             }
         }
         .frame(width: SettingsMetrics.sidebarWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func sidebarTab(_ section: SettingsSection) -> some View {
+        let selected = section == model.section
+        let look: OutlineLook = selected ? .tabSelected : .tabRest
+        let title = section.title(projectName: model.projectName(for: section))
+        return PillTab(
+            title: title,
+            icon: sectionImage(section, tint: look.label.color),
+            look: look,
+            selected: selected,
+            help: "\(title) settings",
+            accessibilityLabel: "Settings section \(title)"
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { model.selectSection(section) }
+    }
+
+    private func sidebarIndent(_ section: SettingsSection) -> CGFloat {
+        if case .project = section {
+            return SettingsMetrics.projectIndent
+        }
+        return 0
     }
 
     private var sectionColumn: some View {
@@ -178,6 +206,10 @@ struct SettingsSheetView: View {
                 modelsColumn
             case .projects:
                 SettingsProjectsView(model: model.projects)
+            case .project:
+                ProjectSettingsView(model: model.projectSettings)
+            case .memory:
+                MemoryPageView(model: model.memory)
             case .tmux:
                 TmuxSettingsView(model: model.tmux)
             case .watcher:
@@ -258,7 +290,7 @@ struct SettingsSheetView: View {
                 set: { model.setAgentEnabled(agent, enabled: $0) }
             ))
             .labelsHidden()
-            .toggleStyle(SettingsAgentSwitchStyle())
+            .toggleStyle(SettingsSwitchStyle())
             .overlay {
                 if model.isAvailabilityToggleFocused(for: agent) {
                     Capsule()
@@ -330,36 +362,6 @@ struct SettingsSheetView: View {
                     onSelect: { model.pickSuggestion(visibleRow: $0) }
                 ) : nil)
             }
-        }
-    }
-}
-
-private struct SettingsAgentSwitchStyle: ToggleStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            configuration.isOn.toggle()
-        } label: {
-            let look = AppPalette.settingsSwitch(isOn: configuration.isOn)
-            Capsule()
-                .fill(look.track.swiftUI)
-                .overlay { Capsule().strokeBorder(look.border.swiftUI, lineWidth: Token.Size.divider) }
-                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle()
-                        .fill(look.thumb.swiftUI)
-                        .frame(width: ControlHeight.chip, height: ControlHeight.chip)
-                        .padding(.horizontal, Token.Size.hairline)
-                }
-                .frame(width: Space.group, height: Space.section)
-        }
-        .buttonStyle(.plain)
-        .opacity(isEnabled ? 1 : Token.Opacity.dimmed)
-        .accessibilityRepresentation {
-            Toggle(isOn: Binding(get: { configuration.isOn }, set: { configuration.isOn = $0 })) {
-                configuration.label
-            }
-            .toggleStyle(.switch)
         }
     }
 }
@@ -457,11 +459,9 @@ private struct SettingsSkeletonControl: View {
 
 @MainActor
 final class SettingsSheetModel: ObservableObject {
-    /// Deliberately taller than the tab redesign's own content — the sheet
-    /// keeps its original footprint, with content anchored to the top
-    /// (`alignment: .top` on the frame below) rather than shrinking or
-    /// centering in the leftover space.
-    nonisolated static let sheetSize = CGSize(width: 900, height: 780)
+    /// The sheet's fixed footprint, sized for the sidebar's project pages. A window shorter than it scales the modal down to
+    /// fit (`ModalScaleView`). Content is anchored to the top (`alignment: .top` on the frame below), not centred.
+    nonisolated static let sheetSize = CGSize(width: 1000, height: 860)
 
     @Published var state = RoleDefaultsSettingsModel()
     @Published var section = SettingsSection.modelsAndReasoning
@@ -477,9 +477,12 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var focusedSpriteSetting = TrackerSpriteSetting.attached
     @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
     let projects: SettingsProjectsModel
+    let projectSettings: ProjectSettingsModel
+    let memory: MemoryPageModel
     let tmux: TmuxSettingsPageModel
-    /// The projects' changes redraw the sheet too, since its error row belongs to the sheet.
-    private var projectChanges: AnyCancellable?
+    /// The pages' changes redraw the sheet too, since its error row belongs to the sheet.
+    private var childChanges: [AnyCancellable] = []
+    private let runtime: RuntimeStore
 
     private let mutationClient: ServeMutationSending
     private let modelClient: ServeModelSuggesting?
@@ -510,16 +513,40 @@ final class SettingsSheetModel: ObservableObject {
         let rowCount = RoleDefaultsSettingsModel.defaultAgents.count * RoleDefaultsSettingsModel.roles.count
         modelRequestIDs = Array(repeating: 0, count: rowCount)
         effortRequestIDs = Array(repeating: 0, count: rowCount)
+        runtime = presentation.runtime
         projects = SettingsProjectsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
+        projectSettings = ProjectSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
+        memory = MemoryPageModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         tmux = TmuxSettingsPageModel(mutationClient: presentation.mutationClient, openEditor: presentation.openTmuxConfig)
-        projectChanges = projects.objectWillChange.sink { [weak self] _ in
-            self?.objectWillChange.send()
+        childChanges = [
+            projects.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
+            projectSettings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
+            memory.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
+        ]
+        projects.onOpenProject = { [weak self] projectID in
+            self?.selectSection(.project(projectID))
+        }
+        projectSettings.onMemoryOpened = { [weak self] in
+            self?.close()
         }
     }
 
-    /// A section's failed save, whichever section it came from, shows in the sheet's error row.
+    /// A page's failed save, whichever page it came from, shows in the sheet's error row.
     var visibleError: String? {
-        errorMessage ?? projects.errorMessage
+        errorMessage ?? projects.errorMessage ?? projectSettings.errorMessage ?? memory.errorMessage
+    }
+
+    /// The sidebar's project IDs, in the order the sidebar lists them.
+    var projectIDs: [String] {
+        runtime.snapshot.tracker.projects.map(\.id)
+    }
+
+    /// A project page's name in the sidebar, read from the snapshot; nil for every other page.
+    func projectName(for section: SettingsSection) -> String? {
+        guard case .project(let projectID) = section else {
+            return nil
+        }
+        return runtime.snapshot.tracker.projects.first { $0.id == projectID }?.name
     }
 
     var isAvailabilityLoaded: Bool { availability != nil }
@@ -764,12 +791,19 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     func selectSection(_ next: SettingsSection) {
+        let previous = section
+        if case .project = previous, next != previous {
+            projectSettings.leave()
+        }
         state.endPickerSearch()
         focusedAvailabilityToggleAgent = next == .modelsAndReasoning && !canUseAvailability(for: state.selectedAgent) ? state.selectedAgent : nil
         reviewerFieldFocused = false
         focusedSpriteSetting = .attached
         sinkNonce += 1
         section = next
+        if case .project(let projectID) = next, next != previous {
+            projectSettings.show(projectID: projectID)
+        }
         if next == .tmux { tmux.loadIfNeeded() }
     }
 
@@ -803,17 +837,13 @@ final class SettingsSheetModel: ObservableObject {
         }
     }
 
-    /// K and J step up and down through the sidebar's sections, wrapping as the agent tabs do. Arranging holds the section: Save
+    /// K and J step up and down through the sidebar's pages, wrapping as the agent tabs do. Arranging holds the section: Save
     /// or Esc ends it first.
     private func moveSection(_ delta: Int) {
         guard !projects.isArranging else {
             return
         }
-        let sections = SettingsSection.allCases
-        guard let index = sections.firstIndex(of: section) else {
-            return
-        }
-        selectSection(sections[(index + delta + sections.count) % sections.count])
+        selectSection(SettingsSidebar.step(from: section, by: delta, projectIDs: projectIDs))
     }
 
     func present() {
@@ -926,6 +956,10 @@ final class SettingsSheetModel: ObservableObject {
             return ModalKeyContext(focus: reviewerFieldFocused ? .line : nil, fieldCount: 2, hasTextFields: true, submitting: false, submits: true)
         case .tracker:
             return ModalKeyContext(focus: .select, fieldCount: TrackerSpriteSetting.allCases.count, hasTextFields: false, submitting: false, submits: false)
+        case .project:
+            return projectSettings.keyContext
+        case .memory:
+            return memory.keyContext
         }
     }
 
@@ -933,6 +967,8 @@ final class SettingsSheetModel: ObservableObject {
         switch section {
         case .modelsAndReasoning, .tracker: break
         case .projects: projects.submit()
+        case .project: projectSettings.submit()
+        case .memory: memory.submit()
         case .tmux: tmux.performFocused()
         case .watcher: toggleReviewerFieldFocus()
         }
@@ -971,6 +1007,11 @@ final class SettingsSheetModel: ObservableObject {
             sinkNonce += 1
         case .projects:
             projects.moveHighlight(by: delta)
+        case .project:
+            sinkNonce += 1
+            projectSettings.moveFocus(by: delta)
+        case .memory:
+            memory.moveHighlight(by: delta)
         case .tmux:
             tmux.moveFocus(delta)
         case .watcher:
@@ -986,6 +1027,10 @@ final class SettingsSheetModel: ObservableObject {
             cycleFocusedValue(delta)
         case .tracker:
             setSpriteSize(spriteSize(for: focusedSpriteSetting).stepped(by: delta), for: focusedSpriteSetting)
+        case .project:
+            projectSettings.cycleColor(delta)
+        case .memory:
+            memory.cycle(delta)
         default:
             break
         }
@@ -994,6 +1039,9 @@ final class SettingsSheetModel: ObservableObject {
     private func handleFieldKey(_ event: NSEvent) -> Bool {
         let press = event.keymapPress
         if section == .watcher && reviewerFieldFocused {
+            return false
+        }
+        if case .project = section, projectSettings.isTyping {
             return false
         }
         if section == .modelsAndReasoning,
@@ -1021,6 +1069,12 @@ final class SettingsSheetModel: ObservableObject {
         }
         if section == .projects {
             return projects.handleKey(press)
+        }
+        if case .project = section {
+            return projectSettings.handleFieldKey(event)
+        }
+        if section == .memory {
+            return memory.handleKey(press)
         }
         if section == .watcher || section == .tracker {
             return false

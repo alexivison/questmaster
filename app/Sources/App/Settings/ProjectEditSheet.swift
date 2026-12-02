@@ -2,7 +2,7 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// What the Edit Project sheet opens with: the draft and the client its Save sends through.
+/// What the Add Project sheet opens with: the draft and the client its Save sends through.
 struct ProjectEditPresentation: Identifiable {
     let id = UUID()
     let draft: ProjectEditDraft
@@ -16,9 +16,9 @@ enum ProjectEditField: Equatable {
     case color
 }
 
-/// Add Project: the path, the display name and the colour input; Edit Project: the name and the colour, under the
-/// shared header. Its keys are the colour
-/// input's own, then the shared modal keys (`ModalKeys`), as the tracker's edit sheets take them.
+/// Add Project: the path, the display name and the colour input, under the shared header. Its keys are the colour input's
+/// own, then the shared modal keys (`ModalKeys`), as the tracker's edit sheets take them. A project's name and colour are
+/// edited on its settings page instead.
 @MainActor
 final class ProjectEditModel: ObservableObject {
     @Published var draft: ProjectEditDraft
@@ -41,17 +41,13 @@ final class ProjectEditModel: ObservableObject {
         mutationClient = presentation.mutationClient
         dismissSheet = dismiss
         // Add Project starts at the path, unless a folder already filled it in: then the name is what's left to type.
-        let needsPath = presentation.draft.target == .add && presentation.draft.path.isEmpty
+        let needsPath = presentation.draft.path.isEmpty
         focus = needsPath ? .path : .name
-    }
-
-    var title: String {
-        draft.target == .add ? "Add Project" : "Edit Project"
     }
 
     /// The fields top to bottom, the order Tab moves between them.
     var fields: [ProjectEditField] {
-        draft.target == .add ? [.path, .name, .color] : [.name, .color]
+        [.path, .name, .color]
     }
 
     /// The sheet's first focus, its top field: the path when adding (it has to be given), else the name.
@@ -164,7 +160,7 @@ struct ProjectEditSheetView: View {
 
     var body: some View {
         ModalFormSheet(
-            title: model.title,
+            title: "Add Project",
             errorMessage: model.errorMessage,
             primaryLabel: "Save",
             canSubmit: true,
@@ -174,9 +170,7 @@ struct ProjectEditSheetView: View {
             onPrimary: model.submit
         ) {
             VStack(spacing: ModalFormMetrics.fieldSpacing) {
-                if model.fields.contains(.path) {
-                    pathField
-                }
+                pathField
                 nameField
                 ModalColorInput(
                     color: $model.color,

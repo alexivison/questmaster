@@ -446,6 +446,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 	}
 	l.manifestAgents = make([]state.AgentManifest, 0, len(manifestSpecs))
 	masterClass := s.parentMasterClass(m.ExtraString("parent_session"))
+	projectMemory := s.projectMemoryNote(m.Cwd)
 
 	for _, agentState := range manifestSpecs {
 		role := agent.Role(agentState.Role)
@@ -491,6 +492,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			Role:            agentRole,
 			Class:           m.DisplayClass(),
 			MasterClass:     masterClass,
+			ProjectMemory:   projectMemory,
 			StateRoot:       s.Store.Root(),
 			SystemBrief:     brief,
 			Continuing:      note == "",

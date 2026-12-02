@@ -145,6 +145,7 @@ When invoked with no subcommand, this CLI shows help.`,
 	root.AddCommand(newArtifactCmd(o.store, o.client))
 	root.AddCommand(newPRCmd(o.store, o.client))
 	root.AddCommand(newQuestCmd(o.store, o.client, o.repoRoot, router))
+	root.AddCommand(newMemoryCmd(o.store))
 	root.AddCommand(skillsCmd)
 	root.AddCommand(newSessionCmd(o.store, o.client, o.repoRoot, router))
 	root.AddCommand(newRepoCmd(o.store, router))

@@ -5,14 +5,17 @@ public struct ServeMutationRequest: Equatable {
     public let data: [String: String]
     /// List-valued fields, such as a reorder's project IDs, sent as JSON arrays.
     public let lists: [String: [String]]
+    /// Switch fields, sent as JSON booleans, as the memory switches require.
+    public let flags: [String: Bool]
 
-    public init(method: String, data: [String: String] = [:], lists: [String: [String]] = [:]) {
+    public init(method: String, data: [String: String] = [:], lists: [String: [String]] = [:], flags: [String: Bool] = [:]) {
         self.method = method
         self.data = data.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         var normalizedLists = lists.mapValues { $0.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } }
         // A file name may end in whitespace; file-picker paths must reach the daemon verbatim.
         normalizedLists["attach_paths"] = lists["attach_paths"]
         self.lists = normalizedLists
+        self.flags = flags
     }
 
     public func jsonObject(id: String) -> [String: Any] {
@@ -23,6 +26,9 @@ public struct ServeMutationRequest: Equatable {
         }
         for (key, values) in lists {
             payload[key] = values
+        }
+        for (key, flag) in flags {
+            payload[key] = flag
         }
         if !payload.isEmpty {
             object["data"] = payload
@@ -286,6 +292,27 @@ public enum ServeMutationRequests {
             throw ServeMutationRequestError.missing("project_ids")
         }
         return ServeMutationRequest(method: "project.reorder", lists: ["project_ids": ids])
+    }
+
+    /// Opens the project's memory note in an editor window of a managed session in that project. The backend refuses a
+    /// session outside the project.
+    public static func projectMemoryEdit(projectID: String, sessionID: String) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "project.memory.edit", data: [
+            "project_id": try required("project_id", projectID),
+            "session_id": try required("session_id", sessionID),
+        ])
+    }
+
+    /// The global memory switch. Off stops every project's note from being added to a new session.
+    public static func memoryEnable(enabled: Bool) -> ServeMutationRequest {
+        ServeMutationRequest(method: "memory.enable", flags: ["enabled": enabled])
+    }
+
+    /// One project's memory switch. Its note is added to a new session only while this and the global switch are on.
+    public static func projectMemoryEnable(projectID: String, enabled: Bool) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "project.memory.enable", data: [
+            "project_id": try required("project_id", projectID),
+        ], flags: ["enabled": enabled])
     }
 
     public static func startFromQuests(

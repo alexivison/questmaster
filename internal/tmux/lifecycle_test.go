@@ -532,16 +532,21 @@ func TestSplitWindow_Error(t *testing.T) {
 func TestNewWindow_Success(t *testing.T) {
 	t.Parallel()
 
+	want := []string{"new-window", "-P", "-F", "#{window_id}", "-t", "=qm-s:", "-n", "work", "-c", "/tmp", "echo hi"}
 	m := newMock(func(_ context.Context, args ...string) (string, error) {
-		if args[0] != "new-window" {
-			t.Errorf("expected new-window, got %s", args[0])
+		if !slices.Equal(args, want) {
+			t.Errorf("args = %q, want %q", args, want)
 		}
-		return "", nil
+		return "@3\n", nil
 	})
 	c := NewClient(m)
 
-	if err := c.NewWindow(t.Context(), "qm-s", "work", "/tmp"); err != nil {
+	id, err := c.NewWindow(t.Context(), "qm-s", "work", "/tmp", "echo hi")
+	if err != nil {
 		t.Fatalf("NewWindow: %v", err)
+	}
+	if id != "@3" {
+		t.Fatalf("NewWindow id = %q, want @3", id)
 	}
 }
 
@@ -553,7 +558,7 @@ func TestNewWindow_Error(t *testing.T) {
 	})
 	c := NewClient(m)
 
-	if err := c.NewWindow(t.Context(), "qm-s", "work", "/tmp"); err == nil {
+	if _, err := c.NewWindow(t.Context(), "qm-s", "work", "/tmp", "echo hi"); err == nil {
 		t.Fatal("expected error, got nil")
 	}
 }

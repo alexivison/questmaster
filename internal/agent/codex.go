@@ -66,7 +66,7 @@ func (c *Codex) BuildCmd(opts CmdOpts) string {
 	if opts.ReasoningEffort != "" {
 		settings = append(settings, "model_reasoning_effort="+strconv.Quote(opts.ReasoningEffort))
 	}
-	if prompt := systemPromptForRole(opts.Role, opts.Class, c.MasterPrompt(), c.WorkerPrompt(), opts.SystemBrief); prompt != "" {
+	if prompt := systemPromptForRole(opts.Role, opts.Class, c.MasterPrompt(), c.WorkerPrompt(), opts.SystemBrief, opts.ProjectMemory); prompt != "" {
 		settings = append(settings, "developer_instructions="+strconv.Quote(prompt))
 	}
 	for _, setting := range settings {

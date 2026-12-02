@@ -3,6 +3,7 @@
 package serve
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -61,6 +62,21 @@ func (s *Server) agentAvailability() (agentAvailabilityResponse, error) {
 	return response, nil
 }
 
+// agentEnabledValue reads the agent switch. The app sends it as the string "true"
+// or "false", and a JSON boolean is refused.
+func agentEnabledValue(raw json.RawMessage) (bool, error) {
+	var text string
+	if err := json.Unmarshal(raw, &text); err == nil {
+		switch text {
+		case "true":
+			return true, nil
+		case "false":
+			return false, nil
+		}
+	}
+	return false, fmt.Errorf("enabled must be the string \"true\" or \"false\"")
+}
+
 func (s *Server) mutateAgentAvailabilitySet(payload mutationPayload) (any, error) {
 	name := strings.ToLower(strings.TrimSpace(payload.Agent))
 	if name == "" {
@@ -69,14 +85,9 @@ func (s *Server) mutateAgentAvailabilitySet(payload mutationPayload) (any, error
 	if !slices.Contains(agent.Names(), name) {
 		return nil, fmt.Errorf("unknown agent %q (want one of %s)", name, strings.Join(agent.Names(), ", "))
 	}
-	var enabled bool
-	switch payload.AgentEnabled {
-	case "true":
-		enabled = true
-	case "false":
-		enabled = false
-	default:
-		return nil, fmt.Errorf("enabled must be the string \"true\" or \"false\"")
+	enabled, err := agentEnabledValue(payload.Enabled)
+	if err != nil {
+		return nil, err
 	}
 	if err := state.NewAgentAvailabilityStore(s.mutationStore().Root()).Set(name, enabled); err != nil {
 		return nil, err

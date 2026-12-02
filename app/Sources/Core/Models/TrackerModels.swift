@@ -7,19 +7,23 @@ public struct TrackerSnapshot: Decodable, Equatable {
     public var unlistedFolders: [TrackerUnlistedFolder]
     public var artifacts: [ArtifactReference]
     public var quests: [QuestItem]
+    /// The global memory switch is off, so no project's note is added to a new session. Absent means on.
+    public var memoryDisabled: Bool
 
     public init(
         repos: [TrackerRepo],
         projects: [TrackerProject] = [],
         unlistedFolders: [TrackerUnlistedFolder] = [],
         artifacts: [ArtifactReference] = [],
-        quests: [QuestItem] = []
+        quests: [QuestItem] = [],
+        memoryDisabled: Bool = false
     ) {
         self.repos = repos
         self.projects = projects
         self.unlistedFolders = unlistedFolders
         self.artifacts = artifacts
         self.quests = quests
+        self.memoryDisabled = memoryDisabled
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -29,12 +33,14 @@ public struct TrackerSnapshot: Decodable, Equatable {
         case unlistedFolders = "unlisted_folders"
         case artifacts
         case quests
+        case memoryDisabled = "memory_disabled"
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         artifacts = try container.decodeIfPresent([ArtifactReference].self, forKey: .artifacts) ?? []
         quests = try container.decodeIfPresent([QuestItem].self, forKey: .quests) ?? []
+        memoryDisabled = try container.decodeIfPresent(Bool.self, forKey: .memoryDisabled) ?? false
         projects = try container.decodeIfPresent([TrackerProject].self, forKey: .projects) ?? []
         unlistedFolders = try container.decodeIfPresent([TrackerUnlistedFolder].self, forKey: .unlistedFolders) ?? []
         if let repos = try container.decodeIfPresent([TrackerRepo].self, forKey: .repos) {
@@ -54,13 +60,16 @@ public struct TrackerProject: Decodable, Equatable, Identifiable {
     public var defaultName: String
     public var path: String
     public var color: String
+    /// This project's memory switch is off, so its note is not added to a new session. Absent means on.
+    public var memoryDisabled: Bool
 
-    public init(id: String, name: String, defaultName: String? = nil, path: String = "", color: String = "") {
+    public init(id: String, name: String, defaultName: String? = nil, path: String = "", color: String = "", memoryDisabled: Bool = false) {
         self.id = id
         self.name = name
         self.defaultName = defaultName ?? name
         self.path = path
         self.color = color
+        self.memoryDisabled = memoryDisabled
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -70,6 +79,7 @@ public struct TrackerProject: Decodable, Equatable, Identifiable {
         case defaultName = "default_name"
         case path
         case color
+        case memoryDisabled = "memory_disabled"
     }
 
     public init(from decoder: Decoder) throws {
@@ -81,6 +91,7 @@ public struct TrackerProject: Decodable, Equatable, Identifiable {
         defaultName = try container.decodeIfPresent(String.self, forKey: .defaultName) ?? name
         path = try container.decodeIfPresent(String.self, forKey: .path) ?? ""
         color = try container.decodeIfPresent(String.self, forKey: .color) ?? ""
+        memoryDisabled = try container.decodeIfPresent(Bool.self, forKey: .memoryDisabled) ?? false
     }
 }
 
