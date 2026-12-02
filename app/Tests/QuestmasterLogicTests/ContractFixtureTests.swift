@@ -13,6 +13,7 @@ struct ContractFixtureTests {
             let hookRefresh = try requireUpdate("tmux_hook_refresh_event.json").tmuxHooks
             expect(hookRefresh?.refresh == true && hookRefresh?.notifications.isEmpty == true, "tmux hook refresh did not decode")
             try agentAvailabilityFixturesMatch()
+            try projectMemoryEditFixturesMatch()
             let emptyCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data("{}".utf8))
             expect(emptyCounts == PullRequestCounts(), "omitted PR counts should default to zero")
             let sparseCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data(#"{"merged":2,"future":7}"#.utf8))
@@ -188,6 +189,19 @@ struct ContractFixtureTests {
         expect(golden?.isEqual(actual) == true, "agent availability mutation drifted from the golden")
     }
 
+    private static func projectMemoryEditFixturesMatch() throws {
+        let request = try ServeMutationRequests.projectMemoryEdit(projectID: "/tmp/questmaster/.git", sessionID: "qm-demo")
+        let golden = try decodeFixture(ProjectMemoryEditRequestFixture.self, "project_memory_edit_request.json")
+        expect(golden.method == request.method, "project memory edit method drifted from the golden")
+        expect(golden.data == request.data, "project memory edit data drifted from the golden")
+
+        let response = try decodeFixture(ProjectMemoryEditEnvelopeFixture.self, "project_memory_edit_response_envelope.json")
+        expect(response.ok, "the project memory edit reply should be ok")
+        expect(response.topic == request.method, "project memory edit reply topic drifted from the request method")
+        expect(response.data.projectID == "/tmp/questmaster/.git" && response.data.sessionID == "qm-demo" && response.data.windowID == "@7",
+               "project memory edit reply fields drifted from the golden")
+    }
+
     private static func decodeFixture<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
         try JSONDecoder().decode(T.self, from: fixtureData(name))
     }
@@ -241,6 +255,29 @@ struct ContractFixtureTests {
 private struct AgentAvailabilityEnvelopeFixture: Decodable {
     let topic: String
     let data: AgentAvailability
+}
+
+private struct ProjectMemoryEditRequestFixture: Decodable {
+    let method: String
+    let data: [String: String]
+}
+
+private struct ProjectMemoryEditEnvelopeFixture: Decodable {
+    struct Payload: Decodable {
+        let projectID: String
+        let sessionID: String
+        let windowID: String
+
+        enum CodingKeys: String, CodingKey {
+            case projectID = "project_id"
+            case sessionID = "session_id"
+            case windowID = "window_id"
+        }
+    }
+
+    let ok: Bool
+    let topic: String
+    let data: Payload
 }
 
 private struct DirSuggestFixture: Decodable {

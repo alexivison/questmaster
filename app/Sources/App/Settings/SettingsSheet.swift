@@ -515,6 +515,9 @@ final class SettingsSheetModel: ObservableObject {
         projectChanges = projects.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        projects.onMemoryOpened = { [weak self] in
+            self?.close()
+        }
     }
 
     /// A section's failed save, whichever section it came from, shows in the sheet's error row.

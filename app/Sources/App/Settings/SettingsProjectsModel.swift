@@ -13,6 +13,10 @@ final class SettingsProjectsModel: ObservableObject {
     @Published var errorMessage: String?
     /// The edit sheet, a child of Settings while it is set.
     @Published var editing: ProjectEditPresentation?
+    /// True from the memory action's send until its reply, so a second press can't open a second editor window.
+    @Published private(set) var isOpeningMemory = false
+    /// Closes Settings once the memory editor's window is open, so the terminal shows it. The sheet sets it.
+    var onMemoryOpened: (() -> Void)?
 
     private let runtime: RuntimeStore
     private let mutationClient: ServeMutationSending
@@ -155,6 +159,53 @@ final class SettingsProjectsModel: ObservableObject {
             return nil
         }
         return entries[highlightIndex]
+    }
+
+    /// The memory action for the highlighted project and the attached session: the one the tracker marks as attached,
+    /// the switch in flight when there is one, else the terminal's.
+    var memoryEdit: ProjectMemoryEditAvailability {
+        ProjectMemoryEdit.availability(
+            projectID: highlightedProjectID,
+            isArranging: isArranging,
+            attachedSessionID: runtime.avatarAttachedSessionID,
+            sessions: runtime.snapshot.tracker.repos.flatMap(\.sessions)
+        )
+    }
+
+    /// Opens the highlighted project's memory note in the attached session's terminal, then closes Settings so the
+    /// editor's window shows. A failure shows in the sheet's error row.
+    func editMemory() {
+        guard case .available(let target) = memoryEdit, !isOpeningMemory else {
+            return
+        }
+        errorMessage = nil
+        do {
+            let request = try ServeMutationRequests.projectMemoryEdit(projectID: target.projectID, sessionID: target.sessionID)
+            isOpeningMemory = true
+            mutationClient.send(request) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self else {
+                        return
+                    }
+                    self.isOpeningMemory = false
+                    switch result {
+                    case .success:
+                        self.onMemoryOpened?()
+                    case .failure(let error):
+                        self.errorMessage = error.localizedDescription
+                    }
+                }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private var highlightedProjectID: String? {
+        guard case .project(let project)? = highlightedEntry else {
+            return nil
+        }
+        return project.id
     }
 
     private func handleArrangingKey(_ press: Keymap.KeyPress) -> Bool {

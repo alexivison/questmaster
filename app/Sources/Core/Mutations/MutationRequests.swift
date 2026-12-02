@@ -283,6 +283,15 @@ public enum ServeMutationRequests {
         return ServeMutationRequest(method: "project.reorder", lists: ["project_ids": ids])
     }
 
+    /// Opens the project's memory note in an editor window of a managed session in that project. The backend refuses a
+    /// session outside the project.
+    public static func projectMemoryEdit(projectID: String, sessionID: String) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "project.memory.edit", data: [
+            "project_id": try required("project_id", projectID),
+            "session_id": try required("session_id", sessionID),
+        ])
+    }
+
     public static func startFromQuests(
         _ quests: [QuestItem],
         title: String?,
