@@ -25,6 +25,7 @@ struct TmuxRouteTests {
         let newest = try TmuxRoute(sessionID: "qm-new", label: "questmaster", configFiles: ["/tmp/config.conf"], live: true, createdUnix: legacy.createdUnix + 1)
         try expect(TmuxRoute.startupChoice(preferred: legacy.sessionID, routes: [stopped, newest, legacy]) == legacy, "startup should keep a live preference")
         try expect(TmuxRoute.startupChoice(preferred: stopped.sessionID, routes: [stopped, newest, legacy]) == newest, "startup should choose newest live route across servers")
+        try startupFallbackPrefersAMaster()
         var cache = TmuxRouteCache()
         try expect(cache.lookup("qm-example") == .fetch, "cache miss should wait for a route fetch")
         cache.remember([legacy])
@@ -67,6 +68,64 @@ struct TmuxRouteTests {
             throw Failure("unrecognized backend error should stay a protocol error")
         }
         print("TmuxRouteTests: all tests passed")
+    }
+
+    /// Workers are newer than their master and run headless with a blank pane, so the fallback skips them.
+    private static func startupFallbackPrefersAMaster() throws {
+        func route(_ id: String, created: Int64, live: Bool = true) throws -> TmuxRoute {
+            try TmuxRoute(sessionID: id, label: "questmaster", configFiles: [], live: live, createdUnix: created)
+        }
+        func row(_ id: String, role: String) -> TrackerSession {
+            TrackerSession(id: id, title: id, repoName: "Repo", agent: role == "shell" ? "shell" : "claude", role: role, parentID: role == "worker" ? "qm-master" : "")
+        }
+        let master = try route("qm-master", created: 100)
+        let olderMaster = try route("qm-old-master", created: 50)
+        let worker = try route("qm-worker", created: 300)
+        let shell = try route("qm-shell", created: 200)
+        let deadMaster = try route("qm-dead-master", created: 400, live: false)
+        let otherWorker = try route("qm-worker-2", created: 250)
+        let unlisted = try route("qm-unlisted", created: 500)
+        let rows = [
+            row("qm-master", role: "master"), row("qm-old-master", role: "master"), row("qm-dead-master", role: "master"),
+            row("qm-worker", role: "worker"), row("qm-shell", role: "shell"),
+        ]
+        let all = [worker, shell, master, olderMaster, deadMaster]
+
+        try expect(
+            TmuxRoute.startupChoice(preferred: "qm-gone", routes: all, sessions: rows) == master,
+            "an unavailable last-viewed session falls back to the newest live master, not a newer worker, shell or stopped master"
+        )
+        try expect(
+            TmuxRoute.startupChoice(preferred: nil, routes: all, sessions: rows) == master,
+            "no last-viewed session falls back the same way"
+        )
+        try expect(
+            TmuxRoute.startupChoice(preferred: "qm-worker", routes: all, sessions: rows) == worker,
+            "a live last-viewed worker is restored as it was: restoring never skips it"
+        )
+        try expect(
+            TmuxRoute.startupChoice(preferred: "qm-gone", routes: [worker, shell], sessions: rows) == shell,
+            "with no live master a shell comes before a worker"
+        )
+        try expect(
+            TmuxRoute.startupChoice(preferred: "qm-gone", routes: [worker, otherWorker], sessions: rows + [row("qm-worker-2", role: "worker")])?.sessionID == "qm-worker",
+            "with only workers live the newest worker is chosen"
+        )
+        try expect(
+            TmuxRoute.startupChoice(preferred: "qm-gone", routes: [worker, master], sessions: []) == worker,
+            "a tracker that has not loaded gives the newest live session"
+        )
+        try expect(
+            TmuxRoute.startupChoice(preferred: "qm-gone", routes: [unlisted, master], sessions: rows)?.sessionID == "qm-master",
+            "a session the tracker does not list ranks with the shells, below a master"
+        )
+        try expect(TmuxRoute.startupChoice(preferred: "qm-gone", routes: [deadMaster], sessions: rows) == nil, "no live session gives none")
+
+        try expect(!TmuxRoute.startupChoiceNeedsSessions(preferred: "qm-worker", routes: all), "a live last-viewed session needs no roles")
+        try expect(TmuxRoute.startupChoiceNeedsSessions(preferred: "qm-gone", routes: all), "an unavailable one needs the roles to pick a master")
+        try expect(TmuxRoute.startupChoiceNeedsSessions(preferred: nil, routes: all), "so does no last-viewed session")
+        try expect(!TmuxRoute.startupChoiceNeedsSessions(preferred: "qm-gone", routes: [master]), "one live session needs no roles")
+        try expect(!TmuxRoute.startupChoiceNeedsSessions(preferred: "qm-gone", routes: [deadMaster, master]), "a stopped route does not count")
     }
 
     private static func fixtureData() throws -> Data {

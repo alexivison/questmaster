@@ -257,6 +257,7 @@ enum LogicSelfTests {
         ("testHeadlessJumpHoldsTheVeilUntilTheRowReportsItsTUI", testHeadlessJumpHoldsTheVeilUntilTheRowReportsItsTUI),
         ("testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout", testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout),
         ("testALaterJumpSupersedesAHeadlessJump", testALaterJumpSupersedesAHeadlessJump),
+        ("testActivatingTheAttachedSessionSupersedesAHeadlessJump", testActivatingTheAttachedSessionSupersedesAHeadlessJump),
         ("testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil", testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil),
         ("testHeadlessJumpToAStoppedWorkerAttachesAfresh", testHeadlessJumpToAStoppedWorkerAttachesAfresh),
         ("testHeadlessJumpToADeletedWorkerShowsNothing", testHeadlessJumpToADeletedWorkerShowsNothing),
@@ -9360,6 +9361,55 @@ enum LogicSelfTests {
         racing.clearEvents()
         racing.finishAttach(0, attached: false)
         try expect(racing.events.isEmpty, "an older attach settling must not lift the newer jump's veil, got \(racing.events)")
+    }
+
+    /// Clicking, pressing Return on or pressing ⌘N for the session already attached only focuses its terminal, and must
+    /// still end a waiting jump: the user chose to stay, so the late row flip must not move them to the worker.
+    private static func testActivatingTheAttachedSessionSupersedesAHeadlessJump() throws {
+        let fixture = HeadlessJumpFixture()
+        var attached: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+        fixture.coordinator.focusCurrentSession()
+        try expect(attached == false, "activating the attached session should end the waiting jump")
+        try expect(fixture.events == ["veil", "unveil", "focus"], "the veil lifts and the keys go to the terminal, got \(fixture.events)")
+        try fixture.replyToTUI()
+        fixture.setTracker(workerMode: "tui")
+        fixture.timeout?()
+        try expect(fixture.events == ["veil", "unveil", "focus"], "the superseded jump never attaches its worker, got \(fixture.events)")
+
+        // With no jump waiting it still only focuses the terminal.
+        let idle = HeadlessJumpFixture()
+        idle.coordinator.focusCurrentSession()
+        try expect(idle.events == ["focus"], "focusing with no jump waiting changes nothing else, got \(idle.events)")
+
+        // The tracker's own path: its activation of the attached session emits focusCurrentTerminal, which the app
+        // runs through the coordinator.
+        let tracker = HeadlessJumpFixture()
+        let executor = TrackerEffectExecutor(dependencies: .init(
+            sendMutation: { _, _, _, _, _, _ in },
+            switchSession: { _ in },
+            switchToTUI: { [unowned tracker] id in tracker.coordinator.switchToTUI(id) { _ in } },
+            focusTerminal: { [unowned tracker] in tracker.coordinator.focusCurrentSession() },
+            focusTracker: {},
+            focusDirection: { _ in false },
+            copySessionID: { _ in },
+            showStatus: { _ in },
+            confirmDelete: { _, _ in }
+        ))
+        let rows = Array(tracker.store.snapshot.tracker.repos.lazy.flatMap(\.sessions))
+        var commands = TrackerCommandState(selectedID: "qm-master")
+        guard let jumpEffects = commands.effects(for: .activate(openedID: "qm-w"), rows: rows, currentTerminalSessionID: "qm-master"),
+              let focusEffects = commands.effects(for: .activate(openedID: "qm-master"), rows: rows, currentTerminalSessionID: "qm-master") else {
+            throw TestFailure("activating a row should produce effects")
+        }
+        _ = executor.execute(jumpEffects)
+        try expect(tracker.events == ["veil"], "a click on the headless worker raises the veil, got \(tracker.events)")
+        try expect(focusEffects == [.focusCurrentTerminal], "a click on the attached master only focuses its terminal")
+        _ = executor.execute(focusEffects)
+        try expect(tracker.events == ["veil", "unveil", "focus"], "the click on the attached master ends the waiting jump, got \(tracker.events)")
+        try tracker.replyToTUI()
+        tracker.setTracker(workerMode: "tui")
+        try expect(tracker.events == ["veil", "unveil", "focus"], "the worker is never attached afterwards, got \(tracker.events)")
     }
 
     private static func testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil() throws {

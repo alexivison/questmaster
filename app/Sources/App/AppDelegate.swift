@@ -63,6 +63,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var runtimeConnectionController: RuntimeConnectionController!
     private var snapshotRenderer: ShellSnapshotRenderer!
     private var lastSessionPersistence: RuntimeStoreObservation?
+    /// Waits for the first tracker while launch restore picks a fallback session.
+    private var startupTrackerObservation: RuntimeStoreObservation?
     private var lastPersistedSessionID: String?
 
     override init() {
@@ -355,13 +357,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                     switch result {
                     case .success(let routes):
                         self.terminalSessionController.rememberRoutes(routes)
-                        let selected = TmuxRoute.startupChoice(preferred: preferred, routes: routes)
-                        if let selected { self.terminalSessionController.rememberRoutes([selected]) }
-                        if explicit != nil && selected?.sessionID != explicit {
-                            self.errorPresenter.showMutationFailure(label: "terminal start", errorDescription: "Selected session is unavailable")
-                            finishStartup(nil)
-                        } else {
-                            finishStartup(selected?.sessionID)
+                        self.chooseStartupRoute(preferred: preferred, routes: routes) { [weak self] selected in
+                            guard let self else { return }
+                            if let selected { self.terminalSessionController.rememberRoutes([selected]) }
+                            if explicit != nil && selected?.sessionID != explicit {
+                                self.errorPresenter.showMutationFailure(label: "terminal start", errorDescription: "Selected session is unavailable")
+                                finishStartup(nil)
+                            } else {
+                                finishStartup(selected?.sessionID)
+                            }
                         }
                     case .failure(let error):
                         if case TmuxRouteError.unsupportedDaemon = error {
@@ -371,6 +375,29 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
             }
+        }
+    }
+
+    /// Picks the session launch restore attaches. The last-viewed one wins while it is live; otherwise the newest live
+    /// master does, which needs the tracker's roles, so the pick waits for the first tracker while the connection is
+    /// still waiting for it (the connection reads unavailable after `ConnectionState.waitingWindow`, and the pick then
+    /// falls back to the newest live session). Restoring only attaches: it never switches a worker to its TUI.
+    private func chooseStartupRoute(preferred: String?, routes: [TmuxRoute], completion: @escaping (TmuxRoute?) -> Void) {
+        let choose = { [weak self] in
+            guard let self else { return }
+            let sessions = Array(self.runtimeStore.snapshot.tracker.repos.lazy.flatMap(\.sessions))
+            completion(TmuxRoute.startupChoice(preferred: preferred, routes: routes, sessions: sessions))
+        }
+        guard TmuxRoute.startupChoiceNeedsSessions(preferred: preferred, routes: routes),
+              runtimeStore.snapshot.connection == .connecting else {
+            choose()
+            return
+        }
+        startupTrackerObservation = runtimeStore.observe { [weak self] in
+            guard let self, self.runtimeStore.snapshot.connection != .connecting else { return }
+            self.startupTrackerObservation?.cancel()
+            self.startupTrackerObservation = nil
+            choose()
         }
     }
 
@@ -393,7 +420,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.sessionCoordinator?.switchToTUI(sessionID) { _ in }
             },
             focusTerminal: { [weak self] in
-                self?.focusCoordinator.focusTerminal()
+                self?.sessionCoordinator?.focusCurrentSession()
             },
             focusTracker: { [weak self] in
                 self?.focusCoordinator.focus(.tracker)
@@ -558,7 +585,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let action = TrackerActivationDecision.action(for: session, currentTerminalSessionID: runtimeStore.currentTerminalSessionID)
         if action == .focusCurrentSession {
-            focusTerminal()
+            sessionCoordinator.focusCurrentSession()
             onAttached?()
             return
         }

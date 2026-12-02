@@ -195,7 +195,8 @@ struct HeadlessJumpTests {
         var inFlight = HeadlessJumpGate(sessionID: "qm-w")
         inFlight.expire()
         expect(inFlight.outcome(in: rows) == .timedOut, "the timeout lifts the gate while the mutation is still in flight")
-        expect(HeadlessJumpGate.timeout > 0 && HeadlessJumpGate.timeout < 35, "the timeout stays within the client's reply limit")
+        expect(HeadlessJumpGate.timeout > ServeMutationTimeout.tuiBackendBound, "the veil outlasts the daemon's 60 s bound for the tui mutation")
+        expect(HeadlessJumpGate.timeout <= ServeMutationTimeout.tui, "the veil gives up no later than the client's wait for the reply")
     }
 
     private static func aDeletedWorkerLiftsTheGateWithNothingToShow() {
@@ -204,7 +205,12 @@ struct HeadlessJumpTests {
         expect(outcome == .gone, "a worker missing from the tracker should lift the gate, got \(outcome)")
         expect(outcome.failureDescription != nil && !outcome.showsSession, "a deleted worker is logged and has nothing to show")
         gate.mutationFailed("session qm-w not found")
-        expect(gate.outcome(in: []) == .failed("session qm-w not found"), "a failed mutation names the failure before the missing row")
+        let failedAndGone = gate.outcome(in: [])
+        expect(failedAndGone == .gone, "a deleted worker is gone, not a failed switch, even when the mutation failed, got \(failedAndGone)")
+        expect(!failedAndGone.showsSession, "and nothing is attached for it")
+        gate.expire()
+        expect(gate.outcome(in: []) == .gone, "a timeout does not outrank a missing row either")
+        expect(gate.outcome(in: rows) == .failed("session qm-w not found"), "a failed mutation on a worker still listed is a failure")
     }
 
     private static func theTUIRequestNamesTheSession() {
