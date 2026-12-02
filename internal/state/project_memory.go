@@ -15,20 +15,21 @@ import (
 
 // Project memory is the user's local note about one project. It stays on this
 // machine, is not part of the repository, and joins the system prompt of new
-// launches and restarts. The user, or an agent acting for the user, replaces it
-// through the memory command. Each project has one directory under
-// <state root>/memory, named by ProjectStorageKey, so every worktree of a repo
-// shares one note:
+// launches and restarts while its memory switches are on. The user, or an agent
+// acting for the user, replaces it through the memory command. Each project has
+// one directory under <state root>/memory, named by ProjectStorageKey, so every
+// worktree of a repo shares one note:
 //
+//	memory/settings.json               the memory switches (see MemorySettingsStore)
 //	memory/<project key>/note.md       the note
 //	memory/<project key>/project.json  the project ID, so the directory maps back
 //	memory/<project key>/.lock         the flock held while the directory changes
 //
-// Later memory files (a digest, pending evidence, settings) join the same
-// directory and leave the note where it is.
+// Later memory files (a digest, pending evidence) join the same directory and
+// leave the note where it is.
 
 const (
-	// ProjectMemoryDir is the directory under the state root that holds one folder per project.
+	// ProjectMemoryDir is the directory under the state root that holds the memory switches and one folder per project.
 	ProjectMemoryDir = "memory"
 	// ProjectMemoryNoteFile is the note's file name inside a project's directory.
 	ProjectMemoryNoteFile = "note.md"

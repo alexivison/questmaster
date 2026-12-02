@@ -1,0 +1,10 @@
+{
+  "protocol_version": 3,
+  "type": "response",
+  "id": "memory-enable-request",
+  "ok": true,
+  "topic": "memory.enable",
+  "data": {
+    "enabled": false
+  }
+}

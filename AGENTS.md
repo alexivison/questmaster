@@ -138,6 +138,13 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded; the object is omitted
   when all counts are zero. It is additive and needs no protocol version bump.
+  Memory switches are additive and need no protocol bump. The tracker snapshot carries
+  `memory_disabled` while the global switch is off, and each project row carries
+  `memory_disabled` while that project's own switch is off; both are omitted when on.
+  `memory.enable` (`{enabled: bool}`) sets the global switch. `project.memory.enable`
+  (`{project_id, enabled: bool}`) sets one listed project's switch and refuses an unknown
+  project. Both reply with `{enabled, project_id}`, where `project_id` is set only for a
+  project's switch.
   Managed rows and `qm status` expose optional `health` with creation time
   and the current native conversation's observed metrics. See
   [session health](docs/session-health-research.md) for event sources and field semantics.
@@ -166,9 +173,16 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   window runs the edit through the session's shell as an interactive shell (`$SHELL -i`,
   or `/bin/sh` when `SHELL` is unset), so `EDITOR` and `VISUAL` exported in an
   interactive startup file (`.zshrc`, `.bashrc`) are seen; login-only files are not
-  read. A fresh launch, and a Continue or restart, of a
+  read. Memory is on by default. `<state root>/memory/settings.json` holds the switches,
+  `{"enabled": bool, "projects": {"<project ID>": {"enabled": bool}}}`: `enabled` is the
+  global switch and each project entry is that project's switch. A missing file, key or
+  entry means on. A file that cannot be read counts as on at launch and in the tracker,
+  and a write refuses to replace it. A fresh launch, and a Continue or restart, of a
   master or worker gets the note framed in its system prompt
-  (`internal/agent/prompts/project_memory.md`); shells do not. On Claude and Codex,
+  (`internal/agent/prompts/project_memory.md`) only while both switches are on; shells do
+  not. `questmaster memory enable|disable` sets a project's switch (`--project`, else the
+  current directory's project), or the global one with `--global`. Show and edit work
+  whatever the switches say. On Claude and Codex,
   Continue resumes the recorded conversation, so an edit reaches it only after
   compaction. On Pi, a changed note is sent as a labelled update and a cleared note
   as a removed-section addendum, both until compaction. Compaction keeps the note on

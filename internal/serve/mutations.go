@@ -64,23 +64,23 @@ func (selfMutationCommandRunner) RunMutationCommand(ctx context.Context, args []
 }
 
 type mutationPayload struct {
-	AttachPaths  []string `json:"attach_paths"`
-	DetachIDs    []string `json:"detach_ids"`
-	ID           string   `json:"id"`
-	SessionID    string   `json:"session_id"`
-	TargetID     string   `json:"target_id"`
-	MasterID     string   `json:"master_id"`
-	Name         string   `json:"name"`
-	Body         string   `json:"body"`
-	Content      string   `json:"content"`
-	Message      string   `json:"message"`
-	Scope        string   `json:"scope"`
-	Repo         string   `json:"repo"`
-	RepoID       string   `json:"repo_identity"`
-	Title        string   `json:"title"`
-	Cwd          string   `json:"cwd"`
-	Agent        string   `json:"agent"`
-	AgentEnabled string   `json:"enabled"`
+	AttachPaths []string        `json:"attach_paths"`
+	DetachIDs   []string        `json:"detach_ids"`
+	ID          string          `json:"id"`
+	SessionID   string          `json:"session_id"`
+	TargetID    string          `json:"target_id"`
+	MasterID    string          `json:"master_id"`
+	Name        string          `json:"name"`
+	Body        string          `json:"body"`
+	Content     string          `json:"content"`
+	Message     string          `json:"message"`
+	Scope       string          `json:"scope"`
+	Repo        string          `json:"repo"`
+	RepoID      string          `json:"repo_identity"`
+	Title       string          `json:"title"`
+	Cwd         string          `json:"cwd"`
+	Agent       string          `json:"agent"`
+	Enabled     json.RawMessage `json:"enabled"`
 	// Decode only to reject old start/spawn clients explicitly.
 	LegacyPrimary   json.RawMessage `json:"primary"`
 	Role            string          `json:"role"`
@@ -154,6 +154,12 @@ var mutationRegistry = map[string]mutationHandler{
 	},
 	"project.memory.edit": func(s *Server, ctx context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateProjectMemoryEdit(ctx, req.Data)
+	},
+	"memory.enable": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
+		return s.mutateMemoryEnable(payload)
+	},
+	"project.memory.enable": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
+		return s.mutateProjectMemoryEnable(payload)
 	},
 	"quest.add": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateQuestAdd(payload)
