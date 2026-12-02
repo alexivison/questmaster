@@ -172,6 +172,16 @@ func (f *headlessFixture) waitReady() {
 	})
 }
 
+// waitLog waits until the launcher has logged text. The launcher logs a turn once
+// it has taken it into account, which the fake cannot tell a test.
+func (f *headlessFixture) waitLog(text string) {
+	f.t.Helper()
+	waitUntil(f.t, "the launcher to log "+text, func() bool {
+		data, err := os.ReadFile(filepath.Join(f.dir, HeadlessLogName))
+		return err == nil && strings.Contains(string(data), text)
+	})
+}
+
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -369,6 +379,7 @@ func TestHeadlessCoexistsWithTheMessagingRelay(t *testing.T) {
 	}
 	f.waitFake("the relayed turn", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 && s.Active() })
 	// The launcher sees the turn the relay started, so a jump knows what to interrupt.
+	f.waitLog("turn turn-1 started")
 	reply, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI)
 	if err != nil || reply.Mode != state.ModeTUI {
 		t.Fatalf("tui = %+v, %v", reply, err)

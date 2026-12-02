@@ -393,6 +393,7 @@ func (h *headless) onNotify(method string, params json.RawMessage) {
 		h.stored, h.turnSeen = true, true
 		h.mu.Unlock()
 		h.setActive(n.Turn.ID)
+		h.logf("turn %s started", n.Turn.ID)
 	case "turn/completed":
 		var n turnNotification
 		if json.Unmarshal(params, &n) != nil || !h.ours(n.ThreadID) {
@@ -400,6 +401,7 @@ func (h *headless) onNotify(method string, params json.RawMessage) {
 		}
 		h.dropQuestions("the turn ended")
 		h.setActive("")
+		h.logf("turn %s completed", n.Turn.ID)
 	case "item/completed":
 		h.noteItem(params)
 	case "serverRequest/resolved":
