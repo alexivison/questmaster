@@ -50,14 +50,14 @@ struct TrackerAvatarAnimationTests {
         print("TrackerAvatarAnimationTests: all tests passed")
     }
 
-    /// A class's head box is read from its file: the Necromancer's is 45, 18, 35 by 38. A file without one reads with none, and a box with no
+    /// A class's head box is read from its file: the Necromancer's is 45, 8, 35 by 44. A file without one reads with none, and a box with no
     /// width or height, or a negative position, does not read.
     private static func aClassReadsItsHeadBoxAndRefusesABadOne() {
         let necromancer = AvatarAnimationFixture.classJSON("necromancer")
         guard let animation = try? decode(necromancer) else {
             fail("the Necromancer's animation.json should decode")
         }
-        expect(animation.headBox == TrackerAvatarHeadBox(x: 45, y: 18, width: 35, height: 38), "the Necromancer's head box should be 45, 18, 35 by 38, got \(String(describing: animation.headBox))")
+        expect(animation.headBox == TrackerAvatarHeadBox(x: 45, y: 8, width: 35, height: 44), "the Necromancer's head box should be 45, 8, 35 by 44, got \(String(describing: animation.headBox))")
         var missing = necromancer
         missing.removeValue(forKey: "head")
         expect((try? decode(missing))?.headBox == nil, "a class with no head box should read with none")
@@ -498,6 +498,7 @@ struct TrackerAvatarAnimationTests {
 
     /// Every class breathes and loops on one rhythm: each pose loop and each idle breath lasts 1.2 s as authored. The bard's redo keeps
     /// the lengths it was authored and fitted with (0.9 to 1.0 s loops, its breath 1.2 s), so his loops are not held to the 1.2 s rhythm.
+    /// The Necromancer's pondering keeps its authored 0.9 s loop, the one other exception.
     private static func everyClassBreathesAndLoopsOnOneRhythm() {
         for sessionClass in SessionClass.allCases {
             guard let animation = try? decode(AvatarAnimationFixture.classJSON(sessionClass.rawValue)) else {
@@ -509,6 +510,9 @@ struct TrackerAvatarAnimationTests {
                 continue
             }
             for pose in TrackerAvatarPose.masterPoses where pose != .idle {
+                if sessionClass == .necromancer && pose == .pondering {
+                    continue
+                }
                 guard let loop = animation.animation(for: pose)?.loop else {
                     continue
                 }
@@ -1020,17 +1024,26 @@ struct TrackerAvatarAnimationTests {
         }
         expect(animation.idle?.blink == false, "the necromancer should never blink")
         expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0x4b5c67), "the necromancer should keep the eyelid colour")
-        expect(animation.idle?.breathing?.resumeFrame == "01-idle-breath-f7.png", "the necromancer should resume at the authored rest frame")
-        expect(animation.idle?.breathing?.frames.count == 9, "the necromancer's breathing should play its 9 authored steps")
+        expect(animation.idle?.breathing?.resumeFrame == "01-idle-breath-f8.png", "the necromancer should resume at the authored rest frame")
+        expect(animation.idle?.breathing?.frames.count == 8, "the necromancer's breathing should play its 8 authored steps")
         expect(animation.fidgets.map(\.name) == ["cough"], "the necromancer should have the cough fidget")
-        expect(animation.fidgets.first?.frames == [1] + Array(26...41), "the cough should play idle frame 1, then frames 26 to 41")
+        expect(animation.fidgets.first?.frames == Array(2...16), "the cough should play idle frames 2 to 16")
         let pondering = animation.animation(for: .pondering)
-        expect(pondering?.footRow == 162 && pondering?.bodyColumn == 33, "pondering should stand at the necromancer's foot row and body column")
+        expect(pondering?.footRow == 165 && pondering?.bodyColumn == 34, "pondering should stand at the necromancer's foot row and body column")
         let calling = animation.animation(for: .callingOut)
-        expect(calling?.footRow == 186 && calling?.bodyColumn == 81, "the effect poses should stand on the 192 x 200 canvas's foot row and body column")
-        expect(calling?.bubble == TrackerAvatarPixel(x: 154, y: 64), "the bubble should sit at the necromancer's anchor")
+        expect(calling?.footRow == 186 && calling?.bodyColumn == 81, "the effect poses should stand on the 224 x 200 canvas's foot row and body column")
+        expect(calling?.bubble == TrackerAvatarPixel(x: 120, y: 32), "the bubble should sit at the necromancer's anchor")
         expect(animation.animation(for: .summoning)?.enter?.behind != nil, "the necromancer's summoning should have a ground effect")
         expect(animation.animation(for: .channelling)?.finish != nil, "the necromancer's channelling should finish")
+        // Each finish ends on the idle still, after its picked frames: one 0.1 s still step on top of the picked frames' time.
+        let finishSeconds: [(TrackerAvatarPose, TimeInterval)] = [
+            (.pondering, 0.4), (.studying, 0.5), (.inscribing, 0.4), (.channelling, 0.9),
+            (.scrying, 0.9), (.spellsong, 0.6), (.summoning, 0.7), (.callingOut, 0.9),
+        ]
+        for (pose, seconds) in finishSeconds {
+            let got = animation.animation(for: pose)?.finish?.seconds ?? 0
+            expect(near(got, seconds), "the necromancer's \(pose.resourceName) finish should last \(seconds) s, got \(got)")
+        }
     }
 
     /// The cleric's frames at given times, read from her file: the summoning's ground circle is drawn by the end of its 0.3 s enter,

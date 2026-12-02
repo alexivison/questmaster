@@ -43,7 +43,7 @@ struct ProjectRowGlyph: View {
 }
 
 /// One project in the Projects list: its name in the project's colour, or the row look's own text without one, and its
-/// folder under it. At rest the quill opens its edit sheet. Arranging puts the arrow column on its left.
+/// folder under it. At rest the quill opens its settings page. Arranging puts the arrow column on its left.
 struct SettingsProjectRow: View {
     let project: TrackerProject
     let look: RowLook

@@ -13,9 +13,12 @@ Detail lives in project skills: read the file the "Skills index" row names first
   reviewer cadence, model preferences, and general practices.
 - Master launches alone get the shared voice rules and mapped archetype from
   `internal/agent/prompts/`. Claude and Pi append the voice, and Codex passes it
-  through `developer_instructions`. Reclassing takes effect at the next launch,
-  including when continuing or restarting a stopped session. Each archetype
-  sets its own degree of older diction, formality and theatre.
+  through `developer_instructions`. Reclassing takes effect at the next fresh
+  launch. A Continue or restart that resumes a recorded Claude or Codex
+  conversation keeps the voice it recorded until that conversation is compacted.
+  Pi applies a new voice on Continue as a labelled update, and the superseded
+  text stays in the prompt until compaction. Each archetype sets its own degree
+  of older diction, formality and theatre.
 - Branch from a freshly fetched `origin/main` (`git fetch origin`, then
   `git worktree add <path> -b <branch> origin/main`), never from a local `main`:
   it can be stale or still on a history `main` has since rewritten, and a PR
@@ -147,6 +150,13 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded; the object is omitted
   when all counts are zero. It is additive and needs no protocol version bump.
+  Memory switches are additive and need no protocol bump. The tracker snapshot carries
+  `memory_disabled` while the global switch is off, and each project row carries
+  `memory_disabled` while that project's own switch is off; both are omitted when on.
+  `memory.enable` (`{enabled: bool}`) sets the global switch. `project.memory.enable`
+  (`{project_id, enabled: bool}`) sets one listed project's switch and refuses an unknown
+  project. Both reply with `{enabled, project_id}`, where `project_id` is set only for a
+  project's switch.
   Managed rows and `qm status` expose optional `health` with creation time
   and the current native conversation's observed metrics. See
   [session health](docs/session-health-research.md) for event sources and field semantics.
@@ -178,6 +188,32 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   ask-user tool. The daemon's `worker-attention` job alerts masters between
   turns when a live, registered worker blocks or stays working without activity.
   See `tmux-lifecycle` for alert timing and acknowledgements.
+- **Project memory** is the user's local Markdown note for one project:
+  `<state root>/memory/<project key>/note.md`, with `project.json` beside it naming
+  the project. The cap is 8 KiB (8192 bytes), and the note must be UTF-8 with tabs
+  and line breaks as the only control characters. `questmaster memory show` prints
+  it (`--text` for raw). `questmaster memory edit` opens `$VISUAL`, then `$EDITOR`,
+  then `vi` on a private copy and saves it when the editor exits; `--file <path|->`
+  replaces it without an editor, for scripts. The socket has `project.memory.edit`
+  (`project_id`, `session_id`), which opens a window named `memory` in that managed
+  session running the same edit, and no read or write method for the note. That
+  window runs the edit through the session's shell as an interactive shell (`$SHELL -i`,
+  or `/bin/sh` when `SHELL` is unset), so `EDITOR` and `VISUAL` exported in an
+  interactive startup file (`.zshrc`, `.bashrc`) are seen; login-only files are not
+  read. Memory is on by default. `<state root>/memory/settings.json` holds the switches,
+  `{"enabled": bool, "projects": {"<project ID>": {"enabled": bool}}}`: `enabled` is the
+  global switch and each project entry is that project's switch. A missing file, key or
+  entry means on. A file that cannot be read counts as on at launch and in the tracker,
+  and a write refuses to replace it. A fresh launch, and a Continue or restart, of a
+  master or worker (a headless one included) gets the note framed in its system prompt
+  (`internal/agent/prompts/project_memory.md`) only while both switches are on; shells do
+  not. `questmaster memory enable|disable` sets a project's switch (`--project`, else the
+  current directory's project), or the global one with `--global`. Show and edit work
+  whatever the switches say. On Claude and Codex,
+  Continue resumes the recorded conversation, so an edit reaches it only after
+  compaction. On Pi, a changed note is sent as a labelled update and a cleared note
+  as a removed-section addendum, both until compaction. Compaction keeps the note on
+  Codex and Pi by source, and on Claude by its binary; Claude is not yet live-tested.
 
 ## Swift app
 

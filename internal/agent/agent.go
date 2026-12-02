@@ -57,6 +57,9 @@ type CmdOpts struct {
 	// MasterClass is a worker's master class, which Pi exports to the worker's
 	// extension. Empty for masters and for workers whose master has no class.
 	MasterClass string
+	// ProjectMemory is the user's local memory note for the session's project,
+	// read by the caller when the launch is built. Empty adds no block.
+	ProjectMemory string
 	// StateRoot locates Questmaster-managed launch assets.
 	StateRoot string
 	// Continuing reopens an existing Questmaster session. Providers leave model
@@ -87,11 +90,15 @@ func joinSystemPrompt(base, brief string) string {
 	return base + "\n\n" + brief
 }
 
-func systemPromptForRole(role SessionRole, class, master, worker, brief string) string {
+// systemPromptForRole assembles a launch's system prompt. The project memory
+// block follows the role's own text (a master's class voice included), and a
+// worker's parent brief stays last.
+func systemPromptForRole(role SessionRole, class, master, worker, brief, memory string) string {
+	block := projectMemoryBlock(memory)
 	switch role {
 	case RoleWorker:
-		return joinSystemPrompt(worker, brief)
+		return joinSystemPrompt(joinSystemPrompt(worker, block), brief)
 	default:
-		return joinSystemPrompt(master, ClassVoice(class))
+		return joinSystemPrompt(joinSystemPrompt(master, ClassVoice(class)), block)
 	}
 }

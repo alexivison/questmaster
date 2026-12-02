@@ -170,6 +170,8 @@ func (s *Server) knownProjects() ([]ProjectSnapshot, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load quests: %w", err)
 	}
-	projects, _, err := buildProjectSnapshots(store, state.NewProjectResolver(), artifacts, quests)
+	// An unreadable settings file reads as its defaults, which keep memory on.
+	memory, _ := state.NewMemorySettingsStore(store.Root()).Read()
+	projects, _, err := buildProjectSnapshots(store, state.NewProjectResolver(), artifacts, quests, memory)
 	return projects, err
 }

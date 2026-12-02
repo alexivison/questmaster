@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,6 +87,25 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	msg := message.NewServiceWithRouter(f.store, f.router)
 	logLines := func() string { return readIfPresent(fakeLog) }
 
+	// The workers' folder becomes a project with a note, which every launch of a
+	// headless worker must carry in the system prompt it hands Claude: the first
+	// one, the TUI after a jump, and the one Continue brings back.
+	const note = "Integration note: don't break \"quotes\" or $HOME.\nSecond line."
+	wantMemory := fmt.Sprintf("memory=%q", note)
+	projectID, folder, err := state.ProjectIDForFolder(f.store.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.NewProjectStore(f.store.Root()).Update(func(reg *state.ProjectRegistry) error {
+		reg.SetPath(projectID, folder)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.NewProjectMemoryStore(f.store.Root()).Write(projectID, note); err != nil {
+		t.Fatal(err)
+	}
+
 	// Spawn: the pane runs the launcher, which starts a headless Claude on a
 	// conversation ID it chose and gives it the first prompt.
 	worker, err := f.svc.Start(ctx, session.StartOpts{Title: "Worker", Cwd: f.store.Root(), MasterID: master.SessionID, Prompt: "first assignment"})
@@ -96,6 +116,9 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	conversation := lastHeadlessConversation(log)
 	if conversation == "" || !strings.Contains(log, "-p --input-format stream-json") {
 		t.Fatalf("worker did not start headless on a conversation of its own:\n%s", log)
+	}
+	if first := log[strings.LastIndex(log, "start pid="):]; !strings.Contains(first, wantMemory) {
+		t.Fatalf("the headless worker's system prompt lacks the project note (want %s):\n%s", wantMemory, first)
 	}
 	if m, err := f.store.Read(worker.SessionID); err != nil || m.AgentMode() != state.ModeHeadless {
 		t.Fatalf("worker mode = %q, %v", m.AgentMode(), err)
@@ -159,6 +182,9 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	if !strings.Contains(log, "stdin closed") || !strings.Contains(tuiStart, "mode=tui") || !strings.Contains(tuiStart, "--resume "+conversation) {
 		t.Fatalf("the TUI did not resume the headless conversation %s after stopping it:\n%s", conversation, log)
 	}
+	if !strings.Contains(tuiStart, wantMemory) {
+		t.Fatalf("the TUI after the jump lost the project note (want %s):\n%s", wantMemory, tuiStart)
+	}
 	waitForCapture(t, f.new, worker.SessionID, "fake claude TUI")
 	if m, err := f.store.Read(worker.SessionID); err != nil || m.AgentMode() != state.ModeTUI {
 		t.Fatalf("mode after the jump = %q, %v", m.AgentMode(), err)
@@ -198,8 +224,9 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 		}
 		return l[strings.LastIndex(l, "start pid="):]
 	})
-	if last := logLines(); !strings.Contains(last[strings.LastIndex(last, "start pid="):], "mode=headless") {
-		t.Fatalf("Continue did not bring the worker back headless:\n%s", last)
+	if last := logLines(); !strings.Contains(last[strings.LastIndex(last, "start pid="):], "mode=headless") ||
+		!strings.Contains(last[strings.LastIndex(last, "start pid="):], wantMemory) {
+		t.Fatalf("Continue did not bring the worker back headless with the project note (want %s):\n%s", wantMemory, last)
 	}
 	if got, err := msg.RelayFrom(ctx, master.SessionID, second.SessionID, "back again"); err != nil || got != message.DeliveryAccepted {
 		t.Fatalf("send after Continue = %q, %v", got, err)

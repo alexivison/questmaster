@@ -240,6 +240,24 @@ func serveContractFixtures() []contractFixture {
 		Artifacts: []ArtifactSnapshot{artifact, markdownArtifact, imageArtifact, orphanArtifact},
 		Quests:    []QuestSnapshot{activeQuest, secondQuest},
 	}
+	// Both memory switches off: the tracker reports the global switch and this project's own.
+	trackerMemorySwitch := TrackerSnapshot{
+		ObservedAt:     observedAt,
+		Sessions:       []SessionSnapshot{},
+		MemoryDisabled: true,
+		Projects: []ProjectSnapshot{{
+			ID:             "/tmp/questmaster/.git",
+			Name:           "questmaster",
+			DefaultName:    "questmaster",
+			Path:           "/tmp/questmaster",
+			MemoryDisabled: true,
+		}, {
+			ID:          "/tmp/questmaster/scratch",
+			Name:        "Scratch notes",
+			DefaultName: "scratch",
+			Path:        "/tmp/questmaster/scratch",
+		}},
+	}
 	dirSuggest := dirsuggest.Suggestions{
 		Suggestions: []string{"/tmp/project-app", "/tmp/project-log"},
 		Recents:     []string{"/tmp/project-app"},
@@ -370,6 +388,27 @@ func serveContractFixtures() []contractFixture {
 				Hosts        map[string]prstatus.HostResult `json:"hosts"`
 			}{[]state.PullRequest{{Key: "github.com/owner/repo#42", Host: "github.com", Owner: "Owner", Repo: "Repo", Number: 42, Watchers: []state.PullRequestWatcher{{SessionID: "qm-demo", AddedAt: observedAt.Format(time.RFC3339)}}, Status: &state.PullRequestStatus{Title: "Ready to merge", State: "open", ChangedAt: observedAt.Format(time.RFC3339)}}}, map[string]prstatus.HostResult{"github.com": {RateLimit: &prstatus.RateLimit{Cost: 1, Remaining: 4999, ResetAt: observedAt.Format(time.RFC3339)}, CheckedAt: observedAt.Format(time.RFC3339)}}},
 		}},
+		// Opening a project's memory note in an editor: the request, and the window the session opened for it.
+		{name: "project_memory_edit_request.json", value: Request{ID: json.RawMessage(`"project-memory-edit-request"`), Method: "project.memory.edit", Data: json.RawMessage(`{"project_id":"/tmp/questmaster/.git","session_id":"qm-demo"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "project_memory_edit_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"project-memory-edit-request"`), OK: boolPtr(true), Topic: "project.memory.edit",
+			Data: ProjectMemoryEditResult{ProjectID: "/tmp/questmaster/.git", SessionID: "qm-demo", WindowID: "@7"},
+		}},
+		// The memory switches: the global one, then one project's, each as its request and reply.
+		{name: "memory_enable_request.json", value: Request{ID: json.RawMessage(`"memory-enable-request"`), Method: "memory.enable", Data: json.RawMessage(`{"enabled":false}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "memory_enable_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"memory-enable-request"`), OK: boolPtr(true), Topic: "memory.enable",
+			Data: MemorySwitchResult{Enabled: false},
+		}},
+		{name: "project_memory_enable_request.json", value: Request{ID: json.RawMessage(`"project-memory-enable-request"`), Method: "project.memory.enable", Data: json.RawMessage(`{"project_id":"/tmp/questmaster/.git","enabled":false}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "project_memory_enable_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"project-memory-enable-request"`), OK: boolPtr(true), Topic: "project.memory.enable",
+			Data: MemorySwitchResult{ProjectID: "/tmp/questmaster/.git", Enabled: false},
+		}},
+		{name: "tracker_memory_switch_payload.json", value: trackerMemorySwitch},
 		{name: "tracker_event_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "event",

@@ -878,3 +878,66 @@ func TestHeadlessLauncherWaitsForAPreviousOneToLetGo(t *testing.T) {
 	}
 	mine()
 }
+
+// A headless worker's role text and project note ride on the app-server's own
+// configuration (developer_instructions), not on the thread requests, which carry
+// only a cwd and so cannot override them. The TUI a jump starts is given the same
+// settings.
+func TestHeadlessServerAndTUIGetTheSessionConfig(t *testing.T) {
+	t.Parallel()
+	const instructions = `developer_instructions="Worker text.\n\n<project-memory>\nUse \"make check\".\n</project-memory>"`
+	for _, resuming := range []bool{false, true} {
+		name := "new thread"
+		if resuming {
+			name = "resumed thread"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-cfg"}, "idle-server")
+			f.opts.Config = []string{`model="example-model"`, instructions}
+			f.opts.Prompt = "check the build"
+			if resuming {
+				f.opts.ResumeID = "thread-cfg"
+			}
+			f.run()
+			f.waitReady()
+
+			var serverArgs []string
+			data, err := os.ReadFile(filepath.Join(f.dir, "server.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(data, &serverArgs); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(serverArgs, instructions) || serverArgs[slices.Index(serverArgs, instructions)-1] != "-c" {
+				t.Errorf("the app-server was not given -c %s: %q", instructions, serverArgs)
+			}
+			request := "thread/start"
+			if resuming {
+				request = "thread/resume"
+			}
+			sent := params(t, f.fakeP.Load().Find(request)[0])
+			for key := range sent {
+				switch key {
+				case "threadId", "cwd", "excludeTurns":
+				default:
+					t.Errorf("%s sets %q, which could override the server's configuration: %v", request, key, sent)
+				}
+			}
+
+			if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
+				t.Fatal(err)
+			}
+			waitUntil(t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
+			var tui struct{ Args []string }
+			data, _ = os.ReadFile(filepath.Join(f.dir, "tui.json"))
+			if err := json.Unmarshal(data, &tui); err != nil {
+				t.Fatal(err)
+			}
+			if i := slices.Index(tui.Args, instructions); i < 1 || tui.Args[i-1] != "-c" {
+				t.Errorf("the TUI was not given -c %s: %q", instructions, tui.Args)
+			}
+		})
+	}
+}

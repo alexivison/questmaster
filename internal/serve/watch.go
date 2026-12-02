@@ -180,6 +180,9 @@ func (s *FileChangeSource) addInitialWatches() error {
 	if err := s.watchDir(s.stateRoot); err != nil {
 		return err
 	}
+	if err := s.watchMemoryDir(); err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(s.stateRoot)
 	if err != nil {
 		return fmt.Errorf("read state root for watches: %w", err)
@@ -327,6 +330,7 @@ func (s *FileChangeSource) runWith(
 func (s *FileChangeSource) handleEvent(event fsnotify.Event) []Change {
 	path := filepath.Clean(event.Name)
 	s.maybeWatchSessionDir(path)
+	s.maybeWatchMemoryDir(path)
 	change := s.classify(path)
 	if len(change.Topics) == 0 {
 		return nil
@@ -339,6 +343,28 @@ func (s *FileChangeSource) maybeWatchSessionDir(path string) {
 		return
 	}
 	_ = s.watchSessionDir(filepath.Base(path))
+}
+
+// maybeWatchMemoryDir watches the memory directory whenever it exists, so a change
+// to its settings file reaches the tracker.
+func (s *FileChangeSource) maybeWatchMemoryDir(path string) {
+	if s.stateRoot == "" || s.stateRoot == "." || path != filepath.Join(s.stateRoot, state.ProjectMemoryDir) {
+		return
+	}
+	_ = s.watchMemoryDir()
+}
+
+// watchMemoryDir watches the memory directory if it exists. It does not create
+// the directory, which watchDir would do, and it drops the watch once the
+// directory is gone.
+func (s *FileChangeSource) watchMemoryDir() error {
+	path := filepath.Join(s.stateRoot, state.ProjectMemoryDir)
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		s.unwatchDir(path)
+		return nil
+	}
+	return s.watchDir(path)
 }
 
 func (s *FileChangeSource) watchSessionDir(sessionID string) error {
@@ -376,12 +402,24 @@ func (s *FileChangeSource) classify(path string) Change {
 	if s.stateRoot == "" || s.stateRoot == "." || !isWithin(path, s.stateRoot) {
 		return Change{}
 	}
+	if filepath.Dir(path) == filepath.Join(s.stateRoot, state.ProjectMemoryDir) && base == state.MemorySettingsFile {
+		change := topicChange(topicTracker)
+		change.BroadTracker = true
+		return change
+	}
 	if filepath.Dir(path) == s.stateRoot {
 		if hook, ok := tmuxconfig.ParseHookNotification(base); ok {
 			return Change{
 				Topics:    []string{topicTmuxHooks},
 				TmuxHooks: TmuxHookUpdate{Notifications: []tmuxconfig.HookNotification{hook}},
 			}
+		}
+		if base == state.ProjectMemoryDir {
+			// The directory appearing or going away can change the switches, so
+			// the tracker is rebuilt after the watch above is in place.
+			change := topicChange(topicTracker)
+			change.BroadTracker = true
+			return change
 		}
 		if base == filepath.Base(state.ArtifactsRegistryPath(s.stateRoot)) {
 			change := topicChange(topicTracker)

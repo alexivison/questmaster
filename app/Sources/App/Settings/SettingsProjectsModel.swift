@@ -2,8 +2,9 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The Projects section's state: the highlighted row, arrange mode's copy of the order, the edit sheet it opens and the
-/// error a failed save shows. The rows come from the runtime store, so they follow each snapshot.
+/// The Projects section's state: the highlighted row, arrange mode's copy of the order, the Add Project sheet it opens and
+/// the error a failed save shows. A project opens its own settings page through `onOpenProject`. The rows come from the
+/// runtime store, so they follow each snapshot.
 @MainActor
 final class SettingsProjectsModel: ObservableObject {
     /// Set while arrange mode is on: the local order the rows show, until Save or Cancel.
@@ -11,8 +12,10 @@ final class SettingsProjectsModel: ObservableObject {
     /// The highlighted row outside arrange mode. Arranging keeps the highlight on `arrangement`.
     @Published private(set) var highlight = 0
     @Published var errorMessage: String?
-    /// The edit sheet, a child of Settings while it is set.
+    /// The Add Project sheet, a child of Settings while it is set.
     @Published var editing: ProjectEditPresentation?
+    /// Opens a project's settings page, by its ID. The sheet sets it.
+    var onOpenProject: ((String) -> Void)?
 
     private let runtime: RuntimeStore
     private let mutationClient: ServeMutationSending
@@ -132,13 +135,19 @@ final class SettingsProjectsModel: ObservableObject {
         }
     }
 
+    /// The quill and Return on a row: a project opens its settings page, and a folder opens Add Project with its path filled in.
     func editRow(at index: Int) {
         let entries = entries
         guard entries.indices.contains(index) else {
             return
         }
         highlightRow(index)
-        openEdit(entries[index].editDraft)
+        switch entries[index] {
+        case .project(let project):
+            onOpenProject?(project.id)
+        case .folder:
+            openEdit(entries[index].addDraft)
+        }
     }
 
     /// The add key and the header's +: Add Project, with the highlighted folder's path filled in.
