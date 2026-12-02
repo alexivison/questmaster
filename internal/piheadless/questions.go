@@ -73,7 +73,7 @@ func (r *run) handleUIRequest(line []byte) {
 		// Whatever it was, Pi may be waiting on it.
 		if id := jsonString(line, `"id":"`); id != "" {
 			r.logf("undecodable dialog %s cancelled: %v", id, err)
-			go r.sendUI(id, map[string]any{"cancelled": true})
+			r.refuse(id)
 		}
 		return
 	}
@@ -86,13 +86,15 @@ func (r *run) handleUIRequest(line []byte) {
 	r.mu.Lock()
 	if r.stopping || len(r.questions) >= maxOpenQuestions {
 		stopping := r.stopping
+		// Registered under mu, with the stopping check: stopChild's wait for
+		// refusals must not miss a dialog this call has already seen.
+		r.refuseLocked(req.ID)
 		r.mu.Unlock()
 		if stopping {
 			r.logf("dialog %s cancelled: Pi is being stopped", req.ID)
 		} else {
 			r.logf("too many open questions; cancelling dialog %s", req.ID)
 		}
-		go r.sendUI(req.ID, map[string]any{"cancelled": true})
 		return
 	}
 	if req.Timeout > 0 {
@@ -188,6 +190,60 @@ func (r *run) cancelQuestions() {
 		if err := r.sendUI(q.id, map[string]any{"cancelled": true}); err != nil {
 			r.logf("cancel dialog %s: %v", q.id, err)
 		}
+	}
+}
+
+// refuse cancels a dialog the launcher will not hold. The write runs apart from
+// the reader, which must keep draining Pi's output: Pi may have stopped reading
+// its stdin, and a write to it then blocks. stopChild waits for these writes
+// before it closes stdin (waitRefusals), so a refusal made while the run is
+// being stopped still reaches Pi first.
+func (r *run) refuse(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.refuseLocked(id)
+}
+
+// refuseLocked is refuse with r.mu held.
+func (r *run) refuseLocked(id string) {
+	r.refusing++
+	go func() {
+		defer r.refusalDone()
+		if err := r.sendUI(id, map[string]any{"cancelled": true}); err != nil {
+			r.logf("cancel dialog %s: %v", id, err)
+		}
+	}()
+}
+
+func (r *run) refusalDone() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.refusing--
+	if r.refusing == 0 && r.refusalsIdle != nil {
+		close(r.refusalsIdle)
+		r.refusalsIdle = nil
+	}
+}
+
+// waitRefusals waits, for at most d, until every refusal in flight has been
+// written. The wait ends early when Pi has exited, since a write then fails.
+func (r *run) waitRefusals(d time.Duration) {
+	r.mu.Lock()
+	if r.refusing == 0 {
+		r.mu.Unlock()
+		return
+	}
+	if r.refusalsIdle == nil {
+		r.refusalsIdle = make(chan struct{})
+	}
+	idle := r.refusalsIdle
+	r.mu.Unlock()
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-idle:
+	case <-r.done:
+	case <-timer.C:
 	}
 }
 

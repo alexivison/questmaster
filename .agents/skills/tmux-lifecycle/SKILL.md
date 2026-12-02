@@ -294,7 +294,8 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   `waiting_for_user` pane event is not used: it also fires for an `ask_user` tool
   that never raises a dialog, which must still alert.
 - **Jump to the TUI** stops Pi in order (cancel dialogs, `clear_queue`, `abort`, each
-  waited up to 2 s; close stdin; then SIGTERM, SIGTERM, SIGKILL a second apart, as Pi
+  waited up to 2 s; the cancels of dialogs that arrived meanwhile finish, up to 1 s;
+  close stdin; then SIGTERM, SIGTERM, SIGKILL a second apart, as Pi
   ignores a first SIGTERM once it is shutting down), records `mode: tui`, replies,
   then `exec`s `pi <session flags> --session-id <id>` in the same pane. If the session
   file holds no user message (Pi never took the assignment, or it was a slash

@@ -65,6 +65,9 @@ var (
 	// callGrace bounds the answer to clear_queue and abort during a stop. abort
 	// answers once Pi is idle, which a long tool call can delay.
 	callGrace = 2 * time.Second
+	// refuseGrace bounds the wait, before stdin closes, for dialog cancels still
+	// being written. A write that is stuck is ended by closing stdin.
+	refuseGrace = time.Second
 	// closeGrace is how long Pi gets to exit after its stdin closes.
 	closeGrace = 5 * time.Second
 	// termGrace separates the stop signals. Pi treats the first SIGTERM after a
@@ -76,7 +79,7 @@ var (
 	stateGrace = 2 * time.Minute
 	// lockWait is how long a launch waits for a previous launcher to let go of
 	// the runtime directory. A stopping launcher takes at most 2*callGrace + 1s +
-	// closeGrace + 3*termGrace, which this covers.
+	// refuseGrace + closeGrace + 3*termGrace, which this covers.
 	lockWait = 15 * time.Second
 )
 
@@ -215,6 +218,10 @@ type run struct {
 	// that, such as the next one an extension raises when its last was cancelled,
 	// is cancelled too, not reported.
 	stopping bool
+	// refusing counts the dialog cancels still being written (see refuse).
+	// refusalsIdle is closed when it falls to zero while stopChild waits.
+	refusing     int
+	refusalsIdle chan struct{}
 
 	switching atomic.Bool
 	exit      chan error
@@ -521,7 +528,7 @@ func (r *run) dispatchOversize(kind string, head []byte) {
 		// Pi waits on a dialog until it is answered, so refuse it.
 		if id := jsonString(head, `"id":"`); id != "" {
 			r.logf("dialog %s over %d bytes cancelled", id, maxHeldBytes)
-			go r.sendUI(id, map[string]any{"cancelled": true})
+			r.refuse(id)
 		}
 	}
 }
@@ -616,8 +623,9 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 }
 
 // stopChild ends Pi in order: optionally cancel the open dialogs, drop queued
-// messages and abort the run in flight, then close stdin (Pi shuts down on EOF)
-// and signal it if it lingers. The whole sequence is bounded.
+// messages and abort the run in flight, let the dialog cancels still being
+// written finish, then close stdin (Pi shuts down on EOF) and signal it if it
+// lingers. The whole sequence is bounded.
 func (r *run) stopChild(interrupt bool) {
 	r.mu.Lock()
 	r.stopping = true
@@ -643,6 +651,9 @@ func (r *run) stopChild(interrupt bool) {
 		case <-time.After(2*callGrace + time.Second):
 		}
 	}
+	// A dialog refused while stopping is written apart from the reader; it must
+	// reach Pi before the pipe closes, or Pi sees EOF with the dialog open.
+	r.waitRefusals(refuseGrace)
 	r.closeStdin()
 	if r.waitDone(closeGrace) {
 		return
