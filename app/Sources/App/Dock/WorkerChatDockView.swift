@@ -90,7 +90,10 @@ struct WorkerChatDockView: View {
             // The worker tag is pinned under the chip, or under the bar with no chip, and over the feed, so its shadow
             // falls on the feed's faded top.
             if let tag {
+                // One view per worker: switching workers shows the new worker's ring as it is, with no exit or crossfade
+                // carried over from the worker shown before, as switching tabs does.
                 WorkerTagView(tag: tag)
+                    .id(tag.worker.id)
                     .padding(.horizontal, WorkerChatMetrics.inset)
                     .padding(.top, chipSummary == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap)
                     .zIndex(1)
