@@ -27,7 +27,7 @@ type Asset struct {
 //go:embed assets/questmaster-*/SKILL.md
 var assetFS embed.FS
 
-var assetNames = []string{"questmaster-handoff", "questmaster-watch-pr", "questmaster-write-quest"}
+var assetNames = []string{"questmaster-handoff", "questmaster-watch-pr", "questmaster-write-memory", "questmaster-write-quest"}
 
 // Bundled returns the embedded skills in stable name order.
 func Bundled() []Asset {

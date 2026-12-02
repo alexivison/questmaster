@@ -25,11 +25,11 @@ func newMemoryCmd(store *state.Store) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
 		Short: "Show or replace a project's local memory note",
-		Long: `The memory note is a local Markdown note about one project, kept on this machine and not part of the repository. New agent launches and restarts in that project get it in their system prompt while memory is on. Running sessions keep the note they started with.
+		Long: `The memory note is a local Markdown note about one project, kept on this machine and not part of the repository. A fresh agent launch in that project picks up a changed note in its system prompt while memory is on. Running sessions keep the note they started with.
 
 Memory is on by default. "memory disable" turns it off for one project, and "memory disable --global" turns it off for every project; "memory enable" turns it back on. A note is added to a launch only while both switches are on. Showing and editing the note work either way.
 
-For Claude, Continue resumes the conversation with the system prompt it recorded at its first request, so an edit reaches an existing Claude conversation only after that conversation is compacted. A new session gets the edit at once.`,
+Continue and restart resume the recorded conversation instead. On Claude and Codex the conversation keeps the note it recorded until it is compacted. On Pi a changed note comes as a labelled update, also until compaction.`,
 	}
 	cmd.AddCommand(newMemoryShowCmd(store), newMemoryEditCmd(store), newMemorySwitchCmd(store, true), newMemorySwitchCmd(store, false))
 	return cmd

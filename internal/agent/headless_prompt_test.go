@@ -107,7 +107,7 @@ func TestHeadlessLaunchDeliversTheTUIsPromptWithProjectMemory(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				opts := CmdOpts{Role: RoleWorker, Class: "wizard", SystemBrief: brief, ProjectMemory: shellHostileNote, Title: "example worker", Prompt: "do the example task"}
+				opts := CmdOpts{Role: RoleWorker, Class: "wizard", SystemBrief: brief, ProjectMemory: ProjectMemory{On: true, Note: shellHostileNote}, Title: "example worker", Prompt: "do the example task"}
 				if resuming {
 					opts.ResumeID, opts.Continuing = "example-conversation", true
 				}
@@ -124,12 +124,12 @@ func TestHeadlessLaunchDeliversTheTUIsPromptWithProjectMemory(t *testing.T) {
 				}
 				prompt := headless[0]
 				block := "<project-memory>\n" + shellHostileNote + "\n</project-memory>"
-				worker, note, parent := strings.Index(prompt, h.a.WorkerPrompt()), strings.Index(prompt, block), strings.Index(prompt, brief)
-				if worker != 0 || note <= worker || parent <= note {
-					t.Fatalf("prompt order: worker text at %d, project note at %d, parent brief at %d, want them in that order from 0:\n%s", worker, note, parent, prompt)
+				worker, guide, note, parent := strings.Index(prompt, h.a.WorkerPrompt()), strings.Index(prompt, memoryPromptGuide), strings.Index(prompt, block), strings.Index(prompt, brief)
+				if worker != 0 || guide <= worker || note <= guide || parent <= note {
+					t.Fatalf("prompt order: worker text at %d, memory guide at %d, project note at %d, parent brief at %d, want them in that order from 0:\n%s", worker, guide, note, parent, prompt)
 				}
-				if strings.Count(prompt, "<project-memory>") != 1 {
-					t.Fatalf("project note appears %d times, want once", strings.Count(prompt, "<project-memory>"))
+				if strings.Count(prompt, "<project-memory>") != 1 || strings.Count(prompt, memoryPromptGuide) != 1 {
+					t.Fatalf("project note appears %d times and the guide %d, want once each", strings.Count(prompt, "<project-memory>"), strings.Count(prompt, memoryPromptGuide))
 				}
 				if strings.Contains(prompt, ClassVoice("wizard")) {
 					t.Fatalf("a worker carries its class voice, which only masters get")
@@ -139,18 +139,38 @@ func TestHeadlessLaunchDeliversTheTUIsPromptWithProjectMemory(t *testing.T) {
 	}
 }
 
-// A launch without a note adds no block to a headless worker either.
-func TestHeadlessLaunchWithoutProjectMemoryHasNoBlock(t *testing.T) {
+// With memory off a headless worker's prompt has no memory text. With memory on
+// and a blank note it has the guide to the note and no framed note, as a TUI's.
+func TestHeadlessLaunchWithoutAProjectNote(t *testing.T) {
 	t.Parallel()
 
+	cases := []struct {
+		name      string
+		memory    ProjectMemory
+		wantGuide bool
+	}{
+		{"memory off", ProjectMemory{}, false},
+		{"memory off with a note", ProjectMemory{Note: "ignored"}, false},
+		{"memory on, blank note", ProjectMemory{On: true, Note: " \n\t"}, true},
+	}
 	for _, a := range []Agent{NewClaude(AgentConfig{}), NewPi(AgentConfig{}), NewCodex(AgentConfig{})} {
-		t.Run(a.Name(), func(t *testing.T) {
-			t.Parallel()
-			argv := runLaunchCommand(t, a, CmdOpts{Role: RoleWorker, Mode: state.ModeHeadless, ProjectMemory: " \n\t"})
-			prompts := systemPromptArgs(t, a.Name(), argv)
-			if len(prompts) != 1 || strings.Contains(prompts[0], "project-memory") {
-				t.Fatalf("prompts = %q, want one worker prompt with no project memory", prompts)
-			}
-		})
+		for _, c := range cases {
+			t.Run(a.Name()+" "+c.name, func(t *testing.T) {
+				t.Parallel()
+				opts := CmdOpts{Role: RoleWorker, ProjectMemory: c.memory}
+				tui := systemPromptArgs(t, a.Name(), runLaunchCommand(t, a, opts))
+				opts.Mode = state.ModeHeadless
+				prompts := systemPromptArgs(t, a.Name(), runLaunchCommand(t, a, opts))
+				if len(prompts) != 1 || len(tui) != 1 || prompts[0] != tui[0] {
+					t.Fatalf("prompts = %q, TUI = %q, want one identical worker prompt each", prompts, tui)
+				}
+				if strings.Contains(prompts[0], "<project-memory>") || strings.Contains(prompts[0], "ignored") {
+					t.Fatalf("prompt carries a framed note: %q", prompts[0])
+				}
+				if got := strings.Contains(prompts[0], memoryPromptGuide); got != c.wantGuide {
+					t.Fatalf("prompt carries the memory guide = %v, want %v", got, c.wantGuide)
+				}
+			})
+		}
 	}
 }

@@ -102,7 +102,7 @@ struct ProjectSettingsView: View {
     }
 
     /// The page's one action, in the row where the mock's refresh box sits. It stays disabled, with the reason beside it,
-    /// until a managed session in this project is attached.
+    /// until a Questmaster session is attached.
     private var editMemoryRow: some View {
         let availability = model.memoryEdit
         return HStack(alignment: .center, spacing: Space.section) {
@@ -125,10 +125,8 @@ struct ProjectSettingsView: View {
             return "Opens the note in an editor in the attached session's terminal."
         case .unavailable(.noProject):
             return "This project is no longer listed."
-        case .unavailable(.noManagedSession):
-            return "Attach a session in this project to edit its memory."
-        case .unavailable(.otherProject):
-            return "The attached session is in another project."
+        case .unavailable(.noAttachedSession):
+            return "Attach a Questmaster session to edit this project's memory."
         }
     }
 }

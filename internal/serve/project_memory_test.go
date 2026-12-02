@@ -130,20 +130,62 @@ func TestProjectMemoryEditOpensWindowOnTheSessionsServer(t *testing.T) {
 	}
 }
 
-func TestProjectMemoryEditRejectsSessionsOutsideTheProject(t *testing.T) {
-	f := newMemoryEditFixture(t)
-	if err := f.store.Create(state.Manifest{SessionID: "qm-shell", TmuxServer: "questmaster", Cwd: f.folder}); err != nil {
-		t.Fatalf("create shell session: %v", err)
+func TestProjectMemoryEditOpensWindowInAnySession(t *testing.T) {
+	t.Setenv("SHELL", "/bin/zsh")
+	t.Setenv("QUESTMASTER_BIN", "/opt/questmaster-dev/qm")
+	tests := []struct {
+		name      string
+		inProject bool
+	}{
+		{name: "plain shell in the project", inProject: true},
+		{name: "plain shell outside every project", inProject: false},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newMemoryEditFixture(t)
+			cwd := t.TempDir()
+			if tt.inProject {
+				cwd = f.folder
+			}
+			if err := f.store.Create(state.Manifest{SessionID: "qm-shell", TmuxServer: "questmaster", Cwd: cwd}); err != nil {
+				t.Fatalf("create shell session: %v", err)
+			}
+
+			resp := f.srv.HandleRequest(t.Context(), projectMemoryTestRequest(t, "project.memory.edit", map[string]any{"project_id": f.projectID, "session_id": "qm-shell"}))
+			if resp.OK == nil || !*resp.OK {
+				t.Fatalf("project.memory.edit: %s", resp.Error)
+			}
+			if calls := f.legacy.recorded(); len(calls) != 0 {
+				t.Fatalf("legacy server received %q, want no calls", calls)
+			}
+			calls := f.named.recorded()
+			if len(calls) != 1 || len(calls[0]) != 11 {
+				t.Fatalf("recorded server received %q, want one new-window call", calls)
+			}
+			// The window starts in the project's folder and edits that folder's note,
+			// whatever folder the session is in.
+			wantArgs := []string{"new-window", "-P", "-F", "#{window_id}", "-t", "=qm-shell:", "-n", "memory", "-c", f.folder}
+			if !slices.Equal(calls[0][:10], wantArgs) {
+				t.Fatalf("new-window args = %q, want %q", calls[0][:10], wantArgs)
+			}
+			want := projectMemoryEditCommand("/bin/zsh", f.store.Root(), "/opt/questmaster-dev/qm", f.folder)
+			if command := calls[0][10]; command != want {
+				t.Fatalf("window command = %q, want %q", command, want)
+			}
+		})
+	}
+}
+
+func TestProjectMemoryEditRefusesUnknownProjectsAndSessions(t *testing.T) {
+	f := newMemoryEditFixture(t)
 
 	tests := []struct {
 		name    string
 		data    map[string]any
 		wantErr string
 	}{
-		{name: "unknown session", data: map[string]any{"project_id": f.projectID, "session_id": "qm-missing"}, wantErr: "is not a managed session"},
-		{name: "plain shell session", data: map[string]any{"project_id": f.projectID, "session_id": "qm-shell"}, wantErr: "is not a managed session"},
-		{name: "session in another project", data: map[string]any{"project_id": "/example/other/.git", "session_id": "qm-demo"}, wantErr: "is not in project"},
+		{name: "unknown session", data: map[string]any{"project_id": f.projectID, "session_id": "qm-missing"}, wantErr: `session "qm-missing" not found`},
+		{name: "unknown project", data: map[string]any{"project_id": "/example/other/.git", "session_id": "qm-demo"}, wantErr: `project "/example/other/.git" not found`},
 		{name: "no project ID", data: map[string]any{"session_id": "qm-demo"}, wantErr: "project_id is required"},
 		{name: "no session ID", data: map[string]any{"project_id": f.projectID}, wantErr: "session_id is required"},
 	}
