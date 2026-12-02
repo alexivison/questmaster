@@ -43,8 +43,7 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 					return err
 				}
 				opts.RecordThinking = func(text string, at time.Time) error {
-					// Reasoning can quote what the model read, so credentials go first.
-					return workerfeed.RecordChatEntryAt(store.Root(), sessionID, workerfeed.KindThinking, redactCredentials(text), at)
+					return recordCodexThinking(store, sessionID, text, at)
 				}
 				opts.RecordStatus = func(text string, at time.Time) error {
 					return workerfeed.RecordChatEntryAt(store.Root(), sessionID, "status", redactCredentials(text), at)
@@ -60,4 +59,19 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 	cmd.Flags().StringVar(&resume, "resume", "", "Codex thread to resume (headless)")
 	cmd.Flags().StringVar(&prompt, "prompt", "", "first user turn (headless)")
 	return cmd
+}
+
+// recordCodexThinking appends a reasoning summary to a worker's thinking log
+// (thinking.jsonl, beside state.jsonl). Only a worker's is recorded: nothing reads a
+// master's, and a master does not run headless. Reasoning can quote what the model
+// read, so credentials go first.
+func recordCodexThinking(store *state.Store, sessionID, text string, at time.Time) error {
+	manifest, err := store.Read(sessionID)
+	if err != nil {
+		return err
+	}
+	if manifest.AgentSessionType() != "worker" {
+		return nil
+	}
+	return workerfeed.RecordChatEntryAt(store.Root(), sessionID, workerfeed.KindThinking, redactCredentials(text), at)
 }

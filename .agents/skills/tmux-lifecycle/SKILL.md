@@ -384,9 +384,10 @@ go; a TUI worker's supervisor keeps the immediate refusal. Logs go to
   because the pane is empty and a usage limit or expired login would otherwise leave a
   silent worker. The launcher goes on: the app-server decides the lifetime.
 - **Thinking.** A completed `reasoning` item's `summary` becomes one `thinking`
-  feed entry (credentials redacted, capped). Raw reasoning content is never
-  recorded, and `model_reasoning_summary` is left at Codex's default, so a model
-  that returns no summary records none.
+  feed entry (credentials redacted, capped), stored in the worker's `thinking.jsonl`
+  as the Pi section describes; a master's is not recorded (`recordCodexThinking`).
+  Raw reasoning content is never recorded, and `model_reasoning_summary` is left at
+  Codex's default, so a model that returns no summary records none.
 - **Jump to the TUI** (`qm tui <id>`, the `tui` mutation, `session.SwitchToTUI`):
   a jump during startup stops it before its next step (a call already sent
   finishes, so what Codex accepted is known); one that finds startup failed is
