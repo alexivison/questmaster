@@ -410,9 +410,11 @@ func (h *headless) connect(loopCtx, callCtx context.Context) (*conn, error) {
 		// then refused by Codex instead of being sent to a launcher nobody reads.
 		"capabilities": map[string]any{"experimentalApi": true, "optOutNotificationMethods": optOutNotifications},
 	}, nil); err != nil {
+		c.Close()
 		return nil, err
 	}
 	if err := c.notify(callCtx, "initialized"); err != nil {
+		c.Close()
 		return nil, err
 	}
 	return c, nil

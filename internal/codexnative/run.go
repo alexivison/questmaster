@@ -151,8 +151,6 @@ func tuiArgv(config []string, socket string, args []string) []string {
 	return append(argv, args...)
 }
 
-// clearStaleSocket removes only the runtime entry after a missing target or a
-// refused connection. Codex manages the physical socket behind an alias.
 // lockRuntimeDir takes the runtime directory's lock. A headless launcher waits for
 // a previous one still stopping its app-server, so a Continue right after a stop
 // starts the new launcher instead of dying on the old one's lock. A TUI worker's
@@ -184,6 +182,8 @@ func lockRuntimeDir(ctx context.Context, opts Options) (release func(), err erro
 	return func() { dir.Close() }, nil
 }
 
+// clearStaleSocket removes only the runtime entry after a missing target or a
+// refused connection. Codex manages the physical socket behind an alias.
 func clearStaleSocket(ctx context.Context, dir, path string) error {
 	entry, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
