@@ -158,11 +158,7 @@ func TestRunRecoversStaleSocket(t *testing.T) {
 				}
 			}
 			if tc.exists {
-				listener := privateListener(t, target)
-				listener.SetUnlinkOnClose(false)
-				if err := listener.Close(); err != nil {
-					t.Fatal(err)
-				}
+				staleSocket(t, target)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
@@ -254,6 +250,25 @@ func privateListener(t *testing.T, path string) *net.UnixListener {
 		t.Fatal(err)
 	}
 	return listener
+}
+
+// staleSocket leaves an owner-only socket file at path that nothing listens on.
+// It binds and closes without ever listening. Closing a real listener is not
+// enough: a child that a parallel test forks while the listener is open holds a
+// copy of it until the child execs, and that copy still answers a dial.
+func staleSocket(t *testing.T, path string) {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: path}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func launcherFixture(dir, mode string) func(string, ...string) *exec.Cmd {

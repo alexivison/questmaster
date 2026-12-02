@@ -55,6 +55,19 @@ const (
 var (
 	startTimeout    = 60 * time.Second
 	interruptBudget = 6 * time.Second
+	// A connection the app-server drops is replaced at these intervals, one attempt
+	// each. Only a server that stays unreachable ends the worker.
+	defaultReconnectDelays = []time.Duration{250 * time.Millisecond, time.Second, 3 * time.Second}
+	reconnectTimeout       = 15 * time.Second
+)
+
+const (
+	// More than maxDrops lost connections within dropWindow end the worker: a
+	// connection that cannot stay up is not one to keep replacing.
+	maxDrops   = 5
+	dropWindow = time.Minute
+	// maxFailureBytes bounds a turn's failure message handed to the feed.
+	maxFailureBytes = 2000
 )
 
 // optOutNotifications are the stream notifications this connection never reads:
@@ -114,6 +127,8 @@ type headless struct {
 	abort     chan struct{}
 	abortOnce sync.Once
 	startDone chan struct{}
+	// startErr is why startup failed, nil if it did not or a jump stopped it.
+	startErr error
 	// tuiArgv is what the TUI is started with, decided when the jump is accepted.
 	tuiArgv []string
 
@@ -159,13 +174,20 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 	go control.Serve(serveCtx, h.handle)
 
 	startErr := h.start(ctx)
-	h.finishStart()
-	if startErr != nil && !errors.Is(startErr, errJumpedDuringStart) {
+	if errors.Is(startErr, errJumpedDuringStart) {
+		startErr = nil
+	}
+	h.finishStart(startErr)
+	if startErr != nil {
 		h.closeConn()
+		// A stop signal is not a failure, wherever in startup it lands.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		// The server may have died first; say so rather than a broken connection.
 		select {
 		case <-server.done:
-			return fmt.Errorf("Codex app-server exited: %v; see codex-server.log in the session runtime", server.err)
+			return serverExited(server)
 		default:
 		}
 		return startErr
@@ -178,17 +200,35 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 	if conn != nil {
 		connDone = conn.done
 	}
+	var drops []time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-server.done:
-			return fmt.Errorf("Codex app-server exited: %v; see codex-server.log in the session runtime", server.err)
+			return serverExited(server)
 		case <-connDone:
-			if !h.isSwitching() {
-				return fmt.Errorf("lost the Codex app-server: %w", conn.failure())
+			if h.isSwitching() {
+				connDone = nil // the switch closed it; its follow-up starts the TUI
+				continue
 			}
-			connDone = nil // the switch closed it; its follow-up starts the TUI
+			// The app-server alone decides how long the worker lives, so a dropped
+			// connection is replaced rather than taking the server and its turn down.
+			cause := conn.failure()
+			h.logf("lost the Codex app-server connection: %v", cause)
+			conn.Close()
+			if drops = recentDrops(drops, time.Now()); len(drops) > maxDrops {
+				return fmt.Errorf("lost the Codex app-server: the connection dropped %d times within %s: %w", len(drops), dropWindow, cause)
+			}
+			next, err := h.reconnect(ctx, server)
+			if err != nil {
+				return fmt.Errorf("lost the Codex app-server: %w", err)
+			}
+			if next == nil { // a jump took over while reconnecting
+				connDone = nil
+				continue
+			}
+			conn, connDone = next, next.done
 		case <-h.switchTUI:
 			control.Close()
 			stopServe()
@@ -200,6 +240,87 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 			return superviseTUI(ctx, server, tui)
 		}
 	}
+}
+
+func serverExited(server *child) error {
+	return fmt.Errorf("Codex app-server exited: %v; see codex-server.log in the session runtime", server.err)
+}
+
+// recentDrops is drops plus now, without the ones older than dropWindow.
+func recentDrops(drops []time.Time, now time.Time) []time.Time {
+	kept := drops[:0]
+	for _, at := range drops {
+		if now.Sub(at) < dropWindow {
+			kept = append(kept, at)
+		}
+	}
+	return append(kept, now)
+}
+
+// reconnect replaces a lost connection: it dials again, initializes, and joins the
+// thread by resuming it, with a bounded number of attempts. It returns nil, nil
+// when a jump to the TUI took over meanwhile.
+func (h *headless) reconnect(ctx context.Context, server *child) (*conn, error) {
+	var last error
+	delays := h.opts.reconnectDelays
+	if delays == nil {
+		delays = defaultReconnectDelays
+	}
+	for attempt, delay := range delays {
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-server.done:
+			return nil, serverExited(server)
+		}
+		if h.isSwitching() {
+			return nil, nil
+		}
+		c, err := h.rejoin(ctx)
+		if err == nil {
+			h.logf("reconnected to the Codex app-server (attempt %d)", attempt+1)
+			return c, nil
+		}
+		if h.isSwitching() {
+			return nil, nil
+		}
+		last = err
+		h.logf("reconnect attempt %d: %v", attempt+1, err)
+	}
+	return nil, last
+}
+
+// rejoin opens a new connection and resumes the thread on it. What was open on the
+// old connection is gone: the turn in flight is not known until the thread says
+// so, and the server asks its open questions again to the new subscriber.
+func (h *headless) rejoin(ctx context.Context) (*conn, error) {
+	callCtx, cancel := context.WithTimeout(ctx, reconnectTimeout)
+	defer cancel()
+	c, err := h.connect(ctx, callCtx)
+	if err != nil {
+		return nil, err
+	}
+	// What the old connection held is gone. This comes before the thread is joined:
+	// the server asks its open questions again as soon as the new connection
+	// subscribes, and those must not be dropped with the old ones.
+	h.dropQuestions("the connection was replaced")
+	h.setActive("")
+	h.mu.Lock()
+	id, stored := h.threadID, h.stored
+	h.mu.Unlock()
+	if stored {
+		var reply threadReply
+		if err := c.call(callCtx, "thread/resume", map[string]any{"threadId": id, "cwd": h.cwd, "excludeTurns": true}, &reply); err != nil {
+			c.Close()
+			return nil, fmt.Errorf("resume the Codex thread: %w", err)
+		}
+	} else if err := h.openThread(callCtx, ""); err != nil {
+		// A thread that never ran a turn cannot be resumed; a new one replaces it.
+		c.Close()
+		return nil, err
+	}
+	return c, nil
 }
 
 // superviseTUI ends the worker when the TUI or the server exits.
@@ -227,38 +348,16 @@ func (h *headless) start(ctx context.Context) error {
 	if h.aborted() {
 		return errJumpedDuringStart
 	}
-	socket, err := resolveSocket(h.opts.RuntimeDir)
-	if err != nil {
-		return err
-	}
-	dialCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	conn, err := dialConn(dialCtx, socket)
-	if err != nil {
-		return err
-	}
-	h.mu.Lock()
-	h.conn = conn
-	h.mu.Unlock()
-	conn.start(ctx, h.onNotify, h.onRequest)
-
 	callCtx, callCancel := context.WithTimeout(ctx, startTimeout)
 	defer callCancel()
-	if err := conn.call(callCtx, "initialize", map[string]any{
-		"clientInfo": map[string]string{"name": "questmaster_launcher", "version": "1"},
-		// No requiredHumanApproval: a managed checkpoint that needs a person is
-		// then refused by Codex instead of being sent to a launcher nobody reads.
-		"capabilities": map[string]any{"experimentalApi": true, "optOutNotificationMethods": optOutNotifications},
-	}, nil); err != nil {
-		return err
-	}
-	if err := conn.notify(callCtx, "initialized"); err != nil {
+	conn, err := h.connect(ctx, callCtx)
+	if err != nil {
 		return err
 	}
 	if h.aborted() {
 		return errJumpedDuringStart
 	}
-	if err := h.openThread(callCtx); err != nil {
+	if err := h.openThread(callCtx, h.opts.ResumeID); err != nil {
 		return err
 	}
 	if h.opts.Prompt != "" {
@@ -275,6 +374,46 @@ func (h *headless) start(ctx context.Context) error {
 	return nil
 }
 
+// connect dials the app-server, starts reading and initializes the connection.
+// loopCtx bounds the connection's life, callCtx the calls made here.
+func (h *headless) connect(loopCtx, callCtx context.Context) (*conn, error) {
+	socket, err := resolveSocket(h.opts.RuntimeDir)
+	if err != nil {
+		return nil, err
+	}
+	dialCtx, cancel := context.WithTimeout(callCtx, 5*time.Second)
+	defer cancel()
+	c, err := dialConn(dialCtx, socket)
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	if h.switching {
+		// The TUI is about to be the thread's only client.
+		h.mu.Unlock()
+		c.Close()
+		return nil, errors.New("a jump to the TUI is under way")
+	}
+	h.conn = c
+	h.mu.Unlock()
+	c.start(loopCtx, h.onNotify, h.onRequest)
+	if err := c.call(callCtx, "initialize", map[string]any{
+		// The app-server makes the first client's name its originator for the whole
+		// process, so after a jump the TUI's requests carry it too. Codex exempts only
+		// its own daemon names from that, so this one stays honest about who connected.
+		"clientInfo": map[string]string{"name": "questmaster_launcher", "version": "1"},
+		// No requiredHumanApproval: a managed checkpoint that needs a person is
+		// then refused by Codex instead of being sent to a launcher nobody reads.
+		"capabilities": map[string]any{"experimentalApi": true, "optOutNotificationMethods": optOutNotifications},
+	}, nil); err != nil {
+		return nil, err
+	}
+	if err := c.notify(callCtx, "initialized"); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
 // aborted reports whether a jump to the TUI asked startup to stop.
 func (h *headless) aborted() bool {
 	select {
@@ -285,12 +424,19 @@ func (h *headless) aborted() bool {
 	}
 }
 
-// finishStart marks startup over, whatever its outcome.
-func (h *headless) finishStart() {
+// finishStart marks startup over; err is why it failed, nil if it did not.
+func (h *headless) finishStart(err error) {
 	h.mu.Lock()
-	h.starting = false
+	h.starting, h.startErr = false, err
 	h.mu.Unlock()
 	close(h.startDone)
+}
+
+// startFailure is why startup failed, nil if it did not.
+func (h *headless) startFailure() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.startErr
 }
 
 // stopStartup asks a startup still running to stop at its next step and waits for
@@ -343,11 +489,12 @@ type threadReply struct {
 // Codex reports: the thread id, and the model and effort it runs with. A thread
 // that never ran a turn has no rollout, so resuming it is refused; that thread
 // holds nothing, and a new one replaces it.
-func (h *headless) openThread(ctx context.Context) error {
+func (h *headless) openThread(ctx context.Context, resumeID string) error {
 	var reply threadReply
 	resumed := false
-	if id := h.opts.ResumeID; id != "" {
-		err := h.conn.call(ctx, "thread/resume", map[string]any{"threadId": id, "cwd": h.cwd, "excludeTurns": true}, &reply)
+	conn := h.connection()
+	if id := resumeID; id != "" {
+		err := conn.call(ctx, "thread/resume", map[string]any{"threadId": id, "cwd": h.cwd, "excludeTurns": true}, &reply)
 		var rejection *rpcRejection
 		switch {
 		case err == nil:
@@ -360,7 +507,7 @@ func (h *headless) openThread(ctx context.Context) error {
 		}
 	}
 	if !resumed {
-		if err := h.conn.call(ctx, "thread/start", map[string]any{"cwd": h.cwd}, &reply); err != nil {
+		if err := conn.call(ctx, "thread/start", map[string]any{"cwd": h.cwd}, &reply); err != nil {
 			return fmt.Errorf("start the Codex thread: %w", err)
 		}
 	}
@@ -401,7 +548,10 @@ func (h *headless) onNotify(method string, params json.RawMessage) {
 		}
 		h.dropQuestions("the turn ended")
 		h.setActive("")
-		h.logf("turn %s completed", n.Turn.ID)
+		h.logf("turn %s completed (%s)", n.Turn.ID, n.Turn.Status)
+		if n.Turn.Status == "failed" {
+			h.noteFailure(n.Turn.Error)
+		}
 	case "item/completed":
 		h.noteItem(params)
 	case "serverRequest/resolved":
@@ -422,7 +572,11 @@ func (h *headless) onNotify(method string, params json.RawMessage) {
 type turnNotification struct {
 	ThreadID string `json:"threadId"`
 	Turn     struct {
-		ID string `json:"id"`
+		ID     string `json:"id"`
+		Status string `json:"status"`
+		Error  *struct {
+			Message string `json:"message"`
+		} `json:"error"`
 	} `json:"turn"`
 }
 
@@ -438,6 +592,30 @@ func (h *headless) setActive(turn string) {
 	close(h.changed)
 	h.changed = make(chan struct{})
 	h.mu.Unlock()
+}
+
+// noteFailure puts a failed turn in the worker feed. The pane is empty and the
+// feed is what a person reads, so a worker that went quiet because of a usage
+// limit, an expired login or a model error says so there.
+func (h *headless) noteFailure(failure *struct {
+	Message string `json:"message"`
+}) {
+	text := "The turn failed"
+	if failure != nil {
+		if msg := strings.TrimSpace(failure.Message); msg != "" {
+			if len(msg) > maxFailureBytes {
+				msg = strings.ToValidUTF8(msg[:maxFailureBytes], "") + "…"
+			}
+			text += ": " + msg
+		}
+	}
+	h.logf("%s", text)
+	if h.opts.RecordStatus == nil {
+		return
+	}
+	if err := h.opts.RecordStatus(text, time.Now().UTC()); err != nil {
+		h.logf("record the failure: %v", err)
+	}
 }
 
 // noteItem records a completed reasoning item as a thinking entry: the summary
@@ -496,6 +674,10 @@ func (h *headless) handle(ctx context.Context, req launcher.Request) (launcher.R
 func (h *headless) switchToTUI(ctx context.Context) (launcher.Response, func(), error) {
 	if err := h.stopStartup(ctx); err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("stop startup: %w", err)
+	}
+	if err := h.startFailure(); err != nil {
+		// The launcher is exiting, so no TUI would follow the reply.
+		return launcher.Response{}, nil, fmt.Errorf("the worker failed to start: %w", err)
 	}
 	h.interrupt(ctx)
 	args, resume := h.tuiPlan()

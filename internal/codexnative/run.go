@@ -17,8 +17,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 )
+
+// defaultLockWait is how long a launcher waits for a previous one to let go of the
+// runtime directory: its app-server gets a termination grace before it is killed.
+const defaultLockWait = 15 * time.Second
 
 // Options carries the session's existing configuration and terminal into the
 // app-server owner and the TUI attached to it.
@@ -45,8 +50,12 @@ type Options struct {
 	Report func(ctx context.Context, text string) error
 	// RecordThinking appends a reasoning summary to the worker's feed.
 	RecordThinking func(text string, at time.Time) error
+	// RecordStatus appends a status line to the worker's feed: a turn that failed.
+	RecordStatus func(text string, at time.Time) error
 
-	command func(string, ...string) *exec.Cmd
+	command         func(string, ...string) *exec.Cmd
+	lockWait        time.Duration   // tests shorten these two
+	reconnectDelays []time.Duration // the wait before each attempt to replace a lost connection
 }
 
 // Run supervises exactly one app-server. It does not start or modify Codex's
@@ -65,19 +74,15 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer cancel()
 	// Keep one supervisor in charge from before socket publication until
 	// both children and the socket have been cleaned up.
-	runtimeDir, err := os.OpenFile(opts.RuntimeDir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	release, err := lockRuntimeDir(ctx, opts)
 	if err != nil {
-		return fmt.Errorf("open Codex runtime directory: %w", err)
+		return err
 	}
-	defer runtimeDir.Close()
-	if err := syscall.Flock(int(runtimeDir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return errors.New("Codex app-server supervisor is already running for this session")
-		}
-		return fmt.Errorf("lock Codex runtime directory: %w", err)
-	}
+	defer release()
 	if err := clearStaleSocket(ctx, opts.RuntimeDir, path); err != nil {
 		return err
 	}
@@ -93,8 +98,6 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.command == nil {
 		opts.command = exec.Command
 	}
-	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	defer cancel()
 	var configArgs []string
 	for _, setting := range opts.Config {
 		configArgs = append(configArgs, "-c", setting)
@@ -150,6 +153,37 @@ func tuiArgv(config []string, socket string, args []string) []string {
 
 // clearStaleSocket removes only the runtime entry after a missing target or a
 // refused connection. Codex manages the physical socket behind an alias.
+// lockRuntimeDir takes the runtime directory's lock. A headless launcher waits for
+// a previous one still stopping its app-server, so a Continue right after a stop
+// starts the new launcher instead of dying on the old one's lock. A TUI worker's
+// supervisor is refused at once; it does not need the launcher's control socket, so
+// its runtime directory may be too long for one.
+func lockRuntimeDir(ctx context.Context, opts Options) (release func(), err error) {
+	if opts.Headless {
+		wait := opts.lockWait
+		if wait == 0 {
+			wait = defaultLockWait
+		}
+		release, err := launcher.Lock(ctx, opts.RuntimeDir, wait)
+		if err != nil {
+			return nil, fmt.Errorf("Codex app-server supervisor: %w", err)
+		}
+		return release, nil
+	}
+	dir, err := os.OpenFile(opts.RuntimeDir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open Codex runtime directory: %w", err)
+	}
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		dir.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, errors.New("Codex app-server supervisor is already running for this session")
+		}
+		return nil, fmt.Errorf("lock Codex runtime directory: %w", err)
+	}
+	return func() { dir.Close() }, nil
+}
+
 func clearStaleSocket(ctx context.Context, dir, path string) error {
 	entry, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {

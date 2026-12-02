@@ -58,10 +58,10 @@ func (h *headless) onRequest(id json.RawMessage, method string, params json.RawM
 	var err error
 	switch method {
 	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
-		err = h.conn.reply(ctx, id, map[string]string{"decision": "acceptForSession"})
+		err = h.connection().reply(ctx, id, map[string]string{"decision": "acceptForSession"})
 	case "applyPatchApproval", "execCommandApproval":
 		// The legacy requests take a ReviewDecision.
-		err = h.conn.reply(ctx, id, map[string]string{"decision": "approved_for_session"})
+		err = h.connection().reply(ctx, id, map[string]string{"decision": "approved_for_session"})
 	case "item/permissions/requestApproval":
 		var p struct {
 			Permissions json.RawMessage `json:"permissions"`
@@ -69,13 +69,13 @@ func (h *headless) onRequest(id json.RawMessage, method string, params json.RawM
 		if json.Unmarshal(params, &p) != nil || len(p.Permissions) == 0 {
 			p.Permissions = json.RawMessage(`{}`)
 		}
-		err = h.conn.reply(ctx, id, map[string]any{"permissions": p.Permissions, "scope": "session"})
+		err = h.connection().reply(ctx, id, map[string]any{"permissions": p.Permissions, "scope": "session"})
 	case "item/tool/requestUserInput":
 		err = h.openUserInput(ctx, id, params)
 	case "mcpServer/elicitation/request":
 		err = h.openElicitation(ctx, id, params)
 	default:
-		err = h.conn.replyError(ctx, id, jsonRPCMethodNotFound, "the launcher does not handle "+method)
+		err = h.connection().replyError(ctx, id, jsonRPCMethodNotFound, "the launcher does not handle "+method)
 	}
 	if err != nil {
 		h.logf("answer %s request %s: %v", method, id, err)
@@ -96,7 +96,7 @@ func (h *headless) openUserInput(ctx context.Context, id, params json.RawMessage
 	}
 	if json.Unmarshal(params, &p) != nil || len(p.Questions) == 0 {
 		h.logf("user-input request %s has no questions; answered empty", id)
-		return h.conn.reply(ctx, id, map[string]any{"answers": map[string]any{}})
+		return h.connection().reply(ctx, id, map[string]any{"answers": map[string]any{}})
 	}
 	q := &question{id: append(json.RawMessage(nil), id...)}
 	var ids []string
@@ -131,11 +131,11 @@ func (h *headless) openElicitation(ctx context.Context, id, params json.RawMessa
 		RequestedSchema json.RawMessage `json:"requestedSchema"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
-		return h.conn.reply(ctx, id, map[string]any{"action": "cancel"})
+		return h.connection().reply(ctx, id, map[string]any{"action": "cancel"})
 	}
 	if p.Mode == "openai/userVerification" {
 		// A device-authenticated approval: nothing a launcher can do for a person.
-		return h.conn.reply(ctx, id, map[string]any{"action": "cancel"})
+		return h.connection().reply(ctx, id, map[string]any{"action": "cancel"})
 	}
 	text := fmt.Sprintf("The MCP server %q asks: %s", p.ServerName, p.Message)
 	if p.URL != "" {
@@ -194,7 +194,7 @@ func (h *headless) enqueue(ctx context.Context, q *question, refusal any) error 
 	if len(h.questions) >= maxOpenQuestions {
 		h.mu.Unlock()
 		h.logf("too many open questions; refusing request %s", q.id)
-		return h.conn.reply(ctx, q.id, refusal)
+		return h.connection().reply(ctx, q.id, refusal)
 	}
 	h.questions = append(h.questions, q)
 	first := len(h.questions) == 1
@@ -246,7 +246,7 @@ func (h *headless) answer(ctx context.Context, text string) (launcher.Response, 
 	if err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("the open question was not answered: %w", err)
 	}
-	if err := h.conn.reply(ctx, q.id, result); err != nil {
+	if err := h.connection().reply(ctx, q.id, result); err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("send the answer to Codex: %w", err)
 	}
 	if h.forget(func(o *question) bool { return o == q }) {

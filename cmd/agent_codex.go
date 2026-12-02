@@ -46,6 +46,9 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 					// Reasoning can quote what the model read, so credentials go first.
 					return workerfeed.RecordChatEntryAt(store.Root(), sessionID, workerfeed.KindThinking, redactCredentials(text), at)
 				}
+				opts.RecordStatus = func(text string, at time.Time) error {
+					return workerfeed.RecordChatEntryAt(store.Root(), sessionID, "status", redactCredentials(text), at)
+				}
 			}
 			// The session lifecycle already checked availability before preparing the native runtime.
 			return codexnative.Run(cmd.Context(), opts)

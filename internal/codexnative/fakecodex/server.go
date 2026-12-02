@@ -41,6 +41,9 @@ type Scenario struct {
 	Hang bool `json:"hang,omitempty"`
 	// IdleStatus is what thread/read reports when no turn runs; "idle" if empty.
 	IdleStatus string `json:"idle_status,omitempty"`
+	// FailTurn makes a turn end failed, with this message, after an error
+	// notification that will not be retried.
+	FailTurn string `json:"fail_turn,omitempty"`
 	// Delay holds back the reply to a method by this many milliseconds, so a test
 	// can act while the launcher is waiting on it.
 	Delay map[string]int `json:"delay,omitempty"`
@@ -84,7 +87,9 @@ type Server struct {
 
 // waiter is a server request waiting for its answer.
 type waiter struct {
+	id     string
 	method string
+	params json.RawMessage
 	ch     chan json.RawMessage
 }
 
@@ -122,6 +127,16 @@ func (s *Server) Serve() {
 // Close stops the listener and drops the connections.
 func (s *Server) Close() {
 	s.ln.Close()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for p := range s.peers {
+		p.ws.CloseNow()
+	}
+}
+
+// DropConnections closes every connection that follows the thread and leaves the
+// listener up, as Codex does to a client it disconnects.
+func (s *Server) DropConnections() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for p := range s.peers {
@@ -285,8 +300,16 @@ func (s *Server) request(p *peer, id json.RawMessage, method string, params json
 		}
 		s.mu.Lock()
 		s.peers[p] = true
+		var open []*waiter
+		for _, w := range s.waiting {
+			open = append(open, w)
+		}
 		s.mu.Unlock()
 		reply(threadReply(in.ThreadID))
+		// Like Codex, ask a new subscriber again what is still waiting for an answer.
+		for _, w := range open {
+			p.send(map[string]any{"id": json.Number(w.id), "method": w.method, "params": w.params})
+		}
 	case "thread/read":
 		status := s.sc.IdleStatus
 		if status == "" {
@@ -352,7 +375,7 @@ func (s *Server) runTurn(turn string, stop <-chan struct{}) {
 		s.mu.Lock()
 		s.reqSeq++
 		id := strconv.Itoa(1000 + s.reqSeq)
-		w := &waiter{method: ask.Method, ch: make(chan json.RawMessage, 4)}
+		w := &waiter{id: id, method: ask.Method, params: ask.Params, ch: make(chan json.RawMessage, 4)}
 		s.waiting[id] = w
 		s.mu.Unlock()
 		for _, p := range s.subscribed() {
@@ -394,10 +417,19 @@ func (s *Server) runTurn(turn string, stop <-chan struct{}) {
 	if interrupted {
 		status = "interrupted"
 	}
+	body := s.turnBody(turn, status)
+	if s.sc.FailTurn != "" && !interrupted {
+		s.notify("error", map[string]any{
+			"threadId": thread, "turnId": turn, "willRetry": false,
+			"error": map[string]any{"message": s.sc.FailTurn},
+		})
+		body = s.turnBody(turn, "failed")
+		body["error"] = map[string]any{"message": s.sc.FailTurn}
+	}
 	s.mu.Lock()
 	s.active, s.interrupt = "", nil
 	s.mu.Unlock()
-	s.notify("turn/completed", map[string]any{"threadId": thread, "turn": s.turnBody(turn, status)})
+	s.notify("turn/completed", map[string]any{"threadId": thread, "turn": body})
 }
 
 // Describe is a one-line summary for debugging.
