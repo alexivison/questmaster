@@ -4,6 +4,16 @@
   plate carries it; a worker shown only as a collapsed circle puts it on its master's plate; a shell carries none (its
   filled, bold row marks it), and neither does nothing attached. It sits in the list's leading gutter (a master's reaches
   12.5 left of its row), drawn outside the plate's silhouette layers, which clip at their margin.
+- A jump to a headless worker (its row's `mode` is `headless`) switches it to a TUI first: a click or Return on
+  its row, ⌘1-9, or the Worker Log's Return. `SessionCoordinator.switchToTUI` sends the `tui` mutation under the terminal
+  pane's attach veil (`TerminalShellView.showSwitchVeil`, the same `TerminalAttachSkeleton`) and keeps it up until the row
+  reports `tui`, the mutation fails or `HeadlessJumpGate.timeout` passes, then attaches as any jump does; a failure or
+  timeout is logged, not shown. The decisions are Core's (`HeadlessJump`, `HeadlessJumpGate`,
+  `TrackerActivationAction.switchToTUI`). The worker already attached is switched in place. A stopped headless worker
+  takes the same `tui` mutation, which starts it again as a TUI (`.agents/skills/tmux-lifecycle/SKILL.md`); the app then
+  attaches afresh after `didContinueSession`, even to the worker it still counts as attached. Restoring the last-viewed session at launch, delete recovery and moving the highlight
+  never switch a worker. A later jump supersedes a waiting one. The row's `model` and `reasoning_effort` decode on
+  `TrackerSession` and show nowhere yet.
 - Shells are not plates: every shell, tmux and orphan row leaves its repo group for the shell rows (`TrackerShellSection`,
   drawn by `TrackerShellRow`), pinned below the avatar's session banner. A shell's own display colour tints its title in every
   state; none leaves the state's text colour.

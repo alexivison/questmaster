@@ -65,6 +65,7 @@ final class TrackerShellView: NSView {
 final class TerminalShellView: NSView {
     private let messageOverlay: NSHostingView<TerminalEndedOverlay>
     private let returnButton: FirstMouseHostingView<ReturnToMasterButton>
+    private var switchVeil: NSView?
     private var returnToMasterAvailable = false
     private var returnButtonAnimationGeneration = 0
     var onReturnToMaster: (() -> Void)?
@@ -129,6 +130,24 @@ final class TerminalShellView: NSView {
 
     func clearEnded() {
         messageOverlay.isHidden = true
+    }
+
+    /// Whether the switch veil is up.
+    var showsSwitchVeil: Bool { switchVeil != nil }
+
+    /// Covers the terminal with the attach skeleton while a headless worker switches to its TUI, above the ended icon and
+    /// below the Return To Master button.
+    func showSwitchVeil() {
+        switchVeil?.removeFromSuperview()
+        switchVeil = TerminalVeil.raise(over: self, below: returnButton)
+    }
+
+    func hideSwitchVeil() {
+        guard let veil = switchVeil else {
+            return
+        }
+        switchVeil = nil
+        TerminalVeil.lower(veil)
     }
 
     func setReturnToMasterVisible(_ available: Bool) {

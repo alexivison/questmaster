@@ -5,6 +5,7 @@ final class TrackerEffectExecutor {
     struct Dependencies {
         let sendMutation: (ServeMutationRequest, String, String?, Bool, TrackerActivationIntent, Bool) -> Void
         let switchSession: (String) -> Void
+        let switchToTUI: (String) -> Void
         let focusTerminal: () -> Void
         let focusTracker: () -> Void
         let focusDirection: (NavigationDirection) -> Bool
@@ -15,6 +16,7 @@ final class TrackerEffectExecutor {
         init(
             sendMutation: @escaping (ServeMutationRequest, String, String?, Bool, TrackerActivationIntent, Bool) -> Void,
             switchSession: @escaping (String) -> Void,
+            switchToTUI: @escaping (String) -> Void,
             focusTerminal: @escaping () -> Void,
             focusTracker: @escaping () -> Void,
             focusDirection: @escaping (NavigationDirection) -> Bool,
@@ -24,6 +26,7 @@ final class TrackerEffectExecutor {
         ) {
             self.sendMutation = sendMutation
             self.switchSession = switchSession
+            self.switchToTUI = switchToTUI
             self.focusTerminal = focusTerminal
             self.focusTracker = focusTracker
             self.focusDirection = focusDirection
@@ -65,6 +68,9 @@ final class TrackerEffectExecutor {
             return sendMutation(mutation)
         case .switchSession(let sessionID):
             dependencies.switchSession(sessionID)
+            return true
+        case .switchToTUI(let sessionID):
+            dependencies.switchToTUI(sessionID)
             return true
         case .copySessionID(let sessionID):
             dependencies.copySessionID(sessionID)
