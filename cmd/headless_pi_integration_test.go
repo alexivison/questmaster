@@ -104,6 +104,20 @@ func TestIntegrationHeadlessPiWorkerLifecycle(t *testing.T) {
 
 	// Jump: the launcher stops its headless Pi and execs the TUI on the same
 	// conversation in the same pane.
+	// The fake TUI opens its messaging socket 1.5 s after it starts, as Pi does once
+	// its extension has loaded. A message sent while the switch is under way waits
+	// for the socket and goes over it (accepted), not into a pane that is still
+	// starting (submitted).
+	type sent struct {
+		got message.Delivery
+		err error
+	}
+	raced := make(chan sent, 1)
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "racing the switch")
+		raced <- sent{got, err}
+	}()
 	switched, err := f.svc.SwitchToTUI(ctx, worker.SessionID)
 	if err != nil || !switched.Switched {
 		t.Fatalf("SwitchToTUI = %+v, %v", switched, err)
@@ -118,6 +132,10 @@ func TestIntegrationHeadlessPiWorkerLifecycle(t *testing.T) {
 	if m, err := f.store.Read(worker.SessionID); err != nil || m.AgentMode() != state.ModeTUI {
 		t.Fatalf("mode after the jump = %q, %v", m.AgentMode(), err)
 	}
+	if r := <-raced; r.err != nil || r.got != message.DeliveryAccepted {
+		t.Fatalf("send racing the switch = %q, %v", r.got, r.err)
+	}
+	waitForText(t, "fake pi log", "turn socket: racing the switch", logLines)
 	if got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "hello TUI"); err != nil || got != message.DeliveryAccepted {
 		t.Fatalf("send to the TUI = %q, %v", got, err)
 	}

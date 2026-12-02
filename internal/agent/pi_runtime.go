@@ -23,6 +23,7 @@ var piRuntime = Runtime{
 	validateRuntimeDir:  validatePiRuntimeDir,
 	recoverResumeID:     recoverPiResumeID,
 	send:                sendPi,
+	inboxReady:          piInboxReady,
 }
 
 func piInstaller(root string) *hooks.PiInstaller {

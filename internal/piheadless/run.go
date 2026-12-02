@@ -75,7 +75,7 @@ var (
 	// stateGrace bounds the wait for get_state at start.
 	stateGrace = 2 * time.Minute
 	// lockWait is how long a launch waits for a previous launcher to let go of
-	// the runtime directory. A stopping launcher takes at most 2*callGrace +
+	// the runtime directory. A stopping launcher takes at most 2*callGrace + 1s +
 	// closeGrace + 3*termGrace, which this covers.
 	lockWait = 15 * time.Second
 )
@@ -141,6 +141,8 @@ func Run(ctx context.Context, opts Options) error {
 	defer stop()
 
 	r := &run{opts: opts, log: logFile, exit: make(chan error, 1), pending: map[string]chan response{}}
+	r.held = launcher.NewHeld(opts.RuntimeDir, r.logf)
+	defer r.held.Clear()
 	// The conversation id exists before Pi does, so nothing a jump or a restart
 	// does can lose the session.
 	id := state.SanitizeResumeID(opts.ResumeID)
@@ -205,7 +207,10 @@ type run struct {
 	// questions are the open extension dialogs, oldest first; the head has been
 	// reported to the master and takes the next answer.
 	questions []*question
-	reports   chan string
+	reports   chan report
+	// held is the marker that tells the worker-attention job a reported question
+	// is open, so it does not alert about the block too.
+	held *launcher.Held
 	// stopping is set once the run is being stopped: a dialog that arrives after
 	// that, such as the next one an extension raises when its last was cancelled,
 	// is cancelled too, not reported.
@@ -264,7 +269,7 @@ func (r *run) start() error {
 		return fmt.Errorf("start Pi: %w", err)
 	}
 	r.cmd, r.stdin, r.done = cmd, stdin, make(chan struct{})
-	r.reports = make(chan string, maxOpenQuestions+1)
+	r.reports = make(chan report, maxOpenQuestions+1)
 	go r.reportLoop()
 	r.logf("started pi pid %d, conversation %s", cmd.Process.Pid, r.conversation)
 	events := make(chan struct{})
@@ -346,7 +351,8 @@ func (r *run) recordState(ch <-chan response) {
 		return
 	}
 	model := ""
-	if data.Model != nil && data.Model.ID != "" {
+	// With no model available Pi reports provider and id "unknown"; that is no model.
+	if data.Model != nil && data.Model.ID != "" && data.Model.ID != "unknown" {
 		model = data.Model.ID
 		if data.Model.Provider != "" {
 			model = data.Model.Provider + "/" + model
@@ -372,7 +378,7 @@ func (r *run) watchPrompt(ch <-chan response) {
 		return
 	}
 	r.logf("Pi refused the first prompt: %s", resp.Error)
-	r.report(fmt.Sprintf("Pi did not take my assignment and is idle: %s", resp.Error))
+	r.report("", fmt.Sprintf("Pi did not take my assignment and is idle: %s", resp.Error))
 }
 
 // request writes one command and returns the channel its response arrives on.
@@ -427,12 +433,10 @@ func (r *run) send(line []byte) error {
 	return err
 }
 
+// closeStdin does not wait for writeMu: closing the pipe is what ends a write
+// stuck on a Pi that has stopped reading.
 func (r *run) closeStdin() {
-	r.closeOnce.Do(func() {
-		r.writeMu.Lock()
-		defer r.writeMu.Unlock()
-		_ = r.stdin.Close()
-	})
+	r.closeOnce.Do(func() { _ = r.stdin.Close() })
 }
 
 // readEvents reads Pi's output a line at a time, keeping only the responses to
@@ -619,13 +623,24 @@ func (r *run) stopChild(interrupt bool) {
 	r.stopping = true
 	r.mu.Unlock()
 	if interrupt {
-		r.cancelQuestions()
-		// A queued message would otherwise run once the abort ends the turn.
-		if ch, err := r.request("clear_queue", nil); err == nil {
-			r.await(ch, callGrace)
-		}
-		if ch, err := r.request("abort", nil); err == nil {
-			r.await(ch, callGrace)
+		// The writes run apart from this goroutine: a Pi that stopped reading can
+		// hold the write lock, and closing stdin below is what frees it.
+		interrupted := make(chan struct{})
+		go func() {
+			defer close(interrupted)
+			r.cancelQuestions()
+			// A queued message would otherwise run once the abort ends the turn.
+			if ch, err := r.request("clear_queue", nil); err == nil {
+				r.await(ch, callGrace)
+			}
+			if ch, err := r.request("abort", nil); err == nil {
+				r.await(ch, callGrace)
+			}
+		}()
+		select {
+		case <-interrupted:
+		case <-r.done:
+		case <-time.After(2*callGrace + time.Second):
 		}
 	}
 	r.closeStdin()

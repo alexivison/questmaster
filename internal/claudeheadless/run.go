@@ -157,6 +157,8 @@ func Run(ctx context.Context, opts Options) error {
 	defer stop()
 
 	r := &run{opts: opts, log: logFile, exit: make(chan error, 1)}
+	r.held = launcher.NewHeld(opts.RuntimeDir, r.logf)
+	defer r.held.Clear()
 	if err := r.start(); err != nil {
 		return err
 	}
@@ -220,8 +222,11 @@ type run struct {
 	// reports waits to go to the master, oldest first; reporting is true while
 	// sendReports is running.
 	reportMu  sync.Mutex
-	reports   []string
+	reports   []report
 	reporting bool
+	// held is the marker that tells the worker-attention job a reported question
+	// is open, so it does not alert about the block too.
+	held *launcher.Held
 
 	switching atomic.Bool
 	exit      chan error
@@ -549,7 +554,9 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	r.switching.Store(true)
 	r.logf("switching to TUI")
 	launcher.RemoveChildPID(r.opts.RuntimeDir, r.cmd.Process.Pid)
-	if !r.stopChild(true) {
+	stopped := r.stopChild(true)
+	r.held.Clear() // its questions end with it; the TUI asks its own
+	if !stopped {
 		return r.failSwitch(errors.New("Claude did not stop"))
 	}
 	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {

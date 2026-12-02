@@ -58,6 +58,33 @@ func sendPi(ctx context.Context, msg InboxMessage) error {
 	return err
 }
 
+// piInboxReady reports whether the Pi extension in the pane has opened its
+// messaging socket, which a Pi TUI does a moment after it starts. A socket that
+// is missing or refuses the connection means Pi is still starting (or left a
+// stale file); any other result is one a send reports itself. It connects and
+// closes without sending a frame, so the extension takes nothing from it.
+func piInboxReady(ctx context.Context, msg InboxMessage) bool {
+	path, err := piSocketPath(msg.Manifest)
+	if err != nil {
+		return !errors.Is(err, ErrInboxUnavailable)
+	}
+	if err := validatePiSocket(path); err != nil {
+		return !errors.Is(err, ErrInboxUnavailable)
+	}
+	ctx, cancel := context.WithTimeout(ctx, piNativeTimeout)
+	defer cancel()
+	dial := msg.DialContext
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	conn, err := dial(ctx, "unix", path)
+	if err != nil {
+		return !(errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED))
+	}
+	_ = conn.Close()
+	return true
+}
+
 func sendPiSocket(ctx context.Context, msg InboxMessage) error {
 	frame, id, err := piFrame(msg.Text)
 	if err != nil {

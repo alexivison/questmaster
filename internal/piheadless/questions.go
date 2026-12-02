@@ -95,12 +95,16 @@ func (r *run) handleUIRequest(line []byte) {
 		go r.sendUI(req.ID, map[string]any{"cancelled": true})
 		return
 	}
-	r.questions = append(r.questions, q)
-	first := len(r.questions) == 1
-	r.mu.Unlock()
 	if req.Timeout > 0 {
+		// Set under mu, before the question can be looked up: expire, remove and
+		// cancelQuestions read the timer under it. A timeout that fires at once
+		// waits here for the question to be listed.
 		q.timer = time.AfterFunc(time.Duration(req.Timeout)*time.Millisecond, func() { r.expire(q.id) })
 	}
+	r.questions = append(r.questions, q)
+	r.held.Open(q.id) // under mu: an answer must not close it first
+	first := len(r.questions) == 1
+	r.mu.Unlock()
 	if first {
 		r.reportHead()
 	}
@@ -160,6 +164,9 @@ func (r *run) remove(id string) bool {
 	}
 	more := wasHead && len(r.questions) > 0
 	r.mu.Unlock()
+	if removed {
+		r.held.Close(id)
+	}
 	if more {
 		r.reportHead()
 	}
@@ -172,6 +179,7 @@ func (r *run) cancelQuestions() {
 	r.mu.Lock()
 	open := r.questions
 	r.questions = nil
+	r.held.Clear()
 	r.mu.Unlock()
 	for _, q := range open {
 		if q.timer != nil {
@@ -197,23 +205,32 @@ func (r *run) sendUI(id string, fields map[string]any) error {
 }
 
 // reportHead passes the oldest open question to the master as a report. Reports
-// go out one at a time in the order they were made. A failed report is logged;
-// the dialog's own hook still marks the worker blocked in the tracker.
+// go out one at a time in the order they were made. Once a question's report has
+// arrived the launcher marks it held (launcher.Held), and only then is the
+// blocked alert withheld; a report that fails is logged and the worker's block is
+// alerted as usual.
 func (r *run) reportHead() {
 	r.mu.Lock()
 	if len(r.questions) == 0 {
 		r.mu.Unlock()
 		return
 	}
+	id := r.questions[0].id
 	text := launcher.FormatQuestions(r.opts.SessionID, []launcher.Question{r.questions[0].q})
 	r.mu.Unlock()
 	r.logf("question open; reporting to the master")
-	r.report(text)
+	r.report(id, text)
 }
 
-func (r *run) report(text string) {
+// report is a message on its way to the master. It stands for a held question
+// when id is not empty.
+type report struct {
+	id, text string
+}
+
+func (r *run) report(id, text string) {
 	select {
-	case r.reports <- text:
+	case r.reports <- report{id, text}:
 	default:
 		r.logf("report dropped: the queue is full")
 	}
@@ -222,13 +239,15 @@ func (r *run) report(text string) {
 func (r *run) reportLoop() {
 	for {
 		select {
-		case text := <-r.reports:
+		case next := <-r.reports:
 			if r.opts.Report == nil {
 				continue
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
-			if err := r.opts.Report(ctx, text); err != nil {
+			if err := r.opts.Report(ctx, next.text); err != nil {
 				r.logf("report: %v", err)
+			} else if next.id != "" {
+				r.held.Reported(next.id)
 			}
 			cancel()
 		case <-r.done:

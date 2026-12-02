@@ -7,13 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -142,39 +146,68 @@ func TestAlertsUseRecordedMasterRouteAndSurviveRestart(t *testing.T) {
 	}
 }
 
-// A headless worker's question reaches the master as the launcher's report, so
-// the blocked alert stays quiet for it. Any other block, and a TUI worker's
-// question, still alerts.
-func TestBlockedAlertSkipsOnlyAHeadlessWorkersQuestion(t *testing.T) {
+// A headless worker's question reaches the master as the launcher's report, and
+// the launcher says it holds a reported question with a marker in the runtime
+// directory. The blocked alert stays quiet only then, whatever tool or dialog
+// raised the block; every other block, and a TUI worker's question, still alerts.
+func TestBlockedAlertSkipsOnlyAQuestionTheLauncherHolds(t *testing.T) {
 	t.Parallel()
+	const (
+		reported = "reported" // Held.Open then Held.Reported: the marker exists
+		opened   = "opened"   // Held.Open only: the report has not arrived
+		dead     = "dead"     // a marker naming a launcher that is gone
+	)
 	for _, tc := range []struct {
 		name      string
 		mode      string
-		tool      string
-		wantAlert bool
 		agent     string
+		tool      string
 		lastKind  string
+		held      string
+		wantAlert bool
 	}{
-		{"headless question", state.ModeHeadless, "AskUserQuestion", false, "", ""},
-		{"headless block on another tool", state.ModeHeadless, "Bash", true, "", ""},
-		{"headless block with no tool", state.ModeHeadless, "", true, "", ""},
-		{"TUI question", state.ModeTUI, "AskUserQuestion", true, "", ""},
-		{"worker with no recorded mode", "", "AskUserQuestion", true, "", ""},
-		{"headless Pi dialog", state.ModeHeadless, "", false, "pi", "waiting_for_user"},
-		{"headless Pi error", state.ModeHeadless, "", true, "pi", "agent_settled"},
-		{"TUI Pi dialog", state.ModeTUI, "", true, "pi", "waiting_for_user"},
-		{"headless Claude block that only looks like a dialog", state.ModeHeadless, "", true, "claude", "waiting_for_user"},
+		{"Claude question held", state.ModeHeadless, "claude", "AskUserQuestion", "", reported, false},
+		{"Pi dialog held", state.ModeHeadless, "pi", "", "waiting_for_user", reported, false},
+		{"held question whatever the tool", state.ModeHeadless, "pi", "Bash", "turn_end", reported, false},
+		{"Claude question whose report failed", state.ModeHeadless, "claude", "AskUserQuestion", "", opened, true},
+		{"Pi dialog whose report failed", state.ModeHeadless, "pi", "", "waiting_for_user", opened, true},
+		{"Pi ask tool that bypasses the dialog path", state.ModeHeadless, "pi", "ask_user", "waiting_for_user", "", true},
+		{"Claude question with no launcher marker", state.ModeHeadless, "claude", "AskUserQuestion", "", "", true},
+		{"headless Pi error", state.ModeHeadless, "pi", "", "agent_settled", "", true},
+		{"marker of a launcher that died", state.ModeHeadless, "pi", "", "waiting_for_user", dead, true},
+		{"TUI worker with a stale marker", state.ModeTUI, "pi", "", "waiting_for_user", reported, true},
+		{"worker with no recorded mode", "", "claude", "AskUserQuestion", "", reported, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			j, runner := newAlertFixture(t)
+			// A runtime directory is named after its session.
+			dir := filepath.Join(t.TempDir(), "qm-worker")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
 			if err := j.store.Update("qm-worker", func(m *state.Manifest) {
 				m.Agents[0].Mode = tc.mode
-				if tc.agent != "" {
-					m.Agents[0].Name = tc.agent
-				}
+				m.Agents[0].Name = tc.agent
+				m.RuntimeDir = dir
 			}); err != nil {
 				t.Fatal(err)
+			}
+			switch tc.held {
+			case reported, opened:
+				held := launcher.NewHeld(dir, nil)
+				held.Open("q1")
+				if tc.held == reported {
+					held.Reported("q1")
+				}
+			case dead:
+				gone := exec.Command("true")
+				if err := gone.Run(); err != nil {
+					t.Fatal(err)
+				}
+				if err := state.WriteRuntimeFile(dir, launcher.HeldName, []byte(strconv.Itoa(gone.Process.Pid)+"\n")); err != nil {
+					t.Fatal(err)
+				}
 			}
 			writePane(t, j.store.Root(), "qm-worker", state.PaneState{State: "blocked", Role: "agent", Tool: tc.tool, LastKind: tc.lastKind, Activity: "Question: Skip invalid entries?", BlockedSince: blockedAt})
 			step(t, j)

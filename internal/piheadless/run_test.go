@@ -864,7 +864,7 @@ func TestReadEventsKeepsMemoryBounded(t *testing.T) {
 	}()
 	r := &run{
 		opts: h.opts, log: logFile, stdin: stdinW,
-		pending: map[string]chan response{}, reports: make(chan string, 4),
+		pending: map[string]chan response{}, reports: make(chan report, 4),
 	}
 	reply := make(chan response, 1)
 	r.pending["qm-1"] = reply
