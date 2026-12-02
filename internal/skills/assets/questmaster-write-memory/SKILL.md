@@ -71,9 +71,10 @@ Write one fact per bullet, and date any fact that can go stale.
 
 ## Timing and switches
 
-- New launches and restarts get the current note while memory is on.
-- On Claude and Codex, Continue resumes the recorded conversation, so an edit reaches that
-  conversation only after it is compacted.
+- A new conversation, such as a fresh launch or a handoff, gets the current note at once, while
+  memory is on.
+- On Claude and Codex, a Continue or restart resumes the recorded conversation, so an edit reaches
+  that conversation only after it is compacted.
 - On Pi, a changed note is sent as a labelled update, and the earlier text stays in the prompt
   until compaction.
 - `questmaster memory enable` and `questmaster memory disable` set a project's switch. Add
