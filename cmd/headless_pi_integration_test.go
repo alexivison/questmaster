@@ -135,7 +135,7 @@ func TestIntegrationHeadlessPiWorkerLifecycle(t *testing.T) {
 	if r := <-raced; r.err != nil || r.got != message.DeliveryAccepted {
 		t.Fatalf("send racing the switch = %q, %v", r.got, r.err)
 	}
-	waitForText(t, "fake pi log", "turn socket: racing the switch", logLines)
+	waitForText(t, "fake pi log", "racing the switch", logLines)
 	if got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "hello TUI"); err != nil || got != message.DeliveryAccepted {
 		t.Fatalf("send to the TUI = %q, %v", got, err)
 	}

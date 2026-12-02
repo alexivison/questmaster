@@ -214,6 +214,7 @@ func serveMessages(f *fake, delay time.Duration) func() {
 			logf("listen: %v", err)
 			return
 		}
+		_ = os.Chmod(sock, 0o600)
 		ln = l
 		go acceptMessages(f, l)
 		logf("messaging socket %s", sock)
