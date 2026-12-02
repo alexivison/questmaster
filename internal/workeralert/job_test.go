@@ -146,6 +146,32 @@ func TestAlertsUseRecordedMasterRouteAndSurviveRestart(t *testing.T) {
 	}
 }
 
+// A headless worker has no dialog to inspect and no pane to resolve, so its
+// blocked alert says only what blocked it and where to read more.
+func TestHeadlessBlockedAlertHasNoDialogOrPane(t *testing.T) {
+	t.Parallel()
+	j, runner := newAlertFixture(t)
+	if err := j.store.Update("qm-worker", func(m *state.Manifest) { m.Agents[0].Mode = state.ModeHeadless }); err != nil {
+		t.Fatal(err)
+	}
+	writePane(t, j.store.Root(), "qm-worker", state.PaneState{State: "blocked", Role: "agent", Activity: "Error: Invalid API key (HTTP 401)", BlockedSince: blockedAt})
+	step(t, j)
+	if len(runner.sends) != 1 {
+		t.Fatalf("sends = %v", runner.sends)
+	}
+	text := runner.sends[0]
+	for _, want := range []string{"[WORKER BLOCKED:qm-worker]", "Error: Invalid API key (HTTP 401)", "questmaster read qm-worker"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("alert missing %q: %s", want, text)
+		}
+	}
+	for _, unwanted := range []string{"dialog", "tmux", "session target"} {
+		if strings.Contains(text, unwanted) {
+			t.Errorf("a headless worker's alert mentions %q: %s", unwanted, text)
+		}
+	}
+}
+
 // A headless worker's question reaches the master as the launcher's report, and
 // the launcher says it holds a reported question with a marker in the runtime
 // directory. The blocked alert stays quiet only then, whatever tool or dialog

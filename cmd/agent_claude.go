@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/claudeheadless"
 	"github.com/alexivison/questmaster/internal/message"
@@ -22,7 +23,7 @@ func newAgentClaudeCmd(store *state.Store, client *tmux.Client, routes ...*tmuxr
 			if !state.IsValidSessionID(sessionID) {
 				return errors.New("headless Claude must run inside a managed session")
 			}
-			return claudeheadless.Run(cmd.Context(), claudeheadless.Options{
+			err := claudeheadless.Run(cmd.Context(), claudeheadless.Options{
 				Binary: binary, RuntimeDir: os.Getenv(state.RuntimeDirEnv), SessionID: sessionID,
 				Store: store, ResumeID: resume, Prompt: prompt, Args: args,
 				// A question reaches the master the way any worker report does.
@@ -34,7 +35,12 @@ func newAgentClaudeCmd(store *state.Store, client *tmux.Client, routes ...*tmuxr
 					_, err = message.NewServiceWithRouter(store, router).Report(ctx, sessionID, text)
 					return err
 				},
+				RecordFailure: func(text string) error {
+					return recordWorkerFailure(store, sessionID, "claude", text, false, time.Now().UTC())
+				},
 			})
+			recordLauncherExit(store, sessionID, "claude", err)
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&binary, "binary", "", "resolved Claude executable")
