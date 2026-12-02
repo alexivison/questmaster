@@ -32,6 +32,9 @@ type Service struct {
 	router   *tmuxroute.Router
 	routeErr error
 	dial     func(context.Context, string, string) (net.Conn, error)
+	// inboxWait bounds a send's wait for a headless worker still starting; zero
+	// is the agent package's default. Tests shorten it.
+	inboxWait time.Duration
 }
 
 // NewService creates a messaging service.
@@ -62,6 +65,8 @@ type WorkerInfo struct {
 	SessionID string `json:"session_id"`
 	Status    string `json:"status"`
 	Title     string `json:"title"`
+	// The worker's mode, model and effort, as in a tracker row.
+	state.AgentRuntime
 }
 
 // Relay sends an unattributed external message to a session's agent pane.
@@ -138,6 +143,7 @@ func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m stat
 		Text:        text,
 		BeforeSend:  beforeSend,
 		DialContext: s.dial,
+		InboxWait:   s.inboxWait,
 	})
 }
 
@@ -447,6 +453,7 @@ func (s *Service) Workers(ctx context.Context, masterID string) ([]WorkerInfo, e
 
 		if readErr == nil {
 			info.Title = m.Title
+			info.AgentRuntime = m.AgentRuntime()
 		}
 
 		// Auto-prune ghost entries: no tmux session and no manifest.

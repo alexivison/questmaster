@@ -12,8 +12,9 @@
 // conversation ID, model and reasoning effort in the first system/init event,
 // and for permission requests: Claude, started with --permission-prompt-tool
 // stdio, asks the launcher before a tool that needs a person. The launcher
-// allows every ordinary request and holds AskUserQuestion open as a question
-// for the master (see questions.go).
+// allows every request (see permissions.go). A worker asks its master through
+// questmaster send, so AskUserQuestion, which stdio mode would otherwise load, is
+// disallowed (headlessFlags).
 package claudeheadless
 
 import (
@@ -90,7 +91,9 @@ func newConversationID() string {
 // transcript, which the Worker Log narration reads. No flag turns hooks off:
 // --bare is opt-in, and hooks are how the worker is tracked.
 // --permission-prompt-tool stdio makes Claude ask on stdout before a tool that
-// needs a person, and load AskUserQuestion, which plain -p leaves out.
+// needs a person, and it also loads AskUserQuestion, which plain -p leaves out:
+// --disallowedTools AskUserQuestion keeps it from being offered, since nobody
+// reads a dialog and a worker's rules send questions to its master.
 var headlessFlags = []string{
 	"-p",
 	"--input-format", "stream-json",
@@ -98,6 +101,7 @@ var headlessFlags = []string{
 	"--verbose",
 	"--thinking", "adaptive",
 	"--thinking-display", "summarized",
+	"--disallowedTools", toolAskUserQuestion,
 	"--permission-prompt-tool", "stdio",
 }
 
@@ -122,13 +126,14 @@ type Options struct {
 	Args []string
 	// Env is the child environment; nil means the launcher's own.
 	Env []string
-	// Report sends text to the worker's master as a report. The launcher uses it
-	// to pass on a question; nil only logs the question.
-	Report func(ctx context.Context, text string) error
 	// RecordFailure puts a failed turn (an expired login, a usage limit, an error
 	// result) where the worker's master and the user can see it: the pane is
 	// empty, so nothing else shows why a worker went quiet. nil only logs it.
 	RecordFailure func(text string) error
+	// ClosedMidTurn is called once, when a stop signal (the pane closing) ends the
+	// launcher while a turn is running: the work in flight is lost, and the empty
+	// pane shows nothing of it. nil does nothing.
+	ClosedMidTurn func()
 
 	// execTUI replaces the launcher process with the TUI, and newID picks a new
 	// conversation's ID. Tests inject both.
@@ -170,8 +175,6 @@ func Run(ctx context.Context, opts Options) error {
 	defer stop()
 
 	r := &run{opts: opts, log: logFile, exit: make(chan error, 1), wake: make(chan struct{}, 1)}
-	r.held = launcher.NewHeld(opts.RuntimeDir, r.logf)
-	defer r.held.Clear()
 	if err := r.start(); err != nil {
 		return err
 	}
@@ -193,6 +196,11 @@ func Run(ctx context.Context, opts Options) error {
 	case err := <-r.exit:
 		return err
 	case <-ctx.Done():
+		// Say so before the interrupt ends the turn, and before the stop sequence
+		// that a kill can cut short.
+		if opts.ClosedMidTurn != nil && r.turnRunning() {
+			opts.ClosedMidTurn()
+		}
 		// Closing a busy worker must stop its work: Claude finishes the turn it is
 		// in when only its stdin closes, tools included.
 		r.stopChild(true)
@@ -235,20 +243,8 @@ type run struct {
 	inits                int
 	// wake is signalled when running or inits changes.
 	wake chan struct{}
-	// questions are the open AskUserQuestion requests, oldest first; the head
-	// has been reported to the master and takes the next answer.
-	questions []*question
 	// settled signals a finished turn or an acknowledged interrupt.
 	settled chan struct{}
-
-	// reports waits to go to the master, oldest first; reporting is true while
-	// sendReports is running.
-	reportMu  sync.Mutex
-	reports   []report
-	reporting bool
-	// held is the marker that tells the worker-attention job a reported question
-	// is open, so it does not alert about the block too.
-	held *launcher.Held
 
 	switching atomic.Bool
 	// stopping is set once the launcher interrupts Claude to stop it: the error
@@ -387,7 +383,7 @@ func (r *run) closeStdin() {
 // readEvents reads Claude's stream-json output a line at a time, keeping only
 // what the launcher uses: the system/init event, permission requests and the
 // events that say a turn is over, in full up to a bound; and the small signals
-// (the interrupt's acknowledgement, a request's cancellation, a state change).
+// (the interrupt's acknowledgement, a state change).
 // Every other line is drained without being held.
 func (r *run) readEvents(out io.Reader) {
 	br := bufio.NewReaderSize(out, readBuffer)
@@ -444,8 +440,6 @@ func (r *run) dispatch(kind string, line, head []byte) {
 		r.handleRequest(line)
 	case kindRequest + "-oversize":
 		r.handleOversizeRequest(head)
-	case kindCancel:
-		r.handleCancel(head)
 	case kindResult, kindKeyed:
 		r.handleResult(line)
 	case kindResult + "-oversize":
@@ -480,7 +474,6 @@ func (r *run) notify() {
 const (
 	kindInit     = "init"
 	kindRequest  = "request"
-	kindCancel   = "cancel"
 	kindResult   = "result"
 	kindResponse = "response"
 	kindRunning  = "running"
@@ -496,7 +489,7 @@ const (
 // classify names the event a line's head identifies. Every other event leads
 // with its type, so its first bytes say what it is: system/init, a can_use_tool
 // control request (Claude asking the launcher whether a tool may run), a
-// request's cancellation, a control response, a state change. A line that does
+// control response, a state change. A line that does
 // not lead with its type is a candidate for the result and is held (kindKeyed).
 func classify(head []byte) string {
 	if len(head) > headBytes {
@@ -522,8 +515,6 @@ func classify(head []byte) string {
 		}
 	case bytes.HasPrefix(rest, []byte(`control_request"`)) && bytes.Contains(head, []byte(`"subtype":"can_use_tool"`)):
 		return kindRequest
-	case bytes.HasPrefix(rest, []byte(`control_cancel_request"`)):
-		return kindCancel
 	case bytes.HasPrefix(rest, []byte(`result"`)):
 		return kindResult
 	case bytes.HasPrefix(rest, []byte(`control_response"`)):
@@ -541,9 +532,8 @@ type resultEvent struct {
 	APIErrorStatus int    `json:"api_error_status"`
 }
 
-// handleResult ends the turn a result closes: its open questions go, a stop
-// waiting on it goes on, and a failed turn is recorded. A line that is not a
-// result is ignored.
+// handleResult ends the turn a result closes: a stop waiting on it goes on, and
+// a failed turn is recorded. A line that is not a result is ignored.
 func (r *run) handleResult(line []byte) {
 	var ev resultEvent
 	if err := json.Unmarshal(bytes.TrimSpace(line), &ev); err != nil {
@@ -572,9 +562,9 @@ func (r *run) handleResult(line []byte) {
 	}()
 }
 
-// turnEnded is what a finished turn does, whatever its outcome.
+// turnEnded is what a finished turn does, whatever its outcome: it lets a stop
+// waiting on the turn go on.
 func (r *run) turnEnded() {
-	r.dropQuestions("the turn ended")
 	r.signalSettled()
 }
 
@@ -599,6 +589,14 @@ func failureText(ev resultEvent) string {
 		text += fmt.Sprintf(" (HTTP %d)", ev.APIErrorStatus)
 	}
 	return text
+}
+
+// turnRunning reports whether Claude says it is running a turn or has work
+// queued. A Claude that never reported its state (see running) has none to tell.
+func (r *run) turnRunning() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.running
 }
 
 // handleState records what Claude says about itself: a turn or queued work
@@ -694,11 +692,8 @@ func (r *run) tuiArgs() []string {
 
 // handle runs one control command from Questmaster.
 func (r *run) handle(_ context.Context, req launcher.Request) (launcher.Response, func(), error) {
-	switch req.Op {
-	case launcher.OpTUI:
+	if req.Op == launcher.OpTUI {
 		return r.switchToTUI()
-	case launcher.OpAnswer:
-		return r.answer(req.Text)
 	}
 	return launcher.Response{}, nil, fmt.Errorf("unknown command %q", req.Op)
 }
@@ -720,7 +715,6 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	r.logf("switching to TUI")
 	launcher.RemoveChildPID(r.opts.RuntimeDir, r.cmd.Process.Pid)
 	stopped := r.stopChild(true)
-	r.held.Clear() // its questions end with it; the TUI asks its own
 	if !stopped {
 		return r.failSwitch(errors.New("Claude did not stop"))
 	}

@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alexivison/questmaster/internal/claudeheadless"
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
@@ -67,9 +66,9 @@ func waitForText(t *testing.T, what, substr string, read func() string) string {
 // TestIntegrationHeadlessWorkerLifecycle runs a headless worker the way the app
 // does: a real tmux pane running the real qm launcher, which owns a Claude
 // speaking stream-json (a fake one). It covers the start prompt, a message from
-// the master over Claude's messaging socket, a question answered by a plain
-// send, the jump to the TUI in the same pane, a message to the TUI, and Continue
-// bringing a headless worker back after its tmux session is killed.
+// the master over Claude's messaging socket, the jump to the TUI in the same
+// pane, a message to the TUI, and Continue bringing a headless worker back after
+// its tmux session is killed.
 func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	tmuxtest.RequireIntegration(t)
 	binDir, qm, fakeClaude := buildHeadlessBinaries(t)
@@ -126,7 +125,6 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	if out, err := f.new.Capture(ctx, tmux.SessionTarget(worker.SessionID), 30); err != nil || strings.Contains(out, "fake claude TUI") || strings.Contains(out, "GOT") {
 		t.Fatalf("a headless worker's pane is empty; it shows %q, %v", out, err)
 	}
-	runtimeDir := worker.RuntimeDir
 
 	// Send: a master's message reaches the idle headless worker over Claude's
 	// messaging socket and starts a turn.
@@ -135,29 +133,6 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	}
 	waitForText(t, "fake claude log", "turn socket: <cross-session-message", logLines)
 	waitForText(t, "fake claude log", "ping from the master", logLines)
-
-	// Answer: a turn raises AskUserQuestion; the launcher holds it open, and a
-	// plain send from the master is the answer.
-	if _, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "ASK-QUESTION please"); err != nil {
-		t.Fatal(err)
-	}
-	waitForText(t, "launcher log", "question open", func() string {
-		return readIfPresent(filepath.Join(runtimeDir, claudeheadless.LogName))
-	})
-	// A message from anyone but the worker's master leaves the question open.
-	if _, err := msg.RelayFrom(ctx, "qm-9999999999", worker.SessionID, "red"); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(logLines(), "response") {
-		t.Fatalf("a stranger's message answered the question:\n%s", logLines())
-	}
-	if _, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "blue"); err != nil {
-		t.Fatal(err)
-	}
-	waitForText(t, "fake claude log", "response ", logLines)
-	if answered := logLines(); !strings.Contains(answered, "blue") {
-		t.Fatalf("the question was not answered with the master's text:\n%s", answered)
-	}
 
 	// Jump: the launcher stops its headless Claude and execs the TUI on the same
 	// conversation in the same pane.

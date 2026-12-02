@@ -23,7 +23,6 @@ func newEventRun(t *testing.T) (*run, *recorded) {
 	rec := &recorded{wake: make(chan struct{}, 8)}
 	h.opts.RecordFailure = rec.record
 	r := &run{opts: h.opts, log: logFile, settled: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
-	r.held = launcher.NewHeld(h.dir, r.logf)
 	return r, rec
 }
 
@@ -95,7 +94,7 @@ func TestClassifyEventKinds(t *testing.T) {
 		`{"type":"control_response","response":{"subtype":"success","request_id":"qm-int"}}`: kindResponse,
 		`{"type":"control_request","request_id":"r","request":{"subtype":"can_use_tool"}}`:   kindRequest,
 		`{"type":"control_request","request_id":"r","request":{"subtype":"hook_callback"}}`:  "",
-		`{"type":"control_cancel_request","request_id":"r"}`:                                 kindCancel,
+		`{"type":"control_cancel_request","request_id":"r"}`:                                 "", // nothing is held, so nothing to cancel
 		`{"type":"assistant","message":{"content":"type\":\"result"}`:                        "",
 		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t"}]}}`:   "",
 		`{"type":"stream_event","event":{}}`:                                                 "",
@@ -110,20 +109,15 @@ func TestClassifyEventKinds(t *testing.T) {
 	}
 }
 
-// The result events of a real run end the turn: its questions are dropped and a
-// stop waiting on it goes on, whatever its outcome.
+// The result events of a real run end the turn: a stop waiting on it goes on,
+// whatever its outcome.
 func TestRealResultEventsEndTheTurn(t *testing.T) {
 	t.Parallel()
 	for name, line := range map[string]string{"success": resultSuccess, "api error": resultAPIError, "interrupted": resultInterrupted} {
 		r, _ := newEventRun(t)
-		r.questions = []*question{{requestID: "r1"}}
-		r.held.Open("r1")
 		r.readEvents(strings.NewReader(line))
 		if !settled(r) {
 			t.Errorf("%s: the result did not signal a settled turn", name)
-		}
-		if len(r.questions) != 0 {
-			t.Errorf("%s: %d question(s) still open after the turn ended", name, len(r.questions))
 		}
 	}
 }

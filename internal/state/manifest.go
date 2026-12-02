@@ -257,6 +257,29 @@ func (m Manifest) RequestedAgentRuntime() (model, reasoningEffort string) {
 	return "", ""
 }
 
+// AgentRuntime is how a session's agent runs, as the CLI listings and the tracker
+// rows report it. Every field is omitted when unknown, so a listing that embeds it
+// only gains keys. The JSON names are the tracker rows'.
+type AgentRuntime struct {
+	// Mode is ModeHeadless or ModeTUI; empty for a plain terminal.
+	Mode string `json:"mode,omitempty"`
+	// Model and ReasoningEffort are what a headless harness reported at start.
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// RequestedModel and RequestedReasoningEffort are what the agent was launched
+	// with on request.
+	RequestedModel           string `json:"requested_model,omitempty"`
+	RequestedReasoningEffort string `json:"requested_reasoning_effort,omitempty"`
+}
+
+// AgentRuntime returns the agent's mode, reported and requested model and effort.
+func (m Manifest) AgentRuntime() AgentRuntime {
+	rt := AgentRuntime{Mode: m.AgentMode()}
+	rt.Model, rt.ReasoningEffort = m.ActualAgentRuntime()
+	rt.RequestedModel, rt.RequestedReasoningEffort = m.RequestedAgentRuntime()
+	return rt
+}
+
 // AgentSessionType derives managed roles from the agent and parent fields.
 func (m Manifest) AgentSessionType() string {
 	if m.ExtraString("parent_session") != "" {

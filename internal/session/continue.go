@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/agentavailability"
 	"github.com/alexivison/questmaster/internal/config"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/sessiontheme"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -272,6 +274,7 @@ func (s *Service) reattach(ctx context.Context, sessionID, asMode string) (Conti
 		return ContinueResult{}, err
 	}
 	if !pane.Dead {
+		s.clearHeadlessFailure(m)
 		return result, nil
 	}
 	if err := s.respawnDeadAgent(ctx, withAgentMode(m, asMode), pane, asMode != ""); err != nil {
@@ -279,6 +282,20 @@ func (s *Service) reattach(ctx context.Context, sessionID, asMode string) (Conti
 	}
 	result.Respawned, result.AgentExit = true, pane.Exit
 	return result, nil
+}
+
+// clearHeadlessFailure resets the row of a headless worker whose launcher is
+// still running and whose last turn failed. The launcher records a failed turn (an
+// expired login, a usage limit) as blocked and keeps running, so after the cause
+// is fixed a Continue finds a live pane and starts nothing: with no reset the row
+// would stay blocked, where a launcher that exited gets a fresh start. A question
+// the launcher holds is a real block and a TUI row is the terminal's own state,
+// so both are left. The reset is best-effort, as the rest of reattach's repairs.
+func (s *Service) clearHeadlessFailure(m state.Manifest) {
+	if m.AgentMode() != state.ModeHeadless || launcher.QuestionHeld(m.RuntimeDir) {
+		return
+	}
+	_, _ = state.ResetBlockedAgent(m.SessionID, time.Now())
 }
 
 // respawnDeadAgent starts a running session's exited agent again in its pane,

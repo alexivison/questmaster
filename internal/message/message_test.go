@@ -191,7 +191,11 @@ func createWorkerManifest(t *testing.T, store *state.Store, id, parentID string)
 
 func newService(store *state.Store, runner tmux.Runner) *Service {
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": tmux.NewClient(runner)}, func() string { return "dev_previous" }, nil)
-	return NewServiceWithRouter(store, router)
+	svc := NewServiceWithRouter(store, router)
+	// A send to a headless worker that is not taking messages waits for it; a
+	// test that expects the refusal must not wait the production five seconds.
+	svc.inboxWait = 20 * time.Millisecond
+	return svc
 }
 
 func flagValue(args []string, flag string) string {
@@ -1648,5 +1652,50 @@ func TestWorkers_IncludesTitles(t *testing.T) {
 	}
 	if workers[0].Title != "Fix auth bug" {
 		t.Fatalf("expected title 'Fix auth bug', got %q", workers[0].Title)
+	}
+}
+
+func TestWorkers_ReportsModeModelAndEffort(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	createManifest(t, store, "qm-master", "master", "master")
+	m := state.Manifest{TmuxServer: "dev_previous", SessionID: "qm-w1", Title: "headless", Cwd: "/tmp",
+		Agents: []state.AgentManifest{{
+			Name: "claude", Role: "agent", Mode: state.ModeHeadless, Model: "haiku", ReasoningEffort: "medium",
+			ActualModel: "claude-haiku-5-5", ActualReasoningEffort: "medium",
+		}},
+		Extra: map[string]json.RawMessage{"parent_session": json.RawMessage(`"qm-master"`)},
+	}
+	if err := store.Create(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddWorker("qm-master", "qm-w1"); err != nil {
+		t.Fatal(err)
+	}
+	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
+		if len(args) >= 1 && args[0] == "has-session" {
+			return "", nil
+		}
+		return "", &tmux.ExitError{Code: 1}
+	}}
+	workers, err := newService(store, runner).Workers(t.Context(), "qm-master")
+	if err != nil || len(workers) != 1 {
+		t.Fatalf("workers = %v, %v", workers, err)
+	}
+	want := state.AgentRuntime{
+		Mode: state.ModeHeadless, Model: "claude-haiku-5-5", ReasoningEffort: "medium",
+		RequestedModel: "haiku", RequestedReasoningEffort: "medium",
+	}
+	if workers[0].AgentRuntime != want {
+		t.Fatalf("runtime = %+v, want %+v", workers[0].AgentRuntime, want)
+	}
+	out, err := json.Marshal(workers[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"mode":"headless"`, `"model":"claude-haiku-5-5"`, `"reasoning_effort":"medium"`, `"requested_model":"haiku"`, `"requested_reasoning_effort":"medium"`, `"session_id":"qm-w1"`} {
+		if !strings.Contains(string(out), key) {
+			t.Errorf("worker JSON lacks %s: %s", key, out)
+		}
 	}
 }

@@ -14,9 +14,10 @@
 //	{"op":"tui"}                 reply {"ok":true,"mode":"tui"}
 //	{"op":"answer","text":"..."} reply {"ok":true,"answered":true|false}
 //
-// "answer" hands text to the question the harness is waiting on (a Claude
-// AskUserQuestion, a Pi extension dialog). answered=false means no question is
-// open and the text is an ordinary message. Any request can instead get
+// "answer" hands text to the question the harness is waiting on (a Pi extension
+// dialog, a Codex request). Claude's launcher has none: its worker's ask-user
+// tool is disallowed. answered=false means no question is open and the text is an
+// ordinary message. Any request can instead get
 // {"ok":false,"error":"..."}.
 //
 // A launcher reports each question it holds to the worker's master and, once that

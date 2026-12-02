@@ -17,7 +17,7 @@ func newAgentCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.R
 	}
 	cmd.AddCommand(newAgentQueryCmd(store))
 	cmd.AddCommand(newAgentCodexCmd(store, client, routes...))
-	cmd.AddCommand(newAgentClaudeCmd(store, client, routes...))
+	cmd.AddCommand(newAgentClaudeCmd(store))
 	cmd.AddCommand(newAgentPiCmd(store, client, routes...))
 	return cmd
 }

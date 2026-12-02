@@ -79,3 +79,39 @@ func recordLauncherExit(store *state.Store, sessionID, agentName string, runErr 
 	}
 	_ = recordWorkerFailure(store, sessionID, agentName, runErr.Error(), true, time.Now().UTC())
 }
+
+// paneClosedMidTurn is the feed entry for a headless worker whose pane closed
+// while a turn was running. The row goes stopped by itself; the turn's lost work
+// is what nothing else shows. An idle worker's close is the ordinary end of a
+// session and gets no entry.
+const paneClosedMidTurn = "Stopped: the worker's pane closed mid-turn"
+
+// recordClosedMidTurn adds paneClosedMidTurn to the worker's feed, unless the
+// manifest no longer names this launcher's launch (a restart replaced it). The
+// row is left to the hooks.
+func recordClosedMidTurn(store *state.Store, sessionID string, at time.Time) error {
+	manifest, err := store.Read(sessionID)
+	if err != nil {
+		return err
+	}
+	if manifest.AgentLaunchID != "" && manifest.AgentLaunchID != os.Getenv(state.AgentLaunchEnv) {
+		return nil
+	}
+	return workerfeed.RecordChatEntryAt(store.Root(), sessionID, "message", paneClosedMidTurn, at)
+}
+
+// closedMidTurnRecorder is the launchers' ClosedMidTurn callback. A stop signal
+// is already tearing the worker down, so the write is given two seconds.
+func closedMidTurnRecorder(store *state.Store, sessionID string) func() {
+	return func() {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = recordClosedMidTurn(store, sessionID, time.Now().UTC())
+		}()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
+	}
+}

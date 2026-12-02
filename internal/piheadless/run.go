@@ -80,6 +80,9 @@ var (
 	promptGrace = 2 * time.Minute
 	// stateGrace bounds the wait for get_state at start.
 	stateGrace = 2 * time.Minute
+	// busyGrace bounds the wait for get_state when the launcher is signalled, to
+	// learn whether Pi is mid-turn.
+	busyGrace = time.Second
 	// lockWait is how long a launch waits for a previous launcher to let go of
 	// the runtime directory. A stopping launcher takes at most 2*callGrace + 1s +
 	// refuseGrace + closeGrace + 3*termGrace, which this covers.
@@ -110,6 +113,10 @@ type Options struct {
 	// Report sends text to the worker's master as a report. The launcher uses it
 	// to pass on a question; nil only logs it.
 	Report func(ctx context.Context, text string) error
+	// ClosedMidTurn is called once, when a stop signal (the pane closing) ends the
+	// launcher while a turn is running: the work in flight is lost, and the empty
+	// pane shows nothing of it. nil does nothing.
+	ClosedMidTurn func()
 
 	// execTUI replaces the launcher process with the TUI. Tests inject it.
 	execTUI func(path string, argv, env []string) error
@@ -174,6 +181,9 @@ func Run(ctx context.Context, opts Options) error {
 	case err := <-r.exit:
 		return err
 	case <-ctx.Done():
+		if opts.ClosedMidTurn != nil && r.turnInFlight() {
+			opts.ClosedMidTurn()
+		}
 		r.stopChild(true)
 		return nil
 	case <-r.done:
@@ -344,6 +354,28 @@ func (r *run) begin() {
 		return
 	}
 	go r.watchPrompt(ch)
+}
+
+// turnInFlight asks Pi whether it is running a turn, compacting, or holding
+// queued messages. A Pi that does not answer in time is not known to be busy.
+func (r *run) turnInFlight() bool {
+	ch, err := r.request("get_state", nil)
+	if err != nil {
+		return false
+	}
+	resp, ok := r.await(ch, busyGrace)
+	if !ok || !resp.Success {
+		return false
+	}
+	var data struct {
+		IsStreaming         bool `json:"isStreaming"`
+		IsCompacting        bool `json:"isCompacting"`
+		PendingMessageCount int  `json:"pendingMessageCount"`
+	}
+	if err := json.Unmarshal(resp.Data, &data); err != nil {
+		return false
+	}
+	return data.IsStreaming || data.IsCompacting || data.PendingMessageCount > 0
 }
 
 // recordState stores the model and thinking level Pi reports it started with.

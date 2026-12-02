@@ -18,6 +18,8 @@ type statusJSONOutput struct {
 	Status    string              `json:"status"`
 	Manifest  statusManifestJSON  `json:"manifest"`
 	Health    state.SessionHealth `json:"health,omitzero"`
+	// The agent's mode, model and effort sit at the top level, as in a tracker row.
+	state.AgentRuntime
 }
 
 type statusManifestJSON struct {
@@ -132,5 +134,6 @@ func collectStatusRouted(ctx context.Context, store *state.Store, client *tmux.C
 		Workers:     m.Workers,
 	}
 	result.Health = state.SessionHealthFromState(agentName, m.CreatedAt, ss)
+	result.AgentRuntime = m.AgentRuntime()
 	return result, nil
 }

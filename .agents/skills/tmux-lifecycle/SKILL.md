@@ -136,7 +136,7 @@ Questmaster IDs across the pane process replacement.
 A Claude worker's pane runs `qm agent claude` (hidden; `internal/claudeheadless`),
 which supervises `claude -p --input-format stream-json --output-format stream-json
 --verbose --thinking adaptive --thinking-display summarized
---permission-prompt-tool stdio` plus the TUI's permission, settings, effort,
+--disallowedTools AskUserQuestion --permission-prompt-tool stdio` plus the TUI's permission, settings, effort,
 model, system-prompt and name flags. It prints
 nothing to the pane and holds Claude's stdin open (Claude exits when it closes);
 stderr goes to a 1 MiB log in the runtime dir. tmux still owns the process, so
@@ -176,8 +176,11 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   the `--effort` flag it was started with stands in). Continue and restart drop
   them (they rebuild `agents[]` from the launch request) until the new launcher
   records its own; handoff and the jump to the TUI keep them, so a TUI worker's
-  row still shows what its headless run reported. The row carries `mode`, `model` and `reasoning_effort`
-  (additive, no protocol bump).
+  row still shows what its headless run reported. The row carries `mode`, `model`,
+  `reasoning_effort`, `requested_model` and `requested_reasoning_effort` (additive,
+  no protocol bump), and so do `questmaster status <id>` (top level) and each entry
+  of `questmaster workers` (`state.AgentRuntime`, from `Manifest.AgentRuntime`; each
+  key is omitted when unknown).
 - **Control socket** `ctl.sock` in the runtime dir (0600, path at most 103 bytes):
   one newline-terminated JSON request per connection (up to 256 KiB, 5 s to send).
   `{"op":"tui"}` replies `{"ok":true,"mode":"tui"}`; `{"op":"answer","text":"..."}`
@@ -189,21 +192,25 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   The launcher also writes `launcher-child.pid`, which the Claude
   messaging socket lookup uses because the pane's own process is the launcher. A
   session record must still name the pane, and a headless send never falls back
-  to tmux keystrokes.
-- **Questions.** `--permission-prompt-tool stdio` makes Claude send a
-  `can_use_tool` `control_request` before a tool that needs a person. The launcher
-  allows every one but `AskUserQuestion` at once (a bare allow runs the tool as
-  asked). `AskUserQuestion` is held open: the launcher reports the question and
-  its options to the master through the normal report path (the Worker Log shows
-  it) and the existing `AskUserQuestion` hook keeps the tracker row `blocked`.
-  The report is the master's notice: once it has arrived the launcher marks the
-  question held, and `worker-attention` does not alert for a headless worker's block
-  while the marker exists (see **Held-question marker** below). Up to 4 are queued and reported in order, the
-  oldest first; more are denied. A `result` event or a `control_cancel_request` drops
-  them. The `control_response` is
-  `{"behavior":"allow","updatedInput":{...input,"answers":{"<question text>":"<answer>"}}}`.
-- **Held-question marker** (`internal/launcher/held.go`, harness-neutral). A
-  launcher routes every question through `launcher.Held`: `Open` when it holds one,
+  to tmux keystrokes. A launcher opens its inbox moments after its spawn or a
+  Continue, so a send to a headless Claude or Pi worker waits for
+  `Runtime.InboxReady` first (`Runtime.Send`, `waitForHeadlessInbox`, polled every
+  100 ms, bounded at `DefaultHeadlessInboxWait` = 5 s, under the delivery lock). Past
+  the bound the send fails with "headless Claude/Pi is not accepting messages" and
+  the cause, never a tmux-keystroke error. A TUI-mode worker is not waited for.
+- **Permission requests, no questions.** `--permission-prompt-tool stdio` makes
+  Claude send a `can_use_tool` `control_request` before a tool that needs a person.
+  The launcher allows every one at once (a bare allow runs the tool as asked; the
+  worker runs `bypassPermissions` anyway). The same mode would also load
+  `AskUserQuestion`, which plain `-p` leaves out, so `--disallowedTools
+  AskUserQuestion` keeps the tool from being offered (checked against claude
+  2.1.334: the `system/init` tool list lacks it). A worker asks its master with
+  `questmaster send master`, never an ask-user tool, and nobody reads a dialog in an
+  empty pane, so a headless Claude launcher holds no question, reports none, and
+  takes no `answer` op. A TUI Claude (a master, or a worker after a jump) has the
+  tool as usual and the hooks keep its row `blocked` while it waits.
+- **Held-question marker** (`internal/launcher/held.go`, harness-neutral). Pi's and
+  Codex's launchers route every question through `launcher.Held`: `Open` when it holds one,
   `Reported` only after its report to the master returned no error, `Close` on
   answer, cancel or expiry, `Clear` when the turn ends or before the launcher stops
   its harness, execs the TUI or exits. While a question is both open and reported,
@@ -212,9 +219,11 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   worker whose `launcher.QuestionHeld(dir)` is true; a dead PID's marker is
   ignored and `NewHeld` removes a predecessor's. Any other block alerts as usual:
   a question whose report failed, an ask tool that bypasses the dialog path, an
-  error. A new harness's launcher (Codex) must use `Held` and add its own test.
+  error. A new harness's launcher that holds questions must use `Held` and add its
+  own test.
 - **Answering** is a plain `questmaster send <worker> "<answer>"`: for a headless
-  worker `Runtime.Send` offers the message (sender tag stripped) to the launcher's
+  worker whose launcher holds questions (`Runtime.HoldsQuestions`: Pi and Codex, not
+  Claude) `Runtime.Send` offers the message (sender tag stripped) to the launcher's
   `answer` op first. With a question open it is the answer, delivery is
   `accepted`, and no turn starts; with none open it is an ordinary message. Only
   the worker's own master (a send or a broadcast tagged `[MASTER:<parent>]`) and
@@ -229,7 +238,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   text passes through as free text. Multi-select is comma-separated, each part
   matched, joined with `, `; a multi-select answer that names nothing is refused.
   `launcher.Question` and `launcher.MatchAnswers` are
-  harness-neutral: Pi's confirm and select prompts reuse them. A question that
+  harness-neutral: Pi's dialogs and Codex's requests use them. A question that
   ended while its answer was being written (Pi timed the dialog out, the run was
   stopping) has nothing to take the answer, so the reply is `answered: false` and
   the text is delivered as an ordinary message.
@@ -242,7 +251,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
 - **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both
   `session.SwitchToTUI`) holds the lifecycle lock and the delivery lock for the
   whole switch. The launcher forgets its child's pid, stops Claude (an interrupt
-  ends a turn in flight and cancels an open question; a message queued behind it
+  ends a turn in flight; a message queued behind it
   would start its own turn, so the launcher interrupts again for each one until
   Claude reports `idle`, bounded at 3 s; then stdin closes, then
   SIGTERM and SIGKILL, each bounded), records `mode: tui`, replies, and `exec`s
@@ -257,12 +266,18 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   message that arrived meanwhile waits and is delivered to the TUI over its
   socket: the switch keeps the delivery lock until the TUI's Claude session
   record and socket exist (`Runtime.InboxReady`, polled; bounded at 10 s). A
-  timeout is logged and releases the lock, and that message then takes the
-  keystroke fallback, which a TUI still starting can drop the Enter of. A TUI
-  never switches back, and a TUI worker is a no-op. If the reply is lost to the exec, `SwitchToTUI` reads the
+  timeout releases the lock and returns a warning (`inboxTimeoutWarning`) saying the
+  TUI may be waiting on a dialog in its pane (Claude's workspace-trust prompt in a
+  folder it has not trusted is the usual one; Questmaster does not answer it), and
+  that message then takes the keystroke fallback, which a TUI still starting can
+  drop the Enter of. A jump right after a spawn finds no launcher socket yet, so
+  `askLauncherToSwitch` retries the dial for up to 5 s (`defaultLauncherDialWait`)
+  before "no launcher is listening", stopping early if the manifest already says
+  TUI. A TUI never switches back. If the reply is lost to the exec, `SwitchToTUI` reads the
   manifest to tell; a failure after the child was touched ends the launcher with
-  that error. A STOPPED headless worker (its tmux session gone, or its agent
-  exited) has no launcher to ask: `SwitchToTUI` continues it directly as a TUI
+  that error. A STOPPED worker (its tmux session gone, or its agent exited),
+  headless or already a TUI (`continuableAsTUI`: a TUI worker, never a master),
+  has no launcher to ask: `SwitchToTUI` continues it directly as a TUI
   (`continueLocked` with a mode override, or `respawnDeadAgent` for a dead pane),
   resuming the same conversation by the path Continue takes for a TUI worker, with
   no interrupt and no chained `continue`. That takes Continue's locks, the
@@ -283,16 +298,9 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   text, which `--thinking-display summarized` keeps), actions, reports, health and
   `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from
   Claude's environment (no `--bare`), so hooks fire.
-- **Events the launcher reads.** Claude's `result` line does not lead with `type`: the
-  usage blocks come first and `type` sits past byte 1000, so the launcher holds any
-  line that is not type-first (up to 1 MiB) and decodes its `type`. The events that
-  do lead with `type` (`system/init`, `control_request` with `can_use_tool`,
-  `control_cancel_request`, `control_response`, `session_state_changed`) are told
-  apart by the first 256 bytes. `internal/claudeheadless/testdata` holds real lines;
-  fixtures for these events must keep Claude's real key order. The launcher starts
-  Claude with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` for `session_state_changed`
-  (`running`, `idle`, `requires_action`; `idle` only once the queue has drained). A
-  result ends the turn: open questions drop and a stop waiting on it goes on.
+- **Events the launcher reads** (the `result` line, `system/init`, `can_use_tool`,
+  `session_state_changed`, and how they are told apart) are in
+  `references/headless-claude-events.md`: read it before changing `internal/claudeheadless`.
 - **Failed turns and exits** (`cmd/agent_failure.go`, all three headless harnesses).
   The pane is empty and a failed turn fires no `Stop` hook (`StopFailure` is not
   used), so the launcher records it. A Claude result with `is_error` (an expired
@@ -305,6 +313,17 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   launcher whose launch the manifest no longer names writes nothing, and a newer hook
   event is not overwritten. The blocked alert for a headless worker names no dialog
   and no pane, only `qm read`. Pi's own extension already records its failed turns.
+  A launcher stopped by a signal while a turn runs (its pane was closed) adds
+  "Stopped: the worker's pane closed mid-turn" to the feed
+  (`recordClosedMidTurn`, `Options.ClosedMidTurn` of all three launchers; Claude's
+  `running` state, Pi's `get_state`, Codex's active turn; the row is `stopped` by
+  the hook already). An idle worker's close is the ordinary end of a session and
+  gets no entry, because nothing was lost and the row already says why.
+- **A failed turn survives a Continue of a live launcher.** The failed turn leaves
+  the row `blocked` and the launcher running, so Continue finds a live pane and
+  starts nothing; `reattach` calls `clearHeadlessFailure`, which resets a `blocked`
+  headless row to a fresh `starting` (`state.ResetBlockedAgent`; it folds to idle).
+  A question the launcher holds (`launcher.QuestionHeld`) and a TUI row are left.
 - **`qm read`** never captures an agent session's pane: it renders the worker feed,
   then Pi's recent lines or the latest activity, and a stopped worker reads too (the
   feed is on disk). Plain terminals still capture, and need to be running.
@@ -406,6 +425,16 @@ go; a TUI worker's supervisor keeps the immediate refusal. Logs go to
   (`launcher.Held`: Open when a question is queued, Reported once its report reached
   the master, Close on answer or resolution, Clear on turn end, jump and exit) is what
   keeps `worker-attention` from alerting about it too.
+- **No `request_user_input`.** A headless worker's app-server runs with
+  `-c tools.experimental_request_user_input.enabled=false` (`agent.codexNoUserInputTool`;
+  the setting in codex-rs `core` config, rust-v0.172.0, which also gates
+  `request_user_input_async`, and which the installed 0.172.0 accepts while an older
+  Codex ignores an unknown key), so the model is not offered the tool, as Claude's
+  worker is not offered `AskUserQuestion`. In Default mode the tool is unavailable
+  anyway unless the under-development `default_mode_request_user_input` feature is on.
+  A TUI-mode launch keeps the tool, and the app-server keeps the setting after a jump.
+  The `item/tool/requestUserInput` handler stays as a safety net: no live Codex turn
+  has confirmed the tool is gone, and MCP elicitation uses the same machinery.
 - **Failed turns.** A `turn/completed` with status `failed` records the turn as
   Claude's failures are (`recordWorkerFailure`): the row goes `blocked` and the worker
   feed gets one `Error: The turn failed: <message>` message (credentials redacted),

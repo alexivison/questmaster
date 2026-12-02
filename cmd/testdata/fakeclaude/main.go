@@ -1,9 +1,8 @@
 // Command fakeclaude stands in for the Claude CLI in the tmux integration tests
 // that run a real headless worker. Run with -p and stream-json it behaves like
 // Claude under a launcher: an init event on the first turn, an assistant text
-// and a result per turn, a control_response per control request, an
-// AskUserQuestion permission request for a turn whose text holds ASK-QUESTION, and an
-// exit when stdin closes. Run without -p it is the TUI the launcher switches
+// and a result per turn, a control_response per control request, and an exit
+// when stdin closes. Run without -p it is the TUI the launcher switches
 // to: it prints what it receives to the pane. Either way it opens a messaging
 // socket and writes the session record Claude keeps in its config directory, so
 // Questmaster delivers messages to it the way it does to Claude.
@@ -130,8 +129,6 @@ type fake struct {
 	mu      sync.Mutex
 	out     *bufio.Writer
 	started bool
-	pending []string
-	queued  [][2]string
 }
 
 func (f *fake) emit(line string) {
@@ -143,17 +140,6 @@ func (f *fake) emit(line string) {
 func (f *fake) turn(source, text string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.turnLocked(source, text)
-}
-
-func (f *fake) turnLocked(source, text string) {
-	if len(f.pending) > 0 {
-		// Claude takes a message that arrives while a question is open after
-		// the question is answered.
-		logf("queued %s: %s", source, strings.TrimSpace(text))
-		f.queued = append(f.queued, [2]string{source, text})
-		return
-	}
 	logf("turn %s: %s", source, strings.TrimSpace(text))
 	if !f.headless {
 		fmt.Printf("GOT %s: %s\n", source, strings.TrimSpace(text))
@@ -162,12 +148,6 @@ func (f *fake) turnLocked(source, text string) {
 	if !f.started {
 		f.started = true
 		f.emit(fmt.Sprintf(`{"type":"system","subtype":"init","session_id":%q,"model":%q,"cwd":"/tmp","tools":["Bash"]}`, f.conversation, f.model))
-	}
-	if strings.Contains(text, "ASK-QUESTION") {
-		input := `{"questions":[{"question":"Which colour?","header":"Colour","options":[{"label":"red","description":"warm"},{"label":"blue","description":"cool"}],"multiSelect":false}]}`
-		f.pending = append(f.pending, "req-ask")
-		f.emit(fmt.Sprintf(`{"type":"control_request","request_id":"req-ask","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":%s,"tool_use_id":"toolu_ask"}}`, input))
-		return
 	}
 	f.emit(`{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}`)
 	f.emit(f.result("success", false, "ok"))
@@ -195,9 +175,6 @@ func (f *fake) readStdin() {
 			Request struct {
 				Subtype string `json:"subtype"`
 			} `json:"request"`
-			Response struct {
-				RequestID string `json:"request_id"`
-			} `json:"response"`
 			RequestID string `json:"request_id"`
 		}
 		_ = json.Unmarshal([]byte(line), &msg)
@@ -208,35 +185,9 @@ func (f *fake) readStdin() {
 				text = string(msg.Message.Content)
 			}
 			f.turn("stdin", text)
-		case "control_response":
-			logf("response %s", strings.TrimSpace(line))
-			f.mu.Lock()
-			for i, id := range f.pending {
-				if id == msg.Response.RequestID {
-					f.pending = append(f.pending[:i], f.pending[i+1:]...)
-					break
-				}
-			}
-			if len(f.pending) == 0 {
-				f.emit(`{"type":"assistant","message":{"content":[{"type":"text","text":"answered"}]}}`)
-				f.emit(f.result("success", false, "answered"))
-				queued := f.queued
-				f.queued = nil
-				for _, q := range queued {
-					f.turnLocked(q[0], q[1])
-				}
-			}
-			f.mu.Unlock()
 		case "control_request":
 			logf("control %s", msg.Request.Subtype)
 			f.mu.Lock()
-			for _, id := range f.pending {
-				f.emit(fmt.Sprintf(`{"type":"control_cancel_request","request_id":%q}`, id))
-			}
-			if len(f.pending) > 0 {
-				f.pending = nil
-				f.emit(f.result("error_during_execution", true, ""))
-			}
 			f.emit(fmt.Sprintf(`{"type":"control_response","response":{"subtype":"success","request_id":%q}}`, msg.RequestID))
 			f.mu.Unlock()
 		}

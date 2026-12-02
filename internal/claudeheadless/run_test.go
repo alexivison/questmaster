@@ -67,8 +67,6 @@ func TestMain(m *testing.M) {
 //	fail   print to stderr and exit 3
 //	deaf   ignore stdin, SIGTERM and EOF
 //	mute   never read stdin (no turn, no init); SIGTERM ends it
-//	ask    a turn raises the AskUserQuestion requests in QM_FAKE_ASK (a JSON list
-//	       of tool inputs) and ends once each has its control_response
 //	perm   a turn raises one 300 KiB Write request and one small Bash request,
 //	       and ends once both are answered
 //	queue  a turn that never ends on its own, with a message queued behind it, as
@@ -186,13 +184,6 @@ func fakeClaude(mode string) int {
 			case "busy":
 				emit(`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"working"}]}}`)
 				continue
-			case "ask":
-				var inputs []json.RawMessage
-				_ = json.Unmarshal([]byte(os.Getenv("QM_FAKE_ASK")), &inputs)
-				for i, input := range inputs {
-					request(fmt.Sprintf("req-%d", i+1), "AskUserQuestion", input)
-				}
-				continue
 			case "perm":
 				request("req-big", "Write", map[string]any{"file_path": "/tmp/x", "content": strings.Repeat("x", 300<<10)})
 				request("req-small", "Bash", map[string]any{"command": "true"})
@@ -215,7 +206,7 @@ func fakeClaude(mode string) int {
 					break
 				}
 			}
-			if len(pending) == 0 && (mode == "ask" || mode == "perm") {
+			if len(pending) == 0 && mode == "perm" {
 				emit(strings.TrimSpace(resultSuccess))
 			}
 		case "control_request":
@@ -352,7 +343,7 @@ func TestRunHeadlessLaunchRecordsInitAndExits(t *testing.T) {
 	}
 	log := h.fakeLog()
 	for _, want := range []string{
-		"args -p --input-format stream-json --output-format stream-json --verbose --thinking adaptive --thinking-display summarized --permission-prompt-tool stdio --model haiku --effort low --resume old-conversation",
+		"args -p --input-format stream-json --output-format stream-json --verbose --thinking adaptive --thinking-display summarized --disallowedTools AskUserQuestion --permission-prompt-tool stdio --model haiku --effort low --resume old-conversation",
 		`"content":"do the thing"`,
 	} {
 		if !strings.Contains(log, want) {

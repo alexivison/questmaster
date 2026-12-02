@@ -36,6 +36,10 @@ func NewCodex(cfg AgentConfig) *Codex {
 	return &Codex{base: newBase(codexSpec, cfg)}
 }
 
+// codexNoUserInputTool is the app-server override that leaves request_user_input
+// out of the model's tools (codex-rs core config, rust-v0.172.0).
+const codexNoUserInputTool = `tools.experimental_request_user_input.enabled=false`
+
 func (c *Codex) BuildCmd(opts CmdOpts) string {
 	binary := opts.Binary
 	if binary == "" {
@@ -60,6 +64,12 @@ func (c *Codex) BuildCmd(opts CmdOpts) string {
 		}
 	}
 	settings := []string{`approval_policy="never"`, `sandbox_mode="danger-full-access"`}
+	if headless {
+		// Nobody reads a headless worker's pane, and a worker asks its master
+		// through questmaster send, so the model is not offered request_user_input
+		// (and its async form). The app-server keeps the setting after a jump.
+		settings = append(settings, codexNoUserInputTool)
+	}
 	if opts.Model != "" {
 		settings = append(settings, "model="+strconv.Quote(opts.Model))
 	}

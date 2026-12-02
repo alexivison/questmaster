@@ -86,11 +86,13 @@ func claudeInboundRestricted(cwd string) (bool, error) {
 
 // sendClaude delivers through Claude's messaging socket. A headless worker has
 // no terminal to type into, so for it every refusal is a real failure: nothing
-// may fall back to tmux keystrokes.
+// falls back to the keystrokes a TUI takes, and the error says only why the
+// worker is not taking messages (Runtime.Send has already waited for a Claude
+// that is still starting).
 func sendClaude(ctx context.Context, msg InboxMessage) error {
 	err := sendClaudeSocket(ctx, msg)
 	if err != nil && errors.Is(err, ErrInboxUnavailable) && msg.Manifest.AgentMode() == state.ModeHeadless {
-		return fmt.Errorf("headless Claude cannot take tmux keystrokes: %s", strings.TrimPrefix(err.Error(), ErrInboxUnavailable.Error()+": "))
+		return fmt.Errorf("headless Claude is not accepting messages: %s", strings.TrimPrefix(err.Error(), ErrInboxUnavailable.Error()+": "))
 	}
 	return err
 }
@@ -104,8 +106,23 @@ func claudeInboxReady(ctx context.Context, msg InboxMessage) bool {
 	if err != nil {
 		return true
 	}
-	_, err = claudeRecord(pid, canonical)
+	_, err = claudeRecordOf(msg.Manifest, pid, canonical)
 	return err == nil || !errors.Is(err, ErrInboxUnavailable)
+}
+
+// claudeRecordOf finds the session record of the Claude a message is for: the
+// pane's own process, or, under a launcher, the child the launcher recorded. The
+// session record must still name this pane.
+func claudeRecordOf(m state.Manifest, pid int, canonical string) (claudeSessionRecord, error) {
+	record, err := claudeRecord(pid, canonical)
+	if errors.Is(err, errClaudeRecordMissing) {
+		if dir, dirErr := m.RuntimeDirOrLegacy(); dirErr == nil {
+			if child := launcher.ChildPID(dir); child > 0 && child != pid {
+				return claudeRecord(child, canonical)
+			}
+		}
+	}
+	return record, err
 }
 
 func sendClaudeSocket(ctx context.Context, msg InboxMessage) error {
@@ -122,16 +139,7 @@ func sendClaudeSocket(ctx context.Context, msg InboxMessage) error {
 	if err != nil {
 		return fmt.Errorf("%w: resolve Claude pane identity: %v", ErrInboxUnavailable, err)
 	}
-	record, err := claudeRecord(pid, canonical)
-	if errors.Is(err, errClaudeRecordMissing) {
-		// Under a launcher Claude is a child of the pane's process, and the
-		// launcher records which. The session record must still name this pane.
-		if dir, dirErr := msg.Manifest.RuntimeDirOrLegacy(); dirErr == nil {
-			if child := launcher.ChildPID(dir); child > 0 && child != pid {
-				record, err = claudeRecord(child, canonical)
-			}
-		}
-	}
+	record, err := claudeRecordOf(msg.Manifest, pid, canonical)
 	if err != nil {
 		return err
 	}
