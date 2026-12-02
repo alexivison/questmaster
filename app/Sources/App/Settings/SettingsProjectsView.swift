@@ -12,13 +12,11 @@ enum SettingsProjectsMetrics {
     static let emptyHeight: CGFloat = 300
     /// From the last project row to the folders' title baseline: a group of blocks apart.
     static let folderSectionGap = Space.group
-    /// From the list to the memory action: a group of blocks apart, as the folders sit from the projects.
-    static let memoryActionGap = Space.group
 }
 
 /// Settings > Projects (settings-projects-mock.png): the header with its rule, then the projects in the user's order. The
-/// header's icons arrange the list and add a project; arranging swaps them for cancel and save. The edit sheet is a
-/// child modal over Settings.
+/// header's icons arrange the list and add a project; arranging swaps them for cancel and save. A project's quill opens its
+/// settings page; Add Project is a child modal over Settings.
 struct SettingsProjectsView: View {
     @ObservedObject var model: SettingsProjectsModel
 
@@ -28,11 +26,8 @@ struct SettingsProjectsView: View {
             headerIcons
             SettingsSectionRule(width: SettingsMetrics.columnWidth)
                 .offset(y: SettingsMetrics.ruleDrop)
-            VStack(alignment: .leading, spacing: 0) {
-                projectList
-                memoryAction
-            }
-            .offset(y: SettingsMetrics.firstRowDrop)
+            projectList
+                .offset(y: SettingsMetrics.firstRowDrop)
         }
         .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
         .offset(y: SettingsProjectsMetrics.headerDrop)
@@ -79,38 +74,6 @@ struct SettingsProjectsView: View {
                 folderSection
             }
             .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
-        }
-    }
-
-    /// The page's one action: opens the highlighted project's memory note in the attached session's terminal. It stays
-    /// disabled, with the reason beneath it, until a managed session in that project is attached.
-    private var memoryAction: some View {
-        let availability = model.memoryEdit
-        return HStack(alignment: .top, spacing: Space.item) {
-            Button("Edit project memory", action: model.editMemory)
-                .buttonStyle(OutlineButtonStyle())
-                .disabled(!availability.isAvailable || model.isOpeningMemory)
-            Text(memoryCaption(availability))
-                .font(Font(AppFonts.settingsDescription))
-                .foregroundStyle(AppPalette.textBody.swiftUI)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(width: SettingsMetrics.columnWidth, alignment: .leading)
-        .padding(.top, SettingsProjectsMetrics.memoryActionGap)
-    }
-
-    private func memoryCaption(_ availability: ProjectMemoryEditAvailability) -> String {
-        switch availability {
-        case .available:
-            return "Opens the note in an editor in the attached session's terminal."
-        case .unavailable(.arranging):
-            return "Save or cancel the order first."
-        case .unavailable(.noProject):
-            return "Highlight a project to edit its memory."
-        case .unavailable(.noManagedSession):
-            return "Attach a session in this project to edit its memory."
-        case .unavailable(.otherProject):
-            return "The attached session is in another project."
         }
     }
 

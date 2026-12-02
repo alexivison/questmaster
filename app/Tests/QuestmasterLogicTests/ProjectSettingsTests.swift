@@ -202,7 +202,7 @@ struct ProjectSettingsTests {
 
     private static func folderRowAddsWithItsPathFilled() {
         let entry = ProjectListEntry.folder(folders[0])
-        let draft = entry.editDraft
+        let draft = entry.addDraft
         expect(draft.target == .add, "editing a folder row should open Add Project")
         expect(draft.path == "/Users/dev/scratch", "the folder's path should fill in the path field")
         expect(draft.defaultName == "scratch", "the folder's name should be the name field's placeholder")

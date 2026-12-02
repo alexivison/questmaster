@@ -10,8 +10,6 @@ struct ProjectMemoryEditTests {
         availableForAnAttachedMasterInTheProject()
         availableForAnAttachedWorkerInTheProject()
         attachedSessionIDIsTrimmed()
-        arrangingBlocksTheAction()
-        arrangingComesFirst()
         noProjectBlocksTheAction()
         noAttachedSessionBlocksTheAction()
         plainShellsAndPanesAreNotManaged()
@@ -72,17 +70,6 @@ struct ProjectMemoryEditTests {
                "the attached session ID should be trimmed before it is matched")
     }
 
-    private static func arrangingBlocksTheAction() {
-        expect(decide(isArranging: true) == .unavailable(.arranging), "arranging should block the note")
-        expect(!decide(isArranging: true).isAvailable, "arranging should leave the action unavailable")
-    }
-
-    /// The first block that applies wins: an arranging list reports arranging even with no project highlighted.
-    private static func arrangingComesFirst() {
-        expect(decide(projectID: nil, isArranging: true) == .unavailable(.arranging),
-               "arranging should be reported before a missing project")
-    }
-
     private static func noProjectBlocksTheAction() {
         expect(decide(projectID: nil) == .unavailable(.noProject), "a folder or empty highlight should block the note")
         expect(decide(projectID: "  ") == .unavailable(.noProject), "a blank highlighted project should count as none")
@@ -124,16 +111,14 @@ struct ProjectMemoryEditTests {
         expect(!decide(attached: nil).isAvailable, "a session-less action should not report itself available")
     }
 
-    /// The highlighted project, the attached session and the tracker's sessions; each default is the case that opens.
+    /// The project, the attached session and the tracker's sessions; each default is the case that opens.
     private static func decide(
         projectID: String? = alphaID,
-        isArranging: Bool = false,
         attached: String? = "qm-master",
         sessions: [TrackerSession]? = nil
     ) -> ProjectMemoryEditAvailability {
         ProjectMemoryEdit.availability(
             projectID: projectID,
-            isArranging: isArranging,
             attachedSessionID: attached,
             sessions: sessions ?? [session(id: "qm-master", role: "master", project: alphaID)]
         )

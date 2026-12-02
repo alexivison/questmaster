@@ -10714,7 +10714,8 @@ enum LogicSelfTests {
 
         let nextSection = try keyEvent("J", keyCode: 38, modifierFlags: [.shift])
         try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should be the second section")
-        try expect(reopened.handle(nextSection) && reopened.section == .tracker, "Tracker should follow Projects")
+        try expect(reopened.handle(nextSection) && reopened.section == .memory, "Memory should follow Projects while no project is listed")
+        try expect(reopened.handle(nextSection) && reopened.section == .tracker, "Tracker should follow Memory")
         try expect(reopened.handle(nextSection) && reopened.section == .watcher, "Watcher should follow Tracker")
         try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Watcher")
     }

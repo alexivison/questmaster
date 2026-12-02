@@ -20,16 +20,6 @@ public enum ProjectListEntry: Equatable, Identifiable {
         projects.map(ProjectListEntry.project) + folders.map(ProjectListEntry.folder)
     }
 
-    /// What Edit (e, Return) opens: a project's edit sheet, or Add Project with the folder's path filled in.
-    public var editDraft: ProjectEditDraft {
-        switch self {
-        case .project(let project):
-            return .editing(project)
-        case .folder(let folder):
-            return .adding(folder: folder)
-        }
-    }
-
     /// What the add key opens from this row: Add Project with the folder's path filled in, or blank on a project.
     public var addDraft: ProjectEditDraft {
         switch self {

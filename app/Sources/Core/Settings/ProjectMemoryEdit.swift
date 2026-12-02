@@ -27,9 +27,7 @@ public struct ProjectMemoryEditTarget: Equatable {
 
 /// Why the note can't be opened yet. The first that applies is the one given, in this order.
 public enum ProjectMemoryEditBlock: Equatable {
-    /// The order is being arranged, so the page's projects are in flux.
-    case arranging
-    /// The highlight is on a folder, or the list is empty.
+    /// No project is given, as when the page's project is no longer listed.
     case noProject
     /// No managed session is attached: none, a plain shell, or one the tracker doesn't list.
     case noManagedSession
@@ -38,18 +36,14 @@ public enum ProjectMemoryEditBlock: Equatable {
 }
 
 public enum ProjectMemoryEdit {
-    /// The availability for the highlighted project and the attached session. The tracker's `role` marks the managed
-    /// sessions; a plain shell, or a tmux or orphan pane, is not one. A session's `repoIdentity` is its project's ID,
-    /// the ID the backend checks the session against.
+    /// The availability for a project and the attached session. The tracker's `role` marks the managed sessions; a plain
+    /// shell, or a tmux or orphan pane, is not one. A session's `repoIdentity` is its project's ID, the ID the backend
+    /// checks the session against.
     public static func availability(
         projectID: String?,
-        isArranging: Bool,
         attachedSessionID: String?,
         sessions: [TrackerSession]
     ) -> ProjectMemoryEditAvailability {
-        guard !isArranging else {
-            return .unavailable(.arranging)
-        }
         guard let projectID = clean(projectID) else {
             return .unavailable(.noProject)
         }
