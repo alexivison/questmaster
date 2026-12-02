@@ -61,3 +61,13 @@ func TestHiddenClaudeLauncherNeedsAManagedSession(t *testing.T) {
 		t.Fatalf("err = %v, want a refusal outside a managed session", err)
 	}
 }
+
+func TestHiddenCodexHeadlessLauncherNeedsAManagedSession(t *testing.T) {
+	t.Setenv(state.SessionEnv, "")
+	store := setupStore(t)
+	runner := &mockRunner{fn: func(context.Context, ...string) (string, error) { return "", nil }}
+	_, err := runCmdErr(t, store, runner, "agent", "codex", "--headless", "--resume", "thread-1", "--prompt", "go", "--binary", "/bin/sh", "--config", `model="x"`, "--")
+	if err == nil || !strings.Contains(err.Error(), "managed session") {
+		t.Fatalf("err = %v, want a refusal outside a managed session", err)
+	}
+}

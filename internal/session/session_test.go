@@ -2874,7 +2874,9 @@ func TestStart_WorkerPromptStaysFirstTurn_CodexAgent(t *testing.T) {
 	if !strings.Contains(launch, shellQuoteForScript(wantConfig)) {
 		t.Fatalf("expected Codex worker prompt routed via developer_instructions, got %q", launch)
 	}
-	if !strings.HasSuffix(launch, " -- '"+task+"'") {
+	// A Codex worker runs headless: the launcher sends the prompt as the first turn
+	// itself, so it rides on --prompt and nothing follows the argument separator.
+	if !strings.Contains(launch, " --headless --prompt '"+task+"' ") || !strings.HasSuffix(launch, " --") {
 		t.Fatalf("Codex worker prompt must remain the first user turn, got %q", launch)
 	}
 	if strings.Count(launch, task) != 1 {

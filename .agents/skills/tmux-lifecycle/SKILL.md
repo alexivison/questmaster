@@ -133,7 +133,8 @@ model, system-prompt and name flags. It prints
 nothing to the pane and holds Claude's stdin open (Claude exits when it closes);
 stderr goes to a 1 MiB log in the runtime dir. tmux still owns the process, so
 close, delete, prune and audit are unchanged. Masters stay TUIs. A harness opts in
-with `Runtime.Headless`; `internal/launcher` is the harness-neutral half the next
+with `Runtime.Headless` (Claude and Codex do; Codex's launcher is under "Codex
+app-server ownership"); `internal/launcher` is the harness-neutral half the next
 harnesses reuse.
 
 The launcher holds an exclusive lock on its runtime directory for its whole life
@@ -299,10 +300,11 @@ Every new or continued Codex process uses native messaging through a session-own
 app-server. Existing plain TUI processes keep tmux delivery until relaunched;
 live reattachment does not replace their transport.
 
-The pane runs `qm agent codex`, supervising one session-owned app-server and its
-foreground remote TUI. The server inherits that session's environment and role
-configuration; it never starts the shared Codex daemon. Either process exiting,
-or the launcher receiving a termination signal, stops the other process.
+The pane runs `qm agent codex`, supervising one session-owned app-server. The
+server inherits that session's environment and role configuration; it never starts
+the shared Codex daemon. A TUI-mode launcher also supervises the foreground remote
+TUI, and either process exiting, or the launcher receiving a termination signal,
+stops the other. A headless launcher (below) has no TUI until a jump.
 On resume, approval and sandbox overrides stay on the owning app-server; the
 remote TUI rejects those overrides. Its model, effort and role overrides remain.
 The private runtime carries `codex-native`, `cx.sock` (Codex's guarded alias to
@@ -322,6 +324,69 @@ TUI. Once the marker exists, delivery errors do not fall back to tmux or retry a
 uncertain RPC. The marker follows the transport on every relaunch, including a
 dead-pane Continue; live reattachment preserves it. Restarting an exited Codex
 agent with a legacy runtime allocates a private recorded runtime.
+
+### Headless Codex workers
+
+A Codex worker's pane runs `qm agent codex --headless [--resume <thread>] [--prompt
+<text>] --config ... --` (`internal/codexnative/headless.go`, `questions.go`,
+`conn.go`; `cmd/agent_codex.go`). The launcher keeps the supervision above but
+starts no TUI and prints nothing to the pane. It is itself the one client of the
+app-server (JSON-RPC over a websocket on `cx.sock`; wire shapes from openai/codex
+rust-v0.172.0, `codex-rs/app-server-protocol`). Nothing after `--` is used: the
+launcher builds the TUI's arguments only on a jump. **The app-server alone decides
+the worker's lifetime**: the launcher exits when it exits or the connection is
+lost, and never restarts it. Logs go to `codex-launcher.log` (1 MiB cap) beside
+`codex-server.log`.
+
+- **Startup** runs in order before any control request is served: `initialize`
+  (`experimentalApi`, an opt-out of the delta and progress notifications, no
+  `requiredHumanApproval`), `initialized`, then `thread/resume` of `--resume`
+  (`excludeTurns`) or `thread/start` (cwd only; approval, sandbox, model and
+  effort come from the server's `-c` overrides), then `turn/start` with `--prompt`.
+  A resume refused with "no rollout found" (a thread that never ran a turn) starts
+  a new thread; any other refusal ends the launcher with its message. Frames are
+  capped at 16 MiB.
+- **Manifest.** The thread id goes to `agents[].resume_id` and `codex_thread_id`;
+  the model and effort in the thread reply go to `actual_model` and
+  `actual_reasoning_effort` (empty effort if Codex reports none). `mode` is set by
+  Start like Claude's. Continue, restart and handoff keep it: headless relaunches
+  with `--resume`, a TUI as a TUI.
+- **Control socket** is the harness-neutral `ctl.sock` of the Claude section: `tui`
+  and `answer`.
+- **Server requests** arrive on the launcher's connection (Codex sends them to
+  every connection subscribed to the thread). Command, file-change and permission
+  approvals (and the legacy `applyPatchApproval`/`execCommandApproval`) are
+  accepted for the session; workers run `approval_policy="never"`, so none is
+  expected. `item/tool/requestUserInput` and `mcpServer/elicitation/request` are
+  questions: reported to the master through the report path, held open (queue of 4,
+  the rest refused with an empty answer or `cancel`), answered by a plain
+  `questmaster send <worker> "<answer>"` exactly as in the Claude section
+  (`launcher.MatchAnswers`). An elicitation offers `accept`, `decline` and `cancel`;
+  a form can be answered with a JSON object of its fields. The `openai/userVerification`
+  elicitation is cancelled at once (a device approval a launcher cannot give), and
+  any other request method gets JSON-RPC `-32601`. `turn/completed` and a jump drop
+  every open question, and `serverRequest/resolved` the one it names. The existing
+  hook keeps a `request_user_input` worker `blocked`.
+- **Thinking.** A completed `reasoning` item's `summary` becomes one `thinking`
+  feed entry (credentials redacted, capped). Raw reasoning content is never
+  recorded, and `model_reasoning_summary` is left at Codex's default, so a model
+  that returns no summary records none.
+- **Jump to the TUI** (`qm tui <id>`, the `tui` mutation, `session.SwitchToTUI`):
+  the launcher `turn/interrupt`s the turn in flight (bounded at 6 s), records
+  `mode: tui`, closes its connection so the TUI is the thread's only client, replies,
+  then starts `codex --remote unix://<cx.sock> resume <thread>` in the same pane
+  (a thread that never ran a turn gets a fresh TUI thread instead). The app-server
+  keeps running throughout, so a message sent meanwhile starts or steers a turn the
+  TUI then joins. Codex unloads a thread 60 s after its last subscriber leaves and
+  the TUI cold-resumes it in that case. After the jump the launcher is the TUI-mode
+  supervisor: either child exiting stops the other. Continue of a TUI worker
+  respawns the TUI with `resume`.
+- **Hooks** run in Codex's core on whichever client drives the thread, so they fire
+  without a TUI and keep driving state, Worker Log commentary, actions, reports,
+  health and `worker-attention`.
+- **Tests** use `internal/codexnative/fakecodex`, a scripted app-server, and a
+  `fakecodex` binary that `cmd`'s tmux integration test builds beside the real
+  `qm`. They are evidence about the launcher, not about a live Codex.
 
 ## Shared tmux theme
 

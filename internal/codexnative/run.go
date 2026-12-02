@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 // Options carries the session's existing configuration and terminal into the
@@ -25,11 +27,32 @@ type Options struct {
 	Config, Args       []string
 	In                 io.Reader
 	Out, Err           io.Writer
-	command            func(string, ...string) *exec.Cmd
+
+	// Headless runs the worker without a TUI: the launcher drives the thread
+	// itself and starts the TUI only when a jump asks for it (headless.go). The
+	// fields below apply only then; Args is the TUI's, used for a non-headless run.
+	Headless bool
+	// SessionID is the Questmaster session whose manifest records the mode, the
+	// thread, and the model and effort Codex reports. Store reads and writes it.
+	SessionID string
+	Store     *state.Store
+	// ResumeID is the Codex thread to resume, empty for a new one.
+	ResumeID string
+	// Prompt is the first user turn.
+	Prompt string
+	// Report sends text to the worker's master as a report. The launcher uses it
+	// to pass on a question; nil only logs the question.
+	Report func(ctx context.Context, text string) error
+	// RecordThinking appends a reasoning summary to the worker's feed.
+	RecordThinking func(text string, at time.Time) error
+
+	command func(string, ...string) *exec.Cmd
 }
 
-// Run supervises exactly one app-server for the foreground TUI. It does not
-// start or modify Codex's shared daemon. Either child exiting stops the other.
+// Run supervises exactly one app-server. It does not start or modify Codex's
+// shared daemon. A foreground TUI runs on it, and either child exiting stops the
+// other; a headless worker has no TUI until a jump, and the app-server alone
+// decides how long it lives.
 func Run(ctx context.Context, opts Options) error {
 	enabled, err := Enabled(opts.RuntimeDir)
 	if err != nil {
@@ -72,17 +95,9 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
-	var configArgs, tuiArgs []string
-	resuming := len(opts.Args) > 0 && opts.Args[0] == "resume"
+	var configArgs []string
 	for _, setting := range opts.Config {
 		configArgs = append(configArgs, "-c", setting)
-		key, _, _ := strings.Cut(setting, "=")
-		// Codex rejects CLI permission overrides when resuming a remote task.
-		// The app-server retains these settings as the owner of the session.
-		if resuming && (strings.TrimSpace(key) == "approval_policy" || strings.TrimSpace(key) == "sandbox_mode") {
-			continue
-		}
-		tuiArgs = append(tuiArgs, "-c", setting)
 	}
 	serverArgs := append([]string{"app-server", "--listen", "unix://" + path}, configArgs...)
 	serverCmd := opts.command(opts.Binary, serverArgs...)
@@ -99,23 +114,38 @@ func Run(ctx context.Context, opts Options) error {
 	if err := waitSocket(readyCtx, opts.RuntimeDir, server); err != nil {
 		return fmt.Errorf("Codex app-server startup: %w; see codex-server.log in the session runtime", err)
 	}
-	tuiArgs = append(tuiArgs, "--remote", "unix://"+path)
-	tuiArgs = append(tuiArgs, opts.Args...)
-	tuiCmd := opts.command(opts.Binary, tuiArgs...)
-	tuiCmd.Stdin, tuiCmd.Stdout, tuiCmd.Stderr = opts.In, opts.Out, opts.Err
-	tui, err := startChild(tuiCmd)
+	startTUI := func(args []string) (*child, error) {
+		tuiCmd := opts.command(opts.Binary, tuiArgv(opts.Config, path, args)...)
+		tuiCmd.Stdin, tuiCmd.Stdout, tuiCmd.Stderr = opts.In, opts.Out, opts.Err
+		return startChild(tuiCmd)
+	}
+	if opts.Headless {
+		return runHeadless(ctx, opts, server, startTUI)
+	}
+	tui, err := startTUI(opts.Args)
 	if err != nil {
 		return fmt.Errorf("start Codex TUI: %w", err)
 	}
 	defer tui.stop(false)
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-tui.done:
-		return tui.err
-	case <-server.done:
-		return fmt.Errorf("Codex app-server exited while the TUI was running: %v; see codex-server.log", server.err)
+	return superviseTUI(ctx, server, tui)
+}
+
+// tuiArgv is the TUI's command line: the session's settings, the connection to
+// the app-server, then args (resume, and a first prompt).
+func tuiArgv(config []string, socket string, args []string) []string {
+	resuming := len(args) > 0 && args[0] == "resume"
+	var argv []string
+	for _, setting := range config {
+		key, _, _ := strings.Cut(setting, "=")
+		// Codex rejects CLI permission overrides when resuming a remote task.
+		// The app-server retains these settings as the owner of the session.
+		if resuming && (strings.TrimSpace(key) == "approval_policy" || strings.TrimSpace(key) == "sandbox_mode") {
+			continue
+		}
+		argv = append(argv, "-c", setting)
 	}
+	argv = append(argv, "--remote", "unix://"+socket)
+	return append(argv, args...)
 }
 
 // clearStaleSocket removes only the runtime entry after a missing target or a

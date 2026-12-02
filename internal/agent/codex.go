@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/alexivison/questmaster/internal/config"
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 var codexSpec = Spec{
@@ -46,6 +47,18 @@ func (c *Codex) BuildCmd(opts CmdOpts) string {
 	}
 	cmd := fmt.Sprintf("export PATH=%s; exec %s agent codex --binary %s",
 		config.ShellQuote(opts.AgentPath), config.ShellQuote(launcher), config.ShellQuote(binary))
+	headless := opts.Mode == state.ModeHeadless
+	if headless {
+		// The launcher starts or resumes the thread and sends the first turn itself;
+		// it starts a TUI only when a jump asks for one.
+		cmd += " --headless"
+		if opts.ResumeID != "" {
+			cmd += " --resume " + config.ShellQuote(opts.ResumeID)
+		}
+		if opts.Prompt != "" {
+			cmd += " --prompt " + config.ShellQuote(opts.Prompt)
+		}
+	}
 	settings := []string{`approval_policy="never"`, `sandbox_mode="danger-full-access"`}
 	if opts.Model != "" {
 		settings = append(settings, "model="+strconv.Quote(opts.Model))
@@ -60,6 +73,9 @@ func (c *Codex) BuildCmd(opts CmdOpts) string {
 		cmd += " --config " + config.ShellQuote(setting)
 	}
 	cmd += " --"
+	if headless {
+		return cmd
+	}
 	if opts.ResumeID != "" {
 		cmd += " resume " + config.ShellQuote(opts.ResumeID)
 	}

@@ -1,0 +1,515 @@
+//go:build linux || darwin
+
+package codexnative
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/alexivison/questmaster/internal/codexnative/fakecodex"
+	"github.com/alexivison/questmaster/internal/launcher"
+	"github.com/alexivison/questmaster/internal/state"
+)
+
+// These tests drive the headless launcher against fakecodex, a scripted stand-in
+// for the app-server (wire shapes from openai/codex rust-v0.172.0). No real Codex
+// runs: the fake serves the socket in process, and the supervised "app-server"
+// and "TUI" children are this test binary re-run (TestCodexLauncherHelper).
+
+const headlessSession = "qm-1700000002"
+
+type headlessFixture struct {
+	t     *testing.T
+	dir   string
+	fakeP atomic.Pointer[fakecodex.Server]
+	opts  Options
+
+	store    *state.Store
+	mu       sync.Mutex
+	reports  []string
+	thinking []string
+	cancel   context.CancelFunc
+	done     chan error
+}
+
+func newHeadlessFixture(t *testing.T, sc fakecodex.Scenario, mode string) *headlessFixture {
+	t.Helper()
+	store, err := state.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(state.Manifest{
+		SessionID: headlessSession,
+		Agents:    []state.AgentManifest{{Name: "codex", Role: "agent", Mode: state.ModeHeadless}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f := &headlessFixture{t: t, dir: runtimeFixture(t), store: store, done: make(chan error, 1)}
+	launch := launcherFixture(f.dir, mode)
+	f.opts = Options{
+		Binary: "example-codex", RuntimeDir: f.dir, Config: []string{`model="example-model"`},
+		In: strings.NewReader(""), Out: io.Discard, Err: io.Discard,
+		Headless: true, SessionID: headlessSession, Store: store,
+		Report: func(_ context.Context, text string) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.reports = append(f.reports, text)
+			return nil
+		},
+		RecordThinking: func(text string, _ time.Time) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.thinking = append(f.thinking, text)
+			return nil
+		},
+		command: func(binary string, args ...string) *exec.Cmd {
+			if args[0] == "app-server" {
+				fake, err := fakecodex.Listen(filepath.Join(f.dir, SocketName), sc)
+				if err != nil {
+					t.Error(err)
+				} else {
+					f.fakeP.Store(fake)
+					go fake.Serve()
+				}
+			}
+			return launch(binary, args...)
+		},
+	}
+	t.Cleanup(func() {
+		if f.cancel != nil {
+			f.cancel()
+			select {
+			case <-f.done:
+			case <-time.After(10 * time.Second):
+			}
+		}
+		if fake := f.fakeP.Load(); fake != nil {
+			fake.Close()
+		}
+	})
+	return f
+}
+
+// run starts the launcher in the background.
+func (f *headlessFixture) run() {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(f.t.Context(), 30*time.Second)
+	f.cancel = cancel
+	go func() { f.done <- Run(ctx, f.opts) }()
+}
+
+// wait ends the launcher and returns what Run returned.
+func (f *headlessFixture) wait() error {
+	f.t.Helper()
+	select {
+	case err := <-f.done:
+		f.done <- err // for the cleanup
+		return err
+	case <-time.After(15 * time.Second):
+		f.t.Fatal("the launcher did not return")
+		return nil
+	}
+}
+
+func (f *headlessFixture) stop() error {
+	f.cancel()
+	return f.wait()
+}
+
+func (f *headlessFixture) agent() state.AgentManifest {
+	f.t.Helper()
+	m, err := f.store.Read(headlessSession)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return m.Agents[0]
+}
+
+func (f *headlessFixture) reportTexts() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.reports...)
+}
+
+func (f *headlessFixture) thinkingTexts() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.thinking...)
+}
+
+func (f *headlessFixture) waitFake(what string, cond func(*fakecodex.Server) bool) {
+	f.t.Helper()
+	waitUntil(f.t, what, func() bool { return f.fakeP.Load() != nil && cond(f.fakeP.Load()) })
+}
+
+// waitReady waits until the launcher serves control requests.
+func (f *headlessFixture) waitReady() {
+	f.t.Helper()
+	waitUntil(f.t, "the launcher's control socket", func() bool {
+		fake := f.fakeP.Load()
+		if fake == nil || len(fake.Find("turn/start"))+len(fake.Find("thread/start"))+len(fake.Find("thread/resume")) == 0 {
+			return false
+		}
+		ctx, cancel := context.WithTimeout(f.t.Context(), 2*time.Second)
+		defer cancel()
+		// An unknown op is refused by the handler, which proves the control socket
+		// serves without answering a question that may be open.
+		resp, _ := launcher.Send(ctx, f.dir, "ready?")
+		return resp.Error != ""
+	})
+}
+
+func waitUntil(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func params(t *testing.T, r fakecodex.Record) map[string]any {
+	t.Helper()
+	var out map[string]any
+	if err := json.Unmarshal(r.Params, &out); err != nil {
+		t.Fatalf("decode %s: %v", r.Params, err)
+	}
+	return out
+}
+
+func fileExists(dir, name string) bool {
+	_, err := os.Stat(filepath.Join(dir, name))
+	return err == nil
+}
+
+func TestHeadlessStartsThreadAndSendsThePrompt(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-abc", Model: "gpt-example", Effort: "high"}, "idle-server")
+	f.opts.Prompt = "check the build"
+	f.run()
+	f.waitFake("the first turn", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 })
+
+	// The launcher is the only client, and it declares what it can and cannot do.
+	init := params(t, f.fakeP.Load().Find("initialize")[0])
+	capabilities := init["capabilities"].(map[string]any)
+	if capabilities["experimentalApi"] != true {
+		t.Errorf("capabilities = %v", capabilities)
+	}
+	if _, claimed := capabilities["requiredHumanApproval"]; claimed {
+		t.Error("the launcher claimed the human-approval capability")
+	}
+	optOut, _ := json.Marshal(capabilities["optOutNotificationMethods"])
+	for _, delta := range []string{"item/agentMessage/delta", "item/commandExecution/outputDelta", "item/reasoning/summaryTextDelta"} {
+		if !strings.Contains(string(optOut), delta) {
+			t.Errorf("delta %s not opted out: %s", delta, optOut)
+		}
+	}
+	if len(f.fakeP.Load().Find("initialized")) != 1 {
+		t.Error("no initialized notification")
+	}
+	cwd, _ := os.Getwd()
+	if got := params(t, f.fakeP.Load().Find("thread/start")[0]); got["cwd"] != cwd {
+		t.Errorf("thread/start = %v, want cwd %s", got, cwd)
+	}
+	turn := params(t, f.fakeP.Load().Find("turn/start")[0])
+	input, _ := json.Marshal(turn["input"])
+	if turn["threadId"] != "thread-abc" || string(input) != `[{"text":"check the build","type":"text"}]` {
+		t.Errorf("turn/start = %v", turn)
+	}
+
+	// No TUI, and what Codex reported is recorded.
+	if fileExists(f.dir, "tui.json") {
+		t.Error("a headless worker started a TUI")
+	}
+	waitUntil(t, "the manifest to record the thread", func() bool { return f.agent().ResumeID == "thread-abc" })
+	agent := f.agent()
+	if agent.ActualModel != "gpt-example" || agent.ActualReasoningEffort != "high" || agent.Mode != state.ModeHeadless {
+		t.Errorf("agent = %+v", agent)
+	}
+	if m, _ := f.store.Read(headlessSession); m.ExtraString("codex_thread_id") != "thread-abc" {
+		t.Errorf("codex_thread_id = %q", m.ExtraString("codex_thread_id"))
+	}
+	if err := f.stop(); err != nil && err != context.Canceled {
+		t.Fatalf("Run: %v", err)
+	}
+	if !fileExists(f.dir, "server-stopped") {
+		t.Error("the app-server was not stopped")
+	}
+	if fileExists(f.dir, launcher.SocketName) {
+		t.Error("the control socket was left behind")
+	}
+}
+
+func TestHeadlessRecordsNoEffortWhenCodexReportsNone(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{Model: "gpt-example"}, "idle-server")
+	f.run()
+	waitUntil(t, "the model", func() bool { return f.agent().ActualModel == "gpt-example" })
+	if got := f.agent().ActualReasoningEffort; got != "" {
+		t.Errorf("effort = %q, want none", got)
+	}
+}
+
+func TestHeadlessResumesTheRecordedThread(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{}, "idle-server")
+	f.opts.ResumeID = "thread-old"
+	f.opts.Prompt = "carry on"
+	f.run()
+	f.waitFake("the turn", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 })
+	if len(f.fakeP.Load().Find("thread/start")) != 0 {
+		t.Error("a resumed worker started a new thread")
+	}
+	resume := params(t, f.fakeP.Load().Find("thread/resume")[0])
+	if resume["threadId"] != "thread-old" || resume["excludeTurns"] != true {
+		t.Errorf("thread/resume = %v", resume)
+	}
+	if got := params(t, f.fakeP.Load().Find("turn/start")[0])["threadId"]; got != "thread-old" {
+		t.Errorf("turn on thread %v", got)
+	}
+}
+
+func TestHeadlessStartsANewThreadWhenTheOldOneHasNoRollout(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-new", ResumeError: "no rollout found for thread id thread-old"}, "idle-server")
+	f.opts.ResumeID = "thread-old"
+	f.run()
+	waitUntil(t, "the new thread", func() bool { return f.agent().ResumeID == "thread-new" })
+	if len(f.fakeP.Load().Find("thread/start")) != 1 {
+		t.Error("no new thread was started")
+	}
+}
+
+func TestHeadlessFailsLoudlyWhenResumeIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ResumeError: "the rollout is corrupt"}, "idle-server")
+	f.opts.ResumeID = "thread-old"
+	f.run()
+	err := f.wait()
+	if err == nil || !strings.Contains(err.Error(), "resume the Codex thread") || !strings.Contains(err.Error(), "the rollout is corrupt") {
+		t.Fatalf("Run = %v", err)
+	}
+	if len(f.fakeP.Load().Find("thread/start")) != 0 {
+		t.Error("a refused resume started a different thread")
+	}
+}
+
+func TestHeadlessRecordsReasoningSummariesAsThinking(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{Reasoning: []string{"**Planning**", "  ", "Read the failing test first."}}, "idle-server")
+	f.opts.Prompt = "fix it"
+	f.run()
+	waitUntil(t, "a thinking entry", func() bool { return len(f.thinkingTexts()) == 1 })
+	if got := f.thinkingTexts()[0]; got != "**Planning**\n\nRead the failing test first." {
+		t.Errorf("thinking = %q", got)
+	}
+}
+
+func TestHeadlessIgnoresReasoningWithoutASummary(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{Reasoning: []string{" "}}, "idle-server")
+	f.opts.Prompt = "fix it"
+	f.run()
+	f.waitFake("the turn to end", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 && !s.Active() })
+	time.Sleep(50 * time.Millisecond)
+	if got := f.thinkingTexts(); len(got) != 0 {
+		t.Errorf("thinking = %q", got)
+	}
+}
+
+func TestHeadlessExitsWhenTheAppServerExits(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{}, "idle-server")
+	f.run()
+	f.waitReady()
+	if err := os.WriteFile(filepath.Join(f.dir, "server-exit"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.wait(); err == nil || !strings.Contains(err.Error(), "Codex app-server exited") {
+		t.Fatalf("Run = %v", err)
+	}
+}
+
+func TestHeadlessExitsWhenTheConnectionIsLost(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{}, "idle-server")
+	f.run()
+	f.waitReady()
+	f.fakeP.Load().Close()
+	if err := f.wait(); err == nil || !strings.Contains(err.Error(), "lost the Codex app-server") {
+		t.Fatalf("Run = %v", err)
+	}
+}
+
+func TestHeadlessCoexistsWithTheMessagingRelay(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-msg", Hang: true}, "idle-server")
+	f.run()
+	f.waitReady()
+	// A master's message takes the same path it does for a TUI worker: a socket
+	// frame to the session-owned app-server.
+	if err := Send(t.Context(), f.dir, "thread-msg", "please also run vet"); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	f.waitFake("the relayed turn", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 && s.Active() })
+	// The launcher sees the turn the relay started, so a jump knows what to interrupt.
+	reply, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI)
+	if err != nil || reply.Mode != state.ModeTUI {
+		t.Fatalf("tui = %+v, %v", reply, err)
+	}
+	if len(f.fakeP.Load().Find("turn/interrupt")) != 1 {
+		t.Errorf("the turn the relay started was not interrupted: %v", f.fakeP.Load().Find("turn/interrupt"))
+	}
+}
+
+func TestHeadlessSwitchToTUI(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-sw", Hang: true}, "idle-server")
+	f.opts.Prompt = "long job"
+	f.run()
+	f.waitFake("a running turn", func(s *fakecodex.Server) bool { return s.Active() })
+	f.waitReady()
+
+	reply, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI)
+	if err != nil || !reply.OK || reply.Mode != state.ModeTUI {
+		t.Fatalf("tui = %+v, %v", reply, err)
+	}
+	// The turn in flight was interrupted, on the right thread and turn.
+	interrupts := f.fakeP.Load().Find("turn/interrupt")
+	if len(interrupts) != 1 {
+		t.Fatalf("interrupts = %v", interrupts)
+	}
+	if got := params(t, interrupts[0]); got["threadId"] != "thread-sw" || got["turnId"] != "turn-1" {
+		t.Errorf("interrupt = %v", got)
+	}
+	if f.fakeP.Load().Active() {
+		t.Error("the turn still runs")
+	}
+	// The mode is recorded before the reply, and the launcher let go of the thread.
+	if f.agent().Mode != state.ModeTUI {
+		t.Errorf("mode = %q", f.agent().Mode)
+	}
+	waitUntil(t, "the launcher to leave the thread", func() bool { return f.fakeP.Load().Subscribers() == 0 })
+
+	// The TUI is the same Codex binary attached to the same app-server and thread.
+	waitUntil(t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
+	data, _ := os.ReadFile(filepath.Join(f.dir, "tui.json"))
+	var tui struct{ Args []string }
+	if err := json.Unmarshal(data, &tui); err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(tui.Args, " ")
+	for _, want := range []string{"--remote unix://" + filepath.Join(f.dir, SocketName), "resume thread-sw", `model="example-model"`} {
+		if !strings.Contains(args, want) {
+			t.Errorf("TUI args %q lack %q", args, want)
+		}
+	}
+	if strings.Contains(args, "long job") {
+		t.Errorf("the TUI was handed the prompt again: %q", args)
+	}
+	// The control socket is gone: a TUI worker is told apart by the manifest.
+	waitUntil(t, "the control socket to go", func() bool { return !fileExists(f.dir, launcher.SocketName) })
+	if answered, err := launcher.Answer(t.Context(), f.dir, "x"); err != nil || answered {
+		t.Errorf("Answer after the switch = %v, %v", answered, err)
+	}
+	if err := f.stop(); err != nil && err != context.Canceled {
+		t.Fatalf("Run: %v", err)
+	}
+	if !fileExists(f.dir, "server-stopped") {
+		t.Error("the app-server was not stopped with the TUI")
+	}
+}
+
+func TestHeadlessSwitchWhileIdleInterruptsNothing(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-idle"}, "idle-server")
+	f.opts.Prompt = "quick job"
+	f.run()
+	f.waitFake("the turn to finish", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 && !s.Active() })
+	f.waitReady()
+	if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.fakeP.Load().Find("turn/interrupt"); len(got) != 0 {
+		t.Errorf("interrupted an idle thread: %v", got)
+	}
+}
+
+func TestHeadlessSwitchBeforeAnyTurnStartsAFreshTUI(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-empty"}, "idle-server")
+	f.run()
+	f.waitReady()
+	if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
+	data, _ := os.ReadFile(filepath.Join(f.dir, "tui.json"))
+	// A thread that never ran a turn has no rollout to resume; the TUI starts its own.
+	if strings.Contains(string(data), "resume") {
+		t.Errorf("the TUI resumed an empty thread: %s", data)
+	}
+}
+
+func TestHeadlessResumedThreadIsResumedByTheTUI(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{}, "idle-server")
+	f.opts.ResumeID = "thread-old"
+	f.run()
+	f.waitReady()
+	if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
+	data, _ := os.ReadFile(filepath.Join(f.dir, "tui.json"))
+	if !strings.Contains(string(data), `"resume","thread-old"`) {
+		t.Errorf("TUI = %s", data)
+	}
+}
+
+func TestHeadlessTUIExitStopsTheServer(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{}, "idle-server-tui-exits")
+	f.opts.ResumeID = "thread-old"
+	f.run()
+	f.waitReady()
+	if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.wait(); err != nil {
+		t.Fatalf("Run = %v", err)
+	}
+	if !fileExists(f.dir, "server-stopped") {
+		t.Error("the app-server was left running after the TUI exited")
+	}
+}
+
+func TestHeadlessRefusesASecondLauncher(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{}, "idle-server")
+	f.run()
+	f.waitReady()
+	second := f.opts
+	second.command = func(string, ...string) *exec.Cmd {
+		t.Error("a second launcher reached Codex")
+		return nil
+	}
+	if err := Run(t.Context(), second); err == nil || !strings.Contains(err.Error(), "supervisor is already running") {
+		t.Fatalf("second Run = %v", err)
+	}
+	if answered, err := launcher.Answer(t.Context(), f.dir, "still there"); err != nil || answered {
+		t.Errorf("the first launcher was disturbed: %v, %v", answered, err)
+	}
+}
