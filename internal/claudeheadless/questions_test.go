@@ -324,7 +324,7 @@ func TestCancelledQuestionIsForgottenAndTheNextOneReported(t *testing.T) {
 		t.Fatalf("%d questions open, want the second only", open)
 	}
 	// The end of the turn closes whatever is left.
-	r.readEvents(strings.NewReader(`{"type":"result","subtype":"success"}` + "\n"))
+	r.readEvents(strings.NewReader(resultSuccess))
 	r.mu.Lock()
 	open = len(r.questions)
 	r.mu.Unlock()
@@ -378,7 +378,7 @@ func TestClassifyPermissionEvents(t *testing.T) {
 		`{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash"}}`: "request",
 		`{"type":"control_request","request_id":"r1","request":{"subtype":"interrupt"}}`:                       "",
 		`{"type":"control_cancel_request","request_id":"r1"}`:                                                  "cancel",
-		`{"type":"result","subtype":"success"}`:                                                                "result",
+		`{"type":"result","subtype":"success"}`:                                                                kindResult,
 		`{"type":"control_response","response":{}}`:                                                            "response",
 	}
 	for line, want := range cases {

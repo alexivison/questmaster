@@ -70,6 +70,7 @@ func TestMatchAnswers(t *testing.T) {
 		{"no options is free text", []Question{{Text: "Name?"}}, "release-2", []string{"release-2"}, ""},
 		{"multi select by label and number", []Question{toppingsQuestion}, "ham, 3", []string{"Ham, Basil"}, ""},
 		{"multi select with an extra", []Question{toppingsQuestion}, "olives,Pineapple", []string{"Olives, Pineapple"}, ""},
+		{"multi select of only commas names nothing", []Question{toppingsQuestion}, " , ,", nil, "names nothing"},
 		{"two questions, one line each", []Question{colorQuestion, toppingsQuestion}, "1\n\nham, 2\n", []string{"Red", "Ham, Olives"}, ""},
 		{"two questions, one line", []Question{colorQuestion, toppingsQuestion}, "Red", nil, "expected 2 answers, one per line in question order, got 1"},
 		{"two questions, three lines", []Question{colorQuestion, toppingsQuestion}, "a\nb\nc", nil, "expected 2 answers"},

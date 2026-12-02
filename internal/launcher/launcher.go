@@ -151,19 +151,53 @@ func Listen(dir string) (*Server, error) {
 	return &Server{listener: listener, path: path}, nil
 }
 
-// Serve handles commands one at a time until ctx ends or Close is called.
+// acceptBackoff bounds the wait before Serve retries a temporary Accept error
+// (such as running out of file descriptors); tests shorten it.
+var (
+	acceptBackoffMin = 5 * time.Millisecond
+	acceptBackoffMax = time.Second
+)
+
+// Serve handles commands one at a time until ctx ends or Close is called. A
+// temporary Accept error (descriptor exhaustion, an aborted connection) is
+// retried with a growing, bounded wait, since the launcher keeps running and a
+// jump or an answer would otherwise connect to a socket nobody serves.
 func (s *Server) Serve(ctx context.Context, handle Handler) {
 	go func() {
 		<-ctx.Done()
 		s.listener.Close()
 	}()
+	var wait time.Duration
 	for {
 		conn, err := s.listener.Accept()
 		if err != nil {
-			return
+			if errors.Is(err, net.ErrClosed) || ctx.Err() != nil || !temporaryAcceptError(err) {
+				return
+			}
+			wait = min(max(wait*2, acceptBackoffMin), acceptBackoffMax)
+			select {
+			case <-time.After(wait):
+			case <-ctx.Done():
+				return
+			}
+			continue
 		}
+		wait = 0
 		s.serveConn(ctx, conn, handle)
 	}
+}
+
+// temporaryAcceptError reports whether retrying Accept can succeed.
+func temporaryAcceptError(err error) bool {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		switch errno {
+		case syscall.EMFILE, syscall.ENFILE, syscall.ENOBUFS, syscall.ENOMEM, syscall.ECONNABORTED, syscall.EINTR:
+			return true
+		}
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 func (s *Server) serveConn(ctx context.Context, conn net.Conn, handle Handler) {

@@ -170,7 +170,14 @@ func (f *fake) turnLocked(source, text string) {
 		return
 	}
 	f.emit(`{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}`)
-	f.emit(`{"type":"result","subtype":"success","result":"ok"}`)
+	f.emit(f.result("success", false, "ok"))
+}
+
+// result is Claude's result event in Claude's own field order (claude 2.1.334):
+// the usage and model usage lead, and "type":"result" follows them, past any short
+// head a reader might inspect.
+func (f *fake) result(subtype string, isError bool, text string) string {
+	return fmt.Sprintf(`{"duration_api_ms":8,"stop_reason":"end_turn","session_id":%q,"total_cost_usd":0,"usage":{"input_tokens":10,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":2,"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard"},"modelUsage":{%q:{"inputTokens":10,"outputTokens":2,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"contextWindow":1000000,"maxOutputTokens":128000}},"permission_denials":[],"terminal_reason":"completed","is_error":%t,"num_turns":1,"subtype":%q,"api_error_status":null,"result":%q,"type":"result","duration_ms":48,"queued_turn_count":0}`, f.conversation, f.model, isError, subtype, text)
 }
 
 func (f *fake) readStdin() {
@@ -212,7 +219,7 @@ func (f *fake) readStdin() {
 			}
 			if len(f.pending) == 0 {
 				f.emit(`{"type":"assistant","message":{"content":[{"type":"text","text":"answered"}]}}`)
-				f.emit(`{"type":"result","subtype":"success","result":"answered"}`)
+				f.emit(f.result("success", false, "answered"))
 				queued := f.queued
 				f.queued = nil
 				for _, q := range queued {
@@ -228,7 +235,7 @@ func (f *fake) readStdin() {
 			}
 			if len(f.pending) > 0 {
 				f.pending = nil
-				f.emit(`{"type":"result","subtype":"error_during_execution"}`)
+				f.emit(f.result("error_during_execution", true, ""))
 			}
 			f.emit(fmt.Sprintf(`{"type":"control_response","response":{"subtype":"success","request_id":%q}}`, msg.RequestID))
 			f.mu.Unlock()

@@ -2716,6 +2716,28 @@ func TestServerMutationRunnerTimeoutReturnsError(t *testing.T) {
 	}
 }
 
+// A jump to the TUI waits for a launcher to stop its harness and for the new TUI's
+// inbox, so it may run twice as long as any other mutation.
+func TestMutationTimeoutGivesTheTUIJumpTwiceTheTime(t *testing.T) {
+	old := mutationOperationTimeout
+	t.Cleanup(func() { mutationOperationTimeout = old })
+	mutationOperationTimeout = 30 * time.Second
+	for method, want := range map[string]time.Duration{
+		"tui":          60 * time.Second,
+		"mutation.tui": 60 * time.Second,
+		"continue":     30 * time.Second,
+		"delete":       30 * time.Second,
+	} {
+		if got := mutationTimeout(method); got != want {
+			t.Errorf("mutationTimeout(%q) = %s, want %s", method, got, want)
+		}
+	}
+	mutationOperationTimeout = 0 // no bound stays no bound
+	if got := mutationTimeout("tui"); got != 0 {
+		t.Errorf("mutationTimeout(tui) = %s with no timeout configured, want 0", got)
+	}
+}
+
 type serveFixture struct {
 	store      *state.Store
 	tmuxClient *tmux.Client

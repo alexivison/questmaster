@@ -1148,10 +1148,11 @@ func TestRead_WithoutFeedFallsBackToActivityThenNothing(t *testing.T) {
 	}
 }
 
-func TestRead_SessionNotRunning(t *testing.T) {
+// A plain terminal is read by capturing its pane, so it must be running.
+func TestRead_PlainTerminalNotRunning(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createManifest(t, store, "qm-w1", "worker1", "")
+	createPlainManifest(t, store, "qm-w1", "worker1")
 
 	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1}
@@ -1160,6 +1161,29 @@ func TestRead_SessionNotRunning(t *testing.T) {
 	_, err := svc.Read(t.Context(), "qm-w1", 50)
 	if err == nil {
 		t.Fatal("expected error for non-running session")
+	}
+}
+
+// An agent worker reads as its feed, which is on disk: a worker whose tmux session
+// is gone still reads, since that is when its master wants to see why it stopped.
+func TestRead_StoppedAgentWorkerStillReadsItsFeed(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	createManifest(t, store, "qm-master", "master", "master")
+	createWorkerManifest(t, store, "qm-stopped", "qm-master")
+	recordFeed(t, store, "qm-stopped",
+		[2]string{"instructions", "fix the login bug"},
+		[2]string{"message", "Claude exited: exit status 1"},
+	)
+	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
+		return "", &tmux.ExitError{Code: 1} // no session, no pane
+	}}
+	output, err := newService(store, runner).Read(t.Context(), "qm-stopped", 50)
+	if err != nil {
+		t.Fatalf("read of a stopped worker: %v", err)
+	}
+	if !strings.Contains(output, "Claude exited: exit status 1") {
+		t.Fatalf("output lacks the recorded status:\n%s", output)
 	}
 }
 

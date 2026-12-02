@@ -46,11 +46,15 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 					return recordCodexThinking(store, sessionID, text, at)
 				}
 				opts.RecordStatus = func(text string, at time.Time) error {
-					return workerfeed.RecordChatEntryAt(store.Root(), sessionID, "status", redactCredentials(text), at)
+					return recordWorkerFailure(store, sessionID, "codex", text, false, at)
 				}
 			}
 			// The session lifecycle already checked availability before preparing the native runtime.
-			return codexnative.Run(cmd.Context(), opts)
+			err := codexnative.Run(cmd.Context(), opts)
+			if headless {
+				recordLauncherExit(store, opts.SessionID, "codex", err)
+			}
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&binary, "binary", "", "resolved Codex executable")

@@ -283,6 +283,10 @@ func alertText(worker state.Manifest, pane state.PaneState, episode alertEpisode
 	if !episode.blocked {
 		return fmt.Sprintf("[WORKER INACTIVE:%s] Worker %q is still marked working after at least %d minutes without reported activity.\nInspect with questmaster read %s.", worker.SessionID, worker.Title, inactivityThreshold/time.Minute, worker.SessionID)
 	}
+	if worker.AgentMode() == state.ModeHeadless {
+		// No dialog to inspect and no pane to resolve: the worker's feed has it.
+		return fmt.Sprintf("[WORKER BLOCKED:%s] Worker %q needs attention.\n%s\nInspect with questmaster read %s. This is an automatic status alert.", worker.SessionID, worker.Title, pane.Activity, worker.SessionID)
+	}
 	text := fmt.Sprintf("[WORKER BLOCKED:%s] Worker %q needs attention.\n%s\nInspect with questmaster read %s. This is an automatic status alert; inspect the current dialog before answering it.", worker.SessionID, worker.Title, pane.Activity, worker.SessionID)
 	if handle := worker.TmuxServer; handle != "" {
 		text += fmt.Sprintf("\nIts tmux server is %q, session target %q; resolve the agent pane before interacting with it.", handle, tmux.SessionTarget(worker.SessionID))

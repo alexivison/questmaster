@@ -50,7 +50,7 @@ type Options struct {
 	Report func(ctx context.Context, text string) error
 	// RecordThinking appends a reasoning summary to the worker's feed.
 	RecordThinking func(text string, at time.Time) error
-	// RecordStatus appends a status line to the worker's feed: a turn that failed.
+	// RecordStatus records a turn that failed on the worker's feed and row.
 	RecordStatus func(text string, at time.Time) error
 
 	command         func(string, ...string) *exec.Cmd

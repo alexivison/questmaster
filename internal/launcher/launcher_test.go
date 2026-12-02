@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -64,6 +65,78 @@ func serve(t *testing.T, dir string, h Handler) *Server {
 		server.Close()
 	})
 	return server
+}
+
+// flakyListener fails its first Accept calls with a temporary error, as a process
+// out of file descriptors does, then behaves.
+type flakyListener struct {
+	net.Listener
+	failures atomic.Int32
+}
+
+func (l *flakyListener) Accept() (net.Conn, error) {
+	if l.failures.Add(-1) >= 0 {
+		return nil, &net.OpError{Op: "accept", Net: "unix", Err: syscall.EMFILE}
+	}
+	return l.Listener.Accept()
+}
+
+func TestServeRetriesATemporaryAcceptError(t *testing.T) {
+	oldMin, oldMax := acceptBackoffMin, acceptBackoffMax
+	acceptBackoffMin, acceptBackoffMax = time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { acceptBackoffMin, acceptBackoffMax = oldMin, oldMax })
+
+	dir := shortDir(t)
+	server, err := Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flaky := &flakyListener{Listener: server.listener}
+	flaky.failures.Store(4)
+	server.listener = flaky
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		server.Serve(ctx, func(context.Context, Request) (Response, func(), error) {
+			return Response{OK: true, Answered: true}, nil, nil
+		})
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		server.Close()
+	})
+
+	reqCtx, reqCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer reqCancel()
+	resp, err := SendRequest(reqCtx, dir, Request{Op: OpAnswer, Text: "x"})
+	if err != nil || !resp.Answered {
+		t.Fatalf("a request after four failed accepts = %+v, %v; want it served", resp, err)
+	}
+	if left := flaky.failures.Load(); left >= 0 {
+		t.Errorf("the failing accepts were not all consumed: %d left", left)
+	}
+}
+
+func TestServeStopsOnAPermanentAcceptError(t *testing.T) {
+	dir := shortDir(t)
+	server, err := Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	server.listener.Close() // Accept now fails with net.ErrClosed
+	done := make(chan struct{})
+	go func() {
+		server.Serve(context.Background(), func(context.Context, Request) (Response, func(), error) { return Response{}, nil, nil })
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve kept running on a closed listener")
+	}
 }
 
 func TestSendRoundTripAndSocketMode(t *testing.T) {

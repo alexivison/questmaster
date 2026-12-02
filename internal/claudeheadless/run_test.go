@@ -5,6 +5,7 @@ package claudeheadless
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,22 @@ const (
 	fakeModelName   = "claude-test-model"
 )
 
+// Lines recorded from claude 2.1.334 (testdata/*.jsonl, one event each), with
+// Claude's own field order: its result event does not lead with its type. The
+// fake Claude writes them verbatim.
+var (
+	//go:embed testdata/result-success.jsonl
+	resultSuccess string
+	//go:embed testdata/result-api-error.jsonl
+	resultAPIError string
+	//go:embed testdata/result-interrupted.jsonl
+	resultInterrupted string
+	//go:embed testdata/state-running.jsonl
+	stateRunning string
+	//go:embed testdata/state-idle.jsonl
+	stateIdle string
+)
+
 func TestMain(m *testing.M) {
 	if mode := os.Getenv(fakeEnv); mode != "" {
 		os.Exit(fakeClaude(mode))
@@ -54,6 +71,11 @@ func TestMain(m *testing.M) {
 //	       of tool inputs) and ends once each has its control_response
 //	perm   a turn raises one 300 KiB Write request and one small Bash request,
 //	       and ends once both are answered
+//	queue  a turn that never ends on its own, with a message queued behind it, as
+//	       a send to a busy worker leaves; reports session state changes. An
+//	       interrupt ends the turn in flight and starts the queued one, and Claude
+//	       is idle once none is left. Stdin closing mid-turn leaves it running.
+//	fail   (above) exits 3; apierror ends its turn with a 401 result
 //
 // An interrupt cancels every open request, then ends the turn.
 func fakeClaude(mode string) int {
@@ -75,7 +97,7 @@ func fakeClaude(mode string) int {
 		}
 	}
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "CLAUDECODE=") || strings.HasPrefix(kv, "CLAUDE_CODE_SIMPLE=") {
+		if strings.HasPrefix(kv, "CLAUDECODE=") || strings.HasPrefix(kv, "CLAUDE_CODE_SIMPLE=") || strings.HasPrefix(kv, "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=") {
 			logf("env %s", kv)
 		}
 	}
@@ -107,10 +129,23 @@ func fakeClaude(mode string) int {
 		pending = append(pending, id)
 		emit(fmt.Sprintf(`{"type":"control_request","request_id":%q,"request":{"subtype":"can_use_tool","tool_name":%q,"input":%s,"tool_use_id":"toolu_%s"}}`, id, tool, data, id))
 	}
+	// queue mode: whether a turn is in flight, and how many messages wait behind it.
+	var turn bool
+	var queued int
+	startTurn := func() {
+		turn = true
+		emit(fmt.Sprintf(`{"type":"system","subtype":"init","session_id":%q,"model":%q,"cwd":"/tmp","tools":["Bash"]}`, sessionID, fakeModelName))
+		emit(`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"working"}]}}`)
+	}
 	in := bufio.NewReaderSize(os.Stdin, 1<<20)
 	for {
 		line, err := in.ReadString('\n')
 		if err != nil {
+			if turn {
+				// A tool still running: only a signal ends it.
+				logf("stdin closed while busy")
+				time.Sleep(time.Hour)
+			}
 			logf("stdin closed")
 			if path := os.Getenv(fakeManifestEnv); path != "" {
 				var m struct {
@@ -138,6 +173,14 @@ func fakeClaude(mode string) int {
 		switch msg.Type {
 		case "user":
 			logf("user %s", strings.TrimSpace(line))
+			if mode == "queue" {
+				if !turn {
+					emit(strings.TrimSpace(stateRunning))
+					startTurn()
+					queued = 1 // a send that arrived mid-turn
+				}
+				continue
+			}
 			emit(fmt.Sprintf(`{"type":"system","subtype":"init","session_id":%q,"model":%q,"cwd":"/tmp","tools":["Bash"]}`, sessionID, fakeModelName))
 			switch mode {
 			case "busy":
@@ -156,7 +199,11 @@ func fakeClaude(mode string) int {
 				continue
 			}
 			emit(`{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}`)
-			emit(`{"type":"result","subtype":"success","result":"ok"}`)
+			if mode == "apierror" {
+				emit(strings.TrimSpace(resultAPIError))
+				continue
+			}
+			emit(strings.TrimSpace(resultSuccess))
 			if mode == "once" {
 				return 0
 			}
@@ -169,7 +216,7 @@ func fakeClaude(mode string) int {
 				}
 			}
 			if len(pending) == 0 && (mode == "ask" || mode == "perm") {
-				emit(`{"type":"result","subtype":"success","result":"ok"}`)
+				emit(strings.TrimSpace(resultSuccess))
 			}
 		case "control_request":
 			logf("control %s", msg.Request.Subtype)
@@ -178,9 +225,21 @@ func fakeClaude(mode string) int {
 			}
 			if len(pending) > 0 {
 				pending = nil
-				emit(`{"type":"result","subtype":"error_during_execution"}`)
+				emit(strings.TrimSpace(resultInterrupted))
 			}
 			emit(fmt.Sprintf(`{"type":"control_response","response":{"subtype":"success","request_id":%q}}`, msg.RequestID))
+			if mode == "queue" {
+				if turn {
+					emit(strings.TrimSpace(resultInterrupted))
+					turn = false
+				}
+				if queued > 0 {
+					queued--
+					startTurn()
+				} else {
+					emit(strings.TrimSpace(stateIdle))
+				}
+			}
 		}
 	}
 }
@@ -287,7 +346,8 @@ func TestRunHeadlessLaunchRecordsInitAndExits(t *testing.T) {
 	h.opts.Prompt = "do the thing"
 	h.opts.ResumeID = "old-conversation"
 
-	if err := Run(context.Background(), h.opts); err != nil {
+	// The fake exits after its turn, which nobody asked it to do.
+	if err := Run(context.Background(), h.opts); err == nil || !strings.Contains(err.Error(), "exited on its own") {
 		t.Fatalf("Run: %v", err)
 	}
 	log := h.fakeLog()
@@ -534,7 +594,7 @@ func TestReadEventsKeepsMemoryBounded(t *testing.T) {
 		`{"type":"assistant","message":"` + huge + `"}` + "\n", // a 3 MiB ordinary line is drained, not held
 		initLine("too-big", 2*maxInitBytes),                    // an oversize init is ignored
 		initLine("model-one", 100_000),                         // a big but allowed init is parsed
-		`{"type":"result","subtype":"success"}` + "\n",
+		resultSuccess,
 		`{"type":"result"`, // a torn final line must not wedge or panic
 	}, "")
 	r.readEvents(strings.NewReader(stream))
@@ -654,5 +714,134 @@ func TestUserTurnEncoding(t *testing.T) {
 	}
 	if msg.Type != "user" || msg.Message.Role != "user" || msg.Message.Content != "say \"hi\"\nthen stop" {
 		t.Errorf("decoded = %+v", msg)
+	}
+}
+
+// A message queued behind the turn a jump interrupts starts its own turn the
+// moment the interrupted one ends. The jump must leave Claude idle, not close
+// stdin on that turn and kill it with SIGTERM: each turn that starts is
+// interrupted too, until Claude reports idle. The queued message is then in the
+// conversation the TUI resumes, recorded as interrupted.
+func TestSwitchToTUIInterruptsTheTurnsQueuedBehindIt(t *testing.T) {
+	// Not parallel: package variables are widened so a stop that waited out a
+	// grace period is told from one that was only slow, however loaded the
+	// machine is.
+	oldInterrupt, oldDrain, oldClose := interruptGrace, drainGrace, closeGrace
+	interruptGrace, drainGrace, closeGrace = 30*time.Second, 30*time.Second, 30*time.Second
+	t.Cleanup(func() { interruptGrace, drainGrace, closeGrace = oldInterrupt, oldDrain, oldClose })
+	h := newHarness(t, "queue")
+	h.opts.Prompt = "long task"
+	var failures []string
+	h.opts.RecordFailure = func(text string) error {
+		failures = append(failures, text)
+		return nil
+	}
+	execs := make(chan execCall, 1)
+	h.opts.execTUI = func(path string, argv, env []string) error {
+		execs <- execCall{path, argv, env}
+		return nil
+	}
+	runErr := make(chan error, 1)
+	go func() { runErr <- Run(context.Background(), h.opts) }()
+	waitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	pid := launcher.ChildPID(h.dir)
+
+	start := time.Now()
+	if resp, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil || !resp.OK {
+		t.Fatalf("Send tui = %+v, %v", resp, err)
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Errorf("the jump took %v: it waited out a grace period", elapsed)
+	}
+	select {
+	case <-execs:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the TUI was never started")
+	}
+	if err := <-runErr; err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	log := h.fakeLog()
+	if got := strings.Count(log, "control interrupt"); got != 2 {
+		t.Errorf("Claude was interrupted %d times, want once for the turn and once for the queued one:\n%s", got, log)
+	}
+	if strings.Contains(log, "while busy") {
+		t.Errorf("stdin was closed on a running turn, which SIGTERM would have ended halfway:\n%s", log)
+	}
+	if !strings.Contains(log, "stdin closed") {
+		t.Errorf("Claude was not closed once idle:\n%s", log)
+	}
+	if !strings.Contains(log, "env CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1") {
+		t.Errorf("Claude was not asked to report when it is idle:\n%s", log)
+	}
+	if err := syscall.Kill(pid, 0); err == nil {
+		t.Errorf("headless Claude pid %d is still alive", pid)
+	}
+	// The interrupted turns end in error results; they are the stop's doing.
+	if len(failures) != 0 {
+		t.Errorf("the interrupts were recorded as failed turns: %v", failures)
+	}
+}
+
+// A Claude that never reports its state (an older one) is stopped as before:
+// the first interrupt is waited for, nothing more.
+func TestStopWithoutStateReportsWaitsOnlyForTheInterrupt(t *testing.T) {
+	oldInterrupt, oldDrain := interruptGrace, drainGrace
+	interruptGrace, drainGrace = 30*time.Second, 30*time.Second
+	t.Cleanup(func() { interruptGrace, drainGrace = oldInterrupt, oldDrain })
+	h := newHarness(t, "busy") // never emits session_state_changed
+	h.opts.Prompt = "long task"
+	h.opts.execTUI = func(string, []string, []string) error { return nil }
+	runErr := make(chan error, 1)
+	go func() { runErr <- Run(context.Background(), h.opts) }()
+	waitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+
+	start := time.Now()
+	if _, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Errorf("the jump took %v: it waited for an idle report that never comes", elapsed)
+	}
+	<-runErr
+}
+
+// A turn that ends in an API error is reported where the pane cannot show it;
+// the launcher goes on, and the next turn works.
+func TestAFailedTurnIsRecorded(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "apierror")
+	h.opts.Prompt = "hello"
+	got := make(chan string, 4)
+	h.opts.RecordFailure = func(text string) error {
+		got <- text
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() { runErr <- Run(ctx, h.opts) }()
+	select {
+	case text := <-got:
+		if text != "Invalid API key · Fix external API key (HTTP 401)" {
+			t.Errorf("failure = %q", text)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the failed turn was not recorded")
+	}
+	cancel()
+	if err := <-runErr; err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+// A Claude that ends without being asked to is a failure, even with status 0:
+// the launcher closes its stdin only to stop it.
+func TestRunReportsAnExitNobodyAskedFor(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "once")
+	h.opts.Prompt = "do the thing"
+	if err := Run(context.Background(), h.opts); err == nil || !strings.Contains(err.Error(), "exited on its own") {
+		t.Fatalf("Run err = %v, want the unrequested exit reported", err)
 	}
 }

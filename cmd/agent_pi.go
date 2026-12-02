@@ -22,7 +22,7 @@ func newAgentPiCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute
 			if !state.IsValidSessionID(sessionID) {
 				return errors.New("headless Pi must run inside a managed session")
 			}
-			return piheadless.Run(cmd.Context(), piheadless.Options{
+			err := piheadless.Run(cmd.Context(), piheadless.Options{
 				Binary: binary, RuntimeDir: os.Getenv(state.RuntimeDirEnv), SessionID: sessionID,
 				Store: store, ResumeID: resume, Prompt: prompt, Args: args,
 				// A dialog's question reaches the master the way any worker report does.
@@ -35,6 +35,8 @@ func newAgentPiCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute
 					return err
 				},
 			})
+			recordLauncherExit(store, sessionID, "pi", err)
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&binary, "binary", "", "resolved Pi executable")
