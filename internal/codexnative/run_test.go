@@ -158,11 +158,7 @@ func TestRunRecoversStaleSocket(t *testing.T) {
 				}
 			}
 			if tc.exists {
-				listener := privateListener(t, target)
-				listener.SetUnlinkOnClose(false)
-				if err := listener.Close(); err != nil {
-					t.Fatal(err)
-				}
+				staleSocket(t, target)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
@@ -239,6 +235,27 @@ func TestRunRefusesSecondSupervisorBeforeSocketPublication(t *testing.T) {
 		return launch(binary, args...)
 	}
 	if err := Run(ctx, opts); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// staleSocket leaves an owner-only socket file that nothing listens on, as a
+// crashed app-server does. A listener closed in this process is not the same:
+// a child that a parallel test forks while the listener is open keeps the
+// socket connectable until it execs, so the probe sees a live owner and Run
+// refuses. A socket that was never listening refuses connections whoever
+// holds its descriptor.
+func staleSocket(t *testing.T, path string) {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: path}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
