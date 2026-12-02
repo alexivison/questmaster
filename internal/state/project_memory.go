@@ -13,9 +13,11 @@ import (
 	"unicode/utf8"
 )
 
-// Project memory is the user's local note about one project. The user writes it
-// by hand, it stays on this machine, and it joins the system prompt of new
-// launches and restarts. Each project has one directory under
+// Project memory is the user's local note about one project. It stays on this
+// machine, is not part of the repository, and joins the system prompt of new
+// launches and restarts. The user, or an agent acting for the user, can also
+// replace it through the memory command or the socket. Each project has one
+// directory under
 // <state root>/memory, named by ProjectStorageKey, so every worktree of a repo
 // shares one note:
 //

@@ -24,7 +24,7 @@ func newMemoryCmd(store *state.Store) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
 		Short: "Show or replace a project's local memory note",
-		Long: `The memory note is a local Markdown note about one project, written by the user. New agent launches and restarts in that project get it in their system prompt. Running sessions keep the note they started with.
+		Long: `The memory note is a local Markdown note about one project, kept on this machine and not part of the repository. New agent launches and restarts in that project get it in their system prompt. Running sessions keep the note they started with.
 
 For Claude, Continue resumes the conversation with the system prompt it recorded at its first request, so an edit reaches an existing Claude conversation only after that conversation is compacted. A new session gets the edit at once.`,
 	}
