@@ -7,9 +7,10 @@ import (
 
 // Prompt text lives in prompts/*.md (not here) so it can be read and edited
 // as plain markdown instead of Go string literals. Each file holds one
-// self-contained fragment; the numbered "common guide" / "quest guide" /
-// "artifact guide" rules are appended by the role prompts below so the
-// shared fragments stay unnumbered and reusable across roles.
+// self-contained fragment; the numbered "common guide", "quest guide" and
+// "artifact guide" rules are appended by the role prompts below, and the
+// memory guide is framed with the project memory block, so the shared
+// fragments stay unnumbered and reusable across roles.
 
 //go:embed prompts/artifact_guide.md
 var artifactGuideMD string
@@ -19,6 +20,9 @@ var commonGuideMD string
 
 //go:embed prompts/quest_guide.md
 var questGuideMD string
+
+//go:embed prompts/memory_guide.md
+var memoryGuideMD string
 
 //go:embed prompts/master.md
 var masterPromptMD string
@@ -35,6 +39,10 @@ var artifactPromptGuide = strings.TrimSpace(artifactGuideMD)
 var commonPromptGuide = strings.TrimSpace(commonGuideMD)
 
 var questPromptGuide = strings.TrimSpace(questGuideMD)
+
+// memoryPromptGuide says where the project memory note is. The project memory
+// block carries it only while memory is on for the session's project.
+var memoryPromptGuide = strings.TrimSpace(memoryGuideMD)
 
 // masterPrompt is the canonical system prompt for master sessions.
 var masterPrompt = strings.TrimRight(masterPromptMD, "\n") + `
@@ -108,12 +116,16 @@ func ClassVoice(class string) string {
 	}, "\n\n")
 }
 
-// projectMemoryBlock frames the user's local note for a session's project. An
-// empty or blank note adds nothing.
-func projectMemoryBlock(note string) string {
-	note = strings.TrimSpace(note)
-	if note == "" {
+// projectMemoryBlock frames a session's project memory. While memory is on it
+// leads with the guide to the note, even when the note is blank, and then frames
+// the note. With memory off it adds nothing.
+func projectMemoryBlock(memory ProjectMemory) string {
+	if !memory.On {
 		return ""
 	}
-	return strings.Replace(strings.TrimSpace(projectMemoryMD), "{note}", note, 1)
+	note := strings.TrimSpace(memory.Note)
+	if note == "" {
+		return memoryPromptGuide
+	}
+	return memoryPromptGuide + "\n\n" + strings.Replace(strings.TrimSpace(projectMemoryMD), "{note}", note, 1)
 }

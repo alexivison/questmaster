@@ -60,8 +60,9 @@ type CmdOpts struct {
 	// extension. Empty for masters and for workers whose master has no class.
 	MasterClass string
 	// ProjectMemory is the user's local memory note for the session's project,
-	// read by the caller when the launch is built. Empty adds no block.
-	ProjectMemory string
+	// read by the caller when the launch is built. Off adds nothing; on adds the guide
+	// and the note when it has one.
+	ProjectMemory ProjectMemory
 	// StateRoot locates Questmaster-managed launch assets.
 	StateRoot string
 	// Continuing reopens an existing Questmaster session. Providers leave model
@@ -88,10 +89,18 @@ func joinSystemPrompt(base, brief string) string {
 	return base + "\n\n" + brief
 }
 
+// ProjectMemory is a session's project memory. On is true while memory is on for
+// the session's project, and the launch then carries the guide to the note even
+// when Note is blank. Note is the project's note.
+type ProjectMemory struct {
+	On   bool
+	Note string
+}
+
 // systemPromptForRole assembles a launch's system prompt. The project memory
 // block follows the role's own text (a master's class voice included), and a
 // worker's parent brief stays last.
-func systemPromptForRole(role SessionRole, class, master, worker, brief, memory string) string {
+func systemPromptForRole(role SessionRole, class, master, worker, brief string, memory ProjectMemory) string {
 	block := projectMemoryBlock(memory)
 	switch role {
 	case RoleWorker:

@@ -26,54 +26,68 @@ func TestSystemPromptForRoleProjectMemory(t *testing.T) {
 		role   SessionRole
 		class  string
 		brief  string
-		memory string
+		memory ProjectMemory
 		want   string
 	}{
 		{
-			name:   "master places the note after the class voice",
+			name:   "master places the guide and note after the class voice",
 			role:   RoleMaster,
 			class:  "wizard",
-			memory: projectMemoryTestNote,
-			want:   master + "\n\n" + voice + "\n\n" + projectMemoryTestBlock,
+			memory: ProjectMemory{On: true, Note: projectMemoryTestNote},
+			want:   master + "\n\n" + voice + "\n\n" + memoryPromptGuide + "\n\n" + projectMemoryTestBlock,
 		},
 		{
-			name:   "classless master places the note after the master prompt",
+			name:   "classless master places the guide and note after the master prompt",
 			role:   RoleMaster,
-			memory: projectMemoryTestNote,
-			want:   master + "\n\n" + projectMemoryTestBlock,
+			memory: ProjectMemory{On: true, Note: projectMemoryTestNote},
+			want:   master + "\n\n" + memoryPromptGuide + "\n\n" + projectMemoryTestBlock,
 		},
 		{
-			name:   "worker places the note before the parent brief",
+			name:   "worker places the guide and note before the parent brief",
 			role:   RoleWorker,
 			class:  "wizard",
 			brief:  brief,
-			memory: projectMemoryTestNote,
-			want:   worker + "\n\n" + projectMemoryTestBlock + "\n\n" + brief,
+			memory: ProjectMemory{On: true, Note: projectMemoryTestNote},
+			want:   worker + "\n\n" + memoryPromptGuide + "\n\n" + projectMemoryTestBlock + "\n\n" + brief,
 		},
 		{
 			name:   "worker without a brief ends with the note",
 			role:   RoleWorker,
-			memory: projectMemoryTestNote,
-			want:   worker + "\n\n" + projectMemoryTestBlock,
+			memory: ProjectMemory{On: true, Note: projectMemoryTestNote},
+			want:   worker + "\n\n" + memoryPromptGuide + "\n\n" + projectMemoryTestBlock,
 		},
 		{
 			name:   "surrounding whitespace is trimmed before framing",
 			role:   RoleWorker,
-			memory: "\n  " + projectMemoryTestNote + "\n\n",
-			want:   worker + "\n\n" + projectMemoryTestBlock,
+			memory: ProjectMemory{On: true, Note: "\n  " + projectMemoryTestNote + "\n\n"},
+			want:   worker + "\n\n" + memoryPromptGuide + "\n\n" + projectMemoryTestBlock,
 		},
 		{
-			name:   "an empty master keeps only the class voice",
+			name:   "master with memory on and a blank note adds only the guide",
 			role:   RoleMaster,
 			class:  "wizard",
-			memory: "",
+			memory: ProjectMemory{On: true},
+			want:   master + "\n\n" + voice + "\n\n" + memoryPromptGuide,
+		},
+		{
+			name:   "worker with memory on and a blank note adds only the guide before its brief",
+			role:   RoleWorker,
+			brief:  brief,
+			memory: ProjectMemory{On: true, Note: " \n\t\r\n"},
+			want:   worker + "\n\n" + memoryPromptGuide + "\n\n" + brief,
+		},
+		{
+			name:   "master with memory off keeps only the class voice",
+			role:   RoleMaster,
+			class:  "wizard",
+			memory: ProjectMemory{Note: projectMemoryTestNote},
 			want:   master + "\n\n" + voice,
 		},
 		{
-			name:   "a blank worker keeps only its brief",
+			name:   "worker with memory off keeps only its brief",
 			role:   RoleWorker,
 			brief:  brief,
-			memory: " \n\t\r\n",
+			memory: ProjectMemory{Note: projectMemoryTestNote},
 			want:   worker + "\n\n" + brief,
 		},
 	}
@@ -88,7 +102,7 @@ func TestSystemPromptForRoleProjectMemory(t *testing.T) {
 }
 
 // TestBuildCmdCarriesProjectMemory checks that each harness puts the framed
-// note into the prompt argument it already uses for its role text.
+// note and its guide into the prompt argument it already uses for its role text.
 func TestBuildCmdCarriesProjectMemory(t *testing.T) {
 	t.Parallel()
 
@@ -127,33 +141,43 @@ func TestBuildCmdCarriesProjectMemory(t *testing.T) {
 				name      string
 				role      SessionRole
 				brief     string
-				memory    string
+				memory    ProjectMemory
 				want      string
+				wantGuide bool
 				wantBlock bool
 			}{
 				{
-					name:      "master gets the note after its class voice",
+					name:      "master gets the guide and note after its class voice",
 					role:      RoleMaster,
-					memory:    projectMemoryTestNote,
-					want:      h.a.MasterPrompt() + "\n\n" + voice + "\n\n" + projectMemoryTestBlock,
+					memory:    ProjectMemory{On: true, Note: projectMemoryTestNote},
+					want:      h.a.MasterPrompt() + "\n\n" + voice + "\n\n" + memoryPromptGuide + "\n\n" + projectMemoryTestBlock,
+					wantGuide: true,
 					wantBlock: true,
 				},
 				{
-					name:      "worker gets the note before its brief",
+					name:      "worker gets the guide and note before its brief",
 					role:      RoleWorker,
 					brief:     "worker brief",
-					memory:    projectMemoryTestNote,
-					want:      h.a.WorkerPrompt() + "\n\n" + projectMemoryTestBlock + "\n\nworker brief",
+					memory:    ProjectMemory{On: true, Note: projectMemoryTestNote},
+					want:      h.a.WorkerPrompt() + "\n\n" + memoryPromptGuide + "\n\n" + projectMemoryTestBlock + "\n\nworker brief",
+					wantGuide: true,
 					wantBlock: true,
 				},
 				{
-					name:   "master with no note keeps its baseline prompt",
+					name:      "master with memory on and no note gets only the guide",
+					role:      RoleMaster,
+					memory:    ProjectMemory{On: true, Note: " \n"},
+					want:      h.a.MasterPrompt() + "\n\n" + voice + "\n\n" + memoryPromptGuide,
+					wantGuide: true,
+				},
+				{
+					name:   "master with memory off keeps its baseline prompt",
 					role:   RoleMaster,
-					memory: " \n",
+					memory: ProjectMemory{Note: projectMemoryTestNote},
 					want:   h.a.MasterPrompt() + "\n\n" + voice,
 				},
 				{
-					name:  "worker with no note keeps its baseline prompt",
+					name:  "worker with memory off keeps its baseline prompt",
 					role:  RoleWorker,
 					brief: "worker brief",
 					want:  h.a.WorkerPrompt() + "\n\nworker brief",
@@ -172,6 +196,9 @@ func TestBuildCmdCarriesProjectMemory(t *testing.T) {
 					})
 					if want := h.promptArg(tc.want); !strings.Contains(got, want) {
 						t.Fatalf("BuildCmd() missing %q in %q", want, got)
+					}
+					if hasGuide := strings.Contains(got, memoryPromptGuide); hasGuide != tc.wantGuide {
+						t.Fatalf("BuildCmd() carries the memory guide = %t, want %t: %q", hasGuide, tc.wantGuide, got)
 					}
 					if hasBlock := strings.Contains(got, "<project-memory>"); hasBlock != tc.wantBlock {
 						t.Fatalf("BuildCmd() carries project memory = %t, want %t: %q", hasBlock, tc.wantBlock, got)

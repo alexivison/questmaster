@@ -20,6 +20,7 @@ and never write secrets to it, such as tokens, passwords, keys or account detail
 ## Read
 
 - Run `questmaster memory show --text`. It prints the raw note, and empty output means the note is empty.
+- Check `enabled` in `questmaster memory show`, the JSON form without `--text`. When it is false, memory is off for this project: do not use the note as context unless the user asks. Reads and edits on request still work.
 - Add `--project <path>` when the work is about another project. Without it, the current
   directory's project is used. The path must lie inside a git repository or an added project folder.
 
