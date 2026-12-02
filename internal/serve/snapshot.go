@@ -183,6 +183,12 @@ type SessionSnapshot struct {
 	// a relaunch drops them. They are omitted for a session that never ran headless.
 	Model           string `json:"model,omitempty"`
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// RequestedModel and RequestedReasoningEffort are what the agent was
+	// launched with on request (the manifest's, whatever its mode), so a
+	// client can show them when the harness reported nothing. Each is omitted
+	// when the launch took the default.
+	RequestedModel           string `json:"requested_model,omitempty"`
+	RequestedReasoningEffort string `json:"requested_reasoning_effort,omitempty"`
 
 	Health state.SessionHealth `json:"health,omitzero"`
 }
@@ -708,6 +714,9 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			Mode:            row.Mode,
 			Model:           row.Model,
 			ReasoningEffort: row.ReasoningEffort,
+
+			RequestedModel:           row.RequestedModel,
+			RequestedReasoningEffort: row.RequestedReasoningEffort,
 		}
 		if row.Status != "active" {
 			out[i].Cast = nil

@@ -209,6 +209,11 @@ enum RenderPreview {
         render(workerLogTabsView(workers: 9, selected: "w9"), size: CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height), to: "\(outputDir)/worker-log-tabs-overflow-end.png")
         renderView(workerLogDockView(menuOpen: false, selected: "w2"), size: logDock, to: "\(outputDir)/worker-log-tabs-dock.png")
         renderView(workerLogDockView(menuOpen: false, workers: 9, selected: "w5"), size: logDock, to: "\(outputDir)/worker-log-tabs-dock-overflow.png")
+        // The worker tag: alone at the size of `Chat Worker Tag.png`, in the Worker Log as `Worker Chat (Worker Focus).png` draws
+        // it, and in the states the log can hold it in.
+        render(workerTagDesignView(), size: CGSize(width: 283, height: 58), to: "\(outputDir)/worker-tag.png")
+        renderView(workerLogFocusView(), size: CGSize(width: 480, height: 1015), to: "\(outputDir)/worker-log-worker-focus.png")
+        render(workerTagStatesView(), size: CGSize(width: 440, height: 5 * 70 + 30), to: "\(outputDir)/worker-tag-states.png")
         render(workerChatFeedView(rounds: 1), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-overflow.png")
         render(workerChatFeedView(rounds: 0, entryLimit: 3), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-few.png")
         render(chatItemDesignView(), size: CGSize(width: 480, height: 32), to: "\(outputDir)/chat-item-design.png")
@@ -1556,6 +1561,88 @@ enum RenderPreview {
         store.clearActions()
         store.toggleAction(at: 0)
         store.selectWorker("w5")
+        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
+        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+    }
+
+    /// A worker row as the tag draws it: working for 12m56s on a model and effort the harness reported, the familiar of a
+    /// wizard's company on its disc. `elapsedSince` is the instant the turn began.
+    private static func workerTagRow(
+        title: String = "Implement ABC-123",
+        state: String = "working",
+        lifecycle: String = "active",
+        model: String = "claude-haiku-5-5",
+        effort: String = "max",
+        requestedModel: String = "",
+        requestedEffort: String = "",
+        sessionClass: String = "wizard"
+    ) -> TrackerSession {
+        TrackerSession(
+            id: "w1", title: title, repoName: "Repo", sessionClass: sessionClass, agent: "claude", role: "worker", state: state,
+            lifecycle: lifecycle, parentID: "m", elapsedSince: Date().addingTimeInterval(-775), elapsedSeedMS: 775_000,
+            mode: "tui", model: model, reasoningEffort: effort, requestedModel: requestedModel, requestedReasoningEffort: requestedEffort
+        )
+    }
+
+    /// The tag alone on the dock's fill, 4 clear of the plate at each side and 2 above it, as the PNG is.
+    @MainActor
+    private static func workerTagDesignView() -> some View {
+        let row = workerTagRow(title: "worker-title")
+        return WorkerTagView(tag: WorkerTag(worker: row, title: row.title))
+            .padding(.horizontal, 4)
+            .padding(.top, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(AppPalette.panel.swiftUI)
+    }
+
+    /// One tag per state it can hold: working with a time, idle with none, a worker that reported nothing and shows the
+    /// request, one with neither, a stopped one, and a title too long for its line.
+    @MainActor
+    private static func workerTagStatesView() -> some View {
+        let rows = [
+            workerTagRow(),
+            workerTagRow(title: "Idle, no time", state: "idle"),
+            workerTagRow(title: "Asked for a model", model: "", effort: "", requestedModel: "claude-haiku-5-5", requestedEffort: "high"),
+            workerTagRow(title: "Nothing known, no class", model: "", effort: "", sessionClass: ""),
+            workerTagRow(title: "Stopped", state: "stopped", lifecycle: "stopped"),
+        ]
+        return VStack(alignment: .leading, spacing: Space.item) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                WorkerTagView(tag: WorkerTag(worker: row, title: row.title))
+            }
+            WorkerTagView(tag: WorkerTag(worker: workerTagRow(), title: "A worker title that is far too long for its line to hold"))
+        }
+        .padding(Space.section)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(AppPalette.panel.swiftUI)
+    }
+
+    /// The Worker Log as `Worker Chat (Worker Focus).png` draws it: the Action chip on Item, Message, Status and Summon, then
+    /// the tag of the selected worker's tab, its lines under it and the tabs at the bottom.
+    @MainActor
+    private static func workerLogFocusView() -> DockShellView {
+        let store = WorkerChatStore()
+        let titles = ["Implement ABC-123", "Fix UI Bug", "Review API", "Add Tests", "Update Docs"]
+        let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+            + titles.enumerated().map { index, title in
+                index == 0
+                    ? workerTagRow(title: title)
+                    : TrackerSession(id: "w\(index + 1)", title: title, repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", parentID: "m")
+            }
+        if let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) {
+            let entries = [
+                entry(20, 0, "w1", "status", "working"),
+                entry(20, 5, "w1", "say", "Understood. I will start by looking at the ticket and the related files."),
+                entry(20, 28, "w1", "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
+                entry(20, 40, "w1", "report", "Debriefing Stone"),
+                entry(20, 52, "w1", "say", "Sent a message to the master. Awaiting response."),
+                entry(20, 59, "w1", "status", "done"),
+            ]
+            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        }
+        // Rows: Cast, Item, Message, Status, Summon.
+        [1, 2, 3, 4].forEach(store.toggleAction)
+        store.selectWorker("w1")
         let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
         return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
     }

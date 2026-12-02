@@ -122,7 +122,9 @@
         },
         "mode": "headless",
         "model": "claude-sonnet-5-5",
-        "reasoning_effort": "medium"
+        "reasoning_effort": "medium",
+        "requested_model": "sonnet",
+        "requested_reasoning_effort": "high"
       },
       {
         "id": "qm-pi",
@@ -139,7 +141,8 @@
           "identity": "/tmp/questmaster/.git",
           "name": "questmaster",
           "color": "green"
-        }
+        },
+        "requested_model": "example-model"
       }
     ],
     "projects": [

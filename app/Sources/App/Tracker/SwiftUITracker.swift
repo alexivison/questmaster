@@ -1069,8 +1069,9 @@ final class TrackerPulseClock {
     }
 }
 
-/// A view that reads a clock only while it is on screen and has something to show on it.
-private struct TrackerPulseSubscription: ViewModifier {
+/// A view that reads a clock only while it is on screen and has something to show on it. Not private: the worker tag's
+/// turn time counts on the same clock.
+struct TrackerPulseSubscription: ViewModifier {
     let isActive: Bool
     let clock: TrackerPulseClock
 

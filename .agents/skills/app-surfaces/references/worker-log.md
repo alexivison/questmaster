@@ -21,9 +21,21 @@
   blank, chip included. It sits on the top bar's bottom edge, `Space.item` under the title (`PanelHeaderMetrics`), and
   stays there whatever the feed is doing (first read pending or failed, empty, lines). The feed fades in under its header,
   the bar and the chip when there is one, over its `topInset` (the Quest Log's overflow mask), so lines scrolled up under
-  it are never cut hard. A feed's first line sits `PanelHeaderMetrics.contentGap` (20) under the chip, or
-  `PanelHeaderMetrics.bodyTopInset` (10) under the bar with no chip, and the fade covers that band. The feed and the
+  it are never cut hard. A feed's first line sits `PanelHeaderMetrics.contentGap` (20) under the worker tag or the chip, or
+  `PanelHeaderMetrics.bodyTopInset` (10) under the bar with neither, and the fade covers that band. The feed and the
   scrolling Action dropdown also use the shared bottom fade while more rows lie below.
+- The worker tag (`WorkerTagView`, from `Chat Worker Tag.png`) is pinned under the chip, `contentGap` (20) under it, or
+  `bodyTopInset` (10) under the bar with no chip, and over the feed. It names the worker whose tab is selected, or a
+  master's only worker, whose tabs are hidden; the All tab never shows it (`WorkerTag.resolve`, held in
+  `WorkerChatStore.tag`). The plate is 50 high and as wide as the log's content: `item` fill, a 1pt `line` border, a notch
+  cut from each corner, the raised shadow. On it the tracker's worker disc and status ring (a worker with no known class
+  shows its agent's logo), then the worker's whole title, not the capped name the tabs and lines draw, over
+  `model · effort` in `textMeta` with a `line` dot between, each on its design baseline (`WorkerTagMetrics`). Model and effort are
+  what the harness reported (`model`, `reasoning_effort`), else what the worker was launched with (`requested_model`,
+  `requested_reasoning_effort`), each on its own; with neither known the line is left out. On the right is the current
+  turn's time (`elapsed_since`, in the plates' units), counting each second on the tracker's duration clock and shown only
+  while the worker works, so an idle, stopped, blocked or done worker has none. The model line runs on under the time's
+  column; the title stops short of it. Thinking is not shown here or anywhere else in the log.
 - The Worker Log's worker tabs (`WorkerLogTabRow`, from `Tabs (Simple).svg`) are pinned to the bottom of the panel: All, then
   one text tab per worker of the attached master in tracker order (`WorkerChatStore.workers`), the feed's chat
   font (`AppFonts.workerTab`), a diamond (the `line` colour) between them (`TextTabMetrics.separatorGap` on each side). They take a `TextTabLook`. One tab is
