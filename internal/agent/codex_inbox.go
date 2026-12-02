@@ -12,6 +12,7 @@ import (
 
 var codexRuntime = Runtime{
 	Hook:                HookCodex,
+	Headless:            true,
 	NeedsPrivateRuntime: true,
 	newHookInstaller:    func() hooks.Installer { return hooks.NewCodexInstaller("") },
 	send:                sendCodex,

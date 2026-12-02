@@ -155,17 +155,21 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   send as received.
 - Codex sessions use a session-owned app-server for messaging. Ownership, shutdown,
   legacy-session delivery and restart rules live in `tmux-lifecycle`.
-- Claude and Pi workers run headless (`claude -p` stream-json, `pi --mode rpc`) under
-  the hidden `qm agent claude` / `qm agent pi` launchers with an empty pane; masters
-  stay TUIs. `qm tui <id>` (and the `tui` serve mutation) jump a worker to its TUI
-  for good. `internal/launcher` is the harness-neutral half; mode, control socket
-  and restart rules live in `tmux-lifecycle`. `qm read` reads the worker feed, not
-  the pane, for agents. A headless worker's `AskUserQuestion` (Pi: an extension
-  select, confirm, input or editor dialog) is reported to its master, who answers
-  with a plain `questmaster send <worker> "<answer>"` (only that master or the user
-  can), not tmux keys. A launcher marks a question it holds and has reported
-  (`launcher.Held`); `worker-attention` withholds the blocked alert only while that
-  marker exists. A harness routes its held questions through `launcher.Held`.
+- Claude, Codex and Pi workers run headless with an empty pane; masters stay TUIs.
+  Claude runs `claude -p` (stream-json) under the hidden `qm agent claude` launcher,
+  Pi `pi --mode rpc` under `qm agent pi`. Codex runs under `qm agent codex --headless`,
+  which supervises the session-owned app-server and drives the thread as its client
+  (`internal/codexnative`), with a TUI only after a jump. `qm tui <id>` (and the `tui`
+  serve mutation) jump a worker to its TUI for good. `internal/launcher` is the
+  harness-neutral half; mode, control socket and restart rules live in
+  `tmux-lifecycle`. `qm read` reads the worker feed, not the pane, for agents. A
+  headless worker's question (Claude's `AskUserQuestion`; Codex's user-input and MCP
+  elicitation requests; Pi's extension select, confirm, input or editor dialog) is
+  reported to its master, who answers with a plain `questmaster send <worker>
+  "<answer>"` (only that master or the user can), not tmux keys. A launcher marks a
+  question it holds and has reported (`launcher.Held`); `worker-attention` withholds
+  the blocked alert only while that marker exists. A harness routes its held
+  questions through `launcher.Held`.
 - Workers ask the master for clarification through `send master`, rather than an
   ask-user tool. The daemon's `worker-attention` job alerts masters between
   turns when a live, registered worker blocks or stays working without activity.

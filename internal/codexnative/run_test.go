@@ -158,11 +158,7 @@ func TestRunRecoversStaleSocket(t *testing.T) {
 				}
 			}
 			if tc.exists {
-				listener := privateListener(t, target)
-				listener.SetUnlinkOnClose(false)
-				if err := listener.Close(); err != nil {
-					t.Fatal(err)
-				}
+				staleSocket(t, target)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
@@ -256,6 +252,25 @@ func privateListener(t *testing.T, path string) *net.UnixListener {
 	return listener
 }
 
+// staleSocket leaves an owner-only socket file at path that nothing listens on.
+// It binds and closes without ever listening. Closing a real listener is not
+// enough: a child that a parallel test forks while the listener is open holds a
+// copy of it until the child execs, and that copy still answers a dial.
+func staleSocket(t *testing.T, path string) {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: path}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func launcherFixture(dir, mode string) func(string, ...string) *exec.Cmd {
 	return func(_ string, args ...string) *exec.Cmd {
 		cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestCodexLauncherHelper$", "--"}, args...)...)
@@ -337,6 +352,28 @@ func TestCodexLauncherHelper(t *testing.T) {
 			_ = os.WriteFile(filepath.Join(dir, "server-stopped"), []byte("yes"), 0o600)
 			return
 		}
+		if strings.HasPrefix(mode, "idle-server") {
+			// A headless test serves the socket itself, in process; this child is only
+			// the process the launcher supervises. It exits when asked, or on SIGTERM.
+			// The test can stop the launcher before this process runs, so it says when
+			// termination handling is in place.
+			if err := os.WriteFile(filepath.Join(dir, "server-up"), []byte("yes"), 0o600); err != nil {
+				os.Exit(10)
+			}
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-signals:
+					_ = os.WriteFile(filepath.Join(dir, "server-stopped"), []byte("yes"), 0o600)
+					return
+				case <-ticker.C:
+					if _, err := os.Stat(filepath.Join(dir, "server-exit")); err == nil {
+						return
+					}
+				}
+			}
+		}
 		syscall.Umask(0o077)
 		listener, err := net.Listen("unix", filepath.Join(dir, SocketName))
 		if err != nil {
@@ -381,7 +418,7 @@ func TestCodexLauncherHelper(t *testing.T) {
 		_, _ = os.Stderr.WriteString("Permission overrides are not supported when resuming a remote task.\n")
 		os.Exit(8)
 	}
-	if mode != "tui-exits" {
+	if mode != "tui-exits" && mode != "idle-server-tui-exits" {
 		signals := make(chan os.Signal, 1)
 		signal.Notify(signals, syscall.SIGTERM)
 		<-signals
