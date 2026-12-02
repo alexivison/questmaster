@@ -195,7 +195,8 @@ struct HeadlessJumpTests {
         var inFlight = HeadlessJumpGate(sessionID: "qm-w")
         inFlight.expire()
         expect(inFlight.outcome(in: rows) == .timedOut, "the timeout lifts the gate while the mutation is still in flight")
-        expect(HeadlessJumpGate.timeout > 0 && HeadlessJumpGate.timeout < 35, "the timeout stays within the client's reply limit")
+        expect(HeadlessJumpGate.timeout > ServeMutationTimeout.tuiBackendBound, "the veil outlasts the daemon's 60 s bound for the tui mutation")
+        expect(HeadlessJumpGate.timeout <= ServeMutationTimeout.tui, "the veil gives up no later than the client's wait for the reply")
     }
 
     private static func aDeletedWorkerLiftsTheGateWithNothingToShow() {

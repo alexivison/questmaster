@@ -95,7 +95,9 @@ final class UnixSocketMutationClient: ServeMutationSending {
     /// A refresh holds its socket until the daemon has fetched (up to 28s), so the pull its own change asks for must not
     /// queue behind it.
     private let pullRequestRefreshQueue = DispatchQueue(label: "Questmaster.UnixSocketMutationClient.pullRequestRefreshes")
-    private static let responseTimeoutSeconds = 35
+    /// A jump to a headless worker waits for the reply up to `ServeMutationTimeout.tui`. Its own concurrent queue keeps
+    /// that wait from holding up the other mutations, and a later jump from queueing behind an earlier one.
+    private let jumpQueue = DispatchQueue(label: "Questmaster.UnixSocketMutationClient.jumps", attributes: .concurrent)
     /// A one-shot request may race daemon startup or an upgrade. Retry only
     /// before writing bytes, so a mutation in flight is never repeated.
     static let connectRetryDelays: [TimeInterval] = [0, 0.15, 0.3, 0.6, 1.0]
@@ -105,10 +107,11 @@ final class UnixSocketMutationClient: ServeMutationSending {
     }
 
     func send(_ request: ServeMutationRequest, completion: @escaping (Result<ServeMutationAck, Error>) -> Void) {
-        queue.async { [connection] in
+        let responseTimeout = Int(request.responseTimeout)
+        (request.method == "tui" ? jumpQueue : queue).async { [connection] in
             do {
                 let id = UUID().uuidString
-                let ack = try Self.sendObject(request.jsonObject(id: id), connection: connection)
+                let ack = try Self.sendObject(request.jsonObject(id: id), connection: connection, responseTimeoutSeconds: responseTimeout)
                 completion(.success(ack))
             } catch {
                 completion(.failure(error))
@@ -137,7 +140,12 @@ final class UnixSocketMutationClient: ServeMutationSending {
         throw lastError
     }
 
-    private static func sendObject(_ object: [String: Any], connection: DaemonConnection, userInitiated: Bool = true) throws -> ServeMutationAck {
+    private static func sendObject(
+        _ object: [String: Any],
+        connection: DaemonConnection,
+        userInitiated: Bool = true,
+        responseTimeoutSeconds: Int = Int(ServeMutationTimeout.standard)
+    ) throws -> ServeMutationAck {
         var firstAttempt = true
         let fd = try connectWithRetry(socketPath: "daemon", connect: { _ in
             defer { firstAttempt = false }

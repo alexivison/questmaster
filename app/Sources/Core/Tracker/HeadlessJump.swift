@@ -29,8 +29,9 @@ public enum HeadlessJump {
 /// the `tui` mutation's result, the tracker rows and the clock running out, and asks when the veil may lift and why.
 public struct HeadlessJumpGate: Equatable {
     /// How long the veil may stay up. The mutation can itself take most of this: it interrupts a turn in flight, stops
-    /// the headless harness and waits up to 10 s for the TUI's inbox, and the client allows its reply 35 s.
-    public static let timeout: TimeInterval = 30
+    /// the headless harness and waits up to 10 s for the TUI's inbox, which the daemon bounds at 60 s; the veil
+    /// outlasts that bound, and the client allows the reply no longer than the veil.
+    public static let timeout: TimeInterval = ServeMutationTimeout.tui
 
     public enum Mutation: Equatable {
         case inFlight

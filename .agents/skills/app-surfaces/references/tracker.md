@@ -8,7 +8,9 @@
   its row, ⌘1-9, or the Worker Log's Return. `SessionCoordinator.switchToTUI` sends the `tui` mutation under the terminal
   pane's attach veil (`TerminalShellView.showSwitchVeil`, the same `TerminalAttachSkeleton`) and keeps it up until the row
   reports `tui`, the mutation fails or `HeadlessJumpGate.timeout` passes, then attaches as any jump does; a failure or
-  timeout is logged, not shown. The decisions are Core's (`HeadlessJump`, `HeadlessJumpGate`,
+  timeout is logged, not shown. The daemon bounds the `tui` mutation at 60 s, so the veil's timeout and the client's wait
+  for its reply are both 70 s (`ServeMutationTimeout.tui`; other mutations keep 35 s), and the mutation runs on its own
+  queue so the wait holds up no other mutation. The decisions are Core's (`HeadlessJump`, `HeadlessJumpGate`,
   `TrackerActivationAction.switchToTUI`). The worker already attached is switched in place. A stopped headless worker
   takes the same `tui` mutation, which starts it again as a TUI (`.agents/skills/tmux-lifecycle/SKILL.md`); the app then
   attaches afresh after `didContinueSession`, even to the worker it still counts as attached. Restoring the last-viewed session at launch, delete recovery and moving the highlight

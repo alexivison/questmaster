@@ -1,5 +1,20 @@
 import Foundation
 
+/// How long the app waits for a mutation's reply before giving up on the socket.
+public enum ServeMutationTimeout {
+    /// Every mutation but `tui`: the daemon bounds one at 30 s.
+    public static let standard: TimeInterval = 35
+    /// The daemon bounds the `tui` mutation at 60 s: the launcher's stop and the wait for the TUI's inbox can pass
+    /// the usual 30. Keep this equal to that bound plus a margin (`internal/serve/mutations.go`).
+    public static let tuiBackendBound: TimeInterval = 60
+    /// The wait for the `tui` mutation's reply: the daemon's bound with a 10 s margin.
+    public static let tui: TimeInterval = tuiBackendBound + 10
+
+    public static func seconds(forMethod method: String) -> TimeInterval {
+        method == "tui" ? tui : standard
+    }
+}
+
 public struct ServeMutationRequest: Equatable {
     public let method: String
     public let data: [String: String]
@@ -16,6 +31,11 @@ public struct ServeMutationRequest: Equatable {
         normalizedLists["attach_paths"] = lists["attach_paths"]
         self.lists = normalizedLists
         self.flags = flags
+    }
+
+    /// How long to wait for this request's reply.
+    public var responseTimeout: TimeInterval {
+        ServeMutationTimeout.seconds(forMethod: method)
     }
 
     public func jsonObject(id: String) -> [String: Any] {
