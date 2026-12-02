@@ -17,6 +17,20 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
 - **Messaging** is the extension's `pi.sock`, unchanged: it runs under RPC and a
   frame on an idle worker starts a turn (`accepted`; `steer` into a running turn is
   the extension's own). A headless send never falls back to tmux keystrokes.
+- **Queued cards** (`pi-queued.json`, in the runtime dir). A frame becomes a custom
+  message with `pi.sendMessage(..., {deliverAs: "steer"})`, which during a turn goes
+  into Pi's agent queue with no text kept, so `clear_queue` cannot return it. The
+  extension therefore lists every card it accepted (also those held across a
+  compaction) from acceptance until Pi's `message_start` for it (matched by custom
+  type and text, one entry per start), or until Pi refuses it. The list is the file
+  `{"messages":["..."]}`, 0600, replaced whole (temp file and rename) on every
+  change and removed when empty and at `session_start` and `session_shutdown`; it
+  holds at most 64 cards and 1 MiB of text, and a card past either bound is still
+  delivered but not listed. The launcher removes a leftover file at start, and reads
+  it only after a successful `clear_queue` (a private regular file owned by the
+  user, at most 2 MiB, never followed through a symlink). The extension is a hook
+  asset: a worker running an installed copy that predates this lists nothing until
+  the hooks are reinstalled.
 - **First turn** is the RPC `prompt` after `get_state`. A refused prompt is reported
   to the master, since no hook fires for a worker that never started.
 - **Model and effort** come from `get_state`: `actual_model` is `provider/id`,
@@ -41,13 +55,15 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   ignores a first SIGTERM once it is shutting down), records `mode: tui`, replies,
   then `exec`s `pi <session flags> --session-id <id>` in the same pane. If the session
   file holds no user message (Pi never took the assignment, or it was a slash
-  command), `-- <prompt>` is appended so the TUI is not left idle. `clear_queue`
-  returns the steering and follow-up text Pi tracked (RPC `steer` and `follow_up`);
-  the jump appends it to that `--` prompt (after the assignment, joined by blank
-  lines, up to 64 KiB of whole messages, the rest logged as dropped). A failed or
-  unanswered `clear_queue` carries nothing and the jump still completes. A card the
-  messaging extension sent mid-turn goes into Pi's agent queue without that tracking,
-  so a jump still discards it. Pi's
+  command), `-- <prompt>` is appended so the TUI is not left idle. Queued messages
+  would otherwise be lost, so the jump carries them: once `clear_queue` has
+  succeeded, the steering and follow-up text it returns (what RPC `steer` and
+  `follow_up` queued) followed by the cards the extension listed (below) that Pi did
+  not report, each message once (equal after trimming), are appended to that `--`
+  prompt (after the assignment, joined by blank lines, up to 64 KiB of whole
+  messages, the rest logged as dropped). A failed or unanswered `clear_queue`
+  carries nothing, since the queued messages would still run, and the jump still
+  completes; an unreadable card list loses only the cards. Pi's
   `session_shutdown` hook marks the worker `stopped` and the TUI's `session_start`
   `starting`, as for any restart.
 - **Hooks** are unchanged and drive state, narration, actions, reports, health and

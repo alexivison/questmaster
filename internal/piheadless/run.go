@@ -132,6 +132,8 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer release()
+	// A list left by a Pi that is gone says nothing about this one.
+	_ = os.Remove(queuedCardsPath(opts.RuntimeDir))
 	logFile, err := launcher.OpenLog(opts.RuntimeDir, LogName, maxLogBytes)
 	if err != nil {
 		return fmt.Errorf("open launcher log: %w", err)
@@ -614,11 +616,10 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 		// would start the worker with nothing to do.
 		prompt = append(prompt, r.opts.Prompt)
 	}
-	// Steering and follow-up text Pi reported when its queue was cleared (so it
-	// does not run once the abort ends the turn) is out of the session now. The
-	// TUI starts with it. Pi reports only the text it tracked itself: a card the
-	// messaging extension sent mid-turn goes into the agent's queue untracked,
-	// and clear_queue discards it without returning it.
+	// Queued text (so it does not run once the abort ends the turn) is out of the
+	// session now, and the TUI starts with it: what Pi's clear_queue reported
+	// (its own steer and follow-up calls) and the cards the messaging extension
+	// accepted that had not started, which Pi does not report (see queued.go).
 	prompt = append(prompt, r.carriedMessages()...)
 	if len(prompt) > 0 {
 		argv = append(argv, "--", strings.Join(prompt, "\n\n"))
@@ -685,28 +686,32 @@ func (r *run) stopChild(interrupt bool) {
 	}
 }
 
-// keepQueued remembers the messages Pi's clear_queue returned:
-// {"steering":["..."],"followUp":["..."]}.
+// keepQueued remembers the messages a jump must not lose, once clear_queue has
+// succeeded: the text it returned ({"steering":["..."],"followUp":["..."]}) and the
+// cards the extension listed that Pi did not report (see queued.go), each message
+// once.
 func (r *run) keepQueued(data json.RawMessage) {
 	var queue struct {
 		Steering []string `json:"steering"`
 		FollowUp []string `json:"followUp"`
 	}
-	if len(data) == 0 {
-		return
-	}
-	if err := json.Unmarshal(data, &queue); err != nil {
-		r.logf("decode clear_queue: %v", err)
-		return
-	}
-	var texts []string
-	for _, text := range append(queue.Steering, queue.FollowUp...) {
-		if text = strings.TrimSpace(text); text != "" {
-			texts = append(texts, text)
+	if len(data) > 0 {
+		if err := json.Unmarshal(data, &queue); err != nil {
+			r.logf("decode clear_queue: %v", err)
 		}
 	}
+	var reported []string
+	for _, text := range append(queue.Steering, queue.FollowUp...) {
+		if text = strings.TrimSpace(text); text != "" {
+			reported = append(reported, text)
+		}
+	}
+	cards, err := readQueuedCards(r.opts.RuntimeDir)
+	if err != nil {
+		r.logf("read %s: %v", queuedCardsFile, err)
+	}
 	r.mu.Lock()
-	r.queued = texts
+	r.queued = mergeQueued(reported, cards)
 	r.mu.Unlock()
 }
 

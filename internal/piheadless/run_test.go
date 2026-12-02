@@ -756,16 +756,35 @@ func TestSwitchToTUIStopsPiAndResumesTheConversation(t *testing.T) {
 // and returns the TUI's arguments after the session flags.
 func jumpWithQueue(t *testing.T, queue string, prompt string, record bool) string {
 	t.Helper()
+	return jumpWithCards(t, queue, "", "", prompt, record)
+}
+
+// jumpWithCards is jumpWithQueue for a worker whose extension also listed cards
+// (the contents of pi-queued.json, written once the launcher runs) that Pi's
+// clear_queue does not report. stale is the contents of that file when the
+// launcher starts, as a previous Pi left it.
+func jumpWithCards(t *testing.T, queue, cards, stale, prompt string, record bool) string {
+	t.Helper()
 	h := newHarness(t, "idle")
 	h.setEnv(fakeQueueEnv + "=" + queue)
 	if record {
 		h.setEnv(fakeRecordEnv + "=1")
 	}
 	h.opts.Prompt = prompt
+	if stale != "" {
+		if err := os.WriteFile(queuedCardsPath(h.dir), []byte(stale), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	execs := h.captureExec()
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
 	waitForListener(t, h.dir)
+	if cards != "" {
+		if err := os.WriteFile(queuedCardsPath(h.dir), []byte(cards), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	waitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	if prompt != "" {
 		waitFor(t, "the prompt", func() bool { return h.logHas("cmd prompt") })
@@ -792,6 +811,51 @@ func TestSwitchToTUICarriesQueuedMessagesToTheTUI(t *testing.T) {
 	t.Parallel()
 	got := jumpWithQueue(t, `{"steering":["also rename X","stop after tests"],"followUp":["then summarize"]}`, "long task", true)
 	if want := " -- also rename X\n\nstop after tests\n\nthen summarize"; got != want {
+		t.Errorf("TUI prompt = %q, want %q", got, want)
+	}
+}
+
+// A card the messaging extension sent mid-turn is queued in Pi without a record
+// clear_queue can return, so the extension lists it. The jump carries the cards
+// after what Pi reported, and a message Pi reported too goes once.
+func TestSwitchToTUICarriesTheCardsTheExtensionListed(t *testing.T) {
+	t.Parallel()
+	got := jumpWithCards(t, `{"steering":["also rename X"],"followUp":[]}`,
+		`{"messages":["[MASTER:qm-1] stop after tests","also rename X","[MASTER:qm-1] stop after tests"]}`, "", "long task", true)
+	if want := " -- also rename X\n\n[MASTER:qm-1] stop after tests\n\n[MASTER:qm-1] stop after tests"; got != want {
+		t.Errorf("TUI prompt = %q, want %q", got, want)
+	}
+}
+
+func TestSwitchToTUICarriesListedCardsWhenPiReportsNothing(t *testing.T) {
+	t.Parallel()
+	got := jumpWithCards(t, `{"steering":[],"followUp":[]}`, `{"messages":["first card","second card"]}`, "", "the assignment", false)
+	if want := " -- the assignment\n\nfirst card\n\nsecond card"; got != want {
+		t.Errorf("TUI prompt = %q, want %q", got, want)
+	}
+}
+
+// Without a cleared queue the cards would still run, so none is carried.
+func TestSwitchToTUICarriesNoListedCardsWhenClearQueueFails(t *testing.T) {
+	t.Parallel()
+	if got := jumpWithCards(t, "fail", `{"messages":["a card"]}`, "", "long task", true); got != "" {
+		t.Errorf("TUI argv carries %q after a refused clear_queue", got)
+	}
+}
+
+// A list left by a Pi that is gone is not this Pi's.
+func TestLauncherDropsAStaleCardList(t *testing.T) {
+	t.Parallel()
+	if got := jumpWithCards(t, `{}`, "", `{"messages":["a card from an earlier run"]}`, "long task", true); got != "" {
+		t.Errorf("TUI argv carries %q from a stale card list", got)
+	}
+}
+
+// An unreadable list loses the cards, not the jump or the text Pi reported.
+func TestSwitchToTUIGoesOnWhenTheCardListIsUnreadable(t *testing.T) {
+	t.Parallel()
+	got := jumpWithCards(t, `{"steering":["also rename X"]}`, `not json`, "", "long task", true)
+	if want := " -- also rename X"; got != want {
 		t.Errorf("TUI prompt = %q, want %q", got, want)
 	}
 }

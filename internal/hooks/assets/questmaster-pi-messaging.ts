@@ -13,7 +13,7 @@
 // the customType names in cardStyles.
 import { chmod, lstat, unlink } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { accessSync, closeSync, constants, fstatSync, openSync, readSync, watch, type FSWatcher } from "node:fs";
+import { accessSync, closeSync, constants, fstatSync, openSync, readSync, renameSync, rmSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { basename, delimiter, isAbsolute, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -41,6 +41,13 @@ const sessionPattern = /^qm-[A-Za-z0-9_-]+$/;
 // Frames that arrive while Pi compacts wait here. A full queue answers "rejected",
 // so Questmaster types the message instead of holding it without bound.
 const maxHeldMessages = 32;
+// Cards accepted but not yet started are listed in pi-queued.json for a headless
+// launcher's jump, which Pi's own clear_queue cannot report (see queuedCards). The
+// list holds at most this many cards and this much text; a card past either bound
+// is not listed and a jump does not carry it.
+const queuedCardsFile = "pi-queued.json";
+const maxQueuedCards = 64;
+const maxQueuedCardBytes = 1 << 20;
 // The card shows at most this many characters. The model still gets the whole text.
 const cardCharLimit = 4_000;
 // Lists are transcript entries that never reach the model. The worker list comes
@@ -317,6 +324,16 @@ function classify(text: string): { kind: CardKind; from: string } {
 function cardFor(text: string): Card {
 	const { kind, from } = classify(text);
 	return { customType: cardStyles[kind].customType, content: text, display: true, details: { kind, from } };
+}
+
+// messageText is the text of a custom message's content, which Pi keeps as a
+// string or as a list of parts.
+function messageText(content: unknown): string {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content
+		.map((part) => (part && typeof part === "object" && (part as { type?: unknown }).type === "text" ? String((part as { text?: unknown }).text ?? "") : ""))
+		.join("");
 }
 
 function wrapCardLine(text: string, width: number, colour: string, style = "", reset = ""): string[] {
@@ -706,6 +723,15 @@ export default function (pi: ExtensionAPI) {
 	let compacting = false;
 	let held: Card[] = [];
 	let heldFlush: NodeJS.Timeout | undefined;
+	// Cards accepted that have not started a turn: those waiting out a compaction
+	// and those Pi queued behind a running turn. Pi's clear_queue reports only text
+	// queued by its RPC steer and follow_up, so a headless launcher's jump, which
+	// clears the queue before it aborts, reads this list from pi-queued.json in the
+	// runtime directory and hands the text on to the TUI. A card leaves the list when
+	// Pi starts its message, or when it is refused.
+	let queuedCards: Card[] = [];
+	let queuedCardBytes = 0;
+	let queuedCardsPath = "";
 	const identity = readIdentity(process.env);
 
 	function refreshMetadata(ctx?: PiContext): void {
@@ -901,6 +927,46 @@ export default function (pi: ExtensionAPI) {
 		pi.sendMessage(card, { triggerTurn: true, deliverAs: "steer" });
 	}
 
+	// writeQueuedCards publishes the list for the launcher: a private file replaced
+	// whole, so a read never sees half of it. No cards is no file.
+	function writeQueuedCards(): void {
+		if (!queuedCardsPath) return;
+		try {
+			if (queuedCards.length === 0) {
+				rmSync(queuedCardsPath, { force: true });
+				return;
+			}
+			const temporary = `${queuedCardsPath}.tmp`;
+			rmSync(temporary, { force: true });
+			writeFileSync(temporary, JSON.stringify({ messages: queuedCards.map((card) => card.content) }), { mode: 0o600, flag: "wx" });
+			renameSync(temporary, queuedCardsPath);
+		} catch {
+			// The list only matters to a jump; a card is never refused over it.
+		}
+	}
+
+	function trackCard(card: Card): void {
+		const bytes = Buffer.byteLength(card.content);
+		if (queuedCards.length >= maxQueuedCards || queuedCardBytes + bytes > maxQueuedCardBytes) return;
+		queuedCards.push(card);
+		queuedCardBytes += bytes;
+		writeQueuedCards();
+	}
+
+	function untrackCard(matches: (card: Card) => boolean): void {
+		const index = queuedCards.findIndex(matches);
+		if (index < 0) return;
+		const [card] = queuedCards.splice(index, 1);
+		queuedCardBytes -= Buffer.byteLength(card.content);
+		writeQueuedCards();
+	}
+
+	function clearQueuedCards(): void {
+		queuedCards = [];
+		queuedCardBytes = 0;
+		writeQueuedCards();
+	}
+
 	function scheduleHeldFlush(): void {
 		if (heldFlush || held.length === 0) return;
 		heldFlush = setTimeout(flushHeld, 0);
@@ -918,6 +984,7 @@ export default function (pi: ExtensionAPI) {
 			} catch {
 				// The frame was acknowledged as queued and Pi refused the card now. Pi
 				// is shutting down or its runtime was replaced, so there is nowhere to retry.
+				untrackCard((candidate) => candidate === card);
 			}
 		}
 	}
@@ -930,13 +997,17 @@ export default function (pi: ExtensionAPI) {
 		if (compacting || held.length) {
 			if (held.length >= maxHeldMessages) return "rejected";
 			held.push(card);
+			trackCard(card);
 			scheduleHeldFlush();
 			return "queued";
 		}
 		try {
+			// Listed first: Pi may start the card's message before sendMessage returns.
+			trackCard(card);
 			sendCard(card);
 			return "accepted";
 		} catch {
+			untrackCard((candidate) => candidate === card);
 			return "rejected";
 		}
 	}
@@ -1009,6 +1080,8 @@ export default function (pi: ExtensionAPI) {
 		const occurredAtMS = Date.now();
 		await stop();
 		const runtimeDir = await ownedRuntimeDirectory();
+		queuedCardsPath = runtimeDir ? join(runtimeDir, queuedCardsFile) : "";
+		clearQueuedCards();
 		if (runtimeDir) {
 			await start(runtimeDir);
 			restoreInputBorder = watchInputBorder(rawContext, runtimeDir);
@@ -1266,6 +1339,16 @@ export default function (pi: ExtensionAPI) {
 		await emitHook("ui_prompt_end", undefined, true);
 	});
 
+	// Pi starts a card's message when it leaves the queue (or at once on an idle
+	// worker); from then on it is in the session, not waiting.
+	pi.on("message_start", (event: { message?: { role?: unknown; customType?: unknown; content?: unknown } }) => {
+		if (queuedCards.length === 0) return;
+		const message = event?.message;
+		if (message?.role !== "custom" || typeof message.customType !== "string") return;
+		const content = messageText(message.content);
+		untrackCard((card) => card.customType === message.customType && card.content === content);
+	});
+
 	pi.on("session_before_compact", async () => {
 		compacting = true;
 		await setProgress("");
@@ -1289,6 +1372,7 @@ export default function (pi: ExtensionAPI) {
 		progress = "";
 		await stop();
 		held = [];
+		clearQueuedCards();
 		if (heldFlush) {
 			clearTimeout(heldFlush);
 			heldFlush = undefined;

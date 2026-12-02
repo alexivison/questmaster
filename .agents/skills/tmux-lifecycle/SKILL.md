@@ -317,7 +317,7 @@ A Pi worker's pane runs `qm agent pi` (hidden; `internal/piheadless`), which
 supervises `pi --mode rpc` with the TUI's flags. Mode, `ctl.sock`, `qm tui`, the
 answer path and the empty pane are the Claude workers' (above). What differs (the
 conversation id, messaging through the extension's `pi.sock`, dialogs as questions,
-the jump's `clear_queue` and `abort` and the queued text it carries to the TUI, hooks
+the jump's `clear_queue` and `abort`, the queued text and the extension's `pi-queued.json` card list it carries to the TUI, hooks
 and the TUI inbox wait) is in `references/headless-pi.md`: read it before changing
 `internal/piheadless`.
 
