@@ -20,6 +20,9 @@ type Question struct {
 	Options []Option
 	// Multi allows several options, answered as a comma-separated list.
 	Multi bool
+	// OptionsOnly means the harness takes nothing but an option, so an answer
+	// that matches none is refused and the question stays open.
+	OptionsOnly bool
 }
 
 // Option is one offered choice.
@@ -67,6 +70,8 @@ func FormatQuestions(workerID string, qs []Question) string {
 	switch {
 	case len(qs) > 1:
 		b.WriteString(". Give one answer per line, in question order.")
+	case onlyOptions(qs):
+		b.WriteString(". The answer is one of the options, by label or number.")
 	case hasOptions(qs):
 		b.WriteString(". The answer is an option label or number, or your own words.")
 	default:
@@ -74,6 +79,16 @@ func FormatQuestions(workerID string, qs []Question) string {
 	}
 	b.WriteByte('\n')
 	return b.String()
+}
+
+// onlyOptions reports that every question takes an option and nothing else.
+func onlyOptions(qs []Question) bool {
+	for _, q := range qs {
+		if !q.OptionsOnly || len(q.Options) == 0 {
+			return false
+		}
+	}
+	return len(qs) > 0
 }
 
 func hasOptions(qs []Question) bool {
@@ -110,22 +125,49 @@ func MatchAnswers(qs []Question, text string) ([]string, error) {
 	}
 	answers := make([]string, len(qs))
 	for i, q := range qs {
-		answers[i] = matchAnswer(q, parts[i])
+		answer, err := matchAnswer(q, parts[i])
+		if err != nil {
+			return nil, err
+		}
+		answers[i] = answer
 	}
 	return answers, nil
 }
 
-func matchAnswer(q Question, text string) string {
+func matchAnswer(q Question, text string) (string, error) {
 	if !q.Multi {
-		return matchOption(q.Options, strings.TrimSpace(text))
+		return matchChoice(q, strings.TrimSpace(text))
 	}
 	var picked []string
 	for _, part := range strings.Split(text, ",") {
 		if part = strings.TrimSpace(part); part != "" {
-			picked = append(picked, matchOption(q.Options, part))
+			choice, err := matchChoice(q, part)
+			if err != nil {
+				return "", err
+			}
+			picked = append(picked, choice)
 		}
 	}
-	return strings.Join(picked, ", ")
+	return strings.Join(picked, ", "), nil
+}
+
+// matchChoice is matchOption, except that a question that takes only options
+// refuses text matching none and names what it does take.
+func matchChoice(q Question, text string) (string, error) {
+	choice := matchOption(q.Options, text)
+	if !q.OptionsOnly {
+		return choice, nil
+	}
+	for _, o := range q.Options {
+		if o.Label == choice {
+			return choice, nil
+		}
+	}
+	labels := make([]string, len(q.Options))
+	for i, o := range q.Options {
+		labels[i] = fmt.Sprintf("%q", o.Label)
+	}
+	return "", fmt.Errorf("%q is not one of the options: %s", text, strings.Join(labels, ", "))
 }
 
 // matchOption returns the label text names, by label or by 1-based number, or

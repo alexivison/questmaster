@@ -26,6 +26,11 @@ const maxIDBytes = 128;
 const recentLimit = 40;
 const snippetLimit = 180;
 const progressLimit = 80;
+// A thinking block is sent up to this size; the feed keeps its first 1,500
+// characters, so this leaves room for redaction to see what surrounds the cut.
+// Deltas are buffered only up to the same bound, as a fallback.
+const thinkingSendLimit = 4 * 1024;
+const thinkingBufferLimit = 4 * 1024;
 const responsesAPIs = new Set(["openai-codex-responses", "openai-responses", "azure-openai-responses"]);
 // The hook bounds itself (800 ms), so this only catches a hook that hangs.
 const hookTimeoutMs = 5_000;
@@ -684,6 +689,7 @@ export default function (pi: ExtensionAPI) {
 	let usage: { last: Record<string, number> } | undefined;
 	let pendingNarration = "";
 	let pendingNarrationAt = 0;
+	let thinkingText = "";
 	let progress = "";
 	let streamedProgressItem = "";
 	let hookQueue: QueuedHook[] = [];
@@ -787,7 +793,12 @@ export default function (pi: ExtensionAPI) {
 
 	async function emitHook(action: string, extra?: Record<string, unknown>, flush = false, occurredAtMS = Date.now()): Promise<void> {
 		if (!sessionPattern.test(questmasterSessionID) || Buffer.byteLength(questmasterSessionID) > maxIDBytes) return;
-		const payload = action === "progress" ? { session_id: questmasterSessionID, ...extra } : activityPayload(extra, occurredAtMS);
+		// Progress and thinking carry no activity snapshot: they change no state.
+		const payload = action === "progress"
+			? { session_id: questmasterSessionID, ...extra }
+			: action === "thinking"
+				? { session_id: questmasterSessionID, occurred_at_ms: cleanNumber(occurredAtMS), ...extra }
+				: activityPayload(extra, occurredAtMS);
 		const event = { action, payload };
 		const bytes = Buffer.byteLength(JSON.stringify(event));
 		if (bytes > hookBatchByteLimit) {
@@ -1111,9 +1122,27 @@ export default function (pi: ExtensionAPI) {
 		}
 	});
 
-	pi.on("message_update", async (event: { message?: unknown; assistantMessageEvent?: { type?: string; content?: unknown } }) => {
+	pi.on("message_update", async (event: { message?: unknown; assistantMessageEvent?: { type?: string; content?: unknown; delta?: unknown } }) => {
 		const occurredAtMS = Date.now();
 		const delta = event.assistantMessageEvent;
+		// A thinking block is recorded once, when it ends. Its authoritative content
+		// comes with the end event; the deltas only cover a provider that sends none.
+		// The feed keeps the first few paragraphs, so the buffer stops growing early.
+		if (delta?.type === "thinking_start") {
+			thinkingText = "";
+			return;
+		}
+		if (delta?.type === "thinking_delta") {
+			if (thinkingText.length < thinkingBufferLimit && typeof delta.delta === "string") thinkingText += delta.delta;
+			return;
+		}
+		if (delta?.type === "thinking_end") {
+			const text = typeof delta.content === "string" && delta.content.trim() ? delta.content : thinkingText;
+			thinkingText = "";
+			// Only a worker's thinking is recorded: nothing reads a master's.
+			if (identity.role === "worker" && text.trim()) await emitHook("thinking", { message: { role: "assistant", content: text.slice(0, thinkingSendLimit) } }, false, occurredAtMS);
+			return;
+		}
 		if (delta?.type !== "text_end") return;
 		const text = typeof delta.content === "string" ? delta.content : textFromMessage(event.message);
 		if (!text.trim()) return;

@@ -45,6 +45,11 @@ type question struct {
 	keys []string
 }
 
+// report is a question's text on its way to the master.
+type report struct {
+	id, text string
+}
+
 type controlRequest struct {
 	RequestID string `json:"request_id"`
 	Request   struct {
@@ -99,6 +104,7 @@ func (r *run) handleRequest(line []byte) {
 		return
 	}
 	r.questions = append(r.questions, q)
+	r.held.Open(q.requestID) // under mu: an answer must not close it first
 	first := len(r.questions) == 1
 	r.mu.Unlock()
 	if first {
@@ -136,6 +142,7 @@ func (r *run) handleCancel(head []byte) {
 	}
 	more := removedHead && len(r.questions) > 0
 	r.mu.Unlock()
+	r.held.Close(id)
 	if more {
 		r.reportHead()
 	}
@@ -147,6 +154,7 @@ func (r *run) dropQuestions(why string) {
 	n := len(r.questions)
 	r.questions = nil
 	r.mu.Unlock()
+	r.held.Clear()
 	if n > 0 {
 		r.logf("%d open question(s) dropped: %s", n, why)
 	}
@@ -189,17 +197,18 @@ func (r *run) respond(requestID string, decision map[string]any) {
 }
 
 // reportHead passes the oldest open question to the master as a report. The
-// report is the only way the question reaches the master (the blocked alert is
-// not sent for a headless worker's question), so a failure is logged and the
-// tracker still shows the worker blocked. Reports leave in the order the
-// questions were asked, one at a time, off the reader's goroutine.
+// report is how the question reaches the master. Once it has arrived the
+// launcher marks the question held (launcher.Held), and only then is the blocked
+// alert withheld; a report that fails is logged and the worker's block is alerted
+// as usual. Reports leave in the order the questions were asked, one at a time,
+// off the reader's goroutine.
 func (r *run) reportHead() {
 	r.mu.Lock()
 	if len(r.questions) == 0 {
 		r.mu.Unlock()
 		return
 	}
-	text := launcher.FormatQuestions(r.opts.SessionID, r.questions[0].qs)
+	next := report{id: r.questions[0].requestID, text: launcher.FormatQuestions(r.opts.SessionID, r.questions[0].qs)}
 	r.mu.Unlock()
 	r.logf("question open; reporting to the master")
 	if r.opts.Report == nil {
@@ -211,7 +220,7 @@ func (r *run) reportHead() {
 		r.logf("too many reports waiting; dropped one")
 		return
 	}
-	r.reports = append(r.reports, text)
+	r.reports = append(r.reports, next)
 	start := !r.reporting
 	r.reporting = true
 	r.reportMu.Unlock()
@@ -229,12 +238,14 @@ func (r *run) sendReports() {
 			r.reportMu.Unlock()
 			return
 		}
-		text := r.reports[0]
+		next := r.reports[0]
 		r.reports = r.reports[1:]
 		r.reportMu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
-		if err := r.opts.Report(ctx, text); err != nil {
+		if err := r.opts.Report(ctx, next.text); err != nil {
 			r.logf("report question: %v", err)
+		} else {
+			r.held.Reported(next.id)
 		}
 		cancel()
 	}
@@ -284,6 +295,7 @@ func (r *run) answer(text string) (launcher.Response, func(), error) {
 	}
 	more := len(r.questions) > 0
 	r.mu.Unlock()
+	r.held.Close(q.requestID)
 	if more {
 		r.reportHead()
 	}

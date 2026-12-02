@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -46,7 +47,45 @@ type piMessageAck struct {
 	Status string `json:"status"`
 }
 
+// sendPi delivers through the Pi extension's messaging socket. A headless worker
+// has no terminal to type into, so for it every refusal is a real failure:
+// nothing may fall back to tmux keystrokes.
 func sendPi(ctx context.Context, msg InboxMessage) error {
+	err := sendPiSocket(ctx, msg)
+	if err != nil && errors.Is(err, ErrInboxUnavailable) && msg.Manifest.AgentMode() == state.ModeHeadless {
+		return fmt.Errorf("headless Pi cannot take tmux keystrokes: %s", strings.TrimPrefix(err.Error(), ErrInboxUnavailable.Error()+": "))
+	}
+	return err
+}
+
+// piInboxReady reports whether the Pi extension in the pane has opened its
+// messaging socket, which a Pi TUI does a moment after it starts. A socket that
+// is missing or refuses the connection means Pi is still starting (or left a
+// stale file); any other result is one a send reports itself. It connects and
+// closes without sending a frame, so the extension takes nothing from it.
+func piInboxReady(ctx context.Context, msg InboxMessage) bool {
+	path, err := piSocketPath(msg.Manifest)
+	if err != nil {
+		return !errors.Is(err, ErrInboxUnavailable)
+	}
+	if err := validatePiSocket(path); err != nil {
+		return !errors.Is(err, ErrInboxUnavailable)
+	}
+	ctx, cancel := context.WithTimeout(ctx, piNativeTimeout)
+	defer cancel()
+	dial := msg.DialContext
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	conn, err := dial(ctx, "unix", path)
+	if err != nil {
+		return !(errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED))
+	}
+	_ = conn.Close()
+	return true
+}
+
+func sendPiSocket(ctx context.Context, msg InboxMessage) error {
 	frame, id, err := piFrame(msg.Text)
 	if err != nil {
 		return err

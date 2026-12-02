@@ -80,3 +80,44 @@ func TestWorkerFeedKeepsOmittedVisibilityRequestRaw(t *testing.T) {
 		t.Fatalf("explicit empty visibility feed = %#v, want no entries the Worker Log cannot display", nativeFeed.Entries)
 	}
 }
+
+func TestWorkerFeedNeverSendsThinkingToTheApp(t *testing.T) {
+	store := state.OpenStore(t.TempDir())
+	t.Setenv("QUESTMASTER_STATE_ROOT", store.Root())
+	master := state.Manifest{SessionID: "qm-master", Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}, Workers: []string{"qm-worker"}}
+	if err := store.Create(master); err != nil {
+		t.Fatal(err)
+	}
+	worker := state.Manifest{SessionID: "qm-worker", Title: "Worker"}
+	worker.SetExtra("parent_session", "qm-master")
+	if err := store.Create(worker); err != nil {
+		t.Fatal(err)
+	}
+	for i, item := range []struct{ kind, text string }{
+		{"say", "Checking the build."},
+		{workerfeed.KindThinking, "the build may be cached"},
+		{"message", "Build is clean."},
+	} {
+		event := state.StateEvent{Ts: time.Unix(int64(i+1), 0), Fields: map[string]interface{}{
+			"chat_entries": []interface{}{map[string]interface{}{"chat_kind": item.kind, "chat_text": item.text}},
+		}}
+		if err := state.AppendStateEventAt(store.Root(), worker.SessionID, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := &Server{Snapshotter: &Snapshotter{store: store}}
+
+	for name, data := range map[string]string{
+		"raw":    `{"master_id":"qm-master"}`,
+		"native": `{"master_id":"qm-master","visible_worker_ids":["qm-worker"]}`,
+	} {
+		got, err := server.workerFeed(Request{Data: json.RawMessage(data)})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		entries := got.(workerfeed.Response).Entries
+		if len(entries) != 2 || entries[0].Kind != "say" || entries[1].Kind != "message" {
+			t.Fatalf("%s feed = %#v, want the say and the message without the thinking entry", name, entries)
+		}
+	}
+}

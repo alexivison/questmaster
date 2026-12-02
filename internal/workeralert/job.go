@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -185,7 +186,7 @@ func (j *Job) step(ctx context.Context) error {
 		if episode.blocked && pane.State != "blocked" {
 			continue
 		}
-		if episode.blocked && headlessQuestion(worker, pane) {
+		if episode.blocked && headlessQuestion(worker) {
 			// The launcher has already reported this question to the master, who
 			// answers it with a plain send; the tracker still shows the block.
 			continue
@@ -240,9 +241,18 @@ func (j *Job) step(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// headlessQuestion reports whether a block is a headless worker's open question.
-func headlessQuestion(worker state.Manifest, pane state.PaneState) bool {
-	return worker.AgentMode() == state.ModeHeadless && pane.Tool == "AskUserQuestion"
+// headlessQuestion reports whether a headless worker's block is a question its
+// launcher holds and has already reported to the master. The launcher says so
+// itself, with a marker in the runtime directory (launcher.HeldName); it does not
+// depend on which tool or dialog raised the block. Any other block of a headless
+// worker, such as a question whose report failed, a harness tool that asks some
+// other way, or an error, is alerted like a TUI worker's.
+func headlessQuestion(worker state.Manifest) bool {
+	if worker.AgentMode() != state.ModeHeadless {
+		return false
+	}
+	dir, err := worker.RuntimeDirOrLegacy()
+	return err == nil && launcher.QuestionHeld(dir)
 }
 
 func (j *Job) checkPendingAlert(workerID string, episode alertEpisode, now time.Time) error {

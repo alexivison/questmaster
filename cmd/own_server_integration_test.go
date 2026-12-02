@@ -56,6 +56,12 @@ func useEchoLauncher(t *testing.T) {
 // that echoes its input; a caller-supplied agent executable replaces it.
 func newRolloutFixture(t *testing.T, creation func() string, agentBinary ...string) rolloutFixture {
 	t.Helper()
+	return newRolloutFixtureFor(t, creation, "claude", agentBinary...)
+}
+
+// newRolloutFixtureFor is newRolloutFixture with the harness every role runs.
+func newRolloutFixtureFor(t *testing.T, creation func() string, agentName string, agentBinary ...string) rolloutFixture {
+	t.Helper()
 	// A headless worker's launcher binds a Unix socket under the state root, and
 	// Start refuses a root too deep for that: t.TempDir's names are too long.
 	root, err := os.MkdirTemp("/tmp", "qmr")
@@ -94,8 +100,8 @@ func newRolloutFixture(t *testing.T, creation func() string, agentBinary ...stri
 		t.Fatal(err)
 	}
 	registry, err := agent.NewRegistry(&agent.Config{
-		Agents: map[string]agent.AgentConfig{"claude": {CLI: cli}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "claude", Window: -1}},
+		Agents: map[string]agent.AgentConfig{agentName: {CLI: cli}},
+		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: agentName, Window: -1}},
 	})
 	if err != nil {
 		t.Fatal(err)

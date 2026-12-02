@@ -15,9 +15,14 @@
 //	{"op":"answer","text":"..."} reply {"ok":true,"answered":true|false}
 //
 // "answer" hands text to the question the harness is waiting on (a Claude
-// AskUserQuestion; Pi's confirm/select prompts will reuse it). answered=false
-// means no question is open and the text is an ordinary message. Any request can
-// instead get {"ok":false,"error":"..."}.
+// AskUserQuestion, a Pi extension dialog). answered=false means no question is
+// open and the text is an ordinary message. Any request can instead get
+// {"ok":false,"error":"..."}.
+//
+// A launcher reports each question it holds to the worker's master and, once that
+// report has arrived, marks the question held (Held, HeldName). The
+// worker-attention job withholds its blocked alert only while the marker exists
+// (QuestionHeld), so a question whose report failed is still alerted.
 //
 // The launcher also records the PID of the harness process it supervises in
 // ChildPIDName, for the senders that find a harness through the pane's process.
