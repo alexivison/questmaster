@@ -338,14 +338,15 @@ the worker's lifetime**: the launcher exits when it exits or the connection is
 lost, and never restarts it. Logs go to `codex-launcher.log` (1 MiB cap) beside
 `codex-server.log`.
 
-- **Startup** runs in order before any control request is served: `initialize`
+- **Startup** runs in order: `initialize`
   (`experimentalApi`, an opt-out of the delta and progress notifications, no
   `requiredHumanApproval`), `initialized`, then `thread/resume` of `--resume`
   (`excludeTurns`) or `thread/start` (cwd only; approval, sandbox, model and
   effort come from the server's `-c` overrides), then `turn/start` with `--prompt`.
   A resume refused with "no rollout found" (a thread that never ran a turn) starts
   a new thread; any other refusal ends the launcher with its message. Frames are
-  capped at 16 MiB.
+  capped at 16 MiB. Control is served from the start, so a jump can arrive at any
+  step (see the jump below).
 - **Manifest.** The thread id goes to `agents[].resume_id` and `codex_thread_id`;
   the model and effort in the thread reply go to `actual_model` and
   `actual_reasoning_effort` (empty effort if Codex reports none). `mode` is set by
@@ -372,10 +373,18 @@ lost, and never restarts it. Logs go to `codex-launcher.log` (1 MiB cap) beside
   recorded, and `model_reasoning_summary` is left at Codex's default, so a model
   that returns no summary records none.
 - **Jump to the TUI** (`qm tui <id>`, the `tui` mutation, `session.SwitchToTUI`):
-  the launcher `turn/interrupt`s the turn in flight (bounded at 6 s), records
-  `mode: tui`, closes its connection so the TUI is the thread's only client, replies,
-  then starts `codex --remote unix://<cx.sock> resume <thread>` in the same pane
-  (a thread that never ran a turn gets a fresh TUI thread instead). The app-server
+  a jump during startup stops it before its next step (a call already sent
+  finishes, so what Codex accepted is known). The launcher then `turn/interrupt`s the
+  turn in flight (bounded at 6 s; it first waits for `turn/started` if Codex took
+  the first prompt but has not said a turn began), records `mode: tui`, closes its
+  connection so the TUI is the thread's only client, replies, and starts `codex
+  --remote unix://<cx.sock> [resume <thread>] [-- <first prompt>]` in the same pane.
+  **A jump never loses the assignment.** Codex reads the stored thread even to resume
+  a loaded one, so the TUI resumes the thread only if it has a turn on record: it was
+  resumed, Codex accepted the first prompt, or a turn started (also a thread not yet
+  opened that `--resume` named). A thread with no turn is dropped from the manifest
+  and the TUI starts its own. The first prompt is passed as the TUI's initial prompt
+  whenever Codex was never given it, and never again once it was. The app-server
   keeps running throughout, so a message sent meanwhile starts or steers a turn the
   TUI then joins. Codex unloads a thread 60 s after its last subscriber leaves and
   the TUI cold-resumes it in that case. After the jump the launcher is the TUI-mode
@@ -386,7 +395,8 @@ lost, and never restarts it. Logs go to `codex-launcher.log` (1 MiB cap) beside
   health and `worker-attention`.
 - **Tests** use `internal/codexnative/fakecodex`, a scripted app-server, and a
   `fakecodex` binary that `cmd`'s tmux integration test builds beside the real
-  `qm`. They are evidence about the launcher, not about a live Codex.
+  `qm`. They are evidence about the launcher, not about a live Codex. A test fails
+  if production code imports `fakecodex`.
 
 ## Shared tmux theme
 

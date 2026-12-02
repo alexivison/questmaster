@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -121,6 +122,9 @@ func (f *headlessFixture) wait() error {
 }
 
 func (f *headlessFixture) stop() error {
+	// The stand-in app-server child writes server-stopped only once it handles
+	// SIGTERM; a stop before it has started would kill it first.
+	waitUntil(f.t, "the app-server child to start", func() bool { return fileExists(f.dir, "server-up") })
 	f.cancel()
 	return f.wait()
 }
@@ -455,11 +459,179 @@ func TestHeadlessSwitchBeforeAnyTurnStartsAFreshTUI(t *testing.T) {
 	if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
-	data, _ := os.ReadFile(filepath.Join(f.dir, "tui.json"))
-	// A thread that never ran a turn has no rollout to resume; the TUI starts its own.
-	if strings.Contains(string(data), "resume") {
-		t.Errorf("the TUI resumed an empty thread: %s", data)
+	// A thread that never ran a turn has no rollout to resume; the TUI starts its
+	// own, and the recorded id of the unused one is dropped.
+	if args := f.tuiArgs(); len(args) != 0 {
+		t.Errorf("the TUI was started with %q, want a fresh one", args)
+	}
+	f.expectThreadRecorded("")
+}
+
+// tuiArgs are the arguments the TUI stand-in got after its --remote flag.
+func (f *headlessFixture) tuiArgs() []string {
+	f.t.Helper()
+	waitUntil(f.t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
+	data, err := os.ReadFile(filepath.Join(f.dir, "tui.json"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var tui struct{ Args []string }
+	if err := json.Unmarshal(data, &tui); err != nil {
+		f.t.Fatal(err)
+	}
+	for i, arg := range tui.Args {
+		if arg == "--remote" && i+1 < len(tui.Args) {
+			return tui.Args[i+2:]
+		}
+	}
+	f.t.Fatalf("the TUI got no --remote flag: %q", tui.Args)
+	return nil
+}
+
+// expectThreadRecorded checks the thread id the manifest holds for the worker.
+func (f *headlessFixture) expectThreadRecorded(want string) {
+	f.t.Helper()
+	m, err := f.store.Read(headlessSession)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if got := m.Agents[0].ResumeID; got != want {
+		f.t.Errorf("resume id = %q, want %q", got, want)
+	}
+	if got := m.ExtraString("codex_thread_id"); got != want {
+		f.t.Errorf("codex_thread_id = %q, want %q", got, want)
+	}
+}
+
+func (f *headlessFixture) jump() {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(f.t.Context(), 15*time.Second)
+	defer cancel()
+	reply, err := launcher.Send(ctx, f.dir, launcher.OpTUI)
+	if err != nil || !reply.OK || reply.Mode != state.ModeTUI {
+		f.t.Fatalf("tui = %+v, %v", reply, err)
+	}
+	if f.agent().Mode != state.ModeTUI {
+		f.t.Errorf("mode = %q", f.agent().Mode)
+	}
+}
+
+func (f *headlessFixture) expectNoCalls(methods ...string) {
+	f.t.Helper()
+	for _, method := range methods {
+		if got := f.fakeP.Load().Find(method); len(got) != 0 {
+			f.t.Errorf("%s was called: %v", method, got)
+		}
+	}
+}
+
+// A jump must never lose the assignment. The tests below jump at each point
+// startup can be at; the first prompt reaches Codex exactly once, either through
+// the launcher (and the TUI resumes the thread) or as the TUI's own initial prompt.
+
+func TestHeadlessJumpBeforeTheThreadStartsHandsTheTUIThePrompt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		resumeID string
+		want     []string
+	}{
+		"a new worker":       {"", []string{"--", "first job"}},
+		"a continued worker": {"thread-old", []string{"resume", "thread-old", "--", "first job"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newHeadlessFixture(t, fakecodex.Scenario{Delay: map[string]int{"initialize": 400}}, "idle-server")
+			f.opts.Prompt, f.opts.ResumeID = "first job", tc.resumeID
+			f.run()
+			f.waitFake("initialize", func(s *fakecodex.Server) bool { return len(s.Find("initialize")) == 1 })
+			f.jump()
+			if got := f.tuiArgs(); !slices.Equal(got, tc.want) {
+				t.Errorf("TUI args = %q, want %q", got, tc.want)
+			}
+			// Startup stopped before it opened a thread or sent a turn.
+			f.expectNoCalls("thread/start", "thread/resume", "turn/start")
+			f.expectThreadRecorded("")
+		})
+	}
+}
+
+func TestHeadlessJumpAfterTheThreadStartsBeforeItsFirstTurn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		slow, resumeID string
+		prompt         string
+		want           []string
+		wantRecorded   string
+	}{
+		// A new thread has no rollout to resume: the TUI starts its own with the prompt.
+		"a new thread":         {"thread/start", "", "first job", []string{"--", "first job"}, ""},
+		"a new thread, no job": {"thread/start", "", "", nil, ""},
+		// A resumed thread has history: the TUI resumes it and still carries the prompt.
+		"a resumed thread": {"thread/resume", "thread-old", "first job", []string{"resume", "thread-old", "--", "first job"}, "thread-old"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newHeadlessFixture(t, fakecodex.Scenario{Delay: map[string]int{tc.slow: 400}}, "idle-server")
+			f.opts.Prompt, f.opts.ResumeID = tc.prompt, tc.resumeID
+			f.run()
+			f.waitFake(tc.slow, func(s *fakecodex.Server) bool { return len(s.Find(tc.slow)) == 1 })
+			f.jump()
+			if got := f.tuiArgs(); !slices.Equal(got, tc.want) {
+				t.Errorf("TUI args = %q, want %q", got, tc.want)
+			}
+			f.expectNoCalls("turn/start")
+			f.expectThreadRecorded(tc.wantRecorded)
+		})
+	}
+}
+
+func TestHeadlessJumpWhileTheFirstPromptIsBeingAccepted(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-busy", Delay: map[string]int{"turn/start": 400}}, "idle-server")
+	f.opts.Prompt = "first job"
+	f.run()
+	f.waitFake("the first turn", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 })
+	f.jump()
+	// The prompt is Codex's now: the TUI resumes the thread and is not handed it again.
+	if got, want := f.tuiArgs(), []string{"resume", "thread-busy"}; !slices.Equal(got, want) {
+		t.Errorf("TUI args = %q, want %q", got, want)
+	}
+	if got := len(f.fakeP.Load().Find("turn/start")); got != 1 {
+		t.Errorf("turn/start calls = %d, want the prompt sent once", got)
+	}
+	f.expectThreadRecorded("thread-busy")
+}
+
+func TestHeadlessTUIPlan(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		h          *headless
+		want       []string
+		wantResume bool
+	}{
+		"nothing happened yet": {&headless{opts: Options{Prompt: "job"}}, []string{"--", "job"}, false},
+		"nothing yet, continued": {
+			&headless{opts: Options{Prompt: "job", ResumeID: "old"}}, []string{"resume", "old", "--", "job"}, true,
+		},
+		"thread opened, no turn, prompt unsent": {
+			&headless{opts: Options{Prompt: "job"}, threadID: "t"}, []string{"--", "job"}, false,
+		},
+		"thread opened, nothing to send": {&headless{threadID: "t"}, nil, false},
+		"prompt accepted": {
+			&headless{opts: Options{Prompt: "job"}, threadID: "t", stored: true, promptSent: true}, []string{"resume", "t"}, true,
+		},
+		"resumed thread, prompt unsent": {
+			&headless{opts: Options{Prompt: "job"}, threadID: "t", stored: true}, []string{"resume", "t", "--", "job"}, true,
+		},
+		"a turn ran": {&headless{threadID: "t", stored: true}, []string{"resume", "t"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, resume := tc.h.tuiPlan()
+			if !slices.Equal(got, tc.want) || resume != tc.wantResume {
+				t.Errorf("tuiPlan = %q, %v; want %q, %v", got, resume, tc.want, tc.wantResume)
+			}
+		})
 	}
 }
 

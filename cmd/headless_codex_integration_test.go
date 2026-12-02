@@ -161,14 +161,8 @@ func TestIntegrationHeadlessCodexWorkerLifecycle(t *testing.T) {
 	}
 	logs := fakeLogs{dir: bins}
 
-	// Not t.TempDir: the runtime sockets under the state root must fit the unix
-	// socket path limit.
-	root, err := os.MkdirTemp("", "qmh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	f := newRolloutFixtureAt(t, root, func() string { return "test_named" })
+	f := newRolloutFixture(t, func() string { return "test_named" }, fakeCodex)
+	// The fixture's echo stub stands in for the launcher; this test runs the real one.
 	t.Setenv("QUESTMASTER_BIN", qm)
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"codex": {CLI: fakeCodex}},

@@ -94,16 +94,35 @@ type headless struct {
 	active string
 	// changed closes and is replaced whenever active changes.
 	changed chan struct{}
-	// hasHistory is true once the thread has a turn on record: a resumed thread,
-	// or one that has run a turn. A TUI resumes such a thread; a thread that never
-	// ran one has no rollout to resume and is replaced by a fresh TUI thread.
-	hasHistory bool
+	// stored is true once the thread has a turn on record: a resumed thread, one
+	// whose first prompt Codex accepted, or one that has started a turn. A TUI can
+	// resume such a thread. Codex reads the stored thread to resume it even when it
+	// is loaded, so a thread that never ran a turn cannot be resumed (a fresh TUI
+	// thread replaces it).
+	stored bool
+	// promptSent is true once Codex accepted the first prompt as a turn; turnSeen
+	// once it has said a turn started.
+	promptSent bool
+	turnSeen   bool
 	questions  []*question
 	switching  bool
+
+	// starting is true until startup returns. A jump during it asks startup to stop
+	// (abort) and waits for it (startDone), so the TUI is told what was and was not
+	// done.
+	starting  bool
+	abort     chan struct{}
+	abortOnce sync.Once
+	startDone chan struct{}
+	// tuiArgv is what the TUI is started with, decided when the jump is accepted.
+	tuiArgv []string
 
 	// switchTUI wakes the supervisor once the reply to a tui request is out.
 	switchTUI chan struct{}
 }
+
+// errJumpedDuringStart is what startup returns when a jump asked it to stop.
+var errJumpedDuringStart = errors.New("a jump to the TUI interrupted startup")
 
 func (h *headless) logf(format string, args ...any) {
 	fmt.Fprintf(h.log, "launcher: "+format+"\n", args...)
@@ -126,28 +145,39 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 	}
 	defer control.Close()
 
-	h := &headless{opts: opts, log: logFile, changed: make(chan struct{}), switchTUI: make(chan struct{}, 1)}
+	h := &headless{
+		opts: opts, log: logFile, changed: make(chan struct{}), switchTUI: make(chan struct{}, 1),
+		starting: true, abort: make(chan struct{}), startDone: make(chan struct{}),
+	}
 	if h.cwd, err = os.Getwd(); err != nil {
 		return fmt.Errorf("find the working directory: %w", err)
 	}
-	if err := h.start(ctx); err != nil {
-		if h.conn != nil {
-			h.conn.Close()
-		}
+	// Control is served from the start: a jump during startup stops it at its next
+	// step and hands the pane to a TUI that is told what was and was not done.
+	serveCtx, stopServe := context.WithCancel(ctx)
+	defer stopServe()
+	go control.Serve(serveCtx, h.handle)
+
+	startErr := h.start(ctx)
+	h.finishStart()
+	if startErr != nil && !errors.Is(startErr, errJumpedDuringStart) {
+		h.closeConn()
 		// The server may have died first; say so rather than a broken connection.
 		select {
 		case <-server.done:
 			return fmt.Errorf("Codex app-server exited: %v; see codex-server.log in the session runtime", server.err)
 		default:
 		}
-		return err
+		return startErr
 	}
-	defer h.conn.Close()
-	serveCtx, stopServe := context.WithCancel(ctx)
-	defer stopServe()
-	go control.Serve(serveCtx, h.handle)
+	defer h.closeConn()
 
-	connDone := h.conn.done
+	// A jump that stopped startup before it connected leaves no connection to watch.
+	var connDone <-chan struct{}
+	conn := h.connection()
+	if conn != nil {
+		connDone = conn.done
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -156,13 +186,13 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 			return fmt.Errorf("Codex app-server exited: %v; see codex-server.log in the session runtime", server.err)
 		case <-connDone:
 			if !h.isSwitching() {
-				return fmt.Errorf("lost the Codex app-server: %w", h.conn.failure())
+				return fmt.Errorf("lost the Codex app-server: %w", conn.failure())
 			}
 			connDone = nil // the switch closed it; its follow-up starts the TUI
 		case <-h.switchTUI:
 			control.Close()
 			stopServe()
-			tui, err := startTUI(h.tuiArgs())
+			tui, err := startTUI(h.tuiArgv)
 			if err != nil {
 				return fmt.Errorf("start Codex TUI: %w", err)
 			}
@@ -190,24 +220,31 @@ func (h *headless) isSwitching() bool {
 	return h.switching
 }
 
-// start connects, brings up the thread and submits the first turn. Everything
-// here finishes before control requests are served, so a jump to the TUI never
-// finds a half-started worker.
+// start connects, brings up the thread and submits the first turn. A jump to the
+// TUI stops it between steps (errJumpedDuringStart); a call already sent finishes,
+// so what Codex accepted is known when the TUI's arguments are chosen.
 func (h *headless) start(ctx context.Context) error {
+	if h.aborted() {
+		return errJumpedDuringStart
+	}
 	socket, err := resolveSocket(h.opts.RuntimeDir)
 	if err != nil {
 		return err
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if h.conn, err = dialConn(dialCtx, socket); err != nil {
+	conn, err := dialConn(dialCtx, socket)
+	if err != nil {
 		return err
 	}
-	h.conn.start(ctx, h.onNotify, h.onRequest)
+	h.mu.Lock()
+	h.conn = conn
+	h.mu.Unlock()
+	conn.start(ctx, h.onNotify, h.onRequest)
 
 	callCtx, callCancel := context.WithTimeout(ctx, startTimeout)
 	defer callCancel()
-	if err := h.conn.call(callCtx, "initialize", map[string]any{
+	if err := conn.call(callCtx, "initialize", map[string]any{
 		"clientInfo": map[string]string{"name": "questmaster_launcher", "version": "1"},
 		// No requiredHumanApproval: a managed checkpoint that needs a person is
 		// then refused by Codex instead of being sent to a launcher nobody reads.
@@ -215,21 +252,76 @@ func (h *headless) start(ctx context.Context) error {
 	}, nil); err != nil {
 		return err
 	}
-	if err := h.conn.notify(callCtx, "initialized"); err != nil {
+	if err := conn.notify(callCtx, "initialized"); err != nil {
 		return err
+	}
+	if h.aborted() {
+		return errJumpedDuringStart
 	}
 	if err := h.openThread(callCtx); err != nil {
 		return err
 	}
 	if h.opts.Prompt != "" {
-		if err := h.conn.call(callCtx, "turn/start", h.turnParams(h.opts.Prompt), nil); err != nil {
+		if h.aborted() {
+			return errJumpedDuringStart
+		}
+		if err := conn.call(callCtx, "turn/start", h.turnParams(h.opts.Prompt), nil); err != nil {
 			return fmt.Errorf("send the first turn: %w", err)
 		}
 		h.mu.Lock()
-		h.hasHistory = true
+		h.promptSent, h.stored = true, true
 		h.mu.Unlock()
 	}
 	return nil
+}
+
+// aborted reports whether a jump to the TUI asked startup to stop.
+func (h *headless) aborted() bool {
+	select {
+	case <-h.abort:
+		return true
+	default:
+		return false
+	}
+}
+
+// finishStart marks startup over, whatever its outcome.
+func (h *headless) finishStart() {
+	h.mu.Lock()
+	h.starting = false
+	h.mu.Unlock()
+	close(h.startDone)
+}
+
+// stopStartup asks a startup still running to stop at its next step and waits for
+// it to return.
+func (h *headless) stopStartup(ctx context.Context) error {
+	h.mu.Lock()
+	starting := h.starting
+	h.mu.Unlock()
+	if !starting {
+		return nil
+	}
+	h.abortOnce.Do(func() { close(h.abort) })
+	select {
+	case <-h.startDone:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// connection is the app-server connection, nil until startup has dialled it.
+func (h *headless) connection() *conn {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.conn
+}
+
+func (h *headless) closeConn() {
+	if c := h.connection(); c != nil {
+		c.Close()
+	}
 }
 
 func (h *headless) turnParams(text string) map[string]any {
@@ -277,7 +369,7 @@ func (h *headless) openThread(ctx context.Context) error {
 		return errors.New("Codex returned no usable thread id")
 	}
 	h.mu.Lock()
-	h.threadID, h.hasHistory = id, resumed
+	h.threadID, h.stored = id, resumed
 	h.mu.Unlock()
 	h.logf("thread %s (resumed %v) model %q effort %q", id, resumed, reply.Model, reply.ReasoningEffort)
 	if err := recordThread(h.opts.Store, h.opts.SessionID, id); err != nil {
@@ -298,7 +390,7 @@ func (h *headless) onNotify(method string, params json.RawMessage) {
 			return
 		}
 		h.mu.Lock()
-		h.hasHistory = true
+		h.stored, h.turnSeen = true, true
 		h.mu.Unlock()
 		h.setActive(n.Turn.ID)
 	case "turn/completed":
@@ -393,24 +485,38 @@ func (h *headless) handle(ctx context.Context, req launcher.Request) (launcher.R
 	return launcher.Response{}, nil, fmt.Errorf("unknown command %q", req.Op)
 }
 
-// switchToTUI ends the turn in flight, records that the worker is a TUI, lets go
-// of the thread, and, once the reply is out, hands the pane to a Codex TUI on the
-// same app-server. Nothing before the manifest write can leave the worker half
-// switched. Messages that arrive meanwhile go to the app-server's socket, which
-// stays up: they start or steer a turn on the thread, which the TUI then joins.
+// switchToTUI stops startup if it is still running, ends the turn in flight,
+// records that the worker is a TUI, lets go of the thread, and, once the reply is
+// out, hands the pane to a Codex TUI on the same app-server. Nothing before the
+// manifest write can leave the worker half switched. Messages that arrive
+// meanwhile go to the app-server's socket, which stays up: they start or steer a
+// turn on the thread, which the TUI then joins.
 func (h *headless) switchToTUI(ctx context.Context) (launcher.Response, func(), error) {
+	if err := h.stopStartup(ctx); err != nil {
+		return launcher.Response{}, nil, fmt.Errorf("stop startup: %w", err)
+	}
 	h.interrupt(ctx)
+	args, resume := h.tuiPlan()
 	if err := recordMode(h.opts.Store, h.opts.SessionID, state.ModeTUI); err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("record TUI mode: %w", err)
 	}
 	h.mu.Lock()
+	abandoned := h.threadID
 	h.switching = true
 	h.questions = nil
+	h.tuiArgv = args
 	h.mu.Unlock()
-	h.logf("switching to TUI")
+	if abandoned != "" && !resume {
+		// The thread never ran a turn and the TUI starts its own: the recorded id
+		// would send Continue to a thread with nothing to resume.
+		if err := forgetThread(h.opts.Store, h.opts.SessionID, abandoned); err != nil {
+			h.logf("forget the unused thread: %v", err)
+		}
+	}
+	h.logf("switching to TUI (resume %v, first prompt %v)", resume, h.opts.Prompt != "" && !h.promptDelivered())
 	// The TUI must be the thread's only client: a second one would answer, or
 	// report, what the person in the TUI is meant to see.
-	h.conn.Close()
+	h.closeConn()
 	return launcher.Response{OK: true, Mode: state.ModeTUI}, func() { h.switchTUI <- struct{}{} }, nil
 }
 
@@ -421,12 +527,23 @@ func (h *headless) interrupt(ctx context.Context) {
 	defer cancel()
 	for range 3 {
 		h.mu.Lock()
-		turn, thread := h.active, h.threadID
+		turn, thread, changed := h.active, h.threadID, h.changed
+		// Codex took the first prompt but has not said its turn started: wait for it,
+		// so there is a turn to stop and the thread has one on record.
+		awaiting := turn == "" && h.promptSent && !h.turnSeen
 		h.mu.Unlock()
+		if awaiting {
+			select {
+			case <-changed:
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
 		if turn == "" {
 			return
 		}
-		if err := h.conn.call(ctx, "turn/interrupt", map[string]any{"threadId": thread, "turnId": turn}, nil); err != nil {
+		if err := h.connection().call(ctx, "turn/interrupt", map[string]any{"threadId": thread, "turnId": turn}, nil); err != nil {
 			h.logf("interrupt turn %s: %v", turn, err)
 		}
 		if !h.waitInactive(ctx) {
@@ -453,16 +570,46 @@ func (h *headless) waitInactive(ctx context.Context) bool {
 	}
 }
 
-// tuiArgs are the TUI's arguments after the connection flags: resume the thread
-// if it has a history. The first prompt needs no hand-over: startup sends it
-// before any jump is served, and a worker whose first turn is refused never runs.
-func (h *headless) tuiArgs() []string {
+// tuiPlan is how the TUI starts, from what Codex has accepted. It resumes the
+// thread when that has a turn on record (Codex cannot resume one that never ran a
+// turn), and it carries the first prompt whenever Codex was not given it, so a jump
+// never loses the assignment. resume is whether the TUI resumes a thread.
+func (h *headless) tuiPlan() (args []string, resume bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.threadID != "" && h.hasHistory {
-		return []string{"resume", h.threadID}
+	id, stored := h.threadID, h.stored
+	if id == "" && h.opts.ResumeID != "" {
+		// Stopped before the thread was opened: the recorded one is still the one.
+		id, stored = h.opts.ResumeID, true
 	}
-	return nil
+	if stored && id != "" {
+		args, resume = []string{"resume", id}, true
+	}
+	if h.opts.Prompt != "" && !h.promptSent {
+		args = append(args, "--", h.opts.Prompt)
+	}
+	return args, resume
+}
+
+func (h *headless) promptDelivered() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.promptSent
+}
+
+// forgetThread clears a thread id recorded for a thread that never ran a turn,
+// unless something has since recorded a different one.
+func forgetThread(store *state.Store, sessionID, threadID string) error {
+	return store.Update(sessionID, func(m *state.Manifest) {
+		for i := range m.Agents {
+			if m.Agents[i].Role == "agent" && m.Agents[i].Name == agentName && m.Agents[i].ResumeID == threadID {
+				m.Agents[i].ResumeID = ""
+			}
+		}
+		if m.ExtraString("codex_thread_id") == threadID {
+			m.SetExtra("codex_thread_id", "")
+		}
+	})
 }
 
 // recordThread stores the thread id where hooks and Continue look for it.

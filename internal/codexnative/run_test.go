@@ -340,6 +340,11 @@ func TestCodexLauncherHelper(t *testing.T) {
 		if strings.HasPrefix(mode, "idle-server") {
 			// A headless test serves the socket itself, in process; this child is only
 			// the process the launcher supervises. It exits when asked, or on SIGTERM.
+			// The test can stop the launcher before this process runs, so it says when
+			// termination handling is in place.
+			if err := os.WriteFile(filepath.Join(dir, "server-up"), []byte("yes"), 0o600); err != nil {
+				os.Exit(10)
+			}
 			ticker := time.NewTicker(10 * time.Millisecond)
 			defer ticker.Stop()
 			for {

@@ -41,6 +41,9 @@ type Scenario struct {
 	Hang bool `json:"hang,omitempty"`
 	// IdleStatus is what thread/read reports when no turn runs; "idle" if empty.
 	IdleStatus string `json:"idle_status,omitempty"`
+	// Delay holds back the reply to a method by this many milliseconds, so a test
+	// can act while the launcher is waiting on it.
+	Delay map[string]int `json:"delay,omitempty"`
 }
 
 // Ask is one server request.
@@ -259,6 +262,9 @@ func (s *Server) request(p *peer, id json.RawMessage, method string, params json
 			out["reasoningEffort"] = nil
 		}
 		return out
+	}
+	if ms := s.sc.Delay[method]; ms > 0 {
+		time.Sleep(time.Duration(ms) * time.Millisecond)
 	}
 	switch method {
 	case "initialize":
