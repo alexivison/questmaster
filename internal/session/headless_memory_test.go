@@ -3,6 +3,7 @@
 package session
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -419,5 +420,100 @@ func TestHeadlessWorkerLaunchesRespectBothMemorySwitches(t *testing.T) {
 				requireWorkerPrompt(t, h.name, cmd, tc.wantNote, note, "")
 			})
 		}
+	}
+}
+
+// launchCallMatching returns the last respawn-pane call whose command, with a
+// staged script expanded as the mock does, satisfies match.
+func launchCallMatching(runner *mockRunner, match func(string) bool) (callRecord, bool) {
+	for i := len(runner.calls) - 1; i >= 0; i-- {
+		c := runner.calls[i]
+		if len(c.args) > 0 && c.args[0] == "respawn-pane" && match(c.args[len(c.args)-1]) {
+			return c, true
+		}
+	}
+	return callRecord{}, false
+}
+
+// requireStagedLaunch checks that tmux was sent only the short command that runs
+// the private launch script, and that the full command (the prompt included)
+// is in the script, past the size tmux accepts in one argument.
+func requireStagedLaunch(t *testing.T, call callRecord) {
+	t.Helper()
+	sent := call.sent[len(call.sent)-1]
+	match := stagedLaunchCommand.FindStringSubmatch(sent)
+	if match == nil || filepath.Base(match[1]) != launchScriptName {
+		t.Fatalf("tmux received %q, want a command that runs the staged %s", sent, launchScriptName)
+	}
+	if len(sent) >= tmuxCommandLimit {
+		t.Fatalf("tmux received a %d byte command, over the %d byte budget", len(sent), tmuxCommandLimit)
+	}
+	if full := call.args[len(call.args)-1]; len(full) <= tmuxCommandLimit {
+		t.Fatalf("the unstaged launch is %d bytes, under the %d byte limit: the note no longer exercises staging", len(full), tmuxCommandLimit)
+	}
+}
+
+// A headless worker's launch command carries the same system prompt as a TUI
+// worker's, so it passes the size tmux accepts when the project note is large.
+// Every launch kind sends tmux the short staged command: spawn, Continue of a
+// stopped worker, restart of an exited agent and the jump of a stopped worker.
+// (A handoff stages in respawnHandoffAgent, with the same stageLaunchCommand.)
+func TestHeadlessWorkerLaunchesAreStaged(t *testing.T) {
+	note := maxNote("'") // shell quoting makes every apostrophe four bytes
+	for _, h := range headlessMemoryHarnesses() {
+		t.Run(h.name, func(t *testing.T) {
+			t.Run("spawn", func(t *testing.T) {
+				svc, runner := headlessMemoryService(t, h.name)
+				memoryWorker(t, svc, note)
+				call, ok := launchCallMatching(runner, func(c string) bool { return strings.Contains(c, h.launcherMarker()) })
+				if !ok {
+					t.Fatalf("worker was not launched under the %s launcher", h.name)
+				}
+				requireStagedLaunch(t, call)
+			})
+			t.Run("continue", func(t *testing.T) {
+				svc, runner := headlessMemoryService(t, h.name)
+				id, _ := memoryWorker(t, svc, note)
+				stopWithConversation(t, svc, runner, id)
+				if _, err := svc.Continue(t.Context(), id); err != nil {
+					t.Fatalf("Continue: %v", err)
+				}
+				call, ok := launchCallMatching(runner, func(c string) bool { return strings.Contains(c, h.launcherMarker()) })
+				if !ok {
+					t.Fatalf("worker was not resumed under the %s launcher", h.name)
+				}
+				requireStagedLaunch(t, call)
+			})
+			t.Run("restart of an exited agent", func(t *testing.T) {
+				svc, runner := headlessMemoryService(t, h.name)
+				id, _ := memoryWorker(t, svc, note)
+				if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].ResumeID = "conversation-1" }); err != nil {
+					t.Fatal(err)
+				}
+				runner.deadPanes[runner.sessionPane(id)] = "17"
+				runner.calls = nil
+				if result, err := svc.Continue(t.Context(), id); err != nil || !result.Respawned {
+					t.Fatalf("Continue = %+v, %v; want the agent respawned", result, err)
+				}
+				call, ok := launchCallMatching(runner, func(c string) bool { return strings.Contains(c, h.launcherMarker()) })
+				if !ok {
+					t.Fatalf("agent was not respawned under the %s launcher", h.name)
+				}
+				requireStagedLaunch(t, call)
+			})
+			t.Run("jump of a stopped worker", func(t *testing.T) {
+				svc, runner := headlessMemoryService(t, h.name)
+				id, _ := memoryWorker(t, svc, note)
+				stopWithConversation(t, svc, runner, id)
+				if result, err := svc.SwitchToTUI(t.Context(), id); err != nil || !result.Switched || result.Mode != state.ModeTUI {
+					t.Fatalf("SwitchToTUI = %+v, %v", result, err)
+				}
+				call, ok := launchCallMatching(runner, h.tuiMarker)
+				if !ok {
+					t.Fatalf("worker was not relaunched as a %s TUI", h.name)
+				}
+				requireStagedLaunch(t, call)
+			})
+		})
 	}
 }

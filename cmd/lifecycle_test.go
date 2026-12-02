@@ -288,6 +288,16 @@ func TestStartCmd_ModelAndReasoningEffortReachAgent(t *testing.T) {
 	runCmd(t, store, runner, "start", "--cwd", cwd, "--agent", "codex", "--model", "gpt-6-luna", "--reasoning-effort", "max")
 
 	launch := strings.Join(calls, "\n")
+	// tmux receives a short command that runs the staged launch script; the
+	// script is never run here, so it still holds the full command.
+	if _, rest, ok := strings.Cut(launch, "exec /bin/sh '"); ok {
+		path, _, _ := strings.Cut(rest, "'")
+		script, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read the staged launch script: %v", err)
+		}
+		launch += "\n" + string(script)
+	}
 	for _, want := range []string{`--config 'model="gpt-6-luna"'`, `model_reasoning_effort="max"`} {
 		if !strings.Contains(launch, want) {
 			t.Fatalf("start launch missing %q in:\n%s", want, launch)
