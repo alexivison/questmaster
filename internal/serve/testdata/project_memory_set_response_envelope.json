@@ -1,0 +1,13 @@
+{
+  "protocol_version": 3,
+  "type": "response",
+  "id": "project-memory-set-request",
+  "ok": true,
+  "topic": "project.memory.set",
+  "data": {
+    "project_id": "/tmp/questmaster/.git",
+    "note": "Prefer table-driven tests.\n",
+    "bytes": 27,
+    "limit_bytes": 8192
+  }
+}

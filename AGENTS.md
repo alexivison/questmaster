@@ -13,9 +13,12 @@ Detail lives in project skills: read the file the "Skills index" row names first
   reviewer cadence, model preferences, and general practices.
 - Master launches alone get the shared voice rules and mapped archetype from
   `internal/agent/prompts/`. Claude and Pi append the voice, and Codex passes it
-  through `developer_instructions`. Reclassing takes effect at the next launch,
-  including when continuing or restarting a stopped session. Each archetype
-  sets its own degree of older diction, formality and theatre.
+  through `developer_instructions`. Reclassing takes effect at the next fresh
+  launch. A Continue or restart that resumes a recorded Claude or Codex
+  conversation keeps the voice it recorded until that conversation is compacted.
+  Pi applies a new voice on Continue as a labelled update, and the superseded
+  text stays in the prompt until compaction. Each archetype sets its own degree
+  of older diction, formality and theatre.
 - Branch from a freshly fetched `origin/main` (`git fetch origin`, then
   `git worktree add <path> -b <branch> origin/main`), never from a local `main`:
   it can be stale or still on a history `main` has since rewritten, and a PR
@@ -151,6 +154,18 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   ask-user tool. The daemon's `worker-attention` job alerts masters between
   turns when a live, registered worker blocks or stays working without activity.
   See `tmux-lifecycle` for alert timing and acknowledgements.
+- **Project memory** is the user's local Markdown note for one project:
+  `<state root>/memory/<project key>/note.md`, with `project.json` beside it naming
+  the project. The cap is 8 KiB (8192 bytes), and the note must be UTF-8 with tabs
+  and line breaks as the only control characters. `questmaster memory show|edit`
+  reads and replaces it; the socket has `project.memory` (read) and
+  `project.memory.set` (write). A fresh launch, and a Continue or restart, of a
+  master or worker gets the note framed in its system prompt
+  (`internal/agent/prompts/project_memory.md`); shells do not. On Claude and Codex,
+  Continue resumes the recorded conversation, so an edit reaches it only after
+  compaction. On Pi, a changed note is sent as a labelled update and a cleared note
+  as a removed-section addendum, both until compaction. Compaction keeps the note on
+  Codex and Pi by source, and on Claude by its binary; Claude is not yet live-tested.
 
 ## Swift app
 

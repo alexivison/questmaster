@@ -26,6 +26,9 @@ var masterPromptMD string
 //go:embed prompts/worker.md
 var workerPromptMD string
 
+//go:embed prompts/project_memory.md
+var projectMemoryMD string
+
 var artifactPromptGuide = strings.TrimSpace(artifactGuideMD)
 
 // commonPromptGuide covers CLI discovery, messaging, and PR alerts for both roles.
@@ -85,9 +88,9 @@ func classVoiceSpecFor(class string) (classVoiceSpec, bool) {
 // A blank or unknown class has no voice and returns "".
 //
 // The voice is part of the system prompt fixed at launch. Reclassing a live
-// session does not change its current process; the next launch, including a
-// continue of a stopped session or a restart, uses the new class and rebuilds
-// the launch command.
+// session does not change its current process. The next fresh launch uses the
+// new class; a continue or restart that resumes a recorded Claude or Codex
+// conversation keeps the voice it recorded until that conversation is compacted.
 func ClassVoice(class string) string {
 	spec, ok := classVoiceSpecFor(class)
 	if !ok {
@@ -103,4 +106,14 @@ func ClassVoice(class string) string {
 		shared,
 		strings.TrimSpace(string(archetype)),
 	}, "\n\n")
+}
+
+// projectMemoryBlock frames the user's local note for a session's project. An
+// empty or blank note adds nothing.
+func projectMemoryBlock(note string) string {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return ""
+	}
+	return strings.Replace(strings.TrimSpace(projectMemoryMD), "{note}", note, 1)
 }

@@ -1,0 +1,8 @@
+{
+  "id": "project-memory-request",
+  "method": "project.memory",
+  "data": {
+    "project_id": "/tmp/questmaster/.git"
+  },
+  "protocol_version": 3
+}

@@ -152,6 +152,9 @@ var mutationRegistry = map[string]mutationHandler{
 	"project.reorder": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateProjectReorder(req.Data)
 	},
+	"project.memory.set": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
+		return s.mutateProjectMemorySet(req.Data)
+	},
 	"quest.add": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateQuestAdd(payload)
 	},
