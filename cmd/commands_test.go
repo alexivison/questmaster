@@ -48,7 +48,13 @@ func exactSession(target string) string {
 
 func setupStore(t *testing.T) *state.Store {
 	t.Helper()
-	dir := t.TempDir()
+	// Not t.TempDir: a spawned headless worker's launcher socket lives under the
+	// state root, and Start refuses a path past the Unix socket limit.
+	dir, err := os.MkdirTemp("", "qmc")
+	if err != nil {
+		t.Fatalf("create state root: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	store, err := state.NewStore(dir)
 	if err != nil {
 		t.Fatalf("new store: %v", err)

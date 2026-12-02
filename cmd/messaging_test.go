@@ -122,10 +122,20 @@ func (r *sendCaptureRunner) Run(_ context.Context, args ...string) (string, erro
 // read command tests
 // ---------------------------------------------------------------------------
 
+// createTerminalManifest records a plain terminal: a session with no agent.
+func createTerminalManifest(t *testing.T, store *state.Store, id string) {
+	t.Helper()
+	m := state.Manifest{SessionID: id, TmuxServer: "dev_previous", Title: "shell", Cwd: "/tmp", SessionType: "terminal"}
+	if err := store.Create(m); err != nil {
+		t.Fatalf("create terminal manifest %s: %v", id, err)
+	}
+}
+
+// A plain terminal has no worker feed, so read captures its pane.
 func TestReadCmd_Success(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createManifest(t, store, "qm-w1", "worker1", "/tmp", "")
+	createTerminalManifest(t, store, "qm-w1")
 
 	out := runCmd(t, store, messagingRunner("qm-w1"), "read", "qm-w1")
 	var got struct {
@@ -143,7 +153,7 @@ func TestReadCmd_Success(t *testing.T) {
 func TestReadCmd_WithLinesFlag(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createManifest(t, store, "qm-w1", "worker1", "/tmp", "")
+	createTerminalManifest(t, store, "qm-w1")
 
 	out := runCmd(t, store, messagingRunner("qm-w1"), "read", "qm-w1", "--lines", "200")
 	var got struct {
@@ -154,6 +164,24 @@ func TestReadCmd_WithLinesFlag(t *testing.T) {
 	}
 	if !strings.Contains(got.Output, "captured output") {
 		t.Fatalf("read JSON mismatch: %#v", got)
+	}
+}
+
+// An agent session never reads as its pane: a headless worker's pane is empty.
+func TestReadCmd_AgentSessionReadsRecordedActivity(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	createManifest(t, store, "qm-w1", "worker1", "/tmp", "")
+
+	out := runCmd(t, store, messagingRunner("qm-w1"), "read", "qm-w1")
+	var got struct {
+		Output string `json:"output"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("read output is not JSON: %v\n%s", err, out)
+	}
+	if strings.Contains(got.Output, "captured output") || got.Output != "(no recorded activity)" {
+		t.Fatalf("agent read = %q, want the recorded-activity fallback and no pane capture", got.Output)
 	}
 }
 

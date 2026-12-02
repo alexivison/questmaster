@@ -1,10 +1,6 @@
 package agent
 
-import (
-	"context"
-
-	"github.com/alexivison/questmaster/internal/tmux"
-)
+import "context"
 
 // Stub is a minimal reference provider for future agent adapters.
 type Stub struct {
@@ -32,7 +28,3 @@ func (s *Stub) WorkerPrompt() string                                     { retur
 func (s *Stub) BinaryEnvVar() string                                     { return "STUB_BIN" }
 func (s *Stub) FallbackPath() string                                     { return "stub" }
 func (s *Stub) PreLaunchSetup(context.Context, TmuxClient, string) error { return nil }
-
-func (s *Stub) FilterPaneLines(raw string, max int) []string {
-	return tmux.FilterAgentLines(raw, max)
-}

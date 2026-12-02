@@ -119,6 +119,7 @@ var mutationRegistry = map[string]mutationHandler{
 	},
 	"delete":   mutateDelete,
 	"continue": mutateContinue,
+	"tui":      mutateTUI,
 	"spawn": func(s *Server, ctx context.Context, req Request, payload mutationPayload) (any, error) {
 		return s.mutateSpawn(ctx, req, payload)
 	},
@@ -242,6 +243,16 @@ func mutateContinue(s *Server, ctx context.Context, _ Request, payload mutationP
 		return nil, err
 	}
 	return s.runCommandJSON(ctx, []string{"continue", sessionID}, nil)
+}
+
+// mutateTUI jumps a headless worker to its terminal UI, through the same
+// command a person runs: questmaster tui.
+func mutateTUI(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
+	if err != nil {
+		return nil, err
+	}
+	return s.runCommandJSON(ctx, []string{"tui", sessionID}, nil)
 }
 
 func (s *Server) mutateSpawn(ctx context.Context, req Request, payload mutationPayload) (any, error) {

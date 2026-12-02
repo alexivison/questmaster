@@ -98,6 +98,25 @@ func (s *Store) WithLifecycleLockContext(ctx context.Context, sessionID string, 
 	return withFileLockContext(ctx, s.lifecycleLockPath(sessionID), fn)
 }
 
+func (s *Store) deliveryLockPath(sessionID string) string {
+	return filepath.Join(s.root, sessionID+".delivery.lock")
+}
+
+// WithDeliveryLock runs fn while holding the session's delivery lock. Every
+// message delivered to the session holds it while it is sent, and a switch from
+// headless to TUI holds it for the whole switch, so a message that arrives
+// mid-switch waits and is then delivered to the TUI. It is innermost: take it
+// after any handoff or lifecycle lock, never before one. ctx bounds the wait.
+func (s *Store) WithDeliveryLock(ctx context.Context, sessionID string, fn func() error) error {
+	if err := s.validateID(sessionID); err != nil {
+		return err
+	}
+	if err := EnsurePrivateStateRoot(s.root); err != nil {
+		return fmt.Errorf("create state root: %w", err)
+	}
+	return withFileLockContext(ctx, s.deliveryLockPath(sessionID), fn)
+}
+
 // Create writes a new manifest. Returns an error if it already exists.
 // Uses flock to prevent TOCTOU races between concurrent Create calls.
 func (s *Store) Create(m Manifest) error {

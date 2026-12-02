@@ -144,26 +144,32 @@ func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m stat
 // deliver tries the native socket, then tmux send-keys. A native success means the
 // socket accepted the frame; a send-keys success means the text and Enter were typed.
 func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Delivery, error) {
-	return s.withDeliveryLock(ctx, m, func() (Delivery, error) {
-		return s.deliverToPane(ctx, m, handle, target, message, pointer, pointerPrefix)
+	return s.withDeliveryLock(ctx, m, func(current state.Manifest) (Delivery, error) {
+		return s.deliverToPane(ctx, current, handle, target, message, pointer, pointerPrefix)
 	})
 }
 
-func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func() (Delivery, error)) (Delivery, error) {
+// withDeliveryLock runs send while no handoff cuts over and no switch from
+// headless to TUI is under way for the session. send gets the manifest as it is
+// once the locks are held: a message that waited out a switch must see the mode
+// the switch left, not the one the caller read before waiting.
+func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func(current state.Manifest) (Delivery, error)) (Delivery, error) {
 	var delivered Delivery
 	err := s.store.WithHandoffLock(ctx, m.HandoffMasterID(), false, func() error {
 		if err := s.store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
 			return err
 		}
-		current, err := s.store.Read(m.SessionID)
-		if err != nil {
+		return s.store.WithDeliveryLock(ctx, m.SessionID, func() error {
+			current, err := s.store.Read(m.SessionID)
+			if err != nil {
+				return err
+			}
+			if current.AgentLaunchID != m.AgentLaunchID {
+				return state.ErrHandoffInProgress
+			}
+			delivered, err = send(current)
 			return err
-		}
-		if current.AgentLaunchID != m.AgentLaunchID {
-			return state.ErrHandoffInProgress
-		}
-		delivered, err = send()
-		return err
+		})
 	})
 	return delivered, err
 }
@@ -279,7 +285,10 @@ func (s *Service) broadcastTo(ctx context.Context, workers []string, senderID st
 	return result, errors.Join(errs...)
 }
 
-// Read captures output from a worker's agent pane.
+// Read returns what a session's agent has done lately. A plain terminal session
+// has no agent, so its pane is captured. An agent session never is: a headless
+// harness has no pane to read, and every harness records its activity for the
+// tracker and the Worker Log. A worker reads as its worker feed.
 func (s *Service) Read(ctx context.Context, workerID string, lines int) (string, error) {
 	m, handle, err := s.recipient(workerID)
 	if err != nil {
@@ -297,29 +306,32 @@ func (s *Service) Read(ctx context.Context, workerID string, lines int) (string,
 		}
 		return strings.Join(cleanRawPaneLines(raw, lines), "\n"), nil
 	}
+	if lines <= 0 {
+		lines = defaultReadLines
+	}
+	return s.readRecordedActivity(m, lines), nil
+}
 
-	agentName := m.AgentName()
-	usesSidecar := agent.UsesSidecarState(agentName)
-	if usesSidecar && lines > 0 {
-		if output, ok := readHookActivityOutput(workerID, lines, agentName); ok {
-			return output, nil
+// defaultReadLines is how much Read returns when the caller names no count.
+const defaultReadLines = 50
+
+// readRecordedActivity prefers the harness's own recent lines (Pi), then the
+// worker feed, then the latest activity snippet.
+func (s *Service) readRecordedActivity(m state.Manifest, lines int) string {
+	recent, activity := readHookActivity(m.SessionID, m.AgentName())
+	if len(recent) > 0 {
+		return strings.Join(tailLines(recent, lines), "\n")
+	}
+	if parent := m.ExtraString("parent_session"); parent != "" {
+		page, err := workerfeed.ReadHistory(s.store.Root(), parent, m.SessionID, "", lines)
+		if err == nil && len(page.Entries) > 0 {
+			return workerfeed.RenderText(page.Entries, false)
 		}
 	}
-
-	target, err := client.ResolveRole(ctx, workerID, agentRole, tmux.WindowWorkspace)
-	if err != nil {
-		return "", fmt.Errorf("resolve agent pane in %q: %w", workerID, err)
+	if activity != "" {
+		return strings.Join(tailLines(strings.Split(activity, "\n"), lines), "\n")
 	}
-
-	raw, err := client.Capture(ctx, target, lines)
-	if err != nil {
-		return "", err
-	}
-	if usesSidecar {
-		return formatSidecarPaneOutput(raw, lines, agent.SpecOf(agentName).DisplayName), nil
-	}
-	filtered := filterAgentPaneLines(m, raw, lines)
-	return strings.Join(filtered, "\n"), nil
+	return "(no recorded activity)"
 }
 
 // Report sends a report-back message from a worker to its master's agent pane.
@@ -537,33 +549,18 @@ func rejectPlainSession(m state.Manifest, sessionID string) error {
 	return nil
 }
 
-func readHookActivityOutput(sessionID string, lines int, agentName string) (string, bool) {
+// readHookActivity returns the agent pane's recent lines and its latest activity
+// snippet as the hooks recorded them.
+func readHookActivity(sessionID, agentName string) (recent []string, activity string) {
 	ss, err := state.LoadSessionState(sessionID)
 	if err != nil || ss == nil || ss.Version != state.SchemaVersion {
-		return "", false
+		return nil, ""
 	}
 	pane, ok := ss.Panes[agentRole]
 	if !ok || (pane.Agent != "" && pane.Agent != agentName) {
-		return "", false
+		return nil, ""
 	}
-	if len(pane.Recent) > 0 {
-		return strings.Join(tailLines(pane.Recent, lines), "\n"), true
-	}
-
-	snippet := strings.TrimSpace(pane.Activity)
-	if snippet == "" {
-		return "", false
-	}
-	return strings.Join(tailLines(strings.Split(snippet, "\n"), lines), "\n"), true
-}
-
-func formatSidecarPaneOutput(raw string, lines int, displayName string) string {
-	header := "[raw " + displayName + " pane output — no usable activity sidecar]\n"
-	cleaned := cleanRawPaneLines(raw, lines)
-	if len(cleaned) == 0 {
-		return header + "(no captured output)"
-	}
-	return header + strings.Join(cleaned, "\n")
+	return pane.Recent, strings.TrimSpace(pane.Activity)
 }
 
 func cleanRawPaneLines(raw string, max int) []string {
@@ -583,11 +580,4 @@ func tailLines(lines []string, max int) []string {
 		return lines[len(lines)-max:]
 	}
 	return lines
-}
-
-func filterAgentPaneLines(m state.Manifest, raw string, lines int) []string {
-	if agent.UsesCodexFilter(m.AgentName()) {
-		return tmux.FilterCodexLines(raw, lines)
-	}
-	return tmux.FilterAgentLines(raw, lines)
 }

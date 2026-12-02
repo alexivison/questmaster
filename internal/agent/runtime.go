@@ -30,6 +30,9 @@ type Runtime struct {
 	NeedsPrivateRuntime bool
 	// AccentFile names a runtime file watched by the agent's terminal UI.
 	AccentFile string
+	// Headless means a worker launches without a terminal UI, under a launcher
+	// (internal/launcher) that switches it to the TUI on request.
+	Headless bool
 
 	newHookInstaller   func() hooks.Installer
 	checkInstall       func(stateRoot string) error
@@ -37,6 +40,7 @@ type Runtime struct {
 	validateRuntimeDir func(dir string) error
 	recoverResumeID    func(store *state.Store, sessionID string, manifest state.Manifest) (bool, error)
 	send               func(context.Context, InboxMessage) error
+	inboxReady         func(context.Context, InboxMessage) bool
 	marker             string
 	validateMarker     func(dir string) error
 }
@@ -125,6 +129,18 @@ type InboxMessage struct {
 	DialContext  func(context.Context, string, string) (net.Conn, error)
 }
 
+// InboxReady reports whether the agent process in the pane has opened its native
+// inbox, which a TUI does a moment after it starts. A message sent before then
+// would be typed into a terminal that is still starting, and its Enter can be
+// dropped. It is true for a harness with no way to tell and for a pane that
+// cannot be identified: there is nothing to wait for.
+func (r Runtime) InboxReady(ctx context.Context, msg InboxMessage) bool {
+	if r.inboxReady == nil {
+		return true
+	}
+	return r.inboxReady(ctx, msg)
+}
+
 // Send delivers a message to the live native inbox. A successful send means
 // the adapter took the frame, with no guarantee it has been processed.
 func (r Runtime) Send(ctx context.Context, msg InboxMessage) error {
@@ -134,6 +150,12 @@ func (r Runtime) Send(ctx context.Context, msg InboxMessage) error {
 	if msg.DialContext == nil {
 		var dialer net.Dialer
 		msg.DialContext = dialer.DialContext
+	}
+	if r.Headless {
+		// An open question takes the message as its answer instead of a new turn.
+		if handled, err := offerToOpenQuestion(ctx, msg); err != nil || handled {
+			return err
+		}
 	}
 	return r.send(ctx, msg)
 }

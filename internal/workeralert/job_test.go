@@ -142,6 +142,45 @@ func TestAlertsUseRecordedMasterRouteAndSurviveRestart(t *testing.T) {
 	}
 }
 
+// A headless worker's question reaches the master as the launcher's report, so
+// the blocked alert stays quiet for it. Any other block, and a TUI worker's
+// question, still alerts.
+func TestBlockedAlertSkipsOnlyAHeadlessWorkersQuestion(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		mode      string
+		tool      string
+		wantAlert bool
+	}{
+		{"headless question", state.ModeHeadless, "AskUserQuestion", false},
+		{"headless block on another tool", state.ModeHeadless, "Bash", true},
+		{"headless block with no tool", state.ModeHeadless, "", true},
+		{"TUI question", state.ModeTUI, "AskUserQuestion", true},
+		{"worker with no recorded mode", "", "AskUserQuestion", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			j, runner := newAlertFixture(t)
+			if err := j.store.Update("qm-worker", func(m *state.Manifest) { m.Agents[0].Mode = tc.mode }); err != nil {
+				t.Fatal(err)
+			}
+			writePane(t, j.store.Root(), "qm-worker", state.PaneState{State: "blocked", Role: "agent", Tool: tc.tool, Activity: "Question: Skip invalid entries?", BlockedSince: blockedAt})
+			step(t, j)
+			if got := len(runner.sends) == 1; got != tc.wantAlert {
+				t.Fatalf("sends = %v, want an alert: %v", runner.sends, tc.wantAlert)
+			}
+			pane := loadPane(t, j.store.Root(), "qm-worker")
+			if pane.State != "blocked" {
+				t.Fatalf("the worker stopped showing as blocked: %+v", pane)
+			}
+			if !tc.wantAlert && pane.BlockedAlerted {
+				t.Fatal("a skipped alert was acknowledged")
+			}
+		})
+	}
+}
+
 func TestInactivityAlertUsesLatestWorkAndOnlySendsOnce(t *testing.T) {
 	t.Parallel()
 	j, runner := newAlertFixture(t)

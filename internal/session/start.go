@@ -11,6 +11,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/agentavailability"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/sessiontheme"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -190,6 +191,11 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 			brief := ""
 			model := ""
 			reasoningEffort := ""
+			// A worker of a harness that supports it runs headless under a launcher.
+			mode := ""
+			if role == roleWorker && binding.Role == agent.RoleAgent && agent.SpecOf(provider.Name()).Runtime.Headless {
+				mode = state.ModeHeadless
+			}
 			if binding.Role == agent.RoleAgent {
 				prompt = opts.Prompt
 				brief = workerParentBrief(opts.MasterID, opts.SystemBrief)
@@ -211,6 +217,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				Model:           model,
 				ReasoningEffort: reasoningEffort,
 				LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
+				Mode:            mode,
 			})
 			if resumeID != "" {
 				agentResume[binding.Role] = resumeInfo{
@@ -225,6 +232,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				ResumeID:        resumeID,
 				Model:           model,
 				ReasoningEffort: reasoningEffort,
+				Mode:            mode,
 			})
 		}
 
@@ -248,6 +256,19 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 	runtime := launchRuntime(launchAgents)
 	launch := func(ctx context.Context, sessionID string) error {
 		runtimeDir := state.NewRuntimeDir(s.Store.Root(), sessionID)
+		// A headless worker's launcher binds a Unix socket in its runtime
+		// directory; a state root too deep for one is refused here, where the error
+		// reaches the caller, and not in a pane nobody is watching.
+		for _, am := range manifestAgents {
+			if am.Mode != state.ModeHeadless {
+				continue
+			}
+			if _, err := launcher.SocketPath(runtimeDir); err != nil {
+				_ = s.Store.Delete(sessionID) // rollback manifest
+				return err
+			}
+			break
+		}
 		if err := prepareRuntimeDir(runtimeDir, sessionID, runtime); err != nil {
 			_ = s.Store.Delete(sessionID) // rollback manifest
 			return err

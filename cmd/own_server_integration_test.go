@@ -40,14 +40,36 @@ type rolloutFixture struct {
 	cli    string
 }
 
-func newRolloutFixture(t *testing.T, creation func() string) rolloutFixture {
+// useEchoLauncher stands in for the headless launcher a worker's pane starts
+// (QUESTMASTER_BIN agent claude ...): without it the pane would run this test
+// binary. The stub echoes what the test types, like the stand-in agent.
+func useEchoLauncher(t *testing.T) {
 	t.Helper()
-	root, home := t.TempDir(), t.TempDir()
+	stub := filepath.Join(t.TempDir(), "qm")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexec cat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QUESTMASTER_BIN", stub)
+}
+
+// newRolloutFixture builds a state root and tmux servers with a stand-in agent
+// that echoes its input; a caller-supplied agent executable replaces it.
+func newRolloutFixture(t *testing.T, creation func() string, agentBinary ...string) rolloutFixture {
+	t.Helper()
+	// A headless worker's launcher binds a Unix socket under the state root, and
+	// Start refuses a root too deep for that: t.TempDir's names are too long.
+	root, err := os.MkdirTemp("/tmp", "qmr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
+	home := t.TempDir()
 	t.Setenv(state.StateRootEnv, root)
 	t.Setenv("HOME", home)
 	t.Setenv("SHELL", "/bin/sh")
 	t.Setenv("QUESTMASTER_TMUX_LABEL", "test_named")
 	prependStubQuestmasterToPath(t)
+	useEchoLauncher(t)
 	if err := tmuxconfig.Prepare(root); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +88,9 @@ func newRolloutFixture(t *testing.T, creation func() string) rolloutFixture {
 	old, next := tmux.NewClient(legacy), tmux.NewClient(named)
 	router := tmuxroute.New(store, map[string]*tmux.Client{"default": tmux.NewClient(allPassRunner()), "dev_previous": old, "test_named": next}, creation, []string{paths.Config, paths.Enforced})
 	cli := filepath.Join(t.TempDir(), "fake-agent")
-	if err := os.WriteFile(cli, []byte("#!/bin/sh\nexec cat\n"), 0o755); err != nil {
+	if len(agentBinary) > 0 {
+		cli = agentBinary[0]
+	} else if err := os.WriteFile(cli, []byte("#!/bin/sh\nexec cat\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	registry, err := agent.NewRegistry(&agent.Config{
@@ -132,6 +156,12 @@ func TestIntegrationMixedRollout(t *testing.T) {
 	m, err := f.store.Read(worker.SessionID)
 	if err != nil || m.TmuxServer != "test_named" {
 		t.Fatalf("worker route = %q, %v", m.TmuxServer, err)
+	}
+	// This test is about routing between tmux servers. A headless worker takes
+	// messages over Claude's own socket, which the stand-in pane has no process
+	// for, so the worker becomes a TUI worker and messages type into its pane.
+	if err := f.store.Update(worker.SessionID, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+		t.Fatal(err)
 	}
 	childEnv, err := f.named.Run(t.Context(), "show-environment", "-t", tmux.SessionTarget(worker.SessionID))
 	if err != nil || !strings.Contains(childEnv, "QUESTMASTER_TMUX_SERVER=test_named") || !strings.Contains(childEnv, "QUESTMASTER_TMUX_LABEL=test_named") {

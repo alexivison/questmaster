@@ -29,6 +29,14 @@ func TestIntegrationHandoffRefreshesMasterAndWorkers(t *testing.T) {
 func testHandoffGroup(t *testing.T, workerFails bool) {
 	t.Helper()
 	runner := baseIndexOneRunner(t)
+	// A worker starts headless, so its first pane runs the launcher. A stub
+	// keeps that pane from running this test binary; the test converts the
+	// worker to a TUI one right after.
+	stub := filepath.Join(t.TempDir(), "qm")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexec sleep 600\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QUESTMASTER_BIN", stub)
 	svc := fakeAgentService(t, runner, `
 for arg do
 	case "$arg" in
@@ -58,6 +66,18 @@ exec sleep 600
 			Title: title, Cwd: t.TempDir(), Registry: svc.Registry, ResumeIDs: map[string]string{"claude": resumeID},
 		})
 		if err != nil {
+			t.Fatal(err)
+		}
+		// The stand-in agent is a shell script, not a stream-json Claude, so these
+		// workers run as TUI workers: the manifest changes mode and the session
+		// restarts under the stand-in. Handoff keeps a worker's mode.
+		if err := svc.Store.Update(worker.SessionID, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Client.KillSession(ctx, worker.SessionID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Continue(ctx, worker.SessionID); err != nil {
 			t.Fatal(err)
 		}
 		return worker

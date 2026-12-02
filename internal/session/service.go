@@ -50,6 +50,8 @@ type Service struct {
 
 	// lifecycleTimeout overrides defaultLifecycleTimeout in tests.
 	lifecycleTimeout time.Duration
+	// tuiInboxTimeout overrides defaultTUIInboxTimeout in tests.
+	tuiInboxTimeout time.Duration
 }
 
 const (

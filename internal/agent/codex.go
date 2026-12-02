@@ -17,7 +17,6 @@ var codexSpec = Spec{
 	EnvVar:         "CODEX_THREAD_ID",
 	BinaryEnvVar:   "CODEX_BIN",
 	FallbackPath:   "/opt/homebrew/bin/codex",
-	Filter:         filterCodex,
 	Runtime:        codexRuntime,
 	Efforts:        EffortSourceCodexCache,
 	EffortModel:    EffortSourceCodexConfig,

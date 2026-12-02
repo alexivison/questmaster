@@ -193,6 +193,18 @@ func serveContractFixtures() []contractFixture {
 			},
 			DisplayColor: "violet",
 			Class:        "wizard",
+			Mode:         "tui",
+		}, {
+			ID:              "qm-claude",
+			Title:           "Run the tests",
+			Status:          "active",
+			State:           "working",
+			Agent:           "claude",
+			ParentID:        "qm-demo",
+			Mode:            "headless",
+			Model:           "claude-sonnet-5-5",
+			ReasoningEffort: "medium",
+			Repo:            RepoSnapshot{Identity: "/tmp/questmaster/.git", Name: "questmaster", Color: "green"},
 		}, {
 			ID:         "qm-pi",
 			Title:      "Inspect the index",

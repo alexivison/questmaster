@@ -525,3 +525,22 @@ func TestHookClaudeNarrationAfterSayReplacesPlate(t *testing.T) {
 		t.Fatalf("plate line = %q, want the newer narration", got)
 	}
 }
+
+// A headless (claude -p) worker writes the same assistant records, marked with
+// the SDK entrypoint, and --thinking-display summarized fills the thinking text
+// the Worker Log narration reads.
+func TestClaudeNarrationsInLineReadsHeadlessTranscriptRecords(t *testing.T) {
+	t.Parallel()
+	line := `{"type":"assistant","entrypoint":"sdk-cli","thinkingDisplay":"summarized","thinkingDurationMs":1073,` +
+		`"timestamp":"` + claudeNarrationFirstAt + `","message":{"role":"assistant","model":"claude-haiku-5-5","content":` +
+		`[{"type":"thinking","thinking":"I'll read the config first.","signature":"c2ln"}]}}`
+	got := claudeNarrationTexts(claudeNarrationsInLine([]byte(line)))
+	if len(got) != 1 || got[0] != "I'll read the config first." {
+		t.Fatalf("narrations = %q", got)
+	}
+	// With no summary the block is empty and stays hidden, as in the TUI.
+	empty := strings.Replace(line, "I'll read the config first.", "", 1)
+	if got := claudeNarrationsInLine([]byte(empty)); len(got) != 0 {
+		t.Fatalf("an empty thinking block produced narration: %v", got)
+	}
+}

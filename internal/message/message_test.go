@@ -5,6 +5,7 @@ package message
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -981,63 +982,6 @@ func TestBroadcastFrom_LiveWorkerResolveFailureIsSurfaced(t *testing.T) {
 // Read tests
 // ---------------------------------------------------------------------------
 
-func TestRead_Success(t *testing.T) {
-	t.Parallel()
-	store := setupStore(t)
-	createManifest(t, store, "qm-w1", "worker1", "")
-
-	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
-		if len(args) >= 1 && args[0] == "has-session" {
-			return "", nil
-		}
-		if len(args) >= 1 && args[0] == "list-panes" {
-			return "1 0 agent", nil
-		}
-		if len(args) >= 1 && args[0] == "capture-pane" {
-			return "⏺ Bash(npx openspec new 2>&1)\n⎿ Error: Exit code 1\n   npm error could not determine executable\n\nsome noise\n⏺ Edited file.go\n⎿ Done\n❯ done", nil
-		}
-		return "", &tmux.ExitError{Code: 1}
-	}}
-	svc := newService(store, runner)
-	output, err := svc.Read(t.Context(), "qm-w1", 50)
-	if err != nil {
-		t.Fatalf("read: %v", err)
-	}
-	want := "⏺ Bash(npx openspec new 2>&1)\n⎿ Error: Exit code 1\nnpm error could not determine executable\n⏺ Edited file.go\n⎿ Done"
-	if output != want {
-		t.Fatalf("expected filtered output %q, got %q", want, output)
-	}
-}
-
-func TestRead_CodexWorkerUsesWizardFilter(t *testing.T) {
-	t.Parallel()
-	store := setupStore(t)
-	createManifest(t, store, "qm-w1", "worker1", "")
-	setAgent(t, store, "qm-w1", "codex")
-
-	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
-		if len(args) >= 1 && args[0] == "has-session" {
-			return "", nil
-		}
-		if len(args) >= 1 && args[0] == "list-panes" {
-			return "1 0 agent", nil
-		}
-		if len(args) >= 1 && args[0] == "capture-pane" {
-			return "• I shall inspect the file.\n⏺ Ran rg foo\n⎿ found it\n", nil
-		}
-		return "", &tmux.ExitError{Code: 1}
-	}}
-	svc := newService(store, runner)
-	output, err := svc.Read(t.Context(), "qm-w1", 50)
-	if err != nil {
-		t.Fatalf("read: %v", err)
-	}
-	want := "• I shall inspect the file.\n⏺ Ran rg foo\n⎿ found it"
-	if output != want {
-		t.Fatalf("expected wizard-filtered output %q, got %q", want, output)
-	}
-}
-
 func TestReadPlainTerminalCapturesWorkspacePaneRaw(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
@@ -1106,136 +1050,101 @@ func TestRead_PiUsesActivitySidecarWithoutCapture(t *testing.T) {
 	}
 }
 
-func TestRead_PiFallsBackToRawCaptureWhenSidecarMissing(t *testing.T) {
-	t.Parallel()
-	store := setupStore(t)
-	sessionID := "qm-pi-read-raw"
-	createManifest(t, store, sessionID, "pi worker", "")
-	setAgent(t, store, sessionID, "pi")
-	removePiActivitySidecar(t, sessionID)
-
-	var captureArgs []string
-	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
+// noPaneCaptureRunner is a running session whose pane must never be read.
+func noPaneCaptureRunner(t *testing.T) *mockRunner {
+	t.Helper()
+	return &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
 		if len(args) >= 1 && args[0] == "has-session" {
 			return "", nil
 		}
-		if len(args) >= 1 && args[0] == "list-panes" {
-			return "1 0 agent", nil
-		}
-		if len(args) >= 1 && args[0] == "capture-pane" {
-			captureArgs = args
-			return "\x1b[32mfirst raw line\x1b[0m\n\n  second raw line  \nthird raw line\n", nil
+		if len(args) >= 1 && (args[0] == "list-panes" || args[0] == "capture-pane") {
+			t.Errorf("an agent session's pane was read: tmux %v", args)
 		}
 		return "", &tmux.ExitError{Code: 1}
 	}}
-	svc := newService(store, runner)
-	output, err := svc.Read(t.Context(), sessionID, 2)
-	if err != nil {
-		t.Fatalf("read: %v", err)
-	}
-	want := "[raw Pi pane output — no usable activity sidecar]\nsecond raw line\nthird raw line"
-	if output != want {
-		t.Fatalf("expected raw Pi fallback %q, got %q", want, output)
-	}
-	found := false
-	for _, arg := range captureArgs {
-		if arg == "-2" {
-			found = true
+}
+
+func recordFeed(t *testing.T, store *state.Store, workerID string, entries ...[2]string) {
+	t.Helper()
+	at := time.Now().Add(-time.Minute)
+	for i, e := range entries {
+		if err := workerfeed.RecordChatEntryAt(store.Root(), workerID, e[0], e[1], at.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatalf("record feed entry: %v", err)
 		}
-	}
-	if !found {
-		t.Fatalf("expected -2 in capture args, got %v", captureArgs)
 	}
 }
 
-func TestRead_NonPiFilteringUnchanged(t *testing.T) {
+func TestRead_AgentWorkerReadsItsFeedNotItsPane(t *testing.T) {
 	t.Parallel()
-
-	cases := []struct {
-		name  string
-		agent string
-		raw   string
-		want  string
-	}{
-		{
-			name:  "claude",
-			agent: "claude",
-			raw:   "plain pane text\n⏺ Claude tool\n⎿ Claude result\n❯ user prompt\n• Codex-only note\n",
-			want:  "⏺ Claude tool\n⎿ Claude result",
-		},
-		{
-			name:  "codex",
-			agent: "codex",
-			raw:   "plain pane text\n• Codex note\n⏺ Codex tool\n⎿ Codex result\n",
-			want:  "• Codex note\n⏺ Codex tool\n⎿ Codex result",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, agentName := range []string{"claude", "codex", "pi", "opencode"} {
+		t.Run(agentName, func(t *testing.T) {
 			t.Parallel()
 			store := setupStore(t)
-			sessionID := "qm-read-filter-" + tc.name
-			createManifest(t, store, sessionID, tc.name+" worker", "")
-			setAgent(t, store, sessionID, tc.agent)
-
-			runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
-				if len(args) >= 1 && args[0] == "has-session" {
-					return "", nil
-				}
-				if len(args) >= 1 && args[0] == "list-panes" {
-					return "1 0 agent", nil
-				}
-				if len(args) >= 1 && args[0] == "capture-pane" {
-					return tc.raw, nil
-				}
-				return "", &tmux.ExitError{Code: 1}
-			}}
-			svc := newService(store, runner)
-			output, err := svc.Read(t.Context(), sessionID, 50)
+			createManifest(t, store, "qm-master", "master", "master")
+			workerID := "qm-feed-" + agentName
+			createWorkerManifest(t, store, workerID, "qm-master")
+			setAgent(t, store, workerID, agentName)
+			recordFeed(t, store, workerID,
+				[2]string{"instructions", "fix the login bug"},
+				[2]string{"action", "Bash"},
+				[2]string{"action", "Edit"},
+				[2]string{"report", "all fixed"},
+			)
+			output, err := newService(store, noPaneCaptureRunner(t)).Read(t.Context(), workerID, 50)
 			if err != nil {
 				t.Fatalf("read: %v", err)
 			}
-			if output != tc.want {
-				t.Fatalf("expected %s filtered output %q, got %q", tc.agent, tc.want, output)
+			for _, want := range []string{"[Instructions] fix the login bug", "Cast [Bash] [Edit]", "[Report] all fixed"} {
+				if !strings.Contains(output, want) {
+					t.Errorf("output lacks %q:\n%s", want, output)
+				}
 			}
 		})
 	}
 }
 
-func TestRead_CustomLineCount(t *testing.T) {
+func TestRead_LineCountBoundsTheFeed(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createManifest(t, store, "qm-w1", "worker1", "")
-
-	var captureArgs []string
-	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
-		if len(args) >= 1 && args[0] == "has-session" {
-			return "", nil
-		}
-		if len(args) >= 1 && args[0] == "list-panes" {
-			return "1 0 agent", nil
-		}
-		if len(args) >= 1 && args[0] == "capture-pane" {
-			captureArgs = args
-			return "⏺ output", nil
-		}
-		return "", &tmux.ExitError{Code: 1}
-	}}
-	svc := newService(store, runner)
-	_, err := svc.Read(t.Context(), "qm-w1", 200)
+	createManifest(t, store, "qm-master", "master", "master")
+	createWorkerManifest(t, store, "qm-w1", "qm-master")
+	var entries [][2]string
+	for i := 1; i <= 6; i++ {
+		entries = append(entries, [2]string{"say", fmt.Sprintf("line-%d", i)})
+	}
+	recordFeed(t, store, "qm-w1", entries...)
+	svc := newService(store, noPaneCaptureRunner(t))
+	two, err := svc.Read(t.Context(), "qm-w1", 2)
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	// Verify -S -200 was passed
-	found := false
-	for _, a := range captureArgs {
-		if a == "-200" {
-			found = true
-		}
+	if strings.Contains(two, "line-4") || !strings.Contains(two, "line-5") || !strings.Contains(two, "line-6") {
+		t.Fatalf("lines=2 returned %q, want only the newest two entries", two)
 	}
-	if !found {
-		t.Fatalf("expected -200 in capture args, got %v", captureArgs)
+	// No count reads the default tail rather than nothing.
+	all, err := svc.Read(t.Context(), "qm-w1", 0)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if !strings.Contains(all, "line-1") || !strings.Contains(all, "line-6") {
+		t.Fatalf("lines=0 returned %q, want the default tail", all)
+	}
+}
+
+func TestRead_WithoutFeedFallsBackToActivityThenNothing(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	sessionID := "qm-read-activity"
+	createManifest(t, store, sessionID, "worker", "")
+	setAgent(t, store, sessionID, "pi")
+	svc := newService(store, noPaneCaptureRunner(t))
+
+	if output, err := svc.Read(t.Context(), sessionID, 10); err != nil || output != "(no recorded activity)" {
+		t.Fatalf("nothing recorded: %q, %v", output, err)
+	}
+	writePiActivityState(t, sessionID, piActivityFixture{State: "working", Activity: "Editing main.go"})
+	if output, err := svc.Read(t.Context(), sessionID, 10); err != nil || output != "Editing main.go" {
+		t.Fatalf("activity snippet: %q, %v", output, err)
 	}
 }
 

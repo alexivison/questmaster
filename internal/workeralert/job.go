@@ -185,6 +185,11 @@ func (j *Job) step(ctx context.Context) error {
 		if episode.blocked && pane.State != "blocked" {
 			continue
 		}
+		if episode.blocked && headlessQuestion(worker, pane) {
+			// The launcher has already reported this question to the master, who
+			// answers it with a plain send; the tracker still shows the block.
+			continue
+		}
 		delivered := j.delivered[worker.SessionID]
 		if !delivered.matches(episode) {
 			if heldMasters[parent] {
@@ -233,6 +238,11 @@ func (j *Job) step(ctx context.Context) error {
 	}
 	j.hasWork.Store(hasWorkers || len(errs) > 0)
 	return errors.Join(errs...)
+}
+
+// headlessQuestion reports whether a block is a headless worker's open question.
+func headlessQuestion(worker state.Manifest, pane state.PaneState) bool {
+	return worker.AgentMode() == state.ModeHeadless && pane.Tool == "AskUserQuestion"
 }
 
 func (j *Job) checkPendingAlert(workerID string, episode alertEpisode, now time.Time) error {
