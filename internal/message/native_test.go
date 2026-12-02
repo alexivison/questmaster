@@ -893,3 +893,151 @@ func TestClaudeHeadlessOnlyTheOwnMasterOrTheUserAnswers(t *testing.T) {
 		})
 	}
 }
+
+// headlessPiFixture sets up a headless Pi worker. Its extension's socket is in
+// the runtime directory when listen is set, next to the launcher's.
+type headlessPiFixture struct {
+	svc      *Service
+	id       string
+	runtime  string
+	sent     *[]string
+	listener net.Listener
+}
+
+func newHeadlessPiFixture(t *testing.T, listen bool) *headlessPiFixture {
+	t.Helper()
+	runtime, err := os.MkdirTemp("/tmp", "qm-pi-headless-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(runtime) })
+	if err := os.Chmod(runtime, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	id := filepath.Base(runtime)
+	store := setupStore(t)
+	if err := store.Create(state.Manifest{
+		SessionID: id, TmuxServer: "dev_previous", Title: id, Cwd: "/tmp", SessionType: "worker",
+		RuntimeDir: runtime,
+		Agents:     []state.AgentManifest{{Name: "pi", Role: agentRole, CLI: "/usr/bin/pi", Window: 1, Mode: state.ModeHeadless}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f := &headlessPiFixture{id: id, runtime: runtime, sent: new([]string)}
+	f.svc = newService(store, idleAndSendRunner(f.sent))
+	if listen {
+		socket := filepath.Join(runtime, "pi.sock")
+		if f.listener, err = net.Listen("unix", socket); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.listener.Close() })
+		if err := os.Chmod(socket, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+// acknowledge takes one frame and answers it with status.
+func (f *headlessPiFixture) acknowledge(status string) <-chan string {
+	got := make(chan string, 1)
+	go func() {
+		conn, err := f.listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		var request piMessageRequest
+		_ = json.NewDecoder(conn).Decode(&request)
+		got <- request.Message
+		_, _ = conn.Write([]byte(`{"id":"` + request.ID + `","status":"` + status + `"}` + "\n"))
+	}()
+	return got
+}
+
+func TestPiHeadlessDeliversThroughTheExtensionSocket(t *testing.T) {
+	f := newHeadlessPiFixture(t, true)
+	got := f.acknowledge("accepted")
+	delivery, err := f.svc.Relay(t.Context(), f.id, "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delivery != DeliveryAccepted {
+		t.Fatalf("delivery = %q, want %q", delivery, DeliveryAccepted)
+	}
+	if msg := <-got; msg != "[FROM:external] hello" {
+		t.Fatalf("frame = %q", msg)
+	}
+	if len(*f.sent) != 0 {
+		t.Fatalf("a headless worker was typed into: %v", *f.sent)
+	}
+}
+
+func TestPiHeadlessNeverFallsBackToTmux(t *testing.T) {
+	cases := map[string]func(f *headlessPiFixture){
+		"no extension socket": func(f *headlessPiFixture) {},
+		"a refused frame":     func(f *headlessPiFixture) { f.acknowledge("rejected") },
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHeadlessPiFixture(t, name != "no extension socket")
+			setup(f)
+			delivery, err := f.svc.Relay(t.Context(), f.id, "hello")
+			if err == nil {
+				t.Fatalf("delivery = %q with no error; a headless worker has no keystroke path", delivery)
+			}
+			if !strings.Contains(err.Error(), "headless Pi cannot take tmux keystrokes") {
+				t.Errorf("err = %v", err)
+			}
+			if len(*f.sent) != 0 {
+				t.Fatalf("keystrokes were sent to a headless worker: %v", *f.sent)
+			}
+		})
+	}
+}
+
+func TestPiTUIWorkerStillFallsBackToTmux(t *testing.T) {
+	f := newHeadlessPiFixture(t, false)
+	if err := f.svc.store.Update(f.id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+		t.Fatal(err)
+	}
+	delivery, err := f.svc.Relay(t.Context(), f.id, "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delivery != DeliverySubmitted || len(*f.sent) == 0 {
+		t.Fatalf("delivery = %q, sent = %v", delivery, *f.sent)
+	}
+}
+
+func TestPiHeadlessMessageAnswersAnOpenDialog(t *testing.T) {
+	f := newHeadlessPiFixture(t, true)
+	texts := serveLauncher(t, f.runtime, func(string) (launcher.Response, error) {
+		return launcher.Response{OK: true, Answered: true}, nil
+	})
+	frames := make(chan struct{}, 1)
+	go func() {
+		if conn, err := f.listener.Accept(); err == nil {
+			conn.Close()
+			frames <- struct{}{}
+		}
+	}()
+	delivery, err := f.svc.Relay(t.Context(), f.id, "green")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delivery != DeliveryAccepted {
+		t.Fatalf("delivery = %q, want %q", delivery, DeliveryAccepted)
+	}
+	if len(*texts) != 1 || (*texts)[0] != "answer:green" {
+		t.Fatalf("the launcher was offered %q, want the bare answer without the sender tag", *texts)
+	}
+	select {
+	case <-frames:
+		t.Fatal("an answered message also started a new turn through Pi's socket")
+	case <-time.After(150 * time.Millisecond):
+	}
+	if len(*f.sent) != 0 {
+		t.Fatalf("keystrokes sent: %v", *f.sent)
+	}
+}

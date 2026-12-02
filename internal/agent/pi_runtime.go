@@ -9,11 +9,13 @@ import (
 	"strings"
 
 	"github.com/alexivison/questmaster/internal/hooks"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
 var piRuntime = Runtime{
 	Hook:                HookPi,
+	Headless:            true,
 	NeedsPrivateRuntime: true,
 	AccentFile:          "pi-accent",
 	newHookInstaller:    func() hooks.Installer { return hooks.NewPiInstaller("") },
@@ -44,8 +46,13 @@ func installPiExtension(root string) error {
 	return nil
 }
 
+// validatePiRuntimeDir checks both sockets the runtime directory holds: the
+// extension's, and the launcher's, whose name is one byte longer.
 func validatePiRuntimeDir(dir string) error {
-	_, err := state.PiSocketPath(dir)
+	if _, err := state.PiSocketPath(dir); err != nil {
+		return err
+	}
+	_, err := launcher.SocketPath(dir)
 	return err
 }
 

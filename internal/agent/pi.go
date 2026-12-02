@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/alexivison/questmaster/internal/config"
@@ -43,27 +44,47 @@ func (p *Pi) BuildCmd(opts CmdOpts) string {
 		binary = p.Binary()
 	}
 
-	cmd := fmt.Sprintf("export PATH=%s; %s; exec %s",
-		config.ShellQuote(opts.AgentPath), piIdentityExports(opts), config.ShellQuote(binary))
+	var flags string
 	if extension := state.PiExtensionPath(opts.StateRoot); extension != "" {
-		cmd += " -e " + config.ShellQuote(extension)
+		flags += " -e " + config.ShellQuote(extension)
 	}
 	if opts.Title != "" {
-		cmd += " --name " + config.ShellQuote(opts.Title)
+		flags += " --name " + config.ShellQuote(opts.Title)
 	}
 	systemPrompt := systemPromptForRole(opts.Role, opts.Class, p.MasterPrompt(), p.WorkerPrompt(), opts.SystemBrief)
 	if systemPrompt != "" {
-		cmd += " --append-system-prompt " + config.ShellQuote(systemPrompt)
+		flags += " --append-system-prompt " + config.ShellQuote(systemPrompt)
 	}
 	if opts.Role == RoleMaster && opts.SystemBrief != "" {
-		cmd += " --append-system-prompt " + config.ShellQuote(opts.SystemBrief)
+		flags += " --append-system-prompt " + config.ShellQuote(opts.SystemBrief)
 	}
 	if opts.Model != "" {
-		cmd += " --model " + config.ShellQuote(opts.Model)
+		flags += " --model " + config.ShellQuote(opts.Model)
 	}
 	if opts.ReasoningEffort != "" {
-		cmd += " --thinking " + config.ShellQuote(opts.ReasoningEffort)
+		flags += " --thinking " + config.ShellQuote(opts.ReasoningEffort)
 	}
+
+	if opts.Mode == state.ModeHeadless {
+		// The pane runs a launcher that owns a headless Pi (--mode rpc). The session
+		// flags follow "--" and are shared with the TUI the launcher switches to.
+		launcher := opts.LauncherBinary
+		if launcher == "" {
+			launcher, _ = os.Executable()
+		}
+		cmd := fmt.Sprintf("export PATH=%s; %s; exec %s agent pi --binary %s",
+			config.ShellQuote(opts.AgentPath), piIdentityExports(opts), config.ShellQuote(launcher), config.ShellQuote(binary))
+		if opts.ResumeID != "" {
+			cmd += " --resume " + config.ShellQuote(opts.ResumeID)
+		}
+		if opts.Prompt != "" {
+			cmd += " --prompt " + config.ShellQuote(opts.Prompt)
+		}
+		return cmd + " --" + flags
+	}
+
+	cmd := fmt.Sprintf("export PATH=%s; %s; exec %s",
+		config.ShellQuote(opts.AgentPath), piIdentityExports(opts), config.ShellQuote(binary)) + flags
 	if opts.ResumeID != "" {
 		cmd += " --session " + config.ShellQuote(opts.ResumeID)
 	}

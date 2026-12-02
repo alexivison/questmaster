@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -46,7 +47,18 @@ type piMessageAck struct {
 	Status string `json:"status"`
 }
 
+// sendPi delivers through the Pi extension's messaging socket. A headless worker
+// has no terminal to type into, so for it every refusal is a real failure:
+// nothing may fall back to tmux keystrokes.
 func sendPi(ctx context.Context, msg InboxMessage) error {
+	err := sendPiSocket(ctx, msg)
+	if err != nil && errors.Is(err, ErrInboxUnavailable) && msg.Manifest.AgentMode() == state.ModeHeadless {
+		return fmt.Errorf("headless Pi cannot take tmux keystrokes: %s", strings.TrimPrefix(err.Error(), ErrInboxUnavailable.Error()+": "))
+	}
+	return err
+}
+
+func sendPiSocket(ctx context.Context, msg InboxMessage) error {
 	frame, id, err := piFrame(msg.Text)
 	if err != nil {
 		return err

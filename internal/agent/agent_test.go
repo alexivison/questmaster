@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 const wantClaudeDisableTipsArg = "--settings '{\"spinnerTipsEnabled\":false,\"crossSessionInbound\":\"accept\"}'"
@@ -644,6 +646,50 @@ func TestPiBuildCmdWithResume(t *testing.T) {
 	})
 	if !strings.Contains(got, " --session '"+resumeID+"'") {
 		t.Fatalf("BuildCmd(resume) missing --session UUID: %q", got)
+	}
+}
+
+// TestPiBuildCmdHeadlessRunsTheLauncher pins the launcher's command line: the
+// identity exports the extension reads stay in the pane's environment, the first
+// turn and the resume id are the launcher's own flags, and the session flags
+// follow "--" exactly as the TUI command carries them.
+func TestPiBuildCmdHeadlessRunsTheLauncher(t *testing.T) {
+	t.Parallel()
+
+	opts := CmdOpts{
+		Binary: "/opt/homebrew/bin/pi", AgentPath: "/tmp/bin:/usr/bin", Role: RoleWorker,
+		Title: "scan repo", StateRoot: "/state", Model: "openai/custom", ReasoningEffort: "high",
+		Prompt: "inspect it", ResumeID: "019dee69-5623-75c9-9317-04bf7f94e92b",
+		LauncherBinary: "/app/qm",
+	}
+	headless := opts
+	headless.Mode = state.ModeHeadless
+	got := NewPi(AgentConfig{}).BuildCmd(headless)
+
+	wantHead := "export PATH='/tmp/bin:/usr/bin'; export QUESTMASTER_ROLE='worker' QUESTMASTER_TITLE='scan repo'; " +
+		"exec '/app/qm' agent pi --binary '/opt/homebrew/bin/pi' --resume '019dee69-5623-75c9-9317-04bf7f94e92b' --prompt 'inspect it' -- " +
+		"-e '/state/pi/questmaster-pi-messaging.ts' --name 'scan repo' --append-system-prompt "
+	if !strings.HasPrefix(got, wantHead) {
+		t.Fatalf("BuildCmd() = %q, want prefix %q", got, wantHead)
+	}
+	if !strings.HasSuffix(got, " --model 'openai/custom' --thinking 'high'") {
+		t.Errorf("BuildCmd() = %q, want the model and thinking flags last", got)
+	}
+	// The launcher owns the conversation (--session-id) and the mode (--mode rpc);
+	// the system prompt is left out of the search, since it mentions flags.
+	head, _, _ := strings.Cut(got, " --append-system-prompt ")
+	for _, unwanted := range []string{" --session ", " --mode", " --session-id"} {
+		if strings.Contains(head, unwanted) {
+			t.Errorf("BuildCmd() head = %q carries %q", head, unwanted)
+		}
+	}
+
+	// The same session flags open the TUI.
+	tui := NewPi(AgentConfig{}).BuildCmd(opts)
+	_, headlessFlags, _ := strings.Cut(got, " -- ")
+	_, tuiFlags, _ := strings.Cut(tui, "exec '/opt/homebrew/bin/pi'")
+	if !strings.HasPrefix(tuiFlags, " "+headlessFlags) {
+		t.Errorf("TUI flags %q do not start with the launcher's session flags %q", tuiFlags, headlessFlags)
 	}
 }
 

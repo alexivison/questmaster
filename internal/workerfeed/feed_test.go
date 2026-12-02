@@ -875,8 +875,10 @@ func TestThinkingEntriesStayOutOfTheAppFeedAndHistory(t *testing.T) {
 	t.Run("the app feed never carries them and its windows count only visible entries", func(t *testing.T) {
 		t.Parallel()
 		for name, read := range map[string]func() (Response, error){
-			"raw":    func() (Response, error) { return ReadSince(root, "qm-master", nil) },
-			"native": func() (Response, error) { return ReadSinceWithVisibleWorkers(root, "qm-master", nil, []string{"qm-w1"}) },
+			"raw": func() (Response, error) { return ReadSince(root, "qm-master", nil) },
+			"native": func() (Response, error) {
+				return ReadSinceWithVisibleWorkers(root, "qm-master", nil, []string{"qm-w1"})
+			},
 			"hidden": func() (Response, error) { return ReadSinceWithVisibleWorkers(root, "qm-master", nil, []string{}) },
 		} {
 			got, err := read()

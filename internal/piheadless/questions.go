@@ -1,0 +1,277 @@
+//go:build linux || darwin
+
+package piheadless
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/alexivison/questmaster/internal/launcher"
+)
+
+// Extension dialogs. In RPC mode an extension's ctx.ui.select, confirm, input and
+// editor calls become
+//
+//	{"type":"extension_ui_request","id":"I","method":"select","title":"...","options":["a","b"],"timeout":10000}
+//
+// on stdout, and the extension waits for
+//
+//	{"type":"extension_ui_response","id":"I","value":"a"}        select, input, editor
+//	{"type":"extension_ui_response","id":"I","confirmed":true}   confirm
+//	{"type":"extension_ui_response","id":"I","cancelled":true}   any dialog
+//
+// (Pi 1.6.1, docs/rpc-extension-ui.md). The launcher holds each dialog open as a
+// question for the master, reported through the normal report path, and a plain
+// `questmaster send <worker> "<answer>"` answers the oldest. The other requests
+// (notify, setStatus, setWidget, setTitle, set_editor_text) expect no reply and
+// are ignored. A dialog with a timeout resolves itself in Pi when it expires, with
+// no word to the client, so the launcher drops the question on the same clock.
+
+const (
+	// maxOpenQuestions bounds the queue; a dialog past it is cancelled.
+	maxOpenQuestions = 4
+	reportTimeout    = 30 * time.Second
+	// maxPrefillChars bounds an editor's prefilled text in the report.
+	maxPrefillChars = 1500
+)
+
+const (
+	methodSelect  = "select"
+	methodConfirm = "confirm"
+	methodInput   = "input"
+	methodEditor  = "editor"
+)
+
+var yesNo = []launcher.Option{{Label: "Yes"}, {Label: "No"}}
+
+// question is one open dialog.
+type question struct {
+	id     string
+	method string
+	q      launcher.Question
+	timer  *time.Timer
+}
+
+type uiRequest struct {
+	ID          string   `json:"id"`
+	Method      string   `json:"method"`
+	Title       string   `json:"title"`
+	Message     string   `json:"message"`
+	Placeholder string   `json:"placeholder"`
+	Prefill     string   `json:"prefill"`
+	Options     []string `json:"options"`
+	Timeout     int64    `json:"timeout"`
+}
+
+func (r *run) handleUIRequest(line []byte) {
+	var req uiRequest
+	if err := json.Unmarshal(bytes.TrimSpace(line), &req); err != nil {
+		// Whatever it was, Pi may be waiting on it.
+		if id := jsonString(line, `"id":"`); id != "" {
+			r.logf("undecodable dialog %s cancelled: %v", id, err)
+			go r.sendUI(id, map[string]any{"cancelled": true})
+		}
+		return
+	}
+	switch req.Method {
+	case methodSelect, methodConfirm, methodInput, methodEditor:
+	default:
+		return // fire-and-forget: notify, setStatus, setWidget, setTitle, set_editor_text
+	}
+	q := &question{id: req.ID, method: req.Method, q: describe(req)}
+	r.mu.Lock()
+	if len(r.questions) >= maxOpenQuestions {
+		r.mu.Unlock()
+		r.logf("too many open questions; cancelling dialog %s", req.ID)
+		go r.sendUI(req.ID, map[string]any{"cancelled": true})
+		return
+	}
+	r.questions = append(r.questions, q)
+	first := len(r.questions) == 1
+	r.mu.Unlock()
+	if req.Timeout > 0 {
+		q.timer = time.AfterFunc(time.Duration(req.Timeout)*time.Millisecond, func() { r.expire(q.id) })
+	}
+	if first {
+		r.reportHead()
+	}
+}
+
+// describe turns a dialog into the neutral question the master is asked.
+func describe(req uiRequest) launcher.Question {
+	q := launcher.Question{Text: req.Title}
+	switch req.Method {
+	case methodSelect:
+		for _, o := range req.Options {
+			q.Options = append(q.Options, launcher.Option{Label: o})
+		}
+		q.OptionsOnly = true
+	case methodConfirm:
+		if req.Message != "" {
+			q.Text += "\n" + req.Message
+		}
+		q.Options, q.OptionsOnly = yesNo, true
+	case methodInput:
+		if req.Placeholder != "" {
+			q.Text += "\n(hint: " + req.Placeholder + ")"
+		}
+	case methodEditor:
+		if req.Prefill != "" {
+			prefill := []rune(req.Prefill)
+			if len(prefill) > maxPrefillChars {
+				prefill = append(prefill[:maxPrefillChars], '…')
+			}
+			q.Text += "\nCurrent text:\n" + string(prefill)
+		}
+	}
+	return q
+}
+
+// expire drops a question whose dialog Pi has already resolved on its timeout.
+func (r *run) expire(id string) {
+	if r.remove(id) {
+		r.logf("question %s timed out in Pi", id)
+	}
+}
+
+// remove forgets a question, reporting the next when it was the oldest, and says
+// whether it was open.
+func (r *run) remove(id string) bool {
+	r.mu.Lock()
+	removed, wasHead := false, false
+	for i, q := range r.questions {
+		if q.id == id {
+			if q.timer != nil {
+				q.timer.Stop()
+			}
+			r.questions = append(r.questions[:i], r.questions[i+1:]...)
+			removed, wasHead = true, i == 0
+			break
+		}
+	}
+	more := wasHead && len(r.questions) > 0
+	r.mu.Unlock()
+	if more {
+		r.reportHead()
+	}
+	return removed
+}
+
+// cancelQuestions cancels every open dialog, so no tool is left waiting on a
+// person while the run is being stopped.
+func (r *run) cancelQuestions() {
+	r.mu.Lock()
+	open := r.questions
+	r.questions = nil
+	r.mu.Unlock()
+	for _, q := range open {
+		if q.timer != nil {
+			q.timer.Stop()
+		}
+		if err := r.sendUI(q.id, map[string]any{"cancelled": true}); err != nil {
+			r.logf("cancel dialog %s: %v", q.id, err)
+		}
+	}
+}
+
+// sendUI writes a dialog's response.
+func (r *run) sendUI(id string, fields map[string]any) error {
+	msg := map[string]any{"type": "extension_ui_response", "id": id}
+	for k, v := range fields {
+		msg[k] = v
+	}
+	line, err := json.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	return r.send(append(line, '\n'))
+}
+
+// reportHead passes the oldest open question to the master as a report. Reports
+// go out one at a time in the order they were made. A failed report is logged;
+// the dialog's own hook still marks the worker blocked in the tracker.
+func (r *run) reportHead() {
+	r.mu.Lock()
+	if len(r.questions) == 0 {
+		r.mu.Unlock()
+		return
+	}
+	text := launcher.FormatQuestions(r.opts.SessionID, []launcher.Question{r.questions[0].q})
+	r.mu.Unlock()
+	r.logf("question open; reporting to the master")
+	r.report(text)
+}
+
+func (r *run) report(text string) {
+	select {
+	case r.reports <- text:
+	default:
+		r.logf("report dropped: the queue is full")
+	}
+}
+
+func (r *run) reportLoop() {
+	for {
+		select {
+		case text := <-r.reports:
+			if r.opts.Report == nil {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
+			if err := r.opts.Report(ctx, text); err != nil {
+				r.logf("report: %v", err)
+			}
+			cancel()
+		case <-r.done:
+			return
+		}
+	}
+}
+
+// answer gives the oldest open question its answer. With no question open it
+// reports that, and the caller delivers the text as an ordinary message. An
+// answer that does not fit the question is refused and the question stays open.
+func (r *run) answer(text string) (launcher.Response, func(), error) {
+	r.mu.Lock()
+	if len(r.questions) == 0 {
+		r.mu.Unlock()
+		return launcher.Response{OK: true}, nil, nil
+	}
+	q := r.questions[0]
+	r.mu.Unlock()
+
+	fields, err := q.resolve(text)
+	if err != nil {
+		return launcher.Response{}, nil, fmt.Errorf("the open question was not answered: %w", err)
+	}
+	// The question stays open until Pi has the answer.
+	if err := r.sendUI(q.id, fields); err != nil {
+		return launcher.Response{}, nil, fmt.Errorf("send the answer to Pi: %w", err)
+	}
+	r.remove(q.id)
+	return launcher.Response{OK: true, Answered: true}, nil, nil
+}
+
+// resolve maps a message to the dialog's response fields.
+func (q *question) resolve(text string) (map[string]any, error) {
+	if q.method == methodConfirm {
+		switch strings.ToLower(strings.TrimSpace(text)) {
+		case "y", "true":
+			text = "Yes"
+		case "n", "false":
+			text = "No"
+		}
+	}
+	answers, err := launcher.MatchAnswers([]launcher.Question{q.q}, text)
+	if err != nil {
+		return nil, err
+	}
+	if q.method == methodConfirm {
+		return map[string]any{"confirmed": answers[0] == "Yes"}, nil
+	}
+	return map[string]any{"value": answers[0]}, nil
+}

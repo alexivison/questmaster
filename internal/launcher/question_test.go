@@ -151,3 +151,25 @@ func TestAnswerTextIsBounded(t *testing.T) {
 		t.Fatalf("launcher got %d bytes", n)
 	}
 }
+
+func TestOptionsOnlyQuestionRefusesOtherText(t *testing.T) {
+	t.Parallel()
+	q := Question{Text: "Allow it?", Options: []Option{{Label: "Allow"}, {Label: "Block"}}, OptionsOnly: true}
+	if got := FormatQuestions("qm-7", []Question{q}); !strings.Contains(got, "The answer is one of the options, by label or number.") || strings.Contains(got, "your own words") {
+		t.Errorf("options-only question:\n%s", got)
+	}
+	for text, want := range map[string]string{"allow": "Allow", "2": "Block", " Block ": "Block"} {
+		got, err := MatchAnswers([]Question{q}, text)
+		if err != nil || len(got) != 1 || got[0] != want {
+			t.Errorf("MatchAnswers(%q) = %v, %v; want %q", text, got, err, want)
+		}
+	}
+	_, err := MatchAnswers([]Question{q}, "maybe")
+	if err == nil || !strings.Contains(err.Error(), `"maybe" is not one of the options: "Allow", "Block"`) {
+		t.Errorf("MatchAnswers(maybe) err = %v, want the options named", err)
+	}
+	// A question that also takes free text keeps passing it through.
+	if got, err := MatchAnswers([]Question{colorQuestion}, "green"); err != nil || got[0] != "green" {
+		t.Errorf("free-text question: %v, %v", got, err)
+	}
+}
