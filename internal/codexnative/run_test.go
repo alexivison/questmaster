@@ -239,23 +239,12 @@ func TestRunRefusesSecondSupervisorBeforeSocketPublication(t *testing.T) {
 	}
 }
 
-func privateListener(t *testing.T, path string) *net.UnixListener {
-	t.Helper()
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { listener.Close() })
-	if err := os.Chmod(path, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return listener
-}
-
-// staleSocket leaves an owner-only socket file at path that nothing listens on.
-// It binds and closes without ever listening. Closing a real listener is not
-// enough: a child that a parallel test forks while the listener is open holds a
-// copy of it until the child execs, and that copy still answers a dial.
+// staleSocket leaves an owner-only socket file that nothing listens on, as a
+// crashed app-server does. A listener closed in this process is not the same:
+// a child that a parallel test forks while the listener is open keeps the
+// socket connectable until it execs, so the probe sees a live owner and Run
+// refuses. A socket that was never listening refuses connections whoever
+// holds its descriptor.
 func staleSocket(t *testing.T, path string) {
 	t.Helper()
 	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
@@ -269,6 +258,19 @@ func staleSocket(t *testing.T, path string) {
 	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func privateListener(t *testing.T, path string) *net.UnixListener {
+	t.Helper()
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return listener
 }
 
 func launcherFixture(dir, mode string) func(string, ...string) *exec.Cmd {
