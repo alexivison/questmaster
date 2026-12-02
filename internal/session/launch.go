@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/alexivison/questmaster/internal/agent"
+	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/sessiontheme"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -104,7 +106,11 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 		return err
 	}
 
-	if err := s.launchAppWorkspace(ctx, lc.pane, lc.cwd, lc.master, lc.worker, lc.agentCmds); err != nil {
+	agentCmd, err := stageLaunchCommand(lc.runtimeDir, lc.agentCmds[agent.RoleAgent])
+	if err != nil {
+		return err
+	}
+	if err := s.launchAppWorkspace(ctx, lc.pane, lc.cwd, lc.master, lc.worker, map[agent.Role]string{agent.RoleAgent: agentCmd}); err != nil {
 		return err
 	}
 	if err := s.syncLaunchedPaneTitle(ctx, lc.sessionID, lc.pane); err != nil {
@@ -112,6 +118,28 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 	}
 
 	return nil
+}
+
+// launchScriptName is the private script an agent launch command is staged in.
+const launchScriptName = "launch.sh"
+
+// stageLaunchCommand keeps an agent launch command out of tmux's bounded
+// command message. The command carries the whole system prompt, project memory
+// note included, and shell quoting can multiply a quote-heavy note fourfold, so
+// it can pass the roughly 16 KB tmux accepts in one argument. The command goes
+// to a private script in the session's runtime directory, and tmux gets the
+// short command that runs it. Every agent launch stages (Start, Continue, the
+// restart of an exited agent, handoff), so no launch depends on a size.
+//
+// The shell opens the script, unlinks it, then runs the command from the same
+// directory and environment as an unstaged launch, so the agent receives the
+// same argv, environment and working directory.
+func stageLaunchCommand(dir, cmd string) (string, error) {
+	script := "#!/bin/sh\ncommand -p unlink \"$0\" 2>/dev/null\n" + cmd + "\n"
+	if err := state.WriteRuntimeFile(dir, launchScriptName, []byte(script)); err != nil {
+		return "", fmt.Errorf("stage agent launch: %w", err)
+	}
+	return "exec /bin/sh " + config.ShellQuote(filepath.Join(dir, launchScriptName)), nil
 }
 
 // Dev sessions carry their creation label into pane CLIs, including workers.

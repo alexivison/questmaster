@@ -130,11 +130,6 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 	if err := prepareRuntimeDir(rtDir, sessionID, runtime); err != nil {
 		return ContinueResult{}, err
 	}
-	if note.Note != "" {
-		if err := launch.stageHandoffCommand(rtDir); err != nil {
-			return ContinueResult{}, err
-		}
-	}
 	if m.RuntimeDir != rtDir {
 		if err := s.Store.Update(sessionID, func(m2 *state.Manifest) { m2.RuntimeDir = rtDir }); err != nil {
 			return ContinueResult{}, fmt.Errorf("record runtime dir: %w", err)
@@ -268,9 +263,9 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 	if err := runtime.Install(s.Store.Root()); err != nil {
 		return err
 	}
-	if m.RuntimeDir == "" && (runtime.NeedsPrivateRuntime || note.Note != "") {
-		// Native integrations and staged notes need a private runtime. The
-		// exited agent's legacy /tmp directory belongs to its previous launch.
+	if m.RuntimeDir == "" {
+		// The staged launch script needs a private runtime. The exited agent's
+		// legacy /tmp directory belongs to its previous launch.
 		m.RuntimeDir = state.NewRuntimeDir(s.Store.Root(), m.SessionID)
 		if err := s.reuseRuntimeDir(ctx, m); err != nil {
 			return err
@@ -279,20 +274,15 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 			return err
 		}
 	}
-	// A legacy session's directory may be gone and is never recreated; the
-	// manifest and the session environment carry the resume ID either way.
-	if m.RuntimeDir != "" {
-		if err := runtime.MarkLaunch(m.RuntimeDir); err != nil {
-			return err
-		}
-		if err := s.persistResumeIDs(m.RuntimeDir, launch.agentResume); err != nil {
-			return err
-		}
+	if err := runtime.MarkLaunch(m.RuntimeDir); err != nil {
+		return err
 	}
-	if note.Note != "" {
-		if err := launch.stageHandoffCommand(m.RuntimeDir); err != nil {
-			return err
-		}
+	if err := s.persistResumeIDs(m.RuntimeDir, launch.agentResume); err != nil {
+		return err
+	}
+	agentCmd, err := stageLaunchCommand(m.RuntimeDir, launch.agentCmds[agent.RoleAgent])
+	if err != nil {
+		return err
 	}
 	if err := s.setResumeEnv(ctx, m.SessionID, launch.agentResume); err != nil {
 		return err
@@ -311,7 +301,7 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 			return err
 		}
 	}
-	if err := s.Client.RespawnPane(ctx, pane.ID, cwd, launch.agentCmds[agent.RoleAgent]); err != nil {
+	if err := s.Client.RespawnPane(ctx, pane.ID, cwd, agentCmd); err != nil {
 		return fmt.Errorf("respawn agent in %s: %w", m.SessionID, err)
 	}
 	if note.Note != "" {

@@ -48,6 +48,16 @@ The always-needed tmux rules (name the server and the exact session on every cal
   restart refuse running servers with a missing or foreign root marker. A manifest
   without the field predates it and keeps its old path until the session stops
   (`Manifest.RuntimeDirOrLegacy`, the one legacy branch).
+- **Every agent launch goes to tmux as a short command that runs a private
+  script**, `launch.sh` in the runtime dir (`stageLaunchCommand`): Start,
+  Continue, the restart of an exited agent and handoff, masters and workers,
+  TUI and headless. The launch command carries the whole system prompt with the
+  project memory note, and shell quoting can quadruple a note full of
+  apostrophes, so it can pass the roughly 16 KB tmux accepts in one argument
+  ("command too long"). A launch path that calls `RespawnPane` for the agent
+  stages first. The launch shell opens the script, unlinks it, then runs the
+  same command from the same directory and environment. Restarting an exited
+  agent in a session with no private runtime allocates one for the script.
 - For a daemon consumer that needs a built-in tmux hook, register its name in
   `forwardedHooks` in `internal/tmuxconfig/hook_notifications.go`. Generated
   hooks write a marker per server and hook name under the state root. Swift
@@ -117,11 +127,9 @@ Lifecycle operations take the master and then the worker lock before the
 handoff lock. A distinct launch ID in the manifest and in the pane
 environment rejects hooks from the previous process. The daemon waits for
 the outgoing pane process to exit before starting the replacement, then
-checks the first-turn hook and the new native ID. Handoff launches and Continue
-with a staged note pass a private runtime script's path to tmux to stay within
-its command size limit. The launch shell unlinks the script after opening it.
-The session manifest, worker registry, PR watches, artifact links and Worker
-Log retain their Questmaster IDs across the pane process replacement.
+checks the first-turn hook and the new native ID. The session manifest,
+worker registry, PR watches, artifact links and Worker Log retain their
+Questmaster IDs across the pane process replacement.
 
 ## Codex app-server ownership
 
