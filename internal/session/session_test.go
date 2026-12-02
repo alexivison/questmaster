@@ -62,7 +62,9 @@ type mockRunner struct {
 	windowNames map[string]string // target → name
 	paneIDs     map[string]string // pane ID → "session:W.P"
 	deadPanes   map[string]string // pane ID → exit status of its dead process
-	nextPane    int
+	// paneIdentity, when set, answers a pane identity query: "<pid>\t<canonical pane>".
+	paneIdentity string
+	nextPane     int
 }
 
 func newMockRunner() *mockRunner {
@@ -189,6 +191,9 @@ func (m *mockRunner) defaultHandler(ctx context.Context, args ...string) (string
 	case "display-message":
 		if len(args) > 0 && args[len(args)-1] == "#{pane_in_mode}" {
 			return "0", nil
+		}
+		if len(args) > 0 && strings.HasPrefix(args[len(args)-1], "#{pane_pid}") && m.paneIdentity != "" {
+			return m.paneIdentity, nil
 		}
 		if len(args) > 0 && args[len(args)-1] == "#{pane_id}\t#{pane_dead}" {
 			target := m.targetKey(flagVal(args, "-t"))

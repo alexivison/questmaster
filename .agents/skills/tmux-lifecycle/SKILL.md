@@ -203,10 +203,12 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   taken a turn, `--resume <ResumeID>` for an earlier conversation, otherwise
   `--session-id <id>` (a conversation that never started cannot be resumed), plus
   the first prompt when Claude never took it, so the assignment is not lost. A
-  message that arrived meanwhile waits and is delivered to the TUI: over its
-  socket once the TUI has written its session record, else typed into the pane,
-  where a TUI still starting can drop the Enter. A TUI never switches back, and a
-  TUI worker is a no-op. If the reply is lost to the exec, `SwitchToTUI` reads the
+  message that arrived meanwhile waits and is delivered to the TUI over its
+  socket: the switch keeps the delivery lock until the TUI's Claude session
+  record and socket exist (`Runtime.InboxReady`, polled; bounded at 10 s). A
+  timeout is logged and releases the lock, and that message then takes the
+  keystroke fallback, which a TUI still starting can drop the Enter of. A TUI
+  never switches back, and a TUI worker is a no-op. If the reply is lost to the exec, `SwitchToTUI` reads the
   manifest to tell; a failure after the child was touched ends the launcher with
   that error.
 - **Hooks** are unchanged and still drive state, Worker Log narration (thinking

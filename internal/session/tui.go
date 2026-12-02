@@ -6,7 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"time"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -28,7 +31,9 @@ type TUIResult struct {
 // It holds the session's lifecycle lock, so it cannot interleave with a
 // Continue or Delete, and its delivery lock for the whole switch: a message sent
 // meanwhile waits, then reaches the TUI instead of a harness that is being
-// stopped.
+// stopped. The delivery lock is kept until the TUI has opened its native inbox
+// (see waitForTUIInbox), so that message goes over the socket as accepted
+// instead of into a terminal that is still starting.
 func (s *Service) SwitchToTUI(ctx context.Context, sessionID string) (TUIResult, error) {
 	if err := validateSessionID(sessionID); err != nil {
 		return TUIResult{}, err
@@ -85,13 +90,53 @@ func (s *Service) switchToTUILocked(ctx context.Context, sessionID string) (TUIR
 	_, err = launcher.Send(ctx, dir, launcher.OpTUI)
 	if err == nil {
 		result.Switched = true
-		return result, nil
-	}
-	// A launcher that replaced itself with the TUI closes the connection
-	// before it answers; the mode it recorded first says whether it did.
-	if current, readErr := s.Store.Read(sessionID); readErr == nil && current.AgentMode() == state.ModeTUI {
+	} else if current, readErr := s.Store.Read(sessionID); readErr == nil && current.AgentMode() == state.ModeTUI {
+		// A launcher that replaced itself with the TUI closes the connection
+		// before it answers; the mode it recorded first says whether it did.
 		result.Switched = !errors.Is(err, launcher.ErrNoLauncher)
-		return result, nil
+	} else {
+		return TUIResult{}, fmt.Errorf("switch %s to its TUI: %w", sessionID, err)
 	}
-	return TUIResult{}, fmt.Errorf("switch %s to its TUI: %w", sessionID, err)
+	if result.Switched {
+		s.waitForTUIInbox(ctx, m, pane.ID)
+	}
+	return result, nil
+}
+
+// defaultTUIInboxTimeout bounds how long a switch holds the delivery lock for the
+// TUI to open its native inbox.
+const defaultTUIInboxTimeout = 10 * time.Second
+
+const tuiInboxPoll = 100 * time.Millisecond
+
+// waitForTUIInbox returns once the TUI in pane has opened its native inbox, or
+// when the wait times out or ctx ends. The caller holds the session's delivery
+// lock, so a message sent meanwhile is delivered only after this returns. A TUI
+// that is still starting would take a message typed into its pane, and drop the
+// Enter; a timeout releases the lock anyway (that message then takes the
+// keystroke fallback) and is logged.
+func (s *Service) waitForTUIInbox(ctx context.Context, m state.Manifest, pane string) {
+	timeout := s.tuiInboxTimeout
+	if timeout <= 0 {
+		timeout = defaultTUIInboxTimeout
+	}
+	msg := agent.InboxMessage{
+		Manifest:     m,
+		PaneIdentity: func(ctx context.Context) (int, string, error) { return s.Client.PaneIdentity(ctx, pane) },
+	}
+	runtime := agent.SpecOf(m.AgentName()).Runtime
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	poll := time.NewTicker(tuiInboxPoll)
+	defer poll.Stop()
+	for !runtime.InboxReady(ctx, msg) {
+		select {
+		case <-poll.C:
+		case <-deadline.C:
+			fmt.Fprintf(os.Stderr, "questmaster: %s: the TUI had not opened its inbox after %s; releasing the delivery lock\n", m.SessionID, timeout)
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
 }

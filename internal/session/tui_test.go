@@ -5,11 +5,14 @@ package session
 import (
 	"bufio"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
@@ -346,5 +349,126 @@ func TestStartRefusesAHeadlessWorkerWhoseSocketPathIsTooLong(t *testing.T) {
 		if m.Title == "worker" {
 			t.Errorf("manifest %s left behind after the refusal", m.SessionID)
 		}
+	}
+}
+
+// tuiInboxFixture is a headless worker whose pane identity the mock tmux knows,
+// a launcher that records the TUI mode, and a Claude config directory in which
+// the new TUI's session record can appear.
+type tuiInboxFixture struct {
+	svc     *Service
+	id      string
+	cfg     string
+	pid     int
+	pane    string
+	started chan struct{}
+}
+
+func newTUIInboxFixture(t *testing.T) *tuiInboxFixture {
+	t.Helper()
+	svc, runner := setupService(t)
+	id, dir := liveWorker(t, svc)
+	f := &tuiInboxFixture{svc: svc, id: id, pid: os.Getpid(), pane: id + ":@1.%1", started: make(chan struct{}, 1)}
+	runner.paneIdentity = fmt.Sprintf("%d\t%s", f.pid, f.pane)
+	var err error
+	if f.cfg, err = os.MkdirTemp("/tmp", "qm-cfg-"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(f.cfg) })
+	if err := os.Mkdir(filepath.Join(f.cfg, "sessions"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", f.cfg)
+	fakeLauncher(t, dir, func(context.Context, launcher.Request) (launcher.Response, func(), error) {
+		if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+			return launcher.Response{}, nil, err
+		}
+		f.started <- struct{}{}
+		return launcher.Response{OK: true, Mode: state.ModeTUI}, nil, nil
+	})
+	return f
+}
+
+// openInbox does what a starting Claude TUI does: it listens on a messaging
+// socket and then writes its session record, which names the pane.
+func (f *tuiInboxFixture) openInbox(t *testing.T) {
+	t.Helper()
+	sock := filepath.Join(f.cfg, "m.sock")
+	listener, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	if err := os.Chmod(sock, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	record, err := json.Marshal(map[string]any{"pid": f.pid, "peerProtocol": 1, "tmux": f.pane, "messagingSocketPath": sock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(f.cfg, "sessions", fmt.Sprintf("%d.json", f.pid))
+	if err := os.WriteFile(path+".tmp", record, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".tmp", path); err != nil { // never a half-written record
+		t.Fatal(err)
+	}
+}
+
+func (f *tuiInboxFixture) deliveryLockFree(t *testing.T) bool {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	return f.svc.Store.WithDeliveryLock(ctx, f.id, func() error { return nil }) == nil
+}
+
+// The switch keeps the delivery lock until the new TUI has opened its inbox, so
+// a message sent meanwhile goes over the socket instead of into a pane that is
+// still starting.
+func TestSwitchToTUIHoldsTheDeliveryLockUntilTheInboxOpens(t *testing.T) {
+	f := newTUIInboxFixture(t)
+	f.svc.tuiInboxTimeout = 10 * time.Second
+	done := make(chan error, 1)
+	go func() { _, err := f.svc.SwitchToTUI(t.Context(), f.id); done <- err }()
+
+	<-f.started // the launcher recorded the TUI mode and replied; the TUI is "starting"
+	select {
+	case err := <-done:
+		t.Fatalf("SwitchToTUI returned (%v) before the TUI had an inbox", err)
+	case <-time.After(400 * time.Millisecond):
+	}
+	if f.deliveryLockFree(t) {
+		t.Fatal("the delivery lock was released before the TUI had an inbox")
+	}
+
+	f.openInbox(t)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("SwitchToTUI: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("SwitchToTUI did not return once the inbox was open")
+	}
+	if !f.deliveryLockFree(t) {
+		t.Fatal("the delivery lock was still held after the switch returned")
+	}
+}
+
+// A TUI that never opens its inbox does not hold the lock forever: the switch
+// reports success and releases the lock when the bound passes.
+func TestSwitchToTUIReleasesTheDeliveryLockWhenTheInboxNeverOpens(t *testing.T) {
+	f := newTUIInboxFixture(t)
+	f.svc.tuiInboxTimeout = 500 * time.Millisecond
+	start := time.Now()
+	result, err := f.svc.SwitchToTUI(t.Context(), f.id)
+	if err != nil || !result.Switched {
+		t.Fatalf("SwitchToTUI = %+v, %v", result, err)
+	}
+	if waited := time.Since(start); waited < 400*time.Millisecond {
+		t.Fatalf("returned after %s, before the %s bound", waited, f.svc.tuiInboxTimeout)
+	}
+	if !f.deliveryLockFree(t) {
+		t.Fatal("the delivery lock was still held after the timeout")
 	}
 }

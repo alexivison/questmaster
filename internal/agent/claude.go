@@ -26,6 +26,7 @@ var claudeSpec = Spec{
 		Headless:         true,
 		newHookInstaller: func() hooks.Installer { return hooks.NewClaudeInstaller("") },
 		send:             sendClaude,
+		inboxReady:       claudeInboxReady,
 	},
 	Efforts: EffortSourceClaudeHelp,
 	Models: ModelPolicy{

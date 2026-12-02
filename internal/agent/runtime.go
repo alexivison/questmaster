@@ -40,6 +40,7 @@ type Runtime struct {
 	validateRuntimeDir func(dir string) error
 	recoverResumeID    func(store *state.Store, sessionID string, manifest state.Manifest) (bool, error)
 	send               func(context.Context, InboxMessage) error
+	inboxReady         func(context.Context, InboxMessage) bool
 	marker             string
 	validateMarker     func(dir string) error
 }
@@ -126,6 +127,18 @@ type InboxMessage struct {
 	Text         string
 	BeforeSend   func() error
 	DialContext  func(context.Context, string, string) (net.Conn, error)
+}
+
+// InboxReady reports whether the agent process in the pane has opened its native
+// inbox, which a TUI does a moment after it starts. A message sent before then
+// would be typed into a terminal that is still starting, and its Enter can be
+// dropped. It is true for a harness with no way to tell and for a pane that
+// cannot be identified: there is nothing to wait for.
+func (r Runtime) InboxReady(ctx context.Context, msg InboxMessage) bool {
+	if r.inboxReady == nil {
+		return true
+	}
+	return r.inboxReady(ctx, msg)
 }
 
 // Send delivers a message to the live native inbox. A successful send means

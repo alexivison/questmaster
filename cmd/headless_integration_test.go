@@ -131,6 +131,18 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 
 	// Jump: the launcher stops its headless Claude and execs the TUI on the same
 	// conversation in the same pane.
+	// A message sent while the switch is under way waits for it and goes over the
+	// new TUI's socket (accepted), not into a pane that is still starting.
+	type sent struct {
+		got message.Delivery
+		err error
+	}
+	raced := make(chan sent, 1)
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "racing the switch")
+		raced <- sent{got, err}
+	}()
 	switched, err := f.svc.SwitchToTUI(ctx, worker.SessionID)
 	if err != nil || !switched.Switched {
 		t.Fatalf("SwitchToTUI = %+v, %v", switched, err)
@@ -144,6 +156,10 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	if m, err := f.store.Read(worker.SessionID); err != nil || m.AgentMode() != state.ModeTUI {
 		t.Fatalf("mode after the jump = %q, %v", m.AgentMode(), err)
 	}
+	if r := <-raced; r.err != nil || r.got != message.DeliveryAccepted {
+		t.Fatalf("send racing the switch = %q, %v", r.got, r.err)
+	}
+	waitForText(t, "fake claude log", "racing the switch", logLines)
 	if got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "hello TUI"); err != nil || got != message.DeliveryAccepted {
 		t.Fatalf("send to the TUI = %q, %v", got, err)
 	}

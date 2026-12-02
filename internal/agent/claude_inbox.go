@@ -95,6 +95,19 @@ func sendClaude(ctx context.Context, msg InboxMessage) error {
 	return err
 }
 
+// claudeInboxReady reports whether the Claude process in the pane has written
+// its session record and opened its messaging socket. A record that is missing
+// or whose socket is not there yet means Claude is still starting; any other
+// result is one a send reports itself.
+func claudeInboxReady(ctx context.Context, msg InboxMessage) bool {
+	pid, canonical, err := msg.PaneIdentity(ctx)
+	if err != nil {
+		return true
+	}
+	_, err = claudeRecord(pid, canonical)
+	return err == nil || !errors.Is(err, ErrInboxUnavailable)
+}
+
 func sendClaudeSocket(ctx context.Context, msg InboxMessage) error {
 	if restricted, err := claudeInboundRestricted(msg.Manifest.Cwd); err != nil {
 		return fmt.Errorf("%w: %v", ErrInboxUnavailable, err)
