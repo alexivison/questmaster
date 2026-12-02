@@ -179,16 +179,17 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   `{"enabled": bool, "projects": {"<project ID>": {"enabled": bool}}}`: `enabled` is the
   global switch and each project entry is that project's switch. A missing file, key or
   entry means on. A file that cannot be read counts as on at launch and in the tracker,
-  and a write refuses to replace it. A fresh launch, and a Continue or restart, of a
-  master or worker gets the note framed in its system prompt
-  (`internal/agent/prompts/project_memory.md`) only while both switches are on; shells do
-  not. `questmaster memory enable|disable` sets a project's switch (`--project`, else the
+  and a write refuses to replace it. A fresh launch of a master or worker gets the note
+  framed in its system prompt (`internal/agent/prompts/project_memory.md`) only while both
+  switches are on; shells do not. While both switches are on, that block also opens with a
+  guide to the note, even when the note is blank (`internal/agent/prompts/memory_guide.md`).
+  `questmaster memory enable|disable` sets a project's switch (`--project`, else the
   current directory's project), or the global one with `--global`. Show and edit work
-  whatever the switches say. On Claude and Codex,
-  Continue resumes the recorded conversation, so an edit reaches it only after
-  compaction. On Pi, a changed note is sent as a labelled update and a cleared note
-  as a removed-section addendum, both until compaction. Compaction keeps the note on
-  Codex and Pi by source, and on Claude by its binary; Claude is not yet live-tested.
+  whatever the switches say. A fresh launch picks up a changed note. Continue and restart
+  resume the recorded conversation instead: on Claude and Codex the conversation keeps the
+  note it recorded until compaction, and on Pi a changed note comes as a labelled update and
+  a cleared note as a removed-section addendum, both until compaction. Compaction keeps the
+  note on Codex and Pi by source, and on Claude by its binary; Claude is not yet live-tested.
 
 ## Swift app
 
