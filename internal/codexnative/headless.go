@@ -129,6 +129,8 @@ type headless struct {
 	startDone chan struct{}
 	// startErr is why startup failed, nil if it did not or a jump stopped it.
 	startErr error
+	// held is the marker that tells worker-attention a reported question is held.
+	held *launcher.Held
 	// tuiArgv is what the TUI is started with, decided when the jump is accepted.
 	tuiArgv []string
 
@@ -164,6 +166,8 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 		opts: opts, log: logFile, changed: make(chan struct{}), switchTUI: make(chan struct{}, 1),
 		starting: true, abort: make(chan struct{}), startDone: make(chan struct{}),
 	}
+	h.held = launcher.NewHeld(opts.RuntimeDir, h.logf)
+	defer h.held.Clear() // on any exit, before the app-server is stopped
 	if h.cwd, err = os.Getwd(); err != nil {
 		return fmt.Errorf("find the working directory: %w", err)
 	}
@@ -688,6 +692,7 @@ func (h *headless) switchToTUI(ctx context.Context) (launcher.Response, func(), 
 	abandoned := h.threadID
 	h.switching = true
 	h.questions = nil
+	h.held.Clear() // the TUI asks its own questions
 	h.tuiArgv = args
 	h.mu.Unlock()
 	if abandoned != "" && !resume {

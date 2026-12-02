@@ -51,6 +51,9 @@ type question struct {
 	respond func(text string) (any, error)
 }
 
+// heldID is the question's key in the held-question marker: its request id.
+func (q *question) heldID() string { return string(bytes.TrimSpace(q.id)) }
+
 // onRequest answers or holds one server request. It runs on the read loop.
 func (h *headless) onRequest(id json.RawMessage, method string, params json.RawMessage) {
 	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
@@ -197,6 +200,7 @@ func (h *headless) enqueue(ctx context.Context, q *question, refusal any) error 
 		return h.connection().reply(ctx, q.id, refusal)
 	}
 	h.questions = append(h.questions, q)
+	h.held.Open(q.heldID()) // under mu: an answer must not close it first
 	first := len(h.questions) == 1
 	h.mu.Unlock()
 	if first {
@@ -214,6 +218,7 @@ func (h *headless) reportHead() {
 		h.mu.Unlock()
 		return
 	}
+	id := h.questions[0].heldID()
 	text := launcher.FormatQuestions(h.opts.SessionID, h.questions[0].qs)
 	h.mu.Unlock()
 	h.logf("question open; reporting to the master")
@@ -223,8 +228,12 @@ func (h *headless) reportHead() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
 		defer cancel()
+		// Only a report that arrived makes the question held, which is what keeps
+		// worker-attention from alerting about it too; a failed one is alerted as usual.
 		if err := h.opts.Report(ctx, text); err != nil {
 			h.logf("report question: %v", err)
+		} else {
+			h.held.Reported(id)
 		}
 	}()
 }
@@ -262,6 +271,7 @@ func (h *headless) forget(match func(*question) bool) bool {
 	defer h.mu.Unlock()
 	for i, q := range h.questions {
 		if match(q) {
+			h.held.Close(q.heldID())
 			h.questions = append(h.questions[:i], h.questions[i+1:]...)
 			return i == 0 && len(h.questions) > 0
 		}
@@ -289,6 +299,7 @@ func (h *headless) dropQuestions(why string) {
 	h.mu.Lock()
 	n := len(h.questions)
 	h.questions = nil
+	h.held.Clear()
 	h.mu.Unlock()
 	if n > 0 {
 		h.logf("%d open question(s) dropped: %s", n, why)

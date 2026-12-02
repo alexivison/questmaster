@@ -5,6 +5,8 @@ package codexnative
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -335,4 +337,58 @@ func TestResolvedRequestDropsItsQuestionAndReportsTheNext(t *testing.T) {
 	if len(h.questions) != 0 {
 		t.Error("questions kept")
 	}
+}
+
+// The marker tells worker-attention that a question was reported to the master, so
+// it does not alert about the block as well (launcher.Held).
+
+func (f *headlessFixture) waitHeld(want bool) {
+	f.t.Helper()
+	waitUntil(f.t, fmt.Sprintf("the held-question marker to be %v", want), func() bool { return launcher.QuestionHeld(f.dir) == want })
+}
+
+func TestHeadlessMarksAReportedQuestionHeldUntilItIsAnswered(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{Ask: []fakecodex.Ask{ask("item/tool/requestUserInput", userInputAsk)}}, "idle-server")
+	f.opts.Prompt = "deploy"
+	f.run()
+	f.waitReports(1)
+	f.waitHeld(true)
+	if answered, err := f.answer("Staging"); err != nil || !answered {
+		t.Fatalf("answer = %v, %v", answered, err)
+	}
+	f.waitHeld(false)
+}
+
+func TestHeadlessLeavesAQuestionWhoseReportFailedUnmarked(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{Ask: []fakecodex.Ask{ask("item/tool/requestUserInput", userInputAsk)}}, "idle-server")
+	reported := make(chan struct{}, 1)
+	f.opts.Report = func(context.Context, string) error {
+		reported <- struct{}{}
+		return errors.New("the master is gone")
+	}
+	f.opts.Prompt = "deploy"
+	f.run()
+	select {
+	case <-reported:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the question was not reported")
+	}
+	// Give a wrongly written marker time to appear; the block must be alerted as usual.
+	time.Sleep(200 * time.Millisecond)
+	if launcher.QuestionHeld(f.dir) {
+		t.Error("a question whose report failed was marked held")
+	}
+}
+
+func TestHeadlessClearsTheMarkerOnAJump(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{Ask: []fakecodex.Ask{ask("item/tool/requestUserInput", userInputAsk)}}, "idle-server")
+	f.opts.Prompt = "deploy"
+	f.run()
+	f.waitReports(1)
+	f.waitHeld(true)
+	f.jump() // the TUI asks its own questions
+	f.waitHeld(false)
 }
