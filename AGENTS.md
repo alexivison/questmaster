@@ -168,8 +168,10 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   it (`--text` for raw). `questmaster memory edit` opens `$VISUAL`, then `$EDITOR`,
   then `vi` on a private copy and saves it when the editor exits; `--file <path|->`
   replaces it without an editor, for scripts. The socket has `project.memory.edit`
-  (`project_id`, `session_id`), which opens a window named `memory` in that managed
-  session running the same edit, and no read or write method for the note. That
+  (`project_id`, `session_id`), which opens a window named `memory` in the attached
+  session (a master, a worker or a plain shell, in any project) running the same edit
+  for the project's folder. It refuses a project the tracker does not list and a
+  session it does not know, and it has no read or write method for the note. That
   window runs the edit through the session's shell as an interactive shell (`$SHELL -i`,
   or `/bin/sh` when `SHELL` is unset), so `EDITOR` and `VISUAL` exported in an
   interactive startup file (`.zshrc`, `.bashrc`) are seen; login-only files are not
