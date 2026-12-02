@@ -227,7 +227,17 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   keystroke fallback, which a TUI still starting can drop the Enter of. A TUI
   never switches back, and a TUI worker is a no-op. If the reply is lost to the exec, `SwitchToTUI` reads the
   manifest to tell; a failure after the child was touched ends the launcher with
-  that error.
+  that error. A STOPPED headless worker (its tmux session gone, or its agent
+  exited) has no launcher to ask: `SwitchToTUI` continues it directly as a TUI
+  (`continueLocked` with a mode override, or `respawnDeadAgent` for a dead pane),
+  resuming the same conversation by the path Continue takes for a TUI worker, with
+  no interrupt and no chained `continue`. That takes Continue's locks, the
+  master's first (a running switch takes only the worker's own). The `mode: tui`
+  is recorded with the relaunch, after the tmux session exists, so a row that
+  reports the TUI has a session to attach to; the headless run's `actual_model`
+  and `actual_reasoning_effort` are kept. A conversation that cannot be resumed
+  (no saved resume ID) fails and leaves the worker stopped and headless. The
+  result carries `continued: true`.
 - **Hooks** are unchanged and still drive state, Worker Log narration (thinking
   text, which `--thinking-display summarized` keeps), actions, reports, health and
   `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from

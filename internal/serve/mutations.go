@@ -246,7 +246,7 @@ func mutateContinue(s *Server, ctx context.Context, _ Request, payload mutationP
 }
 
 // mutateTUI jumps a headless worker to its terminal UI, through the same
-// command a person runs: questmaster tui.
+// command a person runs: questmaster tui. A stopped worker is continued as one.
 func mutateTUI(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
 	if err != nil {

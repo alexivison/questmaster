@@ -39,6 +39,8 @@ final class SessionCoordinator {
     private struct PendingTUISwitch {
         let token: Int
         var gate: HeadlessJumpGate
+        /// The worker is stopped, so the mutation starts it again as a TUI.
+        let restarting: Bool
         let completion: (Bool) -> Void
         var observation: RuntimeStoreObservation?
     }
@@ -166,15 +168,22 @@ final class SessionCoordinator {
         }
     }
 
-    /// An explicit jump to a running headless worker, attached or not: sends the `tui` mutation under the terminal veil,
-    /// keeps the veil up until the worker's row reports its TUI (or the mutation fails, or `HeadlessJumpGate.timeout`
-    /// passes), then shows the worker as any jump does. A failure or timeout is logged and the worker shows as it is.
-    /// Any later jump supersedes this one. `completion` gets whether the worker is now attached.
+    /// An explicit jump to a headless worker, attached or not: sends the `tui` mutation under the terminal veil, keeps
+    /// the veil up until the worker's row reports its TUI (or the mutation fails, or `HeadlessJumpGate.timeout`
+    /// passes), then shows the worker as any jump does. A stopped worker is started again as a TUI by the same
+    /// mutation, and attached afresh. A failure or timeout is logged and the worker shows as it is. Any later jump
+    /// supersedes this one. `completion` gets whether the worker is now attached.
     func switchToTUI(_ sessionID: String, completion: @escaping (Bool) -> Void) {
         cancelPendingSwitch()
         switchCount += 1
         let token = switchCount
-        pendingSwitch = PendingTUISwitch(token: token, gate: HeadlessJumpGate(sessionID: sessionID), completion: completion)
+        let row = store.snapshot.tracker.repos.lazy.flatMap(\.sessions).first { $0.id == sessionID }
+        pendingSwitch = PendingTUISwitch(
+            token: token,
+            gate: HeadlessJumpGate(sessionID: sessionID),
+            restarting: row.map(HeadlessJump.restartsOnSwitch) ?? false,
+            completion: completion
+        )
         pendingSwitch?.observation = store.observe { [weak self] in self?.evaluateSwitch(token) }
         veilOwner = token
         dependencies.showTerminalVeil()
@@ -231,7 +240,9 @@ final class SessionCoordinator {
             pending.completion(false)
             return
         }
-        if store.currentTerminalSessionID == sessionID {
+        if pending.restarting {
+            dependencies.didContinueSession(sessionID)
+        } else if store.currentTerminalSessionID == sessionID {
             lowerVeil(of: token)
             dependencies.focusTerminal()
             pending.completion(true)

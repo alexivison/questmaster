@@ -13,6 +13,12 @@ public enum HeadlessJump {
         session.mode == headlessMode
     }
 
+    /// Whether the jump's `tui` mutation starts `session` again, as a TUI: it is a headless worker that is stopped. The
+    /// app then attaches afresh, since the tmux session it showed, if any, is gone or was respawned.
+    public static func restartsOnSwitch(_ session: TrackerSession) -> Bool {
+        needsTUI(session) && TrackerActivationDecision.intent(for: session) == .continueSession
+    }
+
     /// Whether `session`'s row reports it runs as a TUI.
     public static func runsAsTUI(_ session: TrackerSession) -> Bool {
         session.mode == tuiMode

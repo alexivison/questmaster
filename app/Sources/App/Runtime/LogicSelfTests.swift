@@ -258,6 +258,7 @@ enum LogicSelfTests {
         ("testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout", testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout),
         ("testALaterJumpSupersedesAHeadlessJump", testALaterJumpSupersedesAHeadlessJump),
         ("testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil", testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil),
+        ("testHeadlessJumpToAStoppedWorkerAttachesAfresh", testHeadlessJumpToAStoppedWorkerAttachesAfresh),
         ("testHeadlessJumpToADeletedWorkerShowsNothing", testHeadlessJumpToADeletedWorkerShowsNothing),
         ("testTheSwitchVeilCoversTheTerminalPane", testTheSwitchVeilCoversTheTerminalPane),
         ("testArtifactDockAllFiltersUseVisibleList", testArtifactDockAllFiltersUseVisibleList),
@@ -9221,9 +9222,9 @@ enum LogicSelfTests {
         private var attaches: [((Bool) -> Void)?] = []
         private(set) var coordinator: SessionCoordinator!
 
-        init(attached: String? = "qm-master", workerMode: String = "headless", mutation: Result<ServeMutationAck, Error> = .success(ServeMutationAck(data: nil))) {
+        init(attached: String? = "qm-master", workerMode: String = "headless", stopped: Bool = false, mutation: Result<ServeMutationAck, Error> = .success(ServeMutationAck(data: nil))) {
             client = StubMutationClient(result: mutation, deferCompletions: true)
-            setTracker(workerMode: workerMode)
+            setTracker(workerMode: workerMode, stopped: stopped)
             store.setCurrentTerminalSessionID(attached)
             coordinator = SessionCoordinator(
                 store: store,
@@ -9237,6 +9238,7 @@ enum LogicSelfTests {
                     clearTerminalEnded: {},
                     showTerminalEnded: {},
                     render: {},
+                    didContinueSession: { [unowned self] id in events.append("continued \(id)") },
                     showTerminalVeil: { [unowned self] in events.append("veil") },
                     hideTerminalVeil: { [unowned self] in events.append("unveil") },
                     focusTerminal: { [unowned self] in events.append("focus") },
@@ -9249,10 +9251,14 @@ enum LogicSelfTests {
             )
         }
 
-        func setTracker(workerMode: String?) {
+        func setTracker(workerMode: String?, stopped: Bool = false) {
             var rows = [TrackerSession(id: "qm-master", title: "Master", repoName: "Repo", agent: "claude", role: "master", mode: "tui")]
             if let workerMode {
-                rows.append(TrackerSession(id: "qm-w", title: "Worker", repoName: "Repo", agent: "claude", role: "worker", parentID: "qm-master", mode: workerMode))
+                rows.append(TrackerSession(
+                    id: "qm-w", title: "Worker", repoName: "Repo", agent: "claude", role: "worker",
+                    state: stopped ? "stopped" : "working", lifecycle: stopped ? "stopped" : "active",
+                    parentID: "qm-master", mode: workerMode
+                ))
             }
             store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", sessions: rows)])))
         }
@@ -9363,6 +9369,26 @@ enum LogicSelfTests {
         fixture.setTracker(workerMode: "tui")
         try expect(fixture.events == ["veil", "unveil", "focus"], "the worker already shown keeps its attach: the veil lifts and the keys go to the terminal, got \(fixture.events)")
         try expect(attached == true, "the jump completes attached")
+    }
+
+    /// A stopped worker's `tui` mutation starts it again as a TUI: the session the terminal showed is gone or was
+    /// respawned, so the jump attaches afresh even to the worker it still counts as attached, after marking it continued.
+    private static func testHeadlessJumpToAStoppedWorkerAttachesAfresh() throws {
+        for attachedBefore in [nil, "qm-w"] {
+            let fixture = HeadlessJumpFixture(attached: attachedBefore, stopped: true)
+            var attached: Bool?
+            fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+            try expect(fixture.client.sentRequests == [try ServeMutationRequests.tui(sessionID: "qm-w")], "a stopped worker's jump sends the tui mutation, not a continue")
+            try fixture.replyToTUI()
+            try expect(fixture.events == ["veil"], "the veil waits for the row to report the TUI, got \(fixture.events)")
+            fixture.setTracker(workerMode: "tui")
+            try expect(
+                fixture.events == ["veil", "continued qm-w", "attach qm-w"],
+                "the restarted worker is marked continued and attached afresh (attached before: \(String(describing: attachedBefore))), got \(fixture.events)"
+            )
+            fixture.finishAttach()
+            try expect(fixture.events.last == "unveil" && attached == true, "the veil lifts when it lands, got \(fixture.events)")
+        }
     }
 
     private static func testHeadlessJumpToADeletedWorkerShowsNothing() throws {

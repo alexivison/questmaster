@@ -7,7 +7,8 @@ struct HeadlessJumpTests {
         aRowWithoutModeDecodesEmpty()
         onlyAHeadlessRowNeedsTheTUI()
         anExplicitJumpToARunningHeadlessWorkerSwitchesItToTheTUI()
-        aStoppedHeadlessWorkerIsContinuedAsItIs()
+        aStoppedHeadlessWorkerSwitchesToTheTUIToo()
+        onlyAStoppedHeadlessWorkerRestartsOnTheSwitch()
         otherJumpsKeepTheirAction()
         recoveryAndRestoreKeepTheSwitchIntent()
         theTrackerActivatesAHeadlessWorkerThroughTheTUISwitch()
@@ -86,22 +87,33 @@ struct HeadlessJumpTests {
         }
     }
 
-    /// A stopped headless worker continues headless: the `tui` mutation needs its launcher up, which a Continue's reply
-    /// does not wait for, so that jump only continues.
-    private static func aStoppedHeadlessWorkerIsContinuedAsItIs() {
+    /// The backend continues a stopped headless worker directly as a TUI, so its jump ends in a TUI like any other.
+    private static func aStoppedHeadlessWorkerSwitchesToTheTUIToo() {
         for (state, lifecycle) in [("stopped", "stopped"), ("exited", "exited"), ("idle", "stopped")] {
             let stopped = session("qm-w", mode: "headless", state: state, lifecycle: lifecycle)
-            expect(
-                TrackerActivationDecision.action(for: stopped, currentTerminalSessionID: nil) == .continueSession,
-                "a stopped headless worker (\(state)/\(lifecycle)) should continue"
-            )
+            for current in [nil, "qm-other", "qm-w"] {
+                expect(
+                    TrackerActivationDecision.action(for: stopped, currentTerminalSessionID: current) == .switchToTUI,
+                    "a stopped headless worker (\(state)/\(lifecycle)) should switch to its TUI, current \(String(describing: current))"
+                )
+            }
         }
+    }
+
+    private static func onlyAStoppedHeadlessWorkerRestartsOnTheSwitch() {
+        expect(HeadlessJump.restartsOnSwitch(session("w", mode: "headless", state: "stopped", lifecycle: "stopped")), "a stopped headless worker restarts")
+        expect(HeadlessJump.restartsOnSwitch(session("w", mode: "headless", state: "exited", lifecycle: "exited")), "an exited headless worker restarts")
+        expect(!HeadlessJump.restartsOnSwitch(session("w", mode: "headless")), "a running headless worker is switched in place")
+        expect(!HeadlessJump.restartsOnSwitch(session("w", mode: "tui", state: "stopped", lifecycle: "stopped")), "a stopped TUI worker is continued, not switched")
+        expect(!HeadlessJump.restartsOnSwitch(session("m", mode: "", state: "stopped", lifecycle: "stopped", role: "master")), "a stopped master is not a headless worker")
     }
 
     private static func otherJumpsKeepTheirAction() {
         let tui = session("qm-w", mode: "tui")
         expect(TrackerActivationDecision.action(for: tui, currentTerminalSessionID: "qm-other") == .switchSession, "a TUI worker should switch")
         expect(TrackerActivationDecision.action(for: tui, currentTerminalSessionID: "qm-w") == .focusCurrentSession, "the attached TUI worker should focus")
+        let stoppedTUI = session("qm-w", mode: "tui", state: "stopped", lifecycle: "stopped")
+        expect(TrackerActivationDecision.action(for: stoppedTUI, currentTerminalSessionID: nil) == .continueSession, "a stopped TUI worker should continue")
         let master = session("qm-m", mode: "tui", role: "master")
         expect(TrackerActivationDecision.action(for: master, currentTerminalSessionID: nil) == .switchSession, "a master should switch")
         let shell = session("qm-sh", mode: "", role: "shell")

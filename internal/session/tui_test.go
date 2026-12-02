@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -152,6 +153,23 @@ func liveWorker(t *testing.T, svc *Service) (id, runtimeDir string) {
 	return id, runtimeDir
 }
 
+// stoppedHeadlessWorker returns a headless worker whose tmux session is gone,
+// with a conversation to resume and what its headless run reported.
+func stoppedHeadlessWorker(t *testing.T, svc *Service, runner *mockRunner) string {
+	t.Helper()
+	id, _ := liveWorker(t, svc)
+	if err := svc.Store.Update(id, func(m *state.Manifest) {
+		m.Agents[0].ResumeID = "conversation-1"
+		m.Agents[0].ActualModel = "reported-model"
+		m.Agents[0].ActualReasoningEffort = "reported-effort"
+	}); err != nil {
+		t.Fatal(err)
+	}
+	delete(runner.sessions, id)
+	runner.calls = nil // what the test asserts on is what the switch does
+	return id
+}
+
 // fakeLauncher serves the control socket like a launcher that records the TUI
 // mode, then either answers or drops the connection.
 func fakeLauncher(t *testing.T, dir string, handle launcher.Handler) {
@@ -286,21 +304,94 @@ func TestSwitchToTUI(t *testing.T) {
 		}
 	})
 
-	t.Run("a stopped session must be resumed first", func(t *testing.T) {
+	t.Run("a stopped headless worker is continued as a TUI", func(t *testing.T) {
 		svc, runner := setupService(t)
-		id, _ := liveWorker(t, svc)
-		delete(runner.sessions, id)
-		if _, err := svc.SwitchToTUI(t.Context(), id); err == nil || !strings.Contains(err.Error(), "not running") {
-			t.Fatalf("err = %v", err)
+		id := stoppedHeadlessWorker(t, svc, runner)
+		result, err := svc.SwitchToTUI(t.Context(), id)
+		if err != nil {
+			t.Fatalf("SwitchToTUI: %v", err)
+		}
+		if !result.Switched || !result.Continued || result.Mode != state.ModeTUI || result.SessionID != id {
+			t.Fatalf("result = %+v", result)
+		}
+		tui := findLaunchArgContaining(runner, "exec '/bin/sh'")
+		if tui == "" || !strings.Contains(tui, "--resume 'conversation-1'") {
+			t.Fatalf("the worker was not resumed as a TUI: %q", tui)
+		}
+		if findLaunchArgContaining(runner, " agent claude --binary") != "" {
+			t.Fatal("the worker was relaunched under the headless launcher")
+		}
+		agent := agentOf(t, svc.Store, id)
+		if agent.Mode != state.ModeTUI {
+			t.Errorf("mode = %q, want tui", agent.Mode)
+		}
+		if agent.ActualModel != "reported-model" || agent.ActualReasoningEffort != "reported-effort" {
+			t.Errorf("the headless run's model/effort were dropped: %q/%q", agent.ActualModel, agent.ActualReasoningEffort)
+		}
+		// It is a TUI from now on: a second jump is a no-op, and a restart keeps it a TUI.
+		again, err := svc.SwitchToTUI(t.Context(), id)
+		if err != nil || again.Switched || again.Continued {
+			t.Fatalf("second SwitchToTUI = %+v, %v", again, err)
 		}
 	})
 
-	t.Run("an exited agent must be resumed first", func(t *testing.T) {
+	t.Run("an exited headless agent is continued as a TUI in its pane", func(t *testing.T) {
 		svc, runner := setupService(t)
-		id, _ := liveWorker(t, svc)
+		id := stoppedHeadlessWorker(t, svc, runner)
+		// The session is still there; only the agent's process ended.
+		runner.sessions[id] = true
 		runner.deadPanes[runner.sessionPane(id)] = "17"
-		if _, err := svc.SwitchToTUI(t.Context(), id); err == nil || !strings.Contains(err.Error(), "exited") {
-			t.Fatalf("err = %v", err)
+		result, err := svc.SwitchToTUI(t.Context(), id)
+		if err != nil || !result.Switched || !result.Continued {
+			t.Fatalf("SwitchToTUI = %+v, %v", result, err)
+		}
+		respawn := ""
+		for _, call := range runner.calls {
+			if len(call.args) > 0 && call.args[0] == "respawn-pane" {
+				respawn = call.args[len(call.args)-1]
+			}
+		}
+		if !strings.Contains(respawn, "exec '/bin/sh'") || !strings.Contains(respawn, "--resume 'conversation-1'") {
+			t.Fatalf("the agent was not respawned as a TUI: %q", respawn)
+		}
+		if got := agentOf(t, svc.Store, id).Mode; got != state.ModeTUI {
+			t.Errorf("mode = %q, want tui", got)
+		}
+	})
+
+	t.Run("a stopped worker with no conversation to resume stays headless", func(t *testing.T) {
+		svc, runner := setupService(t)
+		id := stoppedHeadlessWorker(t, svc, runner)
+		if err := svc.Store.Update(id, func(m *state.Manifest) {
+			m.Agents[0].ResumeID = ""
+			delete(m.Extra, "claude_session_id")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.SwitchToTUI(t.Context(), id); err == nil || !strings.Contains(err.Error(), "resume ID") {
+			t.Fatalf("err = %v, want a missing resume ID", err)
+		}
+		if got := agentOf(t, svc.Store, id).Mode; got != state.ModeHeadless {
+			t.Fatalf("mode = %q after a failed continue, want headless", got)
+		}
+		if findLaunchArgContaining(runner, "exec '/bin/sh'") != "" {
+			t.Fatal("a TUI was launched")
+		}
+	})
+
+	t.Run("a stopped TUI worker is a no-op", func(t *testing.T) {
+		svc, runner := setupService(t)
+		id := stoppedHeadlessWorker(t, svc, runner)
+		if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+			t.Fatal(err)
+		}
+		before := len(runner.calls)
+		result, err := svc.SwitchToTUI(t.Context(), id)
+		if err != nil || result.Switched || result.Continued || result.Mode != state.ModeTUI {
+			t.Fatalf("SwitchToTUI = %+v, %v", result, err)
+		}
+		if len(runner.calls) != before {
+			t.Fatalf("a no-op touched tmux: %v", runner.calls[before:])
 		}
 	})
 
@@ -471,4 +562,64 @@ func TestSwitchToTUIReleasesTheDeliveryLockWhenTheInboxNeverOpens(t *testing.T) 
 	if !f.deliveryLockFree(t) {
 		t.Fatal("the delivery lock was still held after the timeout")
 	}
+}
+
+// Continuing a stopped worker takes its master's lifecycle lock first, like
+// Continue; switching a running one holds only the worker's own, so a master's
+// spawn is not held up behind a switch.
+func TestSwitchToTUITakesTheMastersLockOnlyToContinueAStoppedWorker(t *testing.T) {
+	holdMaster := func(t *testing.T, svc *Service) (release func()) {
+		t.Helper()
+		held, releaseCh := make(chan struct{}), make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = svc.Store.WithLifecycleLock("qm-master", func() error {
+				close(held)
+				<-releaseCh
+				return nil
+			})
+		}()
+		<-held
+		var once sync.Once
+		release = func() { once.Do(func() { close(releaseCh); <-done }) }
+		t.Cleanup(release)
+		return release
+	}
+
+	t.Run("a running switch does not wait for the master", func(t *testing.T) {
+		svc, _ := setupService(t)
+		id, dir := liveWorker(t, svc)
+		fakeLauncher(t, dir, func(context.Context, launcher.Request) (launcher.Response, func(), error) {
+			if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+				return launcher.Response{}, nil, err
+			}
+			return launcher.Response{OK: true, Mode: state.ModeTUI}, nil, nil
+		})
+		holdMaster(t, svc)
+		result, err := svc.SwitchToTUI(t.Context(), id)
+		if err != nil || !result.Switched {
+			t.Fatalf("SwitchToTUI = %+v, %v while the master's lock was held", result, err)
+		}
+	})
+
+	t.Run("continuing a stopped worker waits for the master", func(t *testing.T) {
+		svc, runner := setupService(t)
+		id := stoppedHeadlessWorker(t, svc, runner)
+		release := holdMaster(t, svc)
+		finished := make(chan error, 1)
+		go func() {
+			_, err := svc.SwitchToTUI(t.Context(), id)
+			finished <- err
+		}()
+		select {
+		case err := <-finished:
+			t.Fatalf("SwitchToTUI finished (%v) while the master's lifecycle lock was held", err)
+		case <-time.After(200 * time.Millisecond):
+		}
+		release()
+		if err := <-finished; err != nil {
+			t.Fatalf("SwitchToTUI: %v", err)
+		}
+	})
 }

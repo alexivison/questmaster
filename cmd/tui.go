@@ -14,7 +14,9 @@ func newTUICmd(store *state.Store, client *tmux.Client, repoRoot string, router 
 		Short: "Switch a headless worker to its interactive TUI",
 		Long: `Interrupt a headless worker, stop its headless harness and resume the same
 conversation as an interactive TUI in its pane. The worker stays a TUI from then
-on, including after a restart. A worker already running as a TUI is left alone.`,
+on, including after a restart. A stopped worker has no launcher to ask: it is
+continued directly as a TUI, resuming the same conversation. A worker already
+running as a TUI is left alone.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := session.NewService(store, client, repoRoot)

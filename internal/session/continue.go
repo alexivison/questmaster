@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/agentavailability"
@@ -36,15 +37,13 @@ type ContinueResult struct {
 func (s *Service) Continue(ctx context.Context, sessionID string) (ContinueResult, error) {
 	parent := ""
 	if m, err := s.Store.Read(sessionID); err == nil {
-		if p := m.ExtraString("parent_session"); p != sessionID && state.IsValidSessionID(p) {
-			parent = p
-		}
+		parent = lockParent(m)
 	}
 	var result ContinueResult
 	err := s.locked(ctx, []string{parent, sessionID}, func(ctx context.Context) error {
 		var err error
 		if err = s.Store.RequireNoHandoff(handoffMasterForSession(parent, sessionID)); err == nil {
-			result, err = s.continueLocked(ctx, sessionID)
+			result, err = s.continueLocked(ctx, sessionID, "")
 		}
 		return err
 	})
@@ -58,9 +57,49 @@ func (s *Service) Continue(ctx context.Context, sessionID string) (ContinueResul
 	return result, nil
 }
 
+// lockParent is the master whose lifecycle lock a worker's Continue takes before
+// its own, or "" for a session that is no worker.
+func lockParent(m state.Manifest) string {
+	if p := m.ExtraString("parent_session"); p != m.SessionID && state.IsValidSessionID(p) {
+		return p
+	}
+	return ""
+}
+
+// withAgentMode returns m with its agent's mode set to mode, so a relaunch builds
+// and records the agent in that mode. An empty mode leaves m as it is.
+func withAgentMode(m state.Manifest, mode string) state.Manifest {
+	if mode == "" {
+		return m
+	}
+	m.Agents = slices.Clone(m.Agents)
+	for i := range m.Agents {
+		if m.Agents[i].Role == string(agent.RoleAgent) {
+			m.Agents[i].Mode = mode
+		}
+	}
+	return m
+}
+
+// keepReportedRuntime carries the model and effort the saved agents reported onto
+// the relaunched entries. Continue drops them, since the relaunched process
+// reports its own; a jump to the TUI keeps what the headless run reported.
+func (l *continueLaunch) keepReportedRuntime(saved []state.AgentManifest) {
+	for i := range l.manifestAgents {
+		for _, old := range saved {
+			if old.Role == l.manifestAgents[i].Role {
+				l.manifestAgents[i].ActualModel = old.ActualModel
+				l.manifestAgents[i].ActualReasoningEffort = old.ActualReasoningEffort
+			}
+		}
+	}
+}
+
 // continueLocked runs under Continue's lifecycle locks, so the liveness check
-// below cannot go stale before new-session or a respawn runs.
-func (s *Service) continueLocked(ctx context.Context, sessionID string) (ContinueResult, error) {
+// below cannot go stale before new-session or a respawn runs. A non-empty asMode
+// is the agent mode the relaunch uses and records in place of the saved one: a
+// jump to the TUI continues a stopped headless worker as a TUI.
+func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) (ContinueResult, error) {
 	m, manifestErr := s.Store.Read(sessionID)
 	if manifestErr == nil {
 		handle, err := s.router().Route(m)
@@ -74,7 +113,7 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 		return ContinueResult{}, fmt.Errorf("check session: %w", err)
 	}
 	if alive {
-		return s.reattach(ctx, sessionID)
+		return s.reattach(ctx, sessionID, asMode)
 	}
 
 	// Slow path: reconstruct session from manifest
@@ -89,6 +128,7 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 		return ContinueResult{}, fmt.Errorf("read updated manifest for %s: %w", sessionID, err)
 	}
 
+	m = withAgentMode(m, asMode)
 	cwd, err := savedCwd(m)
 	if err != nil {
 		return ContinueResult{}, err
@@ -100,6 +140,9 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 	launch, err := s.buildSavedLaunch(m, note.Note)
 	if err != nil {
 		return ContinueResult{}, err
+	}
+	if asMode != "" {
+		launch.keepReportedRuntime(m.Agents)
 	}
 	previousServer := m.TmuxServer
 	creation, err := s.router().Creation()
@@ -202,7 +245,7 @@ func (s *Service) continueLocked(ctx context.Context, sessionID string) (Continu
 // with no readable manifest is reattached as it is. An agent whose process has
 // exited, leaving its pane dead (remain-on-exit), is started again in that
 // pane.
-func (s *Service) reattach(ctx context.Context, sessionID string) (ContinueResult, error) {
+func (s *Service) reattach(ctx context.Context, sessionID, asMode string) (ContinueResult, error) {
 	m, readErr := s.Store.Read(sessionID)
 	if readErr == nil {
 		// Recovering a live conversation's ID is best-effort on reattach.
@@ -236,7 +279,7 @@ func (s *Service) reattach(ctx context.Context, sessionID string) (ContinueResul
 	if !pane.Dead {
 		return result, nil
 	}
-	if err := s.respawnDeadAgent(ctx, m, pane); err != nil {
+	if err := s.respawnDeadAgent(ctx, withAgentMode(m, asMode), pane, asMode != ""); err != nil {
 		return ContinueResult{}, err
 	}
 	result.Respawned, result.AgentExit = true, pane.Exit
@@ -247,7 +290,7 @@ func (s *Service) reattach(ctx context.Context, sessionID string) (ContinueResul
 // resuming its conversation by the saved resume ID, and records how the agent
 // ended. Without a saved ID the harness would start a new conversation in
 // place of the one that ended, so it refuses and names the recovery.
-func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus) error {
+func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus, keepReported bool) error {
 	note, err := s.continueHandoffNote(m)
 	if err != nil {
 		return err
@@ -255,6 +298,9 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 	launch, err := s.buildSavedLaunch(m, note.Note)
 	if err != nil {
 		return err
+	}
+	if keepReported {
+		launch.keepReportedRuntime(m.Agents)
 	}
 	if _, ok := launch.agentResume[agent.RoleAgent]; !ok && note.Note == "" {
 		name := agent.SpecOf(launch.agents[agent.RoleAgent].Name()).DisplayName

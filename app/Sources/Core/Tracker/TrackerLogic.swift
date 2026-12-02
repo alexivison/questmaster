@@ -81,7 +81,8 @@ public enum TrackerActivationAction: Equatable {
     case focusCurrentSession
     case switchSession
     case continueSession
-    /// A running headless worker, attached or not: switch it to its TUI behind the veil, then show it.
+    /// A headless worker, running or stopped, attached or not: switch it to its TUI behind the veil, then show it. The
+    /// backend continues a stopped one directly as a TUI.
     case switchToTUI
 }
 
@@ -91,19 +92,19 @@ public enum TrackerActivationDecision {
     }
 
     /// What an explicit jump to `session` does: a click, Return, ⌘1-9, or a Worker Log attach. Delete recovery and the
-    /// launch restore use `intent(for:)` instead and never switch a worker to its TUI. A stopped headless worker is
-    /// continued as it is, still headless.
+    /// launch restore use `intent(for:)` instead and never switch a worker to its TUI. A headless worker always ends
+    /// the jump as a TUI, a stopped one included.
     public static func action(
         for session: TrackerSession,
         currentTerminalSessionID: String?
     ) -> TrackerActivationAction {
+        if HeadlessJump.needsTUI(session) {
+            return .switchToTUI
+        }
         switch intent(for: session) {
         case .continueSession:
             return .continueSession
         case .switchSession:
-            if HeadlessJump.needsTUI(session) {
-                return .switchToTUI
-            }
             let currentID = cleanID(currentTerminalSessionID ?? "")
             if !currentID.isEmpty && cleanID(session.id) == currentID {
                 return .focusCurrentSession
