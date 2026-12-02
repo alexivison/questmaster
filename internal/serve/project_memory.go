@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/state"
@@ -30,8 +31,9 @@ type projectMemoryEditPayload struct {
 
 // mutateProjectMemoryEdit opens a project's note in an editor. It starts a window
 // named memory in a managed session of that project, on the session's tmux
-// server, running `qm memory edit`. The window closes when the editor exits, so
-// the user edits the note in the terminal the session is attached to.
+// server, running `qm memory edit` through the user's shell. The window closes
+// when the editor exits, so the user edits the note in the terminal the session
+// is attached to.
 func (s *Server) mutateProjectMemoryEdit(ctx context.Context, raw json.RawMessage) (any, error) {
 	payload, err := decodeProjectMemoryEditPayload(raw)
 	if err != nil {
@@ -68,7 +70,7 @@ func (s *Server) mutateProjectMemoryEdit(ctx context.Context, raw json.RawMessag
 		return nil, err
 	}
 	windowID, err := handle.Client().NewWindow(ctx, sessionID, projectMemoryWindowName, manifest.Cwd,
-		projectMemoryEditCommand(store.Root(), projectMemoryBinary(), manifest.Cwd))
+		projectMemoryEditCommand(projectMemoryShell(), store.Root(), projectMemoryBinary(), manifest.Cwd))
 	if err != nil {
 		return nil, err
 	}
@@ -86,15 +88,27 @@ func decodeProjectMemoryEditPayload(raw json.RawMessage) (projectMemoryEditPaylo
 	return payload, nil
 }
 
-// projectMemoryEditCommand is the shell command the memory window runs. The qm
-// binary edits the project's note against the state root this server reads. A
-// failed edit waits for Enter, so its message stays on screen when the window
-// would otherwise close.
-func projectMemoryEditCommand(stateRoot, bin, cwd string) string {
-	return "unset TMUX TMUX_PANE TMUX_TMPDIR; " +
-		"export " + state.StateRootEnv + "=" + config.ShellQuote(stateRoot) + "; " +
+// projectMemoryEditCommand is the shell command the memory window runs. A tmux
+// window inherits only the tmux server's environment, which does not carry the
+// EDITOR or VISUAL that a shell startup file exports. The edit therefore runs
+// through the session's shell as an interactive shell, which reads that file.
+// The qm binary edits the project's note against the state root this server
+// reads. A failed edit waits for Enter, so its message stays on screen when the
+// window would otherwise close.
+func projectMemoryEditCommand(shell, stateRoot, bin, cwd string) string {
+	edit := "export " + state.StateRootEnv + "=" + config.ShellQuote(stateRoot) + "; " +
 		config.ShellQuote(bin) + " memory edit --project " + config.ShellQuote(cwd) +
 		` || { s=$?; printf '\nmemory edit failed (exit %s); press Enter to close.' "$s"; read -r _; }`
+	return "unset TMUX TMUX_PANE TMUX_TMPDIR; " + config.ShellQuote(shell) + " -i -c " + config.ShellQuote(edit)
+}
+
+// projectMemoryShell is the shell a memory window runs its command through: the
+// user's SHELL, or /bin/sh when SHELL is unset or blank.
+func projectMemoryShell() string {
+	if shell := strings.TrimSpace(os.Getenv("SHELL")); shell != "" {
+		return shell
+	}
+	return "/bin/sh"
 }
 
 // projectMemoryBinary is the qm binary a memory window runs: the one that launches

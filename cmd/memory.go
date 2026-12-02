@@ -67,7 +67,7 @@ func newMemoryEditCmd(store *state.Store) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "edit",
 		Short: "Edit a project's memory note in an editor, or replace it from a file",
-		Long: `Edit the project's memory note in $VISUAL, then $EDITOR, then vi. The editor works on a private copy. When it exits, a changed note is saved if it passes the checks below. A note that fails them stays in the copy, and you choose whether to reopen the editor or discard the edit.
+		Long: `Edit the project's memory note in $VISUAL, then $EDITOR, then vi. The editor works on a private copy. When it exits, a changed note is saved if it passes the checks below. A note that fails them stays in the copy, and you choose whether to reopen the editor or discard the edit. A save replaces the note as it is at that moment, so a change made with --file while the editor was open is overwritten.
 
 With --file, the note is replaced by the contents of that file, or by stdin when --file is -, and no editor opens. Scripts and agents use this form. An empty or blank note clears it.
 

@@ -163,9 +163,10 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   replaces it without an editor, for scripts. The socket has `project.memory.edit`
   (`project_id`, `session_id`), which opens a window named `memory` in that managed
   session running the same edit, and no read or write method for the note. That
-  window takes its environment from the tmux server, not from a shell startup file,
-  so an editor set only in `.zshrc` is seen only if the server inherited it. A fresh
-  launch, and a Continue or restart, of a
+  window runs the edit through the session's shell as an interactive shell (`$SHELL -i`,
+  or `/bin/sh` when `SHELL` is unset), so `EDITOR` and `VISUAL` exported in an
+  interactive startup file (`.zshrc`, `.bashrc`) are seen; login-only files are not
+  read. A fresh launch, and a Continue or restart, of a
   master or worker gets the note framed in its system prompt
   (`internal/agent/prompts/project_memory.md`); shells do not. On Claude and Codex,
   Continue resumes the recorded conversation, so an edit reaches it only after

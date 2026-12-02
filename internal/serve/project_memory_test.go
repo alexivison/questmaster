@@ -3,13 +3,13 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
@@ -98,6 +98,7 @@ func (f memoryEditFixture) assertNoTmuxCalls(t *testing.T) {
 }
 
 func TestProjectMemoryEditOpensWindowOnTheSessionsServer(t *testing.T) {
+	t.Setenv("SHELL", "/bin/zsh")
 	t.Setenv("QUESTMASTER_BIN", "/opt/questmaster-dev/qm")
 	f := newMemoryEditFixture(t)
 
@@ -123,16 +124,9 @@ func TestProjectMemoryEditOpensWindowOnTheSessionsServer(t *testing.T) {
 	if !slices.Equal(calls[0][:10], wantArgs) {
 		t.Fatalf("new-window args = %q, want %q", calls[0][:10], wantArgs)
 	}
-	command := calls[0][10]
-	for _, want := range []string{
-		"unset TMUX TMUX_PANE TMUX_TMPDIR; ",
-		"export QUESTMASTER_STATE_ROOT=" + config.ShellQuote(f.store.Root()) + "; ",
-		config.ShellQuote("/opt/questmaster-dev/qm") + " memory edit --project " + config.ShellQuote(f.folder),
-		"read -r _;",
-	} {
-		if !strings.Contains(command, want) {
-			t.Fatalf("window command = %q, want it to contain %q", command, want)
-		}
+	want := projectMemoryEditCommand("/bin/zsh", f.store.Root(), "/opt/questmaster-dev/qm", f.folder)
+	if command := calls[0][10]; command != want {
+		t.Fatalf("window command = %q, want %q", command, want)
 	}
 }
 
@@ -180,4 +174,40 @@ func TestProjectMemoryEditRejectsMalformedData(t *testing.T) {
 		t.Fatalf("mutateProjectMemoryEdit error = %v, want a decode error", err)
 	}
 	f.assertNoTmuxCalls(t)
+}
+
+func TestProjectMemoryEditCommandRunsThroughTheInteractiveShell(t *testing.T) {
+	t.Parallel()
+	got := projectMemoryEditCommand("/bin/zsh", "/state", "/qm", "/work/app")
+	want := `unset TMUX TMUX_PANE TMUX_TMPDIR; '/bin/zsh' -i -c 'export QUESTMASTER_STATE_ROOT='"'"'/state'"'"'; '"'"'/qm'"'"' memory edit --project '"'"'/work/app'"'"' || { s=$?; printf '"'"'\nmemory edit failed (exit %s); press Enter to close.'"'"' "$s"; read -r _; }'`
+	if got != want {
+		t.Fatalf("projectMemoryEditCommand =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestProjectMemoryShell(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		unset bool
+		want  string
+	}{
+		{name: "the user's shell", value: "/bin/zsh", want: "/bin/zsh"},
+		{name: "surrounding space is trimmed", value: " /bin/bash ", want: "/bin/bash"},
+		{name: "blank falls back to sh", value: "  ", want: "/bin/sh"},
+		{name: "unset falls back to sh", unset: true, want: "/bin/sh"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("SHELL", tt.value)
+			if tt.unset {
+				if err := os.Unsetenv("SHELL"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := projectMemoryShell(); got != tt.want {
+				t.Fatalf("projectMemoryShell() = %q, want %q", got, tt.want)
+			}
+		})
+	}
 }
