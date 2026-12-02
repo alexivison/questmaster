@@ -332,7 +332,13 @@ func (r *run) answer(text string) (launcher.Response, func(), error) {
 	if err := r.sendUI(q.id, fields); err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("send the answer to Pi: %w", err)
 	}
-	r.remove(q.id)
+	if !r.remove(q.id) {
+		// The question ended while the answer was written (the dialog timed out in
+		// Pi, the run was stopped): Pi has nothing to give it to, so the text is an
+		// ordinary message for the caller to deliver.
+		r.logf("question %s ended before its answer was taken; delivered as a message", q.id)
+		return launcher.Response{OK: true}, nil, nil
+	}
 	return launcher.Response{OK: true, Answered: true}, nil, nil
 }
 

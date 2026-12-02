@@ -148,6 +148,9 @@ func matchAnswer(q Question, text string) (string, error) {
 			picked = append(picked, choice)
 		}
 	}
+	if len(picked) == 0 {
+		return "", fmt.Errorf("the answer names nothing: %q", text)
+	}
 	return strings.Join(picked, ", "), nil
 }
 

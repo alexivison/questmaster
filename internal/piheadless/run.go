@@ -58,6 +58,9 @@ const (
 	// session file when a jump decides whether the assignment survived.
 	maxSessionScanBytes = 8 << 20
 	maxSessionLineBytes = 1 << 20
+	// maxCarriedBytes bounds the queued messages a jump hands to the TUI as its
+	// first prompt.
+	maxCarriedBytes = 64 << 10
 )
 
 // The waits of the launcher; tests shorten them.
@@ -222,6 +225,9 @@ type run struct {
 	// refusalsIdle is closed when it falls to zero while stopChild waits.
 	refusing     int
 	refusalsIdle chan struct{}
+	// queued is the text of the steering and follow-up messages that were waiting
+	// when stopChild cleared Pi's queue, steering first.
+	queued []string
 
 	switching atomic.Bool
 	exit      chan error
@@ -602,10 +608,20 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 
 	argv := append([]string{r.opts.Binary}, r.opts.Args...)
 	argv = append(argv, r.sessionFlags()...)
+	var prompt []string
 	if r.opts.Prompt != "" && !r.promptRecorded() {
 		// Pi never wrote the assignment into the session, so resuming alone
 		// would start the worker with nothing to do.
-		argv = append(argv, "--", r.opts.Prompt)
+		prompt = append(prompt, r.opts.Prompt)
+	}
+	// Steering and follow-up text Pi reported when its queue was cleared (so it
+	// does not run once the abort ends the turn) is out of the session now. The
+	// TUI starts with it. Pi reports only the text it tracked itself: a card the
+	// messaging extension sent mid-turn goes into the agent's queue untracked,
+	// and clear_queue discards it without returning it.
+	prompt = append(prompt, r.carriedMessages()...)
+	if len(prompt) > 0 {
+		argv = append(argv, "--", strings.Join(prompt, "\n\n"))
 	}
 	env := childEnv(r.opts.Env)
 	return launcher.Response{OK: true, Mode: state.ModeTUI}, func() {
@@ -638,8 +654,11 @@ func (r *run) stopChild(interrupt bool) {
 			defer close(interrupted)
 			r.cancelQuestions()
 			// A queued message would otherwise run once the abort ends the turn.
+			// Clearing returns its text, which a jump hands on to the TUI.
 			if ch, err := r.request("clear_queue", nil); err == nil {
-				r.await(ch, callGrace)
+				if resp, ok := r.await(ch, callGrace); ok && resp.Success {
+					r.keepQueued(resp.Data)
+				}
 			}
 			if ch, err := r.request("abort", nil); err == nil {
 				r.await(ch, callGrace)
@@ -664,6 +683,53 @@ func (r *run) stopChild(interrupt bool) {
 			return
 		}
 	}
+}
+
+// keepQueued remembers the messages Pi's clear_queue returned:
+// {"steering":["..."],"followUp":["..."]}.
+func (r *run) keepQueued(data json.RawMessage) {
+	var queue struct {
+		Steering []string `json:"steering"`
+		FollowUp []string `json:"followUp"`
+	}
+	if len(data) == 0 {
+		return
+	}
+	if err := json.Unmarshal(data, &queue); err != nil {
+		r.logf("decode clear_queue: %v", err)
+		return
+	}
+	var texts []string
+	for _, text := range append(queue.Steering, queue.FollowUp...) {
+		if text = strings.TrimSpace(text); text != "" {
+			texts = append(texts, text)
+		}
+	}
+	r.mu.Lock()
+	r.queued = texts
+	r.mu.Unlock()
+}
+
+// carriedMessages returns the queued messages to give the TUI: the oldest whole
+// messages that fit maxCarriedBytes, with the rest logged as dropped.
+func (r *run) carriedMessages() []string {
+	r.mu.Lock()
+	queued := r.queued
+	r.mu.Unlock()
+	var kept []string
+	size := 0
+	for i, text := range queued {
+		if size+len(text) > maxCarriedBytes {
+			r.logf("%d queued message(s) not carried to the TUI: over %d bytes", len(queued)-i, maxCarriedBytes)
+			break
+		}
+		kept = append(kept, text)
+		size += len(text)
+	}
+	if len(kept) > 0 {
+		r.logf("carrying %d queued message(s) to the TUI", len(kept))
+	}
+	return kept
 }
 
 func (r *run) waitDone(d time.Duration) bool {

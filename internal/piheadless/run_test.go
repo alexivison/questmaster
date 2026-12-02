@@ -33,6 +33,7 @@ const (
 	fakeSessionFileEnv = "QM_FAKE_SESSION_FILE"
 	fakeRecordEnv      = "QM_FAKE_RECORD"
 	fakeFollowEnv      = "QM_FAKE_FOLLOWUP"
+	fakeQueueEnv       = "QM_FAKE_QUEUE"
 	fakeModelName      = "fakeprov/fake-model"
 )
 
@@ -116,9 +117,22 @@ func fakePi(mode string) int {
 			for _, raw := range ui {
 				emit(raw)
 			}
-		case "clear_queue", "abort":
-			logf("cmd %s", msg.Type)
-			respond(msg.ID, msg.Type, true, "")
+		case "clear_queue":
+			logf("cmd clear_queue")
+			// QM_FAKE_QUEUE is the response's data; "fail" refuses and "silent"
+			// never answers.
+			switch queue := os.Getenv(fakeQueueEnv); queue {
+			case "":
+				respond(msg.ID, "clear_queue", true, "")
+			case "fail":
+				respond(msg.ID, "clear_queue", false, `,"error":"no queue"`)
+			case "silent":
+			default:
+				respond(msg.ID, "clear_queue", true, `,"data":`+queue)
+			}
+		case "abort":
+			logf("cmd abort")
+			respond(msg.ID, "abort", true, "")
 		case "extension_ui_response":
 			logf("ui %s", strings.TrimSpace(line))
 			// An extension that was refused one answer asks its next question.
@@ -738,6 +752,95 @@ func TestSwitchToTUIStopsPiAndResumesTheConversation(t *testing.T) {
 	}
 }
 
+// jumpWithQueue runs a launcher whose Pi answers clear_queue with queue, jumps,
+// and returns the TUI's arguments after the session flags.
+func jumpWithQueue(t *testing.T, queue string, prompt string, record bool) string {
+	t.Helper()
+	h := newHarness(t, "idle")
+	h.setEnv(fakeQueueEnv + "=" + queue)
+	if record {
+		h.setEnv(fakeRecordEnv + "=1")
+	}
+	h.opts.Prompt = prompt
+	execs := h.captureExec()
+	runErr := make(chan error, 1)
+	go func() { runErr <- Run(context.Background(), h.opts) }()
+	waitForListener(t, h.dir)
+	waitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	if prompt != "" {
+		waitFor(t, "the prompt", func() bool { return h.logHas("cmd prompt") })
+	}
+	id := h.manifestAgent().ResumeID
+	call := h.jump(execs)
+	if err := <-runErr; err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !h.logHas("cmd abort") {
+		t.Errorf("Pi was not aborted:\n%s", h.fakeLog())
+	}
+	prefix := "--model m --thinking low --session-id " + id
+	joined := strings.Join(call.argv[1:], " ")
+	if !strings.HasPrefix(joined, prefix) {
+		t.Fatalf("TUI argv = %q, want it to start with %q", joined, prefix)
+	}
+	return strings.TrimPrefix(joined, prefix)
+}
+
+// A message that reached a streaming Pi was queued as steering. The jump clears
+// the queue so it does not run after the abort, and the TUI gets its text.
+func TestSwitchToTUICarriesQueuedMessagesToTheTUI(t *testing.T) {
+	t.Parallel()
+	got := jumpWithQueue(t, `{"steering":["also rename X","stop after tests"],"followUp":["then summarize"]}`, "long task", true)
+	if want := " -- also rename X\n\nstop after tests\n\nthen summarize"; got != want {
+		t.Errorf("TUI prompt = %q, want %q", got, want)
+	}
+}
+
+// When Pi never recorded the assignment either, both go: the assignment first.
+func TestSwitchToTUICarriesTheAssignmentAndTheQueuedMessages(t *testing.T) {
+	t.Parallel()
+	got := jumpWithQueue(t, `{"steering":["use sqlite"],"followUp":[]}`, "the assignment", false)
+	if want := " -- the assignment\n\nuse sqlite"; got != want {
+		t.Errorf("TUI prompt = %q, want %q", got, want)
+	}
+}
+
+func TestSwitchToTUIWithAnEmptyQueueCarriesNothing(t *testing.T) {
+	t.Parallel()
+	for _, queue := range []string{`{"steering":[],"followUp":[]}`, `{"steering":["  "],"followUp":null}`, `{}`} {
+		if got := jumpWithQueue(t, queue, "long task", true); got != "" {
+			t.Errorf("queue %s: TUI argv carries %q, want nothing", queue, got)
+		}
+	}
+}
+
+func TestSwitchToTUICarriesNothingWhenClearQueueFails(t *testing.T) {
+	t.Parallel()
+	if got := jumpWithQueue(t, "fail", "long task", true); got != "" {
+		t.Errorf("TUI argv carries %q after a refused clear_queue", got)
+	}
+}
+
+func TestSwitchToTUICarriesNothingWhenClearQueueNeverAnswers(t *testing.T) {
+	oldCall := callGrace
+	callGrace = 200 * time.Millisecond
+	t.Cleanup(func() { callGrace = oldCall })
+	if got := jumpWithQueue(t, "silent", "long task", true); got != "" {
+		t.Errorf("TUI argv carries %q after an unanswered clear_queue", got)
+	}
+}
+
+// What the TUI is handed is bounded: whole messages, oldest first, within the cap.
+func TestSwitchToTUICapsTheCarriedMessages(t *testing.T) {
+	t.Parallel()
+	big := strings.Repeat("a", 30000)
+	queue, _ := json.Marshal(map[string][]string{"steering": {big, big + "b", big + "c"}})
+	got := jumpWithQueue(t, string(queue), "long task", true)
+	if want := " -- " + big + "\n\n" + big + "b"; got != want {
+		t.Errorf("carried %d bytes, want the first two messages (%d bytes)", len(got), len(want))
+	}
+}
+
 func TestSwitchToTUIPassesTheAssignmentAgainWhenPiNeverRecordedIt(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "idle")
@@ -995,5 +1098,37 @@ func TestSystemPromptReachesHeadlessPiAndTheTUI(t *testing.T) {
 	argv := call.argv[1:]
 	if len(argv) < 2 || argv[0] != "--append-system-prompt" || argv[1] != prompt {
 		t.Errorf("the TUI argv lost the system prompt: %q", argv)
+	}
+}
+
+// stdinHook is Pi's stdin; every write first runs before.
+type stdinHook struct{ before func() }
+
+func (w stdinHook) Write(p []byte) (int, error) { w.before(); return len(p), nil }
+func (stdinHook) Close() error                  { return nil }
+
+// An answer whose question ended while it was being written (the dialog timed out
+// in Pi) is not swallowed: the caller gets answered=false and delivers the text as
+// an ordinary message.
+func TestAnswerForAQuestionThatEndedMeanwhileIsAnOrdinaryMessage(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "idle")
+	logFile, err := launcher.OpenLog(h.dir, LogName, maxLogBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logFile.Close()
+	r := &run{opts: h.opts, log: logFile, exit: make(chan error, 1), pending: map[string]chan response{}}
+	r.held = launcher.NewHeld(h.dir, r.logf)
+	r.stdin = stdinHook{before: func() { r.remove("u1") }}
+	r.questions = []*question{{id: "u1", method: methodInput, q: launcher.Question{Text: "Name?"}}}
+	r.held.Open("u1")
+
+	resp, _, err := r.answer("blue")
+	if err != nil || !resp.OK || resp.Answered {
+		t.Fatalf("answer = %+v, %v; want ok and not answered", resp, err)
+	}
+	if launcher.QuestionHeld(h.dir) {
+		t.Error("the held marker outlived the question")
 	}
 }
