@@ -3,9 +3,11 @@ package agent
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/hooks"
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 const claudeDisableTipsSettings = `{"spinnerTipsEnabled":false,"crossSessionInbound":"accept"}`
@@ -21,6 +23,7 @@ var claudeSpec = Spec{
 	FallbackPath:   "~/.local/bin/claude",
 	Runtime: Runtime{
 		Hook:             HookClaude,
+		Headless:         true,
 		newHookInstaller: func() hooks.Installer { return hooks.NewClaudeInstaller("") },
 		send:             sendClaude,
 	},
@@ -45,26 +48,45 @@ func (c *Claude) BuildCmd(opts CmdOpts) string {
 	if binary == "" {
 		binary = c.Binary()
 	}
-
-	cmd := fmt.Sprintf("export PATH=%s; unset CLAUDECODE; exec %s --permission-mode bypassPermissions",
-		config.ShellQuote(opts.AgentPath), config.ShellQuote(binary))
-	cmd += " --settings " + config.ShellQuote(claudeDisableTipsSettings)
+	flags := " --permission-mode bypassPermissions"
+	flags += " --settings " + config.ShellQuote(claudeDisableTipsSettings)
 	if opts.ReasoningEffort != "" {
-		cmd += " --effort " + config.ShellQuote(opts.ReasoningEffort)
+		flags += " --effort " + config.ShellQuote(opts.ReasoningEffort)
 	}
 	if opts.Model != "" {
-		cmd += " --model " + config.ShellQuote(opts.Model)
+		flags += " --model " + config.ShellQuote(opts.Model)
 	}
 	systemPrompt := systemPromptForRole(opts.Role, opts.Class, c.MasterPrompt(), c.WorkerPrompt(), opts.SystemBrief)
 	if systemPrompt != "" {
-		cmd += " --append-system-prompt " + config.ShellQuote(systemPrompt)
+		flags += " --append-system-prompt " + config.ShellQuote(systemPrompt)
 	}
 	if opts.Role == RoleMaster && opts.SystemBrief != "" {
-		cmd += " --append-system-prompt " + config.ShellQuote(opts.SystemBrief)
+		flags += " --append-system-prompt " + config.ShellQuote(opts.SystemBrief)
 	}
 	if opts.Title != "" {
-		cmd += " --name " + config.ShellQuote(opts.Title)
+		flags += " --name " + config.ShellQuote(opts.Title)
 	}
+
+	if opts.Mode == state.ModeHeadless {
+		// The pane runs a launcher that owns a headless Claude. The session flags
+		// follow "--" and are shared with the TUI the launcher switches to.
+		launcher := opts.LauncherBinary
+		if launcher == "" {
+			launcher, _ = os.Executable()
+		}
+		cmd := fmt.Sprintf("export PATH=%s; unset CLAUDECODE; exec %s agent claude --binary %s",
+			config.ShellQuote(opts.AgentPath), config.ShellQuote(launcher), config.ShellQuote(binary))
+		if opts.ResumeID != "" {
+			cmd += " --resume " + config.ShellQuote(opts.ResumeID)
+		}
+		if opts.Prompt != "" {
+			cmd += " --prompt " + config.ShellQuote(opts.Prompt)
+		}
+		return cmd + " --" + flags
+	}
+
+	cmd := fmt.Sprintf("export PATH=%s; unset CLAUDECODE; exec %s", config.ShellQuote(opts.AgentPath), config.ShellQuote(binary))
+	cmd += flags
 	if opts.ResumeID != "" {
 		cmd += " --resume " + config.ShellQuote(opts.ResumeID)
 	}

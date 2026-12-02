@@ -1103,6 +1103,15 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 			wantArgs: []string{"continue", "qm-stopped"},
 		},
 		{
+			name: "tui",
+			request: map[string]any{
+				"id":     "tui",
+				"method": "tui",
+				"data":   map[string]any{"session_id": "qm-headless"},
+			},
+			wantArgs: []string{"tui", "qm-headless"},
+		},
+		{
 			name: "spawn",
 			request: map[string]any{
 				"id":     "spawn",
@@ -2843,6 +2852,64 @@ func TestTrackerSessionHealthIsIndependentForMasterAndStoppedWorker(t *testing.T
 	if after.Sessions[masterIndex].Health.Conversation.Compactions != 1 ||
 		after.Sessions[workerIndex].Health != workerRow.Health || after.Sessions[masterIndex].State != master.State {
 		t.Fatalf("updated rows: %+v", after.Sessions)
+	}
+}
+
+func TestTrackerRowsReportModeAndActualRuntime(t *testing.T) {
+	env := seedServeFixture(t)
+	add := func(id string, agent state.AgentManifest) {
+		t.Helper()
+		m := state.Manifest{SessionID: id, TmuxServer: "dev_previous", Cwd: env.worktree, Agents: []state.AgentManifest{agent}}
+		m.SetExtra("parent_session", "qm-demo")
+		if err := env.store.Create(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("qm-headless", state.AgentManifest{Name: "claude", Role: "agent", Mode: state.ModeHeadless,
+		ActualModel: "claude-sonnet-5-5", ActualReasoningEffort: "medium"})
+	add("qm-tui", state.AgentManifest{Name: "claude", Role: "agent", Mode: state.ModeTUI,
+		ActualModel: "claude-sonnet-5-5", ActualReasoningEffort: "medium"})
+	add("qm-old", state.AgentManifest{Name: "claude", Role: "agent"}) // started before modes existed
+	if err := env.store.Create(state.Manifest{SessionID: "qm-shell", TmuxServer: "dev_previous", Cwd: env.worktree}); err != nil {
+		t.Fatal(err)
+	}
+
+	snap := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
+	got, err := snap.TrackerForChange(Change{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := func(id string) SessionSnapshot {
+		t.Helper()
+		i := trackerSessionIndex(got.Sessions, id)
+		if i < 0 {
+			t.Fatalf("no row for %s", id)
+		}
+		return got.Sessions[i]
+	}
+	if r := row("qm-headless"); r.Mode != "headless" || r.Model != "claude-sonnet-5-5" || r.ReasoningEffort != "medium" {
+		t.Errorf("headless row = mode %q model %q effort %q", r.Mode, r.Model, r.ReasoningEffort)
+	}
+	// A worker switched to its TUI resumes with the flags it started with, so
+	// what it reported stays true.
+	if r := row("qm-tui"); r.Mode != "tui" || r.Model != "claude-sonnet-5-5" || r.ReasoningEffort != "medium" {
+		t.Errorf("tui row = mode %q model %q effort %q", r.Mode, r.Model, r.ReasoningEffort)
+	}
+	// A TUI that never ran headless reports nothing.
+	if r := row("qm-old"); r.Mode != "tui" || r.Model != "" || r.ReasoningEffort != "" {
+		t.Errorf("a session from before modes = mode %q model %q effort %q, want a bare tui", r.Mode, r.Model, r.ReasoningEffort)
+	}
+	if r := row("qm-shell"); r.Mode != "" {
+		t.Errorf("a plain terminal has mode %q, want none", r.Mode)
+	}
+	data, err := json.Marshal(row("qm-shell"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"mode"`, `"model"`, `"reasoning_effort"`} {
+		if strings.Contains(string(data), key) {
+			t.Errorf("a plain terminal row carries %s: %s", key, data)
+		}
 	}
 }
 

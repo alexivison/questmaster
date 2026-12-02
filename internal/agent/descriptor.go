@@ -57,15 +57,3 @@ func Names() []string {
 	}
 	return names
 }
-
-// UsesSidecarState reports whether the agent uses the Pi event format, which
-// publishes structured activity for worker reads.
-func UsesSidecarState(name string) bool {
-	return specsByName[name].Runtime.Hook == HookPi
-}
-
-// UsesCodexFilter reports whether the named agent's pane should be read with
-// the Codex-specific line filter.
-func UsesCodexFilter(name string) bool {
-	return specsByName[name].Filter == filterCodex
-}

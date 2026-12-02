@@ -16,7 +16,7 @@ func newReadCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Ro
 
 	cmd := &cobra.Command{
 		Use:   "read <worker-id>",
-		Short: "Read output from a worker's agent pane",
+		Short: "Read what a session's agent has done lately",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			router, err := commandRouter(store, client, routes)
@@ -40,6 +40,6 @@ func newReadCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Ro
 	}
 
 	cmd.Flags().IntVar(&lines, "lines", 50, "number of lines to read")
-	cmd.Flags().BoolVar(&textOut, "text", false, "print raw captured pane text")
+	cmd.Flags().BoolVar(&textOut, "text", false, "print plain text")
 	return cmd
 }

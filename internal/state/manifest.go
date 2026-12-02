@@ -101,7 +101,23 @@ type AgentManifest struct {
 	// with, empty when it took its harness default. Recorded so Continue can
 	// relaunch with the same effort instead of falling back to the default.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// Mode is how the agent process runs: ModeHeadless under a launcher with
+	// no terminal UI, or ModeTUI. An empty value predates modes and means ModeTUI.
+	Mode string `json:"mode,omitempty"`
+	// ActualModel and ActualReasoningEffort are what a headless harness
+	// reported when its current process started. They differ from Model and
+	// ReasoningEffort, which are launch requests, and are never relaunch input.
+	ActualModel           string `json:"actual_model,omitempty"`
+	ActualReasoningEffort string `json:"actual_reasoning_effort,omitempty"`
 }
+
+// Agent modes recorded in AgentManifest.Mode.
+const (
+	// ModeHeadless runs the harness with no terminal UI under a launcher that
+	// owns the pane, until a jump switches the session to ModeTUI for good.
+	ModeHeadless = "headless"
+	ModeTUI      = "tui"
+)
 
 // knownManifestKeys is the set of JSON keys mapped to typed Manifest fields.
 // Every other key in a manifest object is preserved verbatim in Extra. Kept in
@@ -201,6 +217,31 @@ func (m Manifest) AgentName() string {
 		}
 	}
 	return ""
+}
+
+// AgentMode returns how the agent process runs: ModeHeadless or ModeTUI, or ""
+// for a plain terminal session. A manifest without a recorded mode is ModeTUI.
+func (m Manifest) AgentMode() string {
+	for _, spec := range m.Agents {
+		if spec.Role == "agent" && spec.Name != "" {
+			if spec.Mode == ModeHeadless {
+				return ModeHeadless
+			}
+			return ModeTUI
+		}
+	}
+	return ""
+}
+
+// ActualAgentRuntime returns the model and reasoning effort the agent's
+// harness reported when its current process started, empty when unknown.
+func (m Manifest) ActualAgentRuntime() (model, reasoningEffort string) {
+	for _, spec := range m.Agents {
+		if spec.Role == "agent" && spec.Name != "" {
+			return spec.ActualModel, spec.ActualReasoningEffort
+		}
+	}
+	return "", ""
 }
 
 // AgentSessionType derives managed roles from the agent and parent fields.

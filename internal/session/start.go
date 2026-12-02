@@ -190,6 +190,11 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 			brief := ""
 			model := ""
 			reasoningEffort := ""
+			// A worker of a harness that supports it runs headless under a launcher.
+			mode := ""
+			if role == roleWorker && binding.Role == agent.RoleAgent && agent.SpecOf(provider.Name()).Runtime.Headless {
+				mode = state.ModeHeadless
+			}
 			if binding.Role == agent.RoleAgent {
 				prompt = opts.Prompt
 				brief = workerParentBrief(opts.MasterID, opts.SystemBrief)
@@ -211,6 +216,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				Model:           model,
 				ReasoningEffort: reasoningEffort,
 				LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
+				Mode:            mode,
 			})
 			if resumeID != "" {
 				agentResume[binding.Role] = resumeInfo{
@@ -225,6 +231,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				ResumeID:        resumeID,
 				Model:           model,
 				ReasoningEffort: reasoningEffort,
+				Mode:            mode,
 			})
 		}
 

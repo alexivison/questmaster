@@ -452,6 +452,9 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			Model:           agentState.Model,
 			ReasoningEffort: agentState.ReasoningEffort,
 			LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
+			// A headless worker restarts headless; a TUI one, and any session
+			// that predates modes, restarts as a TUI.
+			Mode: agentState.Mode,
 		})
 		if resumeID != "" {
 			l.agentResume[role] = resumeInfo{
@@ -471,6 +474,9 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			// recorded so it survives in the recents list.
 			Model:           agentState.Model,
 			ReasoningEffort: agentState.ReasoningEffort,
+			// The model and effort the previous process reported are dropped: the
+			// relaunched one reports its own, and a TUI reports nothing.
+			Mode: agentState.Mode,
 		})
 	}
 	return l, nil

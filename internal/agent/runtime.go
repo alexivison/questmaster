@@ -30,6 +30,9 @@ type Runtime struct {
 	NeedsPrivateRuntime bool
 	// AccentFile names a runtime file watched by the agent's terminal UI.
 	AccentFile string
+	// Headless means a worker launches without a terminal UI, under a launcher
+	// (internal/launcher) that switches it to the TUI on request.
+	Headless bool
 
 	newHookInstaller   func() hooks.Installer
 	checkInstall       func(stateRoot string) error
@@ -134,6 +137,12 @@ func (r Runtime) Send(ctx context.Context, msg InboxMessage) error {
 	if msg.DialContext == nil {
 		var dialer net.Dialer
 		msg.DialContext = dialer.DialContext
+	}
+	if r.Headless {
+		// An open question takes the message as its answer instead of a new turn.
+		if handled, err := offerToOpenQuestion(ctx, msg); err != nil || handled {
+			return err
+		}
 	}
 	return r.send(ctx, msg)
 }

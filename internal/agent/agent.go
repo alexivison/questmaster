@@ -32,8 +32,6 @@ type Agent interface {
 	MasterPrompt() string
 	WorkerPrompt() string
 
-	FilterPaneLines(raw string, max int) []string
-
 	PreLaunchSetup(ctx context.Context, client TmuxClient, session string) error
 	BinaryEnvVar() string
 	FallbackPath() string
@@ -73,6 +71,10 @@ type CmdOpts struct {
 	ReasoningEffort string
 	// LauncherBinary is the Questmaster executable supervising that launcher.
 	LauncherBinary string
+	// Mode is state.ModeHeadless to launch under a launcher with no terminal
+	// UI; anything else launches the harness's TUI. Only harnesses whose
+	// Runtime declares Headless honor it.
+	Mode string
 }
 
 func joinSystemPrompt(base, brief string) string {

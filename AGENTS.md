@@ -129,6 +129,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   Quest rows carry optional `attachments` (id, name, stored path and size in bytes). Files are private copies in
   `quest-files`, capped at 20 per quest and 25 MiB each; add/edit mutations accept `attach_paths` and edit accepts
   `detach_ids`. Removing an attachment or its quest removes the copy. These fields are additive.
+  Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the
+  `model` and `reasoning_effort` it reported at start. They are additive.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
   outside active work and is separate from narration and the Worker Log. It is additive.
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
@@ -147,6 +149,13 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   send as received.
 - Codex sessions use a session-owned app-server for messaging. Ownership, shutdown,
   legacy-session delivery and restart rules live in `tmux-lifecycle`.
+- Claude workers run headless (`claude -p`, stream-json) under the hidden `qm agent
+  claude` launcher with an empty pane; masters stay TUIs. `qm tui <id>` (and the
+  `tui` serve mutation) jump a worker to its TUI for good. `internal/launcher` is
+  the harness-neutral half; mode, control socket and restart rules live in
+  `tmux-lifecycle`. `qm read` reads the worker feed, not the pane, for agents. A
+  headless worker's `AskUserQuestion` is reported to its master, who answers with a
+  plain `questmaster send <worker> "<answer>"`, not tmux keys.
 - Workers ask the master for clarification through `send master`, rather than an
   ask-user tool. The daemon's `worker-attention` job alerts masters between
   turns when a live, registered worker blocks or stays working without activity.

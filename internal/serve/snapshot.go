@@ -174,6 +174,15 @@ type SessionSnapshot struct {
 	Repo              RepoSnapshot       `json:"repo,omitempty"`
 	DisplayColor      string             `json:"display_color,omitempty"`
 	Class             string             `json:"class,omitempty"`
+	// Mode is how the agent runs: "headless" (no terminal UI, under a launcher)
+	// or "tui". Omitted for a plain terminal session. A session never goes back
+	// to headless once it is a TUI.
+	Mode string `json:"mode,omitempty"`
+	// Model and ReasoningEffort are what a headless harness reported when it
+	// started. A switch to the TUI keeps them (it resumes with the same flags);
+	// a relaunch drops them. They are omitted for a session that never ran headless.
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 
 	Health state.SessionHealth `json:"health,omitzero"`
 }
@@ -695,6 +704,10 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			},
 			DisplayColor: row.DisplayColor,
 			Class:        row.Class,
+
+			Mode:            row.Mode,
+			Model:           row.Model,
+			ReasoningEffort: row.ReasoningEffort,
 		}
 		if row.Status != "active" {
 			out[i].Cast = nil

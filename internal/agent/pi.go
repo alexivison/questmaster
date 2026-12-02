@@ -26,9 +26,6 @@ var piSpec = Spec{
 }
 
 // Pi implements the built-in Pi provider.
-//
-// Structured Pi read output is handled by internal/message via hook state;
-// FilterPaneLines remains the generic fallback for other callers.
 type Pi struct {
 	base
 }

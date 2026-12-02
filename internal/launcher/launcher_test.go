@@ -1,0 +1,334 @@
+//go:build linux || darwin
+
+package launcher
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// shortDir returns a runtime directory short enough for a Unix socket path.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "qm-launcher-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
+func serve(t *testing.T, dir string, h Handler) *Server {
+	t.Helper()
+	server, err := Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		server.Serve(ctx, h)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		server.Close()
+	})
+	return server
+}
+
+func TestSendRoundTripAndSocketMode(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	serve(t, dir, func(_ context.Context, req Request) (Response, func(), error) {
+		return Response{OK: true, Mode: req.Op}, nil, nil
+	})
+	path, _ := SocketPath(dir)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("socket mode = %o, want 600", perm)
+	}
+	resp, err := Send(context.Background(), dir, OpTUI)
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if !resp.OK || resp.Mode != OpTUI {
+		t.Fatalf("resp = %+v", resp)
+	}
+}
+
+func TestSendHandlerErrorIsRefusal(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	serve(t, dir, func(context.Context, Request) (Response, func(), error) {
+		return Response{}, nil, errors.New("not today")
+	})
+	resp, err := Send(context.Background(), dir, "nope")
+	if err == nil || !strings.Contains(err.Error(), "not today") {
+		t.Fatalf("err = %v, want the handler's message", err)
+	}
+	if resp.OK {
+		t.Fatal("refusal must not be OK")
+	}
+}
+
+func TestSendWithoutLauncher(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	if _, err := Send(context.Background(), dir, OpTUI); !errors.Is(err, ErrNoLauncher) {
+		t.Fatalf("missing socket: err = %v, want ErrNoLauncher", err)
+	}
+	// A socket file nobody listens on is just as absent.
+	path, _ := SocketPath(dir)
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.(*net.UnixListener).SetUnlinkOnClose(false)
+	l.Close()
+	if _, err := Send(context.Background(), dir, OpTUI); !errors.Is(err, ErrNoLauncher) {
+		t.Fatalf("stale socket: err = %v, want ErrNoLauncher", err)
+	}
+}
+
+func TestListenReplacesStaleAndRefusesLive(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	path, _ := SocketPath(dir)
+	stale, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.(*net.UnixListener).SetUnlinkOnClose(false)
+	stale.Close()
+
+	live, err := Listen(dir)
+	if err != nil {
+		t.Fatalf("Listen over a stale socket: %v", err)
+	}
+	defer live.Close()
+	if _, err := Listen(dir); err == nil || !strings.Contains(err.Error(), "already owns") {
+		t.Fatalf("second Listen err = %v, want refusal", err)
+	}
+}
+
+func TestListenRefusesNonSocket(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	path, _ := SocketPath(dir)
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Listen(dir); err == nil || !strings.Contains(err.Error(), "not a socket") {
+		t.Fatalf("err = %v, want not-a-socket", err)
+	}
+}
+
+func TestSocketPathValidation(t *testing.T) {
+	t.Parallel()
+	long := "/" + strings.Repeat("d", 120)
+	for name, dir := range map[string]string{
+		"relative":  "runtime/qm-1",
+		"unclean":   "/tmp/a/../b",
+		"too long":  long,
+		"empty dir": "",
+	} {
+		if _, err := SocketPath(dir); err == nil {
+			t.Errorf("%s: SocketPath(%q) accepted", name, dir)
+		}
+	}
+	got, err := SocketPath("/tmp/qm-1")
+	if err != nil || got != "/tmp/qm-1/"+SocketName {
+		t.Fatalf("SocketPath = %q, %v", got, err)
+	}
+}
+
+func TestMalformedAndOversizedRequests(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	calls := make(chan string, 4)
+	serve(t, dir, func(_ context.Context, req Request) (Response, func(), error) {
+		calls <- req.Op
+		return Response{OK: true}, nil, nil
+	})
+	path, _ := SocketPath(dir)
+
+	dial := func(payload string) string {
+		t.Helper()
+		conn, err := net.Dial("unix", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+		_, _ = conn.Write([]byte(payload))
+		buf := make([]byte, 512)
+		n, _ := conn.Read(buf)
+		return string(buf[:n])
+	}
+	if reply := dial("not json\n"); !strings.Contains(reply, "malformed") {
+		t.Fatalf("malformed reply = %q", reply)
+	}
+	// A request line over the cap is dropped without reaching the handler.
+	if reply := dial(strings.Repeat("x", maxMessageBytes+10) + "\n"); reply != "" && !strings.Contains(reply, `"ok":false`) {
+		t.Fatalf("oversized reply = %q", reply)
+	}
+	select {
+	case op := <-calls:
+		t.Fatalf("handler ran for a bad request: %q", op)
+	default:
+	}
+	// The server survives bad requests.
+	if _, err := Send(context.Background(), dir, OpTUI); err != nil {
+		t.Fatalf("Send after bad requests: %v", err)
+	}
+}
+
+func TestReplyIsWrittenBeforeAfterRuns(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	afterStarted := make(chan struct{})
+	release := make(chan struct{})
+	serve(t, dir, func(context.Context, Request) (Response, func(), error) {
+		return Response{OK: true, Mode: OpTUI}, func() {
+			close(afterStarted)
+			<-release // a process replacement never returns; the caller must already have its reply
+		}, nil
+	})
+	t.Cleanup(func() { close(release) })
+
+	got := make(chan error, 1)
+	go func() {
+		resp, err := Send(context.Background(), dir, OpTUI)
+		if err == nil && resp.Mode != OpTUI {
+			err = errors.New("wrong mode")
+		}
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		if err != nil {
+			t.Fatalf("Send: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("reply did not arrive while after() was still running")
+	}
+	select {
+	case <-afterStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("after() never ran")
+	}
+}
+
+// Not parallel: it shortens the package-level request timeout, and the parallel
+// tests only resume after every serial test has returned.
+func TestSilentClientCannotWedgeServer(t *testing.T) {
+	old := requestTimeout
+	requestTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { requestTimeout = old })
+	dir := shortDir(t)
+	serve(t, dir, func(context.Context, Request) (Response, func(), error) {
+		return Response{OK: true}, nil, nil
+	})
+	path, _ := SocketPath(dir)
+	silent, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	// Requests are served one at a time, so a second client waits behind the
+	// silent one for at most the request timeout.
+	if _, err := Send(context.Background(), dir, OpTUI); err != nil {
+		t.Fatalf("Send behind a silent client: %v", err)
+	}
+}
+
+func TestChildPID(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if got := ChildPID(dir); got != 0 {
+		t.Fatalf("no file: ChildPID = %d", got)
+	}
+	if got := ChildPID(""); got != 0 {
+		t.Fatalf("empty dir: ChildPID = %d", got)
+	}
+	if err := WriteChildPID(dir, 4242); err != nil {
+		t.Fatal(err)
+	}
+	if got := ChildPID(dir); got != 4242 {
+		t.Fatalf("ChildPID = %d, want 4242", got)
+	}
+	RemoveChildPID(dir)
+	if got := ChildPID(dir); got != 0 {
+		t.Fatalf("after remove: ChildPID = %d", got)
+	}
+	for name, content := range map[string]string{
+		"garbage":  "abc\n",
+		"pid one":  "1\n",
+		"negative": "-5\n",
+		"huge":     strings.Repeat("9", 64),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, ChildPIDName), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := ChildPID(dir); got != 0 {
+			t.Errorf("%s: ChildPID = %d, want 0", name, got)
+		}
+	}
+	// A symlink is not followed.
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("4242\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, ChildPIDName)
+	_ = os.Remove(link)
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if got := ChildPID(dir); got != 0 {
+		t.Fatalf("symlinked pid file: ChildPID = %d, want 0", got)
+	}
+}
+
+func TestLogCapsFileAndKeepsTail(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	log, err := OpenLog(dir, "x.log", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	chunk := strings.Repeat("a", 80)
+	for i := 0; i < 5; i++ {
+		if n, err := log.Write([]byte(chunk)); n != len(chunk) || err != nil {
+			t.Fatalf("Write = %d, %v; a capped log still accepts writes", n, err)
+		}
+	}
+	if _, err := log.Write([]byte("END")); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "x.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != 100 {
+		t.Fatalf("file size = %d, want the 100-byte cap", info.Size())
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("log mode = %o", info.Mode().Perm())
+	}
+	tail := log.Tail()
+	if len(tail) > logTailBytes || !strings.HasSuffix(tail, "END") {
+		t.Fatalf("tail len %d, suffix %q", len(tail), tail[len(tail)-3:])
+	}
+}

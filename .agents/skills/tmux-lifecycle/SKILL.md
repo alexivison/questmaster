@@ -1,6 +1,6 @@
 ---
 name: tmux-lifecycle
-description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, server inventory, manifests, runtime directories and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, and the continue, delete, prune and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
+description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, server inventory, manifests, runtime directories, headless worker launchers and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, launcher, claudeheadless, and the continue, delete, prune, tui and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
 ---
 
 # Questmaster tmux routing and session lifecycle
@@ -122,6 +122,72 @@ with a staged note pass a private runtime script's path to tmux to stay within
 its command size limit. The launch shell unlinks the script after opening it.
 The session manifest, worker registry, PR watches, artifact links and Worker
 Log retain their Questmaster IDs across the pane process replacement.
+
+## Headless Claude workers
+
+A Claude worker's pane runs `qm agent claude` (hidden; `internal/claudeheadless`),
+which supervises `claude -p --input-format stream-json --output-format stream-json
+--verbose --thinking adaptive --thinking-display summarized
+--permission-prompt-tool stdio` plus the TUI's permission, settings, effort,
+model, system-prompt and name flags. It prints
+nothing to the pane and holds Claude's stdin open (Claude exits when it closes);
+stderr goes to a 1 MiB log in the runtime dir. tmux still owns the process, so
+close, delete, prune and audit are unchanged. Masters stay TUIs. A harness opts in
+with `Runtime.Headless`; `internal/launcher` is the harness-neutral half the next
+harnesses reuse.
+
+- **Mode** is `agents[].mode`, `headless` or `tui`; empty means `tui`
+  (`Manifest.AgentMode`). Start sets `headless` for a worker whose harness opts in.
+  Continue, restart and handoff keep it: headless resumes with `-p --resume`, a TUI
+  as a TUI. They drop `actual_model` and `actual_reasoning_effort`, which the
+  launcher records from the first `system/init` (the model; init reports no
+  effort, so the `--effort` flag stands in). The row carries `mode`, `model` and
+  `reasoning_effort` (additive, no protocol bump).
+- **Control socket** `ctl.sock` in the runtime dir (0600, path at most 103 bytes):
+  one newline-terminated JSON request per connection (up to 256 KiB, 5 s to send).
+  `{"op":"tui"}` replies `{"ok":true,"mode":"tui"}`; `{"op":"answer","text":"..."}`
+  (text at most 32 KiB) replies `{"ok":true,"answered":true|false}`; a refusal is
+  `{"ok":false,"error":"..."}`. The reply is flushed before the launcher's
+  follow-up runs. The launcher also writes `launcher-child.pid`, which the Claude
+  messaging socket lookup uses because the pane's own process is the launcher. A
+  session record must still name the pane, and a headless send never falls back
+  to tmux keystrokes.
+- **Questions.** `--permission-prompt-tool stdio` makes Claude send a
+  `can_use_tool` `control_request` before a tool that needs a person. The launcher
+  allows every one but `AskUserQuestion` at once (a bare allow runs the tool as
+  asked). `AskUserQuestion` is held open: the launcher reports the question and
+  its options to the master through the normal report path (the Worker Log shows
+  it) and the existing `AskUserQuestion` hook keeps the worker `blocked`, so
+  `worker-attention` alerts still fire. Up to 4 are queued, the oldest reported
+  first; more are denied. A `result` event or a `control_cancel_request` drops
+  them. The `control_response` is
+  `{"behavior":"allow","updatedInput":{...input,"answers":{"<question text>":"<answer>"}}}`.
+- **Answering** is a plain `questmaster send <worker> "<answer>"`: for a headless
+  worker `Runtime.Send` offers the message (sender tag stripped) to the launcher's
+  `answer` op first. With a question open it is the answer, delivery is
+  `accepted`, and no turn starts; with none open it is an ordinary message. One
+  question: the whole message is the answer. Several: one non-empty line per
+  question in order, otherwise the send fails naming the count and the question
+  stays open. An option label (any case) wins over a 1-based option number; other
+  text passes through as free text. Multi-select is comma-separated, each part
+  matched, joined with `, `. `launcher.Question` and `launcher.MatchAnswers` are
+  harness-neutral: Pi's confirm and select prompts reuse them.
+- **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both
+  `session.SwitchToTUI` under the lifecycle lock): the launcher records
+  `mode: tui`, sends an interrupt (a turn in flight ends and an open question is
+  cancelled; it waits for a `result` or `control_response`), closes stdin, SIGTERMs then SIGKILLs a
+  lingering Claude (bounded), replies, then `exec`s
+  `claude --resume <session_id from init>` with the same flags in the same pane. A TUI never
+  switches back, and a TUI worker is a no-op. If the reply is lost to the exec,
+  `SwitchToTUI` reads the manifest to tell.
+- **Hooks** are unchanged and still drive state, Worker Log narration (thinking
+  text, which `--thinking-display summarized` keeps), actions, reports, health and
+  `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from
+  Claude's environment (no `--bare`), so hooks fire.
+- **`qm read`** never captures an agent session's pane: it renders the worker feed,
+  then Pi's recent lines or the latest activity. Plain terminals still capture.
+- Old binaries rewrite `AgentManifest` without `mode`, so a `session-closed` hook
+  run by a stale install turns a headless worker into a TUI on the next restart.
 
 ## Codex app-server ownership
 

@@ -13,10 +13,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
@@ -473,5 +475,313 @@ func TestPiDeliveryUsesTheRecordedRuntimeDir(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join("/tmp", id)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("/tmp/%s exists: %v", id, err)
+	}
+}
+
+// headlessClaudeFixture sets up a headless Claude worker whose pane runs a
+// launcher (the pane pid) and whose Claude is a separate child process (the
+// launcher's recorded child pid).
+type headlessClaudeFixture struct {
+	svc         *Service
+	sent        *[]string
+	sessionsDir string
+	configDir   string
+	runtimeDir  string
+	panePID     int
+	childPID    int
+	canonical   string
+	listener    net.Listener
+}
+
+func newHeadlessClaudeFixture(t *testing.T, id string) *headlessClaudeFixture {
+	t.Helper()
+	store := setupStore(t)
+	configDir, err := os.MkdirTemp("/tmp", "qm-claude-headless-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(configDir) })
+	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
+	sessionsDir := filepath.Join(configDir, "sessions")
+	if err := os.Mkdir(sessionsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runtimeDir := filepath.Join(configDir, id)
+	if err := os.Mkdir(runtimeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(state.Manifest{
+		SessionID: id, TmuxServer: "dev_previous", Title: id, Cwd: "/tmp", SessionType: "worker",
+		RuntimeDir: runtimeDir,
+		Agents: []state.AgentManifest{
+			{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1, Mode: state.ModeHeadless},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", filepath.Join(configDir, "inbox.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	if err := os.Chmod(listener.Addr().String(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &headlessClaudeFixture{
+		sessionsDir: sessionsDir, configDir: configDir, runtimeDir: runtimeDir,
+		panePID: os.Getppid(), childPID: os.Getpid(),
+		canonical: id + ":@0.%1", listener: listener, sent: new([]string),
+	}
+	base := idleAndSendRunner(f.sent)
+	f.svc = newService(store, &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "display-message" && strings.Contains(args[len(args)-1], "#{pane_pid}") {
+			return strconv.Itoa(f.panePID) + "\t" + f.canonical, nil
+		}
+		return base.Run(ctx, args...)
+	}})
+	return f
+}
+
+func (f *headlessClaudeFixture) writeRecord(t *testing.T, pid int, canonical string) {
+	t.Helper()
+	data, _ := json.Marshal(claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: f.listener.Addr().String()})
+	if err := os.WriteFile(filepath.Join(f.sessionsDir, strconv.Itoa(pid)+".json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClaudeHeadlessDeliversToLauncherChild(t *testing.T) {
+	f := newHeadlessClaudeFixture(t, "qm-claude-headless")
+	// Only the child (Claude under the launcher) has a session record.
+	f.writeRecord(t, f.childPID, f.canonical)
+	if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan claudeMessageFrame, 1)
+	go func() {
+		conn, err := f.listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		line, err := bufio.NewReader(conn).ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var frame claudeMessageFrame
+		if json.Unmarshal(line, &frame) == nil {
+			received <- frame
+		}
+	}()
+	delivery, err := f.svc.Relay(t.Context(), "qm-claude-headless", "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delivery != DeliveryAccepted {
+		t.Fatalf("delivery = %q, want %q", delivery, DeliveryAccepted)
+	}
+	if frame := <-received; !strings.Contains(frame.Message.Content, "[FROM:external] hello") {
+		t.Fatalf("frame = %+v", frame)
+	}
+	if len(*f.sent) != 0 {
+		t.Fatalf("a headless worker was typed into: %v", *f.sent)
+	}
+}
+
+func TestClaudeHeadlessNeverFallsBackToTmux(t *testing.T) {
+	cases := map[string]func(t *testing.T, f *headlessClaudeFixture){
+		"no session record for the launcher's child": func(t *testing.T, f *headlessClaudeFixture) {
+			if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"no launcher child recorded": func(t *testing.T, f *headlessClaudeFixture) {},
+		"record names another pane": func(t *testing.T, f *headlessClaudeFixture) {
+			f.writeRecord(t, f.childPID, "someone-else:@9.%9")
+			if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHeadlessClaudeFixture(t, "qm-claude-nofallback")
+			setup(t, f)
+			delivery, err := f.svc.Relay(t.Context(), "qm-claude-nofallback", "hello")
+			if err == nil {
+				t.Fatalf("delivery = %q with no error; a headless worker has no keystroke path", delivery)
+			}
+			if !strings.Contains(err.Error(), "headless Claude cannot take tmux keystrokes") && !strings.Contains(err.Error(), "pane") {
+				t.Errorf("err = %v", err)
+			}
+			if len(*f.sent) != 0 {
+				t.Fatalf("keystrokes were sent to a headless worker: %v", *f.sent)
+			}
+		})
+	}
+}
+
+func TestClaudeTUIWorkerStillFallsBackToTmux(t *testing.T) {
+	f := newHeadlessClaudeFixture(t, "qm-claude-tuifallback")
+	store := f.svc.store
+	if err := store.Update("qm-claude-tuifallback", func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+		t.Fatal(err)
+	}
+	// No record anywhere: a TUI worker is typed into, as before.
+	delivery, err := f.svc.Relay(t.Context(), "qm-claude-tuifallback", "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delivery != DeliverySubmitted || len(*f.sent) == 0 {
+		t.Fatalf("delivery = %q, sent = %v", delivery, *f.sent)
+	}
+}
+
+// serveLauncher stands in for a headless worker's launcher, answering "answer"
+// requests with reply and recording their text.
+func serveLauncher(t *testing.T, dir string, reply func(text string) (launcher.Response, error)) *[]string {
+	t.Helper()
+	server, err := launcher.Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var texts []string
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		server.Serve(ctx, func(_ context.Context, req launcher.Request) (launcher.Response, func(), error) {
+			mu.Lock()
+			texts = append(texts, req.Op+":"+req.Text)
+			mu.Unlock()
+			resp, err := reply(req.Text)
+			return resp, nil, err
+		})
+		close(done)
+	}()
+	t.Cleanup(func() { cancel(); <-done; server.Close() })
+	return &texts
+}
+
+func TestClaudeHeadlessMessageAnswersAnOpenQuestion(t *testing.T) {
+	f := newHeadlessClaudeFixture(t, "qm-claude-answer")
+	f.writeRecord(t, f.childPID, f.canonical)
+	if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
+		t.Fatal(err)
+	}
+	texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
+		return launcher.Response{OK: true, Answered: true}, nil
+	})
+	frames := make(chan struct{}, 1)
+	go func() {
+		if conn, err := f.listener.Accept(); err == nil {
+			conn.Close()
+			frames <- struct{}{}
+		}
+	}()
+	delivery, err := f.svc.Relay(t.Context(), "qm-claude-answer", "Blue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delivery != DeliveryAccepted {
+		t.Fatalf("delivery = %q, want %q", delivery, DeliveryAccepted)
+	}
+	if len(*texts) != 1 || (*texts)[0] != "answer:Blue" {
+		t.Fatalf("the launcher was offered %q, want the bare answer without the sender tag", *texts)
+	}
+	select {
+	case <-frames:
+		t.Fatal("an answered message also started a new turn through Claude's socket")
+	case <-time.After(150 * time.Millisecond):
+	}
+	if len(*f.sent) != 0 {
+		t.Fatalf("keystrokes sent: %v", *f.sent)
+	}
+}
+
+func TestClaudeHeadlessMessageIsOrdinaryWhenNoQuestionIsOpen(t *testing.T) {
+	f := newHeadlessClaudeFixture(t, "qm-claude-noquestion")
+	f.writeRecord(t, f.childPID, f.canonical)
+	if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
+		t.Fatal(err)
+	}
+	texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
+		return launcher.Response{OK: true}, nil // answered=false
+	})
+	received := make(chan claudeMessageFrame, 1)
+	go func() {
+		conn, err := f.listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		line, err := bufio.NewReader(conn).ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var frame claudeMessageFrame
+		if json.Unmarshal(line, &frame) == nil {
+			received <- frame
+		}
+	}()
+	delivery, err := f.svc.Relay(t.Context(), "qm-claude-noquestion", "do the next thing")
+	if err != nil || delivery != DeliveryAccepted {
+		t.Fatalf("delivery = %q, %v", delivery, err)
+	}
+	if frame := <-received; !strings.Contains(frame.Message.Content, "do the next thing") {
+		t.Fatalf("frame = %+v", frame)
+	}
+	if len(*texts) != 1 {
+		t.Fatalf("launcher requests = %q", *texts)
+	}
+}
+
+func TestClaudeHeadlessRefusedAnswerIsAnErrorAndSendsNothing(t *testing.T) {
+	f := newHeadlessClaudeFixture(t, "qm-claude-refused")
+	f.writeRecord(t, f.childPID, f.canonical)
+	if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
+		t.Fatal(err)
+	}
+	serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
+		return launcher.Response{}, errors.New("the open question was not answered: expected 2 answers, one per line in question order, got 1")
+	})
+	frames := make(chan struct{}, 1)
+	go func() {
+		if conn, err := f.listener.Accept(); err == nil {
+			conn.Close()
+			frames <- struct{}{}
+		}
+	}()
+	delivery, err := f.svc.Relay(t.Context(), "qm-claude-refused", "Red")
+	if err == nil || !strings.Contains(err.Error(), "expected 2 answers") {
+		t.Fatalf("delivery = %q, err = %v; the sender must see why the answer was refused", delivery, err)
+	}
+	select {
+	case <-frames:
+		t.Fatal("a refused answer was delivered as a message")
+	case <-time.After(150 * time.Millisecond):
+	}
+}
+
+func TestClaudeTUIWorkerMessageNeverAsksALauncher(t *testing.T) {
+	f := newHeadlessClaudeFixture(t, "qm-claude-tuianswer")
+	store := f.svc.store
+	if err := store.Update("qm-claude-tuianswer", func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+		t.Fatal(err)
+	}
+	f.writeRecord(t, f.panePID, f.canonical)
+	texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
+		return launcher.Response{OK: true, Answered: true}, nil
+	})
+	go func() {
+		if conn, err := f.listener.Accept(); err == nil {
+			conn.Close()
+		}
+	}()
+	if _, err := f.svc.Relay(t.Context(), "qm-claude-tuianswer", "Blue"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*texts) != 0 {
+		t.Fatalf("a TUI worker's message reached a launcher: %q", *texts)
 	}
 }
