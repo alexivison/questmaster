@@ -336,8 +336,8 @@ func TestHeadlessIgnoresReasoningWithoutASummary(t *testing.T) {
 	f := newHeadlessFixture(t, fakecodex.Scenario{Reasoning: []string{" "}}, "idle-server")
 	f.opts.Prompt = "fix it"
 	f.run()
-	f.waitFake("the turn to end", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 && !s.Active() })
-	time.Sleep(50 * time.Millisecond)
+	// The reasoning item comes before the turn's end, so by then it has been seen.
+	f.waitLog("turn turn-1 completed")
 	if got := f.thinkingTexts(); len(got) != 0 {
 		t.Errorf("thinking = %q", got)
 	}
@@ -452,7 +452,7 @@ func TestHeadlessSwitchWhileIdleInterruptsNothing(t *testing.T) {
 	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-idle"}, "idle-server")
 	f.opts.Prompt = "quick job"
 	f.run()
-	f.waitFake("the turn to finish", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 && !s.Active() })
+	f.waitLog("turn turn-1 completed")
 	f.waitReady()
 	if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
 		t.Fatal(err)
