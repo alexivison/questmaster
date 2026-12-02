@@ -365,10 +365,18 @@ func TestIntegrationStartPassesAMaxSizeQuoteHeavyNoteToTheAgent(t *testing.T) {
 	received := t.TempDir()
 	// The fake agent writes its argv under the session's ID, through a rename
 	// so a reader sees it whole.
-	svc := fakeAgentService(t, runner, fmt.Sprintf(`out=%q/"$QUESTMASTER_SESSION"
+	script := fmt.Sprintf(`out=%q/"$QUESTMASTER_SESSION"
 for arg do printf '%%s\0' "$arg"; done > "$out.partial" && mv "$out.partial" "$out"
 exec sleep 600
-`, received))
+`, received)
+	// A worker starts headless, so its pane runs the launcher, which takes the
+	// session flags after "--". A stand-in launcher records its argv the same way.
+	stub := filepath.Join(t.TempDir(), "qm")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QUESTMASTER_BIN", stub)
+	svc := fakeAgentService(t, runner, script)
 	clock := time.Now().UnixNano()
 	svc.Now = func() int64 { clock++; return clock } // a worker's ID must differ from its master's
 	ctx := t.Context()
