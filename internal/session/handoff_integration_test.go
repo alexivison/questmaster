@@ -29,11 +29,12 @@ func TestIntegrationHandoffRefreshesMasterAndWorkers(t *testing.T) {
 func testHandoffGroup(t *testing.T, workerFails bool) {
 	t.Helper()
 	runner := baseIndexOneRunner(t)
+	// The stub writes the prompt to a temporary file and renames it into place, so the marker appears only once the prompt is whole.
 	svc := fakeAgentService(t, runner, `
 for arg do
 	case "$arg" in
 		*"worker cannot start") exit 23 ;;
-		"Handoff from the previous conversation."*) printf '%s' "$arg" > handoff-received ;;
+		"Handoff from the previous conversation."*) printf '%s' "$arg" > handoff-received.partial && mv handoff-received.partial handoff-received ;;
 	esac
 done
 exec sleep 600
