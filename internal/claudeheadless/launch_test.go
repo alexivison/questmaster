@@ -276,11 +276,15 @@ func TestALaunchGivesUpWhileAnotherLauncherRuns(t *testing.T) {
 	firstDone := make(chan error, 1)
 	go func() { firstDone <- Run(ctx, first.opts) }()
 	waitForListener(t, first.dir)
+	// The launcher logs once its Claude has started, and not again until it stops.
+	// Wait for that line rather than writing to a file the launcher owns: it writes
+	// at its own offset and would overwrite the test's bytes.
 	logPath := filepath.Join(first.dir, LogName)
-	marker := []byte("written by the first launcher\n")
-	if err := os.WriteFile(logPath, marker, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	var before []byte
+	waitFor(t, "the first launcher to log its Claude's start", func() bool {
+		before, _ = os.ReadFile(logPath)
+		return bytes.Contains(before, []byte("started claude"))
+	})
 
 	second := newHarness(t, "idle")
 	second.opts.RuntimeDir, second.opts.Store = first.dir, first.store
@@ -289,7 +293,7 @@ func TestALaunchGivesUpWhileAnotherLauncherRuns(t *testing.T) {
 		t.Fatalf("second launcher = %v, want it to give up", err)
 	}
 	// A launcher that never got the lock leaves the running one's log alone.
-	if got, err := os.ReadFile(logPath); err != nil || !bytes.Equal(got, marker) {
+	if got, err := os.ReadFile(logPath); err != nil || !bytes.Equal(got, before) {
 		t.Fatalf("the first launcher's log = %q, %v; want it untouched", got, err)
 	}
 	// The first one is untouched.
