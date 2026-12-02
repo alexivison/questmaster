@@ -29,6 +29,14 @@ func TestIntegrationHandoffRefreshesMasterAndWorkers(t *testing.T) {
 func testHandoffGroup(t *testing.T, workerFails bool) {
 	t.Helper()
 	runner := baseIndexOneRunner(t)
+	// A worker starts headless, so its first pane runs the launcher. A stub
+	// keeps that pane from running this test binary; the test converts the
+	// worker to a TUI one right after.
+	stub := filepath.Join(t.TempDir(), "qm")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexec sleep 600\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QUESTMASTER_BIN", stub)
 	svc := fakeAgentService(t, runner, `
 for arg do
 	case "$arg" in

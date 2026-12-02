@@ -36,8 +36,8 @@ func (s *Service) NotifyWithCheck(ctx context.Context, sessionID, text string, b
 	if err := validateRecipient(m, sessionID); err != nil {
 		return "", err
 	}
-	delivery, err := s.withDeliveryLock(ctx, m, func() (Delivery, error) {
-		return s.notifyPane(ctx, m, handle, text, beforeSend)
+	delivery, err := s.withDeliveryLock(ctx, m, func(current state.Manifest) (Delivery, error) {
+		return s.notifyPane(ctx, current, handle, text, beforeSend)
 	})
 	if errors.Is(err, state.ErrHandoffInProgress) {
 		return "", nil

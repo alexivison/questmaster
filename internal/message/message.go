@@ -144,26 +144,32 @@ func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m stat
 // deliver tries the native socket, then tmux send-keys. A native success means the
 // socket accepted the frame; a send-keys success means the text and Enter were typed.
 func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Delivery, error) {
-	return s.withDeliveryLock(ctx, m, func() (Delivery, error) {
-		return s.deliverToPane(ctx, m, handle, target, message, pointer, pointerPrefix)
+	return s.withDeliveryLock(ctx, m, func(current state.Manifest) (Delivery, error) {
+		return s.deliverToPane(ctx, current, handle, target, message, pointer, pointerPrefix)
 	})
 }
 
-func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func() (Delivery, error)) (Delivery, error) {
+// withDeliveryLock runs send while no handoff cuts over and no switch from
+// headless to TUI is under way for the session. send gets the manifest as it is
+// once the locks are held: a message that waited out a switch must see the mode
+// the switch left, not the one the caller read before waiting.
+func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func(current state.Manifest) (Delivery, error)) (Delivery, error) {
 	var delivered Delivery
 	err := s.store.WithHandoffLock(ctx, m.HandoffMasterID(), false, func() error {
 		if err := s.store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
 			return err
 		}
-		current, err := s.store.Read(m.SessionID)
-		if err != nil {
+		return s.store.WithDeliveryLock(ctx, m.SessionID, func() error {
+			current, err := s.store.Read(m.SessionID)
+			if err != nil {
+				return err
+			}
+			if current.AgentLaunchID != m.AgentLaunchID {
+				return state.ErrHandoffInProgress
+			}
+			delivered, err = send(current)
 			return err
-		}
-		if current.AgentLaunchID != m.AgentLaunchID {
-			return state.ErrHandoffInProgress
-		}
-		delivered, err = send()
-		return err
+		})
 	})
 	return delivered, err
 }

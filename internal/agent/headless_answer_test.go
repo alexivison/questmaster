@@ -43,3 +43,30 @@ func TestOfferToOpenQuestionSkipsWhatCannotBeAnAnswer(t *testing.T) {
 		}
 	}
 }
+
+func TestMayAnswerNamesOnlyTheOwnMasterAndTheUser(t *testing.T) {
+	t.Parallel()
+	worker := state.Manifest{SessionID: "qm-worker"}
+	worker.SetExtra("parent_session", "qm-owner")
+	orphan := state.Manifest{SessionID: "qm-orphan"}
+	for _, tc := range []struct {
+		name string
+		m    state.Manifest
+		text string
+		want bool
+	}{
+		{"the worker's master", worker, "[MASTER:qm-owner] Blue", true},
+		{"the user", worker, "[FROM:external] Blue", true},
+		{"another master's tag", worker, "[MASTER:qm-other] Blue", false},
+		{"a peer", worker, "[FROM:qm-peer] Blue", false},
+		{"a worker", worker, "[WORKER:qm-peer] Blue", false},
+		{"an automatic alert with no tag", worker, "[WORKER BLOCKED:qm-x] needs attention", false},
+		{"plain text", worker, "Blue", false},
+		{"a tag in the middle", worker, "hello [MASTER:qm-owner] Blue", false},
+		{"a master tag on a session with no master", orphan, "[MASTER:] Blue", false},
+	} {
+		if got := mayAnswer(tc.m, tc.text); got != tc.want {
+			t.Errorf("%s: mayAnswer(%q) = %v, want %v", tc.name, tc.text, got, tc.want)
+		}
+	}
+}

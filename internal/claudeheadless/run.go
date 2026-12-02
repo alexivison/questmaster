@@ -20,6 +20,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,12 +52,28 @@ const (
 	headBytes = 256
 )
 
-// The stop sequence's waits; tests shorten them.
+// The stop sequence's waits and the wait for a previous launcher; tests shorten
+// them. A stopping launcher takes at most interruptGrace + closeGrace +
+// 2*termGrace to let go of the runtime directory, which lockWait covers.
 var (
 	interruptGrace = 1500 * time.Millisecond
 	closeGrace     = 5 * time.Second
 	termGrace      = 2 * time.Second
+	lockWait       = 15 * time.Second
 )
+
+// newConversationID picks the ID of a new conversation up front, so the launcher
+// knows it before Claude's first turn.
+func newConversationID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	b[6] = b[6]&0x0f | 0x40 // version 4
+	b[8] = b[8]&0x3f | 0x80 // RFC 4122 variant
+	h := hex.EncodeToString(b[:])
+	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
 
 // headlessFlags make Claude run without a UI, take stream-json user turns on
 // stdin and write stream-json events on stdout. --verbose is required by
@@ -81,8 +99,8 @@ type Options struct {
 	// RuntimeDir is the session's runtime directory; it holds the control
 	// socket and the diagnostics log.
 	RuntimeDir string
-	// SessionID is the Questmaster session whose manifest records the mode and
-	// the model and effort Claude reports.
+	// SessionID is the Questmaster session whose manifest records the mode, the
+	// model Claude reports and the effort it was started with.
 	SessionID string
 	// Store is the manifest store for SessionID.
 	Store *state.Store
@@ -99,8 +117,10 @@ type Options struct {
 	// to pass on a question; nil only logs the question.
 	Report func(ctx context.Context, text string) error
 
-	// execTUI replaces the launcher process with the TUI. Tests inject it.
+	// execTUI replaces the launcher process with the TUI, and newID picks a new
+	// conversation's ID. Tests inject both.
 	execTUI func(path string, argv, env []string) error
+	newID   func() string
 }
 
 // Run supervises one headless Claude until it exits, the launcher is signalled,
@@ -117,6 +137,14 @@ func Run(ctx context.Context, opts Options) error {
 		return fmt.Errorf("open launcher log: %w", err)
 	}
 	defer logFile.Close()
+	// One launcher at a time owns the runtime directory. A previous launcher that
+	// is still stopping its Claude (a Continue right after a close) holds the lock
+	// until its cleanup is done, so it cannot delete this one's socket or PID file.
+	release, err := launcher.Lock(ctx, opts.RuntimeDir, lockWait)
+	if err != nil {
+		return err
+	}
+	defer release()
 	server, err := launcher.Listen(opts.RuntimeDir)
 	if err != nil {
 		return err
@@ -127,24 +155,30 @@ func Run(ctx context.Context, opts Options) error {
 	defer stop()
 
 	r := &run{opts: opts, log: logFile, exit: make(chan error, 1)}
-	r.sessionID = opts.ResumeID
 	if err := r.start(); err != nil {
 		return err
 	}
-	defer launcher.RemoveChildPID(opts.RuntimeDir)
+	childPID := r.cmd.Process.Pid
+	defer launcher.RemoveChildPID(opts.RuntimeDir, childPID)
 
 	go server.Serve(ctx, r.handle)
 	if opts.Prompt != "" {
-		if err := r.send(userTurn(opts.Prompt)); err != nil {
-			r.logf("send first turn: %v", err)
-		}
+		// Off this goroutine: a Claude that never reads its stdin must not keep the
+		// launcher from acting on a signal.
+		go func() {
+			if err := r.send(userTurn(opts.Prompt)); err != nil {
+				r.logf("send first turn: %v", err)
+			}
+		}()
 	}
 
 	select {
 	case err := <-r.exit:
 		return err
 	case <-ctx.Done():
-		r.stopChild(false)
+		// Closing a busy worker must stop its work: Claude finishes the turn it is
+		// in when only its stdin closes, tools included.
+		r.stopChild(true)
 		return nil
 	case <-r.done:
 		if r.switching.Load() {
@@ -168,14 +202,24 @@ type run struct {
 	writeMu   sync.Mutex
 	closeOnce sync.Once
 
-	mu        sync.Mutex
+	mu sync.Mutex
+	// sessionID is the conversation: chosen up front for a new one, then whatever
+	// system/init reports. started is true once init has been seen, which Claude
+	// emits when it takes its first turn and not before.
 	sessionID string
+	started   bool
 	model     string
 	// questions are the open AskUserQuestion requests, oldest first; the head
 	// has been reported to the master and takes the next answer.
 	questions []*question
 	// settled signals a finished turn or an acknowledged interrupt.
 	settled chan struct{}
+
+	// reports waits to go to the master, oldest first; reporting is true while
+	// sendReports is running.
+	reportMu  sync.Mutex
+	reports   []string
+	reporting bool
 
 	switching atomic.Bool
 	exit      chan error
@@ -188,7 +232,15 @@ func (r *run) logf(format string, args ...any) {
 func (r *run) start() error {
 	args := append(append([]string{}, headlessFlags...), r.opts.Args...)
 	if r.opts.ResumeID != "" {
+		r.sessionID = r.opts.ResumeID
 		args = append(args, "--resume", r.opts.ResumeID)
+	} else {
+		newID := r.opts.newID
+		if newID == nil {
+			newID = newConversationID
+		}
+		r.sessionID = newID()
+		args = append(args, "--session-id", r.sessionID)
 	}
 	cmd := exec.Command(r.opts.Binary, args...)
 	cmd.Env = childEnv(r.opts.Env)
@@ -290,12 +342,10 @@ func (r *run) send(line []byte) error {
 	return err
 }
 
+// closeStdin does not wait for writeMu: closing the pipe is what ends a write
+// stuck on a Claude that has stopped reading.
 func (r *run) closeStdin() {
-	r.closeOnce.Do(func() {
-		r.writeMu.Lock()
-		defer r.writeMu.Unlock()
-		_ = r.stdin.Close()
-	})
+	r.closeOnce.Do(func() { _ = r.stdin.Close() })
 }
 
 // readEvents reads Claude's stream-json output a line at a time, keeping only
@@ -418,6 +468,7 @@ func (r *run) handleInit(line []byte) {
 	if id != "" {
 		r.sessionID = id
 	}
+	r.started = true
 	r.model = ev.Model
 	r.mu.Unlock()
 	if !changed {
@@ -443,10 +494,30 @@ func flagValue(args []string, flag string) string {
 	return value
 }
 
-func (r *run) conversationID() string {
+// tuiArgs are the arguments, after the session flags, that bring the
+// conversation up as a TUI. A conversation Claude has taken a turn in resumes by
+// ID. One it never started (a jump before the first turn, which is when init
+// first appears) does not exist on disk, so --resume would fail: a new one is
+// created under the ID chosen at launch, and an earlier conversation resumes. In
+// both cases the first prompt, if Claude never took it, is given to the TUI so
+// the assignment is not lost.
+func (r *run) tuiArgs() []string {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.sessionID
+	id, started := r.sessionID, r.started
+	r.mu.Unlock()
+	var args []string
+	switch {
+	case started:
+		args = append(args, "--resume", id)
+	case r.opts.ResumeID != "":
+		args = append(args, "--resume", r.opts.ResumeID)
+	default:
+		args = append(args, "--session-id", id)
+	}
+	if !started && r.opts.Prompt != "" {
+		args = append(args, "--", r.opts.Prompt)
+	}
+	return args
 }
 
 // handle runs one control command from Questmaster.
@@ -460,29 +531,30 @@ func (r *run) handle(_ context.Context, req launcher.Request) (launcher.Response
 	return launcher.Response{}, nil, fmt.Errorf("unknown command %q", req.Op)
 }
 
-// switchToTUI stops the headless Claude and replaces this process with
-// claude --resume in the same pane. The conversation survives: the interrupt
-// ends the turn in flight and the transcript is on disk. Nothing before the
-// manifest write can leave the session half switched; after it the switch
-// completes or the pane dies and Continue resumes as a TUI.
+// switchToTUI stops the headless Claude and replaces this process with a TUI on
+// the same conversation in the same pane (see tuiArgs). The caller holds the
+// session's delivery lock, so no message is delivered meanwhile; the order of the
+// steps still keeps a sender that does not take it from reaching a Claude being
+// stopped: forget the child, stop it, and only then record the mode, so the
+// manifest says headless for as long as a headless Claude might be running. A
+// failure after the child is touched ends the launcher with that error, and the
+// session is left headless for Continue to resume.
 func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	path, err := exec.LookPath(r.opts.Binary)
 	if err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("find Claude: %w", err)
 	}
-	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
-		return launcher.Response{}, nil, fmt.Errorf("record TUI mode: %w", err)
-	}
 	r.switching.Store(true)
 	r.logf("switching to TUI")
-	r.stopChild(true)
-	launcher.RemoveChildPID(r.opts.RuntimeDir)
-
-	id := r.conversationID()
-	argv := append([]string{r.opts.Binary}, r.opts.Args...)
-	if id != "" {
-		argv = append(argv, "--resume", id)
+	launcher.RemoveChildPID(r.opts.RuntimeDir, r.cmd.Process.Pid)
+	if !r.stopChild(true) {
+		return r.failSwitch(errors.New("Claude did not stop"))
 	}
+	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
+		return r.failSwitch(fmt.Errorf("record TUI mode: %w", err))
+	}
+
+	argv := append(append([]string{r.opts.Binary}, r.opts.Args...), r.tuiArgs()...)
 	env := childEnv(r.opts.Env)
 	return launcher.Response{OK: true, Mode: state.ModeTUI}, func() {
 		// The reply is out. Release the socket and signal handlers, then become Claude.
@@ -498,33 +570,54 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	}, nil
 }
 
+// failSwitch ends a switch that cannot complete: the launcher returns err, which
+// the caller of the jump also gets.
+func (r *run) failSwitch(err error) (launcher.Response, func(), error) {
+	r.logf("switch to TUI failed: %v", err)
+	select {
+	case r.exit <- err:
+	default:
+	}
+	return launcher.Response{}, nil, err
+}
+
 // stopChild ends Claude in order: optionally interrupt the turn in flight,
-// close stdin (Claude exits when it closes), then SIGTERM and SIGKILL if it
-// lingers. The whole sequence is bounded.
-func (r *run) stopChild(interrupt bool) {
+// close stdin (Claude exits when it closes, once its turn is over: closing alone
+// leaves a running tool running), then SIGTERM and SIGKILL if it lingers. The
+// whole sequence is bounded. It reports whether Claude is gone.
+func (r *run) stopChild(interrupt bool) bool {
 	if interrupt {
 		select {
 		case <-r.settled: // a finished turn's signal must not end the wait early
 		default:
 		}
-		if err := r.send([]byte(interruptRequest)); err == nil {
-			select {
-			case <-r.settled:
-			case <-r.done:
-			case <-time.After(interruptGrace):
+		// The write runs apart from this goroutine: a Claude that stopped reading
+		// can hold the write lock, and closing stdin below is what frees it.
+		sent := make(chan error, 1)
+		go func() { sent <- r.send([]byte(interruptRequest)) }()
+		select {
+		case err := <-sent:
+			if err == nil {
+				select {
+				case <-r.settled:
+				case <-r.done:
+				case <-time.After(interruptGrace):
+				}
 			}
+		case <-r.done:
+		case <-time.After(interruptGrace):
 		}
 	}
 	r.closeStdin()
 	if r.waitDone(closeGrace) {
-		return
+		return true
 	}
 	r.signalChild(syscall.SIGTERM)
 	if r.waitDone(termGrace) {
-		return
+		return true
 	}
 	r.signalChild(syscall.SIGKILL)
-	r.waitDone(termGrace)
+	return r.waitDone(termGrace)
 }
 
 func (r *run) waitDone(d time.Duration) bool {

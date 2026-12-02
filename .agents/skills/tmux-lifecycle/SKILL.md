@@ -136,13 +136,24 @@ close, delete, prune and audit are unchanged. Masters stay TUIs. A harness opts 
 with `Runtime.Headless`; `internal/launcher` is the harness-neutral half the next
 harnesses reuse.
 
+The launcher holds an exclusive lock on its runtime directory for its whole life
+(`launcher.Lock`, as the Codex supervisor does), so a second launcher on the same
+session fails at once and never removes the first one's socket or pid file. It
+chooses the conversation ID itself and starts Claude with `--session-id <uuid>`,
+because Claude names the conversation only when the first turn arrives; a jump
+before that still resumes the right one. On SIGTERM or SIGHUP (closing the tmux
+session) it stops Claude the way a jump does, interrupt first, so a busy turn and
+its tools stop promptly: stdin EOF alone does not stop a running turn. `Start`
+refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
+
 - **Mode** is `agents[].mode`, `headless` or `tui`; empty means `tui`
   (`Manifest.AgentMode`). Start sets `headless` for a worker whose harness opts in.
   Continue, restart and handoff keep it: headless resumes with `-p --resume`, a TUI
-  as a TUI. They drop `actual_model` and `actual_reasoning_effort`, which the
-  launcher records from the first `system/init` (the model; init reports no
-  effort, so the `--effort` flag stands in). The row carries `mode`, `model` and
-  `reasoning_effort` (additive, no protocol bump).
+  as a TUI. `actual_model` and `actual_reasoning_effort` are the launcher's
+  record from `system/init` (the model Claude reports; init reports no effort, so
+  the `--effort` flag it was started with stands in). Nothing clears them: each
+  start overwrites them. The row carries `mode`, `model` and `reasoning_effort`
+  (additive, no protocol bump).
 - **Control socket** `ctl.sock` in the runtime dir (0600, path at most 103 bytes):
   one newline-terminated JSON request per connection (up to 256 KiB, 5 s to send).
   `{"op":"tui"}` replies `{"ok":true,"mode":"tui"}`; `{"op":"answer","text":"..."}`
@@ -157,29 +168,47 @@ harnesses reuse.
   allows every one but `AskUserQuestion` at once (a bare allow runs the tool as
   asked). `AskUserQuestion` is held open: the launcher reports the question and
   its options to the master through the normal report path (the Worker Log shows
-  it) and the existing `AskUserQuestion` hook keeps the worker `blocked`, so
-  `worker-attention` alerts still fire. Up to 4 are queued, the oldest reported
-  first; more are denied. A `result` event or a `control_cancel_request` drops
+  it) and the existing `AskUserQuestion` hook keeps the tracker row `blocked`.
+  The report is the master's notice: `worker-attention` does not alert for a
+  headless worker's open question. Up to 4 are queued and reported in order, the
+  oldest first; more are denied. A `result` event or a `control_cancel_request` drops
   them. The `control_response` is
   `{"behavior":"allow","updatedInput":{...input,"answers":{"<question text>":"<answer>"}}}`.
 - **Answering** is a plain `questmaster send <worker> "<answer>"`: for a headless
   worker `Runtime.Send` offers the message (sender tag stripped) to the launcher's
   `answer` op first. With a question open it is the answer, delivery is
-  `accepted`, and no turn starts; with none open it is an ordinary message. One
+  `accepted`, and no turn starts; with none open it is an ordinary message. Only
+  the worker's own master (a send or a broadcast tagged `[MASTER:<parent>]`) and
+  the user (no sender, `[FROM:external]`) can answer; any other sender, such as
+  another worker, a peer master or an alert, is an ordinary message and the
+  question stays open. One
   question: the whole message is the answer. Several: one non-empty line per
   question in order, otherwise the send fails naming the count and the question
   stays open. An option label (any case) wins over a 1-based option number; other
   text passes through as free text. Multi-select is comma-separated, each part
   matched, joined with `, `. `launcher.Question` and `launcher.MatchAnswers` are
   harness-neutral: Pi's confirm and select prompts reuse them.
+- **Delivery lock** (`Store.WithDeliveryLock`, `<id>.delivery.lock`, never
+  removed) serializes one worker's deliveries against its switch to the TUI. It is
+  the innermost lock: after the handoff lock (shared for deliveries) and the
+  lifecycle lock. `message` takes it around every send and re-reads the manifest
+  once it holds it, so a message that waited out a switch sees the mode the switch
+  left.
 - **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both
-  `session.SwitchToTUI` under the lifecycle lock): the launcher records
-  `mode: tui`, sends an interrupt (a turn in flight ends and an open question is
-  cancelled; it waits for a `result` or `control_response`), closes stdin, SIGTERMs then SIGKILLs a
-  lingering Claude (bounded), replies, then `exec`s
-  `claude --resume <session_id from init>` with the same flags in the same pane. A TUI never
-  switches back, and a TUI worker is a no-op. If the reply is lost to the exec,
-  `SwitchToTUI` reads the manifest to tell.
+  `session.SwitchToTUI`) holds the lifecycle lock and the delivery lock for the
+  whole switch. The launcher forgets its child's pid, stops Claude (an interrupt
+  ends a turn in flight and cancels an open question, then stdin closes, then
+  SIGTERM and SIGKILL, each bounded), records `mode: tui`, replies, and `exec`s
+  the TUI with the same flags in the same pane: `--resume <id>` once Claude has
+  taken a turn, `--resume <ResumeID>` for an earlier conversation, otherwise
+  `--session-id <id>` (a conversation that never started cannot be resumed), plus
+  the first prompt when Claude never took it, so the assignment is not lost. A
+  message that arrived meanwhile waits and is delivered to the TUI: over its
+  socket once the TUI has written its session record, else typed into the pane,
+  where a TUI still starting can drop the Enter. A TUI never switches back, and a
+  TUI worker is a no-op. If the reply is lost to the exec, `SwitchToTUI` reads the
+  manifest to tell; a failure after the child was touched ends the launcher with
+  that error.
 - **Hooks** are unchanged and still drive state, Worker Log narration (thinking
   text, which `--thinking-display summarized` keeps), actions, reports, health and
   `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from

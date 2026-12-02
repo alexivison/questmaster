@@ -104,9 +104,11 @@ type AgentManifest struct {
 	// Mode is how the agent process runs: ModeHeadless under a launcher with
 	// no terminal UI, or ModeTUI. An empty value predates modes and means ModeTUI.
 	Mode string `json:"mode,omitempty"`
-	// ActualModel and ActualReasoningEffort are what a headless harness
-	// reported when its current process started. They differ from Model and
-	// ReasoningEffort, which are launch requests, and are never relaunch input.
+	// ActualModel and ActualReasoningEffort are what a headless worker's
+	// launcher recorded when its current process started: the model the harness
+	// reported and the effort it was launched with (Claude's init reports none).
+	// They differ from Model and ReasoningEffort, which are launch requests, and
+	// are never relaunch input. The next start overwrites them.
 	ActualModel           string `json:"actual_model,omitempty"`
 	ActualReasoningEffort string `json:"actual_reasoning_effort,omitempty"`
 }
@@ -233,8 +235,8 @@ func (m Manifest) AgentMode() string {
 	return ""
 }
 
-// ActualAgentRuntime returns the model and reasoning effort the agent's
-// harness reported when its current process started, empty when unknown.
+// ActualAgentRuntime returns the model and reasoning effort a headless
+// worker's launcher recorded when its current process started, empty when unknown.
 func (m Manifest) ActualAgentRuntime() (model, reasoningEffort string) {
 	for _, spec := range m.Agents {
 		if spec.Role == "agent" && spec.Name != "" {

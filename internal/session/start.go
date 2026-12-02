@@ -11,6 +11,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/agentavailability"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/sessiontheme"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -255,6 +256,19 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 	runtime := launchRuntime(launchAgents)
 	launch := func(ctx context.Context, sessionID string) error {
 		runtimeDir := state.NewRuntimeDir(s.Store.Root(), sessionID)
+		// A headless worker's launcher binds a Unix socket in its runtime
+		// directory; a state root too deep for one is refused here, where the error
+		// reaches the caller, and not in a pane nobody is watching.
+		for _, am := range manifestAgents {
+			if am.Mode != state.ModeHeadless {
+				continue
+			}
+			if _, err := launcher.SocketPath(runtimeDir); err != nil {
+				_ = s.Store.Delete(sessionID) // rollback manifest
+				return err
+			}
+			break
+		}
 		if err := prepareRuntimeDir(runtimeDir, sessionID, runtime); err != nil {
 			_ = s.Store.Delete(sessionID) // rollback manifest
 			return err

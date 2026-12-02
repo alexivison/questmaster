@@ -26,10 +26,13 @@ import (
 // stream-json for the launcher: an init event and a result per user turn, a
 // control_response per control request, and an exit when stdin closes.
 const (
-	fakeEnv       = "QM_FAKE_CLAUDE"
-	fakeLogEnv    = "QM_FAKE_LOG"
-	fakeSession   = "11111111-2222-3333-4444-555555555555"
-	fakeModelName = "claude-test-model"
+	fakeEnv    = "QM_FAKE_CLAUDE"
+	fakeLogEnv = "QM_FAKE_LOG"
+	// fakeManifestEnv names the manifest file the fake reads to log the mode the
+	// worker had when its stdin closed.
+	fakeManifestEnv = "QM_FAKE_MANIFEST"
+	fakeSession     = "11111111-2222-3333-4444-555555555555"
+	fakeModelName   = "claude-test-model"
 )
 
 func TestMain(m *testing.M) {
@@ -46,6 +49,7 @@ func TestMain(m *testing.M) {
 //	once   answer the first turn, then exit 0
 //	fail   print to stderr and exit 3
 //	deaf   ignore stdin, SIGTERM and EOF
+//	mute   never read stdin (no turn, no init); SIGTERM ends it
 //	ask    a turn raises the AskUserQuestion requests in QM_FAKE_ASK (a JSON list
 //	       of tool inputs) and ends once each has its control_response
 //	perm   a turn raises one 300 KiB Write request and one small Bash request,
@@ -63,6 +67,13 @@ func fakeClaude(mode string) int {
 		}
 	}
 	logf("args %s", strings.Join(os.Args[1:], " "))
+	// Claude reports the conversation it was started with or asked to resume.
+	sessionID := fakeSession
+	for i := 1; i+1 < len(os.Args); i++ {
+		if os.Args[i] == "--session-id" || os.Args[i] == "--resume" {
+			sessionID = os.Args[i+1]
+		}
+	}
 	for _, kv := range os.Environ() {
 		if strings.HasPrefix(kv, "CLAUDECODE=") || strings.HasPrefix(kv, "CLAUDE_CODE_SIMPLE=") {
 			logf("env %s", kv)
@@ -75,6 +86,11 @@ func fakeClaude(mode string) int {
 	case "deaf":
 		signal.Ignore(syscall.SIGTERM, syscall.SIGHUP)
 		logf("deaf ready")
+		time.Sleep(time.Hour)
+		return 0
+	case "mute":
+		// Never reads stdin, so no turn starts and no init is written.
+		logf("mute ready")
 		time.Sleep(time.Hour)
 		return 0
 	}
@@ -96,6 +112,16 @@ func fakeClaude(mode string) int {
 		line, err := in.ReadString('\n')
 		if err != nil {
 			logf("stdin closed")
+			if path := os.Getenv(fakeManifestEnv); path != "" {
+				var m struct {
+					Agents []struct {
+						Mode string `json:"mode"`
+					} `json:"agents"`
+				}
+				if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &m) == nil && len(m.Agents) > 0 {
+					logf("mode at stop %s", m.Agents[0].Mode)
+				}
+			}
 			return 0
 		}
 		var msg struct {
@@ -112,7 +138,7 @@ func fakeClaude(mode string) int {
 		switch msg.Type {
 		case "user":
 			logf("user %s", strings.TrimSpace(line))
-			emit(fmt.Sprintf(`{"type":"system","subtype":"init","session_id":%q,"model":%q,"cwd":"/tmp","tools":["Bash"]}`, fakeSession, fakeModelName))
+			emit(fmt.Sprintf(`{"type":"system","subtype":"init","session_id":%q,"model":%q,"cwd":"/tmp","tools":["Bash"]}`, sessionID, fakeModelName))
 			switch mode {
 			case "busy":
 				emit(`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"working"}]}}`)
@@ -202,8 +228,16 @@ func newHarness(t *testing.T, mode string) *harness {
 		SessionID:  testSession,
 		Store:      store,
 		Args:       []string{"--model", "haiku", "--effort", "low"},
-		Env:        append(os.Environ(), fakeEnv+"="+mode, fakeLogEnv+"="+log, "CLAUDECODE=1", "CLAUDE_CODE_SIMPLE=1"),
+		Env:        append(os.Environ(), fakeEnv+"="+mode, fakeLogEnv+"="+log, fakeManifestEnv+"="+filepath.Join(store.Root(), testSession+".json"), "CLAUDECODE=1", "CLAUDE_CODE_SIMPLE=1"),
+		newID:      func() string { return fakeSession },
 	}}
+}
+
+// conversationID is the conversation the launcher believes it runs.
+func (r *run) conversationID() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.sessionID
 }
 
 func (h *harness) fakeLog() string {

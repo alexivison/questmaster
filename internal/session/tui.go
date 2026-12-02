@@ -26,16 +26,20 @@ type TUIResult struct {
 // the same conversation as a TUI in the same pane, which then stays a TUI: a
 // restart resumes it as one. A session already running as a TUI is left alone.
 // It holds the session's lifecycle lock, so it cannot interleave with a
-// Continue or Delete.
+// Continue or Delete, and its delivery lock for the whole switch: a message sent
+// meanwhile waits, then reaches the TUI instead of a harness that is being
+// stopped.
 func (s *Service) SwitchToTUI(ctx context.Context, sessionID string) (TUIResult, error) {
 	if err := validateSessionID(sessionID); err != nil {
 		return TUIResult{}, err
 	}
 	var result TUIResult
 	err := s.locked(ctx, []string{sessionID}, func(ctx context.Context) error {
-		var err error
-		result, err = s.switchToTUILocked(ctx, sessionID)
-		return err
+		return s.Store.WithDeliveryLock(ctx, sessionID, func() error {
+			var err error
+			result, err = s.switchToTUILocked(ctx, sessionID)
+			return err
+		})
 	})
 	return result, err
 }

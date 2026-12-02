@@ -393,3 +393,78 @@ func TestClassifyPermissionEvents(t *testing.T) {
 		t.Errorf("escaped value = %q, want none", got)
 	}
 }
+
+// A question stays open until Claude has the answer: if the write fails, the
+// answer was not delivered and the question can be answered again.
+func TestAnAnswerThatCannotBeSentLeavesTheQuestionOpen(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "idle")
+	logFile, err := launcher.OpenLog(h.dir, LogName, maxLogBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logFile.Close()
+	r := &run{opts: h.opts, log: logFile, exit: make(chan error, 1)}
+	if err := r.start(); err != nil {
+		t.Fatal(err)
+	}
+	defer r.stopChild(false)
+	r.closeStdin() // Claude can no longer be written to
+	r.questions = []*question{{
+		requestID: "r1", keys: []string{"Color?"}, input: json.RawMessage(`{"questions":[{"question":"Color?"}]}`),
+		qs: []launcher.Question{{Text: "Color?", Options: []launcher.Option{{Label: "Red"}}}},
+	}}
+	if _, _, err := r.answer("Red"); err == nil || !strings.Contains(err.Error(), "send the answer to Claude") {
+		t.Fatalf("answer = %v, want the failed write reported", err)
+	}
+	r.mu.Lock()
+	open := len(r.questions)
+	r.mu.Unlock()
+	if open != 1 {
+		t.Fatalf("%d questions open after a failed answer, want it kept", open)
+	}
+}
+
+// Reports reach the master in the order the questions were asked, even when the
+// first is slow to send.
+func TestReportsLeaveInTheOrderTheQuestionsWereAsked(t *testing.T) {
+	t.Parallel()
+	logFile, err := launcher.OpenLog(t.TempDir(), LogName, maxLogBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logFile.Close()
+	release := make(chan struct{})
+	var mu sync.Mutex
+	var order []string
+	sent := make(chan struct{}, 4)
+	r := &run{opts: Options{SessionID: testSession, Report: func(_ context.Context, text string) error {
+		<-release // the first report is slow
+		mu.Lock()
+		order = append(order, text)
+		mu.Unlock()
+		sent <- struct{}{}
+		return nil
+	}}, log: logFile}
+	for _, text := range []string{"First?", "Second?", "Third?"} {
+		r.mu.Lock()
+		r.questions = []*question{{qs: []launcher.Question{{Text: text}}}}
+		r.mu.Unlock()
+		r.reportHead()
+	}
+	close(release)
+	for range 3 {
+		select {
+		case <-sent:
+		case <-time.After(5 * time.Second):
+			t.Fatal("reports were not sent")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for i, want := range []string{"First?", "Second?", "Third?"} {
+		if !strings.Contains(order[i], want) {
+			t.Fatalf("report %d = %q, want %q (order %q)", i, order[i], want, order)
+		}
+	}
+}

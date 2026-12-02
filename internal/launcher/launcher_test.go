@@ -268,7 +268,13 @@ func TestChildPID(t *testing.T) {
 	if got := ChildPID(dir); got != 4242 {
 		t.Fatalf("ChildPID = %d, want 4242", got)
 	}
-	RemoveChildPID(dir)
+	// Only the process the file names is forgotten: a launcher that outlived its
+	// replacement must not erase the new one's record.
+	RemoveChildPID(dir, 1111)
+	if got := ChildPID(dir); got != 4242 {
+		t.Fatalf("another launcher's record was removed: ChildPID = %d", got)
+	}
+	RemoveChildPID(dir, 4242)
 	if got := ChildPID(dir); got != 0 {
 		t.Fatalf("after remove: ChildPID = %d", got)
 	}
@@ -330,5 +336,61 @@ func TestLogCapsFileAndKeepsTail(t *testing.T) {
 	tail := log.Tail()
 	if len(tail) > logTailBytes || !strings.HasSuffix(tail, "END") {
 		t.Fatalf("tail len %d, suffix %q", len(tail), tail[len(tail)-3:])
+	}
+}
+
+func TestLockIsExclusiveAndWaitsForTheHolder(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	release, err := Lock(context.Background(), dir, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A second launcher gives up once its wait is over, and says why.
+	start := time.Now()
+	if _, err := Lock(context.Background(), dir, 250*time.Millisecond); err == nil || !strings.Contains(err.Error(), "another launcher is still running") {
+		t.Fatalf("second Lock = %v", err)
+	} else if time.Since(start) < 200*time.Millisecond {
+		t.Fatal("the second launcher did not wait for the holder")
+	}
+	// Once the holder lets go within the wait, the waiter gets the lock.
+	got := make(chan error, 1)
+	go func() {
+		rel, err := Lock(context.Background(), dir, 5*time.Second)
+		if err == nil {
+			rel()
+		}
+		got <- err
+	}()
+	time.Sleep(150 * time.Millisecond)
+	release()
+	select {
+	case err := <-got:
+		if err != nil {
+			t.Fatalf("waiting Lock = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiter never got the lock")
+	}
+	// A waiter whose context ends stops waiting.
+	holder, err := Lock(context.Background(), dir, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := Lock(ctx, dir, time.Minute); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("cancelled Lock = %v", err)
+	}
+}
+
+func TestLockRefusesAnUnusableDirectory(t *testing.T) {
+	t.Parallel()
+	if _, err := Lock(context.Background(), "relative/dir", time.Second); err == nil {
+		t.Error("a relative runtime directory was accepted")
+	}
+	if _, err := Lock(context.Background(), filepath.Join(shortDir(t), "missing"), time.Second); err == nil {
+		t.Error("a missing runtime directory was accepted")
 	}
 }

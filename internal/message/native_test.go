@@ -773,15 +773,123 @@ func TestClaudeTUIWorkerMessageNeverAsksALauncher(t *testing.T) {
 	texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
 		return launcher.Response{OK: true, Answered: true}, nil
 	})
+	// The inbox reads the frame before it closes: a write to a socket the peer
+	// already closed can fail, and the send is not what this test is about.
+	received := make(chan struct{})
 	go func() {
+		defer close(received)
 		if conn, err := f.listener.Accept(); err == nil {
-			conn.Close()
+			defer conn.Close()
+			_, _ = bufio.NewReader(conn).ReadBytes('\n')
 		}
 	}()
 	if _, err := f.svc.Relay(t.Context(), "qm-claude-tuianswer", "Blue"); err != nil {
 		t.Fatal(err)
 	}
+	<-received
 	if len(*texts) != 0 {
 		t.Fatalf("a TUI worker's message reached a launcher: %q", *texts)
+	}
+}
+
+// Only the worker's own master and the user answer an open question. A message
+// from another worker or a peer master is an ordinary message and the question
+// stays open.
+func TestClaudeHeadlessOnlyTheOwnMasterOrTheUserAnswers(t *testing.T) {
+	const workerID = "qm-claude-sender"
+	cases := []struct {
+		name     string
+		send     func(t *testing.T, f *headlessClaudeFixture) error
+		answered bool
+	}{
+		{"the worker's master", func(t *testing.T, f *headlessClaudeFixture) error {
+			_, err := f.svc.RelayFrom(t.Context(), "qm-owner-master", workerID, "Blue")
+			return err
+		}, true},
+		{"the user, with no sender", func(t *testing.T, f *headlessClaudeFixture) error {
+			_, err := f.svc.Relay(t.Context(), workerID, "Blue")
+			return err
+		}, true},
+		{"a broadcast from the worker's master", func(t *testing.T, f *headlessClaudeFixture) error {
+			_, err := f.svc.BroadcastFrom(t.Context(), "qm-owner-master", "qm-owner-master", "Blue")
+			return err
+		}, true},
+		{"a peer master", func(t *testing.T, f *headlessClaudeFixture) error {
+			_, err := f.svc.RelayFrom(t.Context(), "qm-peer-master", workerID, "Blue")
+			return err
+		}, false},
+		{"another worker", func(t *testing.T, f *headlessClaudeFixture) error {
+			_, err := f.svc.RelayFrom(t.Context(), "qm-peer-worker", workerID, "Blue")
+			return err
+		}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newHeadlessClaudeFixture(t, workerID)
+			store := f.svc.store
+			if err := store.Update(workerID, func(m *state.Manifest) { m.SetExtra("parent_session", "qm-owner-master") }); err != nil {
+				t.Fatal(err)
+			}
+			for _, sender := range []state.Manifest{
+				{SessionID: "qm-owner-master", TmuxServer: "dev_previous", Title: "owner", Cwd: "/tmp", SessionType: "master", Workers: []string{workerID},
+					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
+				{SessionID: "qm-peer-master", TmuxServer: "dev_previous", Title: "peer", Cwd: "/tmp", SessionType: "master",
+					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
+				{SessionID: "qm-peer-worker", TmuxServer: "dev_previous", Title: "peer worker", Cwd: "/tmp", SessionType: "worker",
+					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
+			} {
+				if err := store.Create(sender); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.writeRecord(t, f.childPID, f.canonical)
+			if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
+				t.Fatal(err)
+			}
+			texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
+				return launcher.Response{OK: true, Answered: true}, nil
+			})
+			received := make(chan claudeMessageFrame, 1)
+			go func() {
+				conn, err := f.listener.Accept()
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				line, err := bufio.NewReader(conn).ReadBytes('\n')
+				if err != nil {
+					return
+				}
+				var frame claudeMessageFrame
+				if json.Unmarshal(line, &frame) == nil {
+					received <- frame
+				}
+			}()
+			if err := tc.send(t, f); err != nil {
+				t.Fatal(err)
+			}
+			if tc.answered {
+				if len(*texts) != 1 || (*texts)[0] != "answer:Blue" {
+					t.Fatalf("the launcher was offered %q, want the bare answer", *texts)
+				}
+				select {
+				case frame := <-received:
+					t.Fatalf("an answer also reached Claude as a message: %+v", frame)
+				case <-time.After(150 * time.Millisecond):
+				}
+				return
+			}
+			if len(*texts) != 0 {
+				t.Fatalf("a message from %s was offered as an answer: %q", tc.name, *texts)
+			}
+			select {
+			case frame := <-received:
+				if !strings.Contains(frame.Message.Content, "Blue") {
+					t.Fatalf("frame = %+v", frame)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("the message was not delivered as an ordinary message")
+			}
+		})
 	}
 }

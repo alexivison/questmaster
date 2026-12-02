@@ -13,6 +13,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/tmuxconfig"
 )
 
 func startMasterAndWorker(t *testing.T, svc *Service, workerOpts StartOpts) string {
@@ -309,4 +310,41 @@ func TestSwitchToTUI(t *testing.T) {
 			t.Fatal("SwitchToTUI accepted an invalid ID")
 		}
 	})
+}
+
+// A headless worker's launcher binds a Unix socket in its runtime directory. A
+// state root too deep for that is refused when the worker starts, with the
+// reason, and nothing is left behind; a master (no launcher) is not affected.
+func TestStartRefusesAHeadlessWorkerWhoseSocketPathIsTooLong(t *testing.T) {
+	svc, runner := setupService(t)
+	deep, err := state.NewStore(filepath.Join(shortTempDir(t), strings.Repeat("d", 90)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Store = deep
+	runner.ownerMarker = tmuxconfig.RootMarker(deep.Root(), "questmaster")
+	setTestStateRoot(t, deep.Root())
+	svc.Now = uniqueSessionClock()
+
+	master, err := svc.Start(t.Context(), StartOpts{Title: "master", Cwd: t.TempDir()})
+	if err != nil {
+		t.Fatalf("a master needs no socket and must start: %v", err)
+	}
+	svc.Now = uniqueSessionClock() // the same ID as its master would deadlock on the master's lifecycle lock
+	_, err = svc.Start(t.Context(), StartOpts{Title: "worker", Cwd: t.TempDir(), MasterID: master.SessionID, Prompt: "go"})
+	if err == nil || !strings.Contains(err.Error(), "Unix socket limit") {
+		t.Fatalf("Start worker = %v, want the socket path limit named", err)
+	}
+	if findLaunchArgContaining(runner, " agent claude ") != "" {
+		t.Error("a worker pane was launched despite the refusal")
+	}
+	sessions, err := deep.DiscoverSessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range sessions {
+		if m.Title == "worker" {
+			t.Errorf("manifest %s left behind after the refusal", m.SessionID)
+		}
+	}
 }

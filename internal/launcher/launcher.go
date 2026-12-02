@@ -187,7 +187,9 @@ func (s *Server) serveConn(ctx context.Context, conn net.Conn, handle Handler) {
 	}
 }
 
-// Close stops accepting commands and removes the socket.
+// Close stops accepting commands and removes the socket. Only the launcher that
+// holds the runtime directory's Lock may call it, which is what keeps it from
+// removing a successor's socket.
 func (s *Server) Close() {
 	s.listener.Close()
 	_ = os.Remove(s.path)
@@ -270,9 +272,12 @@ func WriteChildPID(dir string, pid int) error {
 	return state.WriteRuntimeFile(dir, ChildPIDName, []byte(strconv.Itoa(pid)+"\n"))
 }
 
-// RemoveChildPID forgets the supervised harness process.
-func RemoveChildPID(dir string) {
-	_ = os.Remove(filepath.Join(dir, ChildPIDName))
+// RemoveChildPID forgets the supervised harness process, if the file still names
+// pid: a launcher that outlived its replacement must not erase the new one's.
+func RemoveChildPID(dir string, pid int) {
+	if ChildPID(dir) == pid {
+		_ = os.Remove(filepath.Join(dir, ChildPIDName))
+	}
 }
 
 // ChildPID returns the harness PID a launcher recorded in dir, or 0 when there

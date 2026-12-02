@@ -188,9 +188,11 @@ func (r *run) respond(requestID string, decision map[string]any) {
 	}()
 }
 
-// reportHead passes the oldest open question to the master as a report. A
-// failed report is logged; the worker-attention alert still tells the master the
-// worker is blocked, because the AskUserQuestion hook marks it so.
+// reportHead passes the oldest open question to the master as a report. The
+// report is the only way the question reaches the master (the blocked alert is
+// not sent for a headless worker's question), so a failure is logged and the
+// tracker still shows the worker blocked. Reports leave in the order the
+// questions were asked, one at a time, off the reader's goroutine.
 func (r *run) reportHead() {
 	r.mu.Lock()
 	if len(r.questions) == 0 {
@@ -203,13 +205,39 @@ func (r *run) reportHead() {
 	if r.opts.Report == nil {
 		return
 	}
-	go func() {
+	r.reportMu.Lock()
+	if len(r.reports) >= maxOpenQuestions {
+		r.reportMu.Unlock()
+		r.logf("too many reports waiting; dropped one")
+		return
+	}
+	r.reports = append(r.reports, text)
+	start := !r.reporting
+	r.reporting = true
+	r.reportMu.Unlock()
+	if start {
+		go r.sendReports()
+	}
+}
+
+// sendReports delivers queued reports in order until none are left.
+func (r *run) sendReports() {
+	for {
+		r.reportMu.Lock()
+		if len(r.reports) == 0 {
+			r.reporting = false
+			r.reportMu.Unlock()
+			return
+		}
+		text := r.reports[0]
+		r.reports = r.reports[1:]
+		r.reportMu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
-		defer cancel()
 		if err := r.opts.Report(ctx, text); err != nil {
 			r.logf("report question: %v", err)
 		}
-	}()
+		cancel()
+	}
 }
 
 // answer gives the oldest open question its answer. With no question open it
@@ -223,13 +251,10 @@ func (r *run) answer(text string) (launcher.Response, func(), error) {
 	}
 	q := r.questions[0]
 	answers, err := launcher.MatchAnswers(q.qs, text)
+	r.mu.Unlock()
 	if err != nil {
-		r.mu.Unlock()
 		return launcher.Response{}, nil, fmt.Errorf("the open question was not answered: %w", err)
 	}
-	r.questions = r.questions[1:]
-	more := len(r.questions) > 0
-	r.mu.Unlock()
 
 	updated, err := withAnswers(q, answers)
 	if err != nil {
@@ -245,9 +270,20 @@ func (r *run) answer(text string) (launcher.Response, func(), error) {
 	if err != nil {
 		return launcher.Response{}, nil, err
 	}
+	// The question stays open until Claude has the answer: a failed write leaves
+	// it answerable.
 	if err := r.send(append(line, '\n')); err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("send the answer to Claude: %w", err)
 	}
+	r.mu.Lock()
+	for i, open := range r.questions {
+		if open == q {
+			r.questions = append(r.questions[:i], r.questions[i+1:]...)
+			break
+		}
+	}
+	more := len(r.questions) > 0
+	r.mu.Unlock()
 	if more {
 		r.reportHead()
 	}

@@ -155,7 +155,7 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   the harness-neutral half; mode, control socket and restart rules live in
   `tmux-lifecycle`. `qm read` reads the worker feed, not the pane, for agents. A
   headless worker's `AskUserQuestion` is reported to its master, who answers with a
-  plain `questmaster send <worker> "<answer>"`, not tmux keys.
+  plain `questmaster send <worker> "<answer>"` (only that master or the user can), not tmux keys.
 - Workers ask the master for clarification through `send master`, rather than an
   ask-user tool. The daemon's `worker-attention` job alerts masters between
   turns when a live, registered worker blocks or stays working without activity.
