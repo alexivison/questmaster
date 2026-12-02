@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -48,7 +49,37 @@ func splitBatchArgs(args []string) [][]string {
 }
 
 type callRecord struct {
+	// args is the call as tests read it: a staged launch script's command
+	// stands in for the short command tmux received, as the shell it starts
+	// would run it.
 	args []string
+	// sent is the call exactly as tmux receives it.
+	sent []string
+}
+
+// stagedLaunchCommand matches the command stageLaunchCommand hands to tmux.
+var stagedLaunchCommand = regexp.MustCompile(`exec /bin/sh '([^']+)'$`)
+
+// expandStagedLaunch returns args with the launch script a respawn-pane
+// command runs read in. The script is never run in tests, so its unlink never
+// happens and it stays on disk.
+func expandStagedLaunch(args []string) []string {
+	if len(args) == 0 || args[0] != "respawn-pane" {
+		return args
+	}
+	cmd := args[len(args)-1]
+	match := stagedLaunchCommand.FindStringSubmatchIndex(cmd)
+	if match == nil {
+		return args
+	}
+	script, err := os.ReadFile(cmd[match[2]:match[3]])
+	if err != nil {
+		return args
+	}
+	_, body, _ := strings.Cut(string(script), "2>/dev/null\n")
+	expanded := append([]string(nil), args...)
+	expanded[len(expanded)-1] = cmd[:match[0]] + strings.TrimSuffix(body, "\n")
+	return expanded
 }
 
 type mockRunner struct {
@@ -80,7 +111,7 @@ func newMockRunner() *mockRunner {
 }
 
 func (m *mockRunner) Run(ctx context.Context, args ...string) (string, error) {
-	m.calls = append(m.calls, callRecord{args: args})
+	m.calls = append(m.calls, callRecord{args: expandStagedLaunch(args), sent: args})
 	return m.fn(ctx, args...)
 }
 
