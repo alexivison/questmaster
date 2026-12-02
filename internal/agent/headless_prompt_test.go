@@ -19,21 +19,40 @@ import (
 // with a space.
 const shellHostileNote = "Don't use \"fmt.Println\" in services; run $HOME/bin/lint and `date`.\n\nPath C:\\temp\\x, naïve café 日本語 \nLast line."
 
-// runLaunchCommand runs a harness's launch command in a real shell, with a stub
-// standing in for each binary the command can exec, and returns the arguments
-// of the one it reached. A headless launch execs the launcher; a TUI launch
-// execs the harness binary (Claude, Pi) or the launcher (Codex).
+// argvStubEnv names the file the test binary writes its arguments to when it is
+// run as the stand-in for a binary a launch command execs.
+const argvStubEnv = "QM_TEST_ARGV_OUT"
+
+// TestMain makes this test binary the stand-in for the harness and launcher
+// binaries a launch command execs. A script written during the test is not used:
+// exec of a file another goroutine's fork still holds open for writing fails
+// with ETXTBSY, which parallel tests make likely enough to show up on Linux.
+func TestMain(m *testing.M) {
+	if out := os.Getenv(argvStubEnv); out != "" {
+		data := strings.Join(os.Args[1:], "\x00") + "\x00"
+		if err := os.WriteFile(out, []byte(data), 0o600); err != nil {
+			os.Exit(2)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// runLaunchCommand runs a harness's launch command in a real shell, with the
+// test binary standing in for each binary the command can exec, and returns the
+// arguments of the one it reached. A headless launch execs the launcher; a TUI
+// launch execs the harness binary (Claude, Pi) or the launcher (Codex).
 func runLaunchCommand(t *testing.T, a Agent, opts CmdOpts) []string {
 	t.Helper()
-	dir := t.TempDir()
-	out := filepath.Join(dir, "argv")
-	stub := filepath.Join(dir, "stub")
-	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\"; done > " + strconv.Quote(out) + "\n"
-	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+	out := filepath.Join(t.TempDir(), "argv")
+	stub, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
 	opts.Binary, opts.LauncherBinary, opts.AgentPath = stub, stub, "/usr/bin:/bin"
-	if output, err := exec.CommandContext(t.Context(), "/bin/sh", "-c", a.BuildCmd(opts)).CombinedOutput(); err != nil {
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", a.BuildCmd(opts))
+	cmd.Env = append(os.Environ(), argvStubEnv+"="+out)
+	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("launch command failed: %v\n%s", err, output)
 	}
 	data, err := os.ReadFile(out)
