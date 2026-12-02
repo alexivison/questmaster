@@ -205,7 +205,7 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   global switch and each project entry is that project's switch. A missing file, key or
   entry means on. A file that cannot be read counts as on at launch and in the tracker,
   and a write refuses to replace it. A fresh launch, and a Continue or restart, of a
-  master or worker gets the note framed in its system prompt
+  master or worker (a headless one included) gets the note framed in its system prompt
   (`internal/agent/prompts/project_memory.md`) only while both switches are on; shells do
   not. `questmaster memory enable|disable` sets a project's switch (`--project`, else the
   current directory's project), or the global one with `--global`. Show and edit work

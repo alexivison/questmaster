@@ -306,3 +306,23 @@ func TestALaunchGivesUpWhileAnotherLauncherRuns(t *testing.T) {
 	stop()
 	<-firstDone
 }
+
+// The session's system prompt (role text, project note, parent brief) is a flag
+// of the session, so it reaches the headless Claude as given, line breaks and
+// quotes included, and the TUI a jump execs carries it again, so the resumed
+// conversation is not left without it.
+func TestSystemPromptReachesHeadlessClaudeAndTheTUI(t *testing.T) {
+	t.Parallel()
+	const prompt = "Worker text.\n\n<project-memory>\nUse 'make check' and \"fmt\".\n</project-memory>"
+	h := newHarness(t, "idle")
+	h.opts.Args = []string{"--append-system-prompt", prompt, "--model", "haiku", "--effort", "low"}
+	h.opts.Prompt = "go"
+	call := jump(t, h, func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	if log := h.fakeLog(); !strings.Contains(log, "--append-system-prompt "+prompt+" --model haiku") {
+		t.Errorf("headless Claude did not get the system prompt:\n%s", log)
+	}
+	argv := call.argv[1:]
+	if len(argv) < 2 || argv[0] != "--append-system-prompt" || argv[1] != prompt {
+		t.Errorf("the TUI argv lost the system prompt: %q", argv)
+	}
+}
