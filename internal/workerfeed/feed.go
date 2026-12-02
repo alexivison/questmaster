@@ -19,6 +19,13 @@ import (
 	"github.com/alexivison/questmaster/internal/state"
 )
 
+// KindThinking is a completed thinking or reasoning block. It is recorded for
+// the CLI only: ReadSince, which feeds the app, and ReadHistory leave it out so
+// it can neither be shown nor push a visible entry out of a bounded window.
+// ReadHistoryWithThinking opts in. Recording one never advances the pane's chat
+// timestamp, because that timestamp is what the app treats as visible activity.
+const KindThinking = "thinking"
+
 const (
 	maxTextChars            = 1500
 	InitialTailBytes        = 256 * 1024
@@ -143,7 +150,9 @@ func recordChatEntryAt(root, sessionID, kind, text string, at time.Time, isExcha
 		if !ok {
 			pane = state.PaneState{Role: "agent"}
 		}
-		pane.LastChatAt = event.Ts
+		if kind != KindThinking {
+			pane.LastChatAt = event.Ts
+		}
 		if isExchange {
 			pane.LastExchangeKind = kind
 			pane.LastExchangeAt = event.Ts
@@ -191,6 +200,8 @@ func readSince(root, masterID string, cursors map[string]Cursor, visibleWorkers 
 			result.Errors[worker.id] = err.Error()
 			continue
 		}
+		// Before any window or limit counts them, so they cannot crowd out what the app shows.
+		entries = withoutThinking(entries)
 		initialRead := cursors[worker.id].FileID == ""
 		if initialRead {
 			if nativeInitial {
@@ -227,6 +238,17 @@ func readSince(root, masterID string, cursors map[string]Cursor, visibleWorkers 
 	return result, nil
 }
 
+// withoutThinking drops the thinking entries, reusing entries' storage.
+func withoutThinking(entries []Entry) []Entry {
+	kept := entries[:0]
+	for _, entry := range entries {
+		if entry.Kind != KindThinking {
+			kept = append(kept, entry)
+		}
+	}
+	return kept
+}
+
 func storeRecordableEntries(entries []Entry) []Entry {
 	kept := entries[:0]
 	for _, entry := range entries {
@@ -255,7 +277,17 @@ func newestEntries(entries []Entry, limit int) []Entry {
 }
 
 // ReadHistory returns the newest bounded page, optionally for one worker and before a timestamp or entry token.
+// Thinking entries are left out before the limit counts.
 func ReadHistory(root, masterID, workerID, before string, limit int) (HistoryPage, error) {
+	return readHistory(root, masterID, workerID, before, limit, false)
+}
+
+// ReadHistoryWithThinking is ReadHistory with the thinking entries included.
+func ReadHistoryWithThinking(root, masterID, workerID, before string, limit int) (HistoryPage, error) {
+	return readHistory(root, masterID, workerID, before, limit, true)
+}
+
+func readHistory(root, masterID, workerID, before string, limit int, includeThinking bool) (HistoryPage, error) {
 	workers, err := workersForMaster(root, masterID, workerID)
 	if err != nil {
 		return HistoryPage{}, err
@@ -278,6 +310,9 @@ func ReadHistory(root, masterID, workerID, before string, limit int) (HistoryPag
 			}
 			page.Errors[worker.id] = err.Error()
 			continue
+		}
+		if !includeThinking {
+			entries = withoutThinking(entries)
 		}
 		pageCandidates = append(pageCandidates, entries...)
 	}
@@ -753,7 +788,7 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 
 func validChatKind(kind string) bool {
 	switch kind {
-	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss":
+	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindThinking:
 		return true
 	default:
 		return false
@@ -903,6 +938,8 @@ func renderEntry(entry Entry, expandTools bool) string {
 		return "[Report] " + entry.Text
 	case "instructions":
 		return "[Instructions] " + entry.Text
+	case KindThinking:
+		return "[Thinking] " + entry.Text
 	case "message", "say":
 		return entry.Text
 	default:

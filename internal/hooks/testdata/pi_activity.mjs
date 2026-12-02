@@ -44,7 +44,8 @@ try {
 	assert(Date.now() - workingStartedAt < 250, "working status should reach the hook promptly");
 	assert(hooks.calls.some(({ args }) => args[2] === "agent_start"), "working status did not reach the hook");
 	await handlers.get("turn_start")({ turnIndex: 1 }, context);
-	for (const type of ["thinking_delta", "thinking_end", "text_delta", "toolcall_delta"]) {
+	// Streamed deltas other than thinking are never forwarded; thinking has its own block below.
+	for (const type of ["text_delta", "toolcall_delta"]) {
 		await handlers.get("message_update")({ assistantMessageEvent: { type, delta: "private thinking text" } }, context);
 	}
 	const narrationEventAt = Date.now();
@@ -195,8 +196,37 @@ try {
 		{ session_id: sessionID, progress: shortHeading },
 	]);
 	assert(!progressEntries.filter(({ args }) => args[2] !== "progress").some(({ payload }) => JSON.stringify(payload).includes("Reviewing the index changes")));
-	assert(!JSON.stringify(progressEntries).includes("Hidden draft"));
+	// A completed thinking block is recorded by its own action and nothing else carries it.
+	const nonThinking = progressEntries.filter(({ args }) => args[2] !== "thinking");
+	assert(!JSON.stringify(nonThinking).includes("Hidden draft"));
 	assert(!JSON.stringify(progressEntries).includes("Summary body."));
+	assert.deepEqual(progressEntries.filter(({ args }) => args[2] === "thinking").map(({ payload }) => payload.message.content), [privateText]);
+
+	// Thinking blocks: one hook per completed block, no activity snapshot.
+	const thinkingFrom = entries.length;
+	await handlers.get("session_start")({}, context);
+	stopped = false;
+	const update = (assistantMessageEvent) => handlers.get("message_update")({ assistantMessageEvent }, context);
+	await update({ type: "thinking_start", contentIndex: 0 });
+	await update({ type: "thinking_delta", contentIndex: 0, delta: "partial " });
+	await update({ type: "thinking_end", contentIndex: 0, content: "Whole first block." });
+	await update({ type: "thinking_start", contentIndex: 1 });
+	await update({ type: "thinking_delta", contentIndex: 1, delta: "Fallback " });
+	await update({ type: "thinking_delta", contentIndex: 1, delta: "block." });
+	await update({ type: "thinking_end", contentIndex: 1 });
+	await update({ type: "thinking_start", contentIndex: 2 });
+	await update({ type: "thinking_end", contentIndex: 2, content: "  " });
+	await update({ type: "thinking_start", contentIndex: 3 });
+	for (let i = 0; i < 20; i++) await update({ type: "thinking_delta", contentIndex: 3, delta: "x".repeat(1024) });
+	await update({ type: "thinking_end", contentIndex: 3 });
+	await handlers.get("session_shutdown")();
+	stopped = true;
+	const thinking = entries.slice(thinkingFrom).filter(({ args }) => args[2] === "thinking");
+	assert.deepEqual(thinking.map(({ payload }) => payload.message.content), ["Whole first block.", "Fallback block.", "x".repeat(8 * 1024)]);
+	assert.deepEqual(Object.keys(thinking[0].payload).sort(), ["message", "occurred_at_ms", "session_id"]);
+	assert.equal(thinking[0].payload.session_id, sessionID);
+	assert.equal(thinking[0].payload.message.role, "assistant");
+	assert.equal(typeof thinking[0].payload.occurred_at_ms, "number");
 } finally {
 	if (!stopped) await handlers.get("session_shutdown")?.();
 	await rm(runtimeDir, { recursive: true, force: true });

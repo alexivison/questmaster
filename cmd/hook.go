@@ -1278,11 +1278,29 @@ func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text s
 	if strings.TrimSpace(text) == "" {
 		return
 	}
+	if kind == workerfeed.KindThinking {
+		// Hidden from the app, so it is not chat activity the tracker shows.
+		appendThinkingEntry(event, text, timestamp)
+		return
+	}
 	pane.LastChatAt = event.Ts
 	if kind == "say" || kind == "message" {
 		pane.Narration = capNarration(text)
 		pane.NarrationAt = event.Ts
 	}
+	appendChatEntry(event, kind, text, timestamp)
+}
+
+// appendThinkingEntry records one completed thinking block on the event. Thinking
+// can quote what the model read, so credentials are redacted first.
+func appendThinkingEntry(event *state.StateEvent, text string, timestamp time.Time) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	appendChatEntry(event, workerfeed.KindThinking, redactCredentials(text), timestamp)
+}
+
+func appendChatEntry(event *state.StateEvent, kind, text string, timestamp time.Time) {
 	if event.Fields == nil {
 		event.Fields = make(map[string]interface{})
 	}
@@ -3109,6 +3127,13 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		if delta := candidate.Sub(now); delta >= -piOccurredAtWindow && delta <= piOccurredAtWindow {
 			occurredAt = candidate
 		}
+	}
+	if opts.action == "thinking" {
+		// One completed thinking block, recorded in the feed only. It changes no
+		// state, so the mutation reports no change.
+		event := &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action}
+		appendThinkingEntry(event, piAssistantMessageText(payload), occurredAt)
+		return preparedPiEvent{event: event, mutate: func(*state.SessionState) bool { return false }}, true
 	}
 	piSessionID := strings.TrimSpace(payload.PiSessionID)
 	if opts.action == "compacted" {

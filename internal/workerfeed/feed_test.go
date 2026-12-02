@@ -858,3 +858,118 @@ func mustMarshalEvent(event state.StateEvent) []byte {
 	}
 	return append(data, '\n')
 }
+
+func TestThinkingEntriesStayOutOfTheAppFeedAndHistory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	createMasterAndWorkers(t, root, "qm-master", "qm-w1")
+	// A thinking block after every visible entry, far more of them than any window holds.
+	const visible = 3
+	for i := 0; i < visible; i++ {
+		appendEvent(t, root, "qm-w1", chatEvent("say", fmt.Sprintf("visible %d", i), time.Unix(int64(10*i+1), 0)))
+		for j := 0; j < InitialEntryLimit; j++ {
+			appendEvent(t, root, "qm-w1", chatEvent(KindThinking, fmt.Sprintf("thought %d.%d", i, j), time.Unix(int64(10*i+2), int64(j))))
+		}
+	}
+
+	t.Run("the app feed never carries them and its windows count only visible entries", func(t *testing.T) {
+		t.Parallel()
+		for name, read := range map[string]func() (Response, error){
+			"raw":    func() (Response, error) { return ReadSince(root, "qm-master", nil) },
+			"native": func() (Response, error) { return ReadSinceWithVisibleWorkers(root, "qm-master", nil, []string{"qm-w1"}) },
+			"hidden": func() (Response, error) { return ReadSinceWithVisibleWorkers(root, "qm-master", nil, []string{}) },
+		} {
+			got, err := read()
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if len(got.Entries) != visible {
+				t.Fatalf("%s: entries = %d, want the %d visible ones: %#v", name, len(got.Entries), visible, got.Entries)
+			}
+			for _, entry := range got.Entries {
+				if entry.Kind == KindThinking {
+					t.Fatalf("%s: thinking entry reached the app feed: %#v", name, entry)
+				}
+			}
+		}
+	})
+
+	t.Run("an incremental pull skips them but still advances the cursor", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		createMasterAndWorkers(t, root, "qm-master", "qm-w1")
+		first, err := ReadSince(root, "qm-master", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		appendEvent(t, root, "qm-w1", chatEvent(KindThinking, "hidden", time.Unix(1, 0)))
+		appendEvent(t, root, "qm-w1", chatEvent("say", "shown", time.Unix(2, 0)))
+		next, err := ReadSince(root, "qm-master", first.Cursors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(next.Entries) != 1 || next.Entries[0].Text != "shown" {
+			t.Fatalf("incremental entries = %#v, want only the visible one", next.Entries)
+		}
+		if next.Cursors["qm-w1"].Offset <= first.Cursors["qm-w1"].Offset {
+			t.Fatalf("cursor did not advance past the thinking entry: %#v -> %#v", first.Cursors, next.Cursors)
+		}
+	})
+
+	t.Run("history leaves them out before the limit counts and can opt in", func(t *testing.T) {
+		t.Parallel()
+		page, err := ReadHistory(root, "qm-master", "qm-w1", "", visible)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Entries) != visible || page.NextBefore != "" {
+			t.Fatalf("history = %d entries, next %q; want the %d visible ones and no older page", len(page.Entries), page.NextBefore, visible)
+		}
+		for _, entry := range page.Entries {
+			if entry.Kind == KindThinking {
+				t.Fatalf("thinking entry in default history: %#v", entry)
+			}
+		}
+		with, err := ReadHistoryWithThinking(root, "qm-master", "qm-w1", "", MaxLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		thinking := 0
+		for _, entry := range with.Entries {
+			if entry.Kind == KindThinking {
+				thinking++
+			}
+		}
+		if len(with.Entries) != MaxLimit || thinking == 0 {
+			t.Fatalf("opt-in history = %d entries with %d thinking, want a full page that includes some", len(with.Entries), thinking)
+		}
+	})
+}
+
+func TestRecordingThinkingLeavesTheChatTimestamp(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const sessionID = "qm-thinking-feed"
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	if err := RecordChatEntryAt(root, sessionID, "report", "visible", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordChatEntryAt(root, sessionID, KindThinking, "a thought", at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := state.LoadSessionStateAt(root, sessionID)
+	if err != nil || ss == nil {
+		t.Fatalf("load state = %v, %v", ss, err)
+	}
+	if got := ss.Panes["agent"].LastChatAt; !got.Equal(at) {
+		t.Fatalf("LastChatAt = %s after a thinking entry, want it left at %s", got, at)
+	}
+}
+
+func TestRenderTextLabelsThinking(t *testing.T) {
+	t.Parallel()
+	got := RenderText([]Entry{{Timestamp: time.Unix(1, 0), WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindThinking, Text: "weighing options"}}, false)
+	if !strings.Contains(got, "Worker: [Thinking] weighing options") {
+		t.Fatalf("rendered = %q", got)
+	}
+}

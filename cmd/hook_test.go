@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -4893,5 +4894,82 @@ func TestHookClaudeSessionStartAndStopClearRunningSubagents(t *testing.T) {
 	runHookWithStdin(r, "claude", "stopped", "qm-abc", map[string]interface{}{})
 	if got := running(); got != 0 {
 		t.Fatalf("session stop left %d running sub-agents, want 0", got)
+	}
+}
+
+func TestHookPiThinkingIsFeedOnlyAndRedacted(t *testing.T) {
+	t.Setenv("QUESTMASTER_TMUX_SERVER", "dev_previous")
+	root := t.TempDir()
+	t.Setenv(state.StateRootEnv, root)
+	t.Setenv("QUESTMASTER_SESSION", "qm-pi-thinker")
+	store, err := state.NewStore(root)
+	if err != nil {
+		t.Fatalf("new state store: %v", err)
+	}
+	createFeedManifests(t, store, "qm-master", "qm-pi-thinker")
+	chatAt := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	if err := state.UpdateAndLogAt(root, "qm-pi-thinker", &state.StateEvent{Ts: chatAt, Action: "seed"}, func(ss *state.SessionState) bool {
+		ss.Panes["agent"] = state.PaneState{Role: "agent", Agent: "pi", State: "working", Activity: "bash: go test", LastChatAt: chatAt, Narration: "Running tests."}
+		return true
+	}); err != nil {
+		t.Fatalf("seed worker state: %v", err)
+	}
+	before, err := state.LoadSessionStateAt(root, "qm-pi-thinker")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	thought := "I should read the token. API_KEY=sk-secret-value is set.\n\nThen run the tests."
+	input, err := json.Marshal(map[string]interface{}{"events": []interface{}{
+		map[string]interface{}{"action": "thinking", "payload": map[string]interface{}{
+			"session_id": "qm-pi-thinker", "message": map[string]interface{}{"role": "assistant", "content": thought},
+		}},
+		map[string]interface{}{"action": "thinking", "payload": map[string]interface{}{
+			"session_id": "qm-pi-thinker", "message": map[string]interface{}{"role": "assistant", "content": "   "},
+		}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if err := executeWithArgs([]string{"hook", "pi", "batch"}, bytes.NewReader(input), &bytes.Buffer{}, &stderr, func() *cobra.Command { return NewRootCmd() }); err != nil {
+		t.Fatalf("execute hook: %v", err)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("hook stderr: %q", stderr.String())
+	}
+
+	after, err := state.LoadSessionStateAt(root, "qm-pi-thinker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before.Panes["agent"], after.Panes["agent"]) {
+		t.Fatalf("thinking changed the pane:\nbefore %+v\nafter  %+v", before.Panes["agent"], after.Panes["agent"])
+	}
+
+	app, err := workerfeed.ReadSince(root, "qm-master", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range app.Entries {
+		if entry.Kind == workerfeed.KindThinking {
+			t.Fatalf("thinking reached the app feed: %#v", entry)
+		}
+	}
+	history, err := workerfeed.ReadHistoryWithThinking(root, "qm-master", "qm-pi-thinker", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var thinking []workerfeed.Entry
+	for _, entry := range history.Entries {
+		if entry.Kind == workerfeed.KindThinking {
+			thinking = append(thinking, entry)
+		}
+	}
+	if len(thinking) != 1 {
+		t.Fatalf("thinking entries = %#v, want the one non-empty block", history.Entries)
+	}
+	if strings.Contains(thinking[0].Text, "sk-secret-value") || !strings.Contains(thinking[0].Text, "Then run the tests.") {
+		t.Fatalf("thinking text = %q, want the block with the credential redacted", thinking[0].Text)
 	}
 }

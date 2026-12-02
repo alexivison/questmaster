@@ -133,6 +133,10 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   `model` and `reasoning_effort` it reported at start. They are additive.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
   outside active work and is separate from narration and the Worker Log. It is additive.
+  The worker feed has a hidden `thinking` entry kind: one per completed thinking or reasoning block, capped with
+  `workerfeed.CapText`, credentials redacted, and recording one never advances `last_chat_at`. `worker_feed`
+  (`ReadSince`) and `ReadHistory` drop it before any window or limit counts, so the app neither shows it nor loses a
+  visible entry to it; `qm chat --thinking` (`ReadHistoryWithThinking`) opts in. The wire shape is unchanged.
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded; the object is omitted
