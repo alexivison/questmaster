@@ -48,18 +48,27 @@ const (
 	// maxRequestBytes bounds a permission request held in memory; a larger one
 	// is allowed (or, for a question, refused) without being read.
 	maxRequestBytes = 256 << 10
-	// headBytes is how much of a line is inspected to classify its event.
+	// maxResultBytes bounds a line held to read its type and, for a result, its
+	// outcome. A result carries the turn's final text, so it can be large; a
+	// longer line is read through without being held.
+	maxResultBytes = 1 << 20
+	// headBytes is how much of a line is inspected to classify the events whose
+	// type leads the line. A result does not (see classify).
 	headBytes = 256
 )
 
 // The stop sequence's waits and the wait for a previous launcher; tests shorten
-// them. A stopping launcher takes at most interruptGrace + closeGrace +
-// 2*termGrace to let go of the runtime directory, which lockWait covers.
+// them. A stopping launcher takes at most interruptGrace + drainGrace +
+// closeGrace + 2*termGrace to let go of the runtime directory, which lockWait
+// covers.
 var (
 	interruptGrace = 1500 * time.Millisecond
-	closeGrace     = 5 * time.Second
-	termGrace      = 2 * time.Second
-	lockWait       = 15 * time.Second
+	// drainGrace is how long a stop waits, once the interrupt is acknowledged, for
+	// the turns queued behind the interrupted one to be interrupted too.
+	drainGrace = 3 * time.Second
+	closeGrace = 5 * time.Second
+	termGrace  = 2 * time.Second
+	lockWait   = 15 * time.Second
 )
 
 // newConversationID picks the ID of a new conversation up front, so the launcher
@@ -116,6 +125,10 @@ type Options struct {
 	// Report sends text to the worker's master as a report. The launcher uses it
 	// to pass on a question; nil only logs the question.
 	Report func(ctx context.Context, text string) error
+	// RecordFailure puts a failed turn (an expired login, a usage limit, an error
+	// result) where the worker's master and the user can see it: the pane is
+	// empty, so nothing else shows why a worker went quiet. nil only logs it.
+	RecordFailure func(text string) error
 
 	// execTUI replaces the launcher process with the TUI, and newID picks a new
 	// conversation's ID. Tests inject both.
@@ -156,7 +169,7 @@ func Run(ctx context.Context, opts Options) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
-	r := &run{opts: opts, log: logFile, exit: make(chan error, 1)}
+	r := &run{opts: opts, log: logFile, exit: make(chan error, 1), wake: make(chan struct{}, 1)}
 	r.held = launcher.NewHeld(opts.RuntimeDir, r.logf)
 	defer r.held.Clear()
 	if err := r.start(); err != nil {
@@ -213,6 +226,15 @@ type run struct {
 	sessionID string
 	started   bool
 	model     string
+	// running is false once Claude reports itself idle: no turn and nothing
+	// queued. Claude reports it (session_state_changed) because the launcher asks
+	// for it in the child's environment; stateEvents says it ever has, and inits
+	// counts the turns Claude has started. A stop uses all three to wait out the
+	// turns queued behind the one it interrupts (see interruptAndDrain).
+	running, stateEvents bool
+	inits                int
+	// wake is signalled when running or inits changes.
+	wake chan struct{}
 	// questions are the open AskUserQuestion requests, oldest first; the head
 	// has been reported to the master and takes the next answer.
 	questions []*question
@@ -229,7 +251,10 @@ type run struct {
 	held *launcher.Held
 
 	switching atomic.Bool
-	exit      chan error
+	// stopping is set once the launcher interrupts Claude to stop it: the error
+	// results that interrupt causes are not failed turns.
+	stopping atomic.Bool
+	exit     chan error
 }
 
 func (r *run) logf(format string, args ...any) {
@@ -250,7 +275,8 @@ func (r *run) start() error {
 		args = append(args, "--session-id", r.sessionID)
 	}
 	cmd := exec.Command(r.opts.Binary, args...)
-	cmd.Env = childEnv(r.opts.Env)
+	// Claude reports when it is idle only when asked (see running).
+	cmd.Env = append(childEnv(r.opts.Env), "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1")
 	// Claude gets its own process group so a stray terminal signal reaches the
 	// launcher, which stops Claude in order, instead of both at once.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -315,9 +341,12 @@ func childEnv(env []string) []string {
 	return out
 }
 
+// exitError is what the launcher returns when Claude ends on its own: the
+// launcher never closes its stdin except to stop it, so even a clean exit is a
+// worker that stopped without being asked to.
 func (r *run) exitError() error {
 	if r.waitErr == nil {
-		return nil
+		return errors.New("Claude exited on its own")
 	}
 	tail := strings.TrimSpace(r.log.Tail())
 	if tail != "" {
@@ -356,10 +385,10 @@ func (r *run) closeStdin() {
 }
 
 // readEvents reads Claude's stream-json output a line at a time, keeping only
-// what the launcher uses: the system/init event and permission requests, in full
-// up to a bound; a signal when a turn ends (a result event) or the interrupt is
-// acknowledged (a control_response); and the cancellation of a request. Every
-// other line is drained without being held.
+// what the launcher uses: the system/init event, permission requests and the
+// events that say a turn is over, in full up to a bound; and the small signals
+// (the interrupt's acknowledgement, a request's cancellation, a state change).
+// Every other line is drained without being held.
 func (r *run) readEvents(out io.Reader) {
 	br := bufio.NewReaderSize(out, readBuffer)
 	var held, head []byte
@@ -372,14 +401,7 @@ func (r *run) readEvents(out io.Reader) {
 				kind = classify(frag)
 				head = append(head, frag[:min(len(frag), headBytes)]...)
 			}
-			limit := 0
-			switch kind {
-			case "init":
-				limit = maxInitBytes
-			case "request":
-				limit = maxRequestBytes
-			}
-			if limit > 0 && len(held)+len(frag) <= limit {
+			if limit := holdLimit(kind); limit > 0 && len(held)+len(frag) <= limit {
 				held = append(held, frag...)
 			} else if limit > 0 {
 				kind += "-oversize"
@@ -388,7 +410,7 @@ func (r *run) readEvents(out io.Reader) {
 				continue
 			}
 			if err != nil {
-				if kind == "init" || kind == "request" {
+				if holdLimit(kind) > 0 {
 					r.dispatch(kind, held, head)
 				}
 				return
@@ -399,23 +421,43 @@ func (r *run) readEvents(out io.Reader) {
 	}
 }
 
+// holdLimit is how much of a line of this kind the launcher keeps to read it.
+func holdLimit(kind string) int {
+	switch kind {
+	case kindInit:
+		return maxInitBytes
+	case kindRequest:
+		return maxRequestBytes
+	case kindResult, kindKeyed:
+		return maxResultBytes
+	}
+	return 0
+}
+
 func (r *run) dispatch(kind string, line, head []byte) {
 	switch kind {
-	case "init":
+	case kindInit:
 		r.handleInit(line)
-	case "init-oversize":
+	case kindInit + "-oversize":
 		r.logf("system/init event exceeds %d bytes; ignored", maxInitBytes)
-	case "request":
+	case kindRequest:
 		r.handleRequest(line)
-	case "request-oversize":
+	case kindRequest + "-oversize":
 		r.handleOversizeRequest(head)
-	case "cancel":
+	case kindCancel:
 		r.handleCancel(head)
-	case "result":
-		r.dropQuestions("the turn ended")
+	case kindResult, kindKeyed:
+		r.handleResult(line)
+	case kindResult + "-oversize":
+		// Too large to read its outcome, but a result all the same.
+		r.logf("result event exceeds %d bytes; its outcome was not read", maxResultBytes)
+		r.turnEnded()
+	case kindKeyed + "-oversize":
+		r.logf("event exceeds %d bytes and is not a type-first line; ignored", maxResultBytes)
+	case kindResponse:
 		r.signalSettled()
-	case "response":
-		r.signalSettled()
+	case kindRunning, kindIdle:
+		r.handleState(kind == kindRunning)
 	}
 }
 
@@ -426,25 +468,146 @@ func (r *run) signalSettled() {
 	}
 }
 
-// classify names the event a line's head identifies. A can_use_tool control
-// request is Claude asking the launcher whether a tool may run.
+// notify wakes a stop that waits on running or inits.
+func (r *run) notify() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// The events classify tells apart.
+const (
+	kindInit     = "init"
+	kindRequest  = "request"
+	kindCancel   = "cancel"
+	kindResult   = "result"
+	kindResponse = "response"
+	kindRunning  = "running"
+	kindIdle     = "idle"
+	// kindKeyed is a line whose first key is not "type". Claude writes its result
+	// event that way: the usage and model usage come first and "type":"result"
+	// follows them, past any bounded head (byte 1170 of 1365 on a failed turn,
+	// 1489 of 2146 on a successful one, in claude 2.1.334). Such a line is held
+	// and its type read from the whole of it.
+	kindKeyed = "keyed"
+)
+
+// classify names the event a line's head identifies. Every other event leads
+// with its type, so its first bytes say what it is: system/init, a can_use_tool
+// control request (Claude asking the launcher whether a tool may run), a
+// request's cancellation, a control response, a state change. A line that does
+// not lead with its type is a candidate for the result and is held (kindKeyed).
 func classify(head []byte) string {
 	if len(head) > headBytes {
 		head = head[:headBytes]
 	}
-	switch {
-	case bytes.Contains(head, []byte(`"type":"system"`)) && bytes.Contains(head, []byte(`"subtype":"init"`)):
-		return "init"
-	case bytes.Contains(head, []byte(`"type":"control_request"`)) && bytes.Contains(head, []byte(`"subtype":"can_use_tool"`)):
-		return "request"
-	case bytes.Contains(head, []byte(`"type":"control_cancel_request"`)):
-		return "cancel"
-	case bytes.Contains(head, []byte(`"type":"result"`)):
-		return "result"
-	case bytes.Contains(head, []byte(`"type":"control_response"`)):
-		return "response"
+	const typeFirst = `{"type":"`
+	if !bytes.HasPrefix(head, []byte(typeFirst)) {
+		if bytes.HasPrefix(head, []byte(`{"`)) {
+			return kindKeyed
+		}
+		return ""
+	}
+	switch rest := head[len(typeFirst):]; {
+	case bytes.HasPrefix(rest, []byte(`system"`)):
+		switch {
+		case bytes.Contains(head, []byte(`"subtype":"init"`)):
+			return kindInit
+		case bytes.Contains(head, []byte(`"subtype":"session_state_changed"`)):
+			if jsonString(head, `"state":"`) == "idle" {
+				return kindIdle
+			}
+			return kindRunning
+		}
+	case bytes.HasPrefix(rest, []byte(`control_request"`)) && bytes.Contains(head, []byte(`"subtype":"can_use_tool"`)):
+		return kindRequest
+	case bytes.HasPrefix(rest, []byte(`control_cancel_request"`)):
+		return kindCancel
+	case bytes.HasPrefix(rest, []byte(`result"`)):
+		return kindResult
+	case bytes.HasPrefix(rest, []byte(`control_response"`)):
+		return kindResponse
 	}
 	return ""
+}
+
+// resultEvent is the part of Claude's result event the launcher reads.
+type resultEvent struct {
+	Type           string `json:"type"`
+	Subtype        string `json:"subtype"`
+	IsError        bool   `json:"is_error"`
+	Result         string `json:"result"`
+	APIErrorStatus int    `json:"api_error_status"`
+}
+
+// handleResult ends the turn a result closes: its open questions go, a stop
+// waiting on it goes on, and a failed turn is recorded. A line that is not a
+// result is ignored.
+func (r *run) handleResult(line []byte) {
+	var ev resultEvent
+	if err := json.Unmarshal(bytes.TrimSpace(line), &ev); err != nil {
+		r.logf("decode result: %v", err)
+		return
+	}
+	if ev.Type != "result" {
+		return
+	}
+	r.turnEnded()
+	// The interrupt that stops the launcher's own Claude ends its turn with an
+	// error result; that is no failure.
+	if !ev.IsError || r.stopping.Load() {
+		return
+	}
+	text := failureText(ev)
+	r.logf("turn failed: %s", text)
+	if r.opts.RecordFailure == nil {
+		return
+	}
+	// Off the reader: recording takes the state lock.
+	go func() {
+		if err := r.opts.RecordFailure(text); err != nil {
+			r.logf("record the failure: %v", err)
+		}
+	}()
+}
+
+// turnEnded is what a finished turn does, whatever its outcome.
+func (r *run) turnEnded() {
+	r.dropQuestions("the turn ended")
+	r.signalSettled()
+}
+
+// maxFailureBytes bounds the failure text kept for the feed.
+const maxFailureBytes = 1000
+
+// failureText is what a failed turn says: Claude's own message (an expired login
+// is "Invalid API key · Fix external API key"), else the result's subtype, with
+// the HTTP status of an API error.
+func failureText(ev resultEvent) string {
+	text := strings.TrimSpace(ev.Result)
+	if text == "" {
+		text = ev.Subtype
+	}
+	if text == "" {
+		text = "the turn ended in an error"
+	}
+	if len(text) > maxFailureBytes {
+		text = strings.ToValidUTF8(text[:maxFailureBytes], "") + "…"
+	}
+	if ev.APIErrorStatus != 0 {
+		text += fmt.Sprintf(" (HTTP %d)", ev.APIErrorStatus)
+	}
+	return text
+}
+
+// handleState records what Claude says about itself: a turn or queued work
+// (running), or nothing left to do (idle).
+func (r *run) handleState(running bool) {
+	r.mu.Lock()
+	r.running, r.stateEvents = running, true
+	r.mu.Unlock()
+	r.notify()
 }
 
 type initEvent struct {
@@ -477,7 +640,9 @@ func (r *run) handleInit(line []byte) {
 	}
 	r.started = true
 	r.model = ev.Model
+	r.inits++
 	r.mu.Unlock()
+	r.notify()
 	if !changed {
 		return // init repeats every turn
 	}
@@ -590,32 +755,14 @@ func (r *run) failSwitch(err error) (launcher.Response, func(), error) {
 	return launcher.Response{}, nil, err
 }
 
-// stopChild ends Claude in order: optionally interrupt the turn in flight,
-// close stdin (Claude exits when it closes, once its turn is over: closing alone
-// leaves a running tool running), then SIGTERM and SIGKILL if it lingers. The
-// whole sequence is bounded. It reports whether Claude is gone.
+// stopChild ends Claude in order: optionally interrupt the turn in flight and
+// the turns queued behind it (interruptAndDrain), close stdin (Claude exits when
+// it closes, once its turn is over: closing alone leaves a running tool
+// running), then SIGTERM and SIGKILL if it lingers. The whole sequence is
+// bounded. It reports whether Claude is gone.
 func (r *run) stopChild(interrupt bool) bool {
 	if interrupt {
-		select {
-		case <-r.settled: // a finished turn's signal must not end the wait early
-		default:
-		}
-		// The write runs apart from this goroutine: a Claude that stopped reading
-		// can hold the write lock, and closing stdin below is what frees it.
-		sent := make(chan error, 1)
-		go func() { sent <- r.send([]byte(interruptRequest)) }()
-		select {
-		case err := <-sent:
-			if err == nil {
-				select {
-				case <-r.settled:
-				case <-r.done:
-				case <-time.After(interruptGrace):
-				}
-			}
-		case <-r.done:
-		case <-time.After(interruptGrace):
-		}
+		r.interruptAndDrain()
 	}
 	r.closeStdin()
 	if r.waitDone(closeGrace) {
@@ -627,6 +774,66 @@ func (r *run) stopChild(interrupt bool) bool {
 	}
 	r.signalChild(syscall.SIGKILL)
 	return r.waitDone(termGrace)
+}
+
+// interruptAndDrain leaves Claude idle. An interrupt ends only the turn it
+// finds: a message that was queued meanwhile (every send to a busy worker is)
+// starts its own turn the moment the interrupted one ends, and would run until
+// closing stdin gives way to SIGTERM, killing a tool halfway. So once the
+// interrupt is acknowledged, each turn that starts is interrupted too, until
+// Claude reports itself idle or drainGrace passes. A queued message is then
+// part of the conversation the TUI resumes, recorded as interrupted, and
+// nothing was killed. Without the idle report (a Claude that does not send
+// it) only the first interrupt is waited for.
+func (r *run) interruptAndDrain() {
+	r.stopping.Store(true)
+	select {
+	case <-r.settled: // a finished turn's signal must not end the wait early
+	default:
+	}
+	r.mu.Lock()
+	sent := r.inits
+	r.mu.Unlock()
+	// The write runs apart from this goroutine: a Claude that stopped reading
+	// can hold the write lock, and closing stdin below is what frees it.
+	r.interrupt()
+	select {
+	case <-r.settled:
+	case <-r.done:
+		return
+	case <-time.After(interruptGrace):
+	}
+	timer := time.NewTimer(drainGrace)
+	defer timer.Stop()
+	for {
+		r.mu.Lock()
+		running, reported, inits := r.running, r.stateEvents, r.inits
+		r.mu.Unlock()
+		if !reported || !running {
+			return
+		}
+		if inits > sent { // a queued turn started: interrupt it too
+			sent = inits
+			r.interrupt()
+		}
+		select {
+		case <-r.wake:
+		case <-r.done:
+			return
+		case <-timer.C:
+			r.logf("Claude still busy %s after the interrupt; stopping it", drainGrace)
+			return
+		}
+	}
+}
+
+// interrupt asks Claude to end the turn in flight, without waiting for the write.
+func (r *run) interrupt() {
+	go func() {
+		if err := r.send([]byte(interruptRequest)); err != nil {
+			r.logf("send interrupt: %v", err)
+		}
+	}()
 }
 
 func (r *run) waitDone(d time.Duration) bool {
