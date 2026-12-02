@@ -623,3 +623,76 @@ func TestSwitchToTUITakesTheMastersLockOnlyToContinueAStoppedWorker(t *testing.T
 		}
 	})
 }
+
+// A stopped worker with a launch ID is relaunched under the handoff lock, taken
+// exclusively. A message delivery holds that lock shared and then wants the
+// worker's delivery lock, so a switch that held the delivery lock across the
+// relaunch would wait for the exclusive lock while the sender waited for the
+// delivery lock: neither would move until a deadline. The switch relaunches
+// without the delivery lock and takes it afterwards.
+func TestSwitchToTUIOfAStoppedWorkerRelaunchesBeforeTakingTheDeliveryLock(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deadPane bool
+	}{
+		{name: "tmux session gone"},
+		{name: "agent process exited", deadPane: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, runner := setupService(t)
+			id := stoppedHeadlessWorker(t, svc, runner)
+			if tc.deadPane {
+				runner.sessions[id] = true
+				runner.deadPanes[runner.sessionPane(id)] = "17"
+			}
+			if err := svc.Store.Update(id, func(m *state.Manifest) { m.AgentLaunchID = "launch-1" }); err != nil {
+				t.Fatal(err)
+			}
+			current, err := svc.Store.Read(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			master := current.HandoffMasterID()
+
+			sharedHeld, gate := make(chan struct{}), make(chan struct{})
+			sender := make(chan error, 1)
+			go func() {
+				sender <- svc.Store.WithHandoffLock(t.Context(), master, false, func() error {
+					close(sharedHeld)
+					<-gate
+					ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+					defer cancel()
+					return svc.Store.WithDeliveryLock(ctx, id, func() error { return nil })
+				})
+			}()
+			<-sharedHeld
+
+			switched := make(chan error, 1)
+			go func() {
+				result, err := svc.SwitchToTUI(t.Context(), id)
+				if err == nil && (!result.Switched || !result.Continued) {
+					err = fmt.Errorf("result = %+v", result)
+				}
+				switched <- err
+			}()
+			// Give the switch time to reach its wait for the exclusive handoff lock.
+			time.Sleep(500 * time.Millisecond)
+			close(gate)
+
+			if err := <-sender; err != nil {
+				t.Fatalf("the delivery could not take the delivery lock while the switch waited for the handoff lock: %v", err)
+			}
+			select {
+			case err := <-switched:
+				if err != nil {
+					t.Fatalf("SwitchToTUI: %v", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("SwitchToTUI did not finish after the delivery released the handoff lock")
+			}
+			if got := agentOf(t, svc.Store, id).Mode; got != state.ModeTUI {
+				t.Errorf("mode = %q, want tui", got)
+			}
+		})
+	}
+}

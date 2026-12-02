@@ -36,11 +36,21 @@ type TUIResult struct {
 // the path Continue takes for a TUI worker, with no interrupt. That takes
 // Continue's locks, its master's first; a running switch takes only its own.
 // Either way it holds the session's lifecycle lock, so it cannot interleave with
-// a Continue or Delete, and its delivery lock for the whole switch: a message sent
-// meanwhile waits, then reaches the TUI instead of a harness that is being
-// stopped. The delivery lock is kept until the TUI has opened its native inbox
-// (see waitForTUIInbox), so that message goes over the socket as accepted
-// instead of into a terminal that is still starting.
+// a Continue or Delete.
+//
+// A message sent meanwhile must reach the TUI instead of a harness that is being
+// stopped, so a running switch holds the session's delivery lock for the whole
+// switch. The delivery lock is innermost (after the lifecycle and handoff locks),
+// and the relaunch of a stopped session takes the handoff lock exclusively, so
+// that relaunch runs without it: nobody can deliver to a session that does not
+// exist yet. The lock is taken once the relaunch returns and kept until the TUI
+// has opened its native inbox (see waitForTUIInbox), so a message sent while the
+// TUI starts goes over the socket as accepted instead of into a terminal that is
+// still starting. A message sent in the instant between the relaunch and that lock
+// takes the keystroke fallback.
+//
+// The whole jump runs under jumpTimeout, which covers the launcher's stop, the
+// wait for the inbox and the wait for the delivery lock.
 func (s *Service) SwitchToTUI(ctx context.Context, sessionID string) (TUIResult, error) {
 	if err := validateSessionID(sessionID); err != nil {
 		return TUIResult{}, err
@@ -53,11 +63,24 @@ func (s *Service) SwitchToTUI(ctx context.Context, sessionID string) (TUIResult,
 			ids, mayContinue = []string{lockParent(m), sessionID}, true
 		}
 	}
+	timeout := s.lifecycleTimeout
+	if timeout == 0 {
+		timeout = jumpTimeout
+	}
 	var result TUIResult
-	err := s.locked(ctx, ids, func(ctx context.Context) error {
+	err := s.lockedFor(ctx, ids, timeout, func(ctx context.Context) error {
+		if mayContinue {
+			var done bool
+			var err error
+			if result, done, err = s.continueIfStopped(ctx, sessionID); err != nil || done {
+				return err
+			}
+			// It was started again while this waited for the locks: switch it like
+			// any running worker.
+		}
 		return s.Store.WithDeliveryLock(ctx, sessionID, func() error {
 			var err error
-			result, err = s.switchToTUILocked(ctx, sessionID, mayContinue)
+			result, err = s.switchToTUILocked(ctx, sessionID)
 			return err
 		})
 	})
@@ -87,30 +110,23 @@ func (s *Service) agentRunning(ctx context.Context, m state.Manifest) (*Service,
 	return routed, pane, !pane.Dead, nil
 }
 
-func (s *Service) switchToTUILocked(ctx context.Context, sessionID string, mayContinue bool) (TUIResult, error) {
+// switchToTUILocked switches a running headless session through its launcher.
+// The caller holds the session's delivery lock.
+func (s *Service) switchToTUILocked(ctx context.Context, sessionID string) (TUIResult, error) {
 	m, err := s.Store.Read(sessionID)
 	if err != nil {
 		return TUIResult{}, err
 	}
-	result := TUIResult{SessionID: sessionID, Mode: state.ModeTUI}
-	switch m.AgentMode() {
-	case "":
-		return TUIResult{}, fmt.Errorf("session %s has no agent (plain terminal session)", sessionID)
-	case state.ModeTUI:
-		return result, nil
-	}
-	if err := s.Store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
-		return TUIResult{}, err
+	result, done, err := tuiPrecheck(s, m)
+	if err != nil || done {
+		return result, err
 	}
 	routed, pane, running, err := s.agentRunning(ctx, m)
 	if err != nil {
 		return TUIResult{}, err
 	}
 	if !running {
-		if !mayContinue {
-			return TUIResult{}, fmt.Errorf("session %s stopped while it was switching to its TUI; try again", sessionID)
-		}
-		return s.continueAsTUI(ctx, m)
+		return TUIResult{}, fmt.Errorf("session %s stopped while it was switching to its TUI; try again", sessionID)
 	}
 	s = routed
 	dir, err := m.RuntimeDirOrLegacy()
@@ -133,21 +149,63 @@ func (s *Service) switchToTUILocked(ctx context.Context, sessionID string, mayCo
 	return result, nil
 }
 
-// continueAsTUI starts a stopped headless session again as a TUI, resuming its
-// conversation. The caller holds Continue's locks. The mode is recorded with the
-// relaunch, after the tmux session exists, so a row that reports the TUI has a
-// session to attach to. A failed relaunch leaves the session stopped and headless.
-func (s *Service) continueAsTUI(ctx context.Context, m state.Manifest) (TUIResult, error) {
-	if _, err := s.continueLocked(ctx, m.SessionID, state.ModeTUI); err != nil {
-		return TUIResult{}, err
+// tuiPrecheck answers a jump that needs no switch: a session with no agent is an
+// error, one that is already a TUI is left alone (done), and a pending handoff
+// refuses it.
+func tuiPrecheck(s *Service, m state.Manifest) (TUIResult, bool, error) {
+	result := TUIResult{SessionID: m.SessionID, Mode: state.ModeTUI}
+	switch m.AgentMode() {
+	case "":
+		return TUIResult{}, false, fmt.Errorf("session %s has no agent (plain terminal session)", m.SessionID)
+	case state.ModeTUI:
+		return result, true, nil
 	}
-	if current, err := s.Store.Read(m.SessionID); err == nil {
-		// Hold the delivery lock until the TUI's inbox is open, as a running switch does.
-		if routed, pane, running, err := s.agentRunning(ctx, current); err == nil && running {
-			routed.waitForTUIInbox(ctx, current, pane.ID)
+	if err := s.Store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
+		return TUIResult{}, false, err
+	}
+	return result, false, nil
+}
+
+// continueIfStopped starts a stopped headless session again as a TUI, resuming its
+// conversation, and reports done. A session that is running (or already a TUI) is
+// not touched: done is false for a running one, which the caller switches through
+// its launcher. The caller holds Continue's locks and not the delivery lock: the
+// relaunch takes the handoff lock, which comes before it. The mode is recorded
+// with the relaunch, after the tmux session exists, so a row that reports the TUI
+// has a session to attach to. A failed relaunch leaves the session stopped and
+// headless. Once the TUI is up the delivery lock is held until its inbox is open,
+// as a running switch holds it.
+func (s *Service) continueIfStopped(ctx context.Context, sessionID string) (TUIResult, bool, error) {
+	m, err := s.Store.Read(sessionID)
+	if err != nil {
+		return TUIResult{}, false, err
+	}
+	result, done, err := tuiPrecheck(s, m)
+	if err != nil || done {
+		return result, done, err
+	}
+	if _, _, running, err := s.agentRunning(ctx, m); err != nil {
+		return TUIResult{}, false, err
+	} else if running {
+		return TUIResult{}, false, nil
+	}
+	if _, err := s.continueLocked(ctx, sessionID, state.ModeTUI); err != nil {
+		return TUIResult{}, false, err
+	}
+	result = TUIResult{SessionID: sessionID, Mode: state.ModeTUI, Switched: true, Continued: true}
+	lockErr := s.Store.WithDeliveryLock(ctx, sessionID, func() error {
+		if current, err := s.Store.Read(sessionID); err == nil {
+			if routed, pane, running, err := s.agentRunning(ctx, current); err == nil && running {
+				routed.waitForTUIInbox(ctx, current, pane.ID)
+			}
 		}
+		return nil
+	})
+	if lockErr != nil {
+		// The relaunch is done; only the wait for the inbox was lost.
+		fmt.Fprintf(os.Stderr, "questmaster: %s: could not hold the delivery lock for the TUI's inbox: %v\n", sessionID, lockErr)
 	}
-	return TUIResult{SessionID: m.SessionID, Mode: state.ModeTUI, Switched: true, Continued: true}, nil
+	return result, true, nil
 }
 
 // defaultTUIInboxTimeout bounds how long a switch holds the delivery lock for the

@@ -33,6 +33,18 @@ type selfMutationCommandRunner struct{}
 
 var mutationOperationTimeout = 30 * time.Second
 
+// mutationTimeout is how long a mutation may run. A jump to the TUI runs for
+// twice as long: it waits for a launcher to stop its harness (up to about 14 s),
+// for the new TUI to open its inbox (up to 10 s) and behind a message in flight,
+// which together can pass one operation's bound while the jump still completes.
+func mutationTimeout(method string) time.Duration {
+	timeout := mutationOperationTimeout
+	if canonicalMutationMethod(method) == "tui" {
+		timeout *= 2
+	}
+	return timeout
+}
+
 func (selfMutationCommandRunner) RunMutationCommand(ctx context.Context, args []string, stdin []byte) ([]byte, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -193,8 +205,8 @@ func isMutationMethod(method string) bool {
 func (s *Server) mutationResponse(ctx context.Context, req Request) Envelope {
 	mutationCtx := ctx
 	cancel := func() {}
-	if mutationOperationTimeout > 0 {
-		mutationCtx, cancel = context.WithTimeout(ctx, mutationOperationTimeout)
+	if timeout := mutationTimeout(req.Method); timeout > 0 {
+		mutationCtx, cancel = context.WithTimeout(ctx, timeout)
 	}
 	defer cancel()
 	data, err := s.mutate(mutationCtx, req)

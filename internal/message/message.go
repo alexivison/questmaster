@@ -286,19 +286,21 @@ func (s *Service) broadcastTo(ctx context.Context, workers []string, senderID st
 }
 
 // Read returns what a session's agent has done lately. A plain terminal session
-// has no agent, so its pane is captured. An agent session never is: a headless
-// harness has no pane to read, and every harness records its activity for the
-// tracker and the Worker Log. A worker reads as its worker feed.
+// has no agent, so its pane is captured, which needs it to be running. An agent
+// session never is: a headless harness has no pane to read, and every harness
+// records its activity for the tracker and the Worker Log. A worker reads as its
+// worker feed, which is on disk, so a stopped worker reads too: that is when a
+// master most wants to know why it stopped.
 func (s *Service) Read(ctx context.Context, workerID string, lines int) (string, error) {
 	m, handle, err := s.recipient(workerID)
 	if err != nil {
 		return "", err
 	}
 	client := handle.Client()
-	if err := client.EnsureSessionRunning(ctx, workerID, "worker"); err != nil {
-		return "", err
-	}
 	if len(m.Agents) == 0 {
+		if err := client.EnsureSessionRunning(ctx, workerID, "worker"); err != nil {
+			return "", err
+		}
 		// A plain terminal has one pane; =id: names it whatever its indexes.
 		raw, err := client.Capture(ctx, tmux.SessionTarget(workerID), lines)
 		if err != nil {

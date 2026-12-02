@@ -58,6 +58,11 @@ const (
 	// defaultLifecycleTimeout bounds the steps one lifecycle operation runs under
 	// its locks.
 	defaultLifecycleTimeout = 30 * time.Second
+	// jumpTimeout bounds a jump to the TUI under its locks: it covers the launcher's
+	// stop (up to about 14 s), the wait for the new TUI's inbox (10 s) and the wait
+	// for the delivery lock behind a message in flight, which the lifecycle
+	// deadline would cut short.
+	jumpTimeout = 60 * time.Second
 	// rollbackTimeout bounds a rollback, which runs even after the lifecycle
 	// deadline has passed.
 	rollbackTimeout = 5 * time.Second
@@ -67,20 +72,25 @@ const (
 // before its worker; empty ids are skipped). fn's context carries the lifecycle
 // deadline, which starts once every lock is held.
 func (s *Service) locked(ctx context.Context, ids []string, fn func(context.Context) error) error {
+	timeout := s.lifecycleTimeout
+	if timeout == 0 {
+		timeout = defaultLifecycleTimeout
+	}
+	return s.lockedFor(ctx, ids, timeout, fn)
+}
+
+// lockedFor is locked with the deadline fn runs under given.
+func (s *Service) lockedFor(ctx context.Context, ids []string, timeout time.Duration, fn func(context.Context) error) error {
 	if len(ids) == 0 {
-		timeout := s.lifecycleTimeout
-		if timeout == 0 {
-			timeout = defaultLifecycleTimeout
-		}
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		return fn(ctx)
 	}
 	if ids[0] == "" {
-		return s.locked(ctx, ids[1:], fn)
+		return s.lockedFor(ctx, ids[1:], timeout, fn)
 	}
 	return s.Store.WithLifecycleLock(ids[0], func() error {
-		return s.locked(ctx, ids[1:], fn)
+		return s.lockedFor(ctx, ids[1:], timeout, fn)
 	})
 }
 
