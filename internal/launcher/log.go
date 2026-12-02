@@ -22,7 +22,8 @@ type Log struct {
 
 const logTailBytes = 2 << 10
 
-// OpenLog truncates and opens name in dir with room for limit bytes.
+// OpenLog truncates and opens name in dir with room for limit bytes. Call it
+// after taking Lock: a launcher that is still stopping may be writing to it.
 func OpenLog(dir, name string, limit int) (*Log, error) {
 	file, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {

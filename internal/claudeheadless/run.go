@@ -132,11 +132,6 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.execTUI == nil {
 		opts.execTUI = syscall.Exec
 	}
-	logFile, err := launcher.OpenLog(opts.RuntimeDir, LogName, maxLogBytes)
-	if err != nil {
-		return fmt.Errorf("open launcher log: %w", err)
-	}
-	defer logFile.Close()
 	// One launcher at a time owns the runtime directory. A previous launcher that
 	// is still stopping its Claude (a Continue right after a close) holds the lock
 	// until its cleanup is done, so it cannot delete this one's socket or PID file.
@@ -145,6 +140,13 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer release()
+	// The log is opened (and truncated) only once the lock is held: the previous
+	// launcher may still be writing to it while it stops.
+	logFile, err := launcher.OpenLog(opts.RuntimeDir, LogName, maxLogBytes)
+	if err != nil {
+		return fmt.Errorf("open launcher log: %w", err)
+	}
+	defer logFile.Close()
 	server, err := launcher.Listen(opts.RuntimeDir)
 	if err != nil {
 		return err

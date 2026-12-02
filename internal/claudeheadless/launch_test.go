@@ -3,6 +3,7 @@
 package claudeheadless
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -275,12 +276,21 @@ func TestALaunchGivesUpWhileAnotherLauncherRuns(t *testing.T) {
 	firstDone := make(chan error, 1)
 	go func() { firstDone <- Run(ctx, first.opts) }()
 	waitForListener(t, first.dir)
+	logPath := filepath.Join(first.dir, LogName)
+	marker := []byte("written by the first launcher\n")
+	if err := os.WriteFile(logPath, marker, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	second := newHarness(t, "idle")
 	second.opts.RuntimeDir, second.opts.Store = first.dir, first.store
 	err := Run(context.Background(), second.opts)
 	if err == nil || !strings.Contains(err.Error(), "another launcher is still running") {
 		t.Fatalf("second launcher = %v, want it to give up", err)
+	}
+	// A launcher that never got the lock leaves the running one's log alone.
+	if got, err := os.ReadFile(logPath); err != nil || !bytes.Equal(got, marker) {
+		t.Fatalf("the first launcher's log = %q, %v; want it untouched", got, err)
 	}
 	// The first one is untouched.
 	if _, err := launcher.Send(context.Background(), first.dir, "ping"); err == nil || !strings.Contains(err.Error(), "unknown command") {

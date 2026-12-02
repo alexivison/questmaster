@@ -137,8 +137,11 @@ with `Runtime.Headless`; `internal/launcher` is the harness-neutral half the nex
 harnesses reuse.
 
 The launcher holds an exclusive lock on its runtime directory for its whole life
-(`launcher.Lock`, as the Codex supervisor does), so a second launcher on the same
-session fails at once and never removes the first one's socket or pid file. It
+(`launcher.Lock`, as the Codex supervisor does), so two launchers never run for one
+session. A launcher waits up to 15 s for one that is still stopping its Claude (a
+Continue right after a close), then gives up; either way it never removes the
+other's socket or pid file, and it opens (and truncates) the log only once it holds
+the lock. It
 chooses the conversation ID itself and starts Claude with `--session-id <uuid>`,
 because Claude names the conversation only when the first turn arrives; a jump
 before that still resumes the right one. On SIGTERM or SIGHUP (closing the tmux
@@ -151,8 +154,10 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   Continue, restart and handoff keep it: headless resumes with `-p --resume`, a TUI
   as a TUI. `actual_model` and `actual_reasoning_effort` are the launcher's
   record from `system/init` (the model Claude reports; init reports no effort, so
-  the `--effort` flag it was started with stands in). Nothing clears them: each
-  start overwrites them. The row carries `mode`, `model` and `reasoning_effort`
+  the `--effort` flag it was started with stands in). Continue and restart drop
+  them (they rebuild `agents[]` from the launch request) until the new launcher
+  records its own; handoff and the jump to the TUI keep them, so a TUI worker's
+  row still shows what its headless run reported. The row carries `mode`, `model` and `reasoning_effort`
   (additive, no protocol bump).
 - **Control socket** `ctl.sock` in the runtime dir (0600, path at most 103 bytes):
   one newline-terminated JSON request per connection (up to 256 KiB, 5 s to send).
