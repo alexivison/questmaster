@@ -1035,6 +1035,15 @@ struct TrackerAvatarAnimationTests {
         expect(calling?.bubble == TrackerAvatarPixel(x: 120, y: 32), "the bubble should sit at the necromancer's anchor")
         expect(animation.animation(for: .summoning)?.enter?.behind != nil, "the necromancer's summoning should have a ground effect")
         expect(animation.animation(for: .channelling)?.finish != nil, "the necromancer's channelling should finish")
+        // Each finish ends on the idle still, after its picked frames: one 0.1 s still step on top of the picked frames' time.
+        let finishSeconds: [(TrackerAvatarPose, TimeInterval)] = [
+            (.pondering, 0.4), (.studying, 0.5), (.inscribing, 0.4), (.channelling, 0.9),
+            (.scrying, 0.9), (.spellsong, 0.6), (.summoning, 0.7), (.callingOut, 0.9),
+        ]
+        for (pose, seconds) in finishSeconds {
+            let got = animation.animation(for: pose)?.finish?.seconds ?? 0
+            expect(near(got, seconds), "the necromancer's \(pose.resourceName) finish should last \(seconds) s, got \(got)")
+        }
     }
 
     /// The cleric's frames at given times, read from her file: the summoning's ground circle is drawn by the end of its 0.3 s enter,
