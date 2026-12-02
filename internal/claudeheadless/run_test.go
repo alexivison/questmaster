@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -219,6 +220,21 @@ func (h *harness) manifestAgent() state.AgentManifest {
 	return m.Agents[0]
 }
 
+// waitForListener waits until the control socket takes a connection. The file
+// appears at bind, a moment before the listener does, so its existence is not
+// enough.
+func waitForListener(t *testing.T, dir string) {
+	t.Helper()
+	waitFor(t, "the control socket to listen", func() bool {
+		conn, err := net.Dial("unix", filepath.Join(dir, launcher.SocketName))
+		if err != nil {
+			return false
+		}
+		conn.Close()
+		return true
+	})
+}
+
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -376,10 +392,7 @@ func TestSwitchToTUIBeforeAnyTurnResumesNothingNew(t *testing.T) {
 	}
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
-	waitFor(t, "the control socket", func() bool {
-		_, err := os.Stat(filepath.Join(h.dir, launcher.SocketName))
-		return err == nil
-	})
+	waitForListener(t, h.dir)
 	if _, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil {
 		t.Fatalf("Send tui: %v", err)
 	}
@@ -398,10 +411,7 @@ func TestSwitchToTUIExecFailureIsReported(t *testing.T) {
 	h.opts.execTUI = func(string, []string, []string) error { return errors.New("exec format error") }
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
-	waitFor(t, "the control socket", func() bool {
-		_, err := os.Stat(filepath.Join(h.dir, launcher.SocketName))
-		return err == nil
-	})
+	waitForListener(t, h.dir)
 	if _, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil {
 		t.Fatalf("Send tui: %v", err)
 	}
@@ -416,10 +426,7 @@ func TestUnknownCommandIsRefused(t *testing.T) {
 	runErr := make(chan error, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { runErr <- Run(ctx, h.opts) }()
-	waitFor(t, "the control socket", func() bool {
-		_, err := os.Stat(filepath.Join(h.dir, launcher.SocketName))
-		return err == nil
-	})
+	waitForListener(t, h.dir)
 	if _, err := launcher.Send(context.Background(), h.dir, "restart"); err == nil || !strings.Contains(err.Error(), "unknown command") {
 		t.Errorf("err = %v, want an unknown-command refusal", err)
 	}

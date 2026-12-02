@@ -133,6 +133,12 @@ func TestIntegrationMixedRollout(t *testing.T) {
 	if err != nil || m.TmuxServer != "test_named" {
 		t.Fatalf("worker route = %q, %v", m.TmuxServer, err)
 	}
+	// This test is about routing between tmux servers. A headless worker takes
+	// messages over Claude's own socket, which the stand-in pane has no process
+	// for, so the worker becomes a TUI worker and messages type into its pane.
+	if err := f.store.Update(worker.SessionID, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+		t.Fatal(err)
+	}
 	childEnv, err := f.named.Run(t.Context(), "show-environment", "-t", tmux.SessionTarget(worker.SessionID))
 	if err != nil || !strings.Contains(childEnv, "QUESTMASTER_TMUX_SERVER=test_named") || !strings.Contains(childEnv, "QUESTMASTER_TMUX_LABEL=test_named") {
 		t.Fatalf("worker environment = %q, %v", childEnv, err)

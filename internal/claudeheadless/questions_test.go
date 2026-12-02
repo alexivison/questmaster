@@ -307,11 +307,13 @@ func TestCancelledQuestionIsForgottenAndTheNextOneReported(t *testing.T) {
 	ask := func(id, q string) string {
 		return `{"type":"control_request","request_id":"` + id + `","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"` + q + `","options":[{"label":"Yes"}]}]}}}` + "\n"
 	}
-	r.readEvents(strings.NewReader(ask("r1", "First?") + ask("r2", "Second?") +
-		`{"type":"control_cancel_request","request_id":"r1"}` + "\n"))
+	r.readEvents(strings.NewReader(ask("r1", "First?") + ask("r2", "Second?")))
 	if first := rep.next(t); !strings.Contains(first, "First?") {
 		t.Fatalf("first report = %s", first)
 	}
+	// Reports go out on their own goroutines, so the cancel waits for the first
+	// one to arrive: the master reads them in the order they were asked.
+	r.readEvents(strings.NewReader(`{"type":"control_cancel_request","request_id":"r1"}` + "\n"))
 	if next := rep.next(t); !strings.Contains(next, "Second?") {
 		t.Fatalf("after the first was cancelled the report was %s", next)
 	}

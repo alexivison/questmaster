@@ -60,6 +60,18 @@ exec sleep 600
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The stand-in agent is a shell script, not a stream-json Claude, so these
+		// workers run as TUI workers: the manifest changes mode and the session
+		// restarts under the stand-in. Handoff keeps a worker's mode.
+		if err := svc.Store.Update(worker.SessionID, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Client.KillSession(ctx, worker.SessionID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Continue(ctx, worker.SessionID); err != nil {
+			t.Fatal(err)
+		}
 		return worker
 	}
 	worker := spawn("example worker", "old-worker")
