@@ -59,3 +59,37 @@ final class TerminalSkeletonHostingView: NSHostingView<TerminalAttachSkeleton> {
         nil
     }
 }
+
+/// The attach veil as the terminal pane puts it up and takes it off: the skeleton over the whole of `container`, and a
+/// fade-out that removes it. Used by the terminal host while a surface attaches and by the pane while a headless worker
+/// switches to its TUI.
+@MainActor
+enum TerminalVeil {
+    /// Adds the veil filling `container`, above its other subviews or just below `sibling`.
+    static func raise(over container: NSView, below sibling: NSView? = nil) -> NSView {
+        let veil = TerminalSkeletonHostingView(rootView: TerminalAttachSkeleton())
+        veil.translatesAutoresizingMaskIntoConstraints = false
+        if let sibling {
+            container.addSubview(veil, positioned: .below, relativeTo: sibling)
+        } else {
+            container.addSubview(veil)
+        }
+        NSLayoutConstraint.activate([
+            veil.topAnchor.constraint(equalTo: container.topAnchor),
+            veil.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            veil.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            veil.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        return veil
+    }
+
+    /// Fades `veil` out, then removes it.
+    static func lower(_ veil: NSView) {
+        NSAnimationContext.runAnimationGroup({ context in
+            Motion.configure(context, .standard)
+            veil.animator().alphaValue = 0
+        }, completionHandler: {
+            veil.removeFromSuperview()
+        })
+    }
+}

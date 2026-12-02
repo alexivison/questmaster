@@ -42,7 +42,7 @@
   with hidden tabs fades out over `TextTabMetrics.fadeWidth`, as the feed's top does. A change of selection scrolls it to the middle. The empty state stays centred in the room above the row.
 - With the Worker Log focused and its Action dropdown closed, Return or keypad Enter attaches the only worker or the
   selected worker tab's session and focuses the terminal, using the tracker's activation path (including continue for a
-  stopped session). The All tab has no attachment target. With the dropdown open, Return ticks its Action row.
+  stopped session, and the switch of a headless worker to its TUI under the attach veil). The All tab has no attachment target. With the dropdown open, Return ticks its Action row.
   `⇧⌘U` (Session → Return to Master) or the floating Return To Master button centred beneath the chat header attaches
   the current worker's master from any region. The shortcut is disabled without an existing master and while a
   modal is open. Returning restores that master's selected worker tab and the app-wide Action ticks. A return from a worker

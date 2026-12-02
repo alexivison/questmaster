@@ -387,7 +387,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             },
             switchSession: { [weak self] sessionID in
-                self?.terminalSessionController.switchTerminal(to: sessionID)
+                self?.sessionCoordinator?.activateTerminalSession(sessionID, intent: .switchSession) { _ in }
+            },
+            switchToTUI: { [weak self] sessionID in
+                self?.sessionCoordinator?.switchToTUI(sessionID) { _ in }
             },
             focusTerminal: { [weak self] in
                 self?.focusCoordinator.focusTerminal()
@@ -557,6 +560,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         if action == .focusCurrentSession {
             focusTerminal()
             onAttached?()
+            return
+        }
+        if action == .switchToTUI {
+            sessionCoordinator.switchToTUI(sessionID) { attached in
+                if attached {
+                    onAttached?()
+                }
+            }
             return
         }
         let intent: TrackerActivationIntent = action == .continueSession ? .continueSession : .switchSession
@@ -1027,6 +1038,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 },
                 didContinueSession: { [weak self] sessionID in
                     self?.terminalSessionController.markSessionReappeared(sessionID)
+                },
+                showTerminalVeil: { [weak self] in
+                    self?.shellHandles?.terminalShell.showSwitchVeil()
+                },
+                hideTerminalVeil: { [weak self] in
+                    self?.shellHandles?.terminalShell.hideSwitchVeil()
+                },
+                focusTerminal: { [weak self] in
+                    self?.focusCoordinator.focusTerminal()
                 }
             )
         )
@@ -1147,7 +1167,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 onCreated?()
                 if let sessionID {
-                    self.terminalSessionController.switchTerminal(to: sessionID)
+                    self.sessionCoordinator?.activateTerminalSession(sessionID, intent: .switchSession) { _ in }
                 } else {
                     self.renderSnapshot()
                 }

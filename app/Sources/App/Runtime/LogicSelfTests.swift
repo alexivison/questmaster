@@ -254,6 +254,12 @@ enum LogicSelfTests {
         ("testSessionCoordinatorRunsSuccessCallbackOnlyAfterAck", testSessionCoordinatorRunsSuccessCallbackOnlyAfterAck),
         ("testConfirmedDeleteSurvivesUnavailableRecovery", testConfirmedDeleteSurvivesUnavailableRecovery),
         ("testEndedIconShowsOnlyWhenTheViewedSessionIsGone", testEndedIconShowsOnlyWhenTheViewedSessionIsGone),
+        ("testHeadlessJumpHoldsTheVeilUntilTheRowReportsItsTUI", testHeadlessJumpHoldsTheVeilUntilTheRowReportsItsTUI),
+        ("testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout", testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout),
+        ("testALaterJumpSupersedesAHeadlessJump", testALaterJumpSupersedesAHeadlessJump),
+        ("testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil", testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil),
+        ("testHeadlessJumpToADeletedWorkerShowsNothing", testHeadlessJumpToADeletedWorkerShowsNothing),
+        ("testTheSwitchVeilCoversTheTerminalPane", testTheSwitchVeilCoversTheTerminalPane),
         ("testArtifactDockAllFiltersUseVisibleList", testArtifactDockAllFiltersUseVisibleList),
         ("testDeferredDeleteConfirmationRetainsExecutor", testDeferredDeleteConfirmationRetainsExecutor),
         ("testNewSessionArrowKeysNavigatePathSuggestions", testNewSessionArrowKeysNavigatePathSuggestions),
@@ -9202,6 +9208,193 @@ enum LogicSelfTests {
         try expect(failures.value == 0, "switch-before mutation should not report failure")
     }
 
+    /// A coordinator over a one-master, one-worker tracker, with every side effect recorded in order: "veil", "unveil",
+    /// "attach <id>", "focus", "log <text>". The `tui` mutation's reply, the attach and the timeout are held until the
+    /// test fires them.
+    @MainActor
+    private final class HeadlessJumpFixture {
+        let store = RuntimeStore(sourceLabel: "test")
+        let client: StubMutationClient
+        private(set) var events: [String] = []
+        private(set) var timeoutDelay: TimeInterval?
+        private(set) var timeout: (@MainActor () -> Void)?
+        private var attaches: [((Bool) -> Void)?] = []
+        private(set) var coordinator: SessionCoordinator!
+
+        init(attached: String? = "qm-master", workerMode: String = "headless", mutation: Result<ServeMutationAck, Error> = .success(ServeMutationAck(data: nil))) {
+            client = StubMutationClient(result: mutation, deferCompletions: true)
+            setTracker(workerMode: workerMode)
+            store.setCurrentTerminalSessionID(attached)
+            coordinator = SessionCoordinator(
+                store: store,
+                mutationClient: client,
+                dependencies: SessionCoordinator.Dependencies(
+                    switchTerminal: { [unowned self] id, completion in
+                        events.append("attach \(id)")
+                        attaches.append(completion)
+                    },
+                    showMutationFailure: { _, _ in },
+                    clearTerminalEnded: {},
+                    showTerminalEnded: {},
+                    render: {},
+                    showTerminalVeil: { [unowned self] in events.append("veil") },
+                    hideTerminalVeil: { [unowned self] in events.append("unveil") },
+                    focusTerminal: { [unowned self] in events.append("focus") },
+                    after: { [unowned self] delay, block in
+                        timeoutDelay = delay
+                        timeout = block
+                    },
+                    logFailure: { [unowned self] text in events.append("log \(text)") }
+                )
+            )
+        }
+
+        func setTracker(workerMode: String?) {
+            var rows = [TrackerSession(id: "qm-master", title: "Master", repoName: "Repo", agent: "claude", role: "master", mode: "tui")]
+            if let workerMode {
+                rows.append(TrackerSession(id: "qm-w", title: "Worker", repoName: "Repo", agent: "claude", role: "worker", parentID: "qm-master", mode: workerMode))
+            }
+            store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", sessions: rows)])))
+        }
+
+        /// The `tui` mutation's reply reaching the app.
+        func replyToTUI() throws {
+            client.fireCompletion(forRequestAt: 0)
+            try LogicSelfTests.waitForMainQueueTurn()
+        }
+
+        func finishAttach(_ index: Int = 0, attached: Bool = true) {
+            attaches[index]?(attached)
+        }
+
+        func clearEvents() {
+            events.removeAll()
+        }
+    }
+
+    private static func testHeadlessJumpHoldsTheVeilUntilTheRowReportsItsTUI() throws {
+        let fixture = HeadlessJumpFixture()
+        var attached: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+        try expect(fixture.client.sentRequests == [try ServeMutationRequests.tui(sessionID: "qm-w")], "the jump should send the tui mutation to the daemon")
+        try expect(fixture.events == ["veil"], "the veil goes up before anything attaches, got \(fixture.events)")
+        try expect(fixture.timeoutDelay == HeadlessJumpGate.timeout, "the veil should have a timeout of \(HeadlessJumpGate.timeout) s")
+
+        try fixture.replyToTUI()
+        try expect(fixture.events == ["veil"] && attached == nil, "a mutation that succeeded still waits for the row, got \(fixture.events)")
+
+        fixture.setTracker(workerMode: "tui")
+        try expect(fixture.events == ["veil", "attach qm-w"] && attached == nil, "the row reporting its TUI shows the worker, with the veil still up, got \(fixture.events)")
+
+        fixture.finishAttach()
+        try expect(fixture.events == ["veil", "attach qm-w", "unveil"], "the veil lifts when the attach lands, got \(fixture.events)")
+        try expect(attached == true, "the jump completes attached")
+
+        fixture.timeout?()
+        fixture.setTracker(workerMode: "headless")
+        try expect(fixture.events == ["veil", "attach qm-w", "unveil"], "a finished jump ignores its late timeout and row changes, got \(fixture.events)")
+    }
+
+    private static func testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout() throws {
+        let failing = HeadlessJumpFixture(mutation: .failure(ServeClientError.responseError("no launcher is listening")))
+        var attached: Bool?
+        failing.coordinator.switchToTUI("qm-w") { attached = $0 }
+        try failing.replyToTUI()
+        try expect(
+            failing.events == ["veil", "log switching qm-w to its TUI: no launcher is listening", "attach qm-w"],
+            "a failed mutation is logged and the worker shows as usual under the veil, got \(failing.events)"
+        )
+        failing.finishAttach()
+        try expect(failing.events.last == "unveil" && attached == true, "the veil lifts once the worker shows, got \(failing.events)")
+
+        let slow = HeadlessJumpFixture()
+        slow.coordinator.switchToTUI("qm-w") { attached = $0 }
+        attached = nil
+        try slow.replyToTUI()
+        try expect(slow.events == ["veil"], "the row has not reported its TUI yet")
+        slow.timeout?()
+        try expect(
+            slow.events == ["veil", "log switching qm-w to its TUI: the worker did not report its TUI within \(Int(HeadlessJumpGate.timeout)) s", "attach qm-w"],
+            "the timeout is logged and the worker shows as usual, got \(slow.events)"
+        )
+        slow.finishAttach(attached: false)
+        try expect(slow.events.last == "unveil" && attached == false, "a failed attach still lifts the veil and says so, got \(slow.events)")
+
+        let late = HeadlessJumpFixture(mutation: .failure(StubMutationError()))
+        late.coordinator.switchToTUI("qm-w") { _ in }
+        late.timeout?()
+        try expect(late.events.last == "attach qm-w" && late.events.filter { $0 == "attach qm-w" }.count == 1, "the timeout alone shows the worker once, got \(late.events)")
+        try late.replyToTUI()
+        try expect(late.events.filter { $0 == "attach qm-w" }.count == 1, "a mutation reply after the timeout does not attach again, got \(late.events)")
+    }
+
+    private static func testALaterJumpSupersedesAHeadlessJump() throws {
+        let fixture = HeadlessJumpFixture()
+        var first: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { first = $0 }
+        var second: Bool?
+        fixture.coordinator.activateTerminalSession("qm-master", intent: .switchSession) { second = $0 }
+        try expect(first == false, "a later jump should end the waiting one")
+        try expect(fixture.events == ["veil", "unveil", "attach qm-master"], "the veil lifts for the later jump, got \(fixture.events)")
+        fixture.finishAttach()
+        try expect(second == true, "the later jump completes")
+
+        try fixture.replyToTUI()
+        fixture.setTracker(workerMode: "tui")
+        fixture.timeout?()
+        try expect(fixture.events == ["veil", "unveil", "attach qm-master"], "the superseded jump never attaches its worker, got \(fixture.events)")
+
+        // A jump that already shows its worker must not lift a newer jump's veil when its attach settles.
+        let racing = HeadlessJumpFixture()
+        racing.coordinator.switchToTUI("qm-w") { _ in }
+        try racing.replyToTUI()
+        racing.setTracker(workerMode: "tui")
+        racing.coordinator.switchToTUI("qm-w") { _ in }
+        racing.clearEvents()
+        racing.finishAttach(0, attached: false)
+        try expect(racing.events.isEmpty, "an older attach settling must not lift the newer jump's veil, got \(racing.events)")
+    }
+
+    private static func testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil() throws {
+        let fixture = HeadlessJumpFixture(attached: "qm-w")
+        var attached: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+        try fixture.replyToTUI()
+        fixture.setTracker(workerMode: "tui")
+        try expect(fixture.events == ["veil", "unveil", "focus"], "the worker already shown keeps its attach: the veil lifts and the keys go to the terminal, got \(fixture.events)")
+        try expect(attached == true, "the jump completes attached")
+    }
+
+    private static func testHeadlessJumpToADeletedWorkerShowsNothing() throws {
+        let fixture = HeadlessJumpFixture()
+        var attached: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+        fixture.setTracker(workerMode: nil)
+        try expect(fixture.events == ["veil", "log switching qm-w to its TUI: the worker left the tracker", "unveil"], "a deleted worker lifts the veil and attaches nothing, got \(fixture.events)")
+        try expect(attached == false, "the jump completes unattached")
+        try fixture.replyToTUI()
+        try expect(fixture.events.count == 3, "its late reply changes nothing, got \(fixture.events)")
+    }
+
+    private static func testTheSwitchVeilCoversTheTerminalPane() throws {
+        let body = NSView()
+        let shell = TerminalShellView(body: body)
+        func veils() -> [NSView] { shell.subviews.filter { $0 is TerminalSkeletonHostingView } }
+        try expect(!shell.showsSwitchVeil && veils().isEmpty, "a terminal pane starts with no switch veil")
+        shell.showSwitchVeil()
+        shell.showSwitchVeil()
+        try expect(shell.showsSwitchVeil && veils().count == 1, "showing it twice leaves one veil, got \(veils().count)")
+        let order = shell.subviews
+        try expect(
+            order.firstIndex(of: body) ?? Int.max < order.firstIndex { $0 is TerminalSkeletonHostingView } ?? -1,
+            "the veil sits above the terminal"
+        )
+        shell.hideSwitchVeil()
+        try expect(!shell.showsSwitchVeil, "hiding it clears it at once")
+        try expect(waitUntil { veils().isEmpty }, "the veil leaves the pane once it has faded")
+        shell.hideSwitchVeil()
+    }
+
     private static func testConfirmedDeleteSurvivesUnavailableRecovery() throws {
         let detail = "agent \"codex\" is disabled. Re-enable it in Settings under Models and Reasoning."
         let recovery = try ServeMutationRequests.`continue`(sessionID: "qm-stopped")
@@ -9301,6 +9494,7 @@ enum LogicSelfTests {
             let executor = TrackerEffectExecutor(dependencies: .init(
                 sendMutation: { _, _, _, _, _, _ in sent = true },
                 switchSession: { _ in },
+                switchToTUI: { _ in },
                 focusTerminal: {},
                 focusTracker: {},
                 focusDirection: { _ in false },

@@ -1,0 +1,109 @@
+import Foundation
+
+/// A headless worker's pane shows nothing: the worker runs under a launcher, and the `tui` mutation turns it into a TUI
+/// for good. Only an explicit jump to the worker does that. Restoring the last-viewed session at launch, and moving a
+/// highlight over its row, never do.
+public enum HeadlessJump {
+    /// The values of a tracker row's `mode`.
+    public static let headlessMode = "headless"
+    public static let tuiMode = "tui"
+
+    /// Whether an explicit jump to `session` has to switch it to a TUI first: it is a headless worker.
+    public static func needsTUI(_ session: TrackerSession) -> Bool {
+        session.mode == headlessMode
+    }
+
+    /// Whether `session`'s row reports it runs as a TUI.
+    public static func runsAsTUI(_ session: TrackerSession) -> Bool {
+        session.mode == tuiMode
+    }
+}
+
+/// One jump's wait for the worker to become a TUI, while the terminal pane shows the attach veil. Pure: the app feeds it
+/// the `tui` mutation's result, the tracker rows and the clock running out, and asks when the veil may lift and why.
+public struct HeadlessJumpGate: Equatable {
+    /// How long the veil may stay up. The mutation can itself take most of this: it interrupts a turn in flight, stops
+    /// the headless harness and waits up to 10 s for the TUI's inbox, and the client allows its reply 35 s.
+    public static let timeout: TimeInterval = 30
+
+    public enum Mutation: Equatable {
+        case inFlight
+        case succeeded
+        case failed(String)
+    }
+
+    /// Why the veil lifts, or that it stays.
+    public enum Outcome: Equatable {
+        /// The veil stays up.
+        case waiting
+        /// The worker's row reports its TUI.
+        case ready
+        /// The `tui` mutation failed.
+        case failed(String)
+        /// The row never reported the TUI in time.
+        case timedOut
+        /// The row left the tracker (the worker was deleted), so there is nothing to show.
+        case gone
+
+        /// What the app logs when the veil lifts without the TUI; nil when it lifts with it, or stays.
+        public var failureDescription: String? {
+            switch self {
+            case .waiting, .ready:
+                return nil
+            case .failed(let description):
+                return description
+            case .timedOut:
+                return "the worker did not report its TUI within \(Int(HeadlessJumpGate.timeout)) s"
+            case .gone:
+                return "the worker left the tracker"
+            }
+        }
+
+        /// Whether to show the session once the veil lifts. A deleted worker has nothing to show.
+        public var showsSession: Bool {
+            switch self {
+            case .waiting, .gone:
+                return false
+            case .ready, .failed, .timedOut:
+                return true
+            }
+        }
+    }
+
+    public let sessionID: String
+    public private(set) var mutation: Mutation = .inFlight
+    public private(set) var expired = false
+
+    public init(sessionID: String) {
+        self.sessionID = sessionID
+    }
+
+    public mutating func mutationSucceeded() {
+        mutation = .succeeded
+    }
+
+    public mutating func mutationFailed(_ description: String) {
+        mutation = .failed(description)
+    }
+
+    /// The timeout passed.
+    public mutating func expire() {
+        expired = true
+    }
+
+    /// The row decides first: a worker that reports its TUI is ready whatever the mutation said (a reply lost to the
+    /// switch's exec reads as a failure). A mutation that succeeded still waits for the row.
+    public func outcome(in rows: [TrackerSession]) -> Outcome {
+        let row = rows.first { $0.id == sessionID }
+        if let row, HeadlessJump.runsAsTUI(row) {
+            return .ready
+        }
+        if case .failed(let description) = mutation {
+            return .failed(description)
+        }
+        if row == nil {
+            return .gone
+        }
+        return expired ? .timedOut : .waiting
+    }
+}

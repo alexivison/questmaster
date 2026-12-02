@@ -58,6 +58,11 @@ public enum ServeMutationRequests {
         ServeMutationRequest(method: "continue", data: ["session_id": try required("session_id", sessionID)])
     }
 
+    /// Switches a headless worker to its TUI for good; a worker that already is one is left alone.
+    public static func tui(sessionID: String) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "tui", data: ["session_id": try required("session_id", sessionID)])
+    }
+
     public static func renameSession(sessionID: String, title: String) throws -> ServeMutationRequest {
         ServeMutationRequest(method: "rename", data: [
             "session_id": try required("session_id", sessionID),
