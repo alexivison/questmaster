@@ -463,13 +463,8 @@ func TestHeadlessSwitchToTUI(t *testing.T) {
 	waitUntil(t, "the launcher to leave the thread", func() bool { return f.fakeP.Load().Subscribers() == 0 })
 
 	// The TUI is the same Codex binary attached to the same app-server and thread.
-	waitUntil(t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
-	data, _ := os.ReadFile(filepath.Join(f.dir, "tui.json"))
-	var tui struct{ Args []string }
-	if err := json.Unmarshal(data, &tui); err != nil {
-		t.Fatal(err)
-	}
-	args := strings.Join(tui.Args, " ")
+	tuiArgs, _ := f.tuiFile()
+	args := strings.Join(tuiArgs, " ")
 	for _, want := range []string{"--remote unix://" + filepath.Join(f.dir, SocketName), "resume thread-sw", `model="example-model"`} {
 		if !strings.Contains(args, want) {
 			t.Errorf("TUI args %q lack %q", args, want)
@@ -555,24 +550,31 @@ func TestHeadlessSwitchBeforeAnyTurnStartsAFreshTUI(t *testing.T) {
 	f.expectThreadRecorded("")
 }
 
+// tuiFile waits for the TUI stand-in's tui.json and returns its arguments and raw
+// bytes. The stand-in may have created the file and not yet written it, so the wait
+// is for a file that parses, not only one that exists.
+func (f *headlessFixture) tuiFile() ([]string, []byte) {
+	f.t.Helper()
+	var tui struct{ Args []string }
+	var data []byte
+	waitUntil(f.t, "the TUI", func() bool {
+		var err error
+		data, err = os.ReadFile(filepath.Join(f.dir, "tui.json"))
+		return err == nil && json.Unmarshal(data, &tui) == nil
+	})
+	return tui.Args, data
+}
+
 // tuiArgs are the arguments the TUI stand-in got after its --remote flag.
 func (f *headlessFixture) tuiArgs() []string {
 	f.t.Helper()
-	waitUntil(f.t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
-	data, err := os.ReadFile(filepath.Join(f.dir, "tui.json"))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	var tui struct{ Args []string }
-	if err := json.Unmarshal(data, &tui); err != nil {
-		f.t.Fatal(err)
-	}
-	for i, arg := range tui.Args {
-		if arg == "--remote" && i+1 < len(tui.Args) {
-			return tui.Args[i+2:]
+	args, _ := f.tuiFile()
+	for i, arg := range args {
+		if arg == "--remote" && i+1 < len(args) {
+			return args[i+2:]
 		}
 	}
-	f.t.Fatalf("the TUI got no --remote flag: %q", tui.Args)
+	f.t.Fatalf("the TUI got no --remote flag: %q", args)
 	return nil
 }
 
@@ -732,8 +734,7 @@ func TestHeadlessResumedThreadIsResumedByTheTUI(t *testing.T) {
 	if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
-	data, _ := os.ReadFile(filepath.Join(f.dir, "tui.json"))
+	_, data := f.tuiFile()
 	if !strings.Contains(string(data), `"resume","thread-old"`) {
 		t.Errorf("TUI = %s", data)
 	}
