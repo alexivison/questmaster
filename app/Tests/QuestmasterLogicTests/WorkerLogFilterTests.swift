@@ -39,7 +39,12 @@ struct WorkerLogFilterTests {
         filterKeysResolveOnlyWhatTheMenuStateAllows()
         returnAttachesTheOnlyOrSelectedWorkerOutsideTheMenu()
         returningToTheMasterRestoresItsWorkerTab()
-        filterKeepsCastRunsFolded()
+        hiddenThinkingNeverSplitsACastRun()
+        shownThinkingAndCastLinesAlternateInOrder()
+        ordersStillAbsorbTheirWorkingUnderAStatusFilter()
+        aHiddenOtherWorkerLineNoLongerSplitsARunInItsTab()
+        aFoldedLineKeepsItsIdAsItsRunGrowsThroughHiddenLines()
+        theLineTrimStillCountsHiddenLinesWhenFoldingIgnoresThem()
         hiddenLinesStillCountTowardsTheLineTrim()
         filterChangesAreNeitherAppendsNorArrivals()
         filterHidingEveryLineLeavesNothingToList()
@@ -145,7 +150,8 @@ struct WorkerLogFilterTests {
     }
 
     /// Status is the one box for status lines, the orders a worker receives and the reports it sends: it shows all three and
-    /// nothing else, and an orders line that absorbed its Working status is still one Status line.
+    /// nothing else, and an orders line that absorbed its Working status is still one Status line. Worker One's Cast between
+    /// its orders and its Working is hidden, so it no longer keeps them apart.
     private static func statusBoxShowsOrdersReportsAndStatuses() {
         let entries = [
             entry(0, "w1", "instructions", "Write the migration first."),
@@ -165,12 +171,11 @@ struct WorkerLogFilterTests {
         expect(
             tails == [
                 " Received [Scroll of Orders]",
-                " Started [Working]",
                 " Used [Debriefing Stone]: Migration written.",
                 " Received [Scroll of Orders]",
                 " Became [Done]",
             ],
-            "Status should show the orders, the lone Working, the report and the statuses, got \(tails)"
+            "Status should show the orders (with the Working the hidden Cast no longer cuts off), the report and the statuses, got \(tails)"
         )
         expect(store.filter.actionSummary == "Status", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
         store.toggleAction(at: row(.status))
@@ -584,18 +589,108 @@ struct WorkerLogFilterTests {
         expect(store.workerSessionIDToAttach(for: .open) == "w2", "Return can revisit that worker")
     }
 
-    /// Hidden lines don't change what folds: a Cast run is cut by a same-worker message the filter hides, as it is unfiltered.
-    private static func filterKeepsCastRunsFolded() {
+    /// The filter cuts the records before they are folded, so a line it hides never splits a fold: Cast, thinking, Cast with
+    /// Thinking hidden is one Cast line of two calls, and showing Thinking again splits it. A hidden message cuts nothing
+    /// either.
+    private static func hiddenThinkingNeverSplitsACastRun() {
         let entries = [
-            entry(0, "w1", "action", "Bash"), entry(1, "w1", "action", "Bash"),
-            entry(2, "w1", "say", "narration"),
-            entry(3, "w1", "action", "Edit"),
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w1", "thinking", "The first call failed, so I will try again."),
+            entry(2, "w1", "action", "Bash"),
+            entry(3, "w1", "say", "narration"),
+            entry(4, "w1", "action", "Edit"),
         ]
         let (store, _) = openStore(entries: entries)
-        expect(store.lines.count == 3, "unfiltered: a run, a message, a run, got \(store.lines.count)")
+        expect(store.lines.map(\.action) == [.cast, .thinking, .cast, .message, .cast], "unfiltered: a run is cut by each line between its calls, got \(store.lines.map(\.action))")
         store.toggleAction(at: row(.cast))
         let tools = store.lines.compactMap { $0.segments.last?.text }
-        expect(tools == ["[Bash](x2)", "[Edit]"], "the message still cuts the run while hidden, got \(tools)")
+        expect(tools == ["[Bash](x2) [Edit]"], "with the thinking and the message hidden the calls fold into one line, got \(tools)")
+        expect(store.lines.map(\.action) == [.cast], "and it is a Cast line, got \(store.lines.map(\.action))")
+
+        let bash = [entry(0, "w1", "action", "Bash"), entry(1, "w1", "thinking", "Again."), entry(2, "w1", "action", "Bash")]
+        let (counted, _) = openStore(entries: bash)
+        counted.toggleAction(at: row(.cast))
+        expect(counted.lines.count == 1 && counted.lines[0].segments.last?.text == "[Bash](x2)", "Cast, thinking, Cast with Thinking hidden should be one Cast line with count 2, got \(counted.lines.map(\.segments))")
+    }
+
+    /// With Thinking shown, Cast and thinking lines alternate in the order they happened, and the Thinking tick alone shows
+    /// the thinking lines.
+    private static func shownThinkingAndCastLinesAlternateInOrder() {
+        let entries = [
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w1", "thinking", "The first call failed, so I will try again."),
+            entry(2, "w1", "action", "Bash"),
+        ]
+        let (store, _) = openStore(entries: entries)
+        expect(store.lines.map(\.action) == [.cast, .thinking, .cast], "Cast, thinking, Cast with Thinking shown should stay three lines in order, got \(store.lines.map(\.action))")
+        expect(store.lines.compactMap { $0.segments.last?.text } == ["[Bash]", " The first call failed, so I will try again.", "[Bash]"], "and each keeps its own text, got \(store.lines.map(\.segments))")
+        store.toggleAction(at: row(.cast))
+        store.toggleAction(at: row(.thinking))
+        expect(store.lines.map(\.action) == [.cast, .thinking, .cast], "Cast and Thinking ticked together keep the same three lines, got \(store.lines.map(\.action))")
+        store.toggleAction(at: row(.cast))
+        expect(store.lines.map(\.action) == [.thinking], "Thinking alone shows the thinking line, got \(store.lines.map(\.action))")
+    }
+
+    /// The orders line absorbs the Working status that follows it under a Status-only filter, and also when a hidden line
+    /// of the same worker sits between them, which unfiltered cuts the fold.
+    private static func ordersStillAbsorbTheirWorkingUnderAStatusFilter() {
+        let plain = [entry(0, "w1", "instructions", "Write the migration first."), entry(1, "w1", "status", "working")]
+        let (store, _) = openStore(entries: plain)
+        store.toggleAction(at: row(.status))
+        expect(store.lines.count == 1, "orders and Working should still fold into one line under Status, got \(store.lines.count)")
+        expect(store.lines[0].segments.dropFirst().map(\.text).joined() == " Received [Scroll of Orders]", "and read as the orders, got \(store.lines[0].segments)")
+
+        let between = [entry(0, "w1", "instructions", "Write the migration first."), entry(1, "w1", "thinking", "Start with the schema."), entry(2, "w1", "status", "working")]
+        let (cut, _) = openStore(entries: between)
+        expect(cut.lines.count == 3, "unfiltered, a thinking line between the orders and Working keeps them apart, got \(cut.lines.count)")
+        cut.toggleAction(at: row(.status))
+        expect(cut.lines.count == 1 && cut.lines[0].id == "e0", "Status alone hides the thinking line and so folds them, keeping the orders' id, got \(cut.lines.map(\.id))")
+    }
+
+    /// A worker's tab leaves out the other workers' lines before folding, so one of them between this worker's calls no
+    /// longer splits its run; on the All tab it still does.
+    private static func aHiddenOtherWorkerLineNoLongerSplitsARunInItsTab() {
+        let entries = [
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w2", "say", "from the other worker"),
+            entry(2, "w1", "action", "Bash"),
+        ]
+        let (store, _) = openStore(entries: entries)
+        expect(store.lines.map(\.workerID) == ["w1", "w2", "w1"], "on the All tab the other worker's line splits the run, got \(store.lines.map(\.workerID))")
+        store.selectWorker("w1")
+        expect(store.lines.count == 1 && store.lines[0].segments.last?.text == "[Bash](x2)", "on Worker One's tab its two calls fold into one line, got \(store.lines.map(\.segments))")
+        store.selectWorker("w2")
+        expect(store.lines.map(\.workerID) == ["w2"], "Worker Two's tab shows its own line, got \(store.lines.map(\.workerID))")
+        store.selectWorker(nil)
+        expect(store.lines.map(\.workerID) == ["w1", "w2", "w1"], "and All splits the run again, got \(store.lines.map(\.workerID))")
+    }
+
+    /// A folded line's id is the sequence of its first record whether or not the lines between were hidden, and it
+    /// keeps that id as later calls join it.
+    private static func aFoldedLineKeepsItsIdAsItsRunGrowsThroughHiddenLines() {
+        let (store, request) = openStore(entries: [entry(0, "w1", "action", "Bash"), entry(1, "w1", "thinking", "Hmm.")])
+        store.toggleAction(at: row(.cast))
+        expect(store.lines.map(\.id) == ["e0"], "the Cast line is its first record's, got \(store.lines.map(\.id))")
+        _ = store.receive(WorkerFeedPayload(entries: [entry(2, "w1", "action", "Bash")]), for: request)
+        expect(store.lines.map(\.id) == ["e0"] && store.lines[0].segments.last?.text == "[Bash](x2)", "a later call should join the same line through the hidden one, got \(store.lines.map(\.id)) \(store.lines.map(\.segments))")
+        store.clearActions()
+        expect(store.lines.map(\.id) == ["e0", "e1", "e2"], "unfiltered, each record is its own line again, got \(store.lines.map(\.id))")
+    }
+
+    /// Folding ignores what the filter hides but the line trim does not: thinking between calls still makes lines, so the
+    /// history kept is the same with or without a filter, and the Cast tick shows the calls of those kept lines.
+    private static func theLineTrimStillCountsHiddenLinesWhenFoldingIgnoresThem() {
+        let pairs = WorkerChatStore.maxLines
+        let entries = (0..<pairs).flatMap { index in
+            [entry(TimeInterval(index * 120), "w1", "action", "Bash"), entry(TimeInterval(index * 120 + 60), "w1", "thinking", "Round \(index).")]
+        }
+        let (store, request) = openStore(entries: [], workers: 2)
+        store.toggleAction(at: row(.cast))
+        _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        expect(store.lines.count == WorkerChatStore.trimTarget / 2, "the Cast lines of the 150 kept lines are half of them, got \(store.lines.count)")
+        store.clearActions()
+        expect(store.lines.count == WorkerChatStore.trimTarget, "unfiltered, the history was trimmed to the same 150 lines, got \(store.lines.count)")
+        expect(store.lines.last?.segments.last?.text == " Round \(pairs - 1).", "and ends on the newest, got \(String(describing: store.lines.last?.segments.last?.text))")
     }
 
     /// The line trim counts every built line, shown or not, so a filter never changes what history is kept, and a

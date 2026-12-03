@@ -35,8 +35,10 @@ public struct WorkerFeedRequest: Equatable {
 /// The worker chat feed for an attached master and its workers. It owns the cursors, the bounded
 /// history and the rendered `lines`; the app only executes requests and feeds responses back.
 ///
-/// The log filter (the Action boxes and the selected worker tab) narrows `lines` after they are built, so folding and
-/// trimming never see it: a Cast run folds across entries the filter hides, and the line trim counts hidden lines too.
+/// The log filter (the Action boxes and the selected worker tab) narrows the records before the lines are folded, so a
+/// line it hides never splits a fold: with Thinking hidden a Cast run folds across the thinking between its calls, and
+/// with another worker's lines hidden a worker's run folds across them. The line trim still counts every built line,
+/// shown or not, so a filter never changes what history is kept.
 /// The Action ticks are app-wide: one selection shared by every master, kept when the attached master changes. The
 /// selected worker tab names that master's workers, so each master remembers its own. Both live in memory only.
 ///
@@ -56,7 +58,7 @@ public final class WorkerChatStore {
     /// entries still reach the line trim first.
     public static let maxRecords = 2 * maxLines
 
-    /// The built lines that pass `filter`.
+    /// The lines of the records `filter` allows, folded as if the others did not exist.
     public private(set) var lines: [WorkerChatLine] = []
     public private(set) var isAttached = false
     /// Whether the current master's first read has come back whole: no worker's log failed and nothing is left to read. A
@@ -95,9 +97,12 @@ public final class WorkerChatStore {
     /// The position in each worker's thinking log, kept apart from `cursors` as the backend does.
     @ObservationIgnored private var thinkingCursors: [String: WorkerFeedCursor] = [:]
     @ObservationIgnored private var records: [WorkerChatRecord] = []
-    /// The records behind each line on screen, in line order, so a rebuild can tell when a line is gone.
+    /// The records behind each line of `allLines`, in line order.
     @ObservationIgnored private var lineSources: [[Int]] = []
-    /// Every built line, before the filter; `lineSources` runs parallel to it. Tracked, since `isKnownEmpty` reads it.
+    /// The records behind each line of `lines`, in line order, so a rebuild can tell when a shown line is gone.
+    @ObservationIgnored private var shownSources: [[Int]] = []
+    /// Every line built from all the records, before the filter; `lineSources` runs parallel to it. The line trim and the
+    /// empty reason count these. Tracked, since `isKnownEmpty` reads it.
     private var allLines: [WorkerChatLine] = []
     /// Each master's selected worker tab, by master id; a master on the All tab has no entry.
     @ObservationIgnored private var savedWorkerTabs: [String: String] = [:]
@@ -345,6 +350,7 @@ public final class WorkerChatStore {
         pullWanted = false
         inFlight = false
         lineSources = []
+        shownSources = []
         setLines([])
     }
 
@@ -413,7 +419,7 @@ public final class WorkerChatStore {
         records = (visibleKept + hiddenKept).sorted { ($0.timestamp, $0.sequence) < ($1.timestamp, $1.sequence) }
         lineSources = build.sources
         allLines = build.lines
-        setLines(allLines.filter(filter.allows), replaced: filterChanged)
+        setShown(from: visibleKept, names: names, replaced: filterChanged)
         updateReadNotice()
         refreshTag()
     }
@@ -433,8 +439,24 @@ public final class WorkerChatStore {
     }
 
     private func refilter() {
-        setLines(allLines.filter(filter.allows), replaced: true)
+        let names = feedNames.merging(trackerNames) { _, tracker in tracker }
+        setShown(from: records.filter { agents[$0.workerID] != nil }, names: names, replaced: true)
         refreshTag()
+    }
+
+    /// Sets the lines on screen from the visible workers' `kept` records. With nothing narrowed they are the lines already
+    /// built; otherwise they are built again from the records the filter allows, so the fold rules run over what is
+    /// shown and a hidden record leaves a run, or an orders line and its Working status, whole. A line's id is still
+    /// its first record's sequence.
+    private func setShown(from kept: [WorkerChatRecord], names: [String: String], replaced: Bool) {
+        guard filter.narrows else {
+            shownSources = lineSources
+            setLines(allLines, replaced: replaced)
+            return
+        }
+        let shown = WorkerChatLineBuilder.build(from: kept.filter(filter.allows), names: names, agents: agents, calendar: calendar)
+        shownSources = shown.sources
+        setLines(shown.lines, replaced: replaced)
     }
 
     /// Sets the tag only when it changed, so a sync that changes nothing the tag shows invalidates nothing.
@@ -453,8 +475,8 @@ public final class WorkerChatStore {
         guard !evicted.isEmpty else {
             return false
         }
-        return zip(allLines, lineSources).contains { line, sources in
-            filter.allows(line) && sources.allSatisfy(evicted.contains)
+        return shownSources.contains { sources in
+            sources.allSatisfy(evicted.contains)
         }
     }
 

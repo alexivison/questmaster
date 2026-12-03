@@ -53,7 +53,7 @@
   an older or newer backend never breaks the feed). Mode lines have their own Action box, Possession, apart from Summon,
   which stays for sub-agents' summon and dismiss lines (`WorkerChatRecord.Kind.logAction`): the Possession tick shows
   only them, any other tick hides them, and like every box it narrows nothing while unticked. The worker tab narrows
-  them like every other line, and they end a worker's open Cast run.
+  them like every other line, and while shown they end a worker's open Cast run.
 - Orders, reports and statuses are all the Status box's lines (there is no Item box). The master's message to a worker is
   "Received [Scroll of Orders]" (epic), and the Working status that follows it is the turn it started, so the orders absorb
   it (`WorkerChatLineBuilder.build`): the next record from the same worker, when it is a Working status. Other workers'
@@ -70,13 +70,22 @@
   verb or tag. It has its own Action box, Thinking (`WorkerChatRecord.Kind.logAction`), last in the alphabetical list, apart
   from Message: that tick shows only thinking lines, any other tick hides them, and like every box it narrows nothing while
   unticked, so with nothing ticked the log shows thinking with everything else. The worker tab narrows them like every
-  other line, and they end a worker's open Cast run. Thinking sits in the backend's `thinking.jsonl`, apart from the
+  other line, and while shown they end a worker's open Cast run. Thinking sits in the backend's `thinking.jsonl`, apart from the
   state log, so the app asks for it: every `worker_feed` request sends `include_thinking: true` and a `thinking_cursors`
   map (`WorkerFeedRequest`), each worker's position in that log, which the response's own `thinking_cursors` fills
   (`WorkerFeedPayload.thinkingCursors`) and the store sends back unchanged, apart from `cursors`. A backend that does not
   know the field sends no thinking and no cursor. A worker read afresh drops both cursors. Goldens:
   `worker_feed_thinking_request.json` and `worker_feed_thinking_response_envelope.json`. A Claude worker's thinking moves
   `last_chat_at` and so arrives at once; Pi's and Codex's does not, so it shows with the next entry that does.
+- The filter cuts the records before they are folded, so a line it hides never splits a fold (`WorkerChatStore.setShown`
+  builds the shown lines from the records `WorkerLogFilter.allows(_: WorkerChatRecord)` lets through). With Thinking unticked
+  a Cast run folds across the thinking between its calls, as it did before thinking existed; with it shown, Cast and thinking
+  lines alternate in the order they happened. A worker's tab folds its calls across the other workers' lines, which cut
+  them on the All tab, and a Status-only filter folds the orders and their Working even where a hidden Cast sat between
+  them. A shown line's id is still `e<sequence>` of its first record, and `shownSources` maps each shown line to its records.
+  The line trim does not follow the filter: it runs over the lines built from all the records (every line counts, shown or
+  not, thinking included), so the history kept is the same with or without a filter, and the shown lines are then built
+  from the records that survive. With nothing narrowed the shown lines are those built lines, built once.
 - Every line but speech follows one formula: a muted past-tense verb, one bracketed tag (a Cast line's may hold several), then
   optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message, plain; thinking, muted) have no
   verb or tag. The lines as drawn: "Started [Working]", "Became [Done]" and "Became [Blocked]" (the tag in the status's

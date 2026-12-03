@@ -66,9 +66,22 @@ public struct WorkerLogFilter: Equatable, Sendable {
 
     public init() {}
 
+    /// Whether anything is ticked or a worker tab is selected.
+    public var narrows: Bool { !actions.isEmpty || workerID != nil }
+
     public func allows(_ line: WorkerChatLine) -> Bool {
-        let allowsAction = actions.isEmpty || actions.contains(line.action)
-        let allowsWorker = workerID == nil || workerID == line.workerID
+        allows(action: line.action, workerID: line.workerID)
+    }
+
+    /// Whether a record belongs to a line the filter lets through. The store cuts the records with this before it folds
+    /// them, so a record the filter hides never splits a fold.
+    func allows(_ record: WorkerChatRecord) -> Bool {
+        allows(action: record.kind.logAction, workerID: record.workerID)
+    }
+
+    private func allows(action: WorkerLogAction, workerID lineWorkerID: String) -> Bool {
+        let allowsAction = actions.isEmpty || actions.contains(action)
+        let allowsWorker = workerID == nil || workerID == lineWorkerID
         return allowsAction && allowsWorker
     }
 
