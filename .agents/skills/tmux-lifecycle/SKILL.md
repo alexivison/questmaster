@@ -173,9 +173,10 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   Continue, restart and handoff keep it: headless resumes with `-p --resume`, a TUI
   as a TUI. `actual_model` and `actual_reasoning_effort` are the launcher's
   record from `system/init` (the model Claude reports; init reports no effort, so
-  the `--effort` flag it was started with stands in). Continue and restart drop
-  them (they rebuild `agents[]` from the launch request) until the new launcher
-  records its own; handoff and the jump to the TUI keep them, so a TUI worker's
+  the `--effort` flag it was started with stands in). Every relaunch (Continue,
+  restart, handoff, the jump) keeps them (`buildSavedLaunch`) until a new init
+  overwrites them, since it asks for the same requested model and effort and a
+  worker that has taken no turn would otherwise read as having none; a TUI worker's
   row still shows what its headless run reported. The row carries `mode`, `model`,
   `reasoning_effort`, `requested_model` and `requested_reasoning_effort` (additive,
   no protocol bump), and so do `questmaster status <id>` (top level) and each entry
@@ -248,52 +249,22 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   lifecycle lock. `message` takes it around every send and re-reads the manifest
   once it holds it, so a message that waited out a switch sees the mode the switch
   left.
-- **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both
-  `session.SwitchToTUI`) holds the lifecycle lock and the delivery lock for the
-  whole switch. The launcher forgets its child's pid, stops Claude (an interrupt
-  ends a turn in flight; a message queued behind it
-  would start its own turn, so the launcher interrupts again for each one until
-  Claude reports `idle`, bounded at 3 s; then stdin closes, then
-  SIGTERM and SIGKILL, each bounded), records `mode: tui`, replies, and `exec`s
-  the TUI with the same flags in the same pane: `--resume <id>` once Claude has
-  taken a turn, `--resume <ResumeID>` for an earlier conversation, otherwise
-  `--session-id <id>` (a conversation that never started cannot be resumed), plus
-  the first prompt when Claude never took it, so the assignment is not lost. A
-  message that was queued behind the interrupted turn stays in the conversation as
-  an interrupted user turn: the resumed TUI has it in its context but does not act
-  on it. (`qm send` writes to Claude's own socket, so the launcher never holds the
-  text and cannot pass it on as a prompt.) A
-  message that arrived meanwhile waits and is delivered to the TUI over its
-  socket: the switch keeps the delivery lock until the TUI's Claude session
-  record and socket exist (`Runtime.InboxReady`, polled; bounded at 10 s). A
-  timeout releases the lock and returns a warning (`inboxTimeoutWarning`) saying the
-  TUI may be waiting on a dialog in its pane (Claude's workspace-trust prompt in a
-  folder it has not trusted is the usual one; Questmaster does not answer it), and
-  that message then takes the keystroke fallback, which a TUI still starting can
-  drop the Enter of. A jump right after a spawn finds no launcher socket yet, so
-  `askLauncherToSwitch` retries the dial for up to 5 s (`defaultLauncherDialWait`)
-  before "no launcher is listening", stopping early if the manifest already says
-  TUI. A TUI never switches back. If the reply is lost to the exec, `SwitchToTUI` reads the
-  manifest to tell; a failure after the child was touched ends the launcher with
-  that error. A STOPPED worker (its tmux session gone, or its agent exited),
-  headless or already a TUI (`continuableAsTUI`: a TUI worker, never a master),
-  has no launcher to ask: `SwitchToTUI` continues it directly as a TUI
-  (`continueLocked` with a mode override, or `respawnDeadAgent` for a dead pane),
-  resuming the same conversation by the path Continue takes for a TUI worker, with
-  no interrupt and no chained `continue`. That takes Continue's locks, the
-  master's first (a running switch takes only the worker's own), and relaunches
-  without the delivery lock: the relaunch takes the handoff lock exclusively, which
-  comes before the delivery lock, so the delivery lock is taken once it returns and
-  held until the TUI's inbox is open (a send in that instant takes the keystroke
-  fallback). A worker found running once the locks are held is switched through its
-  launcher like any other. The jump runs under a 60 s bound (`jumpTimeout`) and
-  the `tui` mutation under twice the usual mutation timeout (60 s): the launcher's
-  stop takes up to about 14 s and the inbox wait up to 10 s. The `mode: tui`
-  is recorded with the relaunch, after the tmux session exists, so a row that
-  reports the TUI has a session to attach to; the headless run's `actual_model`
-  and `actual_reasoning_effort` are kept. A conversation that cannot be resumed
-  (no saved resume ID) fails and leaves the worker stopped and headless. The
-  result carries `continued: true`.
+- **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both `session.SwitchToTUI`)
+  holds the lifecycle lock and the delivery lock for the whole switch: the launcher
+  interrupts the turn in flight and the turns queued behind it, stops Claude, records
+  `mode: tui`, seeds the row `starting` (a switching flag in the manifest keeps Claude's
+  exit hook from marking it `stopped`), and `exec`s the TUI in the same pane. **The TUI never opens idle on work it was cut off from.** It
+  gets a first prompt when the conversation's transcript does not hold the assignment (a
+  jump right after a spawn: `init` is seen before Claude writes the first user turn), and
+  otherwise, when the jump cut a turn short, a short carry-on prompt (no sender tag) that
+  tells it to continue the task and answer the messages that arrived meanwhile, which sit
+  in its history as interrupted user turns. A worker idle at the jump opens and waits. A
+  jump holds the delivery lock until the TUI's inbox opens; past 10 s it warns and marks
+  the row `blocked` (a dialog such as workspace trust is probably up), which alerts the
+  master, and the TUI's first SessionStart clears it. A stopped worker is continued
+  directly as a TUI, with no interrupt and no carry-on. The rules, the transcript check
+  and the locks are in `references/headless-claude-jump.md`: read it before changing
+  `SwitchToTUI`, `tuiArgs` or `waitForTUIInbox`.
 - **Hooks** are unchanged and still drive state, Worker Log narration (thinking
   text, which `--thinking-display summarized` keeps), actions, reports, health and
   `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from

@@ -631,6 +631,9 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	}
 	r.switching.Store(true)
 	r.logf("switching to TUI")
+	if err := state.MarkTUISwitching(r.opts.Store, r.opts.SessionID, time.Now()); err != nil {
+		r.logf("mark the switch: %v", err)
+	}
 	r.stopChild(true)
 	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
 		// Pi is already stopped and the manifest still says headless, so the pane
@@ -638,6 +641,11 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 		err = fmt.Errorf("record TUI mode: %w", err)
 		r.exit <- err
 		return launcher.Response{}, nil, err
+	}
+	// Pi's shutdown hook marked the row stopped and the TUI's session_start is a
+	// moment away: seed the fresh-start row so the jump never reads as a death.
+	if err := state.SeedAgentStartingAt(r.opts.Store.Root(), r.opts.SessionID, "pi", time.Now()); err != nil {
+		r.logf("seed the starting state: %v", err)
 	}
 
 	argv := append([]string{r.opts.Binary}, r.opts.Args...)
@@ -861,6 +869,7 @@ func recordActual(store *state.Store, sessionID, model, effort string) error {
 		return nil
 	}
 	return store.Update(sessionID, func(m *state.Manifest) {
+		state.ClearTUISwitching(m)
 		for i := range m.Agents {
 			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "pi" {
 				m.Agents[i].ActualModel, m.Agents[i].ActualReasoningEffort = model, effort

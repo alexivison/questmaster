@@ -656,14 +656,34 @@ func sessionStartIsCompaction(source string) bool {
 // through, since a resumed session's PaneState.State carries over from
 // before the resume (continue.go doesn't reset it) and a genuine resume's
 // SessionStart has to be able to move it off "done"/"stopped".
-func suppressSpuriousStartingRegression(setState, prevState string) string {
+//
+// A row a jump marked blocked because its TUI never opened its inbox
+// (state.LastKindTUIDialogWait) is the exception: the TUI's first SessionStart
+// only fires once the dialog it was waiting on is answered, and is the one
+// event that says the block is over.
+func suppressSpuriousStartingRegression(setState, prevState, prevKind string) string {
 	if setState != "starting" {
+		return setState
+	}
+	if prevState == "blocked" && prevKind == state.LastKindTUIDialogWait {
 		return setState
 	}
 	if prevState == "working" || prevState == "blocked" {
 		return ""
 	}
 	return setState
+}
+
+// switchingToTUI reports that the session's launcher is stopping its headless
+// harness to jump to the TUI. The harness's exit hook is then not the worker
+// ending: the launcher seeds the row itself, so the hook leaves it alone rather
+// than show a worker that is changing mode as stopped.
+func (r *HookRunner) switchingToTUI(sessionID string, now time.Time) bool {
+	if r.Store == nil {
+		return false
+	}
+	m, err := r.Store.Read(sessionID)
+	return err == nil && state.TUISwitching(m, now)
 }
 
 func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.Writer) {
@@ -673,6 +693,9 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	}
 	payload := decodeClaude(opts.stdin)
 	now := r.Now().UTC()
+	if opts.action == "stopped" && r.switchingToTUI(sessionID, now) {
+		return
+	}
 	isSubagent := payload.AgentID != ""
 
 	ev := state.StateEvent{
@@ -1026,7 +1049,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			setState = ""
 			setActivity = ""
 		}
-		setState = suppressSpuriousStartingRegression(setState, prev.State)
+		setState = suppressSpuriousStartingRegression(setState, prev.State, prev.LastKind)
 
 		if restoreWake {
 			pane.State = restoreState
@@ -2499,7 +2522,7 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		// Only the first prompt (pane still "starting") is worth a manifest
 		// title check; steady-state prompts never touch it.
 		firstPrompt = opts.action == "working" && prev.State == "starting"
-		setState = suppressSpuriousStartingRegression(setState, prev.State)
+		setState = suppressSpuriousStartingRegression(setState, prev.State, prev.LastKind)
 		restoreState, restoreActivity, restoreWake := "", "", false
 		if isSubagent && opts.action == "subagent_stop" && !isOvertaken {
 			restoreState, restoreActivity, restoreWake = finishSubagentWake(&pane, payload.AgentID)
@@ -3106,6 +3129,12 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		return preparedPiEvent{}, false
 	}
 	now := r.Now().UTC()
+	if opts.action == "session_shutdown" && r.switchingToTUI(sessionID, now) {
+		return preparedPiEvent{
+			event:  &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action},
+			mutate: func(*state.SessionState) bool { return false },
+		}, true
+	}
 	if opts.action == "progress" {
 		return preparedPiEvent{
 			event: &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action},
