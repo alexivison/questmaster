@@ -1512,9 +1512,9 @@ enum RenderPreview {
             entry(26, 30, "w4", "say", "The regression suite passes. Both the UI fix and the previous patch are covered."),
         ]
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
-        // The design's ticks: Item, Message, Status and Summon, by their dropdown rows.
+        // The design's ticks: Message, Status and Summon, by their dropdown rows.
         if filtered {
-            tick([.item, .message, .status, .summon], in: store)
+            tick([.message, .status, .summon], in: store)
         }
         return store
     }
@@ -1541,7 +1541,7 @@ enum RenderPreview {
         let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
             + (1...2).map { TrackerSession(id: "w\($0)", title: "Worker \($0)", repoName: "Repo", agent: "codex", role: "worker", parentID: "m") }
         _ = store.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
-        tick([.item, .message, .status], in: store)
+        tick([.message, .status], in: store)
         let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
         return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
     }
@@ -1648,14 +1648,14 @@ enum RenderPreview {
                 entry(20, 0, "w1", "status", "working"),
                 entry(20, 5, "w1", "say", "Understood. I will start by looking at the ticket and the related files."),
                 entry(20, 28, "w1", "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
-                entry(20, 40, "w1", "report", "Debriefing Stone"),
+                entry(20, 40, "w1", "report", "Found a contradiction in the referenced files. Waiting for the master to confirm."),
                 entry(20, 52, "w1", "say", "Sent a message to the master. Awaiting response."),
                 entry(20, 59, "w1", "status", "done"),
             ]
             _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
         }
-        // The design's ticks: Item, Message, Status and Summon, by their dropdown rows.
-        tick([.item, .message, .status, .summon], in: store)
+        // The design's ticks: Message, Status and Summon, by their dropdown rows.
+        tick([.message, .status, .summon], in: store)
         store.selectWorker("w1")
         let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
         return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
@@ -1666,7 +1666,7 @@ enum RenderPreview {
     @MainActor
     private static func workerLogPanelDesignView(hovering: Int? = nil) -> some View {
         var filter = WorkerLogFilter()
-        [WorkerLogAction.status, .summon, .message, .item, .possession].forEach { filter.toggle($0) }
+        [WorkerLogAction.status, .summon, .message, .possession].forEach { filter.toggle($0) }
         return WorkerLogFilterPanel(filter: filter, cursor: 0, previewHoveredRow: hovering, onToggle: { _ in })
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(AppPalette.window.swiftUI)
@@ -1679,7 +1679,7 @@ enum RenderPreview {
         var one = WorkerLogFilter()
         one.toggle(.status)
         var four = WorkerLogFilter()
-        [WorkerLogAction.status, .summon, .item, .message].forEach { four.toggle($0) }
+        [WorkerLogAction.cast, .status, .summon, .message].forEach { four.toggle($0) }
         return VStack(alignment: .leading, spacing: 0) {
             ForEach([one, four].compactMap(\.actionSummary), id: \.self) { summary in
                 WorkerLogChipRow(summary: summary, onClear: {})
@@ -1745,7 +1745,7 @@ enum RenderPreview {
             WorkerChatLine(id: "plain", time: "", agent: "", segments: plain),
             WorkerChatLine(id: "status", time: "", agent: "", segments: [
                 WorkerChatSegment("Worker Name:", .name),
-                WorkerChatSegment(" Received status ", .muted),
+                WorkerChatSegment(" Started ", .muted),
                 WorkerChatSegment("[Working]", .working),
             ]),
             WorkerChatLine(id: "cast", time: "", agent: "", segments: [
@@ -1755,12 +1755,14 @@ enum RenderPreview {
             ]),
             WorkerChatLine(id: "used", time: "", agent: "", segments: [
                 WorkerChatSegment("Worker Name:", .name),
-                WorkerChatSegment(" Used item ", .muted),
+                WorkerChatSegment(" Used ", .muted),
                 WorkerChatSegment("[Debriefing Stone]", .rarity(.rare)),
+                WorkerChatSegment(":", .muted),
+                WorkerChatSegment(" The fix is in.", .normal),
             ]),
             WorkerChatLine(id: "received", time: "", agent: "", segments: [
                 WorkerChatSegment("Worker Name:", .name),
-                WorkerChatSegment(" Received item ", .muted),
+                WorkerChatSegment(" Received ", .muted),
                 WorkerChatSegment("[Scroll of Orders]", .rarity(.epic)),
             ]),
         ])

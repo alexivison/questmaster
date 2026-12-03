@@ -4,7 +4,7 @@
   checkbox rows on `dropdownChrome(.raised)`: it stands in front of the dock, so it is
   lighter than it (`item` fill, `line` border, radius 4.5), and its rows take the
   raised looks (`RowLook.raisedPick`). A checked box's mark takes the row's text
-  colour. Ticking every box is an ordinary selection (the chip names all six
+  colour. Ticking every box is an ordinary selection (the chip names all five
   and only its x clears it). The Action ticks are app-wide: one selection shared by
   every master, kept when the attached master changes (`WorkerChatStore`, in
   memory only, so not across restarts). The dropdown is as tall as its rows, up to the panel's height less the room under the bar and the
@@ -17,7 +17,7 @@
   on the dock, either top bar included, closes it too. Its one chip reads "Action:" in
   `textMetaHighlighted` at regular weight, then the ticked names in `textBody` **bold** (the
   current selection is what bold means), comma-separated in the dropdown's order, which is
-  alphabetical (Cast, Item, Message, Possession, Status, Summon; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
+  alphabetical (Cast, Message, Possession, Status, Summon; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
   blank, chip included. It sits on the top bar's bottom edge, `Space.item` under the title (`PanelHeaderMetrics`), and
   stays there whatever the feed is doing (first read pending or failed, empty, lines). The feed fades in under its header,
   the bar and the chip when there is one, over its `topInset` (the Quest Log's overflow mask), so lines scrolled up under
@@ -55,6 +55,23 @@
   which stays for sub-agents' summon and dismiss lines (`WorkerChatRecord.Kind.logAction`): the Possession tick shows
   only them, any other tick hides them, and like every box it narrows nothing while unticked. The worker tab narrows
   them like every other line, and they end a worker's open Cast run.
+- Orders, reports and statuses are all the Status box's lines (there is no Item box). The master's message to a worker is
+  "Received [Scroll of Orders]" (epic), and the Working status that follows it is the turn it started, so the orders absorb
+  it (`WorkerChatLineBuilder.build`): the next record from the same worker, when it is a Working status. Other workers'
+  lines in between leave the fold open; any other record from that worker (a Cast, a message, a second orders) closes it,
+  and so does a Done or Blocked status, which keeps its own line. The folded line keeps the orders' time, position and id, and
+  lists both records as its sources, so a trim drops them together. The store rebuilds lines from its records, so a Working
+  that arrives in a later pull folds into the orders already on screen. Orders with no Working after them (a message folded
+  into a running turn) still show the line, and a Working with no orders before it (a watcher alert, a background task, a hook)
+  stays "Started [Working]". A report is "Used [Debriefing Stone]: <its text>" (rare tag, a muted colon, then the
+  text in the normal message style, line breaks kept as a message's are); the worker's closing message after it is its own
+  Message line.
+- Every line but speech follows one formula: a muted past-tense verb, one bracketed tag (a Cast line's may hold several), then
+  optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message) are plain text, with no
+  verb or tag. The lines as drawn: "Started [Working]", "Became [Done]" and "Became [Blocked]" (the tag in the status's
+  colour: `working`, `done`, `blocked`), "Received [Scroll of Orders]", "Used [Debriefing Stone]: text", "Cast [Bash] [Read](x3)",
+  "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)". A new
+  kind of line takes a verb and a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
 - The Worker Log's worker tabs (`WorkerLogTabRow`, from `Tabs (Simple).svg`) are pinned to the bottom of the panel: All, then
   one text tab per worker of the attached master in tracker order (`WorkerChatStore.workers`), the feed's chat
   font (`AppFonts.workerTab`), a diamond (the `line` colour) between them (`TextTabMetrics.separatorGap` on each side). They take a `TextTabLook`. One tab is

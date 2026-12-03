@@ -116,7 +116,10 @@ public enum WorkerChatLineBuilder {
     }
 
     /// `records` must already be in chronological order. Same-worker actions in one minute fold
-    /// unless a same-worker non-action or earlier-arriving other-worker line follows the run.
+    /// unless a same-worker non-action or earlier-arriving other-worker line follows the run. An `instructions`
+    /// record absorbs the same worker's next record when that is a `working` status (the turn the orders started), so
+    /// the two show as one line; other workers' lines in between leave the fold open, and any other record of the
+    /// worker, a status other than working included, closes it.
     static func build(
         from records: [WorkerChatRecord],
         names: [String: String],
@@ -125,9 +128,17 @@ public enum WorkerChatLineBuilder {
     ) -> WorkerChatLineBuild {
         var drafts: [Draft] = []
         var openRuns: [String: Int] = [:]
+        var openOrders: [String: Int] = [:]
         for record in records {
+            if let index = openOrders.removeValue(forKey: record.workerID), case .status(.working) = record.kind {
+                drafts[index].sources.append(record.sequence)
+                continue
+            }
             guard case .action(let tool) = record.kind else {
                 openRuns[record.workerID] = nil
+                if record.kind == .instructions {
+                    openOrders[record.workerID] = drafts.count
+                }
                 drafts.append(Draft(id: "e\(record.sequence)", timestamp: record.timestamp, workerID: record.workerID, sequence: record.sequence, sources: [record.sequence], body: .record(record)))
                 continue
             }
@@ -200,14 +211,18 @@ public enum WorkerChatLineBuilder {
         let text = record.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch record.kind {
         case .status(let style):
+            // A turn starts; any other status is something the worker became.
             return [
-                WorkerChatSegment(" Received status ", .muted),
+                WorkerChatSegment(style == .working ? " Started " : " Became ", .muted),
                 WorkerChatSegment("[\(text.capitalized)]", style),
             ]
         case .report:
-            return itemSegments(verb: "Used item", item: "Debriefing Stone", rarity: .rare)
+            return itemSegments(verb: "Used", item: "Debriefing Stone", rarity: .rare) + [
+                WorkerChatSegment(":", .muted),
+                WorkerChatSegment(" " + text, .normal),
+            ]
         case .instructions:
-            return itemSegments(verb: "Received item", item: "Scroll of Orders", rarity: .epic)
+            return itemSegments(verb: "Received", item: "Scroll of Orders", rarity: .epic)
         case .summon:
             return itemSegments(verb: "Summoned", item: text, rarity: .common)
         case .dismiss:
@@ -223,8 +238,8 @@ public enum WorkerChatLineBuilder {
         }
     }
 
-    /// A muted verb and a bracketed tag. Report and instruction entries show a fixed item name (their text is never
-    /// drawn); summon and dismiss entries show the familiar's name.
+    /// A muted verb and a bracketed tag. Report and instruction entries show a fixed item name (a report's text follows
+    /// it, an instruction's is never drawn); summon and dismiss entries show the familiar's name.
     private static func itemSegments(verb: String, item: String, rarity: WorkerChatRarity) -> [WorkerChatSegment] {
         [
             WorkerChatSegment(" \(verb) ", .muted),
