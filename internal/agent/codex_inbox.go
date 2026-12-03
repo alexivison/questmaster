@@ -17,6 +17,7 @@ var codexRuntime = Runtime{
 	NeedsPrivateRuntime: true,
 	newHookInstaller:    func() hooks.Installer { return hooks.NewCodexInstaller("") },
 	send:                sendCodex,
+	conversationRuntime: codexConversationRuntime,
 	marker:              codexnative.MarkerName,
 	validateMarker: func(dir string) error {
 		_, err := codexnative.SocketPath(dir)

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -966,6 +967,75 @@ func TestCapture_VerifiesArgs(t *testing.T) {
 		!strings.Contains(joined, "-S") ||
 		!strings.Contains(joined, "-200") {
 		t.Errorf("args: got %v", args)
+	}
+}
+
+func TestCaptureScreen(t *testing.T) {
+	t.Parallel()
+
+	m := newMock(func(_ context.Context, _ ...string) (string, error) {
+		return "\x1b[2mTry something\x1b[0m", nil
+	})
+	c := NewClient(m)
+
+	out, err := c.CaptureScreen(t.Context(), "%7")
+	if err != nil {
+		t.Fatalf("CaptureScreen: %v", err)
+	}
+	if out != "\x1b[2mTry something\x1b[0m" {
+		t.Errorf("output: got %q, want the escapes kept", out)
+	}
+	if got := strings.Join(m.calls[0].args, " "); got != "capture-pane -t %7 -p -e" {
+		t.Errorf("args = %q, want the visible screen with escapes and no scrollback", got)
+	}
+
+	failing := NewClient(newMock(func(_ context.Context, _ ...string) (string, error) {
+		return "", errors.New("pane dead")
+	}))
+	if _, err := failing.CaptureScreen(t.Context(), "%7"); err == nil {
+		t.Fatal("CaptureScreen succeeded though tmux failed")
+	}
+}
+
+func TestAttachedClients(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		out     string
+		err     error
+		want    map[string]int
+		wantErr bool
+	}{
+		{name: "counts each client's session", out: "qm-a\nqm-b\nqm-a\n", want: map[string]int{"qm-a": 2, "qm-b": 1}},
+		{name: "blank lines are not clients", out: "\n\n", want: map[string]int{}},
+		{name: "no client at all", out: "", want: map[string]int{}},
+		{name: "no server running is nobody attached", err: &ExitError{Code: 1, Stderr: "no server running on /tmp/tmux-1/default"}, want: map[string]int{}},
+		{name: "a failed connection is an error", err: &ExitError{Code: 1, Stderr: "error connecting to /tmp/tmux-1/qm (Permission denied)"}, wantErr: true},
+		{name: "a lost server is an error", err: &ExitError{Code: 1, Stderr: "lost server"}, wantErr: true},
+		{name: "any other failure is an error", err: errors.New("boom"), wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := newMock(func(_ context.Context, _ ...string) (string, error) { return tc.out, tc.err })
+			got, err := NewClient(m).AttachedClients(t.Context())
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("AttachedClients = %v, want an error", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("AttachedClients: %v", err)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+				t.Errorf("counts = %v, want %v", got, tc.want)
+			}
+			if joined := strings.Join(m.calls[0].args, " "); joined != "list-clients -F #{client_session}" {
+				t.Errorf("args = %q", joined)
+			}
+		})
 	}
 }
 

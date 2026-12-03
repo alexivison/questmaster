@@ -975,3 +975,108 @@ func TestRenderTextLabelsThinking(t *testing.T) {
 		t.Fatalf("rendered = %q", got)
 	}
 }
+
+func TestModeEntries(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+
+	t.Run("a recorded entry is read back with its mode and reason", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		createMasterAndWorkers(t, root, "qm-master", "qm-w1")
+		for i, entry := range []struct{ mode, reason string }{
+			{state.ModeTUI, ReasonJump},
+			{state.ModeHeadless, ReasonManual},
+			{state.ModeTUI, ReasonJump},
+			{state.ModeHeadless, ReasonIdle},
+			{state.ModeHeadless, ""},
+		} {
+			if err := RecordModeEntryAt(root, "qm-w1", entry.mode, entry.reason, at.Add(time.Duration(i)*time.Minute)); err != nil {
+				t.Fatalf("record %s/%s: %v", entry.mode, entry.reason, err)
+			}
+		}
+		page, err := ReadHistory(root, "qm-master", "qm-w1", "", MaxLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		type got struct{ kind, text, reason string }
+		var entries []got
+		for _, e := range page.Entries {
+			entries = append(entries, got{e.Kind, e.Text, e.Reason})
+		}
+		want := []got{
+			{KindMode, "tui", ReasonJump},
+			{KindMode, "headless", ReasonManual},
+			{KindMode, "tui", ReasonJump},
+			{KindMode, "headless", ReasonIdle},
+			{KindMode, "headless", ""},
+		}
+		if fmt.Sprint(entries) != fmt.Sprint(want) {
+			t.Fatalf("history = %v, want %v", entries, want)
+		}
+		raw, err := ReadSince(root, "qm-master", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(raw.Entries) != len(want) || raw.Entries[3].Reason != ReasonIdle {
+			t.Fatalf("incremental feed = %#v, want the same five entries", raw.Entries)
+		}
+	})
+
+	t.Run("the record keeps the chat timestamp but not the exchange", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		const id = "qm-w1"
+		if err := RecordChatEntryAt(root, id, "instructions", "do it", at); err != nil {
+			t.Fatal(err)
+		}
+		if err := RecordModeEntryAt(root, id, state.ModeTUI, ReasonJump, at.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		ss, err := state.LoadSessionStateAt(root, id)
+		if err != nil || ss == nil {
+			t.Fatalf("load state = %v, %v", ss, err)
+		}
+		pane := ss.Panes["agent"]
+		if !pane.LastChatAt.Equal(at.Add(time.Minute)) {
+			t.Errorf("LastChatAt = %s, want the mode entry's time", pane.LastChatAt)
+		}
+		if pane.LastExchangeKind != "instructions" || !pane.LastExchangeAt.Equal(at) {
+			t.Errorf("exchange = %q at %s, want the earlier instructions left alone", pane.LastExchangeKind, pane.LastExchangeAt)
+		}
+	})
+
+	t.Run("an unknown mode or reason is refused", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		for _, tc := range []struct{ mode, reason string }{
+			{"", ReasonJump}, {"gui", ReasonJump}, {state.ModeTUI, "because"},
+		} {
+			if err := RecordModeEntryAt(root, "qm-w1", tc.mode, tc.reason, at); err == nil {
+				t.Errorf("RecordModeEntryAt(%q, %q) succeeded", tc.mode, tc.reason)
+			}
+		}
+		if ss, _ := state.LoadSessionStateAt(root, "qm-w1"); ss != nil {
+			t.Errorf("a refused entry left state behind: %#v", ss)
+		}
+	})
+
+	t.Run("it renders as a mode line for qm chat and qm read", func(t *testing.T) {
+		t.Parallel()
+		entries := []Entry{
+			{Timestamp: at, WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindMode, Text: state.ModeTUI, Reason: ReasonJump},
+			{Timestamp: at, WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindMode, Text: state.ModeHeadless, Reason: ReasonIdle},
+			{Timestamp: at, WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindMode, Text: state.ModeHeadless},
+		}
+		got := RenderText(entries, false)
+		for _, want := range []string{
+			"Worker: [Mode] Switched to TUI (jump)",
+			"Worker: [Mode] Returned to headless (idle)",
+			"Worker: [Mode] Returned to headless\n",
+		} {
+			if !strings.Contains(got+"\n", want) {
+				t.Errorf("rendered text lacks %q:\n%s", want, got)
+			}
+		}
+	})
+}

@@ -32,22 +32,25 @@ type Runtime struct {
 	// AccentFile names a runtime file watched by the agent's terminal UI.
 	AccentFile string
 	// Headless means a worker launches without a terminal UI, under a launcher
-	// (internal/launcher) that switches it to the TUI on request.
+	// (internal/launcher) that switches it to the TUI on request. A TUI worker
+	// returns to headless by a relaunch, so the harness resumes the same
+	// conversation from its saved resume ID (session.SwitchToHeadless).
 	Headless bool
 	// HoldsQuestions means the headless launcher can hold a question open (a Pi
 	// dialog, a Codex request) that a plain message from the master answers.
 	// Claude's launcher holds none, since its worker has no ask-user tool.
 	HoldsQuestions bool
 
-	newHookInstaller   func() hooks.Installer
-	checkInstall       func(stateRoot string) error
-	install            func(stateRoot string) error
-	validateRuntimeDir func(dir string) error
-	recoverResumeID    func(store *state.Store, sessionID string, manifest state.Manifest) (bool, error)
-	send               func(context.Context, InboxMessage) error
-	inboxReady         func(context.Context, InboxMessage) bool
-	marker             string
-	validateMarker     func(dir string) error
+	newHookInstaller    func() hooks.Installer
+	checkInstall        func(stateRoot string) error
+	install             func(stateRoot string) error
+	validateRuntimeDir  func(dir string) error
+	recoverResumeID     func(store *state.Store, sessionID string, manifest state.Manifest) (bool, error)
+	conversationRuntime func(stateRoot string, manifest state.Manifest) (model, effort string)
+	send                func(context.Context, InboxMessage) error
+	inboxReady          func(context.Context, InboxMessage) bool
+	marker              string
+	validateMarker      func(dir string) error
 }
 
 // NewHookManager registers the installers declared by built-in adapters.

@@ -878,7 +878,8 @@ func recordActual(store *state.Store, sessionID, model, effort string) error {
 	})
 }
 
-// recordMode stores the worker's mode; a TUI stays a TUI.
+// recordMode stores the worker's mode. Only the jump calls it with the TUI; the
+// switch back to headless is a relaunch (session.SwitchToHeadless).
 func recordMode(store *state.Store, sessionID, mode string) error {
 	return store.Update(sessionID, func(m *state.Manifest) {
 		for i := range m.Agents {

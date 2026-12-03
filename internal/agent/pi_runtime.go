@@ -25,6 +25,7 @@ var piRuntime = Runtime{
 	recoverResumeID:     recoverPiResumeID,
 	send:                sendPi,
 	inboxReady:          piInboxReady,
+	conversationRuntime: piConversationRuntime,
 }
 
 func piInstaller(root string) *hooks.PiInstaller {
