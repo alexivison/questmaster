@@ -50,6 +50,15 @@
         "kind": "mode",
         "text": "headless",
         "reason": "idle"
+      },
+      {
+        "timestamp": "2026-06-19T04:20:06Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "guard",
+        "text": "git push --force origin main",
+        "reason": "git-force-push",
+        "grant": "3fk29a"
       }
     ],
     "cursors": {

@@ -35,6 +35,11 @@ const KindThinking = state.ChatKindThinking
 // when there is one, is one of the Reason constants.
 const KindMode = "mode"
 
+// KindGuard is the chat_kind of a tool call the worker guard blocked (see
+// RecordGuardBlockAt). Its text is the command, its reason the rule that blocked it and
+// its grant the ID that approves it.
+const KindGuard = "guard"
+
 // Why a worker changed mode.
 const (
 	// ReasonJump is a switch to the TUI: qm tui, the tui mutation or the app.
@@ -69,8 +74,11 @@ type Entry struct {
 	Text        string    `json:"text"`
 	Summary     string    `json:"summary,omitempty"`
 	// Reason says why a mode entry's switch happened (ReasonJump, ReasonManual or
-	// ReasonIdle). Other kinds leave it empty.
-	Reason   string `json:"reason,omitempty"`
+	// ReasonIdle), or which rule blocked a guard entry. Other kinds leave it empty.
+	Reason string `json:"reason,omitempty"`
+	// Grant is the ID that approves a guard entry's blocked call. It is empty when the
+	// grant file could not be written.
+	Grant    string `json:"grant,omitempty"`
 	position entryPosition
 }
 
@@ -173,6 +181,45 @@ func RecordModeEntryAt(root, sessionID, mode, reason string, at time.Time) error
 	return recordEntryAt(root, sessionID, KindMode, mode, reason, at, false)
 }
 
+// RecordGuardBlockAt records a tool call the worker guard blocked as one state write:
+// the event (the guard_block audit fields, in event) and the Worker Log entry that
+// shows it. The entry's text is the command as guardCommandText cuts it, its reason the
+// rule and its grant the grant ID. Like every entry it advances the pane's chat time, so
+// the app pulls it. A grant of "" is a block whose grant file could not be written.
+func RecordGuardBlockAt(root, sessionID string, event state.StateEvent, command, rule, grant string) error {
+	entry := map[string]interface{}{"chat_kind": KindGuard, "chat_text": guardCommandText(command), "chat_reason": rule}
+	if grant != "" {
+		entry["chat_grant"] = grant
+	}
+	if event.Fields == nil {
+		event.Fields = make(map[string]interface{}, 1)
+	}
+	event.Fields["chat_entries"] = []interface{}{entry}
+	return state.UpdateAndLogAt(root, sessionID, &event, func(ss *state.SessionState) bool {
+		noteChat(ss, KindGuard, event.Ts, false)
+		return true
+	})
+}
+
+// guardCommandChars caps the command a guard entry shows.
+const guardCommandChars = 200
+
+// guardCommandText is the blocked command as the feed shows it: credentials redacted,
+// then its first line cut to guardCommandChars characters. An ellipsis marks a cut or a
+// line that goes on.
+func guardCommandText(command string) string {
+	text := RedactCredentials(strings.TrimSpace(command))
+	line, _, more := strings.Cut(text, "\n")
+	runes := []rune(strings.TrimRight(line, "\r"))
+	if len(runes) > guardCommandChars {
+		return string(runes[:guardCommandChars]) + "…"
+	}
+	if more {
+		return string(runes) + "…"
+	}
+	return string(runes)
+}
+
 func recordChatEntryAt(root, sessionID, kind, text string, at time.Time, isExchange bool) error {
 	return recordEntryAt(root, sessionID, kind, text, "", at, isExchange)
 }
@@ -200,19 +247,24 @@ func recordEntryAt(root, sessionID, kind, text, reason string, at time.Time, isE
 		if chatText == "" || kind == KindThinking {
 			return false
 		}
-		pane, ok := ss.Panes["agent"]
-		if !ok {
-			pane = state.PaneState{Role: "agent"}
-		}
-		pane.LastChatAt = event.Ts
-		if isExchange {
-			pane.LastExchangeKind = kind
-			pane.LastExchangeAt = event.Ts
-		}
-		ss.Panes["agent"] = pane
-		ss.SeenAt = event.Ts
+		noteChat(ss, kind, event.Ts, isExchange)
 		return true
 	})
+}
+
+// noteChat moves the agent pane's chat time to at, and its exchange when the entry is one.
+func noteChat(ss *state.SessionState, kind string, at time.Time, isExchange bool) {
+	pane, ok := ss.Panes["agent"]
+	if !ok {
+		pane = state.PaneState{Role: "agent"}
+	}
+	pane.LastChatAt = at
+	if isExchange {
+		pane.LastExchangeKind = kind
+		pane.LastExchangeAt = at
+	}
+	ss.Panes["agent"] = pane
+	ss.SeenAt = at
 }
 
 // ReadSince returns the raw bounded feed for the workers listed by a master's manifest.
@@ -372,7 +424,7 @@ func storeRecordableEntries(entries []Entry) []Entry {
 			continue
 		}
 		switch entry.Kind {
-		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindMode, KindThinking:
+		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindMode, KindGuard, KindThinking:
 			kept = append(kept, entry)
 		case "status":
 			switch strings.ToLower(strings.TrimSpace(entry.Text)) {
@@ -906,8 +958,11 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 		if kind == "action" {
 			entry.Summary = event.Activity
 		}
-		if kind == KindMode {
+		if kind == KindMode || kind == KindGuard {
 			entry.Reason, _ = fields["chat_reason"].(string)
+		}
+		if kind == KindGuard {
+			entry.Grant, _ = fields["chat_grant"].(string)
 		}
 		entries = append(entries, entry)
 	}
@@ -916,7 +971,7 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 
 func validChatKind(kind string) bool {
 	switch kind {
-	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindMode, KindThinking:
+	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindMode, KindGuard, KindThinking:
 		return true
 	default:
 		return false
@@ -1068,6 +1123,8 @@ func renderEntry(entry Entry, expandTools bool) string {
 		return "[Instructions] " + entry.Text
 	case KindThinking:
 		return "[Thinking] " + entry.Text
+	case KindGuard:
+		return guardText(entry)
 	case KindMode:
 		return "[Mode] " + modeText(entry)
 	case "message", "say":
@@ -1088,6 +1145,19 @@ func modeText(entry Entry) string {
 	}
 	if entry.Reason != "" {
 		text += " (" + entry.Reason + ")"
+	}
+	return text
+}
+
+// guardText is how a blocked call reads: the command, the rule in a parenthesised note,
+// then the grant ID that approves it.
+func guardText(entry Entry) string {
+	text := "Blocked by [Guard]: " + entry.Text
+	if entry.Reason != "" {
+		text += " (" + entry.Reason + ")"
+	}
+	if entry.Grant != "" {
+		text += " — grant " + entry.Grant
 	}
 	return text
 }

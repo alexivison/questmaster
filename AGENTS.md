@@ -122,8 +122,7 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
 
   The tracker session row carries an optional `last_exchange` object, `{"kind": "instructions" | "report", "at": RFC3339}`,
   set only when a master messages a worker or a worker reports to its master (spawn prompts leave it empty). The class
-  avatar diffs it between payloads for its message and report cues (`TrackerAvatarEventDetector`). Old decoders ignore the
-  key (no `ServeProtocolVersion` bump).
+  avatar diffs it for its cues (`TrackerAvatarEventDetector`). Old decoders ignore the key (no `ServeProtocolVersion` bump).
 
   The row also carries `active_subagents`, the count of running sub-agents. Only Claude reports them: the hooks add an id
   on `SubagentStart` and remove it on `SubagentStop` (a stop with no matching start is ignored, and so is a start with no
@@ -131,25 +130,27 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   they stop. Omitted at zero (no `ServeProtocolVersion` bump).
   Quest rows carry optional `attachments` (id, name, stored path and size in bytes). Files are private copies in
   `quest-files`, capped at 20 per quest and 25 MiB each; add/edit mutations accept `attach_paths` and edit accepts
-  `detach_ids`. Removing an attachment or its quest removes the copy. These fields are additive.
+  `detach_ids`. Removing an attachment or its quest removes the copy. All additive.
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the `model` and `reasoning_effort` it
   reported at start, plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever
   the mode; each omitted when the launch took its default). The Worker Log's worker tag shows the reported value, else
   the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `questmaster status <id>`
   and each `questmaster workers` entry carry the same five keys.
-  Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
-  outside active work, separate from narration and the Worker Log, and additive.
+  Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary, omitted
+  outside active work (additive).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never in `state.jsonl` (storage
   and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm chat` and `qm read` show it; `--no-thinking` hides it.
   `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old
   app never asks, so no `ServeProtocolVersion` bump.
+  A blocked call is its own feed kind, `guard`, not a `status` entry (the app reads `blocked` as Blocked): `text` the
+  command, `reason` the rule, `grant` the approval ID. Old apps drop the kind; old decoders ignore the key (no
+  `ServeProtocolVersion` bump).
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded and the object is omitted when all
   counts are zero. Additive (no protocol bump).
-  Memory switches are additive (no protocol bump). The tracker snapshot carries
-  `memory_disabled` while the global switch is off, and each project row carries it
-  while that project's own switch is off; both omit it when on.
+  Memory switches are additive (no protocol bump): `memory_disabled` marks the snapshot
+  and each project row while its switch is off.
   `memory.enable` (`{enabled: bool}`) sets the global switch. `project.memory.enable`
   (`{project_id, enabled: bool}`) sets one listed project's switch and refuses an unknown
   project. Both reply with `{enabled, project_id}`; `project_id` is set only for a
@@ -161,9 +162,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   discovered repo or added folder stays hidden until `project.add` adds it again. It refuses
   an unknown project, and a project with a running session (or an unreadable tmux inventory).
   It replies `{project_id, deleted: true}`.
-  Managed rows and `qm status` expose optional `health` with creation time
-  and the current native conversation's observed metrics. See
-  [session health](docs/session-health-research.md) for event sources and field semantics.
+  Managed rows and `qm status` expose optional `health` (creation time and observed metrics; see
+  [session health](docs/session-health-research.md) for event sources and field semantics).
 - **No model or reasoning-effort list is hardcoded.** Each harness declares its
   native model listing, optional catalog sources and effort source in `agent.Spec`;
   model ids are passed through verbatim. Pi uses its authorized native inventory,
@@ -202,7 +202,7 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   security boundary; keep the three harnesses in step.
 - **Project memory** is the user's local Markdown note for one project:
   `<state root>/memory/<project key>/note.md`, with `project.json` beside it naming
-  the project. The cap is 8 KiB (8192 bytes), and the note must be UTF-8 with tabs
+  the project. The cap is 8 KiB, and the note must be UTF-8 with tabs
   and line breaks as the only control characters. `questmaster memory show` prints
   it (`--text` for raw). `questmaster memory edit` opens `$VISUAL`, then `$EDITOR`,
   then `vi` on a private copy and saves it when the editor exits; `--file <path|->`

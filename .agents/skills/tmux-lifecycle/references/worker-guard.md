@@ -18,7 +18,7 @@ grant file, and can set `QUESTMASTER_SESSION` to another session. Keep that word
 - It reads only the manifest, `guard.json` and the grants file (each size-bounded), runs
   no process and makes no network call. The shell lexer is `lex.go`; `eval.go` walks
   commands. In-process cost on an Apple M4 Pro (`BenchmarkCheck`): an allowed call about
-  1.3-1.8 ms, a blocked one 5-19 ms (the grant and event writes). The process start
+  1.3-1.8 ms, a blocked one 5-19 ms (the grant, event and Worker Log writes). The process start
   dominates the rest: `guard check` was 14-16 ms wall against 9 ms for an empty Go binary,
   and 23-27 ms through the hook script, on a machine busy with other agents.
 
@@ -107,12 +107,23 @@ turn off.
   but unresolvable session is refused rather than read as the user.
 - The worker's `state.jsonl` records `guard_block`, `guard_use`, `guard_approve` and
   `guard_deny` events (`rule`, `grant`, `tool`, `cwd`, `command` cut at 300 bytes, `by`).
-  The feed ignores them (no `chat_entries`); a Worker Log line is a later change.
+- **Every block is in the Worker Log.** `workerfeed.RecordGuardBlockAt` writes the
+  `guard_block` event and its feed entry (kind `guard`) in one state write, which also
+  advances `last_chat_at` so the app pulls it at once. The entry's text is the command:
+  credentials redacted (`workerfeed.RedactCredentials`), its first line, cut at 200
+  characters with an ellipsis (a patch shows its delete line). Its `reason` is the rule
+  and its `grant` the approval ID, omitted when the grant file could not be written; the
+  block still shows. A repeat of the same call adds its own entry under the same grant.
+  Approvals, denials and uses are not shown; they stay in the event log and `guard list`.
+  The app draws the entry as a Status line (`app-surfaces` `references/worker-log.md`),
+  and `qm read` and `qm chat` show it as `Blocked by [Guard]: <command> (<rule>) — grant <id>`.
 
 ## Changing it
 
 - A new rule needs an ID in `rules.go`, a doc row here, the prompt rules in
-  `internal/agent/prompts/{worker,master}.md` and table tests in `internal/guard`.
+  `internal/agent/prompts/{worker,master}.md` and table tests in `internal/guard`. Its
+  blocks reach the Worker Log through `decide` with no further change;
+  `TestEveryBlockReachesTheWorkerLog` pins each harness's call shape.
 - Keep the three harnesses in step: a hook-format change touches `check.go` `Output`, the
   installers, the Pi handler and `testdata/pi_guard.mjs`, which runs the real binary.
 - Run `go test -p 2` on `internal/guard`, `cmd`, `internal/hooks` and `internal/agent`.
