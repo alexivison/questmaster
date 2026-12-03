@@ -1,8 +1,8 @@
 import Foundation
 
-/// A headless worker's pane shows nothing: the worker runs under a launcher, and the `tui` mutation turns it into a TUI
-/// for good. Only an explicit jump to the worker does that. Restoring the last-viewed session at launch, and moving a
-/// highlight over its row, never do.
+/// A headless worker's pane shows nothing: the worker runs under a launcher, and the `tui` mutation turns it into a TUI.
+/// Only an explicit jump to the worker does that. Restoring the last-viewed session at launch, and moving a highlight
+/// over its row, never do. A worker left idle with nobody attached returns to headless on its own.
 public enum HeadlessJump {
     /// The values of a tracker row's `mode`.
     public static let headlessMode = "headless"

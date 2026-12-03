@@ -1107,6 +1107,53 @@ func TestRead_AgentWorkerReadsItsFeedNotItsPane(t *testing.T) {
 	}
 }
 
+// Pi's own recent lines say nothing of mode switches, so a read of a Pi worker that
+// has them still shows its newest switches, and the other harnesses show them in
+// the feed they read.
+func TestRead_ModeEntriesShowForEveryHarness(t *testing.T) {
+	t.Parallel()
+	for _, agentName := range []string{"claude", "codex", "pi", "opencode"} {
+		for _, withRecent := range []bool{false, true} {
+			if withRecent && agentName != "pi" {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s recent=%v", agentName, withRecent), func(t *testing.T) {
+				t.Parallel()
+				store := setupStore(t)
+				createManifest(t, store, "qm-master", "master", "master")
+				workerID := fmt.Sprintf("qm-mode-%s-%v", agentName, withRecent) // Pi's recent lines live in a shared state root
+				createWorkerManifest(t, store, workerID, "qm-master")
+				setAgent(t, store, workerID, agentName)
+				if withRecent {
+					writePiActivityState(t, workerID, piActivityFixture{State: "done", Recent: []string{"one", "two", "three"}})
+				}
+				recordFeed(t, store, workerID, [2]string{"say", "working on it"})
+				at := time.Now().Add(-30 * time.Second)
+				for i, entry := range []struct{ mode, reason string }{
+					{state.ModeTUI, workerfeed.ReasonJump},
+					{state.ModeHeadless, workerfeed.ReasonIdle},
+				} {
+					if err := workerfeed.RecordModeEntryAt(store.Root(), workerID, entry.mode, entry.reason, at.Add(time.Duration(i)*time.Second)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				output, err := newService(store, noPaneCaptureRunner(t)).Read(t.Context(), workerID, 2)
+				if err != nil {
+					t.Fatalf("read: %v", err)
+				}
+				for _, want := range []string{"[Mode] Switched to TUI (jump)", "[Mode] Returned to headless (idle)"} {
+					if !strings.Contains(output, want) {
+						t.Errorf("output lacks %q:\n%s", want, output)
+					}
+				}
+				if withRecent && (!strings.Contains(output, "two\nthree") || strings.Contains(output, "one")) {
+					t.Errorf("a Pi read lost its own tail of two lines:\n%s", output)
+				}
+			})
+		}
+	}
+}
+
 func TestRead_LineCountBoundsTheFeed(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)

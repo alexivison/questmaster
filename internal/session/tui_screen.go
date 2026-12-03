@@ -9,7 +9,7 @@ import (
 
 // tuiScreenRefusal reads a TUI pane's visible screen (with its escape sequences,
 // see tmux.Client.CaptureScreen) and says why it is not safe to take the TUI away:
-// a dialog is up, the input line holds text, or the screen is not one this check
+// a dialog is up, text is typed in the input line, and a switch would lose it, or the screen is not one this check
 // knows. It returns "" only when it positively recognises the idle input box of
 // harness and finds it empty. When in doubt it refuses: a switch back to headless
 // stops the TUI, which would lose typed text and strand a dialog.
@@ -122,7 +122,7 @@ func boxedInputRefusal(lines []screenLine, marker string, oneLine bool) string {
 			return "the input box holds a dialog's numbered choices"
 		}
 		if !inputEmpty(line, marker) {
-			return "the input line holds text"
+			return "text is typed in the input line, and a switch would lose it"
 		}
 	}
 	return ""
@@ -156,7 +156,7 @@ func composerRefusal(lines []screenLine, marker string) string {
 		}
 	}
 	if !inputEmpty(tail[composer], marker) {
-		return "the input line holds text"
+		return "text is typed in the input line, and a switch would lose it"
 	}
 	return ""
 }

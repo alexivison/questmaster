@@ -37,12 +37,12 @@ func TestTUIScreenRefusal(t *testing.T) {
 		{
 			name: "claude with typed text", harness: "claude",
 			screen:  screen("● Done.", testRule, "❯ fix the parser", testRule, "  ? for shortcuts"),
-			refused: "holds text",
+			refused: "text is typed in the input line",
 		},
 		{
 			name: "claude with typed text after a dim prefix", harness: "claude",
 			screen:  screen("● Done.", testRule, "❯ "+dim+"hint"+reset+" and more", testRule, "  ? for shortcuts"),
-			refused: "holds text",
+			refused: "text is typed in the input line",
 		},
 		{
 			name: "claude with a multi-line input", harness: "claude",
@@ -92,7 +92,7 @@ func TestTUIScreenRefusal(t *testing.T) {
 		{
 			name: "pi with typed text", harness: "pi",
 			screen:  screen("assistant text", testRule, " hello there", testRule, "  ~/work  main"),
-			refused: "holds text",
+			refused: "text is typed in the input line",
 		},
 		{
 			name: "pi with a selector", harness: "pi",
@@ -110,7 +110,7 @@ func TestTUIScreenRefusal(t *testing.T) {
 		{
 			name: "codex with typed text", harness: "codex",
 			screen:  screen("• Done.", "", "› fix the build", "", "  gpt  100% left"),
-			refused: "holds text",
+			refused: "text is typed in the input line",
 		},
 		{
 			name: "codex with numbered choices", harness: "codex",

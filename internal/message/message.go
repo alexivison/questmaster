@@ -324,11 +324,16 @@ func (s *Service) Read(ctx context.Context, workerID string, lines int) (string,
 const defaultReadLines = 50
 
 // readRecordedActivity prefers the harness's own recent lines (Pi), then the
-// worker feed, then the latest activity snippet.
+// worker feed, then the latest activity snippet. The harness's lines carry no mode
+// switches, so the worker's newest mode entries follow them.
 func (s *Service) readRecordedActivity(m state.Manifest, lines int) string {
 	recent, activity := readHookActivity(m.SessionID, m.AgentName())
 	if len(recent) > 0 {
-		return strings.Join(tailLines(recent, lines), "\n")
+		out := strings.Join(tailLines(recent, lines), "\n")
+		if modes := s.recentModeEntries(m); modes != "" {
+			out += "\n\n" + modes
+		}
+		return out
 	}
 	if parent := m.ExtraString("parent_session"); parent != "" {
 		page, err := workerfeed.ReadHistory(s.store.Root(), parent, m.SessionID, "", lines)
@@ -340,6 +345,39 @@ func (s *Service) readRecordedActivity(m state.Manifest, lines int) string {
 		return strings.Join(tailLines(strings.Split(activity, "\n"), lines), "\n")
 	}
 	return "(no recorded activity)"
+}
+
+// maxReadModeEntries bounds the mode entries a read appends to a harness's own lines.
+const maxReadModeEntries = 5
+
+// recentModeEntries renders the worker's newest mode switches, each under its
+// time, or "" when it has none or is not a worker.
+func (s *Service) recentModeEntries(m state.Manifest) string {
+	parent := m.ExtraString("parent_session")
+	if parent == "" {
+		return ""
+	}
+	page, err := workerfeed.ReadHistory(s.store.Root(), parent, m.SessionID, "", workerfeed.MaxLimit)
+	if err != nil {
+		return ""
+	}
+	var modes []workerfeed.Entry
+	for _, entry := range page.Entries {
+		if entry.Kind == workerfeed.KindMode {
+			modes = append(modes, entry)
+		}
+	}
+	if len(modes) == 0 {
+		return ""
+	}
+	return workerfeed.RenderText(tailEntries(modes, maxReadModeEntries), false)
+}
+
+func tailEntries(entries []workerfeed.Entry, max int) []workerfeed.Entry {
+	if len(entries) > max {
+		return entries[len(entries)-max:]
+	}
+	return entries
 }
 
 // Report sends a report-back message from a worker to its master's agent pane.

@@ -354,7 +354,7 @@ func TestSwitchToHeadlessRefusals(t *testing.T) {
 		}, "not at rest"},
 		{"text in the input line", func(t *testing.T, f *returnFixture) {
 			f.screen = strings.Replace(idleClaudeScreen, "❯ \n", "❯ fix the parser\n", 1)
-		}, "holds text"},
+		}, "text is typed in the input line"},
 		{"a screen that is not the input box", func(t *testing.T, f *returnFixture) { f.screen = "" }, "not at rest"},
 		{"no saved conversation", func(t *testing.T, f *returnFixture) {
 			if err := f.svc.Store.Update(f.id, func(m *state.Manifest) { m.Agents[0].ResumeID = "" }); err != nil {

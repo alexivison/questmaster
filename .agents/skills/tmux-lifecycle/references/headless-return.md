@@ -70,5 +70,6 @@ later. One worker is switched per pass.
 (`questmaster headless`) or `idle` (the daemon). It is written once per switch, after the mode has
 changed, to the session's state log like any chat entry (`workerfeed.RecordModeEntryAt`; the hook
 event field is `chat_reason`). `qm chat --text` and `qm read` print "[Mode] Switched to TUI (jump)" and
-"[Mode] Returned to headless (idle)". It is additive: no protocol bump, and a decoder that does not
+"[Mode] Returned to headless (idle)"; a Pi worker's `qm read` returns Pi's own recent lines, which carry
+no switches, so the newest five mode entries follow them (`message.recentModeEntries`). It is additive: no protocol bump, and a decoder that does not
 know the kind drops it.
