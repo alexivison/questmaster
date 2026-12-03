@@ -1,0 +1,8 @@
+{
+  "id": "project-delete-request",
+  "method": "project.delete",
+  "data": {
+    "project_id": "/tmp/questmaster/.git"
+  },
+  "protocol_version": 3
+}

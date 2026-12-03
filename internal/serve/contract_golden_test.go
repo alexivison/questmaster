@@ -391,6 +391,13 @@ func serveContractFixtures() []contractFixture {
 			Type:            "response", ID: json.RawMessage(`"project-memory-enable-request"`), OK: boolPtr(true), Topic: "project.memory.enable",
 			Data: MemorySwitchResult{ProjectID: "/tmp/questmaster/.git", Enabled: false},
 		}},
+		// Deleting a project hides it: the request, and the reply that names the project.
+		{name: "project_delete_request.json", value: Request{ID: json.RawMessage(`"project-delete-request"`), Method: "project.delete", Data: json.RawMessage(`{"project_id":"/tmp/questmaster/.git"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "project_delete_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"project-delete-request"`), OK: boolPtr(true), Topic: "project.delete",
+			Data: ProjectDeleteResult{ProjectID: "/tmp/questmaster/.git", Deleted: true},
+		}},
 		{name: "tracker_memory_switch_payload.json", value: trackerMemorySwitch},
 		{name: "tracker_event_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,

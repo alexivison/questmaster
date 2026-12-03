@@ -145,6 +145,13 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   (`{project_id, enabled: bool}`) sets one listed project's switch and refuses an unknown
   project. Both reply with `{enabled, project_id}`, where `project_id` is set only for a
   project's switch.
+  `project.delete` (`{project_id}`) hides a listed project and needs no protocol bump: the
+  project leaves the snapshot's `projects` and `unlisted_folders`, and its sessions show ungrouped.
+  It clears the name, the order entry, the color and the memory switch, and keeps sessions,
+  quests, artifacts and the memory note. The registry keeps the folder path with a `hidden`
+  flag, so a discovered repo or added folder stays hidden until `project.add` adds the folder
+  again, which shows it. It refuses an unknown project, and a project with a running session
+  (or an unreadable tmux inventory). It replies `{project_id, deleted: true}`.
   Managed rows and `qm status` expose optional `health` with creation time
   and the current native conversation's observed metrics. See
   [session health](docs/session-health-research.md) for event sources and field semantics.
