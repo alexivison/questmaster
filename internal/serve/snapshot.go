@@ -181,8 +181,8 @@ type SessionSnapshot struct {
 	DisplayColor      string             `json:"display_color,omitempty"`
 	Class             string             `json:"class,omitempty"`
 	// Mode is how the agent runs: "headless" (no terminal UI, under a launcher)
-	// or "tui". Omitted for a plain terminal session. A session never goes back
-	// to headless once it is a TUI.
+	// or "tui". Omitted for a plain terminal session. A worker that jumped to its
+	// TUI goes back to headless by hand or once the daemon finds it idle.
 	Mode string `json:"mode,omitempty"`
 	// Model and ReasoningEffort are what a headless harness reported when it
 	// started. A switch to the TUI keeps them (it resumes with the same flags);

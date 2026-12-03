@@ -29,6 +29,22 @@ import (
 // treats as visible activity.
 const KindThinking = state.ChatKindThinking
 
+// KindMode is the chat_kind of a worker's switch between headless and TUI mode.
+// Its text is the new mode (state.ModeTUI or state.ModeHeadless) and its reason,
+// when there is one, is one of the Reason constants.
+const KindMode = "mode"
+
+// Why a worker changed mode.
+const (
+	// ReasonJump is a switch to the TUI: qm tui, the tui mutation or the app.
+	ReasonJump = "jump"
+	// ReasonManual is a switch back to headless that somebody asked for.
+	ReasonManual = "manual"
+	// ReasonIdle is a switch back to headless the daemon made after the TUI was
+	// left idle.
+	ReasonIdle = "idle"
+)
+
 const (
 	maxTextChars            = 1500
 	InitialTailBytes        = 256 * 1024
@@ -51,7 +67,10 @@ type Entry struct {
 	Kind        string    `json:"kind"`
 	Text        string    `json:"text"`
 	Summary     string    `json:"summary,omitempty"`
-	position    entryPosition
+	// Reason says why a mode entry's switch happened (ReasonJump, ReasonManual or
+	// ReasonIdle). Other kinds leave it empty.
+	Reason   string `json:"reason,omitempty"`
+	position entryPosition
 }
 
 type Cursor struct {
@@ -133,16 +152,39 @@ func RecordSpawnPromptAt(root, sessionID, text string, at time.Time) error {
 	return recordChatEntryAt(root, sessionID, "instructions", text, at, false)
 }
 
+// RecordModeEntryAt appends a mode entry: the worker switched to mode (state.ModeTUI
+// or state.ModeHeadless) for reason (ReasonJump, ReasonManual or ReasonIdle, or
+// empty). It advances the pane's chat timestamp as every entry does.
+func RecordModeEntryAt(root, sessionID, mode, reason string, at time.Time) error {
+	if mode != state.ModeTUI && mode != state.ModeHeadless {
+		return fmt.Errorf("invalid worker mode %q", mode)
+	}
+	switch reason {
+	case "", ReasonJump, ReasonManual, ReasonIdle:
+	default:
+		return fmt.Errorf("invalid mode switch reason %q", reason)
+	}
+	return recordEntryAt(root, sessionID, KindMode, mode, reason, at, false)
+}
+
 func recordChatEntryAt(root, sessionID, kind, text string, at time.Time, isExchange bool) error {
+	return recordEntryAt(root, sessionID, kind, text, "", at, isExchange)
+}
+
+func recordEntryAt(root, sessionID, kind, text, reason string, at time.Time, isExchange bool) error {
 	if !validChatKind(kind) {
 		return fmt.Errorf("invalid chat kind %q", kind)
 	}
 	chatText := CapText(text)
+	entry := map[string]interface{}{"chat_kind": kind, "chat_text": chatText}
+	if reason != "" {
+		entry["chat_reason"] = reason
+	}
 	event := &state.StateEvent{
 		Ts:     at,
 		Action: kind,
 		Fields: map[string]interface{}{
-			"chat_entries": []interface{}{map[string]interface{}{"chat_kind": kind, "chat_text": chatText}},
+			"chat_entries": []interface{}{entry},
 		},
 	}
 	return state.UpdateAndLogAt(root, sessionID, event, func(ss *state.SessionState) bool {
@@ -259,7 +301,7 @@ func storeRecordableEntries(entries []Entry) []Entry {
 			continue
 		}
 		switch entry.Kind {
-		case "action", "say", "message", "report", "instructions", "summon", "dismiss":
+		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindMode:
 			kept = append(kept, entry)
 		case "status":
 			switch strings.ToLower(strings.TrimSpace(entry.Text)) {
@@ -788,6 +830,9 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 		if kind == "action" {
 			entry.Summary = event.Activity
 		}
+		if kind == KindMode {
+			entry.Reason, _ = fields["chat_reason"].(string)
+		}
 		entries = append(entries, entry)
 	}
 	return entries
@@ -795,7 +840,7 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 
 func validChatKind(kind string) bool {
 	switch kind {
-	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindThinking:
+	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindMode, KindThinking:
 		return true
 	default:
 		return false
@@ -947,11 +992,28 @@ func renderEntry(entry Entry, expandTools bool) string {
 		return "[Instructions] " + entry.Text
 	case KindThinking:
 		return "[Thinking] " + entry.Text
+	case KindMode:
+		return "[Mode] " + modeText(entry)
 	case "message", "say":
 		return entry.Text
 	default:
 		return entry.Text
 	}
+}
+
+// modeText is how a mode entry reads: "Switched to TUI", "Returned to headless
+// (idle)". An entry with no reason, or one a newer version wrote, reads without it.
+func modeText(entry Entry) string {
+	text := "Switched to TUI"
+	if entry.Text == state.ModeHeadless {
+		text = "Returned to headless"
+	} else if entry.Text != state.ModeTUI {
+		text = "Switched to " + entry.Text
+	}
+	if entry.Reason != "" {
+		text += " (" + entry.Reason + ")"
+	}
+	return text
 }
 
 func displayName(entry Entry) string {

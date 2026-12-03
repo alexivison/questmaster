@@ -54,6 +54,9 @@ type Service struct {
 	tuiInboxTimeout time.Duration
 	// launcherDialWait overrides defaultLauncherDialWait in tests.
 	launcherDialWait time.Duration
+	// waitTUIExit replaces the wait for a stopped TUI's process to exit in tests,
+	// whose pane process is not one they may signal.
+	waitTUIExit func(ctx context.Context, pid int) error
 }
 
 const (

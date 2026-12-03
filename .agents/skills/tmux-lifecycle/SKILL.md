@@ -1,6 +1,6 @@
 ---
 name: tmux-lifecycle
-description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, server inventory, manifests, runtime directories, headless worker launchers and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, launcher, claudeheadless, piheadless, and the continue, delete, prune, tui and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
+description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, server inventory, manifests, runtime directories, headless worker launchers, the switch to a TUI and back to headless, and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, launcher, claudeheadless, piheadless, and the continue, delete, prune, tui, headless and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
 ---
 
 # Questmaster tmux routing and session lifecycle
@@ -183,7 +183,9 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
 - **Mode** is `agents[].mode`, `headless` or `tui`; empty means `tui`
   (`Manifest.AgentMode`). Start sets `headless` for a worker whose harness opts in.
   Continue, restart and handoff keep it: headless resumes with `-p --resume`, a TUI
-  as a TUI. `actual_model` and `actual_reasoning_effort` are the launcher's
+  as a TUI. A jump changes it to `tui`, and a TUI worker returns to `headless` by hand
+  (`qm headless`) or when the daemon finds it idle (see "Return to headless"). Each
+  switch is a `mode` feed entry. `actual_model` and `actual_reasoning_effort` are the launcher's
   record from `system/init` (the model Claude reports; init reports no effort, so
   the `--effort` flag it was started with stands in). Every relaunch (Continue,
   restart, handoff, the jump) keeps them (`buildSavedLaunch`) until a new init
@@ -277,6 +279,16 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   directly as a TUI, with no interrupt and no carry-on. The rules, the transcript check
   and the locks are in `references/headless-claude-jump.md`: read it before changing
   `SwitchToTUI`, `tuiArgs` or `waitForTUIInbox`.
+- **Return to headless** (`qm headless <id>`, serve mutation `headless`, both
+  `session.SwitchToHeadless`; and the daemon's `tui-idle-return` job). The TUI worker is
+  stopped and the same conversation resumes under the headless launcher in its pane, with
+  the model and effort the TUI last ran with, under the lifecycle and then the delivery lock
+  the jump takes, held until the launcher's inbox opens. The daemon switches a worker only
+  after it has had no tmux client attached and an idle or done state for 3 minutes
+  (`session.IdleReturnGrace`), and any switch is refused for a master, a headless or
+  stopped worker, a working, blocked or starting TUI, and a screen that shows a dialog or
+  typed text. Read `references/headless-return.md` before changing `returnToHeadless`,
+  `tuiScreenRefusal` or `IdleReturnJob`.
 - **Hooks** are unchanged and still drive state, Worker Log narration (thinking
   text, which `--thinking-display summarized` keeps), actions, reports, health and
   `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from

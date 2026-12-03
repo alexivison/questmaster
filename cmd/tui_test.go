@@ -71,3 +71,36 @@ func TestHiddenCodexHeadlessLauncherNeedsAManagedSession(t *testing.T) {
 		t.Fatalf("err = %v, want a refusal outside a managed session", err)
 	}
 }
+
+func TestHeadlessCmdRefusesWhatIsNotATUIWorker(t *testing.T) {
+	store := setupStore(t)
+	createManifest(t, store, "qm-a-master", "master", t.TempDir(), "master")
+	headlessWorker := state.Manifest{SessionID: "qm-headless-worker", TmuxServer: "dev_previous", Cwd: t.TempDir(),
+		Agents: []state.AgentManifest{{Name: "claude", Role: "agent", Mode: state.ModeHeadless}}}
+	headlessWorker.SetExtra("parent_session", "qm-a-master")
+	if err := store.Create(headlessWorker); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(state.Manifest{SessionID: "qm-plain", TmuxServer: "dev_previous", Cwd: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
+		t.Errorf("a refused switch needs no tmux call, got %v", args)
+		return "", nil
+	}}
+	for _, tc := range []struct{ id, want string }{
+		{"qm-a-master", "master"},
+		{"qm-headless-worker", "already headless"},
+		{"qm-plain", "no agent"},
+	} {
+		if _, err := runCmdErr(t, store, runner, "headless", tc.id); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("headless %s: err = %v, want it to say %q", tc.id, err, tc.want)
+		}
+	}
+	if _, err := runCmdErr(t, store, runner, "headless", "qm-missing"); err == nil {
+		t.Error("an unknown session was accepted")
+	}
+	if _, err := runCmdErr(t, store, runner, "headless"); err == nil {
+		t.Error("headless without a session was accepted")
+	}
+}

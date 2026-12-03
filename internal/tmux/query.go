@@ -407,3 +407,25 @@ func parseAllPanes(output string) ([]Pane, error) {
 	}
 	return panes, nil
 }
+
+// AttachedClients counts the tmux clients attached to each session, keyed by
+// session name. A server with no client, or no server at all, is an empty map;
+// a failed connection is an error, so a caller never reads it as "nobody is
+// attached".
+func (c *Client) AttachedClients(ctx context.Context) (map[string]int, error) {
+	out, err := c.runner.Run(ctx, "list-clients", "-F", "#{client_session}")
+	if err != nil {
+		var exitErr *ExitError
+		if errors.As(err, &exitErr) && !exitErr.IsConnectionError() {
+			return map[string]int{}, nil // no server, or no clients
+		}
+		return nil, fmt.Errorf("list clients: %w", err)
+	}
+	counts := make(map[string]int)
+	for _, line := range strings.Split(out, "\n") {
+		if name := strings.TrimSpace(line); name != "" {
+			counts[name]++
+		}
+	}
+	return counts, nil
+}

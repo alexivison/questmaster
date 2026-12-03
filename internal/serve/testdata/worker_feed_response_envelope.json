@@ -34,6 +34,22 @@
         "worker_title": "Worker",
         "kind": "dismiss",
         "text": "Explore"
+      },
+      {
+        "timestamp": "2026-06-19T04:20:04Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "mode",
+        "text": "tui",
+        "reason": "jump"
+      },
+      {
+        "timestamp": "2026-06-19T04:20:05Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "mode",
+        "text": "headless",
+        "reason": "idle"
       }
     ],
     "cursors": {

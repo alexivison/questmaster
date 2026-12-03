@@ -116,7 +116,8 @@ type AgentManifest struct {
 // Agent modes recorded in AgentManifest.Mode.
 const (
 	// ModeHeadless runs the harness with no terminal UI under a launcher that
-	// owns the pane, until a jump switches the session to ModeTUI for good.
+	// owns the pane, until a jump switches the session to ModeTUI. A TUI worker
+	// returns to ModeHeadless by a relaunch (session.SwitchToHeadless).
 	ModeHeadless = "headless"
 	ModeTUI      = "tui"
 )

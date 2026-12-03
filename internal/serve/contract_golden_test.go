@@ -310,6 +310,20 @@ func serveContractFixtures() []contractFixture {
 			WorkerTitle: "Worker",
 			Kind:        "dismiss",
 			Text:        "Explore",
+		}, {
+			Timestamp:   observedAt.Add(4 * time.Second),
+			WorkerID:    "qm-worker",
+			WorkerTitle: "Worker",
+			Kind:        workerfeed.KindMode,
+			Text:        state.ModeTUI,
+			Reason:      workerfeed.ReasonJump,
+		}, {
+			Timestamp:   observedAt.Add(5 * time.Second),
+			WorkerID:    "qm-worker",
+			WorkerTitle: "Worker",
+			Kind:        workerfeed.KindMode,
+			Text:        state.ModeHeadless,
+			Reason:      workerfeed.ReasonIdle,
 		}},
 		Cursors: map[string]workerfeed.Cursor{
 			"qm-worker": {Offset: 128, FileID: "1:42"},

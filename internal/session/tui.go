@@ -13,12 +13,13 @@ import (
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/workerfeed"
 )
 
 // TUIResult is the outcome of SwitchToTUI.
 type TUIResult struct {
 	SessionID string `json:"session_id"`
-	// Mode is always state.ModeTUI: a session never switches back.
+	// Mode is always state.ModeTUI.
 	Mode string `json:"mode"`
 	// Switched is false when the session was already a TUI.
 	Switched bool `json:"switched,omitempty"`
@@ -29,8 +30,10 @@ type TUIResult struct {
 
 // SwitchToTUI jumps a headless session to its terminal UI. The session's
 // launcher interrupts the turn in flight, stops the headless harness and resumes
-// the same conversation as a TUI in the same pane, which then stays a TUI: a
-// restart resumes it as one. A session already running as a TUI is left alone.
+// the same conversation as a TUI in the same pane. A restart resumes it as a TUI,
+// until it returns to headless (SwitchToHeadless: by hand, or by the daemon once the
+// TUI has been left idle). A session already running as a TUI is left alone.
+// Every jump writes a mode entry (workerfeed.KindMode, reason "jump").
 // A stopped worker (its tmux session gone, or its agent exited), headless or
 // already a TUI, has no launcher to ask: it is continued directly as a TUI,
 // resuming the same conversation by the path Continue takes for a TUI worker,
@@ -158,9 +161,18 @@ func (s *Service) switchToTUILocked(ctx context.Context, sessionID string) (TUIR
 		return TUIResult{}, fmt.Errorf("switch %s to its TUI: %w", sessionID, err)
 	}
 	if result.Switched {
+		s.recordModeEntry(sessionID, state.ModeTUI, workerfeed.ReasonJump)
 		s.waitForTUIInbox(ctx, m, pane.ID)
 	}
 	return result, nil
+}
+
+// recordModeEntry adds the worker's mode switch to its feed. The switch has
+// happened, so a failed write is reported and goes no further.
+func (s *Service) recordModeEntry(sessionID, mode, reason string) {
+	if err := workerfeed.RecordModeEntryAt(s.Store.Root(), sessionID, mode, reason, time.Now().UTC()); err != nil {
+		fmt.Fprintf(os.Stderr, "questmaster: %s: could not record the mode switch: %v\n", sessionID, err)
+	}
 }
 
 // defaultLauncherDialWait bounds how long a jump waits for a launcher that is not
@@ -242,6 +254,10 @@ func (s *Service) continueIfStopped(ctx context.Context, sessionID string) (TUIR
 		return TUIResult{}, false, err
 	}
 	result := TUIResult{SessionID: sessionID, Mode: state.ModeTUI, Switched: m.AgentMode() == state.ModeHeadless, Continued: true}
+	if result.Switched {
+		// A stopped headless worker continued straight into a TUI is a jump.
+		s.recordModeEntry(sessionID, state.ModeTUI, workerfeed.ReasonJump)
+	}
 	lockErr := s.Store.WithDeliveryLock(ctx, sessionID, func() error {
 		if current, err := s.Store.Read(sessionID); err == nil {
 			if routed, pane, running, err := s.agentRunning(ctx, current); err == nil && running {
@@ -275,17 +291,43 @@ const tuiInboxPoll = 100 * time.Millisecond
 // master's attention alert names it. The TUI's first SessionStart hook, which
 // only fires once the dialog is answered, clears the mark.
 func (s *Service) waitForTUIInbox(ctx context.Context, m state.Manifest, pane string) {
-	timeout := s.tuiInboxTimeout
-	if timeout <= 0 {
-		timeout = defaultTUIInboxTimeout
-	}
 	waitStart := time.Now()
+	if s.awaitInbox(ctx, m, pane) {
+		return
+	}
+	timeout := s.inboxTimeout()
+	fmt.Fprintln(os.Stderr, inboxTimeoutWarning(m.SessionID, timeout))
+	if _, err := state.MarkTUIWaitingOnDialogAt(s.Store.Root(), m.SessionID, m.AgentName(), tuiDialogActivity, waitStart, time.Now()); err != nil {
+		fmt.Fprintf(os.Stderr, "questmaster: %s: could not mark the worker blocked: %v\n", m.SessionID, err)
+	}
+}
+
+// waitForInbox is waitForTUIInbox for a headless launcher, which a switch back to
+// headless starts in the pane. A launcher that has not opened its inbox in time has
+// no dialog to blame: it is logged, and a send waits for the inbox itself
+// (Runtime.Send) before it fails with the reason.
+func (s *Service) waitForInbox(ctx context.Context, m state.Manifest, pane string) {
+	if !s.awaitInbox(ctx, m, pane) {
+		fmt.Fprintf(os.Stderr, "questmaster: %s: the headless launcher had not opened its inbox after %s; releasing the delivery lock\n", m.SessionID, s.inboxTimeout())
+	}
+}
+
+func (s *Service) inboxTimeout() time.Duration {
+	if s.tuiInboxTimeout > 0 {
+		return s.tuiInboxTimeout
+	}
+	return defaultTUIInboxTimeout
+}
+
+// awaitInbox polls until the harness in pane has opened its native inbox. It
+// reports false only when the wait timed out; a cancelled ctx ends it quietly.
+func (s *Service) awaitInbox(ctx context.Context, m state.Manifest, pane string) bool {
 	msg := agent.InboxMessage{
 		Manifest:     m,
 		PaneIdentity: func(ctx context.Context) (int, string, error) { return s.Client.PaneIdentity(ctx, pane) },
 	}
 	runtime := agent.SpecOf(m.AgentName()).Runtime
-	deadline := time.NewTimer(timeout)
+	deadline := time.NewTimer(s.inboxTimeout())
 	defer deadline.Stop()
 	poll := time.NewTicker(tuiInboxPoll)
 	defer poll.Stop()
@@ -293,15 +335,12 @@ func (s *Service) waitForTUIInbox(ctx context.Context, m state.Manifest, pane st
 		select {
 		case <-poll.C:
 		case <-deadline.C:
-			fmt.Fprintln(os.Stderr, inboxTimeoutWarning(m.SessionID, timeout))
-			if _, err := state.MarkTUIWaitingOnDialogAt(s.Store.Root(), m.SessionID, m.AgentName(), tuiDialogActivity, waitStart, time.Now()); err != nil {
-				fmt.Fprintf(os.Stderr, "questmaster: %s: could not mark the worker blocked: %v\n", m.SessionID, err)
-			}
-			return
+			return false
 		case <-ctx.Done():
-			return
+			return true
 		}
 	}
+	return true
 }
 
 // tuiDialogActivity is the blocked row's text, and the master's alert, when a

@@ -286,6 +286,15 @@ func (s *Service) clearHeadlessFailure(m state.Manifest) {
 // ended. Without a saved ID the harness would start a new conversation in
 // place of the one that ended, so it refuses and names the recovery.
 func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus) error {
+	return s.respawnAgent(ctx, m, pane, true)
+}
+
+// respawnAgent starts m's agent again in pane, which holds nothing live that
+// matters (a dead process, or one the caller has already stopped), in the mode m
+// records. A new launch ID fences the previous process's hooks when rotateLaunch
+// is set; a switch of mode keeps the one the session has, since it holds the
+// delivery lock and the new launch ID needs the handoff lock, which comes before it.
+func (s *Service) respawnAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus, rotateLaunch bool) error {
 	note, err := s.continueHandoffNote(m)
 	if err != nil {
 		return err
@@ -335,13 +344,15 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 			return err
 		}
 	}
-	launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.agents[agent.RoleAgent])
-	if err != nil {
-		return err
-	}
-	if launchID != "" {
-		if err := s.Client.SetEnvironment(ctx, m.SessionID, state.AgentLaunchEnv, launchID); err != nil {
+	if rotateLaunch {
+		launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.agents[agent.RoleAgent])
+		if err != nil {
 			return err
+		}
+		if launchID != "" {
+			if err := s.Client.SetEnvironment(ctx, m.SessionID, state.AgentLaunchEnv, launchID); err != nil {
+				return err
+			}
 		}
 	}
 	if err := s.Client.RespawnPane(ctx, pane.ID, cwd, agentCmd); err != nil {

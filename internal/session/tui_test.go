@@ -534,7 +534,9 @@ func TestStartRefusesAHeadlessWorkerWhoseSocketPathIsTooLong(t *testing.T) {
 // the new TUI's session record can appear.
 type tuiInboxFixture struct {
 	svc     *Service
+	runner  *mockRunner
 	id      string
+	dir     string // the worker's runtime directory
 	cfg     string
 	pid     int
 	pane    string
@@ -544,8 +546,24 @@ type tuiInboxFixture struct {
 func newTUIInboxFixture(t *testing.T) *tuiInboxFixture {
 	t.Helper()
 	svc, runner := setupService(t)
+	f := newInboxFixtureOn(t, svc, runner)
+	fakeLauncher(t, f.dir, func(context.Context, launcher.Request) (launcher.Response, func(), error) {
+		if err := svc.Store.Update(f.id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+			return launcher.Response{}, nil, err
+		}
+		f.started <- struct{}{}
+		return launcher.Response{OK: true, Mode: state.ModeTUI}, nil, nil
+	})
+	return f
+}
+
+// newInboxFixtureOn is a live headless worker on svc whose pane identity the mock
+// tmux knows, and a Claude config directory in which a TUI's session record can
+// appear. It starts no launcher.
+func newInboxFixtureOn(t *testing.T, svc *Service, runner *mockRunner) *tuiInboxFixture {
+	t.Helper()
 	id, dir := liveWorker(t, svc)
-	f := &tuiInboxFixture{svc: svc, id: id, pid: os.Getpid(), pane: id + ":@1.%1", started: make(chan struct{}, 1)}
+	f := &tuiInboxFixture{svc: svc, runner: runner, id: id, dir: dir, pid: os.Getpid(), pane: id + ":@1.%1", started: make(chan struct{}, 1)}
 	runner.paneIdentity = fmt.Sprintf("%d\t%s", f.pid, f.pane)
 	var err error
 	if f.cfg, err = os.MkdirTemp("/tmp", "qm-cfg-"); err != nil {
@@ -556,13 +574,6 @@ func newTUIInboxFixture(t *testing.T) *tuiInboxFixture {
 		t.Fatal(err)
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", f.cfg)
-	fakeLauncher(t, dir, func(context.Context, launcher.Request) (launcher.Response, func(), error) {
-		if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
-			return launcher.Response{}, nil, err
-		}
-		f.started <- struct{}{}
-		return launcher.Response{OK: true, Mode: state.ModeTUI}, nil, nil
-	})
 	return f
 }
 

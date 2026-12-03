@@ -56,7 +56,8 @@ has something to run.
   `starting` for a blocked row, except for this mark.
 - **A jump right after a spawn** finds no launcher socket yet, so `askLauncherToSwitch`
   retries the dial for up to 5 s (`defaultLauncherDialWait`) before "no launcher is
-  listening", stopping early if the manifest already says TUI. A TUI never switches back.
+  listening", stopping early if the manifest already says TUI. A TUI returns to headless by a
+  relaunch, not through its launcher (`references/headless-return.md`).
   If the reply is lost to the exec, `SwitchToTUI` reads the manifest to tell; a failure
   after the child was touched ends the launcher with that error.
 - **A stopped worker** (its tmux session gone, or its agent exited), headless or already

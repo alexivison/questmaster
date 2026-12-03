@@ -1112,6 +1112,15 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 			wantArgs: []string{"tui", "qm-headless"},
 		},
 		{
+			name: "headless",
+			request: map[string]any{
+				"id":     "headless",
+				"method": "headless",
+				"data":   map[string]any{"session_id": "qm-tui-worker"},
+			},
+			wantArgs: []string{"headless", "qm-tui-worker"},
+		},
+		{
 			name: "spawn",
 			request: map[string]any{
 				"id":     "spawn",
@@ -2717,7 +2726,8 @@ func TestServerMutationRunnerTimeoutReturnsError(t *testing.T) {
 }
 
 // A jump to the TUI waits for a launcher to stop its harness and for the new TUI's
-// inbox, so it may run twice as long as any other mutation.
+// inbox, so it may run twice as long as any other mutation; the switch back to
+// headless stops a TUI and waits for a launcher's inbox, and runs as long.
 func TestMutationTimeoutGivesTheTUIJumpTwiceTheTime(t *testing.T) {
 	old := mutationOperationTimeout
 	t.Cleanup(func() { mutationOperationTimeout = old })
@@ -2725,6 +2735,7 @@ func TestMutationTimeoutGivesTheTUIJumpTwiceTheTime(t *testing.T) {
 	for method, want := range map[string]time.Duration{
 		"tui":          60 * time.Second,
 		"mutation.tui": 60 * time.Second,
+		"headless":     60 * time.Second,
 		"continue":     30 * time.Second,
 		"delete":       30 * time.Second,
 	} {
