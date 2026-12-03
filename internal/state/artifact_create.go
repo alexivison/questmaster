@@ -31,6 +31,9 @@ func CreateArtifactAt(root, sessionID string, opts ArtifactCreateOptions) (Artif
 	if name == "" || name == "." || name == ".." || filepath.Base(name) != name || strings.ContainsAny(name, "\\\x00") {
 		return Artifact{}, fmt.Errorf("artifact name must be a file name without directories: %q", opts.Name)
 	}
+	if err := ValidateArtifactFile(name); err != nil {
+		return Artifact{}, err
+	}
 	if (opts.SourcePath == "") == (opts.Content == nil) {
 		return Artifact{}, fmt.Errorf("provide exactly one of source path or content")
 	}

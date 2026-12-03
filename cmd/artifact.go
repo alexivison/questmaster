@@ -67,6 +67,16 @@ func newArtifactAddCmd(store *state.Store, client *tmux.Client, sessionFlag *str
 				fmt.Fprintf(cmd.OutOrStdout(), "session\t%s\npath\t%s\n", sessionID, path)
 				return nil
 			}
+			if kind != "" {
+				if err := state.ValidateArtifactKind(kind); err != nil {
+					return err
+				}
+			}
+			if !found {
+				if err := state.ValidateArtifactFile(path); err != nil {
+					return err
+				}
+			}
 			projectID := resolveArtifactProjectID(store, sessionID)
 			if pathProjectID := state.ProjectIDAt(root, path); pathProjectID != "" {
 				projectID = pathProjectID

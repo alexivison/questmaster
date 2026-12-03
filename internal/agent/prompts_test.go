@@ -251,6 +251,10 @@ func TestSessionPromptsDescribeArtifactRegistration(t *testing.T) {
 				"questmaster artifact add <artifact-id-or-path> --session qm-...",
 				"Questmaster artifact view",
 				"Artifacts are for the user",
+				"the spawn `--prompt-file`",
+				"questmaster send --message-file",
+				"refuse any other file type",
+				"Prefer an HTML page that shows an image",
 				"Never put agent-to-agent traffic there: briefs, assignments",
 				"UTF-8 charset meta tag",
 			} {
