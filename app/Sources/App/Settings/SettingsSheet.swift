@@ -38,12 +38,21 @@ struct SettingsSheetPresentation: Identifiable {
     var openTmuxConfig: TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
 }
 
-/// Settings (Settings (Models and Reasoning).svg), widened to the sheet's 1200 x 940: the sections as pill tabs down the left
-/// (280 wide), and the selected section on the right (860 wide): the agent tabs and the availability switch, then a "Master"
-/// and a "Worker" section, each a title and subtitle over a straight rule and separate searchable model and reasoning fields.
+/// Settings (Settings (Models and Reasoning).svg), widened to the sheet's 1200 x 940: the sections as pill tabs down the left,
+/// as wide as their longest title, and the selected section on the right: the agent tabs and the availability switch, then a
+/// "Master" and a "Worker" section, each a title and subtitle over a straight rule and separate searchable model and reasoning fields.
 enum SettingsMetrics {
     static let inset = PanelMetrics.contentInset
-    static let sidebarWidth: CGFloat = 280
+    /// The sidebar is as wide as its longest page title in the pill label font, past the label's lead and a trailing inset,
+    /// rounded up to the 5pt grid. A longer title, or a terminal font with wider characters, widens it.
+    static let sidebarWidth: CGFloat = {
+        let widest = SettingsSidebar.pages
+            .map { ($0.title as NSString).size(withAttributes: [.font: AppFonts.pillTab]).width }
+            .max() ?? 0
+        return ((PillTabMetrics.labelLead + widest + sidebarTrailingInset) / Space.row).rounded(.up) * Space.row
+    }()
+    /// After the longest title: the design leaves about 16 there, and 15 is one item gap and one row step.
+    static let sidebarTrailingInset = Space.item + Space.row
     static let columnSpacing = Space.section
     static let columnWidth = SettingsSheetModel.sheetSize.width - 2 * inset - sidebarWidth - columnSpacing
     static let sidebarSpacing = Space.item
@@ -71,10 +80,8 @@ extension SettingsSection {
             return "Memory"
         case .tmux:
             return "Tmux"
-        case .watcher:
-            return "Watcher"
-        case .tracker:
-            return "Tracker"
+        case .display:
+            return "Display"
         }
     }
 
@@ -88,10 +95,8 @@ extension SettingsSection {
             return .artifactMarkdownNotebook
         case .tmux:
             return .discShellTerminal
-        case .watcher:
-            return .watcherEye
-        case .tracker:
-            return .trackerBanner
+        case .display:
+            return .artifactImagePortrait
         }
     }
 }
@@ -190,35 +195,11 @@ struct SettingsSheetView: View {
                 MemoryPageView(model: model.memory)
             case .tmux:
                 TmuxSettingsView(model: model.tmux)
-            case .watcher:
-                watcherColumn
-            case .tracker:
-                TrackerSettingsView(model: model)
+            case .display:
+                DisplaySettingsView(model: model)
             }
         }
         .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
-    }
-
-    private var watcherColumn: some View {
-        VStack(alignment: .leading, spacing: Space.section) {
-            SettingsPageHeading(title: "Watcher")
-            VStack(alignment: .leading, spacing: Space.item) {
-                Text("Reviewer command")
-                    .font(Font(AppFonts.settingsText))
-                    .foregroundStyle(AppPalette.textBody.swiftUI)
-                FormTextField(
-                    text: Binding(get: { model.reviewerCommand }, set: model.setReviewerCommand),
-                    placeholder: PullRequestReviewerPreference.defaultCommand,
-                    focusNonce: model.reviewerFocusNonce,
-                    focused: model.reviewerFocused,
-                    onFocusChanged: model.setReviewerEditing
-                )
-                .accessibilityLabel("Reviewer command")
-                Text("The PR URL is passed as the final argument. Clear the field to use \(PullRequestReviewerPreference.defaultCommand).")
-                    .font(Font(AppFonts.settingsDetail))
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
-            }
-        }
     }
 
     private var modelsColumn: some View {
@@ -396,11 +377,10 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var focusNonces: [String: [RoleDefaultField: Int]] = [:]
     @Published private(set) var sinkNonce = 0
     @Published private(set) var reviewerCommand: String
-    /// The Watcher's command field is the page's focused stop: highlighted, and typed into only while `reviewerEditing`.
-    @Published private(set) var reviewerFocused = false
+    /// The Display page's focused stop: one sprite size, or the reviewer command, which is typed into only while `reviewerEditing`.
+    @Published private(set) var displayStop = DisplayStop.sprite(.attached)
     @Published private(set) var reviewerEditing = false
     @Published private(set) var reviewerFocusNonce = 0
-    @Published private(set) var focusedSpriteSetting = TrackerSpriteSetting.attached
     @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
     let projects: SettingsProjectsModel
     let projectSettings: ProjectSettingsModel
@@ -710,9 +690,7 @@ final class SettingsSheetModel: ObservableObject {
             projectSettings.leave()
         }
         state.endPickerSearch()
-        reviewerFocused = next == .watcher
         reviewerEditing = false
-        focusedSpriteSetting = .attached
         sinkNonce += 1
         section = next
         showFirstStop(of: next)
@@ -723,7 +701,8 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     /// Every page opens on its first stop, highlighted: Models on its master model, or on its agent switch while the agent is
-    /// off; Projects, Memory and Tmux on their first row or action. A project's page, the tracker and the Watcher set their own.
+    /// off; Projects, Memory and Tmux on their first row or action; Display on its attached sprite size. A project's page
+    /// sets its own.
     private func showFirstStop(of page: SettingsSection) {
         switch page {
         case .modelsAndReasoning:
@@ -736,7 +715,9 @@ final class SettingsSheetModel: ObservableObject {
             memory.showFirstRow()
         case .tmux:
             tmux.showFirstAction()
-        case .project, .tracker, .watcher:
+        case .display:
+            displayStop = .sprite(.attached)
+        case .project:
             break
         }
     }
@@ -751,22 +732,22 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     func setSpriteSize(_ size: TrackerSpriteSize, for setting: TrackerSpriteSetting) {
-        focusedSpriteSetting = setting
+        displayStop = .sprite(setting)
         guard spriteSize(for: setting) != size else { return }
         spriteSizes[setting] = size
         setting.save(size, in: defaults)
     }
 
-    /// The Watcher's command field gained or lost the keyboard: a click into it starts typing, and leaving it stops.
+    /// The reviewer command field gained or lost the keyboard: a click into it starts typing, and leaving it stops.
     func setReviewerEditing(_ editing: Bool) {
-        guard section == .watcher else { return }
-        reviewerFocused = true
+        guard section == .display else { return }
+        displayStop = .reviewer
         reviewerEditing = editing
     }
 
     /// Return on the command field: the field takes the typing.
     private func beginReviewerEditing() {
-        reviewerFocused = true
+        displayStop = .reviewer
         reviewerEditing = true
         reviewerFocusNonce += 1
     }
@@ -896,16 +877,16 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     /// Whether the focused stop takes typed text now: a model or reasoning search, a project's name being typed in or its
-    /// colour search, or the Watcher's command being typed in.
+    /// colour search, or the Display page's command being typed in.
     private var isEditingFocusedStop: Bool {
         switch section {
         case .modelsAndReasoning:
             return state.pickerMode == .search
         case .project:
             return projectSettings.isEditing
-        case .watcher:
+        case .display:
             return reviewerEditing
-        case .projects, .memory, .tracker, .tmux:
+        case .projects, .memory, .tmux:
             return false
         }
     }
@@ -956,10 +937,10 @@ final class SettingsSheetModel: ObservableObject {
             projectSettings.activate()
         case .memory:
             memory.submit()
-        case .tracker:
-            break
-        case .watcher:
-            beginReviewerEditing()
+        case .display:
+            if displayStop == .reviewer {
+                beginReviewerEditing()
+            }
         case .tmux:
             tmux.performFocused()
         }
@@ -993,7 +974,7 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     /// Leaves the focused field or search: a model or reasoning search ends, a name being typed is saved, a colour search
-    /// ends, and the Watcher's command stops taking the typing.
+    /// ends, and the reviewer command stops taking the typing.
     private func leaveEditing() {
         guard isEditingFocusedStop else {
             return
@@ -1004,9 +985,9 @@ final class SettingsSheetModel: ObservableObject {
         case .project:
             projectSettings.leaveEditing()
             sinkNonce += 1
-        case .watcher:
+        case .display:
             endReviewerEditing()
-        case .projects, .memory, .tracker, .tmux:
+        case .projects, .memory, .tmux:
             break
         }
     }
@@ -1025,11 +1006,8 @@ final class SettingsSheetModel: ObservableObject {
             memory.moveHighlight(by: delta)
         case .tmux:
             tmux.moveFocus(delta)
-        case .tracker:
-            moveSpriteSettingFocus(delta)
-        case .watcher:
-            // The command field is the page's only stop.
-            break
+        case .display:
+            moveDisplayStop(delta)
         }
     }
 
@@ -1038,13 +1016,15 @@ final class SettingsSheetModel: ObservableObject {
         switch section {
         case .modelsAndReasoning:
             cycleFocusedValue(delta)
-        case .tracker:
-            setSpriteSize(spriteSize(for: focusedSpriteSetting).stepped(by: delta), for: focusedSpriteSetting)
+        case .display:
+            if case .sprite(let setting) = displayStop {
+                setSpriteSize(spriteSize(for: setting).stepped(by: delta), for: setting)
+            }
         case .project:
             projectSettings.cycleColor(delta)
         case .memory:
             memory.cycle(delta)
-        case .projects, .tmux, .watcher:
+        case .projects, .tmux:
             break
         }
     }
@@ -1072,11 +1052,11 @@ final class SettingsSheetModel: ObservableObject {
         sinkNonce += 1
     }
 
-    /// The Tracker's two sizes, in order and wrapping: j and k move the highlight between them.
-    private func moveSpriteSettingFocus(_ delta: Int) {
-        let all = TrackerSpriteSetting.allCases
-        let index = all.firstIndex(of: focusedSpriteSetting) ?? 0
-        focusedSpriteSetting = all[((index + delta) % all.count + all.count) % all.count]
+    /// The Display page's stops in order, wrapping: the two sprite sizes, then the reviewer command. j and k move between them.
+    private func moveDisplayStop(_ delta: Int) {
+        let stops = DisplayStop.all
+        let index = stops.firstIndex(of: displayStop) ?? 0
+        displayStop = stops[((index + delta) % stops.count + stops.count) % stops.count]
     }
 
     /// A model or reasoning search takes its own keys (`SettingsKeys.searchCommand`): the arrows move its suggestions, Return
@@ -1101,7 +1081,7 @@ final class SettingsSheetModel: ObservableObject {
             return handlePickerKey(press)
         case .project:
             return projectSettings.handleColorKey(press)
-        case .projects, .memory, .tracker, .watcher, .tmux:
+        case .projects, .memory, .display, .tmux:
             return false
         }
     }

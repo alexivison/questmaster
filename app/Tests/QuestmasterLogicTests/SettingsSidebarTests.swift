@@ -12,15 +12,16 @@ struct SettingsSidebarTests {
 
     /// Projects is the one entry for projects: the sidebar has no project pages of its own, so no project ID is listed.
     private static func sidebarListsNoProjects() {
-        expect(SettingsSidebar.pages == [.modelsAndReasoning, .projects, .memory, .tracker, .watcher, .tmux],
+        expect(SettingsSidebar.pages == [.display, .modelsAndReasoning, .projects, .memory, .tmux],
                "the sidebar should list only its own pages, got \(SettingsSidebar.pages)")
     }
 
     private static func stepWrapsAtBothEnds() {
-        expect(SettingsSidebar.step(from: .tmux, by: 1) == .modelsAndReasoning,
+        expect(SettingsSidebar.step(from: .tmux, by: 1) == .display,
                "J from the last page should wrap to the first")
-        expect(SettingsSidebar.step(from: .modelsAndReasoning, by: -1) == .tmux,
+        expect(SettingsSidebar.step(from: .display, by: -1) == .tmux,
                "K from the first page should wrap to the last")
+        expect(SettingsSidebar.step(from: .modelsAndReasoning, by: -1) == .display, "K from Models should reach Display")
         expect(SettingsSidebar.step(from: .projects, by: 1) == .memory, "J from Projects should reach Memory")
         expect(SettingsSidebar.step(from: .memory, by: -1) == .projects, "K from Memory should reach Projects")
     }
@@ -39,7 +40,7 @@ struct SettingsSidebarTests {
     private static func projectPageIsUnderProjectsInTheSidebar() {
         expect(SettingsSection.project("repo-a").sidebarPage == .projects, "a project's page should sit under Projects")
         expect(SettingsSection.projects.sidebarPage == .projects, "Projects should be its own entry")
-        expect(SettingsSection.watcher.sidebarPage == .watcher, "a top-level page should be its own entry")
+        expect(SettingsSection.display.sidebarPage == .display, "a top-level page should be its own entry")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

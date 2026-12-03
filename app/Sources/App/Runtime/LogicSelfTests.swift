@@ -327,7 +327,7 @@ enum LogicSelfTests {
         ("testSettingsPagesOpenOnTheirFirstStop", testSettingsPagesOpenOnTheirFirstStop),
         ("testSettingsProjectPageStepsBackToProjects", testSettingsProjectPageStepsBackToProjects),
         ("testSettingsProjectsListNeverEditsAProject", testSettingsProjectsListNeverEditsAProject),
-        ("testWatcherSettingsKeyboardFocusAndCommandPersistence", testWatcherSettingsKeyboardFocusAndCommandPersistence),
+        ("testDisplaySettingsKeyboardFocusAndCommandPersistence", testDisplaySettingsKeyboardFocusAndCommandPersistence),
         ("testTrackerSettingsApplyAndPersistSpriteSizes", testTrackerSettingsApplyAndPersistSpriteSizes),
         ("testTmuxSettingsRendersAtSheetSize", testTmuxSettingsRendersAtSheetSize),
         ("testSettingsCloseDoesNotWaitForInFlightSaves", testSettingsCloseDoesNotWaitForInFlightSaves),
@@ -10954,7 +10954,7 @@ enum LogicSelfTests {
                    "tmux section should fit inside Settings, got \(size)")
     }
 
-    private static func testWatcherSettingsKeyboardFocusAndCommandPersistence() throws {
+    private static func testDisplaySettingsKeyboardFocusAndCommandPersistence() throws {
         let suiteName = "Questmaster.ReviewerTests.\(UUID())"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             throw TestFailure("test preferences should be available")
@@ -10966,29 +10966,36 @@ enum LogicSelfTests {
             modelClient: nil, effortClient: nil, runtime: RuntimeStore(sourceLabel: "test")
         )
         let model = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
-        model.selectSection(.watcher)
+        model.selectSection(.display)
         try expect(model.reviewerCommand == "tuicr pr", "Settings should default to tuicr")
         let tab = try keyEvent("\t", keyCode: 48)
         let enter = try keyEvent("\r", keyCode: 36)
-        try expect(model.reviewerFocused && !model.reviewerEditing, "the Watcher should open with its command highlighted, not typing")
-        try expect(model.handle(tab) && model.reviewerFocusNonce == 0 && !model.reviewerEditing, "Tab should take nothing on the Watcher")
+        let down = try keyEvent("j", keyCode: 38)
+        try expect(model.displayStop == .sprite(.attached) && !model.reviewerEditing,
+                   "Display should open on the attached sprite size, not typing")
+        try expect(model.handle(down) && model.displayStop == .sprite(.company),
+                   "j should move the highlight from the attached size to the workers beside master")
+        try expect(model.handle(down) && model.displayStop == .reviewer && !model.reviewerEditing,
+                   "j should move the highlight to the reviewer command, not typing")
+        try expect(model.handle(tab) && model.reviewerFocusNonce == 0 && !model.reviewerEditing, "Tab should take nothing on Display")
         try expect(model.handle(enter) && model.reviewerFocusNonce == 1 && model.reviewerEditing, "Return should start typing in the command field")
 
-        try expect(!model.handle(try keyEvent("J", keyCode: 38, modifierFlags: [.shift])) && model.section == .watcher,
+        try expect(!model.handle(try keyEvent("J", keyCode: 38, modifierFlags: [.shift])) && model.section == .display,
                    "letters should type while the command field has focus")
         model.setReviewerCommand("  custom-reviewer pr --split  ")
         let reopened = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
         try expect(reopened.reviewerCommand == "custom-reviewer pr --split", "a new Settings sheet should see the saved command")
         try expect(model.handle(enter) && !model.reviewerEditing, "Return should end the command's typing")
+        try expect(model.handle(down) && model.displayStop == .sprite(.attached),
+                   "j from the command should wrap to the attached size")
         model.setReviewerCommand(" ")
         try expect(PullRequestReviewerPreference.command(in: defaults) == "tuicr pr", "clearing the command should restore tuicr")
 
         let nextSection = try keyEvent("J", keyCode: 38, modifierFlags: [.shift])
-        try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should be the second section")
+        try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should follow Models")
         try expect(reopened.handle(nextSection) && reopened.section == .memory, "Memory should follow Projects while no project is listed")
-        try expect(reopened.handle(nextSection) && reopened.section == .tracker, "Tracker should follow Memory")
-        try expect(reopened.handle(nextSection) && reopened.section == .watcher, "Watcher should follow Tracker")
-        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Watcher")
+        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Memory")
+        try expect(reopened.handle(nextSection) && reopened.section == .display, "Display should follow Tmux and wrap to the top")
     }
 
     private static func testSettingsArrangeMovesAProjectWithShiftJAndK() throws {
@@ -11054,7 +11061,7 @@ enum LogicSelfTests {
 
         model.selectSection(.memory)
         try expect(model.handle(down) && model.memory.highlighted != .globalSwitch, "j should move the Memory highlight off the global switch")
-        model.selectSection(.tracker)
+        model.selectSection(.display)
         model.selectSection(.memory)
         try expect(model.memory.highlighted == .globalSwitch, "Memory should open on the global switch")
 
@@ -11066,7 +11073,7 @@ enum LogicSelfTests {
         model.tmux.details = TmuxSettingsModel(status: status)
         model.selectSection(.tmux)
         try expect(model.handle(down) && model.tmux.details?.focusedAction != TmuxSettingsAction.allCases.first, "j should move the Tmux highlight")
-        model.selectSection(.watcher)
+        model.selectSection(.display)
         model.selectSection(.tmux)
         try expect(model.tmux.details?.focusedAction == TmuxSettingsAction.allCases.first, "Tmux should open on its first action")
     }
@@ -11150,7 +11157,7 @@ enum LogicSelfTests {
             modelClient: nil, effortClient: nil, runtime: store
         )
         let model = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
-        model.selectSection(.tracker)
+        model.selectSection(.display)
         try expect(model.spriteSize(for: .attached) == .large && model.spriteSize(for: .company) == .standard,
                    "the saved worker preset should supply the attached size when no master preset was saved")
 
@@ -11172,7 +11179,7 @@ enum LogicSelfTests {
         let previousSize = try keyEvent("h", keyCode: 4)
         try expect(model.handle(previousSize) && model.handle(previousSize), "h should decrease the attached size to Small")
         try expect(waitUntil { shows(.master, at: 1) }, "the attached master should resize without another snapshot")
-        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.focusedSpriteSetting == .company,
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.displayStop == .sprite(.company),
                    "j should move from the shared attached size to the company size")
         try expect(model.handle(try keyEvent("l", keyCode: 37)), "l should increase the company size")
         try expect(waitUntil { shows(.familiar, at: 1) }, "a worker beside its master should grow while the attached preset is Small")

@@ -2,7 +2,7 @@
 
 - `o` opens the cursor row's PR page, as a click does. `d` opens its diff in the terminal. Return and keypad Enter
   are unbound in Watcher. `y` copies the PR ID (`host/owner/repo#number`), and `Y` copies its URL.
-- Settings → Watcher saves the reviewer command as it is edited. The default is `tuicr pr`. The PR URL is passed as
+- Settings → Display, in its Watcher section, saves the reviewer command as it is edited. The default is `tuicr pr`. The PR URL is passed as
   the final argument. A review pane is tagged by PR and command in the attached tmux session. Reopening it selects the
   same pane while it is live, including after a window rename. A successful quit closes the review pane and its window
   if it was the only pane. A failed reviewer keeps its output in the pane and restarts there on the next `d`.
