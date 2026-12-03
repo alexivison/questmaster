@@ -8,20 +8,30 @@ and the Quest Log's own menu shortcuts still work through the menu's modal routi
 path's, the prompt's), then `ModalKeys.command` (`Core/Navigation/ModalKeys.swift`). A sheet states whether it has text
 fields (`ModalKeyContext.hasTextFields`), and the focused part decides the rest:
 
-- **A form with text fields** (New Session, Settings' Models or Watcher, Add or Edit Project, the tracker's edit sheets, New Quest): Tab, ⇧Tab, ⌃J and
+- **A form with text fields** (New Session, Add Project, the tracker's edit sheets, New Quest): Tab, ⇧Tab, ⌃J and
   ⌃K move between its fields, from a select too, so a form never gets stuck. j and k type. The prompt keeps Tab as text.
-- **A list or a select-only modal** (the Projects list, the Quest Log's list, a delete confirmation,
-  Tracker's sprite sizes, Edit Repo's colour): j and k move its rows or fields. Tab, ⇧Tab, ⌃J and ⌃K take the press and do nothing, so it never
-  reaches the terminal.
+- **A list or a select-only modal** (the Quest Log's list, a delete confirmation, Edit Repo's colour): j and k move its rows
+  or fields. Tab, ⇧Tab, ⌃J and ⌃K take the press and do nothing, so it never reaches the terminal.
 - **Arrows**: ↑ and ↓ never move a modal. A suggestion dropdown takes them first (`suggestionUp` and `suggestionDown`),
   a text field's caret takes them, and anywhere else they are taken and do nothing.
 - **Unchanged**: ⇧⌘J and ⇧⌘K move in every modal; ←/→ and h/l cycle a select; ⇧⌘H and ⇧⌘L as before; Return and Esc as
-  before. Settings' own keys (H/L, [ and ], e, R, n, K and J) stay outside a model or reasoning search; printable
-  keys in those searches type, and Tab or Return picks a suggestion. ⌥k is no field key.
-- **Settings' model and reasoning pickers**: printable keys, including h/l and j/k, start a search. ←/→ cycle in
-  SELECT; Esc or leaving the field discards the query without changing its default.
-- **Settings' Watcher command** uses the form's movement keys and Return to switch between the sidebar and the command
-  field. While editing, letters belong to the command. In the sidebar, J/K move between sections.
+  before; in a search, printable keys type, and Tab or Return picks a suggestion. ⌥k is no field key.
+
+**Settings** is not a modal: it has its own key model, the same on every page (`Core/Settings/SettingsKeys.swift`, routed by
+`SettingsSheetModel.handle`). It takes no `ModalKeys`.
+
+- j and k (⇧⌘J, ⇧⌘K) move between the page's stops. h and l, ← and → (⇧⌘H, ⇧⌘L) change the focused stop's value; a stop with
+  no value takes the key and does nothing.
+- Return (⌘Return) acts on the focused stop: it opens, toggles, runs, or enters its field or search. Return on a field that
+  is taking typing ends it.
+- Esc leaves the focused field or search, cancels arranging, goes from a project's page back to Projects, and otherwise
+  closes Settings.
+- K and J step the sidebar's pages; from a project's page they step from Projects. [ and ] switch agent tabs on Models only.
+  On Projects, r arranges and n adds; while arranging, K and J move the row.
+- Space, ↑, ↓, Tab, ⇧Tab, ⌃J and ⌃K take nothing outside a field. Inside one, Tab, ⇧Tab, ⌃J and ⌃K are swallowed, and typed
+  letters belong to the field. No letter starts a search from the normal state.
+- Each page opens on its first stop: Models on the master model, Projects and Memory on their first row, Tmux on its first
+  action, a project's page on its name. Esc from a project's page returns to Projects with that project's row highlighted.
 - **The Quest Log** applies the rule per focused part: its filter is a text field, its list is a list
   (`ListCapabilities.modalMoves`). With no suggestion showing, the filter's ↑/↓ are the caret's (`FilterFieldKey`'s
   `arrowsMoveList` is off there), while ⌃p and ⌃n still move the list, as vim's previous and next do.

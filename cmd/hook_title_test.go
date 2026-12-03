@@ -36,6 +36,42 @@ func TestFirstPromptTitleDoesNotOverrideConcurrentExplicitRename(t *testing.T) {
 	}
 }
 
+// A worker's title is chosen by its master and checked for uniqueness at
+// spawn and rename, so the first-prompt hook never replaces or fills it.
+func TestFirstPromptTitleLeavesWorkerTitleAlone(t *testing.T) {
+	tests := []struct {
+		name  string
+		title string
+		extra map[string]string
+	}{
+		{name: "provisional", title: "repo", extra: map[string]string{"parent_session": "qm-master", "title_provisional": "1"}},
+		{name: "blank", title: "", extra: map[string]string{"parent_session": "qm-master"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _ := newTestRunner(t)
+			store := newManifestStoreStub("qm-t", tc.extra)
+			store.manifest.Title = tc.title
+			store.manifest.Agents = []state.AgentManifest{{Name: "claude", Role: "agent"}}
+			tmuxStub := &tmuxEnvStub{}
+			r.Store = store
+			r.TmuxClient = tmuxStub
+
+			var stderr bytes.Buffer
+			maybeDeriveTitle(t.Context(), r, "qm-t", "Derived title", &stderr)
+			if stderr.Len() != 0 {
+				t.Fatalf("hook stderr = %q", stderr.String())
+			}
+			if store.manifest.Title != tc.title {
+				t.Fatalf("worker title = %q, want %q", store.manifest.Title, tc.title)
+			}
+			if len(tmuxStub.paneTitleCalls) != 0 {
+				t.Fatalf("pane title calls = %+v, want none", tmuxStub.paneTitleCalls)
+			}
+		})
+	}
+}
+
 func TestFirstPromptTitleTargetsAdoptedAgentPane(t *testing.T) {
 	r, _ := newTestRunner(t)
 	store := newManifestStoreStub("qm-t", map[string]string{"adopted_pane": "%7"})

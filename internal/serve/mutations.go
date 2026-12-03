@@ -377,11 +377,27 @@ func (s *Server) mutateRename(ctx context.Context, payload mutationPayload) (any
 		return nil, err
 	}
 	agentSession := len(manifest.Agents) > 0
-	if err := store.Update(sessionID, func(m *state.Manifest) {
-		m.Title = title
-		m.SetExtra("title_locked", "1")
-		delete(m.Extra, "title_provisional")
-	}); err != nil {
+	commit := func() error {
+		return store.Update(sessionID, func(m *state.Manifest) {
+			m.Title = title
+			m.SetExtra("title_locked", "1")
+			delete(m.Extra, "title_provisional")
+		})
+	}
+	if masterID := manifest.ExtraString("parent_session"); state.IsValidSessionID(masterID) {
+		// A worker's title must stay unique among its master's workers. The
+		// master's lifecycle lock orders this check against spawns and other
+		// renames under the same master.
+		err = store.WithLifecycleLockContext(ctx, masterID, func() error {
+			if err := store.CheckWorkerTitle(masterID, title, sessionID); err != nil {
+				return err
+			}
+			return commit()
+		})
+	} else {
+		err = commit()
+	}
+	if err != nil {
 		return nil, err
 	}
 	if agentSession {

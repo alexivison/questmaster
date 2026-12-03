@@ -63,28 +63,24 @@ final class SettingsProjectsModel: ObservableObject {
         highlightRow(highlightIndex + delta)
     }
 
-    /// The Projects keys, taken before the shared modal keys (`ModalKeys`), which move the highlight with j and k. False
-    /// leaves the press to them.
-    func handleKey(_ press: Keymap.KeyPress) -> Bool {
-        if isArranging {
-            return handleArrangingKey(press)
+    /// Opening the list puts the highlight on its first row. Arranging keeps its own highlight, so it is left alone.
+    func showFirstRow() {
+        guard !isArranging else {
+            return
         }
-        if Keymap.matches(press, .arrangeProjects) {
-            beginArrange()
-            return true
-        }
-        if Keymap.matches(press, .addProject) {
-            addProject()
-            return true
-        }
-        if Keymap.matches(press, .edit) {
-            editRow(at: highlightIndex)
-            return true
-        }
-        return false
+        highlight = 0
     }
 
-    /// Return: Save while arranging, otherwise edit the highlighted row.
+    /// Going back from a project's page highlights that project's row, so the cursor stays where it was. A project the list
+    /// no longer shows keeps the first row the list opened on.
+    func highlightProject(_ projectID: String) {
+        guard !isArranging, let index = ProjectListEntry.index(ofProject: projectID, in: entries) else {
+            return
+        }
+        highlight = index
+    }
+
+    /// Return on the highlighted row: Save while arranging, otherwise open the row (`editRow`).
     func submit() {
         if isArranging {
             saveArrange()
@@ -135,7 +131,8 @@ final class SettingsProjectsModel: ObservableObject {
         }
     }
 
-    /// The quill and Return on a row: a project opens its settings page, and a folder opens Add Project with its path filled in.
+    /// Return or a click on a row: a project opens its settings page, and a folder opens Add Project with its path filled in.
+    /// The Projects list edits nothing itself: a project's name, colour and memory are changed on its page.
     func editRow(at index: Int) {
         let entries = entries
         guard entries.indices.contains(index) else {
@@ -164,19 +161,6 @@ final class SettingsProjectsModel: ObservableObject {
             return nil
         }
         return entries[highlightIndex]
-    }
-
-    private func handleArrangingKey(_ press: Keymap.KeyPress) -> Bool {
-        if Keymap.matches(press, .moveRowUp) {
-            arrangement?.moveHighlightedRow(by: -1)
-            return true
-        }
-        if Keymap.matches(press, .moveRowDown) {
-            arrangement?.moveHighlightedRow(by: 1)
-            return true
-        }
-        // Arrange, add and edit mean nothing while arranging, so their presses are taken and do nothing.
-        return Keymap.matches(press, .arrangeProjects) || Keymap.matches(press, .addProject) || Keymap.matches(press, .edit)
     }
 
     /// Ends arrange mode with the highlight where the arranged list left it.

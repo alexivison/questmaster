@@ -43,13 +43,14 @@ struct ProjectRowGlyph: View {
 }
 
 /// One project in the Projects list: its name in the project's colour, or the row look's own text without one, and its
-/// folder under it. At rest the quill opens its settings page. Arranging puts the arrow column on its left.
+/// folder under it. At rest a click on the row, or its quill, opens its settings page; Return does the same from the
+/// highlight. Arranging puts the arrow column on its left, and a click only highlights the row.
 struct SettingsProjectRow: View {
     let project: TrackerProject
     let look: RowLook
     let arranging: Bool
     let onSelect: () -> Void
-    let onEdit: () -> Void
+    let onOpen: () -> Void
     let onMove: (Int) -> Void
 
     var body: some View {
@@ -60,14 +61,20 @@ struct SettingsProjectRow: View {
             nameAndPath
             if !arranging {
                 ProjectRowGlyph(icon: .castEditQuill, color: look.icon.color)
-                    .onTapGesture(perform: onEdit)
+                    .onTapGesture(perform: onOpen)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                     .padding(.trailing, ProjectRowMetrics.trailingInset)
             }
         }
         .frame(maxWidth: .infinity, minHeight: ProjectRowMetrics.height, maxHeight: ProjectRowMetrics.height, alignment: .topLeading)
         .stateRow(look, scoopRadius: ListItemMetrics.scoopRadius)
-        .onTapGesture(perform: onSelect)
+        .onTapGesture {
+            if arranging {
+                onSelect()
+            } else {
+                onOpen()
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Project \(project.name)")
     }
@@ -124,8 +131,8 @@ struct SettingsProjectRow: View {
 }
 
 /// A folder without a project, in the project row's shape and dimmed: its name and its path in meta text, the session
-/// count on the name's line, and a `+` where the quill sits. The `+` and Edit (e, Return) open Add Project with the
-/// path filled in.
+/// count on the name's line, and a `+` where the quill sits. The `+` and Return (or n) open Add Project with the path
+/// filled in.
 struct SettingsFolderRow: View {
     let folder: TrackerUnlistedFolder
     let look: RowLook

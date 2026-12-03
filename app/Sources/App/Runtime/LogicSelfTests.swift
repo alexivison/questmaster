@@ -324,6 +324,9 @@ enum LogicSelfTests {
         ("testSettingsSearchPicksDefaultsWithoutSavingQueries", testSettingsSearchPicksDefaultsWithoutSavingQueries),
         ("testSettingsSearchOwnsTypingAndRestoresOnEscape", testSettingsSearchOwnsTypingAndRestoresOnEscape),
         ("testSettingsArrangeMovesAProjectWithShiftJAndK", testSettingsArrangeMovesAProjectWithShiftJAndK),
+        ("testSettingsPagesOpenOnTheirFirstStop", testSettingsPagesOpenOnTheirFirstStop),
+        ("testSettingsProjectPageStepsBackToProjects", testSettingsProjectPageStepsBackToProjects),
+        ("testSettingsProjectsListNeverEditsAProject", testSettingsProjectsListNeverEditsAProject),
         ("testWatcherSettingsKeyboardFocusAndCommandPersistence", testWatcherSettingsKeyboardFocusAndCommandPersistence),
         ("testTrackerSettingsApplyAndPersistSpriteSizes", testTrackerSettingsApplyAndPersistSpriteSizes),
         ("testTmuxSettingsRendersAtSheetSize", testTmuxSettingsRendersAtSheetSize),
@@ -10966,23 +10969,17 @@ enum LogicSelfTests {
         model.selectSection(.watcher)
         try expect(model.reviewerCommand == "tuicr pr", "Settings should default to tuicr")
         let tab = try keyEvent("\t", keyCode: 48)
-        let backTab = try keyEvent("\t", keyCode: 48, modifierFlags: [.shift])
         let enter = try keyEvent("\r", keyCode: 36)
-        try expect(model.handle(tab) && model.reviewerFocusNonce == 1, "Tab should focus the reviewer command from the sidebar")
+        try expect(model.reviewerFocused && !model.reviewerEditing, "the Watcher should open with its command highlighted, not typing")
+        try expect(model.handle(tab) && model.reviewerFocusNonce == 0 && !model.reviewerEditing, "Tab should take nothing on the Watcher")
+        try expect(model.handle(enter) && model.reviewerFocusNonce == 1 && model.reviewerEditing, "Return should start typing in the command field")
 
-        model.setReviewerFieldFocus(true)
-        let sidebarFocus = model.sinkNonce
-        try expect(model.handle(backTab) && !model.reviewerFieldFocused && model.sinkNonce == sidebarFocus + 1,
-                   "Shift-Tab should move focus back to the sidebar")
-        try expect(model.handle(enter) && model.reviewerFocusNonce == 2, "Return should focus the command field")
-
-        model.setReviewerFieldFocus(true)
         try expect(!model.handle(try keyEvent("J", keyCode: 38, modifierFlags: [.shift])) && model.section == .watcher,
                    "letters should type while the command field has focus")
         model.setReviewerCommand("  custom-reviewer pr --split  ")
         let reopened = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
         try expect(reopened.reviewerCommand == "custom-reviewer pr --split", "a new Settings sheet should see the saved command")
-        try expect(model.handle(enter) && !model.reviewerFieldFocused, "Return should leave the command field")
+        try expect(model.handle(enter) && !model.reviewerEditing, "Return should end the command's typing")
         model.setReviewerCommand(" ")
         try expect(PullRequestReviewerPreference.command(in: defaults) == "tuicr pr", "clearing the command should restore tuicr")
 
@@ -11025,6 +11022,117 @@ enum LogicSelfTests {
         try expect(model.projects.projectRows.map(\.name) == ["alpha", "gamma", "beta"], "J should move beta down, got \(model.projects.projectRows.map(\.name))")
         try expect(try press("K", ignoring: "K", keyCode: 40, flags: .shift), "K should be taken")
         try expect(model.projects.projectRows.map(\.name) == ["alpha", "beta", "gamma"], "K should move beta back up, got \(model.projects.projectRows.map(\.name))")
+    }
+
+    /// Each page opens on its first stop: Models on the master model, Projects and Memory on their first row, Tmux on its first
+    /// action. A page's highlight moves with j and comes back to the top when the page is opened again.
+    private static func testSettingsPagesOpenOnTheirFirstStop() throws {
+        let runtime = RuntimeStore(sourceLabel: "test")
+        let projects = ["alpha", "beta"].map { TrackerProject(id: "/p/\($0)", name: $0, path: "/p/\($0)") }
+        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [], projects: projects)))
+        let model = SettingsSheetModel(
+            presentation: SettingsSheetPresentation(
+                mutationClient: StubMutationClient(result: .success(ServeMutationAck(data: nil))),
+                modelClient: nil,
+                effortClient: nil,
+                runtime: runtime
+            ),
+            dismiss: {}
+        )
+        let down = try keyEvent("j", keyCode: 38)
+
+        model.focus(role: "worker", field: .effort)
+        model.selectSection(.projects)
+        model.selectSection(.modelsAndReasoning)
+        try expect(model.state.focusedRoleIndex == 0 && model.state.focusedField == .model, "Models should open on the master model")
+
+        model.selectSection(.projects)
+        try expect(model.handle(down) && model.projects.highlightIndex == 1, "j should move the Projects highlight to beta")
+        model.selectSection(.memory)
+        model.selectSection(.projects)
+        try expect(model.projects.highlightIndex == 0, "Projects should open on its first row")
+
+        model.selectSection(.memory)
+        try expect(model.handle(down) && model.memory.highlighted != .globalSwitch, "j should move the Memory highlight off the global switch")
+        model.selectSection(.tracker)
+        model.selectSection(.memory)
+        try expect(model.memory.highlighted == .globalSwitch, "Memory should open on the global switch")
+
+        let status = TmuxConfigStatus(
+            config: "/tmp/example/tmux/questmaster.conf", enforced: "/tmp/example/tmux/enforced.questmaster.conf",
+            effectiveLabel: "questmaster", running: true, startedUnix: 100, sessions: 1,
+            editedSinceStart: true, enforcedPending: true, templateVersion: 1, builtinTemplateVersion: 3
+        )
+        model.tmux.details = TmuxSettingsModel(status: status)
+        model.selectSection(.tmux)
+        try expect(model.handle(down) && model.tmux.details?.focusedAction != TmuxSettingsAction.allCases.first, "j should move the Tmux highlight")
+        model.selectSection(.watcher)
+        model.selectSection(.tmux)
+        try expect(model.tmux.details?.focusedAction == TmuxSettingsAction.allCases.first, "Tmux should open on its first action")
+    }
+
+    /// Return opens a project's page from the list, and the sidebar keeps Projects selected while it is open. Esc goes back to
+    /// Projects with that project's row highlighted. K steps the sidebar from Projects, not from the project, and any other entry
+    /// to Projects opens on its first row.
+    private static func testSettingsProjectPageStepsBackToProjects() throws {
+        let runtime = RuntimeStore(sourceLabel: "test")
+        let projects = ["alpha", "beta"].map { TrackerProject(id: "/p/\($0)", name: $0, path: "/p/\($0)") }
+        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [], projects: projects)))
+        var dismissed = false
+        let model = SettingsSheetModel(
+            presentation: SettingsSheetPresentation(
+                mutationClient: StubMutationClient(result: .success(ServeMutationAck(data: nil))),
+                modelClient: nil,
+                effortClient: nil,
+                runtime: runtime
+            ),
+            dismiss: { dismissed = true }
+        )
+        model.selectSection(.projects)
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.projects.highlightIndex == 1, "j should highlight beta")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should open the highlighted project")
+        try expect(model.section == .project("/p/beta"), "Return should open beta's page, got \(model.section)")
+        try expect(model.section.sidebarPage == .projects, "a project's page should keep Projects selected in the sidebar")
+        try expect(model.projectSettings.focus == .name && !model.projectSettings.isEditing, "a project's page should open on its name, not typing")
+
+        try expect(model.handle(try keyEvent("K", keyCode: 40, modifierFlags: .shift)) && model.section == .modelsAndReasoning,
+                   "K on a project's page should step the sidebar from Projects, to Models")
+        try expect(model.handle(try keyEvent("J", keyCode: 38, modifierFlags: .shift)) && model.section == .projects,
+                   "J from Models should reach Projects")
+        try expect(model.projects.highlightIndex == 0,
+                   "a sidebar entry to Projects should open on its first row, got \(model.projects.highlightIndex)")
+
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.projects.highlightIndex == 1, "j should highlight beta again")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && model.section == .project("/p/beta"), "Return should reopen beta")
+        try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && model.section == .projects && !dismissed,
+                   "Esc on a project's page should go back to Projects")
+        try expect(model.projects.highlightIndex == 1,
+                   "Esc should return to Projects with beta's row highlighted, got \(model.projects.highlightIndex)")
+
+        try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && dismissed, "Esc on Projects, a top-level page, should close Settings")
+    }
+
+    /// The Projects list only opens, adds and arranges: e takes nothing, n opens Add Project, and r arranges until Esc.
+    private static func testSettingsProjectsListNeverEditsAProject() throws {
+        let runtime = RuntimeStore(sourceLabel: "test")
+        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [], projects: [TrackerProject(id: "/p/alpha", name: "alpha", path: "/p/alpha")])))
+        let model = SettingsSheetModel(
+            presentation: SettingsSheetPresentation(
+                mutationClient: StubMutationClient(result: .success(ServeMutationAck(data: nil))),
+                modelClient: nil,
+                effortClient: nil,
+                runtime: runtime
+            ),
+            dismiss: {}
+        )
+        model.selectSection(.projects)
+        try expect(model.handle(try keyEvent("e", keyCode: 14)) && model.projects.editing == nil && model.section == .projects,
+                   "e should take nothing on the Projects list")
+        try expect(model.handle(try keyEvent("n", keyCode: 45)) && model.projects.editing != nil, "n should open Add Project")
+        model.projects.editing = nil
+        try expect(model.handle(try keyEvent("r", keyCode: 15)) && model.projects.isArranging, "r should start arranging")
+        try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && !model.projects.isArranging && model.section == .projects,
+                   "Esc should cancel arranging and stay on Projects")
     }
 
     private static func testTrackerSettingsApplyAndPersistSpriteSizes() throws {
@@ -11186,9 +11294,9 @@ enum LogicSelfTests {
         try expect(modelClient.requests.count == initialRequestCount, "disabled fields must not fetch additional suggestions")
         try expect(!mutationClient.requests.contains(where: { $0.method == "role_default.set" }), "disabled fields must not write model or effort defaults")
 
-        try expect(model.handle(try keyEvent("\t", keyCode: 48)), "Tab should reach the disabled agent toggle")
+        try expect(model.handle(try keyEvent("k", keyCode: 40)), "k should reach the disabled agent toggle")
         try expect(model.isAvailabilityToggleFocused(for: "claude"), "the disabled agent toggle should receive keyboard focus")
-        try expect(model.handle(try keyEvent(" ", keyCode: 49)), "Space should activate the toggle while role fields are off")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should activate the toggle while role fields are off")
         try waitForMainQueue("enable acknowledgment and refetch", until: { model.isAgentEnabled("claude") && !model.isSavingAvailability(for: "claude") })
         try expect(modelClient.requests.count == initialRequestCount + roleCount, "enabling an agent should refetch both role model lists")
         try expect(!model.state.rows[0].hasResolvedModelOptions, "fresh options should load after enabling")
@@ -11261,23 +11369,28 @@ enum LogicSelfTests {
         }
         model.selectTab(codexIndex)
 
-        let tab = try keyEvent("\t", keyCode: 48)
+        let down = try keyEvent("j", keyCode: 38)
         for _ in 0..<RoleDefaultsSettingsModel.focusableFieldCount {
-            try expect(model.handle(tab), "Tab should move around the agent's form")
+            try expect(model.handle(down), "j should move down the agent's form")
         }
-        try expect(model.isAvailabilityToggleFocused(for: "codex"), "Tab after the last role field should reach the switch")
-        try expect(model.handle(tab) && !model.isAvailabilityToggleFocused(for: "codex"),
-                   "Tab from the switch should return to the first role field")
+        try expect(model.isAvailabilityToggleFocused(for: "codex"), "j after the last role field should reach the switch")
+        try expect(model.handle(down) && !model.isAvailabilityToggleFocused(for: "codex"),
+                   "j from the switch should return to the first role field")
         try expect(model.state.focusedRoleIndex == 0 && model.state.focusedField == .model, "Master Model should be the first role field")
 
         model.state.setModelOptions([SessionModelOption(id: "example-model", label: "Example")], defaultModel: "example-model", agent: "codex", role: "master")
         model.search(role: "master", field: .model)
         model.typePickerText("unfinished query", role: "master", field: .model)
         try expect(model.state.pickerMode == .search, "the Model field should be editing before Shift-Tab")
-        try expect(model.handle(try keyEvent("\t", keyCode: 48, modifierFlags: .shift)), "Shift-Tab should leave the Model field")
-        try expect(model.isAvailabilityToggleFocused(for: "codex") && model.state.pickerMode == .select,
-                   "moving to the switch should close the Model search")
-        try expect(model.handle(try keyEvent(" ", keyCode: 49)), "Space should toggle the focused switch")
+        try expect(model.handle(try keyEvent("\t", keyCode: 48, modifierFlags: .shift)) && model.state.pickerMode == .search,
+                   "Shift-Tab should take nothing in the Model field")
+        try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && model.state.pickerMode == .select,
+                   "Escape should leave the Model search")
+        try expect(model.handle(try keyEvent("k", keyCode: 40)) && model.isAvailabilityToggleFocused(for: "codex"),
+                   "k from the first role field should reach the switch")
+        try expect(model.handle(try keyEvent(" ", keyCode: 49)) && model.isAgentEnabled("codex"),
+                   "Space should take nothing on the focused switch")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should toggle the focused switch")
         try waitForMainQueue("availability save", until: { !model.isSavingAvailability(for: "codex") })
         let mutations = client.requests.filter { $0.method == "agent_availability.set" }
         try expect(mutations.count == 1 && mutations.first?.data == ["agent": "codex", "enabled": "false"],
@@ -11397,7 +11510,7 @@ enum LogicSelfTests {
         model.state.setModelOptions(options, defaultModel: "model-a", agent: "codex", role: "worker")
         model.state.setEffortOptions(["low", "high"], defaultLevel: "low", agent: "codex", role: "master")
 
-        try expect(model.handle(try keyEvent("e", keyCode: 14)), "typing should start a model search")
+        try expect(model.handle(try keyEvent("e", keyCode: 14)) && model.state.pickerMode == .select, "a typed letter should not start a model search")
         model.typePickerText("extended", role: "master", field: .model)
         try expect(mutationClient.sentRequests.isEmpty && effortClient.requests.isEmpty, "search queries must neither save nor fetch reasoning levels")
         try expect(model.focusNonce(role: "master", field: .model) == 1, "starting the search should move the caret into the model field")
@@ -11406,10 +11519,11 @@ enum LogicSelfTests {
         try expect(effortClient.requests.last?.model == "model-b", "a picked model should refresh reasoning levels for that model")
         try waitForMainQueueTurn()
 
-        try expect(model.handle(try keyEvent("\t", keyCode: 48)), "Tab should move to reasoning after the pick")
+        try expect(model.handle(try keyEvent("j", keyCode: 38)), "j should move to reasoning after the pick")
         try expect(model.state.focusedField == .effort, "reasoning should be its own focus stop")
-        try expect(model.handle(try keyEvent("h", keyCode: 4)), "h should start a reasoning search")
-        try expect(model.handle(try keyEvent("\t", keyCode: 48)), "Tab should pick the reasoning suggestion")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && model.state.pickerMode == .search, "Return should start a reasoning search")
+        model.typePickerText("high", role: "master", field: .effort)
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should pick the reasoning suggestion")
         try expect(mutationClient.sentRequests.count == 2 && mutationClient.sentRequests[1].data["reasoning_effort"] == "high", "a reasoning pick should save its selected level")
 
         model.search(role: "worker", field: .model)
@@ -11434,8 +11548,10 @@ enum LogicSelfTests {
         try expect(model.state.text(role: "master", field: .model) == "Standard", "cancel should restore the configured model")
 
         model.search(role: "master", field: .model)
-        try expect(model.handle(try keyEvent("j", keyCode: 38, modifierFlags: .control)), "control-j should leave a searchable field")
-        try expect(model.state.focusedField == .effort && model.state.pickerMode == .select, "leaving a field should discard its query")
+        try expect(model.handle(try keyEvent("j", keyCode: 38, modifierFlags: .control)) && model.state.pickerMode == .search,
+                   "control-j should take nothing in a searchable field")
+        try expect(model.handle(try keyEvent("J", keyCode: 38, modifierFlags: [.shift, .command])) && model.state.focusedField == .effort && model.state.pickerMode == .select,
+                   "shift-command-j should leave a searchable field and discard its query")
         try expect(mutationClient.sentRequests.isEmpty, "cancelled and abandoned searches must never persist")
         try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && dismissed, "Escape outside a search should close Settings")
     }

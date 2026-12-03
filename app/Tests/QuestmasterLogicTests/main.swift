@@ -56,6 +56,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("ProjectSettingsTests") { ProjectSettingsTests.run() }
         timed("ProjectMemoryEditTests") { ProjectMemoryEditTests.run() }
         timed("SettingsSidebarTests") { SettingsSidebarTests.run() }
+        timed("SettingsKeysTests") { SettingsKeysTests.run() }
         timed("MemorySettingsTests") { MemorySettingsTests.run() }
         timed("ShellChromeTests") { ShellChromeTests.run() }
         timed("CaffeineStateTests") { CaffeineStateTests.run() }
