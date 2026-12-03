@@ -30,8 +30,32 @@ public enum WorkerChatRarity: Equatable {
     case epic
 }
 
+/// What a line says, which sets how the compact view cuts it. A kind's `compactLimit` is how many lines it takes before it is
+/// cut with a tail ellipsis; a kind with none is never cut.
+public enum WorkerChatLineKind: Equatable, Sendable {
+    /// A worker's narration (a say) and its closing message.
+    case speech
+    /// A worker's thinking.
+    case thinking
+    /// An order the worker received. The line draws no text of its own today, so the cap is for a line that later does.
+    case orders
+    /// A report the worker sent: "Used [Debriefing Stone]: text".
+    case report
+    /// Status, cast, possession and summon lines: short, and never cut.
+    case uncut
+
+    public var compactLimit: Int? {
+        switch self {
+        case .thinking: 1
+        case .speech, .orders, .report: 2
+        case .uncut: nil
+        }
+    }
+}
+
 /// One feed entry: its HH:MM time, the agent whose logo it shows, and its text runs. `workerID` and `action` are what
-/// the log filter matches; a line drawn outside the store (a fixture) leaves them at their defaults.
+/// the log filter matches, and `kind` is what the compact view cuts by; a line drawn outside the store (a fixture) leaves
+/// them at their defaults.
 public struct WorkerChatLine: Identifiable, Equatable {
     public let id: String
     public let time: String
@@ -39,14 +63,41 @@ public struct WorkerChatLine: Identifiable, Equatable {
     public let segments: [WorkerChatSegment]
     public let workerID: String
     public let action: WorkerLogAction
+    public let kind: WorkerChatLineKind
 
-    public init(id: String, time: String, agent: String, segments: [WorkerChatSegment], workerID: String = "", action: WorkerLogAction = .message) {
+    public init(
+        id: String,
+        time: String,
+        agent: String,
+        segments: [WorkerChatSegment],
+        workerID: String = "",
+        action: WorkerLogAction = .message,
+        kind: WorkerChatLineKind = .speech
+    ) {
         self.id = id
         self.time = time
         self.agent = agent
         self.segments = segments
         self.workerID = workerID
         self.action = action
+        self.kind = kind
+    }
+}
+
+extension WorkerChatLine {
+    /// How many lines the line draws, or nil for all of them: in the full transcript, once the user has opened it, or when
+    /// its kind is never cut.
+    public func visibleLineLimit(fullTranscript: Bool, isOpened: Bool) -> Int? {
+        guard !fullTranscript, !isOpened else {
+            return nil
+        }
+        return kind.compactLimit
+    }
+
+    /// Whether a click opens or closes the line: a line the compact view can cut, and only while the view is compact. A line
+    /// that fits its limit changes nothing on screen when clicked.
+    public func opensOnClick(fullTranscript: Bool) -> Bool {
+        !fullTranscript && kind.compactLimit != nil
     }
 }
 
@@ -74,6 +125,18 @@ struct WorkerChatRecord: Equatable {
     let workerID: String
     let kind: Kind
     let text: String
+}
+
+extension WorkerChatRecord.Kind {
+    var lineKind: WorkerChatLineKind {
+        switch self {
+        case .say, .message: .speech
+        case .thinking: .thinking
+        case .report: .report
+        case .instructions: .orders
+        case .status, .action, .summon, .dismiss, .mode: .uncut
+        }
+    }
 }
 
 /// Lines built from a record list. `sources[i]` lists the sequences of the records that line `i` shows.
@@ -115,18 +178,26 @@ public enum WorkerChatLineBuilder {
             case .record(let record): record.kind.logAction
             }
         }
+
+        var kind: WorkerChatLineKind {
+            switch body {
+            case .run: .uncut
+            case .record(let record): record.kind.lineKind
+            }
+        }
     }
 
     /// `records` must already be in chronological order. Same-worker actions in one minute fold
     /// unless a same-worker non-action or earlier-arriving other-worker line follows the run. An `instructions`
     /// record absorbs the same worker's next record when that is a `working` status (the turn the orders started), so
     /// the two show as one line; other workers' lines in between leave the fold open, and any other record of the
-    /// worker, a status other than working included, closes it.
+    /// worker, a status other than working included, closes it. `home` is the folder every line shows as `~`.
     static func build(
         from records: [WorkerChatRecord],
         names: [String: String],
         agents: [String: String],
-        calendar: Calendar
+        calendar: Calendar,
+        home: String
     ) -> WorkerChatLineBuild {
         var drafts: [Draft] = []
         var openRuns: [String: Int] = [:]
@@ -168,13 +239,22 @@ public enum WorkerChatLineBuilder {
                     id: draft.id,
                     time: timeLabel(draft.timestamp, calendar: calendar),
                     agent: agents[draft.workerID] ?? "",
-                    segments: [WorkerChatSegment(displayName(names[draft.workerID] ?? draft.workerID) + ":", .name)] + segments(for: draft.body),
+                    segments: abbreviatingHome(
+                        [WorkerChatSegment(displayName(names[draft.workerID] ?? draft.workerID) + ":", .name)] + segments(for: draft.body),
+                        home: home
+                    ),
                     workerID: draft.workerID,
-                    action: draft.action
+                    action: draft.action,
+                    kind: draft.kind
                 )
             },
             sources: drafts.map(\.sources)
         )
+    }
+
+    /// The segments with the home folder shown as `~` (`WorkerChatHomePath`). Display only: the records keep their text.
+    private static func abbreviatingHome(_ segments: [WorkerChatSegment], home: String) -> [WorkerChatSegment] {
+        segments.map { WorkerChatSegment(WorkerChatHomePath.abbreviate($0.text, home: home), $0.style) }
     }
 
     static func displayName(_ title: String) -> String {

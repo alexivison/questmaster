@@ -113,7 +113,10 @@ struct WorkerChatDockView: View {
                         revision: store.revision,
                         trimCount: store.trimCount,
                         appended: store.lastUpdateAppended,
-                        topInset: chipSummary == nil && tag == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap
+                        topInset: chipSummary == nil && tag == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap,
+                        fullTranscript: store.isFullTranscript,
+                        openedLineIDs: store.openedLineIDs,
+                        onToggleLine: store.toggleLineOpen
                     )
                 }
                 readNotice
@@ -182,12 +185,16 @@ struct WorkerChatFeedView: View {
     let appended: Bool
     /// How far the first line sits under the feed's top edge: `contentGap` under a chip, `bodyTopInset` under the bar.
     var topInset: CGFloat = WorkerChatMetrics.inset
+    /// The rows' view mode and open lines (`WorkerChatRows`); the defaults draw every line in full.
+    var fullTranscript = true
+    var openedLineIDs: Set<String> = []
+    var onToggleLine: (String) -> Void = { _ in }
 
     var body: some View {
         GeometryReader { viewport in
             ListScrollView(topFadeHeight: topInset) {
                 VStack(alignment: .leading, spacing: 0) {
-                    WorkerChatRows(lines: lines)
+                    WorkerChatRows(lines: lines, fullTranscript: fullTranscript, openedLineIDs: openedLineIDs, onToggleLine: onToggleLine)
                 }
                 // The follower sits on the rows, not the padded frame: a short feed's frame keeps the viewport's
                 // height, so only the rows' own frame shows an arrival.
@@ -382,11 +389,20 @@ final class WorkerChatBottomFollowerView: NSView {
 
 struct WorkerChatRows: View {
     let lines: [WorkerChatLine]
+    /// Draws every line in full. The dock passes its store's mode; the design renders and the scroll tests keep the default.
+    var fullTranscript = true
+    var openedLineIDs: Set<String> = []
+    var onToggleLine: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: WorkerChatMetrics.itemGap) {
             ForEach(lines) { line in
-                WorkerChatLineView(line: line)
+                WorkerChatLineView(
+                    line: line,
+                    lineLimit: line.visibleLineLimit(fullTranscript: fullTranscript, isOpened: openedLineIDs.contains(line.id)),
+                    opensOnClick: line.opensOnClick(fullTranscript: fullTranscript),
+                    onToggle: { onToggleLine(line.id) }
+                )
             }
         }
     }
@@ -396,15 +412,28 @@ struct WorkerChatLineView: View {
     let line: WorkerChatLine
     var chatFont = AppFonts.chat
     var nameFont = AppFonts.chatName
+    /// The most lines the text takes, nil for all of them (`WorkerChatLine.visibleLineLimit`). A cut line ends in a tail ellipsis.
+    var lineLimit: Int?
+    /// Whether a click calls `onToggle`, which opens or closes the line (`WorkerChatLine.opensOnClick`).
+    var opensOnClick = false
+    var onToggle: () -> Void = {}
 
     var body: some View {
         text
+            .lineLimit(lineLimit)
+            .truncationMode(.tail)
             .lineSpacing(WorkerChatMetrics.lineSlack)
             .padding(.bottom, WorkerChatMetrics.lineSlack)
             .padding(.leading, WorkerChatMetrics.wrapIndent)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topLeading) { time }
             .overlay(alignment: .topLeading) { logo }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if opensOnClick {
+                    onToggle()
+                }
+            }
     }
 
     private var time: some View {

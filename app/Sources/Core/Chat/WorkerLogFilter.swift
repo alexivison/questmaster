@@ -175,9 +175,11 @@ public struct WorkerLogMenu: Equatable, Sendable {
     }
 }
 
-/// What a key does to the Worker Log filter and its tabs. Only the exact chords in `Keymap` match, so a ⌘, ⌃, ⌥ or ⇧ press passes through.
+/// What a key does to the Worker Log's filter, its tabs and its Full transcript switch. Only the exact chords in `Keymap` match,
+/// so a ⌘, ⌃, ⌥ or ⇧ press passes through.
 public enum WorkerLogFilterKey: Equatable, Sendable {
     case toggleMenu
+    case toggleTranscript
     case close
     case moveUp
     case moveDown
@@ -186,10 +188,13 @@ public enum WorkerLogFilterKey: Equatable, Sendable {
     case nextTab
 
     /// `command` is the press as the Worker Log's list resolved it (`ListKeyResolver`, with `ListCapabilities.workerLogMenu`
-    /// or `.workerLogFeed`). Only `toggleMenu` and the tab keys mean anything while the dropdown is closed.
+    /// or `.workerLogFeed`). `toggleMenu`, `toggleTranscript` and the tab keys mean anything while the dropdown is closed.
     public static func resolve(_ press: Keymap.KeyPress, command: ListCommand?, menuIsOpen: Bool) -> WorkerLogFilterKey? {
         if Keymap.matches(press, .toggleFilterMenu) {
             return .toggleMenu
+        }
+        if Keymap.matches(press, .toggleTranscript) {
+            return .toggleTranscript
         }
         switch command {
         case .previousTab?:

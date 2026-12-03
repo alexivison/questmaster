@@ -32,7 +32,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isResolvingStartupSession = true
     private let navigation = NavigationStore()
     private let dockCoordinator = DockCoordinator()
-    private let workerChatStore = WorkerChatStore()
+    private let workerChatStore = WorkerChatStore(
+        isFullTranscript: WorkerLogTranscriptPreference.isOn(),
+        saveFullTranscript: { WorkerLogTranscriptPreference.save($0) }
+    )
     private let pullRequestStore = PullRequestStore()
     private var isOpeningPullRequestDiff = false
     private let questLogStore = QuestLogStore()
@@ -278,6 +281,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         handles.bottomDockShell.onToggleLogFilter = { [weak self] in
             self?.focusCoordinator.focusDockPanel(.bottom)
             self?.workerChatStore.toggleMenu()
+        }
+        handles.bottomDockShell.onToggleFullTranscript = { [weak self] in
+            self?.focusCoordinator.focusDockPanel(.bottom)
+            // A top-bar click that isn't the filter's own button closes the dropdown, as the rule for the dock says.
+            self?.workerChatStore.closeMenu()
+            self?.workerChatStore.toggleFullTranscript()
         }
         handles.bottomDockShell.onDismissLogFilter = { [weak self] in self?.workerChatStore.closeMenu() }
         handles.bottomDockShell.onArtifactBack = { [weak self] in self?.showArtifactListFromDock() }
