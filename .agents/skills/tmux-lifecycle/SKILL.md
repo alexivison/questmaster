@@ -1,11 +1,11 @@
 ---
 name: tmux-lifecycle
-description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, server inventory, manifests, runtime directories, headless worker launchers, the switch to a TUI and back to headless, and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, launcher, claudeheadless, piheadless, and the continue, delete, prune, tui, headless and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
+description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, the worker guard and its grants (internal/guard), server inventory, manifests, runtime directories, headless worker launchers, the switch to a TUI and back to headless, and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, launcher, claudeheadless, piheadless, and the continue, delete, prune, tui, headless and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
 ---
 
 # Questmaster tmux routing and session lifecycle
 
-The always-needed tmux rules (name the server and the exact session on every call, `tmux.SessionTarget`, the pane by its `NewSession` ID, TMUX variables stripped, the default server has no operational route) are in the root `AGENTS.md`. This file holds the detail behind them. When it and the live code disagree, trust the code.
+The always-needed tmux rules (name the server and the exact session on every call, `tmux.SessionTarget`, the pane by its `NewSession` ID, TMUX variables stripped, the default server has no operational route) are in the root `AGENTS.md`. This file holds the detail behind them. When it and the live code disagree, trust the code. The worker guard (hooks, rules, grants) is in `references/worker-guard.md`: read it before changing `internal/guard` or the guard hooks.
 
 - **Every tmux call names its server and its session exactly.** New sessions
   use `tmux.DefaultServer()` (`-L questmaster`, or the validated development

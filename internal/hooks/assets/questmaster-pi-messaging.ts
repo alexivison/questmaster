@@ -58,6 +58,10 @@ const listRowLimit = 50;
 const workerRowLimit = 25;
 const questmasterTimeoutMs = 5_000;
 const questmasterOutputLimit = 512 * 1024;
+// The worker guard checks a tool call in a few milliseconds. A check that takes
+// longer than this is dropped and the call runs.
+const guardTimeoutMs = 2_000;
+const guardOutputLimit = 64 * 1024;
 
 type Request = { id: string; message: string };
 type AckStatus = "accepted" | "queued" | "rejected";
@@ -299,6 +303,49 @@ function runHook(action: string, input: string): Promise<void> {
 		child.once("close", done);
 		child.stdin?.on("error", () => {});
 		child.stdin?.end(input);
+	});
+}
+
+// guardVerdict asks `questmaster guard check` whether a worker's tool call may
+// run. It resolves to the block reason, or to "" to allow the call. A check that
+// fails, times out or prints something unreadable allows it: a broken guard must
+// not stop the agent.
+function guardVerdict(sessionID: string, call: string): Promise<string> {
+	return new Promise((resolve) => {
+		let child: ReturnType<typeof spawn>;
+		try {
+			child = spawn(questmasterBin(), ["guard", "check", "--agent", "pi", "--session", sessionID], { stdio: ["pipe", "pipe", "ignore"] });
+		} catch {
+			resolve("");
+			return;
+		}
+		let out = "";
+		let finished = false;
+		const done = (reason: string) => {
+			if (finished) return;
+			finished = true;
+			clearTimeout(timer);
+			resolve(reason);
+		};
+		const timer = setTimeout(() => {
+			child.kill("SIGKILL");
+			done("");
+		}, guardTimeoutMs);
+		child.stdout?.on("data", (chunk: Buffer) => {
+			if (out.length < guardOutputLimit) out += chunk.toString("utf8");
+		});
+		child.once("error", () => done(""));
+		child.once("close", (code: number | null) => {
+			if (code !== 0) return done("");
+			try {
+				const verdict = JSON.parse(out) as { block?: unknown; reason?: unknown };
+				done(verdict.block === true ? (typeof verdict.reason === "string" && verdict.reason ? verdict.reason : "Blocked by the questmaster guard.") : "");
+			} catch {
+				done("");
+			}
+		});
+		child.stdin?.on("error", () => {});
+		child.stdin?.end(call);
 	});
 }
 
@@ -1224,6 +1271,22 @@ export default function (pi: ExtensionAPI) {
 		pendingNarration = capChatText(`${pendingNarration}${pendingNarration ? "\n" : ""}${text}`);
 		pendingNarrationAt = occurredAtMS;
 		await setProgress("");
+	});
+
+	// The worker guard: a worker's bash, read and grep calls go to
+	// `questmaster guard check` before they run. A master or a session outside
+	// Questmaster is not checked, and the CLI decides the rest from the manifest.
+	const guardSessionID = process.env.QUESTMASTER_SESSION ?? "";
+	const guarded = sessionPattern.test(guardSessionID) && identity.role !== "master";
+	pi.on("tool_call", async (event: { toolName?: string; input?: unknown }, rawContext) => {
+		if (!guarded || (event.toolName !== "bash" && event.toolName !== "read" && event.toolName !== "grep")) return undefined;
+		const input = event.input && typeof event.input === "object" && !Array.isArray(event.input) ? event.input : {};
+		const reason = await guardVerdict(guardSessionID, JSON.stringify({
+			tool_name: event.toolName,
+			tool_input: input,
+			cwd: (rawContext as PiContext | undefined)?.cwd || cwd,
+		}));
+		return reason ? { block: true, reason } : undefined;
 	});
 
 	pi.on("tool_execution_start", async (event: { toolCallId?: string; toolName?: string; args?: unknown }) => {

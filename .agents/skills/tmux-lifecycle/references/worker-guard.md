@@ -1,0 +1,116 @@
+# Worker guard
+
+Read this before changing `internal/guard`, `cmd/guard.go`, the guard hooks in
+`internal/hooks`, or the guard's prompt rules. The guard is a **guardrail against
+mistakes, not a security boundary**: a worker runs as the same user, can read its own
+grant file, and can set `QUESTMASTER_SESSION` to another session. Keep that wording.
+
+## Scope
+
+- One checker, `questmaster guard check --agent claude|codex|pi`, reads the harness's
+  tool call (`{tool_name, tool_input, cwd}`) on stdin and prints the verdict. It has a
+  fast path in `cmd/root.go` (no command tree) and never fails the hook: any error
+  allows the call and goes to stderr, which the hook script logs to `hook-errors.log`.
+- It checks **workers only**: `QUESTMASTER_SESSION` names a manifest whose
+  `AgentSessionType()` is `worker` (it has `parent_session`). Masters, shells, unknown
+  sessions and plain harness sessions are allowed untouched. Headless or TUI makes no
+  difference: the same hooks run in both.
+- It reads only the manifest, `guard.json` and the grants file (each size-bounded), runs
+  no process and makes no network call. The shell lexer is `lex.go`; `eval.go` walks
+  commands. In-process cost on an Apple M4 Pro (`BenchmarkCheck`): an allowed call about
+  1.3-1.8 ms, a blocked one 5-19 ms (the grant and event writes). The process start
+  dominates the rest: `guard check` was 14-16 ms wall against 9 ms for an empty Go binary,
+  and 23-27 ms through the hook script, on a machine busy with other agents.
+
+## Hooks per harness
+
+| Harness | Hook | Verdict format |
+|---|---|---|
+| Claude | A separate `PreToolUse` block with matcher `Bash\|Read\|Grep` running `~/.claude/hooks/questmaster-guard.sh`, beside the no-matcher state block. | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":…}}` |
+| Codex | A second handler in the existing no-matcher `PreToolUse` group, running `~/.codex/hooks/questmaster-guard.sh`. | The same JSON. |
+| Pi | A `tool_call` handler in `assets/questmaster-pi-messaging.ts` that spawns `guard check --agent pi` for `bash`, `read` and `grep` of a non-master `qm-*` session. It fails open after 2 s. | `{"block":true,"reason":…}` |
+
+- Codex (cited from `rust-v0.172.0`): `codex-rs/hooks/src/events/pre_tool_use.rs` honours a
+  deny from `permissionDecision: "deny"` (unit test `permission_decision_deny_blocks_processing`;
+  exit code 2 with the reason on stderr also blocks), and
+  `hooks/schema/generated/pre-tool-use.command.output.schema.json` defines the output.
+  Input names the tool `Bash` (`tool_input.command`; `exec_command` uses `cmd`) or
+  `apply_patch` (`tool_input.command` is the patch text). Codex trusts each handler by
+  `<hooks.json>:pre_tool_use:<group>:<handler>` and the hash of a one-handler copy of the
+  group (`engine/discovery.rs`: `hook_key`, `hook_hash`). `CodexInstaller.trustEntries` takes
+  the group index from `hooks.json` (a user's own group before ours moves it) and gives the
+  guard handler index 1. Codex cannot be run live here until about 2027-01-01, so tests are
+  fixtures; recheck the key and hash against the Codex source when it changes.
+- Pi 1.6: `pi.on("tool_call", …)` may return `{block, reason}`; tools are `bash {command}`,
+  `read {path}`, `grep {pattern, path, glob}`.
+- `hooks install` runs at every launch and `hooks status` reports the guard script and
+  entry with the rest; Claude's guard hook is matched by the token `questmaster-guard.sh`,
+  separate from the state hook's `questmaster-state.sh`, and uninstall removes both.
+- What each harness checks: shell commands (Claude `Bash`, Codex `Bash`, Pi `bash`), file
+  reads (Claude `Read` and `Grep`, Pi `read` and `grep`) and Codex `apply_patch` deletes
+  (`*** Delete File:`). Edit, write, find and ls calls are not checked.
+
+## Rules
+
+"Block these, and only these." Each is a rule ID that a block names and `guard.json` can
+turn off.
+
+| ID | Blocks |
+|---|---|
+| `git-force-push` | `git push` with `--force`, `-f`, `--force-with-lease` or a `+refspec` to the default branch or any branch but the one checked out in the worker's worktree; a forced `--all` or `--mirror`. |
+| `git-hard-reset` | `git reset --hard` and `git clean -f` (not `-n`) in a repository's main worktree. Linked worktrees are fine. |
+| `git-branch-delete` | `git branch -D`, or `-d --force`. |
+| `git-rewrite-default` | `git rebase` of or onto the default branch, `git commit --amend` while it is checked out, `git filter-branch` of it or with `--all`, any `git filter-repo`. |
+| `git-main-worktree-branch` | `git checkout` or `switch` to another branch, or creating one, in the main worktree. Switching to the default branch and restoring paths are fine. |
+| `delete-outside-worktree` | `rm`, `rmdir`, `find -delete` and `-exec rm`, and `apply_patch` deletes, outside the worker's worktree and the temp directories. |
+| `process-kill` | `pkill`, `killall`, and `kill $(pgrep …)` or `pgrep … \| xargs kill`: a kill by name. Killing a PID is fine. |
+| `secret-read` | Reading `.env`, `.env.*` (`.env.example` too) or anything under a `secrets/` directory, by a shell command, a redirect, `git show REV:path`, or the Read and Grep tools. |
+
+- The default branches are `main`, `master` and whatever `refs/remotes/origin/HEAD` names. The
+  git rules read `.git`, `HEAD` and refs directly; no git process runs.
+- **The zone** a delete may reach is the git worktree root found by walking up from the
+  manifest's `cwd` (the call's `cwd` if the manifest has none); a stray `~/.git` or `/.git`
+  does not count, and then the zone is the cwd. Temp directories (`/tmp`, `/var/tmp`,
+  `$TMPDIR` and their `/private` forms) are also allowed, inside but not the directory
+  itself. Always protected, checked first, even inside the zone: the home directory and its
+  parents, `~/.claude`, `~/.codex`, `~/.pi` (and `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
+  `PI_HOME`, `PI_CODING_AGENT_DIR`), the state root, and system trees. Paths are resolved
+  through symlinks.
+- The lexer handles quoting, env prefixes, `sudo`, `command`, `env`, `nice`, `timeout`,
+  absolute paths, `bash -c` and `eval` (to a depth limit), `git -C`, `xargs`, chains and
+  heredocs. It **fails closed narrowly**: a command it cannot resolve (a variable path, a
+  command past the size or nesting limit) is blocked only when it mentions something a rule
+  covers, with "use a simple literal command". An unrelated command is never blocked for
+  being complex.
+- `<state root>/guard.json` turns rules off: `{"rules": {"process-kill": {"enabled": false}}}`.
+  A missing, unreadable, oversize or invalid file leaves every rule on. There are no custom
+  patterns.
+
+## Grants
+
+- A block makes a **pending grant** for that worker, tool, cwd and normalised command
+  (blanks outside quotes collapsed) and names a six-character ID in its message. The
+  worker asks its master with `send master`; the master looks with
+  `questmaster guard list <worker>` and runs `questmaster guard approve <worker> <grant>`
+  (or `guard deny`). The worker then retries the exact same call, which runs **once**.
+- Stored in `<state root>/<worker>/guard-grants.json` (0600; flock on `guard-grants.lock`;
+  atomic write; at most 32 grants and 256 KiB). A pending grant lasts 1 hour; an approved
+  one 10 minutes from approval. A grant belongs to one worker and one call.
+- **Who may decide:** the worker's `parent_session`, or a caller outside any Questmaster
+  session (the user in an ordinary terminal). A worker cannot approve itself, a sibling or
+  another master cannot, and neither can a shell tab inside Questmaster, which counts as a
+  session. The caller is `QUESTMASTER_SESSION`, else tmux discovery as `send` does; a set
+  but unresolvable session is refused rather than read as the user.
+- The worker's `state.jsonl` records `guard_block`, `guard_use`, `guard_approve` and
+  `guard_deny` events (`rule`, `grant`, `tool`, `cwd`, `command` cut at 300 bytes, `by`).
+  The feed ignores them (no `chat_entries`); a Worker Log line is a later change.
+
+## Changing it
+
+- A new rule needs an ID in `rules.go`, a doc row here, the prompt rules in
+  `internal/agent/prompts/{worker,master}.md` and table tests in `internal/guard`.
+- Keep the three harnesses in step: a hook-format change touches `check.go` `Output`, the
+  installers, the Pi handler and `testdata/pi_guard.mjs`, which runs the real binary.
+- Run `go test -p 2` on `internal/guard`, `cmd`, `internal/hooks` and `internal/agent`.
+  Tests use a temporary `HOME` and state root, never the real `~/.claude`, `~/.codex` or
+  `~/.pi`.

@@ -17,7 +17,7 @@ var codexEvents = []codexEntry{
 	{Event: "SessionStart", HookKey: "session_start", Action: "starting"},
 	{Event: "PostCompact", HookKey: "post_compact", Action: "compacted"},
 	{Event: "UserPromptSubmit", HookKey: "user_prompt_submit", Action: "working"},
-	{Event: "PreToolUse", HookKey: "pre_tool_use", Action: "tool_start"},
+	{Event: "PreToolUse", HookKey: "pre_tool_use", Action: "tool_start", Guard: true},
 	{Event: "PostToolUse", HookKey: "post_tool_use", Action: "tool_end"},
 	{Event: "Stop", HookKey: "stop", Action: "done"},
 	{Event: "SubagentStart", HookKey: "subagent_start", Action: "subagent_start"},
@@ -29,6 +29,10 @@ type codexEntry struct {
 	Event   string
 	HookKey string
 	Action  string
+	// Guard adds the worker guard as a second handler in the event's group.
+	// Codex trusts each handler by its own hash and position, so the guard's
+	// handler has the hash of the single-handler shape the state hook has.
+	Guard bool
 }
 
 const (
@@ -37,8 +41,8 @@ const (
 	codexTrustEnd       = "# END questmaster codex hook trust"
 )
 
-// CodexInstaller manages the Codex hook surface. Writes the script to
-// ~/.codex/hooks/questmaster-state.sh, merges tagged entries into
+// CodexInstaller manages the Codex hook surface. Writes the scripts to
+// ~/.codex/hooks/questmaster-state.sh and questmaster-guard.sh, merges tagged entries into
 // ~/.codex/hooks.json, and records Codex's required trusted_hash state in
 // ~/.codex/config.toml.
 type CodexInstaller struct {
@@ -66,6 +70,10 @@ func (c *CodexInstaller) scriptPath() string {
 	return filepath.Join(c.Home, "hooks", "questmaster-state.sh")
 }
 
+func (c *CodexInstaller) guardScriptPath() string {
+	return filepath.Join(c.Home, "hooks", claudeGuardScriptName)
+}
+
 func (c *CodexInstaller) hooksPath() string {
 	return filepath.Join(c.Home, "hooks.json")
 }
@@ -89,8 +97,10 @@ func (c *CodexInstaller) InstallWithOptions(opts InstallOptions) error {
 	if c.Home == "" {
 		return fmt.Errorf("codex home not resolved (set $CODEX_HOME or $HOME)")
 	}
-	body := []byte(RenderScript("codex"))
-	if err := c.writeScriptWithOptions(body, opts); err != nil {
+	if err := c.writeScriptWithOptions(c.scriptPath(), []byte(RenderScript("codex")), opts); err != nil {
+		return err
+	}
+	if err := c.writeScriptWithOptions(c.guardScriptPath(), []byte(RenderGuardScript("codex")), opts); err != nil {
 		return err
 	}
 	if err := c.mergeHooksWithOptions(opts); err != nil {
@@ -112,8 +122,10 @@ func (c *CodexInstaller) Uninstall() error {
 	if err := c.removeTrustState(); err != nil {
 		return err
 	}
-	if err := os.Remove(c.scriptPath()); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("remove codex script: %w", err)
+	for _, path := range []string{c.scriptPath(), c.guardScriptPath()} {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove codex script: %w", err)
+		}
 	}
 	return nil
 }
@@ -130,18 +142,21 @@ func (c *CodexInstaller) Status() Report {
 	entries := c.taggedEntries(doc)
 	tagged := len(entries)
 
-	scriptBytes, scriptErr := os.ReadFile(c.scriptPath())
-	scriptExists := scriptErr == nil
+	stateBody, stateErr := os.ReadFile(c.scriptPath())
+	guardBody, guardErr := os.ReadFile(c.guardScriptPath())
+	scriptExists := stateErr == nil || guardErr == nil
 	if !scriptExists && tagged == 0 {
 		return Report{Agent: "codex", Status: StatusNotInstalled}
 	}
 
-	scriptOK := scriptExists && string(scriptBytes) == RenderScript("codex")
+	scriptDiffers := (stateErr == nil && string(stateBody) != RenderScript("codex")) ||
+		(guardErr == nil && string(guardBody) != RenderGuardScript("codex"))
+	scriptOK := stateErr == nil && guardErr == nil && !scriptDiffers
 	entriesOK := c.codexHooksCurrent(doc)
 	hooksFeatureOK := c.hooksFeatureEnabled()
 	trustOK, trustModified, trustDetail := c.trustStateCurrent()
 	switch {
-	case scriptExists && !scriptOK:
+	case scriptDiffers:
 		return Report{Agent: "codex", Status: StatusModified, Detail: "script body differs from rendered hook"}
 	case scriptOK && entriesOK && hooksFeatureOK && trustOK:
 		return Report{Agent: "codex", Status: StatusCurrent}
@@ -158,26 +173,25 @@ func (c *CodexInstaller) Status() Report {
 	}
 }
 
-func (c *CodexInstaller) writeScriptWithOptions(body []byte, opts InstallOptions) error {
+func (c *CodexInstaller) writeScriptWithOptions(path string, body []byte, opts InstallOptions) error {
 	if opts.DryRun {
-		if existing, err := os.ReadFile(c.scriptPath()); err == nil && string(existing) == string(body) {
+		if existing, err := os.ReadFile(path); err == nil && string(existing) == string(body) {
 			return nil
 		}
-		logf(opts, "questmaster: dry-run: would write Codex hook script %s", c.scriptPath())
+		logf(opts, "questmaster: dry-run: would write Codex hook script %s", path)
 		return nil
 	}
-	dir := filepath.Join(c.Home, "hooks")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("mkdir codex hooks: %w", err)
 	}
-	tmp := c.scriptPath() + ".tmp"
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, body, 0o755); err != nil {
 		return fmt.Errorf("write codex script: %w", err)
 	}
 	if err := os.Chmod(tmp, 0o755); err != nil {
 		return fmt.Errorf("chmod codex script: %w", err)
 	}
-	if err := os.Rename(tmp, c.scriptPath()); err != nil {
+	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
 		return fmt.Errorf("rename codex script: %w", err)
 	}
@@ -320,16 +334,28 @@ func (c *CodexInstaller) writeHooksWithOptions(doc map[string]interface{}, opts 
 }
 
 func (c *CodexInstaller) buildEntry(e codexEntry) map[string]interface{} {
+	handlers := []interface{}{}
+	for _, command := range c.handlerCommands(e) {
+		handlers = append(handlers, map[string]interface{}{
+			"type":    "command",
+			"command": command,
+			"timeout": float64(codexHookTimeoutSec),
+		})
+	}
 	return map[string]interface{}{
 		"_questmaster": AssetTag,
-		"hooks": []interface{}{
-			map[string]interface{}{
-				"type":    "command",
-				"command": c.commandString(e),
-				"timeout": float64(codexHookTimeoutSec),
-			},
-		},
+		"hooks":        handlers,
 	}
+}
+
+// handlerCommands are the commands of the handlers in e's group, in order: the
+// state hook, then the guard where the event has one.
+func (c *CodexInstaller) handlerCommands(e codexEntry) []string {
+	commands := []string{c.commandString(e)}
+	if e.Guard {
+		commands = append(commands, c.guardCommandString())
+	}
+	return commands
 }
 
 func (c *CodexInstaller) taggedEntries(doc map[string]interface{}) []map[string]interface{} {
@@ -382,21 +408,24 @@ func (c *CodexInstaller) eventEntryCurrent(raw interface{}, e codexEntry) bool {
 		}
 		found++
 		hooks, ok := entry["hooks"].([]interface{})
-		if !ok || len(hooks) != 1 {
+		want := c.handlerCommands(e)
+		if !ok || len(hooks) != len(want) {
 			return false
 		}
-		handler, ok := hooks[0].(map[string]interface{})
-		if !ok {
-			return false
-		}
-		if typ, _ := handler["type"].(string); typ != "command" {
-			return false
-		}
-		if command, _ := handler["command"].(string); command != c.commandString(e) {
-			return false
-		}
-		if !numericEqual(handler["timeout"], codexHookTimeoutSec) {
-			return false
+		for i, raw := range hooks {
+			handler, ok := raw.(map[string]interface{})
+			if !ok {
+				return false
+			}
+			if typ, _ := handler["type"].(string); typ != "command" {
+				return false
+			}
+			if command, _ := handler["command"].(string); command != want[i] {
+				return false
+			}
+			if !numericEqual(handler["timeout"], codexHookTimeoutSec) {
+				return false
+			}
 		}
 	}
 	return found == 1
@@ -662,14 +691,38 @@ func (c *CodexInstaller) trustEntries() ([]codexTrustEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]codexTrustEntry, 0, len(codexEvents))
+	doc, err := c.loadHooks()
+	if err != nil {
+		return nil, err
+	}
+	hooks, _ := doc["hooks"].(map[string]interface{})
+	out := make([]codexTrustEntry, 0, len(codexEvents)+1)
 	for _, event := range codexEvents {
-		out = append(out, codexTrustEntry{
-			Key:  fmt.Sprintf("%s:%s:0:0", sourcePath, event.HookKey),
-			Hash: c.commandHookHash(event),
-		})
+		group := c.groupIndex(hooks[event.Event])
+		for handler, command := range c.handlerCommands(event) {
+			out = append(out, codexTrustEntry{
+				Key:  fmt.Sprintf("%s:%s:%d:%d", sourcePath, event.HookKey, group, handler),
+				Hash: c.commandHookHash(event, command),
+			})
+		}
 	}
 	return out, nil
+}
+
+// groupIndex is the position of questmaster's group in an event's entries.
+// Codex keys a hook's trust by it, so a user's own group ahead of ours moves
+// our key. It is 0 for an event we have not written yet, where our group will
+// come first or the hooks are not current anyway.
+func (c *CodexInstaller) groupIndex(raw interface{}) int {
+	arr, _ := raw.([]interface{})
+	for i, item := range arr {
+		if entry, ok := item.(map[string]interface{}); ok {
+			if tag, _ := entry["_questmaster"].(string); tag == AssetTag {
+				return i
+			}
+		}
+	}
+	return 0
 }
 
 func (c *CodexInstaller) codexSourcePath() (string, error) {
@@ -688,13 +741,17 @@ func (c *CodexInstaller) commandString(e codexEntry) string {
 	return fmt.Sprintf("%s %s", c.scriptPath(), e.Action)
 }
 
-func (c *CodexInstaller) commandHookHash(e codexEntry) string {
+func (c *CodexInstaller) guardCommandString() string {
+	return c.guardScriptPath()
+}
+
+func (c *CodexInstaller) commandHookHash(e codexEntry, command string) string {
 	identity := map[string]interface{}{
 		"event_name": e.HookKey,
 		"hooks": []interface{}{
 			map[string]interface{}{
 				"async":   false,
-				"command": c.commandString(e),
+				"command": command,
 				"timeout": codexHookTimeoutSec,
 				"type":    "command",
 			},

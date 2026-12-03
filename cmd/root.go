@@ -142,6 +142,7 @@ When invoked with no subcommand, this CLI shows help.`,
 	root.AddCommand(newModelsCmd(o.store))
 	root.AddCommand(newHookCmd(o.store, o.client, router))
 	root.AddCommand(newHooksCmd())
+	root.AddCommand(newGuardCmd(o.store, o.client, router))
 	root.AddCommand(newStateCmd(o.store))
 	root.AddCommand(newArtifactCmd(o.store, o.client))
 	root.AddCommand(newPRCmd(o.store, o.client))
@@ -198,6 +199,9 @@ func executeWithArgs(args []string, in io.Reader, out, stderr io.Writer, rootFac
 		if handled, err := executeHookFastPath(args[1:], in, stderr); handled {
 			return err
 		}
+	}
+	if isGuardInvocation(args) && executeGuardFastPath(args[2:], in, out, stderr) {
+		return nil
 	}
 	root := rootFactory()
 	root.SetArgs(args)
