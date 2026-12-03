@@ -2,6 +2,14 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
+/// A delete awaiting its answer: the project it would delete, and the confirmation that names it. The sheet presents it as an
+/// in-window modal, and each request is its own entry, so a second one is never mistaken for the first.
+struct ProjectDeleteConfirmation: Identifiable {
+    let id = UUID()
+    let projectID: String
+    let spec: DestructiveConfirmation
+}
+
 /// One project's settings page: its display name and colour, edited in place, and the Memory section's switch and Edit
 /// memory action. The page reads its project from the runtime store, so it follows each snapshot. The sheet selects a
 /// project with `show`, and `leave` saves what was typed before another page takes the sheet.
@@ -29,6 +37,12 @@ final class ProjectSettingsModel: ObservableObject {
     @Published private(set) var isOpeningMemory = false
     /// Closes Settings once the memory editor's window is open, so the terminal shows it. The sheet sets it.
     var onMemoryOpened: (() -> Void)?
+    /// The Delete row's confirmation, a child modal over the page until it is answered.
+    @Published var deleteConfirmation: ProjectDeleteConfirmation?
+    /// True from a confirmed delete's send until its reply, so a second Return can't send a second delete.
+    @Published private(set) var isDeleting = false
+    /// Returns Settings to the Projects list once the project is deleted. The sheet sets it.
+    var onDeleted: (() -> Void)?
 
     private let runtime: RuntimeStore
     private let mutationClient: ServeMutationSending
@@ -136,6 +150,51 @@ final class ProjectSettingsModel: ObservableObject {
             toggleMemory()
         case .editMemory:
             editMemory()
+        case .delete:
+            requestDelete()
+        }
+    }
+
+    /// The Delete row: asks to delete the page's project, in the standard confirmation that names it. Nothing is sent until
+    /// the confirmation is answered.
+    func requestDelete() {
+        guard let project, !isDeleting, deleteConfirmation == nil else {
+            return
+        }
+        errorMessage = nil
+        deleteConfirmation = ProjectDeleteConfirmation(
+            projectID: project.id,
+            spec: DestructiveConfirmation.deleteProject(name: project.name, projectID: project.id)
+        )
+    }
+
+    /// The confirmation's answer. Confirmed sends the delete: a refused one shows its reason in the error row and the page
+    /// stays, and an accepted one returns Settings to the Projects list.
+    func finishDelete(_ confirmation: ProjectDeleteConfirmation, confirmed: Bool) {
+        deleteConfirmation = nil
+        guard confirmed, !isDeleting else {
+            return
+        }
+        errorMessage = nil
+        do {
+            let request = try ServeMutationRequests.projectDelete(projectID: confirmation.projectID)
+            isDeleting = true
+            mutationClient.send(request) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self else {
+                        return
+                    }
+                    self.isDeleting = false
+                    switch result {
+                    case .success:
+                        self.onDeleted?()
+                    case .failure(let error):
+                        self.errorMessage = error.localizedDescription
+                    }
+                }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

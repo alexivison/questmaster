@@ -289,6 +289,12 @@ public enum ServeMutationRequests {
         return ServeMutationRequest(method: "project.reorder", lists: ["project_ids": ids])
     }
 
+    /// Deletes a project from the user's view: the backend hides it and forgets its name, order, color and memory switch. It
+    /// refuses a project the tracker does not list, and one with a session running.
+    public static func projectDelete(projectID: String) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "project.delete", data: ["project_id": try required("project_id", projectID)])
+    }
+
     /// Opens the project's memory note in an editor window of the attached session, which may be in any project. The backend
     /// refuses a project the tracker does not list, and a session it does not know.
     public static func projectMemoryEdit(projectID: String, sessionID: String) throws -> ServeMutationRequest {

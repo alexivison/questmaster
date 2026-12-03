@@ -14,6 +14,7 @@ struct ContractFixtureTests {
             expect(hookRefresh?.refresh == true && hookRefresh?.notifications.isEmpty == true, "tmux hook refresh did not decode")
             try agentAvailabilityFixturesMatch()
             try projectMemoryEditFixturesMatch()
+            try projectDeleteFixturesMatch()
             try memorySwitchFixturesMatch()
             let emptyCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data("{}".utf8))
             expect(emptyCounts == PullRequestCounts(), "omitted PR counts should default to zero")
@@ -206,6 +207,19 @@ struct ContractFixtureTests {
                "project memory edit reply fields drifted from the golden")
     }
 
+    private static func projectDeleteFixturesMatch() throws {
+        let request = try ServeMutationRequests.projectDelete(projectID: "/tmp/questmaster/.git")
+        let golden = try decodeFixture(ProjectDeleteRequestFixture.self, "project_delete_request.json")
+        expect(golden.method == request.method, "project delete method drifted from the golden")
+        expect(golden.data == request.data, "project delete data drifted from the golden")
+
+        let response = try decodeFixture(ProjectDeleteEnvelopeFixture.self, "project_delete_response_envelope.json")
+        expect(response.ok, "the project delete reply should be ok")
+        expect(response.topic == request.method, "project delete reply topic drifted from the request method")
+        expect(response.data.projectID == "/tmp/questmaster/.git" && response.data.deleted,
+               "project delete reply fields drifted from the golden")
+    }
+
     private static func memorySwitchFixturesMatch() throws {
         let request = ServeMutationRequests.memoryEnable(enabled: false)
         let sent = request.jsonObject(id: "memory-enable-request")
@@ -295,6 +309,27 @@ private struct ProjectMemoryEditEnvelopeFixture: Decodable {
             case projectID = "project_id"
             case sessionID = "session_id"
             case windowID = "window_id"
+        }
+    }
+
+    let ok: Bool
+    let topic: String
+    let data: Payload
+}
+
+private struct ProjectDeleteRequestFixture: Decodable {
+    let method: String
+    let data: [String: String]
+}
+
+private struct ProjectDeleteEnvelopeFixture: Decodable {
+    struct Payload: Decodable {
+        let projectID: String
+        let deleted: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case projectID = "project_id"
+            case deleted
         }
     }
 
