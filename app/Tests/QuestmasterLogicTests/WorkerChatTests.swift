@@ -15,6 +15,7 @@ struct WorkerChatTests {
         statusLinesMuteTheVerbAndColourTheTag()
         idleAndUnknownEntriesAreNotShown()
         messageKeepsParagraphsAndItemTagsCarryTheirRarity()
+        thinkingIsMutedSpeechWithNoVerbOrTag()
         reportShowsItsTextAndKeepsParagraphs()
         ordersAbsorbTheWorkingStatusThatFollows()
         ordersFoldPastAnotherWorkersLine()
@@ -37,6 +38,8 @@ struct WorkerChatTests {
         actionRunClosesOnTheSameWorkersNextNonAction()
         lineTimesFollowTheClockMinute()
         cursorsRoundTripUnchanged()
+        thinkingCursorsRoundTripAndEveryPullAsksForThinking()
+        thinkingCursorsFollowAWorkerThroughARereadAndAMasterSwitch()
         newlyVisibleWorkerGetsAnInitialReadWithTheVisibleBudget()
         readdedWorkerKeepsHistoryDuringAnIncrementalPull()
         hasMoreRepullsImmediately()
@@ -97,6 +100,22 @@ struct WorkerChatTests {
         )
         expect(segments(store, 1) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" Became ", .muted), WorkerChatSegment("[Done]", .done)], "done line mismatch: \(segments(store, 1))")
         expect(segments(store, 2) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" Became ", .muted), WorkerChatSegment("[Blocked]", .blocked)], "blocked line mismatch: \(segments(store, 2))")
+    }
+
+    /// Thinking is speech, not an event: the name, then the text, muted, with no verb and no bracketed tag. Blank thinking
+    /// shows nothing, and paragraphs stay as written.
+    private static func thinkingIsMutedSpeechWithNoVerbOrTag() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "thinking", "The test failed on the second case.\n\nI will read it first."),
+            entry(1, "w1", "thinking", "  \n "),
+        ])
+        expect(store.lines.count == 1, "a blank thinking entry should produce no line, got \(store.lines.count)")
+        expect(
+            segments(store, 0) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" The test failed on the second case.\n\nI will read it first.", .muted)],
+            "thinking should be muted plain text and keep its paragraphs, got \(segments(store, 0))"
+        )
+        expect(store.lines[0].action == .thinking, "and file under Thinking, got \(store.lines[0].action)")
     }
 
     private static func idleAndUnknownEntriesAreNotShown() {
@@ -632,6 +651,79 @@ struct WorkerChatTests {
         expect(data?["visible_worker_ids"] as? [String] == ["w1", "w2"], "the feed request should identify workers using the visible history budget")
         expect(cursors?["w1"]?["offset"] as? Int64 == 128, "cursor offset should be sent as is")
         expect(cursors?["w1"]?["file_id"] as? String == "1:42", "cursor file_id should be sent as is")
+    }
+
+    /// Every pull asks for thinking, and the thinking log's cursors come back apart from the state log's.
+    private static func thinkingCursorsRoundTripAndEveryPullAsksForThinking() {
+        let store = makeStore()
+        let first = open(store)
+        let firstData = first.jsonObject(id: "req")["data"] as? [String: Any]
+        expect(firstData?["include_thinking"] as? Bool == true, "the first pull should ask for thinking")
+        expect((firstData?["thinking_cursors"] as? [String: Any])?.isEmpty == true, "the first pull starts without thinking cursors, got \(String(describing: firstData?["thinking_cursors"]))")
+        expect(first.thinkingCursors.isEmpty, "the request should hold no thinking cursor yet")
+
+        let stateCursor = WorkerFeedCursor(offset: 128, fileID: "1:42")
+        let thinkingCursor = WorkerFeedCursor(offset: 64, fileID: "1:43")
+        _ = store.receive(WorkerFeedPayload(entries: [], cursors: ["w1": stateCursor], thinkingCursors: ["w1": thinkingCursor]), for: first)
+        var changed = group()
+        changed[1].lastChatAt = base(1)
+        guard let next = store.sync(selectedSessionID: "m", sessions: changed, isVisible: true) else {
+            fail("a changed worker should produce the next pull")
+        }
+        expect(next.cursors == ["w1": stateCursor] && next.thinkingCursors == ["w1": thinkingCursor], "each log's cursor should come back on its own, got \(next.cursors) and \(next.thinkingCursors)")
+        let data = next.jsonObject(id: "req")["data"] as? [String: Any]
+        let thinking = data?["thinking_cursors"] as? [String: [String: Any]]
+        expect(data?["include_thinking"] as? Bool == true, "every pull should ask for thinking")
+        expect(thinking?["w1"]?["offset"] as? Int64 == 64 && thinking?["w1"]?["file_id"] as? String == "1:43", "the thinking cursor should be sent as is, got \(String(describing: thinking))")
+        let state = data?["cursors"] as? [String: [String: Any]]
+        expect(state?["w1"]?["offset"] as? Int64 == 128, "and the state cursor should not be replaced by it, got \(String(describing: state))")
+    }
+
+    /// A worker added while a pull is in flight changes the shared first-load budget, so every initial worker is read afresh:
+    /// the thinking cursors go with the state cursors and thinking is read again with the history, then the reread's
+    /// cursors are kept. Another master starts with none.
+    private static func thinkingCursorsFollowAWorkerThroughARereadAndAMasterSwitch() {
+        let store = makeStore()
+        let first = open(store)
+        var expanded = group()
+        expanded.append(TrackerSession(id: "w3", title: "Worker Three", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"))
+        expect(store.sync(selectedSessionID: "m", sessions: expanded, isVisible: true) == nil, "an added worker should wait for the current pull to finish")
+
+        let w1Thinking = WorkerFeedCursor(offset: 20, fileID: "w1-thinking")
+        let retry = store.receive(
+            WorkerFeedPayload(
+                entries: [entry(1, "w1", "thinking", "kept"), entry(2, "w3", "thinking", "stale hidden thinking")],
+                cursors: ["w1": WorkerFeedCursor(offset: 10, fileID: "w1-file"), "w3": WorkerFeedCursor(offset: 5, fileID: "w3-file")],
+                thinkingCursors: ["w1": w1Thinking, "w3": WorkerFeedCursor(offset: 6, fileID: "w3-thinking")]
+            ),
+            for: first
+        )
+        expect(retry != nil, "the added worker should be read again with the visible budget")
+        expect(retry?.thinkingCursors.isEmpty == true, "the retry should reread every initial worker's thinking too, got \(String(describing: retry?.thinkingCursors))")
+        expect(retry?.cursors.isEmpty == true, "along with its state log, got \(String(describing: retry?.cursors))")
+        expect(store.lines.isEmpty, "and the first response's thinking should be discarded with the rest")
+
+        let w3Thinking = WorkerFeedCursor(offset: 6, fileID: "w3-thinking")
+        let complete = store.receive(
+            WorkerFeedPayload(
+                entries: [entry(1, "w1", "thinking", "kept after reread"), entry(2, "w3", "thinking", "visible thinking")],
+                cursors: ["w1": WorkerFeedCursor(offset: 10, fileID: "w1-file")],
+                thinkingCursors: ["w1": w1Thinking, "w3": w3Thinking]
+            ),
+            for: retry!
+        )
+        expect(complete == nil, "a complete reread should not queue another request")
+        expect(store.lines.map { $0.segments.last?.text } == [" kept after reread", " visible thinking"], "the reread should show each worker's thinking once, got \(store.lines.map { $0.segments.last?.text })")
+        var changed = expanded
+        changed[1].lastChatAt = base(5)
+        let next = store.sync(selectedSessionID: "m", sessions: changed, isVisible: true)
+        expect(next?.thinkingCursors == ["w1": w1Thinking, "w3": w3Thinking], "the next pull should send the reread's thinking cursors, got \(String(describing: next?.thinkingCursors))")
+        let other = [
+            TrackerSession(id: "m2", title: "Master Two", repoName: "Repo", role: "master"),
+            TrackerSession(id: "x1", title: "Other One", repoName: "Repo", agent: "claude", role: "worker", parentID: "m2"),
+        ]
+        let switched = store.sync(selectedSessionID: "m2", sessions: other, isVisible: true)
+        expect(switched?.thinkingCursors.isEmpty == true, "another master should start without thinking cursors, got \(String(describing: switched?.thinkingCursors))")
     }
 
     private static func newlyVisibleWorkerGetsAnInitialReadWithTheVisibleBudget() {

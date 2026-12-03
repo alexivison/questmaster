@@ -195,9 +195,9 @@ enum RenderPreview {
         let shortDock = CGSize(width: logDock.width, height: 260)
         renderView(workerLogDockView(menuOpen: true, cursor: WorkerLogAction.allCases.count - 1), size: shortDock, to: "\(outputDir)/worker-log-filter-scroll.png")
         renderView(workerLogDockView(menuOpen: true, cursor: 0), size: shortDock, to: "\(outputDir)/worker-log-filter-scroll-top.png")
-        render(workerLogPanelDesignView(), size: CGSize(width: 172, height: 220), to: "\(outputDir)/worker-log-filter-panel.png")
+        render(workerLogPanelDesignView(), size: CGSize(width: 172, height: 250), to: "\(outputDir)/worker-log-filter-panel.png")
         // The pointer over "Summon" (row 2) while the cursor is on the first row, on the dock's own fill.
-        render(workerLogPanelDesignView(hovering: 2).background(AppPalette.panel.swiftUI), size: CGSize(width: 172, height: 220), to: "\(outputDir)/worker-log-filter-hover.png")
+        render(workerLogPanelDesignView(hovering: 2).background(AppPalette.panel.swiftUI), size: CGSize(width: 172, height: 250), to: "\(outputDir)/worker-log-filter-hover.png")
         render(workerLogChipsDesignView(), size: CGSize(width: 420, height: 72), to: "\(outputDir)/worker-log-filter-chips.png")
         // The worker tabs (Tabs (Simple).svg at the user's 12pt and 5pt gaps): few tabs that fit, the selected one bold and
         // lit while the panel has the keys and a step dimmer without them, the pointer lighting an unselected one, and tabs
@@ -1474,7 +1474,7 @@ enum RenderPreview {
         WorkerFeedEntry(timestamp: String(format: "2026-10-07T08:%02d:%02dZ", minute, second), workerID: worker, kind: kind, text: text, reason: reason)
     }
 
-    /// The worker log as `Worker Chat.png` draws it: four workers under one master, the Action filter on Item, Message,
+    /// The worker log as `Worker Chat.png` draws it: four workers under one master, the Action filter on Message,
     /// Status and Summon, and the All tab selected. With more `workers` the extra ones are named "Worker 06" on.
     @MainActor
     private static func workerLogStore(workers: Int = 4, filtered: Bool = true) -> WorkerChatStore {
@@ -1631,7 +1631,7 @@ enum RenderPreview {
         .background(AppPalette.panel.swiftUI)
     }
 
-    /// The Worker Log as `Worker Chat (Worker Focus).png` draws it: the Action chip on Item, Message, Status and Summon, then
+    /// The Worker Log as `Worker Chat (Worker Focus).png` draws it: the Action chip on Message, Status and Summon, then
     /// the tag of the selected worker's tab, its lines under it and the tabs at the bottom.
     @MainActor
     private static func workerLogFocusView() -> DockShellView {
@@ -1662,7 +1662,7 @@ enum RenderPreview {
     }
 
     /// The dropdown of `Chat Filter.svg` without its worker section: the keyboard cursor on the first row, every Action
-    /// box checked but Cast.
+    /// box checked but Cast and Thinking (the design predates Thinking, which sits last).
     @MainActor
     private static func workerLogPanelDesignView(hovering: Int? = nil) -> some View {
         var filter = WorkerLogFilter()

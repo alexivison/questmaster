@@ -4,7 +4,7 @@
   checkbox rows on `dropdownChrome(.raised)`: it stands in front of the dock, so it is
   lighter than it (`item` fill, `line` border, radius 4.5), and its rows take the
   raised looks (`RowLook.raisedPick`). A checked box's mark takes the row's text
-  colour. Ticking every box is an ordinary selection (the chip names all five
+  colour. Ticking every box is an ordinary selection (the chip names all six
   and only its x clears it). The Action ticks are app-wide: one selection shared by
   every master, kept when the attached master changes (`WorkerChatStore`, in
   memory only, so not across restarts). The dropdown is as tall as its rows, up to the panel's height less the room under the bar and the
@@ -17,7 +17,7 @@
   on the dock, either top bar included, closes it too. Its one chip reads "Action:" in
   `textMetaHighlighted` at regular weight, then the ticked names in `textBody` **bold** (the
   current selection is what bold means), comma-separated in the dropdown's order, which is
-  alphabetical (Cast, Message, Possession, Status, Summon; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
+  alphabetical (Cast, Message, Possession, Status, Summon, Thinking; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
   blank, chip included. It sits on the top bar's bottom edge, `Space.item` under the title (`PanelHeaderMetrics`), and
   stays there whatever the feed is doing (first read pending or failed, empty, lines). The feed fades in under its header,
   the bar and the chip when there is one, over its `topInset` (the Quest Log's overflow mask), so lines scrolled up under
@@ -38,7 +38,6 @@
   while the worker works, so an idle, stopped, blocked or done worker has none. The time sits on the title's baseline in
   every mode (`WorkerTagMetrics.timeBaseline` is `titleBaseline`, as the TUI mock draws it), so nothing moves when a worker
   switches between headless and a TUI. The model line runs on under the time's column; the title stops short of it.
-  Thinking is not shown here or anywhere else in the log.
   A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a
   TUI badge, right-aligned on the detail line's baseline under the time (from the user's `chat-worker-tag-tui.png`): the
   `disc-shell-terminal` line icon through `AppIcon`, `WorkerTagMetrics.modeGap` (5), then "TUI" in the chat font, the
@@ -54,7 +53,7 @@
   an older or newer backend never breaks the feed). Mode lines have their own Action box, Possession, apart from Summon,
   which stays for sub-agents' summon and dismiss lines (`WorkerChatRecord.Kind.logAction`): the Possession tick shows
   only them, any other tick hides them, and like every box it narrows nothing while unticked. The worker tab narrows
-  them like every other line, and they end a worker's open Cast run.
+  them like every other line, and while shown they end a worker's open Cast run.
 - Orders, reports and statuses are all the Status box's lines (there is no Item box). The master's message to a worker is
   "Received [Scroll of Orders]" (epic), and the Working status that follows it is the turn it started, so the orders absorb
   it (`WorkerChatLineBuilder.build`): the next record from the same worker, when it is a Working status. Other workers'
@@ -66,8 +65,29 @@
   stays "Started [Working]". A report is "Used [Debriefing Stone]: <its text>" (rare tag, a muted colon, then the
   text in the normal message style, line breaks kept as a message's are); the worker's closing message after it is its own
   Message line.
+- A worker's thinking is a feed entry of kind `thinking` (Claude's thinking blocks, Pi's thinking, Codex's reasoning
+  summaries), drawn as speech: the name, then the text muted (`WorkerChatSegment.Style.muted`) with line breaks kept, and no
+  verb or tag. It has its own Action box, Thinking (`WorkerChatRecord.Kind.logAction`), last in the alphabetical list, apart
+  from Message: that tick shows only thinking lines, any other tick hides them, and like every box it narrows nothing while
+  unticked, so with nothing ticked the log shows thinking with everything else. The worker tab narrows them like every
+  other line, and while shown they end a worker's open Cast run. Thinking sits in the backend's `thinking.jsonl`, apart from the
+  state log, so the app asks for it: every `worker_feed` request sends `include_thinking: true` and a `thinking_cursors`
+  map (`WorkerFeedRequest`), each worker's position in that log, which the response's own `thinking_cursors` fills
+  (`WorkerFeedPayload.thinkingCursors`) and the store sends back unchanged, apart from `cursors`. A backend that does not
+  know the field sends no thinking and no cursor. A worker read afresh drops both cursors. Goldens:
+  `worker_feed_thinking_request.json` and `worker_feed_thinking_response_envelope.json`. A Claude worker's thinking moves
+  `last_chat_at` and so arrives at once; Pi's and Codex's does not, so it shows with the next entry that does.
+- The filter cuts the records before they are folded, so a line it hides never splits a fold (`WorkerChatStore.setShown`
+  builds the shown lines from the records `WorkerLogFilter.allows(_: WorkerChatRecord)` lets through). With Thinking unticked
+  a Cast run folds across the thinking between its calls, as it did before thinking existed; with it shown, Cast and thinking
+  lines alternate in the order they happened. A worker's tab folds its calls across the other workers' lines, which cut
+  them on the All tab, and a Status-only filter folds the orders and their Working even where a hidden Cast sat between
+  them. A shown line's id is still `e<sequence>` of its first record, and `shownSources` maps each shown line to its records.
+  The line trim does not follow the filter: it runs over the lines built from all the records (every line counts, shown or
+  not, thinking included), so the history kept is the same with or without a filter, and the shown lines are then built
+  from the records that survive. With nothing narrowed the shown lines are those built lines, built once.
 - Every line but speech follows one formula: a muted past-tense verb, one bracketed tag (a Cast line's may hold several), then
-  optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message) are plain text, with no
+  optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message, plain; thinking, muted) have no
   verb or tag. The lines as drawn: "Started [Working]", "Became [Done]" and "Became [Blocked]" (the tag in the status's
   colour: `working`, `done`, `blocked`), "Received [Scroll of Orders]", "Used [Debriefing Stone]: text", "Cast [Bash] [Read](x3)",
   "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)". A new

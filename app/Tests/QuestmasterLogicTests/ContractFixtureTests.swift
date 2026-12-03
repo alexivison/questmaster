@@ -149,6 +149,8 @@ struct ContractFixtureTests {
         expect(workerFeed.hasMore["qm-worker"] == true, "worker_feed has_more did not decode")
         expect(workerFeed.errors?["qm-other"] == "permission denied", "worker_feed errors did not decode")
 
+        try workerFeedThinkingFixturesMatch()
+
         let pulls = try decodeFixture(PullRequestsResponse.self, "pull_requests_response_envelope.json")
         expect(pulls.data.first?.key == "github.com/owner/repo#42", "pull_requests key did not decode")
         expect(pulls.data.first?.host == "github.com" && pulls.data.first?.owner == "Owner" && pulls.data.first?.repo == "Repo" && pulls.data.first?.number == 42, "pull_requests display fields did not decode")
@@ -192,6 +194,62 @@ struct ContractFixtureTests {
         expect(refresh.data.pullRequests.first?.status?.title == "Ready to merge", "pr.refresh status did not decode")
         expect(refresh.data.hosts["github.com"]?.rateLimit?.remaining == 4999, "pr.refresh host result did not decode")
         expect(refresh.data.hosts["github.com"]?.checkedAt == "2026-06-19T04:20:00Z", "pr.refresh checked_at did not decode")
+    }
+
+    /// The opted-in worker_feed pair: the app's request must send exactly the golden request, and the response's thinking
+    /// entry must become a muted Thinking line beside the say that follows it, with its cursor kept apart from the state log's.
+    private static func workerFeedThinkingFixturesMatch() throws {
+        let response = try decodeFixture(WorkerFeedEnvelopeFixture.self, "worker_feed_thinking_response_envelope.json").data
+        expect(response.entries.map(\.kind) == ["thinking", "say"], "worker_feed thinking kinds did not decode, got \(response.entries.map(\.kind))")
+        expect(response.entries[0].text == "The test failed on the second case, so I will read it first.", "worker_feed thinking text did not decode")
+        expect(response.cursors["qm-worker"]?.offset == 192 && response.cursors["qm-worker"]?.fileID == "1:42", "worker_feed state cursor did not decode beside the thinking one")
+        expect(response.thinkingCursors["qm-worker"]?.offset == 160 && response.thinkingCursors["qm-worker"]?.fileID == "1:43", "worker_feed thinking cursor did not decode")
+        expect(response.hasMore["qm-worker"] == false, "worker_feed thinking has_more did not decode")
+        let plain = try decodeFixture(WorkerFeedEnvelopeFixture.self, "worker_feed_response_envelope.json").data
+        expect(plain.thinkingCursors.isEmpty, "a response without thinking_cursors should decode with none")
+
+        let store = WorkerChatStore()
+        let sessions = [
+            TrackerSession(id: "qm-master", title: "Master", repoName: "Repo", role: "master"),
+            TrackerSession(id: "qm-worker", title: "Worker", repoName: "Repo", agent: "claude", role: "worker", parentID: "qm-master"),
+        ]
+        guard let first = store.sync(selectedSessionID: "qm-master", sessions: sessions, isVisible: true) else {
+            expect(false, "opening the dock should have produced a request")
+            return
+        }
+        _ = store.receive(response, for: first)
+        expect(store.lines.map(\.action) == [.thinking, .message], "the golden's thinking and say entries should file under Thinking and Message, got \(store.lines.map(\.action))")
+        expect(store.lines.first?.segments.last == WorkerChatSegment(" The test failed on the second case, so I will read it first.", .muted), "the golden's thinking entry should be a muted line, got \(String(describing: store.lines.first?.segments))")
+
+        // The next pull sends back both cursors the response carried, and builds the golden request from its own.
+        var changed = sessions
+        changed[1].lastChatAt = Date(timeIntervalSince1970: 1)
+        guard let next = store.sync(selectedSessionID: "qm-master", sessions: changed, isVisible: true) else {
+            expect(false, "a changed worker should produce the next pull")
+            return
+        }
+        expect(next.cursors == response.cursors && next.thinkingCursors == response.thinkingCursors, "the next pull should send back both cursors the golden response carried")
+
+        let requestStore = WorkerChatStore()
+        guard let opening = requestStore.sync(selectedSessionID: "qm-master", sessions: sessions, isVisible: true) else {
+            expect(false, "opening the dock should have produced a request")
+            return
+        }
+        _ = requestStore.receive(
+            WorkerFeedPayload(
+                cursors: ["qm-worker": WorkerFeedCursor(offset: 128, fileID: "1:42")],
+                thinkingCursors: ["qm-worker": WorkerFeedCursor(offset: 64, fileID: "1:43")]
+            ),
+            for: opening
+        )
+        guard let request = requestStore.sync(selectedSessionID: "qm-master", sessions: changed, isVisible: true) else {
+            expect(false, "a changed worker should produce the next pull")
+            return
+        }
+        let sent = request.jsonObject(id: "worker-feed-thinking-request")
+        let golden = try JSONSerialization.jsonObject(with: fixtureData("worker_feed_thinking_request.json")) as? [String: Any]
+        expect(sent["id"] as? String == golden?["id"] as? String && sent["method"] as? String == golden?["method"] as? String, "the app's worker_feed id and method drifted from the golden")
+        expect((sent["data"] as? NSDictionary)?.isEqual(golden?["data"] as? NSDictionary) == true, "the app's worker_feed request drifted from the golden: \(String(describing: sent["data"]))")
     }
 
     private static func agentAvailabilityFixturesMatch() throws {
