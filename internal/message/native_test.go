@@ -611,13 +611,54 @@ func TestClaudeHeadlessNeverFallsBackToTmux(t *testing.T) {
 			if err == nil {
 				t.Fatalf("delivery = %q with no error; a headless worker has no keystroke path", delivery)
 			}
-			if !strings.Contains(err.Error(), "headless Claude cannot take tmux keystrokes") && !strings.Contains(err.Error(), "pane") {
+			if !strings.Contains(err.Error(), "headless Claude is not accepting messages") && !strings.Contains(err.Error(), "pane") {
 				t.Errorf("err = %v", err)
+			}
+			if strings.Contains(err.Error(), "keystroke") {
+				t.Errorf("err = %v; a headless worker's refusal does not mention tmux keystrokes", err)
 			}
 			if len(*f.sent) != 0 {
 				t.Fatalf("keystrokes were sent to a headless worker: %v", *f.sent)
 			}
 		})
+	}
+}
+
+// A send within a second of a spawn or Continue reaches a Claude that has not yet
+// written its session record: it waits for the inbox instead of failing.
+func TestClaudeHeadlessSendWaitsForAClaudeThatIsStillStarting(t *testing.T) {
+	f := newHeadlessClaudeFixture(t, "qm-claude-starting")
+	f.svc.inboxWait = 5 * time.Second
+	received := make(chan claudeMessageFrame, 1)
+	go func() {
+		conn, err := f.listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		line, err := bufio.NewReader(conn).ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var frame claudeMessageFrame
+		if json.Unmarshal(line, &frame) == nil {
+			received <- frame
+		}
+	}()
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		f.writeRecord(t, f.childPID, f.canonical)
+		_ = launcher.WriteChildPID(f.runtimeDir, f.childPID)
+	}()
+	delivery, err := f.svc.Relay(t.Context(), "qm-claude-starting", "early")
+	if err != nil || delivery != DeliveryAccepted {
+		t.Fatalf("send during startup = %q, %v; want it to wait and be accepted", delivery, err)
+	}
+	if frame := <-received; !strings.Contains(frame.Message.Content, "early") {
+		t.Fatalf("frame = %+v", frame)
+	}
+	if len(*f.sent) != 0 {
+		t.Fatalf("a headless worker was typed into: %v", *f.sent)
 	}
 }
 
@@ -663,50 +704,16 @@ func serveLauncher(t *testing.T, dir string, reply func(text string) (launcher.R
 	return &texts
 }
 
-func TestClaudeHeadlessMessageAnswersAnOpenQuestion(t *testing.T) {
-	f := newHeadlessClaudeFixture(t, "qm-claude-answer")
-	f.writeRecord(t, f.childPID, f.canonical)
-	if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
-		t.Fatal(err)
-	}
-	texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
-		return launcher.Response{OK: true, Answered: true}, nil
-	})
-	frames := make(chan struct{}, 1)
-	go func() {
-		if conn, err := f.listener.Accept(); err == nil {
-			conn.Close()
-			frames <- struct{}{}
-		}
-	}()
-	delivery, err := f.svc.Relay(t.Context(), "qm-claude-answer", "Blue")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if delivery != DeliveryAccepted {
-		t.Fatalf("delivery = %q, want %q", delivery, DeliveryAccepted)
-	}
-	if len(*texts) != 1 || (*texts)[0] != "answer:Blue" {
-		t.Fatalf("the launcher was offered %q, want the bare answer without the sender tag", *texts)
-	}
-	select {
-	case <-frames:
-		t.Fatal("an answered message also started a new turn through Claude's socket")
-	case <-time.After(150 * time.Millisecond):
-	}
-	if len(*f.sent) != 0 {
-		t.Fatalf("keystrokes sent: %v", *f.sent)
-	}
-}
-
-func TestClaudeHeadlessMessageIsOrdinaryWhenNoQuestionIsOpen(t *testing.T) {
+// Claude's headless worker has no ask-user tool, so its launcher holds no
+// question: a message is never offered to it as an answer.
+func TestClaudeHeadlessMessageIsNeverOfferedToItsLauncher(t *testing.T) {
 	f := newHeadlessClaudeFixture(t, "qm-claude-noquestion")
 	f.writeRecord(t, f.childPID, f.canonical)
 	if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
 		t.Fatal(err)
 	}
 	texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
-		return launcher.Response{OK: true}, nil // answered=false
+		return launcher.Response{OK: true, Answered: true}, nil
 	})
 	received := make(chan claudeMessageFrame, 1)
 	go func() {
@@ -724,42 +731,15 @@ func TestClaudeHeadlessMessageIsOrdinaryWhenNoQuestionIsOpen(t *testing.T) {
 			received <- frame
 		}
 	}()
-	delivery, err := f.svc.Relay(t.Context(), "qm-claude-noquestion", "do the next thing")
+	delivery, err := f.svc.Relay(t.Context(), "qm-claude-noquestion", "Blue")
 	if err != nil || delivery != DeliveryAccepted {
 		t.Fatalf("delivery = %q, %v", delivery, err)
 	}
-	if frame := <-received; !strings.Contains(frame.Message.Content, "do the next thing") {
+	if frame := <-received; !strings.Contains(frame.Message.Content, "Blue") {
 		t.Fatalf("frame = %+v", frame)
 	}
-	if len(*texts) != 1 {
-		t.Fatalf("launcher requests = %q", *texts)
-	}
-}
-
-func TestClaudeHeadlessRefusedAnswerIsAnErrorAndSendsNothing(t *testing.T) {
-	f := newHeadlessClaudeFixture(t, "qm-claude-refused")
-	f.writeRecord(t, f.childPID, f.canonical)
-	if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
-		t.Fatal(err)
-	}
-	serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
-		return launcher.Response{}, errors.New("the open question was not answered: expected 2 answers, one per line in question order, got 1")
-	})
-	frames := make(chan struct{}, 1)
-	go func() {
-		if conn, err := f.listener.Accept(); err == nil {
-			conn.Close()
-			frames <- struct{}{}
-		}
-	}()
-	delivery, err := f.svc.Relay(t.Context(), "qm-claude-refused", "Red")
-	if err == nil || !strings.Contains(err.Error(), "expected 2 answers") {
-		t.Fatalf("delivery = %q, err = %v; the sender must see why the answer was refused", delivery, err)
-	}
-	select {
-	case <-frames:
-		t.Fatal("a refused answer was delivered as a message")
-	case <-time.After(150 * time.Millisecond):
+	if len(*texts) != 0 {
+		t.Fatalf("a message to a headless Claude was offered to its launcher: %q", *texts)
 	}
 }
 
@@ -789,108 +769,6 @@ func TestClaudeTUIWorkerMessageNeverAsksALauncher(t *testing.T) {
 	<-received
 	if len(*texts) != 0 {
 		t.Fatalf("a TUI worker's message reached a launcher: %q", *texts)
-	}
-}
-
-// Only the worker's own master and the user answer an open question. A message
-// from another worker or a peer master is an ordinary message and the question
-// stays open.
-func TestClaudeHeadlessOnlyTheOwnMasterOrTheUserAnswers(t *testing.T) {
-	const workerID = "qm-claude-sender"
-	cases := []struct {
-		name     string
-		send     func(t *testing.T, f *headlessClaudeFixture) error
-		answered bool
-	}{
-		{"the worker's master", func(t *testing.T, f *headlessClaudeFixture) error {
-			_, err := f.svc.RelayFrom(t.Context(), "qm-owner-master", workerID, "Blue")
-			return err
-		}, true},
-		{"the user, with no sender", func(t *testing.T, f *headlessClaudeFixture) error {
-			_, err := f.svc.Relay(t.Context(), workerID, "Blue")
-			return err
-		}, true},
-		{"a broadcast from the worker's master", func(t *testing.T, f *headlessClaudeFixture) error {
-			_, err := f.svc.BroadcastFrom(t.Context(), "qm-owner-master", "qm-owner-master", "Blue")
-			return err
-		}, true},
-		{"a peer master", func(t *testing.T, f *headlessClaudeFixture) error {
-			_, err := f.svc.RelayFrom(t.Context(), "qm-peer-master", workerID, "Blue")
-			return err
-		}, false},
-		{"another worker", func(t *testing.T, f *headlessClaudeFixture) error {
-			_, err := f.svc.RelayFrom(t.Context(), "qm-peer-worker", workerID, "Blue")
-			return err
-		}, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newHeadlessClaudeFixture(t, workerID)
-			store := f.svc.store
-			if err := store.Update(workerID, func(m *state.Manifest) { m.SetExtra("parent_session", "qm-owner-master") }); err != nil {
-				t.Fatal(err)
-			}
-			for _, sender := range []state.Manifest{
-				{SessionID: "qm-owner-master", TmuxServer: "dev_previous", Title: "owner", Cwd: "/tmp", SessionType: "master", Workers: []string{workerID},
-					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
-				{SessionID: "qm-peer-master", TmuxServer: "dev_previous", Title: "peer", Cwd: "/tmp", SessionType: "master",
-					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
-				{SessionID: "qm-peer-worker", TmuxServer: "dev_previous", Title: "peer worker", Cwd: "/tmp", SessionType: "worker",
-					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
-			} {
-				if err := store.Create(sender); err != nil {
-					t.Fatal(err)
-				}
-			}
-			f.writeRecord(t, f.childPID, f.canonical)
-			if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
-				t.Fatal(err)
-			}
-			texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
-				return launcher.Response{OK: true, Answered: true}, nil
-			})
-			received := make(chan claudeMessageFrame, 1)
-			go func() {
-				conn, err := f.listener.Accept()
-				if err != nil {
-					return
-				}
-				defer conn.Close()
-				line, err := bufio.NewReader(conn).ReadBytes('\n')
-				if err != nil {
-					return
-				}
-				var frame claudeMessageFrame
-				if json.Unmarshal(line, &frame) == nil {
-					received <- frame
-				}
-			}()
-			if err := tc.send(t, f); err != nil {
-				t.Fatal(err)
-			}
-			if tc.answered {
-				if len(*texts) != 1 || (*texts)[0] != "answer:Blue" {
-					t.Fatalf("the launcher was offered %q, want the bare answer", *texts)
-				}
-				select {
-				case frame := <-received:
-					t.Fatalf("an answer also reached Claude as a message: %+v", frame)
-				case <-time.After(150 * time.Millisecond):
-				}
-				return
-			}
-			if len(*texts) != 0 {
-				t.Fatalf("a message from %s was offered as an answer: %q", tc.name, *texts)
-			}
-			select {
-			case frame := <-received:
-				if !strings.Contains(frame.Message.Content, "Blue") {
-					t.Fatalf("frame = %+v", frame)
-				}
-			case <-time.After(2 * time.Second):
-				t.Fatal("the message was not delivered as an ordinary message")
-			}
-		})
 	}
 }
 
@@ -938,19 +816,27 @@ func newHeadlessPiFixture(t *testing.T, listen bool) *headlessPiFixture {
 	return f
 }
 
-// acknowledge takes one frame and answers it with status.
+// acknowledge takes one frame and answers it with status. A connection that
+// sends no frame is the readiness probe, and is closed.
 func (f *headlessPiFixture) acknowledge(status string) <-chan string {
 	got := make(chan string, 1)
 	go func() {
-		conn, err := f.listener.Accept()
-		if err != nil {
+		for {
+			conn, err := f.listener.Accept()
+			if err != nil {
+				return
+			}
+			var request piMessageRequest
+			_ = json.NewDecoder(conn).Decode(&request)
+			if request.Message == "" {
+				conn.Close()
+				continue
+			}
+			got <- request.Message
+			_, _ = conn.Write([]byte(`{"id":"` + request.ID + `","status":"` + status + `"}` + "\n"))
+			conn.Close()
 			return
 		}
-		defer conn.Close()
-		var request piMessageRequest
-		_ = json.NewDecoder(conn).Decode(&request)
-		got <- request.Message
-		_, _ = conn.Write([]byte(`{"id":"` + request.ID + `","status":"` + status + `"}` + "\n"))
 	}()
 	return got
 }
@@ -986,13 +872,54 @@ func TestPiHeadlessNeverFallsBackToTmux(t *testing.T) {
 			if err == nil {
 				t.Fatalf("delivery = %q with no error; a headless worker has no keystroke path", delivery)
 			}
-			if !strings.Contains(err.Error(), "headless Pi cannot take tmux keystrokes") {
+			if !strings.Contains(err.Error(), "headless Pi is not accepting messages") || strings.Contains(err.Error(), "keystroke") {
 				t.Errorf("err = %v", err)
 			}
 			if len(*f.sent) != 0 {
 				t.Fatalf("keystrokes were sent to a headless worker: %v", *f.sent)
 			}
 		})
+	}
+}
+
+// A send during Pi's start-up waits for the extension's socket.
+func TestPiHeadlessSendWaitsForAPiThatIsStillStarting(t *testing.T) {
+	f := newHeadlessPiFixture(t, false)
+	f.svc.inboxWait = 5 * time.Second
+	socket := filepath.Join(f.runtime, "pi.sock")
+	got := make(chan string, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		listener, err := net.Listen("unix", socket)
+		if err != nil {
+			return
+		}
+		defer listener.Close()
+		_ = os.Chmod(socket, 0o600)
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			var request piMessageRequest
+			if json.NewDecoder(conn).Decode(&request) == nil && request.Message != "" {
+				got <- request.Message
+				_, _ = conn.Write([]byte(`{"id":"` + request.ID + `","status":"accepted"}` + "\n"))
+				conn.Close()
+				return
+			}
+			conn.Close() // the readiness probe sends no frame
+		}
+	}()
+	delivery, err := f.svc.Relay(t.Context(), f.id, "early")
+	if err != nil || delivery != DeliveryAccepted {
+		t.Fatalf("send during startup = %q, %v; want it to wait and be accepted", delivery, err)
+	}
+	if msg := <-got; msg != "[FROM:external] early" {
+		t.Fatalf("frame = %q", msg)
+	}
+	if len(*f.sent) != 0 {
+		t.Fatalf("a headless worker was typed into: %v", *f.sent)
 	}
 }
 
@@ -1015,13 +942,7 @@ func TestPiHeadlessMessageAnswersAnOpenDialog(t *testing.T) {
 	texts := serveLauncher(t, f.runtime, func(string) (launcher.Response, error) {
 		return launcher.Response{OK: true, Answered: true}, nil
 	})
-	frames := make(chan struct{}, 1)
-	go func() {
-		if conn, err := f.listener.Accept(); err == nil {
-			conn.Close()
-			frames <- struct{}{}
-		}
-	}()
+	frames := f.acknowledge("accepted")
 	delivery, err := f.svc.Relay(t.Context(), f.id, "green")
 	if err != nil {
 		t.Fatal(err)
@@ -1039,5 +960,87 @@ func TestPiHeadlessMessageAnswersAnOpenDialog(t *testing.T) {
 	}
 	if len(*f.sent) != 0 {
 		t.Fatalf("keystrokes sent: %v", *f.sent)
+	}
+}
+
+// Only the worker's own master and the user answer an open dialog. A message
+// from another worker or a peer master is an ordinary message and the dialog
+// stays open.
+func TestPiHeadlessOnlyTheOwnMasterOrTheUserAnswers(t *testing.T) {
+	cases := []struct {
+		name     string
+		send     func(t *testing.T, f *headlessPiFixture) error
+		answered bool
+	}{
+		{"the worker's master", func(t *testing.T, f *headlessPiFixture) error {
+			_, err := f.svc.RelayFrom(t.Context(), "qm-owner-master", f.id, "Blue")
+			return err
+		}, true},
+		{"the user, with no sender", func(t *testing.T, f *headlessPiFixture) error {
+			_, err := f.svc.Relay(t.Context(), f.id, "Blue")
+			return err
+		}, true},
+		{"a broadcast from the worker's master", func(t *testing.T, f *headlessPiFixture) error {
+			_, err := f.svc.BroadcastFrom(t.Context(), "qm-owner-master", "qm-owner-master", "Blue")
+			return err
+		}, true},
+		{"a peer master", func(t *testing.T, f *headlessPiFixture) error {
+			_, err := f.svc.RelayFrom(t.Context(), "qm-peer-master", f.id, "Blue")
+			return err
+		}, false},
+		{"another worker", func(t *testing.T, f *headlessPiFixture) error {
+			_, err := f.svc.RelayFrom(t.Context(), "qm-peer-worker", f.id, "Blue")
+			return err
+		}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newHeadlessPiFixture(t, true)
+			store := f.svc.store
+			if err := store.Update(f.id, func(m *state.Manifest) { m.SetExtra("parent_session", "qm-owner-master") }); err != nil {
+				t.Fatal(err)
+			}
+			for _, sender := range []state.Manifest{
+				{SessionID: "qm-owner-master", TmuxServer: "dev_previous", Title: "owner", Cwd: "/tmp", SessionType: "master", Workers: []string{f.id},
+					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
+				{SessionID: "qm-peer-master", TmuxServer: "dev_previous", Title: "peer", Cwd: "/tmp", SessionType: "master",
+					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
+				{SessionID: "qm-peer-worker", TmuxServer: "dev_previous", Title: "peer worker", Cwd: "/tmp", SessionType: "worker",
+					Agents: []state.AgentManifest{{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1}}},
+			} {
+				if err := store.Create(sender); err != nil {
+					t.Fatal(err)
+				}
+			}
+			texts := serveLauncher(t, f.runtime, func(string) (launcher.Response, error) {
+				return launcher.Response{OK: true, Answered: true}, nil
+			})
+			frames := f.acknowledge("accepted")
+			if err := tc.send(t, f); err != nil {
+				t.Fatal(err)
+			}
+			if tc.answered {
+				if len(*texts) != 1 || (*texts)[0] != "answer:Blue" {
+					t.Fatalf("the launcher was offered %q, want the bare answer", *texts)
+				}
+				select {
+				case msg := <-frames:
+					t.Fatalf("an answer also reached Pi as a message: %q", msg)
+				case <-time.After(150 * time.Millisecond):
+				}
+				return
+			}
+			if len(*texts) != 0 {
+				t.Fatalf("a message from %s was offered as an answer: %q", tc.name, *texts)
+			}
+			select {
+			case msg := <-frames:
+				if !strings.Contains(msg, "Blue") {
+					t.Fatalf("frame = %q", msg)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("the message was not delivered as an ordinary message")
+			}
+		})
 	}
 }

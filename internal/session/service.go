@@ -52,6 +52,8 @@ type Service struct {
 	lifecycleTimeout time.Duration
 	// tuiInboxTimeout overrides defaultTUIInboxTimeout in tests.
 	tuiInboxTimeout time.Duration
+	// launcherDialWait overrides defaultLauncherDialWait in tests.
+	launcherDialWait time.Duration
 }
 
 const (

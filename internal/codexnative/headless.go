@@ -208,6 +208,9 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 	for {
 		select {
 		case <-ctx.Done():
+			if opts.ClosedMidTurn != nil && h.turnActive() {
+				opts.ClosedMidTurn()
+			}
 			return ctx.Err()
 		case <-server.done:
 			return serverExited(server)
@@ -337,6 +340,14 @@ func superviseTUI(ctx context.Context, server, tui *child) error {
 	case <-server.done:
 		return fmt.Errorf("Codex app-server exited while the TUI was running: %v; see codex-server.log", server.err)
 	}
+}
+
+// turnActive reports whether a turn is in progress, from turn/started to
+// turn/completed.
+func (h *headless) turnActive() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.active != ""
 }
 
 func (h *headless) isSwitching() bool {

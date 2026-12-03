@@ -261,9 +261,44 @@ func TestSwitchToTUI(t *testing.T) {
 
 	t.Run("no launcher listening is an error", func(t *testing.T) {
 		svc, _ := setupService(t)
+		svc.launcherDialWait = 50 * time.Millisecond
 		id, _ := liveWorker(t, svc)
 		if _, err := svc.SwitchToTUI(t.Context(), id); err == nil {
 			t.Fatal("SwitchToTUI succeeded with no launcher")
+		}
+	})
+
+	// A worker spawned a moment ago has no launcher listening yet: the jump waits
+	// for it instead of failing with "no launcher is listening".
+	t.Run("a launcher that starts listening late is waited for", func(t *testing.T) {
+		svc, _ := setupService(t)
+		svc.launcherDialWait = 5 * time.Second
+		id, dir := liveWorker(t, svc)
+		started := make(chan struct{})
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			server, err := launcher.Listen(dir)
+			if err != nil {
+				return
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(func() { cancel(); server.Close() })
+			close(started)
+			server.Serve(ctx, func(context.Context, launcher.Request) (launcher.Response, func(), error) {
+				if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+					return launcher.Response{}, nil, err
+				}
+				return launcher.Response{OK: true, Mode: state.ModeTUI}, nil, nil
+			})
+		}()
+		result, err := svc.SwitchToTUI(t.Context(), id)
+		if err != nil || !result.Switched {
+			t.Fatalf("SwitchToTUI = %+v, %v; want it to wait for the launcher", result, err)
+		}
+		select {
+		case <-started:
+		default:
+			t.Fatal("the jump returned before the launcher was listening")
 		}
 	})
 
@@ -275,11 +310,14 @@ func TestSwitchToTUI(t *testing.T) {
 		}
 		before := len(runner.calls)
 		result, err := svc.SwitchToTUI(t.Context(), id)
-		if err != nil || result.Switched || result.Mode != state.ModeTUI {
+		if err != nil || result.Switched || result.Continued || result.Mode != state.ModeTUI {
 			t.Fatalf("SwitchToTUI = %+v, %v", result, err)
 		}
-		if len(runner.calls) != before {
-			t.Fatalf("a no-op touched tmux: %v", runner.calls[before:])
+		// It only looks whether the worker is running (to continue one that is not).
+		for _, call := range runner.calls[before:] {
+			if len(call.args) == 0 || (call.args[0] != "has-session" && call.args[0] != "list-panes") {
+				t.Fatalf("a no-op did more than look at tmux: %v", call.args)
+			}
 		}
 	})
 
@@ -379,14 +417,59 @@ func TestSwitchToTUI(t *testing.T) {
 		}
 	})
 
-	t.Run("a stopped TUI worker is a no-op", func(t *testing.T) {
+	// A worker that was already a TUI and whose tmux session is gone is continued as
+	// a TUI, as a stopped headless one is; it is not "switched", it was a TUI.
+	t.Run("a stopped TUI worker is continued as a TUI", func(t *testing.T) {
 		svc, runner := setupService(t)
 		id := stoppedHeadlessWorker(t, svc, runner)
 		if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
 			t.Fatal(err)
 		}
-		before := len(runner.calls)
 		result, err := svc.SwitchToTUI(t.Context(), id)
+		if err != nil {
+			t.Fatalf("SwitchToTUI: %v", err)
+		}
+		if result.Switched || !result.Continued || result.Mode != state.ModeTUI || result.SessionID != id {
+			t.Fatalf("result = %+v, want continued and not switched", result)
+		}
+		if tui := findLaunchArgContaining(runner, "exec '/bin/sh'"); !strings.Contains(tui, "--resume 'conversation-1'") {
+			t.Fatalf("the worker was not resumed as a TUI: %q", tui)
+		}
+		if got := agentOf(t, svc.Store, id).Mode; got != state.ModeTUI {
+			t.Errorf("mode = %q, want tui", got)
+		}
+	})
+
+	t.Run("a TUI worker whose agent exited is respawned in its pane", func(t *testing.T) {
+		svc, runner := setupService(t)
+		id := stoppedHeadlessWorker(t, svc, runner)
+		if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+			t.Fatal(err)
+		}
+		runner.sessions[id] = true
+		runner.deadPanes[runner.sessionPane(id)] = "17"
+		result, err := svc.SwitchToTUI(t.Context(), id)
+		if err != nil || result.Switched || !result.Continued {
+			t.Fatalf("SwitchToTUI = %+v, %v", result, err)
+		}
+		respawn := ""
+		for _, call := range runner.calls {
+			if len(call.args) > 0 && call.args[0] == "respawn-pane" {
+				respawn = call.args[len(call.args)-1]
+			}
+		}
+		if !strings.Contains(respawn, "--resume 'conversation-1'") {
+			t.Fatalf("the agent was not respawned: %q", respawn)
+		}
+	})
+
+	// A master is a TUI too, and a jump has nothing to do for it.
+	t.Run("a stopped master is left alone", func(t *testing.T) {
+		svc, runner := setupService(t)
+		setTestStateRoot(t, t.TempDir())
+		createTestManifest(t, svc.Store, "qm-master", "master", t.TempDir(), "master")
+		before := len(runner.calls)
+		result, err := svc.SwitchToTUI(t.Context(), "qm-master")
 		if err != nil || result.Switched || result.Continued || result.Mode != state.ModeTUI {
 			t.Fatalf("SwitchToTUI = %+v, %v", result, err)
 		}
@@ -692,6 +775,69 @@ func TestSwitchToTUIOfAStoppedWorkerRelaunchesBeforeTakingTheDeliveryLock(t *tes
 			}
 			if got := agentOf(t, svc.Store, id).Mode; got != state.ModeTUI {
 				t.Errorf("mode = %q, want tui", got)
+			}
+		})
+	}
+}
+
+func TestInboxTimeoutWarningNamesTheDialogAsTheLikelyCause(t *testing.T) {
+	t.Parallel()
+	got := inboxTimeoutWarning("qm-1", 10*time.Second)
+	for _, want := range []string{"qm-1", "10s", "dialog", "trust", "releasing the delivery lock"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("warning %q lacks %q", got, want)
+		}
+	}
+}
+
+// A headless launcher records a failed turn (an expired login) as a blocked row
+// and keeps running, so Continue after the fix finds a live pane. The row must
+// not stay blocked; a held question and a TUI's own state are left alone.
+func TestContinueClearsTheFailureOfALiveHeadlessWorker(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		tui     bool
+		held    bool
+		blocked bool
+		want    string
+	}{
+		{name: "a failed turn", blocked: true, want: "starting"},
+		{name: "a question the launcher holds", blocked: true, held: true, want: "blocked"},
+		{name: "a TUI worker's own block", blocked: true, tui: true, want: "blocked"},
+		{name: "a row that is not blocked", want: "working"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _ := setupService(t)
+			id, dir := liveWorker(t, svc)
+			if tc.tui {
+				if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.held {
+				if err := state.WriteRuntimeFile(dir, launcher.HeldName, []byte(fmt.Sprintf("%d\n", os.Getpid()))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			paneState := "working"
+			if tc.blocked {
+				paneState = "blocked"
+			}
+			if err := state.SaveSessionState(id, &state.SessionState{SessionID: id, Version: state.SchemaVersion, Panes: map[string]state.PaneState{
+				"agent": {Role: "agent", Agent: "pi", State: paneState, Activity: "Error: login expired", LastEvent: time.Now().UTC()},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			result, err := svc.Continue(t.Context(), id)
+			if err != nil || !result.Reattach {
+				t.Fatalf("Continue = %+v, %v; want a reattach", result, err)
+			}
+			ss, err := state.LoadSessionState(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ss.Panes["agent"].State; got != tc.want {
+				t.Errorf("row after Continue = %q, want %q", got, tc.want)
 			}
 		})
 	}

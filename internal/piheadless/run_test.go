@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -34,7 +35,9 @@ const (
 	fakeRecordEnv      = "QM_FAKE_RECORD"
 	fakeFollowEnv      = "QM_FAKE_FOLLOWUP"
 	fakeQueueEnv       = "QM_FAKE_QUEUE"
-	fakeModelName      = "fakeprov/fake-model"
+	// fakeStreamingEnv makes get_state report that a turn is running.
+	fakeStreamingEnv = "QM_FAKE_STREAMING"
+	fakeModelName    = "fakeprov/fake-model"
 )
 
 func TestMain(m *testing.M) {
@@ -100,7 +103,7 @@ func fakePi(mode string) int {
 		switch msg.Type {
 		case "get_state":
 			logf("cmd get_state")
-			respond(msg.ID, "get_state", true, fmt.Sprintf(`,"data":{"model":{"id":"fake-model","provider":"fakeprov"},"thinkingLevel":"low","sessionFile":%s}`, sessionFile))
+			respond(msg.ID, "get_state", true, fmt.Sprintf(`,"data":{"model":{"id":"fake-model","provider":"fakeprov"},"thinkingLevel":"low","isStreaming":%t,"sessionFile":%s}`, os.Getenv(fakeStreamingEnv) != "", sessionFile))
 		case "prompt":
 			if path := os.Getenv(fakeSessionFileEnv); path != "" && os.Getenv(fakeRecordEnv) != "" {
 				entry, _ := json.Marshal(msg.Message)
@@ -1194,5 +1197,35 @@ func TestAnswerForAQuestionThatEndedMeanwhileIsAnOrdinaryMessage(t *testing.T) {
 	}
 	if launcher.QuestionHeld(h.dir) {
 		t.Error("the held marker outlived the question")
+	}
+}
+
+// A pane that closes while Pi is running a turn loses that work, and the empty
+// pane shows nothing of it, so the launcher says so once. An idle Pi's close
+// says nothing.
+func TestClosingAWorkerMidTurnReportsIt(t *testing.T) {
+	t.Parallel()
+	for name, streaming := range map[string]bool{"mid-turn": true, "idle": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, "idle")
+			if streaming {
+				h.opts.Env = append(h.opts.Env, fakeStreamingEnv+"=1")
+			}
+			var told atomic.Int32
+			h.opts.ClosedMidTurn = func() { told.Add(1) }
+			r := h.run()
+			waitFor(t, "Pi to report its state", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+			if err := r.stop(t); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			want := int32(0)
+			if streaming {
+				want = 1
+			}
+			if got := told.Load(); got != want {
+				t.Fatalf("ClosedMidTurn called %d times, want %d", got, want)
+			}
+		})
 	}
 }

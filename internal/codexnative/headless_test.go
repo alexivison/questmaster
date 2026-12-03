@@ -491,6 +491,39 @@ func TestHeadlessSwitchWhileIdleInterruptsNothing(t *testing.T) {
 	}
 }
 
+// A pane that closes while a turn runs loses that work, and the empty pane shows
+// nothing of it, so the launcher says so once. An idle worker's close says
+// nothing.
+func TestHeadlessClosingMidTurnReportsIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		scenario fakecodex.Scenario
+		want     int32
+	}{
+		"mid-turn": {fakecodex.Scenario{ThreadID: "thread-close", Hang: true}, 1},
+		"idle":     {fakecodex.Scenario{ThreadID: "thread-close-idle"}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newHeadlessFixture(t, tc.scenario, "idle-server")
+			var told atomic.Int32
+			f.opts.ClosedMidTurn = func() { told.Add(1) }
+			f.opts.Prompt = "a job"
+			f.run()
+			if tc.want == 1 {
+				f.waitLog("turn turn-1 started")
+			} else {
+				f.waitLog("turn turn-1 completed")
+			}
+			f.waitReady()
+			f.stop()
+			if got := told.Load(); got != tc.want {
+				t.Fatalf("ClosedMidTurn called %d times, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestHeadlessSwitchBeforeAnyTurnStartsAFreshTUI(t *testing.T) {
 	t.Parallel()
 	f := newHeadlessFixture(t, fakecodex.Scenario{ThreadID: "thread-empty"}, "idle-server")

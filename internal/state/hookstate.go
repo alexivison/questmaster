@@ -1432,6 +1432,37 @@ func InitStartingState(id string, agentsByRole map[string]string) error {
 	})
 }
 
+// ResetBlockedAgent moves a blocked agent pane back to the state a fresh launch
+// seeds ("starting", which folds to idle once nothing follows), as the agent's
+// SessionStart hook does, and reports whether it did. Continue uses it on a
+// headless worker whose launcher is still running: that launcher records a failed
+// turn as blocked and never restarts, so the row would otherwise stay blocked
+// after the cause (an expired login) is fixed. Any other state is left alone.
+func ResetBlockedAgent(id string, now time.Time) (bool, error) {
+	if now.IsZero() {
+		now = time.Now()
+	}
+	now = now.UTC()
+	reset := false
+	err := updateExistingSessionState(id, func(ss *SessionState) bool {
+		pane, ok := ss.Panes["agent"]
+		if !ok || pane.State != "blocked" {
+			return false
+		}
+		ClearRunningTools(&pane)
+		pane.State, pane.Activity, pane.LastKind = "starting", "started", "SessionStart"
+		pane.BlockedSince, pane.BlockedAlerted = time.Time{}, false
+		pane.LastEvent, pane.Seq = now, now.UnixNano()
+		// The next turn's own status entry must not be skipped as a repeat.
+		pane.LastChatStatus = ""
+		ss.Panes["agent"] = pane
+		ss.SeenAt = now
+		reset = true
+		return true
+	})
+	return reset, err
+}
+
 // StateEvent is one line of state.jsonl. Free-form fields beyond the
 // fixed columns belong in Fields so consumers parsing the log don't have
 // to keep up with a moving schema.

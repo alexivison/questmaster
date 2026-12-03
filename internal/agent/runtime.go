@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/hooks"
 	"github.com/alexivison/questmaster/internal/state"
@@ -33,6 +34,10 @@ type Runtime struct {
 	// Headless means a worker launches without a terminal UI, under a launcher
 	// (internal/launcher) that switches it to the TUI on request.
 	Headless bool
+	// HoldsQuestions means the headless launcher can hold a question open (a Pi
+	// dialog, a Codex request) that a plain message from the master answers.
+	// Claude's launcher holds none, since its worker has no ask-user tool.
+	HoldsQuestions bool
 
 	newHookInstaller   func() hooks.Installer
 	checkInstall       func(stateRoot string) error
@@ -127,7 +132,19 @@ type InboxMessage struct {
 	Text         string
 	BeforeSend   func() error
 	DialContext  func(context.Context, string, string) (net.Conn, error)
+	// InboxWait bounds how long a send to a headless worker waits for its harness
+	// to open the native inbox; zero is DefaultHeadlessInboxWait, negative is no
+	// wait.
+	InboxWait time.Duration
 }
+
+// DefaultHeadlessInboxWait is how long a send to a headless worker waits for its
+// harness to open its native inbox, which it does a moment after it starts (a
+// spawn or a Continue). A headless worker has no keystroke fallback, so a send in
+// that moment would otherwise fail.
+const DefaultHeadlessInboxWait = 5 * time.Second
+
+const headlessInboxPoll = 100 * time.Millisecond
 
 // InboxReady reports whether the agent process in the pane has opened its native
 // inbox, which a TUI does a moment after it starts. A message sent before then
@@ -151,11 +168,43 @@ func (r Runtime) Send(ctx context.Context, msg InboxMessage) error {
 		var dialer net.Dialer
 		msg.DialContext = dialer.DialContext
 	}
-	if r.Headless {
+	if r.Headless && msg.Manifest.AgentMode() == state.ModeHeadless {
+		r.waitForHeadlessInbox(ctx, msg)
+	}
+	if r.Headless && r.HoldsQuestions {
 		// An open question takes the message as its answer instead of a new turn.
 		if handled, err := offerToOpenQuestion(ctx, msg); err != nil || handled {
 			return err
 		}
 	}
 	return r.send(ctx, msg)
+}
+
+// waitForHeadlessInbox returns once the headless harness has opened its native
+// inbox, or after msg.InboxWait: the send that follows reports whatever is still
+// wrong. A harness with no way to tell is ready at once.
+func (r Runtime) waitForHeadlessInbox(ctx context.Context, msg InboxMessage) {
+	wait := msg.InboxWait
+	if wait == 0 {
+		wait = DefaultHeadlessInboxWait
+	}
+	if r.inboxReady == nil || wait < 0 || r.inboxReady(ctx, msg) {
+		return
+	}
+	deadline := time.NewTimer(wait)
+	defer deadline.Stop()
+	poll := time.NewTicker(headlessInboxPoll)
+	defer poll.Stop()
+	for {
+		select {
+		case <-poll.C:
+			if r.inboxReady(ctx, msg) {
+				return
+			}
+		case <-deadline.C:
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
 }

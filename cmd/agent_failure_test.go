@@ -123,3 +123,39 @@ func TestRecordWorkerFailureIgnoresAStaleLauncher(t *testing.T) {
 		t.Errorf("a stale launcher wrote %+v", ss.Panes["agent"])
 	}
 }
+
+// A pane closed mid-turn leaves the work lost and the pane empty, so the feed says
+// so; the row is left to the hooks, which mark the closed session stopped.
+func TestRecordClosedMidTurnAddsAFeedMessageOnly(t *testing.T) {
+	const id = "qm-1700000024"
+	store := newFailureStore(t, id)
+	if err := state.InitStartingState(id, map[string]string{"agent": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	before := loadAgentPane(t, store, id)
+
+	closedMidTurnRecorder(store, id)()
+
+	if got := feedTexts(t, store, id); len(got) != 1 || got[0] != "message: Stopped: the worker's pane closed mid-turn" {
+		t.Errorf("feed = %q", got)
+	}
+	if after := loadAgentPane(t, store, id); after.State != before.State || after.Activity != before.Activity {
+		t.Errorf("the row changed from %q / %q to %q / %q", before.State, before.Activity, after.State, after.Activity)
+	}
+}
+
+// A previous launcher that a restart replaced must not write into the new launch's feed.
+func TestRecordClosedMidTurnIgnoresAStaleLauncher(t *testing.T) {
+	const id = "qm-1700000025"
+	store := newFailureStore(t, id)
+	if err := store.Update(id, func(m *state.Manifest) { m.AgentLaunchID = "launch-new" }); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(state.AgentLaunchEnv, "launch-old")
+
+	closedMidTurnRecorder(store, id)()
+
+	if got := feedTexts(t, store, id); len(got) != 0 {
+		t.Errorf("a stale launcher wrote %q", got)
+	}
+}

@@ -1,20 +1,16 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"os"
 	"time"
 
 	"github.com/alexivison/questmaster/internal/claudeheadless"
-	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
-	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
 
-func newAgentClaudeCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newAgentClaudeCmd(store *state.Store) *cobra.Command {
 	var binary, resume, prompt string
 	cmd := &cobra.Command{
 		Use: "claude [flags] -- [Claude session flags]", Short: "Run a headless Claude worker and switch it to its TUI on request", Hidden: true,
@@ -26,18 +22,10 @@ func newAgentClaudeCmd(store *state.Store, client *tmux.Client, routes ...*tmuxr
 			err := claudeheadless.Run(cmd.Context(), claudeheadless.Options{
 				Binary: binary, RuntimeDir: os.Getenv(state.RuntimeDirEnv), SessionID: sessionID,
 				Store: store, ResumeID: resume, Prompt: prompt, Args: args,
-				// A question reaches the master the way any worker report does.
-				Report: func(ctx context.Context, text string) error {
-					router, err := commandRouter(store, client, routes)
-					if err != nil {
-						return err
-					}
-					_, err = message.NewServiceWithRouter(store, router).Report(ctx, sessionID, text)
-					return err
-				},
 				RecordFailure: func(text string) error {
 					return recordWorkerFailure(store, sessionID, "claude", text, false, time.Now().UTC())
 				},
+				ClosedMidTurn: closedMidTurnRecorder(store, sessionID),
 			})
 			recordLauncherExit(store, sessionID, "claude", err)
 			return err

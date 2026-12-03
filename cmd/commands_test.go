@@ -837,3 +837,46 @@ func (r ownedTestRunner) Run(ctx context.Context, args ...string) (string, error
 	}
 	return r.runner.Run(ctx, args...)
 }
+
+func TestStatus_ReportsModeModelAndEffort(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	m := state.Manifest{
+		SessionID: "qm-hl", TmuxServer: "dev_previous", Title: "headless", Cwd: "/home/user/code", SessionType: "worker",
+		Agents: []state.AgentManifest{{
+			Name: "claude", Role: "agent", CLI: "/usr/bin/claude", Mode: state.ModeHeadless,
+			Model: "haiku", ReasoningEffort: "medium", ActualModel: "claude-haiku-5-5", ActualReasoningEffort: "medium",
+		}},
+	}
+	if err := store.Create(m); err != nil {
+		t.Fatal(err)
+	}
+	out := runCmd(t, store, sessionsRunner("qm-hl"), "status", "qm-hl")
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("status output is not JSON: %v\n%s", err, out)
+	}
+	for key, want := range map[string]string{
+		"mode": "headless", "model": "claude-haiku-5-5", "reasoning_effort": "medium",
+		"requested_model": "haiku", "requested_reasoning_effort": "medium",
+	} {
+		if got[key] != want {
+			t.Errorf("status %s = %v, want %q\n%s", key, got[key], want, out)
+		}
+	}
+
+	// A session that took the defaults reports no model keys: the fields only add.
+	createManifest(t, store, "qm-plain", "plain", "/home/user/code", "regular")
+	var plain map[string]any
+	if err := json.Unmarshal([]byte(runCmd(t, store, sessionsRunner("qm-plain"), "status", "qm-plain")), &plain); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"model", "reasoning_effort", "requested_model", "requested_reasoning_effort"} {
+		if _, ok := plain[key]; ok {
+			t.Errorf("a default launch reports %s", key)
+		}
+	}
+	if plain["mode"] != "tui" {
+		t.Errorf("mode = %v, want tui", plain["mode"])
+	}
+}

@@ -66,6 +66,15 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   completes; an unreadable card list loses only the cards. Pi's
   `session_shutdown` hook marks the worker `stopped` and the TUI's `session_start`
   `starting`, as for any restart.
+- **Closed mid-turn.** When the launcher is stopped by a signal (its pane closed),
+  `turnInFlight` asks Pi `get_state` (bounded at `busyGrace`, 1 s) whether it is
+  streaming, compacting or holding queued messages, and if so `Options.ClosedMidTurn`
+  adds the "pane closed mid-turn" feed entry before the child is stopped. An
+  unanswered `get_state` counts as idle: nothing is recorded rather than guessed.
+- **A failed turn and Continue.** An expired login ends the turn with `agent_end`
+  carrying an error, and the extension leaves the row `blocked` with `Error: ...`
+  while Pi keeps running. Continue (a live pane) resets that row to `starting` through
+  `reattach`; see "A failed turn survives a Continue" in `SKILL.md`.
 - **Hooks** are unchanged and drive state, narration, actions, reports, health and
   `worker-attention`. A Pi worker's extension also forwards each completed `thinking`
   block (not a master's) as a hidden `thinking` feed entry (`workerfeed.KindThinking`):

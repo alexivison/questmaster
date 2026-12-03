@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -209,6 +210,45 @@ func TestClosingABusyWorkerInterruptsItFirst(t *testing.T) {
 	interrupt, closed := strings.Index(log, "control interrupt"), strings.Index(log, "stdin closed")
 	if interrupt < 0 || closed < 0 || interrupt > closed {
 		t.Fatalf("the interrupt must reach Claude before its stdin closes:\n%s", log)
+	}
+}
+
+// A pane that closes while a turn runs loses that work, and the empty pane shows
+// nothing of it, so the launcher says so once before it stops Claude. A worker
+// that was idle when its pane closed (or one that never reported running) says
+// nothing.
+func TestClosingAWorkerMidTurnReportsIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		mode string
+		want int32
+	}{
+		"mid-turn":                {"queue", 1}, // reports running, and its turn never ends on its own
+		"idle, no state reported": {"idle", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, tc.mode)
+			h.opts.Prompt = "a task"
+			var told atomic.Int32
+			h.opts.ClosedMidTurn = func() { told.Add(1) }
+			ctx, cancel := context.WithCancel(context.Background())
+			runErr := make(chan error, 1)
+			go func() { runErr <- Run(ctx, h.opts) }()
+			waitFor(t, "the turn to start", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+			cancel()
+			select {
+			case err := <-runErr:
+				if err != nil {
+					t.Fatalf("Run: %v", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the launcher did not stop")
+			}
+			if got := told.Load(); got != tc.want {
+				t.Fatalf("ClosedMidTurn called %d times, want %d", got, tc.want)
+			}
+		})
 	}
 }
 

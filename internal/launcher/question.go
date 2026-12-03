@@ -8,9 +8,8 @@ import (
 	"strings"
 )
 
-// Question is one prompt a headless harness is waiting on: a Claude
-// AskUserQuestion entry today, a Pi extension's confirm or select prompt later.
-// A person answers from the master with a plain message; this file turns the
+// Question is one prompt a headless harness is waiting on: a Pi extension's
+// select, confirm, input or editor dialog, or a Codex request. A person answers from the master with a plain message; this file turns the
 // question into the report that asks for it and the message back into answers.
 type Question struct {
 	// Header is a short label, empty when the harness gives none.

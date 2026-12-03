@@ -136,8 +136,9 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   `model` and `reasoning_effort` it reported at start. They are additive. Rows may also carry
   `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever the
   mode), each omitted when the launch took its default; the Worker Log's worker tag shows the
-  reported value, else the requested one. They are additive. The tag's turn time is `elapsed_since`,
-  as on the plates.
+  reported value, else the requested one. They are additive, and `questmaster status <id>`
+  (top level) and each `questmaster workers` entry carry the same five keys. The tag's turn
+  time is `elapsed_since`, as on the plates.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
   outside active work and is separate from narration and the Worker Log. It is additive.
   The worker feed has a hidden `thinking` entry kind: one per completed thinking or reasoning block, capped with
@@ -177,13 +178,15 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   serve mutation) jump a worker to its TUI for good. `internal/launcher` is the
   harness-neutral half; mode, control socket and restart rules live in
   `tmux-lifecycle`. `qm read` reads the worker feed, not the pane, for agents. A
-  headless worker's question (Claude's `AskUserQuestion`; Codex's user-input and MCP
-  elicitation requests; Pi's extension select, confirm, input or editor dialog) is
-  reported to its master, who answers with a plain `questmaster send <worker>
-  "<answer>"` (only that master or the user can), not tmux keys. A launcher marks a
-  question it holds and has reported (`launcher.Held`); `worker-attention` withholds
-  the blocked alert only while that marker exists. A harness routes its held
-  questions through `launcher.Held`.
+  headless Claude worker is not offered `AskUserQuestion` (`--disallowedTools`), and a
+  headless Codex worker's app-server hides `request_user_input`, since workers ask
+  through `send master`. A question that still reaches a launcher (Codex's user-input
+  and MCP elicitation requests; Pi's extension select, confirm, input or editor
+  dialog) is reported to its master, who answers with a plain `questmaster send
+  <worker> "<answer>"` (only that master or the user can), not tmux keys. A launcher
+  marks a question it holds and has reported (`launcher.Held`); `worker-attention`
+  withholds the blocked alert only while that marker exists. A harness that holds
+  questions routes them through `launcher.Held`.
 - Workers ask the master for clarification through `send master`, rather than an
   ask-user tool. The daemon's `worker-attention` job alerts masters between
   turns when a live, registered worker blocks or stays working without activity.

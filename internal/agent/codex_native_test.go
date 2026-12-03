@@ -20,6 +20,9 @@ func TestCodexNativeCommandKeepsSessionSettings(t *testing.T) {
 	if !strings.Contains(got, "--config 'developer_instructions=") {
 		t.Fatal("developer prompt absent")
 	}
+	if strings.Contains(got, "tools.experimental_request_user_input") {
+		t.Fatalf("a TUI launch hides the ask-user tool: %s", got)
+	}
 }
 
 func TestCodexHeadlessCommandLeavesThreadAndPromptToTheLauncher(t *testing.T) {
@@ -32,6 +35,9 @@ func TestCodexHeadlessCommandLeavesThreadAndPromptToTheLauncher(t *testing.T) {
 		`--config 'model="example-model"'`, `--config 'model_reasoning_effort="high"'`,
 		`--config 'approval_policy="never"'`, `--config 'sandbox_mode="danger-full-access"'`,
 		"--config 'developer_instructions=",
+		// A headless worker asks its master by message, so the model is not offered
+		// the ask-user tool.
+		"--config 'tools.experimental_request_user_input.enabled=false'",
 	} {
 		if !strings.Contains(got, part) {
 			t.Errorf("missing %q in %s", part, got)

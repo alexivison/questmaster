@@ -34,6 +34,7 @@ func newAgentPiCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute
 					_, err = message.NewServiceWithRouter(store, router).Report(ctx, sessionID, text)
 					return err
 				},
+				ClosedMidTurn: closedMidTurnRecorder(store, sessionID),
 			})
 			recordLauncherExit(store, sessionID, "pi", err)
 			return err

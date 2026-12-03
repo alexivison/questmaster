@@ -48,6 +48,7 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 				opts.RecordStatus = func(text string, at time.Time) error {
 					return recordWorkerFailure(store, sessionID, "codex", text, false, at)
 				}
+				opts.ClosedMidTurn = closedMidTurnRecorder(store, sessionID)
 			}
 			// The session lifecycle already checked availability before preparing the native runtime.
 			err := codexnative.Run(cmd.Context(), opts)

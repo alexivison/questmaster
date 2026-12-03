@@ -52,6 +52,10 @@ type Options struct {
 	RecordThinking func(text string, at time.Time) error
 	// RecordStatus records a turn that failed on the worker's feed and row.
 	RecordStatus func(text string, at time.Time) error
+	// ClosedMidTurn is called once, when a stop signal (the pane closing) ends the
+	// launcher while a turn is running: the work in flight is lost, and the empty
+	// pane shows nothing of it. nil does nothing.
+	ClosedMidTurn func()
 
 	command         func(string, ...string) *exec.Cmd
 	lockWait        time.Duration   // tests shorten these two

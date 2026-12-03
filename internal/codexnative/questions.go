@@ -17,8 +17,8 @@ import (
 // Server requests. Codex runs workers with approval_policy="never", so an
 // approval request is not expected; one that arrives is accepted, as a worker
 // already runs without approvals. Two requests ask a person something, and the
-// launcher holds them open as questions for the master (launcher.Question), the
-// way a headless Claude's AskUserQuestion is:
+// launcher holds them open as questions for the master (launcher.Question), as a
+// Pi dialog is:
 //
 //	item/tool/requestUserInput   {threadId, turnId, itemId, questions:[{id, header,
 //	                             question, isOther, isSecret, options:[{label,
