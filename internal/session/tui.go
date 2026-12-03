@@ -297,8 +297,17 @@ func (s *Service) waitForTUIInbox(ctx context.Context, m state.Manifest, pane st
 	}
 	timeout := s.inboxTimeout()
 	fmt.Fprintln(os.Stderr, inboxTimeoutWarning(m.SessionID, timeout))
-	if _, err := state.MarkTUIWaitingOnDialogAt(s.Store.Root(), m.SessionID, m.AgentName(), tuiDialogActivity, waitStart, time.Now()); err != nil {
+	now := time.Now().UTC()
+	marked, err := state.MarkTUIWaitingOnDialogAt(s.Store.Root(), m.SessionID, m.AgentName(), tuiDialogActivity, waitStart, now)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "questmaster: %s: could not mark the worker blocked: %v\n", m.SessionID, err)
+	}
+	if !marked {
+		return
+	}
+	// The Worker Log shows a status only as a feed entry, which no hook writes here.
+	if err := workerfeed.RecordChatEntryAt(s.Store.Root(), m.SessionID, "status", "blocked", now); err != nil {
+		fmt.Fprintf(os.Stderr, "questmaster: %s: could not record the blocked status: %v\n", m.SessionID, err)
 	}
 }
 
