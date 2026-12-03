@@ -101,7 +101,28 @@ type AgentManifest struct {
 	// with, empty when it took its harness default. Recorded so Continue can
 	// relaunch with the same effort instead of falling back to the default.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// Mode is how the agent process runs: ModeHeadless under a launcher with
+	// no terminal UI, or ModeTUI. An empty value predates modes: it reads as
+	// ModeTUI (AgentMode) but is not a recorded choice (RecordedAgentMode), until
+	// a relaunch records one.
+	Mode string `json:"mode,omitempty"`
+	// ActualModel and ActualReasoningEffort are what a headless worker's
+	// launcher recorded when its current process started: the model the harness
+	// reported and the effort it was launched with (Claude's init reports none).
+	// They differ from Model and ReasoningEffort, which are launch requests, and
+	// are never relaunch input. The next start overwrites them.
+	ActualModel           string `json:"actual_model,omitempty"`
+	ActualReasoningEffort string `json:"actual_reasoning_effort,omitempty"`
 }
+
+// Agent modes recorded in AgentManifest.Mode.
+const (
+	// ModeHeadless runs the harness with no terminal UI under a launcher that
+	// owns the pane, until a jump switches the session to ModeTUI. A TUI worker
+	// returns to ModeHeadless by a relaunch (session.SwitchToHeadless).
+	ModeHeadless = "headless"
+	ModeTUI      = "tui"
+)
 
 // knownManifestKeys is the set of JSON keys mapped to typed Manifest fields.
 // Every other key in a manifest object is preserved verbatim in Extra. Kept in
@@ -201,6 +222,78 @@ func (m Manifest) AgentName() string {
 		}
 	}
 	return ""
+}
+
+// AgentMode returns how the agent process runs: ModeHeadless or ModeTUI, or ""
+// for a plain terminal session. A manifest without a recorded mode is ModeTUI.
+func (m Manifest) AgentMode() string {
+	for _, spec := range m.Agents {
+		if spec.Role == "agent" && spec.Name != "" {
+			if spec.Mode == ModeHeadless {
+				return ModeHeadless
+			}
+			return ModeTUI
+		}
+	}
+	return ""
+}
+
+// RecordedAgentMode returns the mode the agent's manifest entry records, "" when
+// it records none: a plain terminal, or an agent launched before modes existed.
+// AgentMode reads the second as ModeTUI; this tells the two apart, for a decision
+// that must act only on a mode someone chose.
+func (m Manifest) RecordedAgentMode() string {
+	for _, spec := range m.Agents {
+		if spec.Role == "agent" && spec.Name != "" {
+			return spec.Mode
+		}
+	}
+	return ""
+}
+
+// ActualAgentRuntime returns the model and reasoning effort a headless
+// worker's launcher recorded when its current process started, empty when unknown.
+func (m Manifest) ActualAgentRuntime() (model, reasoningEffort string) {
+	for _, spec := range m.Agents {
+		if spec.Role == "agent" && spec.Name != "" {
+			return spec.ActualModel, spec.ActualReasoningEffort
+		}
+	}
+	return "", ""
+}
+
+// RequestedAgentRuntime returns the model and reasoning effort the agent was
+// launched with on request, empty for a value that took its default.
+func (m Manifest) RequestedAgentRuntime() (model, reasoningEffort string) {
+	for _, spec := range m.Agents {
+		if spec.Role == "agent" && spec.Name != "" {
+			return spec.Model, spec.ReasoningEffort
+		}
+	}
+	return "", ""
+}
+
+// AgentRuntime is how a session's agent runs, as the CLI listings and the tracker
+// rows report it. Every field is omitted when unknown, so a listing that embeds it
+// only gains keys. The JSON names are the tracker rows'.
+type AgentRuntime struct {
+	// Mode is ModeHeadless or ModeTUI; empty for a plain terminal.
+	Mode string `json:"mode,omitempty"`
+	// Model and ReasoningEffort are what a headless harness reported at start.
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// RequestedModel and RequestedReasoningEffort are what the agent was launched
+	// with on request.
+	RequestedModel           string `json:"requested_model,omitempty"`
+	RequestedReasoningEffort string `json:"requested_reasoning_effort,omitempty"`
+}
+
+// AgentRuntime returns the agent's mode, reported and requested model and effort.
+func (m Manifest) AgentRuntime() AgentRuntime {
+	rt := AgentRuntime{Mode: m.AgentMode()}
+	rt.Model, rt.ReasoningEffort = m.ActualAgentRuntime()
+	rt.RequestedModel, rt.RequestedReasoningEffort = m.RequestedAgentRuntime()
+	return rt
 }
 
 // AgentSessionType derives managed roles from the agent and parent fields.

@@ -74,23 +74,27 @@ public struct WorkerFeedEntry: Decodable, Equatable {
     public var workerTitle: String?
     public var kind: String
     public var text: String
+    /// Why a `mode` entry happened (`jump`, `manual` or `idle`); absent on every other kind.
+    public var reason: String?
 
     public init(
         timestamp: String,
         workerID: String,
         workerTitle: String? = nil,
         kind: String,
-        text: String
+        text: String,
+        reason: String? = nil
     ) {
         self.timestamp = timestamp
         self.workerID = workerID
         self.workerTitle = workerTitle
         self.kind = kind
         self.text = text
+        self.reason = reason
     }
 
     enum CodingKeys: String, CodingKey {
-        case timestamp, kind, text
+        case timestamp, kind, text, reason
         case workerID = "worker_id"
         case workerTitle = "worker_title"
     }

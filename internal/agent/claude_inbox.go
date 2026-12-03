@@ -16,6 +16,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/alexivison/questmaster/internal/launcher"
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 const (
@@ -25,6 +28,9 @@ const (
 	// claudeMaxSessionRecords bounds the scan for a parked session's job.
 	claudeMaxSessionRecords = 4096
 )
+
+// errClaudeRecordMissing marks a pid that has no Claude session record.
+var errClaudeRecordMissing = errors.New("no session record for pid")
 
 type claudeSessionRecord struct {
 	PID                 int    `json:"pid"`
@@ -78,7 +84,48 @@ func claudeInboundRestricted(cwd string) (bool, error) {
 	return false, nil
 }
 
+// sendClaude delivers through Claude's messaging socket. A headless worker has
+// no terminal to type into, so for it every refusal is a real failure: nothing
+// falls back to the keystrokes a TUI takes, and the error says only why the
+// worker is not taking messages (Runtime.Send has already waited for a Claude
+// that is still starting).
 func sendClaude(ctx context.Context, msg InboxMessage) error {
+	err := sendClaudeSocket(ctx, msg)
+	if err != nil && errors.Is(err, ErrInboxUnavailable) && msg.Manifest.AgentMode() == state.ModeHeadless {
+		return fmt.Errorf("headless Claude is not accepting messages: %s", strings.TrimPrefix(err.Error(), ErrInboxUnavailable.Error()+": "))
+	}
+	return err
+}
+
+// claudeInboxReady reports whether the Claude process in the pane has written
+// its session record and opened its messaging socket. A record that is missing
+// or whose socket is not there yet means Claude is still starting; any other
+// result is one a send reports itself.
+func claudeInboxReady(ctx context.Context, msg InboxMessage) bool {
+	pid, canonical, err := msg.PaneIdentity(ctx)
+	if err != nil {
+		return true
+	}
+	_, err = claudeRecordOf(msg.Manifest, pid, canonical)
+	return err == nil || !errors.Is(err, ErrInboxUnavailable)
+}
+
+// claudeRecordOf finds the session record of the Claude a message is for: the
+// pane's own process, or, under a launcher, the child the launcher recorded. The
+// session record must still name this pane.
+func claudeRecordOf(m state.Manifest, pid int, canonical string) (claudeSessionRecord, error) {
+	record, err := claudeRecord(pid, canonical)
+	if errors.Is(err, errClaudeRecordMissing) {
+		if dir, dirErr := m.RuntimeDirOrLegacy(); dirErr == nil {
+			if child := launcher.ChildPID(dir); child > 0 && child != pid {
+				return claudeRecord(child, canonical)
+			}
+		}
+	}
+	return record, err
+}
+
+func sendClaudeSocket(ctx context.Context, msg InboxMessage) error {
 	if restricted, err := claudeInboundRestricted(msg.Manifest.Cwd); err != nil {
 		return fmt.Errorf("%w: %v", ErrInboxUnavailable, err)
 	} else if restricted {
@@ -92,7 +139,7 @@ func sendClaude(ctx context.Context, msg InboxMessage) error {
 	if err != nil {
 		return fmt.Errorf("%w: resolve Claude pane identity: %v", ErrInboxUnavailable, err)
 	}
-	record, err := claudeRecord(pid, canonical)
+	record, err := claudeRecordOf(msg.Manifest, pid, canonical)
 	if err != nil {
 		return err
 	}
@@ -138,12 +185,12 @@ func claudeRecord(pid int, canonical string) (claudeSessionRecord, error) {
 	record, err := readClaudeRecord(filepath.Join(sessionsDir, strconv.Itoa(pid)+".json"))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return claudeSessionRecord{}, fmt.Errorf("%w: Claude session record missing", ErrInboxUnavailable)
+			return claudeSessionRecord{}, fmt.Errorf("%w: Claude session record missing: %w", ErrInboxUnavailable, errClaudeRecordMissing)
 		}
 		return claudeSessionRecord{}, err
 	}
 	if record.PID != pid {
-		return claudeSessionRecord{}, fmt.Errorf("Claude session record pid %d does not match pane pid %d", record.PID, pid)
+		return claudeSessionRecord{}, fmt.Errorf("Claude session record pid %d does not match process pid %d", record.PID, pid)
 	}
 	if record.PeerProtocol != 1 {
 		return claudeSessionRecord{}, fmt.Errorf("%w: Claude peer protocol %d is unsupported", ErrInboxUnavailable, record.PeerProtocol)
@@ -303,6 +350,12 @@ func validateUserOwned(info os.FileInfo) error {
 		return errors.New("not owned by current user")
 	}
 	return nil
+}
+
+// processGone reports whether no process has pid: signal 0 finds none. A process
+// the caller may not signal still exists.
+func processGone(pid int) bool {
+	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }
 
 func claudeProcessAlive(pid int) error {

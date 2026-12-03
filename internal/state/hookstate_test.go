@@ -1465,3 +1465,51 @@ func TestAppendHookErrorDoesNotRecreateSessionDirectory(t *testing.T) {
 		t.Fatalf("session directory was recreated: %v", err)
 	}
 }
+
+func TestResetBlockedAgentSeedsAFreshStart(t *testing.T) {
+	setStateRoot(t)
+	id := "qm-reset-blocked"
+	then := time.Now().UTC().Add(-time.Hour)
+	blocked := PaneState{
+		Role: "agent", Agent: "pi", State: "blocked", Activity: "Error: login expired", LastKind: "LauncherFailure",
+		LastEvent: then, BlockedSince: then, BlockedAlerted: true, LastChatStatus: "blocked", Tool: "bash",
+	}
+	if err := SaveSessionState(id, &SessionState{SessionID: id, Version: SchemaVersion, Panes: map[string]PaneState{"agent": blocked}}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	reset, err := ResetBlockedAgent(id, now)
+	if err != nil || !reset {
+		t.Fatalf("ResetBlockedAgent = %v, %v; want a reset", reset, err)
+	}
+	ss, err := LoadSessionState(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane := ss.Panes["agent"]
+	if pane.State != "starting" || pane.Activity != "started" || pane.LastKind != "SessionStart" {
+		t.Errorf("pane = %s %q %s, want the fresh-start row", pane.State, pane.Activity, pane.LastKind)
+	}
+	if pane.HasBlockedEpisode() || !pane.BlockedSince.IsZero() || pane.BlockedAlerted || pane.Tool != "" || pane.LastChatStatus != "" {
+		t.Errorf("pane keeps the old block: %+v", pane)
+	}
+	if pane.Agent != "pi" {
+		t.Errorf("agent = %q, want it kept", pane.Agent)
+	}
+	// A row that is not blocked, or no row at all, is left alone.
+	for _, st := range []string{"working", "done", "idle", "starting"} {
+		other := PaneState{Role: "agent", State: st, Activity: "x", LastEvent: then}
+		if err := SaveSessionState(id, &SessionState{SessionID: id, Version: SchemaVersion, Panes: map[string]PaneState{"agent": other}}); err != nil {
+			t.Fatal(err)
+		}
+		if reset, err := ResetBlockedAgent(id, now); err != nil || reset {
+			t.Errorf("%s row: ResetBlockedAgent = %v, %v; want it left alone", st, reset, err)
+		}
+		if got, _ := LoadSessionState(id); got.Panes["agent"].Activity != "x" {
+			t.Errorf("%s row was rewritten: %+v", st, got.Panes["agent"])
+		}
+	}
+	if reset, err := ResetBlockedAgent("qm-reset-none", now); err != nil || reset {
+		t.Errorf("a session with no state: ResetBlockedAgent = %v, %v; want a no-op", reset, err)
+	}
+}

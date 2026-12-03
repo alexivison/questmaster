@@ -249,3 +249,35 @@ func createFeedManifests(t *testing.T, store *state.Store, masterID string, work
 		}
 	}
 }
+
+func TestChatCommandThinkingIsOptIn(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	createFeedManifests(t, store, "qm-master", "qm-w1")
+	for i, item := range []struct{ kind, text string }{
+		{"say", "Reading the config."},
+		{workerfeed.KindThinking, "the config may be stale"},
+		{"message", "Done."},
+	} {
+		fields := map[string]interface{}{"chat_entries": []interface{}{map[string]interface{}{"chat_kind": item.kind, "chat_text": item.text}}}
+		if err := state.AppendStateEventAt(store.Root(), "qm-w1", state.StateEvent{Ts: time.Unix(int64(i+1), 0), Fields: fields}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	hidden := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	if strings.Contains(hidden, "stale") || !strings.Contains(hidden, "Reading the config.") || !strings.Contains(hidden, "Done.") {
+		t.Fatalf("default output = %q, want the visible entries without the thinking", hidden)
+	}
+	shown := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text", "--thinking")
+	if !strings.Contains(shown, "[Thinking] the config may be stale") {
+		t.Fatalf("--thinking output = %q, want the thinking entry", shown)
+	}
+	var page workerfeed.HistoryPage
+	if err := json.Unmarshal([]byte(runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--thinking")), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Entries) != 3 || page.Entries[1].Kind != workerfeed.KindThinking {
+		t.Fatalf("--thinking JSON entries = %#v", page.Entries)
+	}
+}

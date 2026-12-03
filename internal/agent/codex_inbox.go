@@ -12,9 +12,12 @@ import (
 
 var codexRuntime = Runtime{
 	Hook:                HookCodex,
+	Headless:            true,
+	HoldsQuestions:      true,
 	NeedsPrivateRuntime: true,
 	newHookInstaller:    func() hooks.Installer { return hooks.NewCodexInstaller("") },
 	send:                sendCodex,
+	conversationRuntime: codexConversationRuntime,
 	marker:              codexnative.MarkerName,
 	validateMarker: func(dir string) error {
 		_, err := codexnative.SocketPath(dir)

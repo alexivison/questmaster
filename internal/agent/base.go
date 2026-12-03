@@ -1,25 +1,10 @@
 package agent
 
-import (
-	"context"
-
-	"github.com/alexivison/questmaster/internal/tmux"
-)
-
-// paneFilter selects which tmux line filter a provider uses for pane reads.
-type paneFilter int
-
-const (
-	// filterGeneric is the default agent-pane filter used by every harness
-	// except Codex.
-	filterGeneric paneFilter = iota
-	// filterCodex uses the Codex-specific pane filter.
-	filterCodex
-)
+import "context"
 
 // Spec is the static, per-agent metadata that does not vary between sessions:
-// identity, the resume/env key naming, the binary discovery hints, the
-// pane-filter choice, runtime, model policy and effort sources. Adapters
+// identity, the resume/env key naming, the binary discovery hints,
+// runtime, model policy and effort sources. Adapters
 // declare this alongside their command, hooks, and native inbox.
 type Spec struct {
 	Name           string
@@ -30,7 +15,6 @@ type Spec struct {
 	EnvVar         string
 	BinaryEnvVar   string
 	FallbackPath   string
-	Filter         paneFilter
 	Runtime        Runtime
 	// Models declares the catalog sources dynamic model suggestions are drawn
 	// from. See ModelPolicy.
@@ -76,10 +60,3 @@ func (b base) MasterPrompt() string { return masterPrompt }
 func (b base) WorkerPrompt() string { return workerPrompt }
 
 func (b base) PreLaunchSetup(context.Context, TmuxClient, string) error { return nil }
-
-func (b base) FilterPaneLines(raw string, max int) []string {
-	if b.spec.Filter == filterCodex {
-		return tmux.FilterCodexLines(raw, max)
-	}
-	return tmux.FilterAgentLines(raw, max)
-}

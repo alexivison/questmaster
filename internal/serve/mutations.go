@@ -33,6 +33,20 @@ type selfMutationCommandRunner struct{}
 
 var mutationOperationTimeout = 30 * time.Second
 
+// mutationTimeout is how long a mutation may run. A jump to the TUI runs for
+// twice as long: it waits for a launcher to stop its harness (up to about 14 s),
+// for the new TUI to open its inbox (up to 10 s) and behind a message in flight,
+// which together can pass one operation's bound while the jump still completes.
+// A switch back to headless stops the TUI (up to 5 s), starts the launcher and
+// waits for its inbox (up to 10 s) the same way, so it gets the same bound.
+func mutationTimeout(method string) time.Duration {
+	timeout := mutationOperationTimeout
+	if m := canonicalMutationMethod(method); m == "tui" || m == "headless" {
+		timeout *= 2
+	}
+	return timeout
+}
+
 func (selfMutationCommandRunner) RunMutationCommand(ctx context.Context, args []string, stdin []byte) ([]byte, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -119,6 +133,8 @@ var mutationRegistry = map[string]mutationHandler{
 	},
 	"delete":   mutateDelete,
 	"continue": mutateContinue,
+	"tui":      mutateTUI,
+	"headless": mutateHeadless,
 	"spawn": func(s *Server, ctx context.Context, req Request, payload mutationPayload) (any, error) {
 		return s.mutateSpawn(ctx, req, payload)
 	},
@@ -196,8 +212,8 @@ func isMutationMethod(method string) bool {
 func (s *Server) mutationResponse(ctx context.Context, req Request) Envelope {
 	mutationCtx := ctx
 	cancel := func() {}
-	if mutationOperationTimeout > 0 {
-		mutationCtx, cancel = context.WithTimeout(ctx, mutationOperationTimeout)
+	if timeout := mutationTimeout(req.Method); timeout > 0 {
+		mutationCtx, cancel = context.WithTimeout(ctx, timeout)
 	}
 	defer cancel()
 	data, err := s.mutate(mutationCtx, req)
@@ -255,6 +271,27 @@ func mutateContinue(s *Server, ctx context.Context, _ Request, payload mutationP
 		return nil, err
 	}
 	return s.runCommandJSON(ctx, []string{"continue", sessionID}, nil)
+}
+
+// mutateTUI jumps a headless worker to its terminal UI, through the same
+// command a person runs: questmaster tui. A stopped worker is continued as one.
+func mutateTUI(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
+	if err != nil {
+		return nil, err
+	}
+	return s.runCommandJSON(ctx, []string{"tui", sessionID}, nil)
+}
+
+// mutateHeadless returns a TUI worker to headless mode, through the command a
+// person runs: questmaster headless. Its refusals (working, a dialog, typed text)
+// come back as the mutation's error.
+func mutateHeadless(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
+	if err != nil {
+		return nil, err
+	}
+	return s.runCommandJSON(ctx, []string{"headless", sessionID}, nil)
 }
 
 func (s *Server) mutateSpawn(ctx context.Context, req Request, payload mutationPayload) (any, error) {

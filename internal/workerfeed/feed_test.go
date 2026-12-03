@@ -858,3 +858,265 @@ func mustMarshalEvent(event state.StateEvent) []byte {
 	}
 	return append(data, '\n')
 }
+
+func TestThinkingEntriesStayOutOfTheAppFeedAndHistory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	createMasterAndWorkers(t, root, "qm-master", "qm-w1")
+	// A thinking block after every visible entry, far more of them than any window holds.
+	const visible = 3
+	for i := 0; i < visible; i++ {
+		appendEvent(t, root, "qm-w1", chatEvent("say", fmt.Sprintf("visible %d", i), time.Unix(int64(10*i+1), 0)))
+		for j := 0; j < InitialEntryLimit; j++ {
+			appendEvent(t, root, "qm-w1", chatEvent(KindThinking, fmt.Sprintf("thought %d.%d", i, j), time.Unix(int64(10*i+2), int64(j))))
+		}
+	}
+
+	t.Run("the app feed never carries them and its windows count only visible entries", func(t *testing.T) {
+		t.Parallel()
+		for name, read := range map[string]func() (Response, error){
+			"raw": func() (Response, error) { return ReadSince(root, "qm-master", nil) },
+			"native": func() (Response, error) {
+				return ReadSinceWithVisibleWorkers(root, "qm-master", nil, []string{"qm-w1"})
+			},
+			"hidden": func() (Response, error) { return ReadSinceWithVisibleWorkers(root, "qm-master", nil, []string{}) },
+		} {
+			got, err := read()
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if len(got.Entries) != visible {
+				t.Fatalf("%s: entries = %d, want the %d visible ones: %#v", name, len(got.Entries), visible, got.Entries)
+			}
+			for _, entry := range got.Entries {
+				if entry.Kind == KindThinking {
+					t.Fatalf("%s: thinking entry reached the app feed: %#v", name, entry)
+				}
+			}
+		}
+	})
+
+	t.Run("an incremental pull skips them but still advances the cursor", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		createMasterAndWorkers(t, root, "qm-master", "qm-w1")
+		first, err := ReadSince(root, "qm-master", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		appendEvent(t, root, "qm-w1", chatEvent(KindThinking, "hidden", time.Unix(1, 0)))
+		appendEvent(t, root, "qm-w1", chatEvent("say", "shown", time.Unix(2, 0)))
+		next, err := ReadSince(root, "qm-master", first.Cursors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(next.Entries) != 1 || next.Entries[0].Text != "shown" {
+			t.Fatalf("incremental entries = %#v, want only the visible one", next.Entries)
+		}
+		if next.Cursors["qm-w1"].Offset <= first.Cursors["qm-w1"].Offset {
+			t.Fatalf("cursor did not advance past the thinking entry: %#v -> %#v", first.Cursors, next.Cursors)
+		}
+	})
+
+	t.Run("history leaves them out before the limit counts and can opt in", func(t *testing.T) {
+		t.Parallel()
+		page, err := ReadHistory(root, "qm-master", "qm-w1", "", visible)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Entries) != visible || page.NextBefore != "" {
+			t.Fatalf("history = %d entries, next %q; want the %d visible ones and no older page", len(page.Entries), page.NextBefore, visible)
+		}
+		for _, entry := range page.Entries {
+			if entry.Kind == KindThinking {
+				t.Fatalf("thinking entry in default history: %#v", entry)
+			}
+		}
+		with, err := ReadHistoryWithThinking(root, "qm-master", "qm-w1", "", MaxLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		thinking := 0
+		for _, entry := range with.Entries {
+			if entry.Kind == KindThinking {
+				thinking++
+			}
+		}
+		if len(with.Entries) != MaxLimit || thinking == 0 {
+			t.Fatalf("opt-in history = %d entries with %d thinking, want a full page that includes some", len(with.Entries), thinking)
+		}
+	})
+}
+
+func TestRecordingThinkingLeavesTheChatTimestamp(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const sessionID = "qm-thinking-feed"
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	if err := RecordChatEntryAt(root, sessionID, "report", "visible", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordChatEntryAt(root, sessionID, KindThinking, "a thought", at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := state.LoadSessionStateAt(root, sessionID)
+	if err != nil || ss == nil {
+		t.Fatalf("load state = %v, %v", ss, err)
+	}
+	if got := ss.Panes["agent"].LastChatAt; !got.Equal(at) {
+		t.Fatalf("LastChatAt = %s after a thinking entry, want it left at %s", got, at)
+	}
+}
+
+// A thinking entry goes to the thinking log and changes nothing in state.json:
+// rewriting it wakes every watcher of the state root, and a Codex worker records
+// one reasoning item per tool call.
+func TestRecordingThinkingDoesNotRewriteTheState(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const sessionID = "qm-thinking-quiet"
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	if err := RecordChatEntryAt(root, sessionID, "report", "visible", at); err != nil {
+		t.Fatal(err)
+	}
+	statePath := state.SessionStatePath(root, sessionID)
+	before, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	infoBefore, err := os.Stat(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordChatEntryAt(root, sessionID, KindThinking, "a thought", at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	infoAfter, err := os.Stat(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) || !infoAfter.ModTime().Equal(infoBefore.ModTime()) {
+		t.Errorf("state.json was rewritten for a thinking entry:\nbefore %s\nafter  %s", before, after)
+	}
+	logged, err := os.ReadFile(state.SessionThinkingLogPath(root, sessionID))
+	if err != nil || !strings.Contains(string(logged), "a thought") {
+		t.Errorf("the thought is not in the thinking log: %q, %v", logged, err)
+	}
+}
+
+func TestRenderTextLabelsThinking(t *testing.T) {
+	t.Parallel()
+	got := RenderText([]Entry{{Timestamp: time.Unix(1, 0), WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindThinking, Text: "weighing options"}}, false)
+	if !strings.Contains(got, "Worker: [Thinking] weighing options") {
+		t.Fatalf("rendered = %q", got)
+	}
+}
+
+func TestModeEntries(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+
+	t.Run("a recorded entry is read back with its mode and reason", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		createMasterAndWorkers(t, root, "qm-master", "qm-w1")
+		for i, entry := range []struct{ mode, reason string }{
+			{state.ModeTUI, ReasonJump},
+			{state.ModeHeadless, ReasonManual},
+			{state.ModeTUI, ReasonJump},
+			{state.ModeHeadless, ReasonIdle},
+			{state.ModeHeadless, ""},
+		} {
+			if err := RecordModeEntryAt(root, "qm-w1", entry.mode, entry.reason, at.Add(time.Duration(i)*time.Minute)); err != nil {
+				t.Fatalf("record %s/%s: %v", entry.mode, entry.reason, err)
+			}
+		}
+		page, err := ReadHistory(root, "qm-master", "qm-w1", "", MaxLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		type got struct{ kind, text, reason string }
+		var entries []got
+		for _, e := range page.Entries {
+			entries = append(entries, got{e.Kind, e.Text, e.Reason})
+		}
+		want := []got{
+			{KindMode, "tui", ReasonJump},
+			{KindMode, "headless", ReasonManual},
+			{KindMode, "tui", ReasonJump},
+			{KindMode, "headless", ReasonIdle},
+			{KindMode, "headless", ""},
+		}
+		if fmt.Sprint(entries) != fmt.Sprint(want) {
+			t.Fatalf("history = %v, want %v", entries, want)
+		}
+		raw, err := ReadSince(root, "qm-master", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(raw.Entries) != len(want) || raw.Entries[3].Reason != ReasonIdle {
+			t.Fatalf("incremental feed = %#v, want the same five entries", raw.Entries)
+		}
+	})
+
+	t.Run("the record keeps the chat timestamp but not the exchange", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		const id = "qm-w1"
+		if err := RecordChatEntryAt(root, id, "instructions", "do it", at); err != nil {
+			t.Fatal(err)
+		}
+		if err := RecordModeEntryAt(root, id, state.ModeTUI, ReasonJump, at.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		ss, err := state.LoadSessionStateAt(root, id)
+		if err != nil || ss == nil {
+			t.Fatalf("load state = %v, %v", ss, err)
+		}
+		pane := ss.Panes["agent"]
+		if !pane.LastChatAt.Equal(at.Add(time.Minute)) {
+			t.Errorf("LastChatAt = %s, want the mode entry's time", pane.LastChatAt)
+		}
+		if pane.LastExchangeKind != "instructions" || !pane.LastExchangeAt.Equal(at) {
+			t.Errorf("exchange = %q at %s, want the earlier instructions left alone", pane.LastExchangeKind, pane.LastExchangeAt)
+		}
+	})
+
+	t.Run("an unknown mode or reason is refused", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		for _, tc := range []struct{ mode, reason string }{
+			{"", ReasonJump}, {"gui", ReasonJump}, {state.ModeTUI, "because"},
+		} {
+			if err := RecordModeEntryAt(root, "qm-w1", tc.mode, tc.reason, at); err == nil {
+				t.Errorf("RecordModeEntryAt(%q, %q) succeeded", tc.mode, tc.reason)
+			}
+		}
+		if ss, _ := state.LoadSessionStateAt(root, "qm-w1"); ss != nil {
+			t.Errorf("a refused entry left state behind: %#v", ss)
+		}
+	})
+
+	t.Run("it renders as a mode line for qm chat and qm read", func(t *testing.T) {
+		t.Parallel()
+		entries := []Entry{
+			{Timestamp: at, WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindMode, Text: state.ModeTUI, Reason: ReasonJump},
+			{Timestamp: at, WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindMode, Text: state.ModeHeadless, Reason: ReasonIdle},
+			{Timestamp: at, WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindMode, Text: state.ModeHeadless},
+		}
+		got := RenderText(entries, false)
+		for _, want := range []string{
+			"Worker: [Mode] Switched to TUI (jump)",
+			"Worker: [Mode] Returned to headless (idle)",
+			"Worker: [Mode] Returned to headless\n",
+		} {
+			if !strings.Contains(got+"\n", want) {
+				t.Errorf("rendered text lacks %q:\n%s", want, got)
+			}
+		}
+	})
+}

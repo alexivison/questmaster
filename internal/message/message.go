@@ -32,6 +32,9 @@ type Service struct {
 	router   *tmuxroute.Router
 	routeErr error
 	dial     func(context.Context, string, string) (net.Conn, error)
+	// inboxWait bounds a send's wait for a headless worker still starting; zero
+	// is the agent package's default. Tests shorten it.
+	inboxWait time.Duration
 }
 
 // NewService creates a messaging service.
@@ -62,6 +65,8 @@ type WorkerInfo struct {
 	SessionID string `json:"session_id"`
 	Status    string `json:"status"`
 	Title     string `json:"title"`
+	// The worker's mode, model and effort, as in a tracker row.
+	state.AgentRuntime
 }
 
 // Relay sends an unattributed external message to a session's agent pane.
@@ -138,32 +143,39 @@ func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m stat
 		Text:        text,
 		BeforeSend:  beforeSend,
 		DialContext: s.dial,
+		InboxWait:   s.inboxWait,
 	})
 }
 
 // deliver tries the native socket, then tmux send-keys. A native success means the
 // socket accepted the frame; a send-keys success means the text and Enter were typed.
 func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Delivery, error) {
-	return s.withDeliveryLock(ctx, m, func() (Delivery, error) {
-		return s.deliverToPane(ctx, m, handle, target, message, pointer, pointerPrefix)
+	return s.withDeliveryLock(ctx, m, func(current state.Manifest) (Delivery, error) {
+		return s.deliverToPane(ctx, current, handle, target, message, pointer, pointerPrefix)
 	})
 }
 
-func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func() (Delivery, error)) (Delivery, error) {
+// withDeliveryLock runs send while no handoff cuts over and no switch from
+// headless to TUI is under way for the session. send gets the manifest as it is
+// once the locks are held: a message that waited out a switch must see the mode
+// the switch left, not the one the caller read before waiting.
+func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func(current state.Manifest) (Delivery, error)) (Delivery, error) {
 	var delivered Delivery
 	err := s.store.WithHandoffLock(ctx, m.HandoffMasterID(), false, func() error {
 		if err := s.store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
 			return err
 		}
-		current, err := s.store.Read(m.SessionID)
-		if err != nil {
+		return s.store.WithDeliveryLock(ctx, m.SessionID, func() error {
+			current, err := s.store.Read(m.SessionID)
+			if err != nil {
+				return err
+			}
+			if current.AgentLaunchID != m.AgentLaunchID {
+				return state.ErrHandoffInProgress
+			}
+			delivered, err = send(current)
 			return err
-		}
-		if current.AgentLaunchID != m.AgentLaunchID {
-			return state.ErrHandoffInProgress
-		}
-		delivered, err = send()
-		return err
+		})
 	})
 	return delivered, err
 }
@@ -279,17 +291,22 @@ func (s *Service) broadcastTo(ctx context.Context, workers []string, senderID st
 	return result, errors.Join(errs...)
 }
 
-// Read captures output from a worker's agent pane.
+// Read returns what a session's agent has done lately. A plain terminal session
+// has no agent, so its pane is captured, which needs it to be running. An agent
+// session never is: a headless harness has no pane to read, and every harness
+// records its activity for the tracker and the Worker Log. A worker reads as its
+// worker feed, which is on disk, so a stopped worker reads too: that is when a
+// master most wants to know why it stopped.
 func (s *Service) Read(ctx context.Context, workerID string, lines int) (string, error) {
 	m, handle, err := s.recipient(workerID)
 	if err != nil {
 		return "", err
 	}
 	client := handle.Client()
-	if err := client.EnsureSessionRunning(ctx, workerID, "worker"); err != nil {
-		return "", err
-	}
 	if len(m.Agents) == 0 {
+		if err := client.EnsureSessionRunning(ctx, workerID, "worker"); err != nil {
+			return "", err
+		}
 		// A plain terminal has one pane; =id: names it whatever its indexes.
 		raw, err := client.Capture(ctx, tmux.SessionTarget(workerID), lines)
 		if err != nil {
@@ -297,29 +314,70 @@ func (s *Service) Read(ctx context.Context, workerID string, lines int) (string,
 		}
 		return strings.Join(cleanRawPaneLines(raw, lines), "\n"), nil
 	}
+	if lines <= 0 {
+		lines = defaultReadLines
+	}
+	return s.readRecordedActivity(m, lines), nil
+}
 
-	agentName := m.AgentName()
-	usesSidecar := agent.UsesSidecarState(agentName)
-	if usesSidecar && lines > 0 {
-		if output, ok := readHookActivityOutput(workerID, lines, agentName); ok {
-			return output, nil
+// defaultReadLines is how much Read returns when the caller names no count.
+const defaultReadLines = 50
+
+// readRecordedActivity prefers the harness's own recent lines (Pi), then the
+// worker feed, then the latest activity snippet. The harness's lines carry no mode
+// switches, so the worker's newest mode entries follow them.
+func (s *Service) readRecordedActivity(m state.Manifest, lines int) string {
+	recent, activity := readHookActivity(m.SessionID, m.AgentName())
+	if len(recent) > 0 {
+		out := strings.Join(tailLines(recent, lines), "\n")
+		if modes := s.recentModeEntries(m); modes != "" {
+			out += "\n\n" + modes
+		}
+		return out
+	}
+	if parent := m.ExtraString("parent_session"); parent != "" {
+		page, err := workerfeed.ReadHistory(s.store.Root(), parent, m.SessionID, "", lines)
+		if err == nil && len(page.Entries) > 0 {
+			return workerfeed.RenderText(page.Entries, false)
 		}
 	}
+	if activity != "" {
+		return strings.Join(tailLines(strings.Split(activity, "\n"), lines), "\n")
+	}
+	return "(no recorded activity)"
+}
 
-	target, err := client.ResolveRole(ctx, workerID, agentRole, tmux.WindowWorkspace)
-	if err != nil {
-		return "", fmt.Errorf("resolve agent pane in %q: %w", workerID, err)
-	}
+// maxReadModeEntries bounds the mode entries a read appends to a harness's own lines.
+const maxReadModeEntries = 5
 
-	raw, err := client.Capture(ctx, target, lines)
+// recentModeEntries renders the worker's newest mode switches, each under its
+// time, or "" when it has none or is not a worker.
+func (s *Service) recentModeEntries(m state.Manifest) string {
+	parent := m.ExtraString("parent_session")
+	if parent == "" {
+		return ""
+	}
+	page, err := workerfeed.ReadHistory(s.store.Root(), parent, m.SessionID, "", workerfeed.MaxLimit)
 	if err != nil {
-		return "", err
+		return ""
 	}
-	if usesSidecar {
-		return formatSidecarPaneOutput(raw, lines, agent.SpecOf(agentName).DisplayName), nil
+	var modes []workerfeed.Entry
+	for _, entry := range page.Entries {
+		if entry.Kind == workerfeed.KindMode {
+			modes = append(modes, entry)
+		}
 	}
-	filtered := filterAgentPaneLines(m, raw, lines)
-	return strings.Join(filtered, "\n"), nil
+	if len(modes) == 0 {
+		return ""
+	}
+	return workerfeed.RenderText(tailEntries(modes, maxReadModeEntries), false)
+}
+
+func tailEntries(entries []workerfeed.Entry, max int) []workerfeed.Entry {
+	if len(entries) > max {
+		return entries[len(entries)-max:]
+	}
+	return entries
 }
 
 // Report sends a report-back message from a worker to its master's agent pane.
@@ -433,6 +491,7 @@ func (s *Service) Workers(ctx context.Context, masterID string) ([]WorkerInfo, e
 
 		if readErr == nil {
 			info.Title = m.Title
+			info.AgentRuntime = m.AgentRuntime()
 		}
 
 		// Auto-prune ghost entries: no tmux session and no manifest.
@@ -537,33 +596,18 @@ func rejectPlainSession(m state.Manifest, sessionID string) error {
 	return nil
 }
 
-func readHookActivityOutput(sessionID string, lines int, agentName string) (string, bool) {
+// readHookActivity returns the agent pane's recent lines and its latest activity
+// snippet as the hooks recorded them.
+func readHookActivity(sessionID, agentName string) (recent []string, activity string) {
 	ss, err := state.LoadSessionState(sessionID)
 	if err != nil || ss == nil || ss.Version != state.SchemaVersion {
-		return "", false
+		return nil, ""
 	}
 	pane, ok := ss.Panes[agentRole]
 	if !ok || (pane.Agent != "" && pane.Agent != agentName) {
-		return "", false
+		return nil, ""
 	}
-	if len(pane.Recent) > 0 {
-		return strings.Join(tailLines(pane.Recent, lines), "\n"), true
-	}
-
-	snippet := strings.TrimSpace(pane.Activity)
-	if snippet == "" {
-		return "", false
-	}
-	return strings.Join(tailLines(strings.Split(snippet, "\n"), lines), "\n"), true
-}
-
-func formatSidecarPaneOutput(raw string, lines int, displayName string) string {
-	header := "[raw " + displayName + " pane output — no usable activity sidecar]\n"
-	cleaned := cleanRawPaneLines(raw, lines)
-	if len(cleaned) == 0 {
-		return header + "(no captured output)"
-	}
-	return header + strings.Join(cleaned, "\n")
+	return pane.Recent, strings.TrimSpace(pane.Activity)
 }
 
 func cleanRawPaneLines(raw string, max int) []string {
@@ -583,11 +627,4 @@ func tailLines(lines []string, max int) []string {
 		return lines[len(lines)-max:]
 	}
 	return lines
-}
-
-func filterAgentPaneLines(m state.Manifest, raw string, lines int) []string {
-	if agent.UsesCodexFilter(m.AgentName()) {
-		return tmux.FilterCodexLines(raw, lines)
-	}
-	return tmux.FilterAgentLines(raw, lines)
 }

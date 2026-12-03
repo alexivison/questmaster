@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1561,6 +1562,96 @@ func TestHookClaudeStartingAllowedAfterStopped(t *testing.T) {
 	}
 }
 
+// A jump marks the row blocked when the TUI never opens its inbox (a trust dialog
+// is up). The TUI's SessionStart only fires once that is answered, so it clears
+// the mark, and the master's attention episode ends with it.
+func TestHookStartingClearsAJumpsDialogWaitBlock(t *testing.T) {
+	for _, agent := range []string{"claude", "codex"} {
+		t.Run(agent, func(t *testing.T) {
+			r, rec := newTestRunner(t)
+			since := time.Now().UTC().Add(-time.Minute)
+			rec.lastState = &state.SessionState{
+				SessionID: "qm-abc",
+				Version:   state.SchemaVersion,
+				Panes: map[string]state.PaneState{
+					"agent": {
+						Role: "agent", Agent: agent, State: "blocked", Activity: "The TUI has not started",
+						LastKind: state.LastKindTUIDialogWait, LastEvent: since, BlockedSince: since, BlockedAlerted: true,
+					},
+				},
+			}
+			if stderr := runHookWithStdin(r, agent, "starting", "qm-abc", nil); stderr != "" {
+				t.Fatalf("stderr: %q", stderr)
+			}
+			pane := rec.lastState.Panes["agent"]
+			if pane.State != "starting" || pane.HasBlockedEpisode() || !pane.BlockedSince.IsZero() || pane.BlockedAlerted {
+				t.Errorf("pane after SessionStart = %+v, want a fresh start with the block cleared", pane)
+			}
+		})
+	}
+}
+
+// Any other block is a real one: a stray SessionStart does not clear it.
+func TestHookStartingKeepsOtherBlocks(t *testing.T) {
+	for _, agent := range []string{"claude", "codex"} {
+		t.Run(agent, func(t *testing.T) {
+			r, rec := newTestRunner(t)
+			rec.lastState = &state.SessionState{
+				SessionID: "qm-abc",
+				Version:   state.SchemaVersion,
+				Panes: map[string]state.PaneState{
+					"agent": {Role: "agent", Agent: agent, State: "blocked", Activity: "Notification: permission", LastKind: "Notification"},
+				},
+			}
+			runHookWithStdin(r, agent, "starting", "qm-abc", nil)
+			if got := rec.lastState.Panes["agent"].State; got != "blocked" {
+				t.Errorf("a stray SessionStart cleared a real block: state = %q", got)
+			}
+		})
+	}
+}
+
+// The harness's SessionEnd fires while the launcher stops it for a jump to the
+// TUI. That is a mode change, not a worker ending, so it leaves the row alone; any
+// other SessionEnd (no flag, or a flag from a launcher that died long ago) still
+// marks the worker stopped.
+func TestHookStoppedLeavesAJumpingWorkersRowAlone(t *testing.T) {
+	cases := []struct {
+		name      string
+		agent     string
+		action    string
+		flagAge   time.Duration // negative: no flag
+		wantState string
+	}{
+		{"claude switching", "claude", "stopped", 3 * time.Second, "working"},
+		{"claude no switch", "claude", "stopped", -1, "stopped"},
+		{"claude stale flag", "claude", "stopped", time.Hour, "stopped"},
+		{"pi switching", "pi", "session_shutdown", 3 * time.Second, "working"},
+		{"pi no switch", "pi", "session_shutdown", -1, "stopped"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, rec := newTestRunner(t)
+			store := newManifestStoreStub("qm-abc", nil)
+			if tc.flagAge >= 0 {
+				state.SetTUISwitching(&store.manifest, r.Now().Add(-tc.flagAge))
+			}
+			r.Store = store
+			rec.lastState = &state.SessionState{
+				SessionID: "qm-abc",
+				Version:   state.SchemaVersion,
+				Panes: map[string]state.PaneState{
+					"agent": {Role: "agent", Agent: tc.agent, State: "working", Activity: "running", LastKind: "UserPromptSubmit"},
+				},
+			}
+			runHookWithStdin(r, tc.agent, tc.action, "qm-abc", nil)
+			if got := rec.lastState.Panes["agent"].State; got != tc.wantState {
+				t.Errorf("state after %s = %q, want %q", tc.action, got, tc.wantState)
+			}
+		})
+	}
+}
+
 func TestHookClaudeUserPromptSubmit(t *testing.T) {
 	r, rec := newTestRunner(t)
 	rec.lastState = &state.SessionState{
@@ -2997,8 +3088,10 @@ func TestHookClaudeSessionEndPreservesLockedTitle(t *testing.T) {
 	if got := store.manifest.ExtraString("title_locked"); got != "1" {
 		t.Fatalf("title_locked: got %q, want 1", got)
 	}
-	if store.readCalls != 2 {
-		t.Fatalf("manifest reads: got %d, want 2", store.readCalls)
+	// One read asks whether a jump to the TUI is stopping the harness, then the
+	// adopted-agent cleanup's two.
+	if store.readCalls != 3 {
+		t.Fatalf("manifest reads: got %d, want 3", store.readCalls)
 	}
 	if len(tmuxEnv.paneOptionCalls) != 1 || tmuxEnv.paneOptionCalls[0] != (tmuxPaneOptionCall{target: "%7", key: tmux.PaneRoleOption, value: tmux.RoleShell}) {
 		t.Fatalf("pane option calls: %+v", tmuxEnv.paneOptionCalls)
@@ -4893,5 +4986,82 @@ func TestHookClaudeSessionStartAndStopClearRunningSubagents(t *testing.T) {
 	runHookWithStdin(r, "claude", "stopped", "qm-abc", map[string]interface{}{})
 	if got := running(); got != 0 {
 		t.Fatalf("session stop left %d running sub-agents, want 0", got)
+	}
+}
+
+func TestHookPiThinkingIsFeedOnlyAndRedacted(t *testing.T) {
+	t.Setenv("QUESTMASTER_TMUX_SERVER", "dev_previous")
+	root := t.TempDir()
+	t.Setenv(state.StateRootEnv, root)
+	t.Setenv("QUESTMASTER_SESSION", "qm-pi-thinker")
+	store, err := state.NewStore(root)
+	if err != nil {
+		t.Fatalf("new state store: %v", err)
+	}
+	createFeedManifests(t, store, "qm-master", "qm-pi-thinker")
+	chatAt := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	if err := state.UpdateAndLogAt(root, "qm-pi-thinker", &state.StateEvent{Ts: chatAt, Action: "seed"}, func(ss *state.SessionState) bool {
+		ss.Panes["agent"] = state.PaneState{Role: "agent", Agent: "pi", State: "working", Activity: "bash: go test", LastChatAt: chatAt, Narration: "Running tests."}
+		return true
+	}); err != nil {
+		t.Fatalf("seed worker state: %v", err)
+	}
+	before, err := state.LoadSessionStateAt(root, "qm-pi-thinker")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	thought := "I should read the token. API_KEY=sk-secret-value is set.\n\nThen run the tests."
+	input, err := json.Marshal(map[string]interface{}{"events": []interface{}{
+		map[string]interface{}{"action": "thinking", "payload": map[string]interface{}{
+			"session_id": "qm-pi-thinker", "message": map[string]interface{}{"role": "assistant", "content": thought},
+		}},
+		map[string]interface{}{"action": "thinking", "payload": map[string]interface{}{
+			"session_id": "qm-pi-thinker", "message": map[string]interface{}{"role": "assistant", "content": "   "},
+		}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if err := executeWithArgs([]string{"hook", "pi", "batch"}, bytes.NewReader(input), &bytes.Buffer{}, &stderr, func() *cobra.Command { return NewRootCmd() }); err != nil {
+		t.Fatalf("execute hook: %v", err)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("hook stderr: %q", stderr.String())
+	}
+
+	after, err := state.LoadSessionStateAt(root, "qm-pi-thinker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before.Panes["agent"], after.Panes["agent"]) {
+		t.Fatalf("thinking changed the pane:\nbefore %+v\nafter  %+v", before.Panes["agent"], after.Panes["agent"])
+	}
+
+	app, err := workerfeed.ReadSince(root, "qm-master", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range app.Entries {
+		if entry.Kind == workerfeed.KindThinking {
+			t.Fatalf("thinking reached the app feed: %#v", entry)
+		}
+	}
+	history, err := workerfeed.ReadHistoryWithThinking(root, "qm-master", "qm-pi-thinker", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var thinking []workerfeed.Entry
+	for _, entry := range history.Entries {
+		if entry.Kind == workerfeed.KindThinking {
+			thinking = append(thinking, entry)
+		}
+	}
+	if len(thinking) != 1 {
+		t.Fatalf("thinking entries = %#v, want the one non-empty block", history.Entries)
+	}
+	if strings.Contains(thinking[0].Text, "sk-secret-value") || !strings.Contains(thinking[0].Text, "Then run the tests.") {
+		t.Fatalf("thinking text = %q, want the block with the credential redacted", thinking[0].Text)
 	}
 }

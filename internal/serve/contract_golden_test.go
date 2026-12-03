@@ -193,6 +193,21 @@ func serveContractFixtures() []contractFixture {
 			},
 			DisplayColor: "violet",
 			Class:        "wizard",
+			Mode:         "tui",
+		}, {
+			ID:              "qm-claude",
+			Title:           "Run the tests",
+			Status:          "active",
+			State:           "working",
+			Agent:           "claude",
+			ParentID:        "qm-demo",
+			Mode:            "headless",
+			Model:           "claude-sonnet-5-5",
+			ReasoningEffort: "medium",
+			Repo:            RepoSnapshot{Identity: "/tmp/questmaster/.git", Name: "questmaster", Color: "green"},
+
+			RequestedModel:           "sonnet",
+			RequestedReasoningEffort: "high",
 		}, {
 			ID:         "qm-pi",
 			Title:      "Inspect the index",
@@ -203,6 +218,8 @@ func serveContractFixtures() []contractFixture {
 			PiProgress: "Reviewing index changes",
 			Narration:  "I will look at the changed files.",
 			Repo:       RepoSnapshot{Identity: "/tmp/questmaster/.git", Name: "questmaster", Color: "green"},
+
+			RequestedModel: "example-model",
 		}},
 		Projects: []ProjectSnapshot{{
 			ID:          "/tmp/questmaster/.git",
@@ -293,6 +310,20 @@ func serveContractFixtures() []contractFixture {
 			WorkerTitle: "Worker",
 			Kind:        "dismiss",
 			Text:        "Explore",
+		}, {
+			Timestamp:   observedAt.Add(4 * time.Second),
+			WorkerID:    "qm-worker",
+			WorkerTitle: "Worker",
+			Kind:        workerfeed.KindMode,
+			Text:        state.ModeTUI,
+			Reason:      workerfeed.ReasonJump,
+		}, {
+			Timestamp:   observedAt.Add(5 * time.Second),
+			WorkerID:    "qm-worker",
+			WorkerTitle: "Worker",
+			Kind:        workerfeed.KindMode,
+			Text:        state.ModeHeadless,
+			Reason:      workerfeed.ReasonIdle,
 		}},
 		Cursors: map[string]workerfeed.Cursor{
 			"qm-worker": {Offset: 128, FileID: "1:42"},

@@ -15,6 +15,7 @@ struct WorkerLogFilterTests {
         actionBoxesAreAlphabetical()
         feedKindsMapToTheActionBoxes()
         summonBoxShowsSummonAndDismissLines()
+        possessionBoxShowsOnlyTheModeLines()
         actionsAreORedWithinTheSection()
         actionAndWorkerTabAreANDed()
         tickingEveryBoxIsAnOrdinarySelection()
@@ -51,20 +52,20 @@ struct WorkerLogFilterTests {
         expect(store.menu == WorkerLogMenu(), "the dropdown starts closed with its cursor on the first row")
     }
 
-    /// Cast = tool calls; Status = status; Summon = summon + dismiss; Message = say + message; Item = report + instructions.
-    /// The boxes are alphabetical, in the dropdown and so on the chip.
+    /// Cast = tool calls; Status = status; Summon = summon + dismiss; Message = say + message; Item = report + instructions;
+    /// Possession = mode. The boxes are alphabetical, in the dropdown and so on the chip.
     private static func actionBoxesAreAlphabetical() {
         let titles = WorkerLogAction.allCases.map(\.title)
-        expect(titles == ["Cast", "Item", "Message", "Status", "Summon"], "the boxes should be listed Cast, Item, Message, Status, Summon, got \(titles)")
+        expect(titles == ["Cast", "Item", "Message", "Possession", "Status", "Summon"], "the boxes should be listed Cast, Item, Message, Possession, Status, Summon, got \(titles)")
         expect(titles == titles.sorted(), "and in alphabetical order")
     }
 
     private static func feedKindsMapToTheActionBoxes() {
         let kinds: [(String, WorkerLogAction)] = [
-            ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("say", .message), ("message", .message), ("report", .item), ("instructions", .item),
+            ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("mode", .possession), ("say", .message), ("message", .message), ("report", .item), ("instructions", .item),
         ]
         for (index, (kind, expected)) in kinds.enumerated() {
-            let text = kind == "status" ? "working" : "text"
+            let text = kind == "status" ? "working" : kind == "mode" ? "tui" : "text"
             let (store, _) = openStore(entries: [entry(TimeInterval(index * 60), "w1", kind, text)])
             expect(store.lines.first?.action == expected, "\(kind) should file under \(expected), got \(String(describing: store.lines.first?.action))")
             expect(store.lines.first?.workerID == "w1", "a line should carry its worker id")
@@ -77,6 +78,28 @@ struct WorkerLogFilterTests {
         store.toggleAction(at: row(.summon))
         expect(store.lines.map(\.action) == [.summon, .summon], "Summon alone should show the summon and the dismiss line, got \(store.lines.map(\.action))")
         expect(store.filter.actionSummary == "Summon", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
+    }
+
+    /// A worker's switch between headless and a TUI has its own box, apart from the sub-agents' Summon box: Possession
+    /// shows the mode lines and only them, any other box hides them, and the worker tab narrows them like every other line.
+    private static func possessionBoxShowsOnlyTheModeLines() {
+        let entries = sampleEntries + [
+            entry(300, "w1", "mode", "tui"),
+            entry(360, "w2", "mode", "headless"),
+            entry(420, "w1", "summon", "Explore"),
+        ]
+        let (store, _) = openStore(entries: entries)
+        store.toggleAction(at: row(.possession))
+        expect(store.lines.map(\.action) == [.possession, .possession], "Possession alone should show the two mode lines and not the summon line, got \(store.lines.map(\.action))")
+        expect(store.filter.actionSummary == "Possession", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
+        store.selectWorker("w2")
+        expect(store.lines.map(\.workerID) == ["w2"], "Worker Two's tab should show only its own mode line, got \(store.lines.map(\.workerID))")
+        store.selectWorker(nil)
+        store.toggleAction(at: row(.possession))
+        store.toggleAction(at: row(.summon))
+        expect(store.lines.map(\.action) == [.summon], "Summon alone should show the summon line and not the mode lines, got \(store.lines.map(\.action))")
+        store.toggleAction(at: row(.summon))
+        expect(store.lines.contains { $0.action == .possession }, "with no tick the mode lines show with every other line")
     }
 
     private static func actionsAreORedWithinTheSection() {
@@ -106,9 +129,9 @@ struct WorkerLogFilterTests {
     private static func tickingEveryBoxIsAnOrdinarySelection() {
         let (store, _) = openStore(entries: sampleEntries, workers: 3)
         WorkerLogAction.allCases.indices.forEach(store.toggleAction)
-        expect(store.filter.actions == Set(WorkerLogAction.allCases) && narrows(store.filter), "every Action box ticked should keep all five ticks, got \(store.filter.actions)")
-        expect(store.filter.actionSummary == "Cast, Item, Message, Status, Summon", "and name them all on the chip, got \(String(describing: store.filter.actionSummary))")
-        expect(store.lines.count == 5, "all five Actions still show every line, got \(store.lines.count)")
+        expect(store.filter.actions == Set(WorkerLogAction.allCases) && narrows(store.filter), "every Action box ticked should keep all six ticks, got \(store.filter.actions)")
+        expect(store.filter.actionSummary == "Cast, Item, Message, Possession, Status, Summon", "and name them all on the chip, got \(String(describing: store.filter.actionSummary))")
+        expect(store.lines.count == 5, "all six Actions still show every line, got \(store.lines.count)")
 
         store.toggleAction(at: row(.cast))
         expect(store.filter.actions.count == WorkerLogAction.allCases.count - 1, "a tick can still come off")
@@ -242,7 +265,7 @@ struct WorkerLogFilterTests {
                 filter.toggle(action)
             }
         }
-        expect(filter.actionSummary == WorkerLogAction.allCases.map(\.title).joined(separator: ", "), "every action ticked lists all five")
+        expect(filter.actionSummary == WorkerLogAction.allCases.map(\.title).joined(separator: ", "), "every action ticked lists all six")
         filter.clearActions()
         expect(filter.actionSummary == nil, "clearing the ticks takes the chip away")
         filter.toggle(.cast)

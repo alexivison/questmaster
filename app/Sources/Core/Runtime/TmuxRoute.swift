@@ -59,12 +59,34 @@ public struct TmuxRoute: Decodable, Equatable, Sendable {
         attachedLabel == targetLabel && clientAttached && !sessionReappeared ? .reuseClient : .newSurface
     }
 
-    public static func startupChoice(preferred: String?, routes: [TmuxRoute]) -> TmuxRoute? {
+    /// The session launch restore attaches: the last-viewed one while it is live, else the newest live master. A worker
+    /// is newer than its master and runs headless, so the newest live session is usually a worker with a blank pane;
+    /// a session the tracker lists as a worker comes last, and one it does not list ranks with the shells. Restoring
+    /// never switches a worker to its TUI, whichever session it picks.
+    public static func startupChoice(preferred: String?, routes: [TmuxRoute], sessions: [TrackerSession] = []) -> TmuxRoute? {
         let live = routes.filter(\.live)
         if let preferred, let route = live.first(where: { $0.sessionID == preferred }) {
             return route
         }
-        return live.max { $0.createdUnix < $1.createdUnix }
+        let roles = Dictionary(sessions.map { ($0.id, SessionRoleKind(role: $0.role)) }, uniquingKeysWith: { first, _ in first })
+        func rank(_ route: TmuxRoute) -> Int {
+            switch roles[route.sessionID] {
+            case .master: 2
+            case .worker: 0
+            default: 1
+            }
+        }
+        return live.max { (rank($0), $0.createdUnix) < (rank($1), $1.createdUnix) }
+    }
+
+    /// Whether `startupChoice` needs the tracker's rows to choose: the last-viewed session is not live, and there is a
+    /// live session to prefer among.
+    public static func startupChoiceNeedsSessions(preferred: String?, routes: [TmuxRoute]) -> Bool {
+        let live = routes.filter(\.live)
+        guard live.count > 1 else {
+            return false
+        }
+        return !live.contains { $0.sessionID == preferred }
     }
 
     public static func replacement(for failed: TmuxRoute, in refreshed: [TmuxRoute]) -> TmuxRoute? {

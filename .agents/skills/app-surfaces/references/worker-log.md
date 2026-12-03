@@ -4,7 +4,7 @@
   checkbox rows on `dropdownChrome(.raised)`: it stands in front of the dock, so it is
   lighter than it (`item` fill, `line` border, radius 4.5), and its rows take the
   raised looks (`RowLook.raisedPick`). A checked box's mark takes the row's text
-  colour. Ticking every box is an ordinary selection (the chip names all five
+  colour. Ticking every box is an ordinary selection (the chip names all six
   and only its x clears it). The Action ticks are app-wide: one selection shared by
   every master, kept when the attached master changes (`WorkerChatStore`, in
   memory only, so not across restarts). The dropdown is as tall as its rows, up to the panel's height less the room under the bar and the
@@ -17,13 +17,44 @@
   on the dock, either top bar included, closes it too. Its one chip reads "Action:" in
   `textMetaHighlighted` at regular weight, then the ticked names in `textBody` **bold** (the
   current selection is what bold means), comma-separated in the dropdown's order, which is
-  alphabetical (Cast, Item, Message, Status, Summon; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
+  alphabetical (Cast, Item, Message, Possession, Status, Summon; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
   blank, chip included. It sits on the top bar's bottom edge, `Space.item` under the title (`PanelHeaderMetrics`), and
   stays there whatever the feed is doing (first read pending or failed, empty, lines). The feed fades in under its header,
   the bar and the chip when there is one, over its `topInset` (the Quest Log's overflow mask), so lines scrolled up under
-  it are never cut hard. A feed's first line sits `PanelHeaderMetrics.contentGap` (20) under the chip, or
-  `PanelHeaderMetrics.bodyTopInset` (10) under the bar with no chip, and the fade covers that band. The feed and the
+  it are never cut hard. A feed's first line sits `PanelHeaderMetrics.contentGap` (20) under the worker tag or the chip, or
+  `PanelHeaderMetrics.bodyTopInset` (10) under the bar with neither, and the fade covers that band. The feed and the
   scrolling Action dropdown also use the shared bottom fade while more rows lie below.
+- The worker tag (`WorkerTagView`, from `Chat Worker Tag.png`) is pinned under the chip, `contentGap` (20) under it, or
+  `bodyTopInset` (10) under the bar with no chip, and over the feed. It names the worker whose tab is selected, or a
+  master's only worker, whose tabs are hidden; the All tab never shows it (`WorkerTag.resolve`, held in
+  `WorkerChatStore.tag`). Switching workers swaps the tag at once: it is one view per worker, so its ring never plays
+  the previous worker's exit or crossfade. The plate is 50 high and as wide as the log's content: `item` fill, a 1pt `line` border, a notch
+  cut from each corner, the raised shadow. On it the tracker's worker disc and status ring (a worker with no known class
+  shows its agent's logo), then the worker's whole title, not the capped name the tabs and lines draw, over
+  `model · effort` in `textMeta` with a `line` dot between, each on its design baseline (`WorkerTagMetrics`). Model and effort are
+  what the harness reported (`model`, `reasoning_effort`), else what the worker was launched with (`requested_model`,
+  `requested_reasoning_effort`), each on its own; with neither known the line is left out. On the right is the current
+  turn's time (`elapsed_since`, in the plates' units), counting each second on the tracker's duration clock and shown only
+  while the worker works, so an idle, stopped, blocked or done worker has none. The time sits on the title's baseline in
+  every mode (`WorkerTagMetrics.timeBaseline` is `titleBaseline`, as the TUI mock draws it), so nothing moves when a worker
+  switches between headless and a TUI. The model line runs on under the time's column; the title stops short of it.
+  Thinking is not shown here or anywhere else in the log.
+  A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a
+  TUI badge, right-aligned on the detail line's baseline under the time (from the user's `chat-worker-tag-tui.png`): the
+  `disc-shell-terminal` line icon through `AppIcon`, `WorkerTagMetrics.modeGap` (5), then "TUI" in the chat font, the
+  glyph and the text both in `AppPalette.chatPossession`, the Possession teal (`#2bb8a3`, its own token and used for nothing
+  else but the mode line's tag below). The badge shows whatever the worker is doing, working or not. The `model · effort`
+  line ends `textGap` short of it and truncates there.
+- A worker's switch between headless and a TUI is a feed entry of kind `mode`: its text is exactly `tui` or `headless`, and
+  an optional `reason` is `jump`, `manual` or `idle` (`WorkerFeedEntry.reason`). The line is drawn like the summon and
+  dismiss lines, a muted verb and a bracketed coloured tag: "Possessed by [Summoner's Will]" for a switch to the TUI and
+  "Released from [Summoner's Will]" for a return to headless, the tag in the Possession teal (`WorkerChatSegment.Style.possession`)
+  and a muted " (idle)" after it when `reason` is `idle` on a return (`jump` and `manual` read the same, and a reason on a
+  switch to the TUI is ignored). Any other text drops the entry, as an unknown kind is dropped (the entry still decodes, so
+  an older or newer backend never breaks the feed). Mode lines have their own Action box, Possession, apart from Summon,
+  which stays for sub-agents' summon and dismiss lines (`WorkerChatRecord.Kind.logAction`): the Possession tick shows
+  only them, any other tick hides them, and like every box it narrows nothing while unticked. The worker tab narrows
+  them like every other line, and they end a worker's open Cast run.
 - The Worker Log's worker tabs (`WorkerLogTabRow`, from `Tabs (Simple).svg`) are pinned to the bottom of the panel: All, then
   one text tab per worker of the attached master in tracker order (`WorkerChatStore.workers`), the feed's chat
   font (`AppFonts.workerTab`), a diamond (the `line` colour) between them (`TextTabMetrics.separatorGap` on each side). They take a `TextTabLook`. One tab is
@@ -42,7 +73,7 @@
   with hidden tabs fades out over `TextTabMetrics.fadeWidth`, as the feed's top does. A change of selection scrolls it to the middle. The empty state stays centred in the room above the row.
 - With the Worker Log focused and its Action dropdown closed, Return or keypad Enter attaches the only worker or the
   selected worker tab's session and focuses the terminal, using the tracker's activation path (including continue for a
-  stopped session). The All tab has no attachment target. With the dropdown open, Return ticks its Action row.
+  stopped session, and the switch of a headless worker to its TUI under the attach veil). The All tab has no attachment target. With the dropdown open, Return ticks its Action row.
   `⇧⌘U` (Session → Return to Master) or the floating Return To Master button centred beneath the chat header attaches
   the current worker's master from any region. The shortcut is disabled without an existing master and while a
   modal is open. Returning restores that master's selected worker tab and the app-wide Action ticks. A return from a worker

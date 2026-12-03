@@ -711,16 +711,7 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
 
     private func showAttachVeil() {
         attachVeil?.removeFromSuperview()
-        let veil = TerminalSkeletonHostingView(rootView: TerminalAttachSkeleton())
-        veil.translatesAutoresizingMaskIntoConstraints = false
-        containerView.addSubview(veil)
-        NSLayoutConstraint.activate([
-            veil.topAnchor.constraint(equalTo: containerView.topAnchor),
-            veil.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            veil.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
-            veil.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
-        ])
-        attachVeil = veil
+        attachVeil = TerminalVeil.raise(over: containerView)
     }
 
     private func hideAttachVeil() {
@@ -728,12 +719,7 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
             return
         }
         attachVeil = nil
-        NSAnimationContext.runAnimationGroup({ context in
-            Motion.configure(context, .standard)
-            veil.animator().alphaValue = 0
-        }, completionHandler: {
-            veil.removeFromSuperview()
-        })
+        TerminalVeil.lower(veil)
     }
 
     private func insertDroppedPaths(_ urls: [URL]) {

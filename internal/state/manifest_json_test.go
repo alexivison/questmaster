@@ -297,3 +297,86 @@ func jsonDeepEqual(a, b any) bool {
 		return fmt.Sprint(a) == fmt.Sprint(b)
 	}
 }
+
+func TestManifest_AgentModeAndActualRuntimeRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	m := Manifest{
+		SessionID: "qm-mode",
+		Agents: []AgentManifest{{
+			Name: "claude", Role: "agent", Mode: ModeHeadless,
+			Model: "haiku", ReasoningEffort: "low",
+			ActualModel: "claude-haiku-5-5", ActualReasoningEffort: "low",
+		}},
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"mode":"headless"`, `"actual_model":"claude-haiku-5-5"`, `"actual_reasoning_effort":"low"`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("manifest JSON lacks %s: %s", want, data)
+		}
+	}
+	var back Manifest
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.AgentMode() != ModeHeadless {
+		t.Errorf("AgentMode = %q after a round trip", back.AgentMode())
+	}
+	if model, effort := back.ActualAgentRuntime(); model != "claude-haiku-5-5" || effort != "low" {
+		t.Errorf("ActualAgentRuntime = %q, %q", model, effort)
+	}
+}
+
+// AgentMode reads an agent with no recorded mode as a TUI; RecordedAgentMode
+// tells it apart from one recorded as a TUI.
+func TestManifest_RecordedAgentMode(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		agents []AgentManifest
+		want   string
+	}{
+		{"plain terminal", nil, ""},
+		{"headless", []AgentManifest{{Name: "claude", Role: "agent", Mode: ModeHeadless}}, ModeHeadless},
+		{"tui", []AgentManifest{{Name: "claude", Role: "agent", Mode: ModeTUI}}, ModeTUI},
+		{"recorded before modes existed", []AgentManifest{{Name: "claude", Role: "agent"}}, ""},
+		{"a non-agent pane is not the agent", []AgentManifest{{Name: "claude", Role: "party", Mode: ModeHeadless}}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := (Manifest{Agents: tc.agents}).RecordedAgentMode(); got != tc.want {
+				t.Fatalf("RecordedAgentMode = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestManifest_AgentMode(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		agents []AgentManifest
+		want   string
+	}{
+		{"plain terminal", nil, ""},
+		{"headless", []AgentManifest{{Name: "claude", Role: "agent", Mode: ModeHeadless}}, ModeHeadless},
+		{"tui", []AgentManifest{{Name: "claude", Role: "agent", Mode: ModeTUI}}, ModeTUI},
+		{"recorded before modes existed", []AgentManifest{{Name: "claude", Role: "agent"}}, ModeTUI},
+		{"unknown value is a tui", []AgentManifest{{Name: "claude", Role: "agent", Mode: "future"}}, ModeTUI},
+		{"a non-agent pane is not the agent", []AgentManifest{{Name: "claude", Role: "party", Mode: ModeHeadless}}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := (Manifest{Agents: tc.agents}).AgentMode(); got != tc.want {
+				t.Fatalf("AgentMode = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

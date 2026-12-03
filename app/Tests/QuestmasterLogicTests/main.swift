@@ -12,6 +12,7 @@ enum QuestmasterLogicTests {
         timed("TrackerPlateVariantTests") { TrackerPlateVariantTests.run() }
         timed("TrackerShellSectionTests") { TrackerShellSectionTests.run() }
         timed("TrackerAttachedDotTests") { TrackerAttachedDotTests.run() }
+        timed("HeadlessJumpTests") { HeadlessJumpTests.run() }
         timed("TrackerPullRequestBadgeTests") { TrackerPullRequestBadgeTests.run() }
         timed("TrackerRecolorLogicTests") { TrackerRecolorLogicTests.run() }
         timed("TrackerCommandStateTests") { TrackerCommandStateTests.run() }
@@ -67,6 +68,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("WorkerChatTests") { WorkerChatTests.run() }
         timed("WorkerChatScrollTests") { WorkerChatScrollTests.run() }
         timed("WorkerLogFilterTests") { WorkerLogFilterTests.run() }
+        timed("WorkerTagTests") { WorkerTagTests.run() }
         timed("TrackerCastTests") { TrackerCastTests.run() }
         timed("TrackerAvatarPoseTests") { TrackerAvatarPoseTests.run() }
         timed("TrackerAvatarFamiliarTests") { TrackerAvatarFamiliarTests.run() }

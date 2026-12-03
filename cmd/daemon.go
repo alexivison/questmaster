@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/daemon"
+	"github.com/alexivison/questmaster/internal/modelsuggest"
 	"github.com/alexivison/questmaster/internal/prstatus"
 	"github.com/alexivison/questmaster/internal/serve"
 	"github.com/alexivison/questmaster/internal/session"
@@ -194,6 +195,7 @@ func newDaemonConfigWithRouter(store *state.Store, tmuxClient *tmux.Client, rout
 			session.NewClassBackfillJob(state.OpenStore(root), tmuxClient, router),
 			workeralert.NewJob(state.OpenStore(root), router),
 			session.NewHandoffJob(state.OpenStore(root), tmuxClient, router),
+			session.NewIdleReturnJob(state.OpenStore(root), tmuxClient, router, modelsuggest.ResolveReasoningEfforts),
 		},
 		Runtime: &serve.Server{TmuxRouter: router},
 	}, nil

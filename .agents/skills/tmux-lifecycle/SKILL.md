@@ -1,6 +1,6 @@
 ---
 name: tmux-lifecycle
-description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, server inventory, manifests, runtime directories and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, and the continue, delete, prune and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
+description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, server inventory, manifests, runtime directories, headless worker launchers, the switch to a TUI and back to headless, and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, launcher, claudeheadless, piheadless, and the continue, delete, prune, tui, headless and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
 ---
 
 # Questmaster tmux routing and session lifecycle
@@ -143,16 +143,214 @@ checks the first-turn hook and the new native ID. The session manifest,
 worker registry, PR watches, artifact links and Worker Log retain their
 Questmaster IDs across the pane process replacement.
 
+## Headless Claude workers
+
+A Claude worker's pane runs `qm agent claude` (hidden; `internal/claudeheadless`),
+which supervises `claude -p --input-format stream-json --output-format stream-json
+--verbose --thinking adaptive --thinking-display summarized
+--disallowedTools AskUserQuestion --permission-prompt-tool stdio` plus the TUI's permission, settings, effort,
+model, system-prompt and name flags. It prints
+nothing to the pane and holds Claude's stdin open (Claude exits when it closes);
+stderr goes to a 1 MiB log in the runtime dir. tmux still owns the process, so
+close, delete, prune and audit are unchanged. Masters stay TUIs. A harness opts in
+with `Runtime.Headless` (Claude and Codex do; Codex's launcher is under "Codex
+app-server ownership"); `internal/launcher` is the harness-neutral half the next
+harnesses reuse.
+
+The launcher holds an exclusive lock on its runtime directory for its whole life
+(`launcher.Lock`, as the Codex supervisor does), so two launchers never run for one
+session. A launcher waits up to 15 s for one that is still stopping its Claude (a
+Continue right after a close), then gives up; either way it never removes the
+other's socket or pid file, and it opens (and truncates) the log only once it holds
+the lock. It
+chooses the conversation ID itself and starts Claude with `--session-id <uuid>`,
+because Claude names the conversation only when the first turn arrives; a jump
+before that still resumes the right one. On SIGTERM or SIGHUP (closing the tmux
+session) it stops Claude the way a jump does, interrupt first, so a busy turn and
+its tools stop promptly: stdin EOF alone does not stop a running turn. A stopping
+launcher lets go of the runtime directory within about 13.5 s (1.5 s interrupt, 3 s
+drain, 5 s close, two 2 s kills), which the 15 s wait covers. `Start`
+refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
+
+- **System prompt and project memory.** A launcher's session flags (after `--`) are the
+  TUI's from the same `BuildCmd`: the worker prompt, the memory guide and the framed project
+  memory note (both only while memory is on) and the parent brief are one `--append-system-prompt` value (Claude, Pi), or Codex's
+  `developer_instructions` on the app-server's `-c`, which `thread/start` and
+  `thread/resume` never override. The launcher gives them to the headless harness and
+  again to the TUI a jump execs, so every launch kind (spawn, Continue, restart, handoff,
+  the jump of a stopped worker) reads the note and both switches exactly as a TUI worker
+  does. Masters, and so the class voice, are never headless.
+- **Mode** is `agents[].mode`, `headless` or `tui`; empty means `tui`
+  (`Manifest.AgentMode`; `RecordedAgentMode` is the raw value). Start sets `headless` for a
+  worker whose harness opts in.
+  Continue, restart and handoff keep it: headless resumes with `-p --resume`, a TUI
+  as a TUI; a worker with no mode restarts as a TUI and the relaunch records `tui`
+  (the idle-return job skips it until then). A jump changes it to `tui`, and a TUI worker returns to `headless` by hand
+  (`qm headless`) or when the daemon finds it idle (see "Return to headless"). Each
+  switch is a `mode` feed entry. `actual_model` and `actual_reasoning_effort` are the launcher's
+  record from `system/init` (the model Claude reports; init reports no effort, so
+  the `--effort` flag it was started with stands in). Every relaunch (Continue,
+  restart, handoff, the jump) keeps them (`buildSavedLaunch`) until a new init
+  overwrites them, since it asks for the same requested model and effort and a
+  worker that has taken no turn would otherwise read as having none; a TUI worker's
+  row still shows what its headless run reported. The row carries `mode`, `model`,
+  `reasoning_effort`, `requested_model` and `requested_reasoning_effort` (additive,
+  no protocol bump), and so do `questmaster status <id>` (top level) and each entry
+  of `questmaster workers` (`state.AgentRuntime`, from `Manifest.AgentRuntime`; each
+  key is omitted when unknown).
+- **Control socket** `ctl.sock` in the runtime dir (0600, path at most 103 bytes):
+  one newline-terminated JSON request per connection (up to 256 KiB, 5 s to send).
+  `{"op":"tui"}` replies `{"ok":true,"mode":"tui"}`; `{"op":"answer","text":"..."}`
+  (text at most 32 KiB) replies `{"ok":true,"answered":true|false}`; a refusal is
+  `{"ok":false,"error":"..."}`. The reply is flushed before the launcher's
+  follow-up runs. `Server.Serve` retries a temporary accept error (descriptor
+  exhaustion, an aborted connection, a timeout) with a wait doubling from 5 ms to
+  1 s, and returns on a closed listener, a cancelled context or any other error.
+  The launcher also writes `launcher-child.pid`, which the Claude
+  messaging socket lookup uses because the pane's own process is the launcher. A
+  session record must still name the pane, and a headless send never falls back
+  to tmux keystrokes. A launcher opens its inbox moments after its spawn or a
+  Continue, so a send to a headless Claude or Pi worker waits for
+  `Runtime.InboxReady` first (`Runtime.Send`, `waitForHeadlessInbox`, polled every
+  100 ms, bounded at `DefaultHeadlessInboxWait` = 5 s, under the delivery lock). Past
+  the bound the send fails with "headless Claude/Pi is not accepting messages" and
+  the cause, never a tmux-keystroke error. A TUI-mode worker is not waited for.
+  A launcher that has exited has nothing to wait for: the send fails at once with
+  `agent.ErrWorkerNotRunning`, and the waits resolve the pane once. Read
+  `references/headless-send.md` before changing `waitForHeadlessInbox` or `awaitInbox`.
+- **Permission requests, no questions.** `--permission-prompt-tool stdio` makes
+  Claude send a `can_use_tool` `control_request` before a tool that needs a person.
+  The launcher allows every one at once (a bare allow runs the tool as asked; the
+  worker runs `bypassPermissions` anyway). The same mode would also load
+  `AskUserQuestion`, which plain `-p` leaves out, so `--disallowedTools
+  AskUserQuestion` keeps the tool from being offered (checked against claude
+  2.1.334: the `system/init` tool list lacks it). A worker asks its master with
+  `questmaster send master`, never an ask-user tool, and nobody reads a dialog in an
+  empty pane, so a headless Claude launcher holds no question, reports none, and
+  takes no `answer` op. A TUI Claude (a master, or a worker after a jump) has the
+  tool as usual and the hooks keep its row `blocked` while it waits.
+- **Held-question marker** (`internal/launcher/held.go`, harness-neutral). Pi's and
+  Codex's launchers route every question through `launcher.Held`: `Open` when it holds one,
+  `Reported` only after its report to the master returned no error, `Close` on
+  answer, cancel or expiry, `Clear` when the turn ends or before the launcher stops
+  its harness, execs the TUI or exits. While a question is both open and reported,
+  `question-held` (the launcher's PID) is in the runtime dir.
+  `workeralert.headlessQuestion` withholds the blocked alert only for a headless
+  worker whose `launcher.QuestionHeld(dir)` is true; a dead PID's marker is
+  ignored and `NewHeld` removes a predecessor's. Any other block alerts as usual:
+  a question whose report failed, an ask tool that bypasses the dialog path, an
+  error. A new harness's launcher that holds questions must use `Held` and add its
+  own test.
+- **Answering** is a plain `questmaster send <worker> "<answer>"`: for a headless
+  worker whose launcher holds questions (`Runtime.HoldsQuestions`: Pi and Codex, not
+  Claude) `Runtime.Send` offers the message (sender tag stripped) to the launcher's
+  `answer` op first. With a question open it is the answer, delivery is
+  `accepted`, and no turn starts; with none open it is an ordinary message. Only
+  the worker's own master (a send or a broadcast tagged `[MASTER:<parent>]`) and
+  the user (no sender, `[FROM:external]`) can answer; any other sender, such as
+  another worker, a peer master or an alert, is an ordinary message and the
+  question stays open. A send from inside any session, a Questmaster shell tab included,
+  is tagged with that session's id (`[FROM:qm-...]`) and is not the user's; a master's
+  broadcast (`send all`) is the master's send. One
+  question: the whole message is the answer. Several: one non-empty line per
+  question in order, otherwise the send fails naming the count and the question
+  stays open. An option label (any case) wins over a 1-based option number; other
+  text passes through as free text. Multi-select is comma-separated, each part
+  matched, joined with `, `; a multi-select answer that names nothing is refused.
+  `launcher.Question` and `launcher.MatchAnswers` are
+  harness-neutral: Pi's dialogs and Codex's requests use them. A question that
+  ended while its answer was being written (Pi timed the dialog out, the run was
+  stopping) has nothing to take the answer, so the reply is `answered: false` and
+  the text is delivered as an ordinary message.
+- **Delivery lock** (`Store.WithDeliveryLock`, `<id>.delivery.lock`, never
+  removed) serializes one worker's deliveries against its switch to the TUI. It is
+  the innermost lock: after the handoff lock (shared for deliveries) and the
+  lifecycle lock. `message` takes it around every send and re-reads the manifest
+  once it holds it, so a message that waited out a switch sees the mode the switch
+  left.
+- **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both `session.SwitchToTUI`)
+  holds the lifecycle lock and the delivery lock for the whole switch: the launcher
+  interrupts the turn in flight and the turns queued behind it, stops Claude, records
+  `mode: tui`, seeds the row `starting` (a switching flag in the manifest keeps Claude's
+  exit hook from marking it `stopped`), and `exec`s the TUI in the same pane. **The TUI never opens idle on work it was cut off from.** It
+  gets a first prompt when the conversation's transcript does not hold the assignment (a
+  jump right after a spawn: `init` is seen before Claude writes the first user turn), and
+  otherwise, when the jump cut a turn short, a short carry-on prompt (no sender tag) that
+  tells it to continue the task and answer the messages that arrived meanwhile, which sit
+  in its history as interrupted user turns. A worker idle at the jump opens and waits. A
+  jump holds the delivery lock until the TUI's inbox opens; past 10 s it warns and marks
+  the row `blocked` (a dialog such as workspace trust is probably up), which alerts the
+  master, and the TUI's first SessionStart clears it. A stopped worker is continued
+  directly as a TUI, with no interrupt and no carry-on. The rules, the transcript check
+  and the locks are in `references/headless-claude-jump.md`: read it before changing
+  `SwitchToTUI`, `tuiArgs` or `waitForTUIInbox`.
+- **Return to headless** (`qm headless <id>`, serve mutation `headless`, both
+  `session.SwitchToHeadless`; and the daemon's `tui-idle-return` job). The TUI worker is
+  stopped and the same conversation resumes under the headless launcher in its pane, with
+  the model and effort the TUI last ran with, under the lifecycle and then the delivery lock
+  the jump takes, held until the launcher's inbox opens. The daemon switches a worker only
+  after it has had no tmux client attached and an idle or done state for 3 minutes
+  (`session.IdleReturnGrace`), and any switch is refused for a master, a headless or
+  stopped worker, a working, blocked or starting TUI, and a screen that shows a dialog or
+  typed text. Read `references/headless-return.md` before changing `returnToHeadless`,
+  `tuiScreenRefusal` or `IdleReturnJob`.
+- **Hooks** are unchanged and still drive state, Worker Log narration (thinking
+  text, which `--thinking-display summarized` keeps), actions, reports, health and
+  `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from
+  Claude's environment (no `--bare`), so hooks fire.
+- **Events the launcher reads** (the `result` line, `system/init`, `can_use_tool`,
+  `session_state_changed`, and how they are told apart) are in
+  `references/headless-claude-events.md`: read it before changing `internal/claudeheadless`.
+- **Failed turns and exits** (`cmd/agent_failure.go`, all three headless harnesses).
+  The pane is empty and a failed turn fires no `Stop` hook (`StopFailure` is not
+  used), so the launcher records it. A Claude result with `is_error` (an expired
+  login, a usage limit, an API error), unless the launcher itself is interrupting
+  Claude, leaves the row `blocked` with `Error: <text>` as its activity and adds an
+  `Error: <text>` `message` entry to the feed (the `status` kind keeps only
+  working, done and blocked text, so free text must be a message), credentials
+  redacted. A launcher that ends with an error (Claude or Pi exited by itself, a
+  failed start) leaves the row `stopped` with the error and the same feed entry. A
+  launcher whose launch the manifest no longer names writes nothing, and a newer hook
+  event is not overwritten. The blocked alert for a headless worker names no dialog
+  and no pane, only `qm read`. Pi's own extension already records its failed turns.
+  A launcher stopped by a signal while a turn runs (its pane was closed) adds
+  "Stopped: the worker's pane closed mid-turn" to the feed
+  (`recordClosedMidTurn`, `Options.ClosedMidTurn` of all three launchers; Claude's
+  `running` state, Pi's `get_state`, Codex's active turn; the row is `stopped` by
+  the hook already). An idle worker's close is the ordinary end of a session and
+  gets no entry, because nothing was lost and the row already says why.
+- **A failed turn survives a Continue of a live launcher.** The failed turn leaves
+  the row `blocked` and the launcher running, so Continue finds a live pane and
+  starts nothing; `reattach` calls `clearHeadlessFailure`, which resets a `blocked`
+  headless row to a fresh `starting` (`state.ResetBlockedAgent`; it folds to idle).
+  A question the launcher holds (`launcher.QuestionHeld`) and a TUI row are left.
+- **`qm read`** never captures an agent session's pane: it renders the worker feed,
+  then Pi's recent lines or the latest activity, and a stopped worker reads too (the
+  feed is on disk). Plain terminals still capture, and need to be running.
+- Old binaries rewrite `AgentManifest` without `mode`, so a `session-closed` hook
+  run by a stale install turns a headless worker into a TUI on the next restart.
+
+## Headless Pi workers
+
+A Pi worker's pane runs `qm agent pi` (hidden; `internal/piheadless`), which
+supervises `pi --mode rpc` with the TUI's flags. Mode, `ctl.sock`, `qm tui`, the
+answer path and the empty pane are the Claude workers' (above). What differs (the
+conversation id, messaging through the extension's `pi.sock`, dialogs as questions,
+the jump's `clear_queue` and `abort`, the queued text and the extension's `pi-queued.json` card list it carries to the TUI, hooks
+and the TUI inbox wait) is in `references/headless-pi.md`: read it before changing
+`internal/piheadless`.
+
 ## Codex app-server ownership
 
 Every new or continued Codex process uses native messaging through a session-owned
 app-server. Existing plain TUI processes keep tmux delivery until relaunched;
 live reattachment does not replace their transport.
 
-The pane runs `qm agent codex`, supervising one session-owned app-server and its
-foreground remote TUI. The server inherits that session's environment and role
-configuration; it never starts the shared Codex daemon. Either process exiting,
-or the launcher receiving a termination signal, stops the other process.
+The pane runs `qm agent codex`, supervising one session-owned app-server. The
+server inherits that session's environment and role configuration; it never starts
+the shared Codex daemon. A TUI-mode launcher also supervises the foreground remote
+TUI, and either process exiting, or the launcher receiving a termination signal,
+stops the other. A headless launcher (below) has no TUI until a jump.
 On resume, approval and sandbox overrides stay on the owning app-server; the
 remote TUI rejects those overrides. Its model, effort and role overrides remain.
 The private runtime carries `codex-native`, `cx.sock` (Codex's guarded alias to
@@ -172,6 +370,108 @@ TUI. Once the marker exists, delivery errors do not fall back to tmux or retry a
 uncertain RPC. The marker follows the transport on every relaunch, including a
 dead-pane Continue; live reattachment preserves it. Restarting an exited Codex
 agent with a legacy runtime allocates a private recorded runtime.
+
+### Headless Codex workers
+
+A Codex worker's pane runs `qm agent codex --headless [--resume <thread>] [--prompt
+<text>] --config ... --` (`internal/codexnative/headless.go`, `questions.go`,
+`conn.go`; `cmd/agent_codex.go`). The launcher keeps the supervision above but
+starts no TUI and prints nothing to the pane. It is itself the one client of the
+app-server (JSON-RPC over a websocket on `cx.sock`; wire shapes from openai/codex
+rust-v0.172.0, `codex-rs/app-server-protocol`). Nothing after `--` is used: the
+launcher builds the TUI's arguments only on a jump. **The app-server alone decides
+the worker's lifetime**: the launcher exits when it exits, and never restarts it. A
+connection the server drops is replaced: the launcher re-dials, initializes and
+`thread/resume`s the thread (three attempts, 250 ms, 1 s and 3 s apart), and only a
+server that stays unreachable, or a connection that drops more than 5 times in a
+minute, ends the worker. What the old connection held is gone: the turn in flight is
+unknown until the thread reports it, and the open questions are dropped, then asked
+again by the server's replay to the new subscriber (the master hears each once more).
+A headless launcher takes the runtime directory's lock with the waiting
+`launcher.Lock`, so a Continue right after a stop waits for the old launcher to let
+go; a TUI worker's supervisor keeps the immediate refusal. Logs go to
+`codex-launcher.log` (1 MiB cap) beside `codex-server.log`.
+
+- **Startup** runs in order: `initialize`
+  (`experimentalApi`, an opt-out of the delta and progress notifications, no
+  `requiredHumanApproval`), `initialized`, then `thread/resume` of `--resume`
+  (`excludeTurns`) or `thread/start` (cwd only; approval, sandbox, model and
+  effort come from the server's `-c` overrides), then `turn/start` with `--prompt`.
+  A resume refused with "no rollout found" (a thread that never ran a turn) starts
+  a new thread; any other refusal ends the launcher with its message. Frames are
+  capped at 16 MiB. Control is served from the start, so a jump can arrive at any
+  step (see the jump below).
+- **Manifest.** The thread id goes to `agents[].resume_id` and `codex_thread_id`;
+  the model and effort in the thread reply go to `actual_model` and
+  `actual_reasoning_effort` (empty effort if Codex reports none). `mode` is set by
+  Start like Claude's. Continue, restart and handoff keep it: headless relaunches
+  with `--resume`, a TUI as a TUI.
+- **Control socket** is the harness-neutral `ctl.sock` of the Claude section: `tui`
+  and `answer`.
+- **Server requests** arrive on the launcher's connection (Codex sends them to
+  every connection subscribed to the thread). Command, file-change and permission
+  approvals (and the legacy `applyPatchApproval`/`execCommandApproval`) are
+  accepted for the session; workers run `approval_policy="never"`, so none is
+  expected. `item/tool/requestUserInput` and `mcpServer/elicitation/request` are
+  questions: reported to the master through the report path, held open (queue of 4,
+  the rest refused with an empty answer or `cancel`), answered by a plain
+  `questmaster send <worker> "<answer>"` exactly as in the Claude section
+  (`launcher.MatchAnswers`). An elicitation offers `accept`, `decline` and `cancel`;
+  a form can be answered with a JSON object of its fields. The `openai/userVerification`
+  elicitation is cancelled at once (a device approval a launcher cannot give), and
+  any other request method gets JSON-RPC `-32601`. `turn/completed` and a jump drop
+  every open question, and `serverRequest/resolved` the one it names. The hook keeps
+  a `request_user_input` worker `blocked`; the launcher's held-question marker
+  (`launcher.Held`: Open when a question is queued, Reported once its report reached
+  the master, Close on answer or resolution, Clear on turn end, jump and exit) is what
+  keeps `worker-attention` from alerting about it too.
+- **No `request_user_input`.** A headless worker's app-server runs with
+  `-c tools.experimental_request_user_input.enabled=false` (`agent.codexNoUserInputTool`;
+  the setting in codex-rs `core` config, rust-v0.172.0, which also gates
+  `request_user_input_async`, and which the installed 0.172.0 accepts while an older
+  Codex ignores an unknown key), so the model is not offered the tool, as Claude's
+  worker is not offered `AskUserQuestion`. In Default mode the tool is unavailable
+  anyway unless the under-development `default_mode_request_user_input` feature is on.
+  A TUI-mode launch keeps the tool, and the app-server keeps the setting after a jump.
+  The `item/tool/requestUserInput` handler stays as a safety net: no live Codex turn
+  has confirmed the tool is gone, and MCP elicitation uses the same machinery.
+- **Failed turns.** A `turn/completed` with status `failed` records the turn as
+  Claude's failures are (`recordWorkerFailure`): the row goes `blocked` and the worker
+  feed gets one `Error: The turn failed: <message>` message (credentials redacted),
+  because the pane is empty and a usage limit or expired login would otherwise leave a
+  silent worker. The launcher goes on: the app-server decides the lifetime. A
+  launcher that exits with an error leaves the row `stopped`, as Claude's does.
+- **Thinking.** A completed `reasoning` item's `summary` becomes one `thinking`
+  feed entry (credentials redacted, capped), stored in the worker's `thinking.jsonl`
+  as `references/headless-pi.md` describes; a master's is not recorded (`recordCodexThinking`).
+  Raw reasoning content is never recorded, and `model_reasoning_summary` is left at
+  Codex's default, so a model that returns no summary records none.
+- **Jump to the TUI** (`qm tui <id>`, the `tui` mutation, `session.SwitchToTUI`):
+  a jump during startup stops it before its next step (a call already sent
+  finishes, so what Codex accepted is known); one that finds startup failed is
+  refused, since the launcher is exiting and no TUI would follow. The launcher then `turn/interrupt`s the
+  turn in flight (bounded at 6 s; it first waits for `turn/started` if Codex took
+  the first prompt but has not said a turn began), records `mode: tui`, closes its
+  connection so the TUI is the thread's only client, replies, and starts `codex
+  --remote unix://<cx.sock> [resume <thread>] [-- <first prompt>]` in the same pane.
+  **A jump never loses the assignment.** Codex reads the stored thread even to resume
+  a loaded one, so the TUI resumes the thread only if it has a turn on record: it was
+  resumed, Codex accepted the first prompt, or a turn started (also a thread not yet
+  opened that `--resume` named). A thread with no turn is dropped from the manifest
+  and the TUI starts its own. The first prompt is passed as the TUI's initial prompt
+  whenever Codex was never given it, and never again once it was. The app-server
+  keeps running throughout, so a message sent meanwhile starts or steers a turn the
+  TUI then joins. Codex unloads a thread 60 s after its last subscriber leaves and
+  the TUI cold-resumes it in that case. After the jump the launcher is the TUI-mode
+  supervisor: either child exiting stops the other. Continue of a TUI worker
+  respawns the TUI with `resume`.
+- **Hooks** run in Codex's core on whichever client drives the thread, so they fire
+  without a TUI and keep driving state, Worker Log commentary, actions, reports,
+  health and `worker-attention`.
+- **Tests** use `internal/codexnative/fakecodex`, a scripted app-server, and a
+  `fakecodex` binary that `cmd`'s tmux integration test builds beside the real
+  `qm`. They are evidence about the launcher, not about a live Codex. A test fails
+  if production code imports `fakecodex`.
 
 ## Shared tmux theme
 

@@ -132,8 +132,18 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   Quest rows carry optional `attachments` (id, name, stored path and size in bytes). Files are private copies in
   `quest-files`, capped at 20 per quest and 25 MiB each; add/edit mutations accept `attach_paths` and edit accepts
   `detach_ids`. Removing an attachment or its quest removes the copy. These fields are additive.
+  Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the
+  `model` and `reasoning_effort` it reported at start. They are additive. Rows may also carry
+  `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever the
+  mode), each omitted when the launch took its default; the Worker Log's worker tag shows the
+  reported value, else the requested one. They are additive, and `questmaster status <id>`
+  (top level) and each `questmaster workers` entry carry the same five keys. The tag's turn
+  time is `elapsed_since`, as on the plates.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
   outside active work and is separate from narration and the Worker Log. It is additive.
+  The worker feed has a hidden `thinking` kind, stored apart in `thinking.jsonl`, never in `state.jsonl`:
+  `worker_feed` and `ReadHistory` skip it, and `qm chat --thinking` merges it in (storage and caps:
+  `tmux-lifecycle` `references/headless-pi.md`). The wire shape is unchanged.
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded; the object is omitted
@@ -164,6 +174,26 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   send as received.
 - Codex sessions use a session-owned app-server for messaging. Ownership, shutdown,
   legacy-session delivery and restart rules live in `tmux-lifecycle`.
+- Claude, Codex and Pi workers run headless with an empty pane; masters stay TUIs.
+  Claude runs `claude -p` (stream-json) under the hidden `qm agent claude` launcher,
+  Pi `pi --mode rpc` under `qm agent pi`. Codex runs under `qm agent codex --headless`,
+  which supervises the session-owned app-server and drives the thread as its client
+  (`internal/codexnative`), with a TUI only after a jump. `qm tui <id>` (and the `tui`
+  serve mutation) jump a worker to its TUI; a Claude worker cut off mid-turn
+  carries on there (the TUI gets a first prompt saying so), an idle one waits.
+  A TUI worker returns to headless: `qm headless <id>` (and the `headless` mutation) by
+  hand, and the daemon's `tui-idle-return` job once no client has been attached and the
+  worker idle or done for 3 minutes (`session.IdleReturnGrace`), never with a dialog or
+  typed text on its screen, and skips a worker with no recorded mode (an older build)
+  until a Continue records one. Every switch, either way, is a `mode` feed entry (text `tui` or
+  `headless`, reason `jump`, `manual` or `idle`). `internal/launcher` is the
+  harness-neutral half; mode, control socket and restart rules live in
+  `tmux-lifecycle`. `qm read` reads the worker feed, not the pane, for agents. A
+  headless Claude worker is not offered `AskUserQuestion` (`--disallowedTools`), and a
+  headless Codex worker's app-server hides `request_user_input`, since workers ask
+  through `send master`. A question that still reaches a launcher (Codex user input or
+  MCP elicitation, a Pi extension dialog) is held, reported to the master and answered
+  by a plain send (`launcher.Held`; rules in `tmux-lifecycle`).
 - Workers ask the master for clarification through `send master`, rather than an
   ask-user tool. The daemon's `worker-attention` job alerts masters between
   turns when a live, registered worker blocks or stays working without activity.
@@ -186,10 +216,11 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   `{"enabled": bool, "projects": {"<project ID>": {"enabled": bool}}}`: `enabled` is the
   global switch and each project entry is that project's switch. A missing file, key or
   entry means on. A file that cannot be read counts as on at launch and in the tracker,
-  and a write refuses to replace it. A fresh launch of a master or worker gets the note
-  framed in its system prompt (`internal/agent/prompts/project_memory.md`) only while both
-  switches are on; shells do not. While both switches are on, that block also opens with a
-  guide to the note, even when the note is blank (`internal/agent/prompts/memory_guide.md`).
+  and a write refuses to replace it. A fresh launch of a master or worker (a headless
+  one included) gets the note framed in its system prompt
+  (`internal/agent/prompts/project_memory.md`) only while both switches are on; shells do
+  not. While both switches are on, that block also opens with a guide to the note, even
+  when the note is blank (`internal/agent/prompts/memory_guide.md`).
   The framing ranks sources: the user's messages, repository rules, the note, the global
   instruction files, then the agent's own memory, with the global safety rules holding over the note.
   `questmaster memory enable|disable` sets a project's switch (`--project`, else the

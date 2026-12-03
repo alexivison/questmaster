@@ -13,6 +13,7 @@ struct MutationRequestTests {
         artifactDeleteEncodesArtifactData()
         deleteAndSwitchEncodeSessionData()
         renameSessionEncodesTitle()
+        theTUIMutationWaitsLongerForItsReply()
         setRoleDefaultEncodesAgentRoleModelAndEffort()
         mutationFailureFeedbackNamesActionAndError()
         print("MutationRequestTests: all tests passed")
@@ -288,6 +289,32 @@ struct MutationRequestTests {
             MutationFailureFeedback.message(label: "", errorDescription: "") == "Mutation failed.",
             "mutation feedback should have a bounded fallback"
         )
+    }
+
+    /// The daemon bounds the jump's `tui` mutation at 60 s, so the app waits for its reply past that; every other
+    /// mutation keeps the usual wait.
+    private static func theTUIMutationWaitsLongerForItsReply() {
+        do {
+            let tui = try ServeMutationRequests.tui(sessionID: "qm-w")
+            expect(tui.responseTimeout == ServeMutationTimeout.tui, "the tui mutation should wait for its own reply limit")
+            expect(
+                tui.responseTimeout >= ServeMutationTimeout.tuiBackendBound + 10,
+                "the tui reply limit should pass the daemon's 60 s bound with a margin, got \(tui.responseTimeout)"
+            )
+            for request in [
+                try ServeMutationRequests.delete(sessionID: "qm-w"),
+                try ServeMutationRequests.`continue`(sessionID: "qm-w"),
+                try ServeMutationRequests.startShell(cwd: "/tmp", title: ""),
+            ] {
+                expect(
+                    request.responseTimeout == ServeMutationTimeout.standard,
+                    "\(request.method) should keep the standard \(ServeMutationTimeout.standard) s wait, got \(request.responseTimeout)"
+                )
+            }
+            expect(ServeMutationTimeout.standard < ServeMutationTimeout.tui, "only the jump waits longer")
+        } catch {
+            fail("tui timeout request threw \(error)")
+        }
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

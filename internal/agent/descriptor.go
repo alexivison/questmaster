@@ -26,7 +26,8 @@ var providerDefs = []providerDef{
 
 // specsByName indexes the built-in specs for capability lookups by the agent
 // name recorded in a session manifest. Unknown names resolve to the zero Spec,
-// which uses direct pane reads with the generic filter.
+// which has no native messaging, hooks or headless mode (qm read renders an agent
+// session's feed whatever its spec; only a plain terminal's pane is captured).
 var specsByName = buildSpecsByName()
 
 func buildSpecsByName() map[string]Spec {
@@ -56,16 +57,4 @@ func Names() []string {
 		names = append(names, d.spec.Name)
 	}
 	return names
-}
-
-// UsesSidecarState reports whether the agent uses the Pi event format, which
-// publishes structured activity for worker reads.
-func UsesSidecarState(name string) bool {
-	return specsByName[name].Runtime.Hook == HookPi
-}
-
-// UsesCodexFilter reports whether the named agent's pane should be read with
-// the Codex-specific line filter.
-func UsesCodexFilter(name string) bool {
-	return specsByName[name].Filter == filterCodex
 }

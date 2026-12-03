@@ -14,6 +14,8 @@ import (
 
 var piRuntime = Runtime{
 	Hook:                HookPi,
+	Headless:            true,
+	HoldsQuestions:      true,
 	NeedsPrivateRuntime: true,
 	AccentFile:          "pi-accent",
 	newHookInstaller:    func() hooks.Installer { return hooks.NewPiInstaller("") },
@@ -22,6 +24,8 @@ var piRuntime = Runtime{
 	validateRuntimeDir:  validatePiRuntimeDir,
 	recoverResumeID:     recoverPiResumeID,
 	send:                sendPi,
+	inboxReady:          piInboxReady,
+	conversationRuntime: piConversationRuntime,
 }
 
 func piInstaller(root string) *hooks.PiInstaller {

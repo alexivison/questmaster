@@ -274,6 +274,16 @@ public struct TrackerSession: Decodable, Equatable {
     public var lastExchange: TrackerExchange?
     /// The sub-agents the session has running. Only Claude reports them; any other agent is 0.
     public var activeSubagents: Int
+    /// How the agent runs: `headless` (no terminal UI) or `tui`. Empty for a plain terminal.
+    public var mode: String
+    /// The model a headless worker reported at start; empty otherwise.
+    public var model: String
+    /// The reasoning effort a headless worker reported at start; empty otherwise.
+    public var reasoningEffort: String
+    /// The model the session was launched with on request; empty when the launch took its default.
+    public var requestedModel: String
+    /// The reasoning effort the session was launched with on request; empty when the launch took its default.
+    public var requestedReasoningEffort: String
 
     public init(
         id: String,
@@ -304,7 +314,12 @@ public struct TrackerSession: Decodable, Equatable {
         piProgress: String = "",
         cast: TrackerCast? = nil,
         lastExchange: TrackerExchange? = nil,
-        activeSubagents: Int = 0
+        activeSubagents: Int = 0,
+        mode: String = "",
+        model: String = "",
+        reasoningEffort: String = "",
+        requestedModel: String = "",
+        requestedReasoningEffort: String = ""
     ) {
         self.id = id
         self.title = title
@@ -335,6 +350,11 @@ public struct TrackerSession: Decodable, Equatable {
         self.cast = cast
         self.lastExchange = lastExchange
         self.activeSubagents = activeSubagents
+        self.mode = mode
+        self.model = model
+        self.reasoningEffort = reasoningEffort
+        self.requestedModel = requestedModel
+        self.requestedReasoningEffort = requestedReasoningEffort
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -363,6 +383,11 @@ public struct TrackerSession: Decodable, Equatable {
         case cast
         case last_exchange
         case active_subagents
+        case mode
+        case model
+        case reasoning_effort
+        case requested_model
+        case requested_reasoning_effort
     }
 
     public init(from decoder: Decoder) throws {
@@ -418,6 +443,11 @@ public struct TrackerSession: Decodable, Equatable {
             TrackerSession.parseInstant(wire.at).map { TrackerExchange(kind: wire.kind, at: $0) }
         }
         activeSubagents = try container.decodeIfPresent(Int.self, forKey: .active_subagents) ?? 0
+        mode = try container.decodeIfPresent(String.self, forKey: .mode) ?? ""
+        model = try container.decodeIfPresent(String.self, forKey: .model) ?? ""
+        reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoning_effort) ?? ""
+        requestedModel = try container.decodeIfPresent(String.self, forKey: .requested_model) ?? ""
+        requestedReasoningEffort = try container.decodeIfPresent(String.self, forKey: .requested_reasoning_effort) ?? ""
     }
 
     public func duration(at date: Date) -> String {

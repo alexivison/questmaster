@@ -254,6 +254,14 @@ enum LogicSelfTests {
         ("testSessionCoordinatorRunsSuccessCallbackOnlyAfterAck", testSessionCoordinatorRunsSuccessCallbackOnlyAfterAck),
         ("testConfirmedDeleteSurvivesUnavailableRecovery", testConfirmedDeleteSurvivesUnavailableRecovery),
         ("testEndedIconShowsOnlyWhenTheViewedSessionIsGone", testEndedIconShowsOnlyWhenTheViewedSessionIsGone),
+        ("testHeadlessJumpHoldsTheVeilUntilTheRowReportsItsTUI", testHeadlessJumpHoldsTheVeilUntilTheRowReportsItsTUI),
+        ("testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout", testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout),
+        ("testALaterJumpSupersedesAHeadlessJump", testALaterJumpSupersedesAHeadlessJump),
+        ("testActivatingTheAttachedSessionSupersedesAHeadlessJump", testActivatingTheAttachedSessionSupersedesAHeadlessJump),
+        ("testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil", testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil),
+        ("testHeadlessJumpToAStoppedWorkerAttachesAfresh", testHeadlessJumpToAStoppedWorkerAttachesAfresh),
+        ("testHeadlessJumpToADeletedWorkerShowsNothing", testHeadlessJumpToADeletedWorkerShowsNothing),
+        ("testTheSwitchVeilCoversTheTerminalPane", testTheSwitchVeilCoversTheTerminalPane),
         ("testArtifactDockAllFiltersUseVisibleList", testArtifactDockAllFiltersUseVisibleList),
         ("testDeferredDeleteConfirmationRetainsExecutor", testDeferredDeleteConfirmationRetainsExecutor),
         ("testNewSessionArrowKeysNavigatePathSuggestions", testNewSessionArrowKeysNavigatePathSuggestions),
@@ -360,6 +368,10 @@ enum LogicSelfTests {
         ("testWorkerLogChipNamesTheTicksInTheDesignsColoursAndGrowsWithThem", testWorkerLogChipNamesTheTicksInTheDesignsColoursAndGrowsWithThem),
         ("testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody", testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody),
         ("testWorkerLogChipShowsOnlyWhileAMasterIsAttached", testWorkerLogChipShowsOnlyWhileAMasterIsAttached),
+        ("testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours", testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours),
+        ("testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt),
+        ("testWorkerTagSitsUnderTheChipAndOverTheFeed", testWorkerTagSitsUnderTheChipAndOverTheFeed),
+        ("testWorkerTagTimeReadsAsTheTrackerPlateDoes", testWorkerTagTimeReadsAsTheTrackerPlateDoes),
         ("testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond", testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond),
         ("testWorkerLogTabsScrollToTheSelection", testWorkerLogTabsScrollToTheSelection),
         ("testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs", testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs),
@@ -9203,6 +9215,267 @@ enum LogicSelfTests {
         try expect(failures.value == 0, "switch-before mutation should not report failure")
     }
 
+    /// A coordinator over a one-master, one-worker tracker, with every side effect recorded in order: "veil", "unveil",
+    /// "attach <id>", "focus", "log <text>". The `tui` mutation's reply, the attach and the timeout are held until the
+    /// test fires them.
+    @MainActor
+    private final class HeadlessJumpFixture {
+        let store = RuntimeStore(sourceLabel: "test")
+        let client: StubMutationClient
+        private(set) var events: [String] = []
+        private(set) var timeoutDelay: TimeInterval?
+        private(set) var timeout: (@MainActor () -> Void)?
+        private var attaches: [((Bool) -> Void)?] = []
+        private(set) var coordinator: SessionCoordinator!
+
+        init(attached: String? = "qm-master", workerMode: String = "headless", stopped: Bool = false, mutation: Result<ServeMutationAck, Error> = .success(ServeMutationAck(data: nil))) {
+            client = StubMutationClient(result: mutation, deferCompletions: true)
+            setTracker(workerMode: workerMode, stopped: stopped)
+            store.setCurrentTerminalSessionID(attached)
+            coordinator = SessionCoordinator(
+                store: store,
+                mutationClient: client,
+                dependencies: SessionCoordinator.Dependencies(
+                    switchTerminal: { [unowned self] id, completion in
+                        events.append("attach \(id)")
+                        attaches.append(completion)
+                    },
+                    showMutationFailure: { _, _ in },
+                    clearTerminalEnded: {},
+                    showTerminalEnded: {},
+                    render: {},
+                    didContinueSession: { [unowned self] id in events.append("continued \(id)") },
+                    showTerminalVeil: { [unowned self] in events.append("veil") },
+                    hideTerminalVeil: { [unowned self] in events.append("unveil") },
+                    focusTerminal: { [unowned self] in events.append("focus") },
+                    after: { [unowned self] delay, block in
+                        timeoutDelay = delay
+                        timeout = block
+                    },
+                    logFailure: { [unowned self] text in events.append("log \(text)") }
+                )
+            )
+        }
+
+        func setTracker(workerMode: String?, stopped: Bool = false) {
+            var rows = [TrackerSession(id: "qm-master", title: "Master", repoName: "Repo", agent: "claude", role: "master", mode: "tui")]
+            if let workerMode {
+                rows.append(TrackerSession(
+                    id: "qm-w", title: "Worker", repoName: "Repo", agent: "claude", role: "worker",
+                    state: stopped ? "stopped" : "working", lifecycle: stopped ? "stopped" : "active",
+                    parentID: "qm-master", mode: workerMode
+                ))
+            }
+            store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", sessions: rows)])))
+        }
+
+        /// The `tui` mutation's reply reaching the app.
+        func replyToTUI() throws {
+            client.fireCompletion(forRequestAt: 0)
+            try LogicSelfTests.waitForMainQueueTurn()
+        }
+
+        func finishAttach(_ index: Int = 0, attached: Bool = true) {
+            attaches[index]?(attached)
+        }
+
+        func clearEvents() {
+            events.removeAll()
+        }
+    }
+
+    private static func testHeadlessJumpHoldsTheVeilUntilTheRowReportsItsTUI() throws {
+        let fixture = HeadlessJumpFixture()
+        var attached: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+        try expect(fixture.client.sentRequests == [try ServeMutationRequests.tui(sessionID: "qm-w")], "the jump should send the tui mutation to the daemon")
+        try expect(fixture.events == ["veil"], "the veil goes up before anything attaches, got \(fixture.events)")
+        try expect(fixture.timeoutDelay == HeadlessJumpGate.timeout, "the veil should have a timeout of \(HeadlessJumpGate.timeout) s")
+
+        try fixture.replyToTUI()
+        try expect(fixture.events == ["veil"] && attached == nil, "a mutation that succeeded still waits for the row, got \(fixture.events)")
+
+        fixture.setTracker(workerMode: "tui")
+        try expect(fixture.events == ["veil", "attach qm-w"] && attached == nil, "the row reporting its TUI shows the worker, with the veil still up, got \(fixture.events)")
+
+        fixture.finishAttach()
+        try expect(fixture.events == ["veil", "attach qm-w", "unveil"], "the veil lifts when the attach lands, got \(fixture.events)")
+        try expect(attached == true, "the jump completes attached")
+
+        fixture.timeout?()
+        fixture.setTracker(workerMode: "headless")
+        try expect(fixture.events == ["veil", "attach qm-w", "unveil"], "a finished jump ignores its late timeout and row changes, got \(fixture.events)")
+    }
+
+    private static func testHeadlessJumpShowsTheSessionAfterAFailureOrTimeout() throws {
+        let failing = HeadlessJumpFixture(mutation: .failure(ServeClientError.responseError("no launcher is listening")))
+        var attached: Bool?
+        failing.coordinator.switchToTUI("qm-w") { attached = $0 }
+        try failing.replyToTUI()
+        try expect(
+            failing.events == ["veil", "log switching qm-w to its TUI: no launcher is listening", "attach qm-w"],
+            "a failed mutation is logged and the worker shows as usual under the veil, got \(failing.events)"
+        )
+        failing.finishAttach()
+        try expect(failing.events.last == "unveil" && attached == true, "the veil lifts once the worker shows, got \(failing.events)")
+
+        let slow = HeadlessJumpFixture()
+        slow.coordinator.switchToTUI("qm-w") { attached = $0 }
+        attached = nil
+        try slow.replyToTUI()
+        try expect(slow.events == ["veil"], "the row has not reported its TUI yet")
+        slow.timeout?()
+        try expect(
+            slow.events == ["veil", "log switching qm-w to its TUI: the worker did not report its TUI within \(Int(HeadlessJumpGate.timeout)) s", "attach qm-w"],
+            "the timeout is logged and the worker shows as usual, got \(slow.events)"
+        )
+        slow.finishAttach(attached: false)
+        try expect(slow.events.last == "unveil" && attached == false, "a failed attach still lifts the veil and says so, got \(slow.events)")
+
+        let late = HeadlessJumpFixture(mutation: .failure(StubMutationError()))
+        late.coordinator.switchToTUI("qm-w") { _ in }
+        late.timeout?()
+        try expect(late.events.last == "attach qm-w" && late.events.filter { $0 == "attach qm-w" }.count == 1, "the timeout alone shows the worker once, got \(late.events)")
+        try late.replyToTUI()
+        try expect(late.events.filter { $0 == "attach qm-w" }.count == 1, "a mutation reply after the timeout does not attach again, got \(late.events)")
+    }
+
+    private static func testALaterJumpSupersedesAHeadlessJump() throws {
+        let fixture = HeadlessJumpFixture()
+        var first: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { first = $0 }
+        var second: Bool?
+        fixture.coordinator.activateTerminalSession("qm-master", intent: .switchSession) { second = $0 }
+        try expect(first == false, "a later jump should end the waiting one")
+        try expect(fixture.events == ["veil", "unveil", "attach qm-master"], "the veil lifts for the later jump, got \(fixture.events)")
+        fixture.finishAttach()
+        try expect(second == true, "the later jump completes")
+
+        try fixture.replyToTUI()
+        fixture.setTracker(workerMode: "tui")
+        fixture.timeout?()
+        try expect(fixture.events == ["veil", "unveil", "attach qm-master"], "the superseded jump never attaches its worker, got \(fixture.events)")
+
+        // A jump that already shows its worker must not lift a newer jump's veil when its attach settles.
+        let racing = HeadlessJumpFixture()
+        racing.coordinator.switchToTUI("qm-w") { _ in }
+        try racing.replyToTUI()
+        racing.setTracker(workerMode: "tui")
+        racing.coordinator.switchToTUI("qm-w") { _ in }
+        racing.clearEvents()
+        racing.finishAttach(0, attached: false)
+        try expect(racing.events.isEmpty, "an older attach settling must not lift the newer jump's veil, got \(racing.events)")
+    }
+
+    /// Clicking, pressing Return on or pressing ⌘N for the session already attached only focuses its terminal, and must
+    /// still end a waiting jump: the user chose to stay, so the late row flip must not move them to the worker.
+    private static func testActivatingTheAttachedSessionSupersedesAHeadlessJump() throws {
+        let fixture = HeadlessJumpFixture()
+        var attached: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+        fixture.coordinator.focusCurrentSession()
+        try expect(attached == false, "activating the attached session should end the waiting jump")
+        try expect(fixture.events == ["veil", "unveil", "focus"], "the veil lifts and the keys go to the terminal, got \(fixture.events)")
+        try fixture.replyToTUI()
+        fixture.setTracker(workerMode: "tui")
+        fixture.timeout?()
+        try expect(fixture.events == ["veil", "unveil", "focus"], "the superseded jump never attaches its worker, got \(fixture.events)")
+
+        // With no jump waiting it still only focuses the terminal.
+        let idle = HeadlessJumpFixture()
+        idle.coordinator.focusCurrentSession()
+        try expect(idle.events == ["focus"], "focusing with no jump waiting changes nothing else, got \(idle.events)")
+
+        // The tracker's own path: its activation of the attached session emits focusCurrentTerminal, which the app
+        // runs through the coordinator.
+        let tracker = HeadlessJumpFixture()
+        let executor = TrackerEffectExecutor(dependencies: .init(
+            sendMutation: { _, _, _, _, _, _ in },
+            switchSession: { _ in },
+            switchToTUI: { [unowned tracker] id in tracker.coordinator.switchToTUI(id) { _ in } },
+            focusTerminal: { [unowned tracker] in tracker.coordinator.focusCurrentSession() },
+            focusTracker: {},
+            focusDirection: { _ in false },
+            copySessionID: { _ in },
+            showStatus: { _ in },
+            confirmDelete: { _, _ in }
+        ))
+        let rows = Array(tracker.store.snapshot.tracker.repos.lazy.flatMap(\.sessions))
+        var commands = TrackerCommandState(selectedID: "qm-master")
+        guard let jumpEffects = commands.effects(for: .activate(openedID: "qm-w"), rows: rows, currentTerminalSessionID: "qm-master"),
+              let focusEffects = commands.effects(for: .activate(openedID: "qm-master"), rows: rows, currentTerminalSessionID: "qm-master") else {
+            throw TestFailure("activating a row should produce effects")
+        }
+        _ = executor.execute(jumpEffects)
+        try expect(tracker.events == ["veil"], "a click on the headless worker raises the veil, got \(tracker.events)")
+        try expect(focusEffects == [.focusCurrentTerminal], "a click on the attached master only focuses its terminal")
+        _ = executor.execute(focusEffects)
+        try expect(tracker.events == ["veil", "unveil", "focus"], "the click on the attached master ends the waiting jump, got \(tracker.events)")
+        try tracker.replyToTUI()
+        tracker.setTracker(workerMode: "tui")
+        try expect(tracker.events == ["veil", "unveil", "focus"], "the worker is never attached afterwards, got \(tracker.events)")
+    }
+
+    private static func testHeadlessJumpToTheAttachedWorkerOnlyLiftsTheVeil() throws {
+        let fixture = HeadlessJumpFixture(attached: "qm-w")
+        var attached: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+        try fixture.replyToTUI()
+        fixture.setTracker(workerMode: "tui")
+        try expect(fixture.events == ["veil", "unveil", "focus"], "the worker already shown keeps its attach: the veil lifts and the keys go to the terminal, got \(fixture.events)")
+        try expect(attached == true, "the jump completes attached")
+    }
+
+    /// A stopped worker's `tui` mutation starts it again as a TUI: the session the terminal showed is gone or was
+    /// respawned, so the jump attaches afresh even to the worker it still counts as attached, after marking it continued.
+    private static func testHeadlessJumpToAStoppedWorkerAttachesAfresh() throws {
+        for attachedBefore in [nil, "qm-w"] {
+            let fixture = HeadlessJumpFixture(attached: attachedBefore, stopped: true)
+            var attached: Bool?
+            fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+            try expect(fixture.client.sentRequests == [try ServeMutationRequests.tui(sessionID: "qm-w")], "a stopped worker's jump sends the tui mutation, not a continue")
+            try fixture.replyToTUI()
+            try expect(fixture.events == ["veil"], "the veil waits for the row to report the TUI, got \(fixture.events)")
+            fixture.setTracker(workerMode: "tui")
+            try expect(
+                fixture.events == ["veil", "continued qm-w", "attach qm-w"],
+                "the restarted worker is marked continued and attached afresh (attached before: \(String(describing: attachedBefore))), got \(fixture.events)"
+            )
+            fixture.finishAttach()
+            try expect(fixture.events.last == "unveil" && attached == true, "the veil lifts when it lands, got \(fixture.events)")
+        }
+    }
+
+    private static func testHeadlessJumpToADeletedWorkerShowsNothing() throws {
+        let fixture = HeadlessJumpFixture()
+        var attached: Bool?
+        fixture.coordinator.switchToTUI("qm-w") { attached = $0 }
+        fixture.setTracker(workerMode: nil)
+        try expect(fixture.events == ["veil", "log switching qm-w to its TUI: the worker left the tracker", "unveil"], "a deleted worker lifts the veil and attaches nothing, got \(fixture.events)")
+        try expect(attached == false, "the jump completes unattached")
+        try fixture.replyToTUI()
+        try expect(fixture.events.count == 3, "its late reply changes nothing, got \(fixture.events)")
+    }
+
+    private static func testTheSwitchVeilCoversTheTerminalPane() throws {
+        let body = NSView()
+        let shell = TerminalShellView(body: body)
+        func veils() -> [NSView] { shell.subviews.filter { $0 is TerminalSkeletonHostingView } }
+        try expect(!shell.showsSwitchVeil && veils().isEmpty, "a terminal pane starts with no switch veil")
+        shell.showSwitchVeil()
+        shell.showSwitchVeil()
+        try expect(shell.showsSwitchVeil && veils().count == 1, "showing it twice leaves one veil, got \(veils().count)")
+        let order = shell.subviews
+        try expect(
+            order.firstIndex(of: body) ?? Int.max < order.firstIndex { $0 is TerminalSkeletonHostingView } ?? -1,
+            "the veil sits above the terminal"
+        )
+        shell.hideSwitchVeil()
+        try expect(!shell.showsSwitchVeil, "hiding it clears it at once")
+        try expect(waitUntil { veils().isEmpty }, "the veil leaves the pane once it has faded")
+        shell.hideSwitchVeil()
+    }
+
     private static func testConfirmedDeleteSurvivesUnavailableRecovery() throws {
         let detail = "agent \"codex\" is disabled. Re-enable it in Settings under Models and Reasoning."
         let recovery = try ServeMutationRequests.`continue`(sessionID: "qm-stopped")
@@ -9302,6 +9575,7 @@ enum LogicSelfTests {
             let executor = TrackerEffectExecutor(dependencies: .init(
                 sendMutation: { _, _, _, _, _, _ in sent = true },
                 switchSession: { _ in },
+                switchToTUI: { _ in },
                 focusTerminal: {},
                 focusTracker: {},
                 focusDirection: { _ in false },
@@ -12079,6 +12353,196 @@ enum LogicSelfTests {
         try expect(try ink() == nil, "a log with nothing attached should be blank, without the chip")
         _ = chat.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
         try expect(try ink() != nil, "the chip should come back with the master")
+    }
+
+    private static func workerTagRow(state: String = "working", lifecycle: String = "active", since: Date? = nil, mode: String = "", model: String = "", effort: String = "") -> TrackerSession {
+        TrackerSession(
+            id: "w1", title: "Worker 1", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: state,
+            lifecycle: lifecycle, parentID: "m", elapsedSince: since, mode: mode, model: model, reasoningEffort: effort
+        )
+    }
+
+    /// A TUI worker's tag carries the terminal glyph and "TUI" in the Possession teal, right-aligned on the detail line's
+    /// baseline under the time. A headless worker or one with no mode shows none, and the model line ends `textGap` short of
+    /// the badge instead of running under it.
+    private static func testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt() throws {
+        let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
+        let size = CGSize(width: width, height: WorkerTagMetrics.height)
+        let scale: CGFloat = 2
+        let slack: CGFloat = 1
+        let badgeStart = Int(width - WorkerTagMetrics.inset - WorkerTagMetrics.modeWidth)
+        let badge = badgeStart - 1..<Int(width - WorkerTagMetrics.inset) + 1
+        let labelStart = Int(width - WorkerTagMetrics.inset - (CGFloat(WorkerTagMetrics.modeLabel.count) * WorkerTagMetrics.advance).rounded(.up))
+        let rows = 28..<46
+
+        func tag(mode: String, model: String = "claude-haiku-5-5") throws -> NSBitmapImageRep {
+            try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", mode: mode, model: model, effort: "max"), title: "")), size: size, scale: scale)
+        }
+
+        let tui = try tag(mode: "tui")
+        try expect(inkEdges(tui, scale: scale, columns: badgeStart..<badgeStart + Int(WorkerTagMetrics.modeGlyphSide), rows: rows, over: AppPalette.item) != nil, "a TUI worker's tag should draw the terminal glyph")
+        let label = inkEdges(tui, scale: scale, columns: labelStart..<Int(width - WorkerTagMetrics.inset) + 1, rows: rows, over: AppPalette.item)
+        try expect(abs((label?.bottom ?? -1) - WorkerTagMetrics.detailBaseline) <= slack, "the badge's label should end on the detail line's baseline \(WorkerTagMetrics.detailBaseline), got \(String(describing: label?.bottom))")
+        try expectInkColor(
+            brightestInk(tui, scale: scale, columns: CGFloat(badge.lowerBound)..<CGFloat(badge.upperBound)),
+            AppPalette.chatPossession, notLike: AppPalette.trackerWorking, "the TUI badge"
+        )
+        // The time is on the title's line in every mode, so it stays put when a worker switches between headless and a TUI.
+        let timeColumns = Int(width - WorkerTagMetrics.inset - WorkerTagMetrics.timeWidth) - 2..<Int(width - WorkerTagMetrics.inset) + 2
+        func timeBottom(mode: String, rows: Range<Int>) throws -> CGFloat? {
+            let bitmap = try drawnBitmap(
+                WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776), mode: mode, model: "claude-haiku-5-5", effort: "max"), title: "")),
+                size: size, scale: scale
+            )
+            return inkEdges(bitmap, scale: scale, columns: timeColumns, rows: rows, over: AppPalette.item)?.bottom
+        }
+        for mode in ["tui", "headless", ""] {
+            let bottom = try timeBottom(mode: mode, rows: 5..<27)
+            try expect(abs((bottom ?? -1) - WorkerTagMetrics.titleBaseline) <= slack, "a worker in mode \"\(mode)\" should show its time on the title's baseline \(WorkerTagMetrics.titleBaseline), got \(String(describing: bottom))")
+        }
+        for mode in ["headless", "", "future"] {
+            let bare = try tag(mode: mode)
+            try expect(inkEdges(bare, scale: scale, columns: badge, rows: rows, over: AppPalette.item) == nil, "a worker in mode \"\(mode)\" should show no badge")
+        }
+
+        let long = try tag(mode: "tui", model: String(repeating: "m", count: 80))
+        let gap = badgeStart - Int(WorkerTagMetrics.textGap) + 2..<badgeStart
+        try expect(inkEdges(long, scale: scale, columns: gap, rows: rows, over: AppPalette.item) == nil, "the model line should stop \(WorkerTagMetrics.textGap) short of the badge")
+        let bareLong = try tag(mode: "headless", model: String(repeating: "m", count: 80))
+        try expect(inkEdges(bareLong, scale: scale, columns: gap, rows: rows, over: AppPalette.item) != nil, "with no badge the model line should run on into that gap")
+    }
+
+    /// The tag is the design's plate: 50 high, its title and its time on the 21st line from the plate's top (the TUI mock's
+    /// layout, with no mode moving it) and its model line on the 38th, the title and the time in the body colour and the
+    /// model line in the meta colour. A worker that is
+    /// not working shows no time, and the outline's corners are cut.
+    private static func testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours() throws {
+        let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
+        let height = WorkerTagMetrics.height
+        let size = CGSize(width: width, height: height)
+        let scale: CGFloat = 2
+        let textColumns = Int(WorkerTagMetrics.textX)..<Int(WorkerTagMetrics.textX) + 90
+        let timeStart = width - WorkerTagMetrics.inset - WorkerTagMetrics.timeWidth
+        let timeColumns = Int(timeStart) - 2..<Int(width - WorkerTagMetrics.inset) + 2
+
+        let sized = try fittingSize(of: WorkerTagView(tag: WorkerTag(worker: workerTagRow(), title: "Worker 1")).frame(width: width))
+        try expect(sized.height == height, "the tag should be \(height) high, got \(sized.height)")
+
+        // A line's lowest ink is its baseline plus the round glyphs' overshoot and a half point of antialiasing, which the
+        // runner's font makes larger than the developer's, so it is read with a point of slack, as the panel titles are.
+        let slack: CGFloat = 1
+        func baselineBottom(_ bitmap: NSBitmapImageRep, columns: Range<Int>, rows: Range<Int>) -> CGFloat? {
+            inkEdges(bitmap, scale: scale, columns: columns, rows: rows, over: AppPalette.item)?.bottom
+        }
+        let titled = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle"), title: "worker-title")), size: size, scale: scale)
+        try expect(abs((baselineBottom(titled, columns: textColumns, rows: 5..<30) ?? -1) - WorkerTagMetrics.titleBaseline) <= slack,
+                   "the title should end on its baseline \(WorkerTagMetrics.titleBaseline), got \(String(describing: baselineBottom(titled, columns: textColumns, rows: 5..<30)))")
+        try expectInkColor(brightestInk(titled, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the title")
+        try expect(baselineBottom(titled, columns: timeColumns, rows: 15..<35) == nil, "an idle worker should show no time")
+
+        let model = try drawnBitmap(
+            WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", model: "claude-haiku-5-5", effort: "max"), title: "")), size: size, scale: scale
+        )
+        try expect(abs((baselineBottom(model, columns: textColumns, rows: 28..<46) ?? -1) - WorkerTagMetrics.detailBaseline) <= slack,
+                   "the model line should end on its baseline \(WorkerTagMetrics.detailBaseline), got \(String(describing: baselineBottom(model, columns: textColumns, rows: 28..<46)))")
+        try expectInkColor(brightestInk(model, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the model line")
+
+        let working = try drawnBitmap(
+            WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776)), title: "")), size: size, scale: scale
+        )
+        try expect(abs((baselineBottom(working, columns: timeColumns, rows: 15..<35) ?? -1) - WorkerTagMetrics.timeBaseline) <= slack,
+                   "the time should end on its baseline \(WorkerTagMetrics.timeBaseline), got \(String(describing: baselineBottom(working, columns: timeColumns, rows: 15..<35)))")
+        try expectInkColor(brightestInk(working, scale: scale, columns: CGFloat(timeColumns.lowerBound)..<CGFloat(timeColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the time")
+
+        let outline = WorkerTagPlateShape().path(in: CGRect(origin: .zero, size: size))
+        try expect(outline.boundingRect == CGRect(origin: .zero, size: size), "the outline should fill the tag, got \(outline.boundingRect)")
+        try expect(outline.contains(CGPoint(x: width / 2, y: height / 2)) && outline.contains(CGPoint(x: 1, y: height / 2)) && outline.contains(CGPoint(x: width / 2, y: 1)), "the plate should be solid along its edges")
+        for corner in [CGPoint(x: 1, y: 1), CGPoint(x: width - 1, y: 1), CGPoint(x: 1, y: height - 1), CGPoint(x: width - 1, y: height - 1)] {
+            try expect(!outline.contains(corner), "the corner at \(corner) should be cut")
+        }
+    }
+
+    /// The tag sits `contentGap` under the chip, or `bodyTopInset` under the top with no chip, and the feed starts where the
+    /// tag ends, so its lines never run under the plate.
+    private static func testWorkerTagSitsUnderTheChipAndOverTheFeed() throws {
+        func host(chip: Bool) throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize) {
+            let chat = WorkerChatStore()
+            let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+                + (1...2).map { TrackerSession(id: "w\($0)", title: "Worker \($0)", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: "working", parentID: "m", elapsedSince: Date().addingTimeInterval(-60)) }
+            guard let request = chat.sync(selectedSessionID: "m", sessions: sessions, isVisible: true) else {
+                throw TestFailure("opening the dock should have produced a request")
+            }
+            let entries = (0..<30).map { WorkerFeedEntry(timestamp: String(format: "2026-10-07T08:%02d:00.000Z", $0), workerID: "w1", workerTitle: "Worker 1", kind: "say", text: "line \($0)") }
+            _ = chat.receive(WorkerFeedPayload(entries: entries), for: request)
+            if chip {
+                chat.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .message) ?? 0)
+            }
+            chat.selectWorker("w1")
+            let size = CGSize(width: DockWidthPreference.panelWidth, height: 400)
+            let hosting = NSHostingView(rootView: AnyView(WorkerChatDockView(store: chat, areaFocused: true).background(AppPalette.panel.swiftUI)))
+            hosting.frame = NSRect(origin: .zero, size: size)
+            let window = HeadlessWindow(size: size)
+            window.contentView = hosting
+            window.show()
+            try pumpOneMainRunLoopTurn()
+            hosting.layoutSubtreeIfNeeded()
+            return (window, hosting, size)
+        }
+        /// Where the plate's top border is, in points from the top, in the column `x` past the chip's right edge.
+        func plateTop(_ view: (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize), x: Int, above limit: CGFloat) throws -> CGFloat? {
+            let bitmap = try snapshot(view.hosting, size: view.size, scale: 2)
+            return inkEdges(bitmap, scale: 2, columns: x..<x + 1, rows: 0..<Int(limit), over: AppPalette.panel)?.top
+        }
+        func feedTop(_ view: (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize)) -> CGFloat? {
+            func scrollViews(in root: NSView) -> [NSScrollView] {
+                (root as? NSScrollView).map { [$0] } ?? root.subviews.flatMap { scrollViews(in: $0) }
+            }
+            let tops = scrollViews(in: view.hosting).map { scrollView -> CGFloat in
+                let rect = scrollView.convert(scrollView.bounds, to: view.hosting)
+                return view.hosting.isFlipped ? rect.minY : view.hosting.bounds.height - rect.maxY
+            }
+            return tops.min()
+        }
+        let chipHeight = try fittingSize(of: WorkerLogChipRow(summary: "Message", onClear: {}).fixedSize(horizontal: true, vertical: false)).height
+
+        // The chip is the first thing in the dock, so the tag stands `contentGap` under its row.
+        let chipped = try host(chip: true)
+        defer { chipped.window.close() }
+        let expectedChipped = chipHeight + PanelHeaderMetrics.contentGap
+        let chippedFeed = feedTop(chipped)
+        try expect(chippedFeed.map { abs($0 - (expectedChipped + WorkerTagMetrics.height)) <= 0.5 } == true,
+                   "the feed should start where the tag ends, \(expectedChipped + WorkerTagMetrics.height) down, got \(String(describing: chippedFeed))")
+        // The plate's border is one point of `line` and its fill all but the panel's, so the first ink in a column past the chip is its top.
+        let chippedPlate = try plateTop(chipped, x: 300, above: expectedChipped + WorkerTagMetrics.height)
+        try expect(chippedPlate.map { abs($0 - expectedChipped) <= 0.5 } == true,
+                   "the tag should sit \(PanelHeaderMetrics.contentGap) under the chip row (\(expectedChipped) down), got \(String(describing: chippedPlate))")
+
+        // With no chip the tag takes the chip's place, `bodyTopInset` under the top.
+        let bare = try host(chip: false)
+        defer { bare.window.close() }
+        let expectedBare = PanelHeaderMetrics.bodyTopInset
+        let bareFeed = feedTop(bare)
+        try expect(bareFeed.map { abs($0 - (expectedBare + WorkerTagMetrics.height)) <= 0.5 } == true,
+                   "with no chip the feed should start \(expectedBare + WorkerTagMetrics.height) down, got \(String(describing: bareFeed))")
+        let barePlate = try plateTop(bare, x: 300, above: expectedBare + WorkerTagMetrics.height)
+        try expect(barePlate.map { abs($0 - expectedBare) <= 0.5 } == true,
+                   "with no chip the tag should sit \(expectedBare) under the top, got \(String(describing: barePlate))")
+    }
+
+    /// The tag's time is the plate's: the same elapsed instant, the same units, and the same rule that only a working
+    /// worker has one.
+    private static func testWorkerTagTimeReadsAsTheTrackerPlateDoes() throws {
+        let since = Date().addingTimeInterval(-776)
+        for (state, lifecycle) in [("working", "active"), ("idle", "active"), ("blocked", "active"), ("done", "active"), ("needs-input", "active"), ("working", "stopped")] {
+            let row = workerTagRow(state: state, lifecycle: lifecycle, since: since)
+            for offset in [776.0, 777, 835, 3_599, 3_600, 5_400, 90_000] {
+                let now = since.addingTimeInterval(offset)
+                let plate = TrackerRenderer.durationLabel(for: row, now: now)
+                let expected = plate.isEmpty ? nil : TrackerSession.unitTime(plate)
+                let shown = WorkerTag(worker: row, title: "Worker 1").turnTime(at: now)
+                try expect(shown == expected, "a \(state) (\(lifecycle)) worker \(Int(offset)) s into its turn should read \(String(describing: expected)) as on its plate, got \(String(describing: shown))")
+            }
+        }
     }
 
     /// The tab row alone at the panel's width, over the panel fill, selecting `selected`. Assign `rootView` to change it.

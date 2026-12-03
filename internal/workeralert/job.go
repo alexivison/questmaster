@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -185,6 +186,11 @@ func (j *Job) step(ctx context.Context) error {
 		if episode.blocked && pane.State != "blocked" {
 			continue
 		}
+		if episode.blocked && headlessQuestion(worker) {
+			// The launcher has already reported this question to the master, who
+			// answers it with a plain send; the tracker still shows the block.
+			continue
+		}
 		delivered := j.delivered[worker.SessionID]
 		if !delivered.matches(episode) {
 			if heldMasters[parent] {
@@ -235,6 +241,20 @@ func (j *Job) step(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// headlessQuestion reports whether a headless worker's block is a question its
+// launcher holds and has already reported to the master. The launcher says so
+// itself, with a marker in the runtime directory (launcher.HeldName); it does not
+// depend on which tool or dialog raised the block. Any other block of a headless
+// worker, such as a question whose report failed, a harness tool that asks some
+// other way, or an error, is alerted like a TUI worker's.
+func headlessQuestion(worker state.Manifest) bool {
+	if worker.AgentMode() != state.ModeHeadless {
+		return false
+	}
+	dir, err := worker.RuntimeDirOrLegacy()
+	return err == nil && launcher.QuestionHeld(dir)
+}
+
 func (j *Job) checkPendingAlert(workerID string, episode alertEpisode, now time.Time) error {
 	ss, err := state.LoadSessionStateAt(j.store.Root(), workerID)
 	if err != nil {
@@ -262,6 +282,10 @@ func pendingAlert(pane state.PaneState, now time.Time) alertEpisode {
 func alertText(worker state.Manifest, pane state.PaneState, episode alertEpisode) string {
 	if !episode.blocked {
 		return fmt.Sprintf("[WORKER INACTIVE:%s] Worker %q is still marked working after at least %d minutes without reported activity.\nInspect with questmaster read %s.", worker.SessionID, worker.Title, inactivityThreshold/time.Minute, worker.SessionID)
+	}
+	if worker.AgentMode() == state.ModeHeadless {
+		// No dialog to inspect and no pane to resolve: the worker's feed has it.
+		return fmt.Sprintf("[WORKER BLOCKED:%s] Worker %q needs attention.\n%s\nInspect with questmaster read %s. This is an automatic status alert.", worker.SessionID, worker.Title, pane.Activity, worker.SessionID)
 	}
 	text := fmt.Sprintf("[WORKER BLOCKED:%s] Worker %q needs attention.\n%s\nInspect with questmaster read %s. This is an automatic status alert; inspect the current dialog before answering it.", worker.SessionID, worker.Title, pane.Activity, worker.SessionID)
 	if handle := worker.TmuxServer; handle != "" {

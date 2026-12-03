@@ -34,7 +34,7 @@ enum WorkerChatMetrics {
     /// Design `#D8DEE9` and `#9DA7B1` land on the nearest palette tokens by RGB; `#768390` is exact, and
     /// `#E8B34A` has its own `chatWorking` token. Worker free text is `#D9DBB8`, which has its own `chatSpeech` token. Tags are
     /// named by RPG rarity: common (white) for tool calls and summoned or dismissed familiars, rare and epic for item tags.
-    /// Status tags keep their status colours.
+    /// Status tags keep their status colours, and the mode lines' "Summoner's Will" tag is the Possession teal.
     enum Color {
         static let text = AppPalette.text
         static let speech = AppPalette.chatSpeech
@@ -44,6 +44,7 @@ enum WorkerChatMetrics {
         static let rare = AppPalette.rarityRare
         static let epic = AppPalette.rarityEpic
         static let working = AppPalette.chatWorking
+        static let possession = AppPalette.chatPossession
         static let done = AppPalette.trackerDone
         static let blocked = AppPalette.trackerBlocked
         static let logoTint = AppPalette.muted
@@ -57,6 +58,7 @@ enum WorkerChatMetrics {
         case .working: Color.working
         case .done: Color.done
         case .blocked: Color.blocked
+        case .possession: Color.possession
         case .rarity(let rarity): color(for: rarity)
         }
     }
@@ -70,7 +72,8 @@ enum WorkerChatMetrics {
     }
 }
 
-/// The worker log dock: the filter's chip, then a chronological feed, newest at the bottom, then the worker tabs. The
+/// The worker log dock: the filter's chip, the worker tag (with a worker's tab selected, or a master's only worker), then a
+/// chronological feed, newest at the bottom, then the worker tabs. The
 /// filter's dropdown hangs `Space.row` under the top bar at the right, over the chip and the feed; a click on either
 /// closes it.
 struct WorkerChatDockView: View {
@@ -81,9 +84,21 @@ struct WorkerChatDockView: View {
     var body: some View {
         // The ticks outlive the attached master, but a log with nothing attached is blank.
         let chipSummary = store.isAttached ? store.filter.actionSummary : nil
+        let tag = store.isAttached ? store.tag : nil
         VStack(alignment: .leading, spacing: 0) {
             if let chipSummary {
                 WorkerLogChipRow(summary: chipSummary, onClear: store.clearActions)
+            }
+            // The worker tag is pinned under the chip, or under the bar with no chip, and over the feed, so its shadow
+            // falls on the feed's faded top.
+            if let tag {
+                // One view per worker: switching workers shows the new worker's ring as it is, with no exit or crossfade
+                // carried over from the worker shown before, as switching tabs does.
+                WorkerTagView(tag: tag)
+                    .id(tag.worker.id)
+                    .padding(.horizontal, WorkerChatMetrics.inset)
+                    .padding(.top, chipSummary == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap)
+                    .zIndex(1)
             }
             // Greedy, so the chip stays under the top bar when nothing under it is (a first read still pending or
             // failed): a lone notice sits in the middle of what is left, as it does with no chip.
@@ -91,13 +106,14 @@ struct WorkerChatDockView: View {
                 if store.isKnownEmpty {
                     EmptyState(reason: store.emptyReason)
                 } else if !store.lines.isEmpty {
-                    // The first line sits `contentGap` under the chip, or under the bar when there is no chip (`bodyTopInset`).
+                    // The first line sits `contentGap` under the tag or the chip, or under the bar when there is neither
+                    // (`bodyTopInset`).
                     WorkerChatFeedView(
                         lines: store.lines,
                         revision: store.revision,
                         trimCount: store.trimCount,
                         appended: store.lastUpdateAppended,
-                        topInset: chipSummary == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap
+                        topInset: chipSummary == nil && tag == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap
                     )
                 }
                 readNotice

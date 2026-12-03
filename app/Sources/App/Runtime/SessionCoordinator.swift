@@ -19,11 +19,39 @@ final class SessionCoordinator {
         /// Drives the dock / terminal chrome / navigation refresh.
         let render: () -> Void
         var didContinueSession: (String) -> Void = { _ in }
+        /// Puts the attach veil over the terminal pane while a headless worker switches to its TUI, and takes it off.
+        var showTerminalVeil: () -> Void = {}
+        var hideTerminalVeil: () -> Void = {}
+        /// Moves the keys to the terminal.
+        var focusTerminal: () -> Void = {}
+        /// Runs the block on the main queue after the delay: the veil's timeout.
+        var after: (_ delay: TimeInterval, _ block: @escaping @MainActor () -> Void) -> Void = { delay, block in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                block()
+            }
+        }
+        /// Records a switch that did not reach the TUI.
+        var logFailure: (String) -> Void = { NSLog("Questmaster: %@", $0) }
+    }
+
+    /// An explicit jump to a headless worker, between sending its `tui` mutation and showing the worker.
+    private struct PendingTUISwitch {
+        let token: Int
+        var gate: HeadlessJumpGate
+        /// The worker is stopped, so the mutation starts it again as a TUI.
+        let restarting: Bool
+        let completion: (Bool) -> Void
+        var observation: RuntimeStoreObservation?
     }
 
     private let store: RuntimeStore
     private let mutationClient: ServeMutationSending?
     private let dependencies: Dependencies
+    private var pendingSwitch: PendingTUISwitch?
+    private var switchCount = 0
+    /// The switch whose veil is up, so a late settle of an older one cannot take a newer one's veil off.
+    private var veilOwner: Int?
 
     init(store: RuntimeStore, mutationClient: ServeMutationSending?, dependencies: Dependencies) {
         self.store = store
@@ -41,6 +69,9 @@ final class SessionCoordinator {
         onSuccess: (() -> Void)? = nil
     ) {
         let attachedBeforeMutation = store.currentTerminalSessionID
+        if switchToSessionID != nil {
+            cancelPendingSwitch()
+        }
         if switchBeforeMutation, let switchToSessionID {
             // Switching to a replacement is best effort once Delete is confirmed.
             let isDelete = request.method == "delete"
@@ -101,6 +132,7 @@ final class SessionCoordinator {
         reportContinueFailure: Bool = true,
         completion: @escaping (Bool) -> Void
     ) {
+        cancelPendingSwitch()
         switch intent {
         case .switchSession:
             dependencies.switchTerminal(sessionID, completion)
@@ -136,7 +168,119 @@ final class SessionCoordinator {
         }
     }
 
+    /// An explicit jump to a headless worker, attached or not: sends the `tui` mutation under the terminal veil, keeps
+    /// the veil up until the worker's row reports its TUI (or the mutation fails, or `HeadlessJumpGate.timeout`
+    /// passes), then shows the worker as any jump does. A stopped worker is started again as a TUI by the same
+    /// mutation, and attached afresh. A failure or timeout is logged and the worker shows as it is. Any later jump
+    /// supersedes this one. `completion` gets whether the worker is now attached.
+    func switchToTUI(_ sessionID: String, completion: @escaping (Bool) -> Void) {
+        cancelPendingSwitch()
+        switchCount += 1
+        let token = switchCount
+        let row = store.snapshot.tracker.repos.lazy.flatMap(\.sessions).first { $0.id == sessionID }
+        pendingSwitch = PendingTUISwitch(
+            token: token,
+            gate: HeadlessJumpGate(sessionID: sessionID),
+            restarting: row.map(HeadlessJump.restartsOnSwitch) ?? false,
+            completion: completion
+        )
+        pendingSwitch?.observation = store.observe { [weak self] in self?.evaluateSwitch(token) }
+        veilOwner = token
+        dependencies.showTerminalVeil()
+        dependencies.after(HeadlessJumpGate.timeout) { [weak self] in
+            guard self?.pendingSwitch?.token == token else {
+                return
+            }
+            self?.pendingSwitch?.gate.expire()
+            self?.evaluateSwitch(token)
+        }
+        do {
+            let request = try ServeMutationRequests.tui(sessionID: sessionID)
+            guard let mutationClient else {
+                throw ServeClientError.protocolError("serve mutation client is not configured")
+            }
+            mutationClient.send(request) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard self?.pendingSwitch?.token == token else {
+                        return
+                    }
+                    switch result {
+                    case .success:
+                        self?.pendingSwitch?.gate.mutationSucceeded()
+                    case .failure(let error):
+                        self?.pendingSwitch?.gate.mutationFailed(error.localizedDescription)
+                    }
+                    self?.evaluateSwitch(token)
+                }
+            }
+        } catch {
+            pendingSwitch?.gate.mutationFailed(error.localizedDescription)
+            evaluateSwitch(token)
+        }
+    }
+
+    /// An explicit activation of the session that is already attached (a click, Return or ⌘1-9 on it) only moves the
+    /// keys to the terminal. Like any later jump it supersedes a waiting headless jump: the user chose to stay.
+    func focusCurrentSession() {
+        cancelPendingSwitch()
+        dependencies.focusTerminal()
+    }
+
+    private func evaluateSwitch(_ token: Int) {
+        guard let pending = pendingSwitch, pending.token == token else {
+            return
+        }
+        let rows = Array(store.snapshot.tracker.repos.lazy.flatMap(\.sessions))
+        let outcome = pending.gate.outcome(in: rows)
+        guard outcome != .waiting else {
+            return
+        }
+        pending.observation?.cancel()
+        pendingSwitch = nil
+        let sessionID = pending.gate.sessionID
+        if let failure = outcome.failureDescription {
+            dependencies.logFailure("switching \(sessionID) to its TUI: \(failure)")
+        }
+        guard outcome.showsSession else {
+            lowerVeil(of: token)
+            dependencies.render()
+            pending.completion(false)
+            return
+        }
+        if pending.restarting {
+            dependencies.didContinueSession(sessionID)
+        } else if store.currentTerminalSessionID == sessionID {
+            lowerVeil(of: token)
+            dependencies.focusTerminal()
+            pending.completion(true)
+            return
+        }
+        dependencies.switchTerminal(sessionID) { [weak self] attached in
+            self?.lowerVeil(of: token)
+            pending.completion(attached)
+        }
+    }
+
+    private func cancelPendingSwitch() {
+        guard let pending = pendingSwitch else {
+            return
+        }
+        pending.observation?.cancel()
+        pendingSwitch = nil
+        lowerVeil(of: pending.token)
+        pending.completion(false)
+    }
+
+    private func lowerVeil(of token: Int) {
+        guard veilOwner == token else {
+            return
+        }
+        veilOwner = nil
+        dependencies.hideTerminalVeil()
+    }
+
     func startShellSession(configWorkingDirectory: String, homeDirectory: String) {
+        cancelPendingSwitch()
         let plan = NewTerminalLogic.plan(
             selectedWorktreePath: selectedWorktreePath(),
             configWorkingDirectory: configWorkingDirectory,

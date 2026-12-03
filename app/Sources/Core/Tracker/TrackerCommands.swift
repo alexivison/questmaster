@@ -52,6 +52,7 @@ public enum TrackerEffect: Equatable {
     case confirmDeleteThenMutation(TrackerDeletePlan)
     case continueSession(TrackerMutationDispatch)
     case switchSession(String)
+    case switchToTUI(String)
     case copySessionID(String)
     case focusCurrentTerminal
     case focusTracker
@@ -279,6 +280,8 @@ public struct TrackerCommandState: Equatable {
             ]
         case .switchSession:
             return [.switchSession(session.id)]
+        case .switchToTUI:
+            return [.switchToTUI(session.id)]
         }
     }
 }

@@ -230,6 +230,10 @@ func (c *Client) RolePane(ctx context.Context, sessionID, role string) (PaneStat
 	}
 }
 
+// ErrPaneExited is PaneIdentity's answer for a pane whose process has exited and
+// which remains on exit: tmux reports no pid for it.
+var ErrPaneExited = errors.New("the pane's process has exited")
+
 func (c *Client) PaneIdentity(ctx context.Context, target string) (int, string, error) {
 	out, err := c.runner.Run(ctx, "display-message", "-t", target, "-p", "#{pane_pid}\t#{session_name}:#{window_id}.#{pane_id}")
 	if err != nil {
@@ -238,6 +242,9 @@ func (c *Client) PaneIdentity(ctx context.Context, target string) (int, string, 
 	pidText, canonical, ok := strings.Cut(out, "\t")
 	if !ok || canonical == "" {
 		return 0, "", fmt.Errorf("pane identity: invalid output %q", out)
+	}
+	if pidText == "" {
+		return 0, "", fmt.Errorf("pane identity: %w", ErrPaneExited)
 	}
 	pid, err := strconv.Atoi(pidText)
 	if err != nil || pid <= 0 {
@@ -406,4 +413,26 @@ func parseAllPanes(output string) ([]Pane, error) {
 		panes = append(panes, parsed...)
 	}
 	return panes, nil
+}
+
+// AttachedClients counts the tmux clients attached to each session, keyed by
+// session name. A server with no client, or no server at all, is an empty map;
+// a failed connection is an error, so a caller never reads it as "nobody is
+// attached".
+func (c *Client) AttachedClients(ctx context.Context) (map[string]int, error) {
+	out, err := c.runner.Run(ctx, "list-clients", "-F", "#{client_session}")
+	if err != nil {
+		var exitErr *ExitError
+		if errors.As(err, &exitErr) && !exitErr.IsConnectionError() {
+			return map[string]int{}, nil // no server, or no clients
+		}
+		return nil, fmt.Errorf("list clients: %w", err)
+	}
+	counts := make(map[string]int)
+	for _, line := range strings.Split(out, "\n") {
+		if name := strings.TrimSpace(line); name != "" {
+			counts[name]++
+		}
+	}
+	return counts, nil
 }
