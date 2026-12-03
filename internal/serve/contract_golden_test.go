@@ -345,6 +345,43 @@ func serveContractFixtures() []contractFixture {
 			Topic:           topicWorkerFeed,
 			Data:            workerFeed,
 		}},
+		// A pull that asks for thinking: the request names the thinking position apart from the
+		// state one, and the reply carries thinking entries (kind "thinking", for Claude, Pi and
+		// Codex alike) with the new position. A request without include_thinking, and its reply,
+		// are the fixtures above, unchanged.
+		{name: "worker_feed_thinking_request.json", value: Request{
+			ID:     json.RawMessage(`"worker-feed-thinking-request"`),
+			Method: "worker_feed",
+			Data: json.RawMessage(`{"master_id":"qm-master","cursors":{"qm-worker":{"offset":128,"file_id":"1:42"}},` +
+				`"visible_worker_ids":["qm-worker"],"include_thinking":true,` +
+				`"thinking_cursors":{"qm-worker":{"offset":64,"file_id":"1:43"}}}`),
+			ProtocolVersion: ServeProtocolVersion,
+		}},
+		{name: "worker_feed_thinking_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response",
+			ID:              json.RawMessage(`"worker-feed-thinking-request"`),
+			OK:              boolPtr(true),
+			Topic:           topicWorkerFeed,
+			Data: workerfeed.Response{
+				Entries: []workerfeed.Entry{{
+					Timestamp:   observedAt,
+					WorkerID:    "qm-worker",
+					WorkerTitle: "Worker",
+					Kind:        workerfeed.KindThinking,
+					Text:        "The test failed on the second case, so I will read it first.",
+				}, {
+					Timestamp:   observedAt.Add(time.Second),
+					WorkerID:    "qm-worker",
+					WorkerTitle: "Worker",
+					Kind:        "say",
+					Text:        "Reading the failing test.",
+				}},
+				Cursors:         map[string]workerfeed.Cursor{"qm-worker": {Offset: 192, FileID: "1:42"}},
+				ThinkingCursors: map[string]workerfeed.Cursor{"qm-worker": {Offset: 160, FileID: "1:43"}},
+				HasMore:         map[string]bool{"qm-worker": false},
+			},
+		}},
 		{name: "pull_requests_response_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response",

@@ -294,10 +294,12 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   stopped worker, a working, blocked or starting TUI, and a screen that shows a dialog or
   typed text. Read `references/headless-return.md` before changing `returnToHeadless`,
   `tuiScreenRefusal` or `IdleReturnJob`.
-- **Hooks** are unchanged and still drive state, Worker Log narration (thinking
-  text, which `--thinking-display summarized` keeps), actions, reports, health and
-  `worker-attention`. The launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from
-  Claude's environment (no `--bare`), so hooks fire.
+- **Hooks** are unchanged and still drive state, Worker Log thinking entries
+  (the transcript's thinking text, which `--thinking-display summarized` keeps, goes
+  to `thinking.jsonl` as `references/headless-pi.md` describes, and the plate takes
+  it as its latest line), actions, reports, health and `worker-attention`. The
+  launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from Claude's environment
+  (no `--bare`), so hooks fire.
 - **Events the launcher reads** (the `result` line, `system/init`, `can_use_tool`,
   `session_state_changed`, and how they are told apart) are in
   `references/headless-claude-events.md`: read it before changing `internal/claudeheadless`.

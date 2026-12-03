@@ -64,6 +64,6 @@ func newChatCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 	cmd.Flags().StringVar(&beforeText, "before", "", "return entries before an RFC3339 timestamp or page cursor")
 	cmd.Flags().BoolVar(&textOutput, "text", false, "render a human-readable feed")
 	cmd.Flags().BoolVar(&expand, "expand", false, "render each tool call with its safe activity summary")
-	cmd.Flags().BoolVar(&thinking, "thinking", false, "include the workers' thinking entries, which the app never shows")
+	cmd.Flags().BoolVar(&thinking, "thinking", false, "include the workers' thinking entries, which `qm chat` and `qm read` leave out")
 	return cmd
 }

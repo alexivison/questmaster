@@ -1,0 +1,24 @@
+{
+  "id": "worker-feed-thinking-request",
+  "method": "worker_feed",
+  "data": {
+    "master_id": "qm-master",
+    "cursors": {
+      "qm-worker": {
+        "offset": 128,
+        "file_id": "1:42"
+      }
+    },
+    "visible_worker_ids": [
+      "qm-worker"
+    ],
+    "include_thinking": true,
+    "thinking_cursors": {
+      "qm-worker": {
+        "offset": 64,
+        "file_id": "1:43"
+      }
+    }
+  },
+  "protocol_version": 3
+}

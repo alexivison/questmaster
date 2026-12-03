@@ -82,10 +82,19 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   `reattach`; see "A failed turn survives a Continue" in `SKILL.md`.
 - **Hooks** are unchanged and drive state, narration, actions, reports, health and
   `worker-attention`. A Pi worker's extension also forwards each completed `thinking`
-  block (not a master's) as a hidden `thinking` feed entry (`workerfeed.KindThinking`):
+  block (not a master's) as a `thinking` feed entry (`workerfeed.KindThinking`):
   capped, credentials redacted, stored in `thinking.jsonl` beside `state.jsonl` (own
-  256 KiB cap, one rolled file; deleted with the session's state dir), not in
-  `worker_feed` or `qm chat`, shown by `qm chat --thinking`.
+  256 KiB cap, one rolled file; deleted with the session's state dir), never in
+  `state.jsonl`. Claude's thinking text (read from the transcript by the hook) and
+  Codex's reasoning summaries are recorded the same way, so all three harnesses reach
+  the app by one path. `qm chat` and `qm read` leave it out unless `qm chat --thinking`
+  asks. The app's `worker_feed` request sets `include_thinking` to get it, with a
+  `thinking_cursors` map beside `cursors` (`workerfeed.ReadSinceWithThinking`): each
+  worker's thinking log is read like `state.jsonl` (a bounded tail the first time, then
+  at most 256 KiB a pull, `has_more` set by either file), and thinking joins the
+  first-load entry budgets. Pi and Codex thinking does not advance `last_chat_at`, which
+  is the app's cue to pull, so it appears with the next entry that does; Claude's rides
+  on hook events that already do.
 - **TUI inbox wait.** Pi has `Runtime.InboxReady` too: ready once `pi.sock` exists and
   accepts a connection (no frame is sent). The jump holds the delivery lock until
   then, as for Claude, so a send during the TUI's start-up goes over the socket

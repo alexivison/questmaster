@@ -1301,12 +1301,16 @@ func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text s
 	if strings.TrimSpace(text) == "" {
 		return
 	}
+	pane.LastChatAt = event.Ts
 	if kind == workerfeed.KindThinking {
-		// Hidden from the app, so it is not chat activity the tracker shows.
+		// The Worker Log shows thinking as muted lines and the plate takes it as its
+		// latest line, as it does a say. The plate is redacted like the entry:
+		// thinking can quote what the model read.
+		pane.Narration = capNarration(redactCredentials(text))
+		pane.NarrationAt = event.Ts
 		appendThinkingEntry(event, text, timestamp)
 		return
 	}
-	pane.LastChatAt = event.Ts
 	if kind == "say" || kind == "message" {
 		pane.Narration = capNarration(text)
 		pane.NarrationAt = event.Ts
@@ -2000,9 +2004,9 @@ func claudeTranscriptSize(path string) int64 {
 	return info.Size()
 }
 
-// addClaudeNarration says the visible narration written since the pane's cursor
-// and moves the cursor past it. A cursor that belongs to another transcript
-// restarts at that transcript's end.
+// addClaudeNarration records the thinking written since the pane's cursor as
+// thinking entries and moves the cursor past it. A cursor that belongs to another
+// transcript restarts at that transcript's end.
 func addClaudeNarration(ev *state.StateEvent, pane *state.PaneState, path string, stderr io.Writer) {
 	if path == "" {
 		return
@@ -2022,13 +2026,13 @@ func addClaudeNarration(ev *state.StateEvent, pane *state.PaneState, path string
 			at = ev.Ts
 		}
 		line, lineAt := pane.Narration, pane.NarrationAt
-		addChatEntryAt(ev, pane, "say", narration.text, narration.timestamp)
+		addChatEntryAt(ev, pane, workerfeed.KindThinking, narration.text, narration.timestamp)
 		if at.After(lineAt) {
 			pane.NarrationAt = at
 			continue
 		}
 		// A say that arrived after this block was written set the line. Keep
-		// the chat entry for the Worker Log; leave the plate on the newer line.
+		// the thinking entry for the Worker Log; leave the plate on the newer line.
 		pane.Narration, pane.NarrationAt = line, lineAt
 	}
 	pane.ClaudeNarrationOffset = next

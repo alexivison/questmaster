@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/workerfeed"
 )
 
 const (
@@ -71,10 +72,19 @@ func claudeNarrationTexts(narrations []claudeNarration) []string {
 
 // claudeSayTexts returns every say entry recorded so far, across all events, in order.
 func claudeSayTexts(rec *recordedHookCalls) []string {
+	return claudeEntryTexts(rec, "say")
+}
+
+// claudeThinkingTexts returns every thinking entry recorded so far, across all events, in order.
+func claudeThinkingTexts(rec *recordedHookCalls) []string {
+	return claudeEntryTexts(rec, "thinking")
+}
+
+func claudeEntryTexts(rec *recordedHookCalls, kind string) []string {
 	var texts []string
 	for _, event := range rec.events {
 		for _, entry := range chatEntries(event) {
-			if entry["chat_kind"] != "say" {
+			if entry["chat_kind"] != kind {
 				continue
 			}
 			text, _ := entry["chat_text"].(string)
@@ -241,7 +251,7 @@ func runClaudeHook(r *HookRunner, action string, payload map[string]interface{})
 	runHookWithStdin(r, "claude", action, "qm-claude", payload)
 }
 
-func TestHookClaudeNarrationBeforeToolStartBecomesSay(t *testing.T) {
+func TestHookClaudeThinkingBeforeToolStartBecomesThinkingEntry(t *testing.T) {
 	r, rec, path := newClaudeNarrationRunner(t)
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationEarlierAt, claudeThinkingBlock("Previous turn narration.")))
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationEarlierAt, claudeToolUseBlock("Read")))
@@ -251,19 +261,26 @@ func TestHookClaudeNarrationBeforeToolStartBecomesSay(t *testing.T) {
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeToolUseBlock("Bash")))
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": "t1", "tool_name": "Bash"})
 
-	if got := claudeSayTexts(rec); !slices.Equal(got, []string{"I'll run the tests."}) {
-		t.Fatalf("say texts = %#v, want only the narration written after the prompt", got)
+	if got := claudeThinkingTexts(rec); !slices.Equal(got, []string{"I'll run the tests."}) {
+		t.Fatalf("thinking texts = %#v, want only the thinking written after the prompt", got)
+	}
+	if got := claudeSayTexts(rec); len(got) != 0 {
+		t.Fatalf("say texts = %#v, want none: a thinking block is not a say", got)
 	}
 	event := latestHookEvent(t, rec)
-	if kinds := claudeChatKinds(event); !slices.Equal(kinds, []string{"say", "action"}) {
-		t.Fatalf("chat kinds = %#v, want the narration say before the action", kinds)
+	if kinds := claudeChatKinds(event); !slices.Equal(kinds, []string{"thinking", "action"}) {
+		t.Fatalf("chat kinds = %#v, want the thinking entry before the action", kinds)
 	}
 	want, _ := time.Parse(time.RFC3339Nano, claudeNarrationFirstAt)
 	if got, ok := chatEntries(event)[0]["chat_timestamp"].(time.Time); !ok || !got.Equal(want) {
-		t.Fatalf("say timestamp = %#v, want record timestamp %s", chatEntries(event)[0]["chat_timestamp"], want)
+		t.Fatalf("thinking timestamp = %#v, want record timestamp %s", chatEntries(event)[0]["chat_timestamp"], want)
 	}
-	if got := rec.lastState.Panes["agent"].Narration; got != "I'll run the tests." {
-		t.Fatalf("pane narration = %q, want the say text", got)
+	pane := rec.lastState.Panes["agent"]
+	if pane.Narration != "I'll run the tests." {
+		t.Fatalf("pane narration = %q, want the thinking text", pane.Narration)
+	}
+	if pane.NarrationAt.IsZero() || pane.LastChatAt.IsZero() {
+		t.Fatalf("narration at %v, last chat at %v: want both set, for the plate and for the app's feed pull", pane.NarrationAt, pane.LastChatAt)
 	}
 }
 
@@ -274,8 +291,8 @@ func TestHookClaudeRedactedThinkingIsNotSaid(t *testing.T) {
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeToolUseBlock("Read")))
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": "t1", "tool_name": "Read"})
 
-	if got := claudeSayTexts(rec); len(got) != 0 {
-		t.Fatalf("say texts = %#v, want none for redacted thinking", got)
+	if say, thinking := claudeSayTexts(rec), claudeThinkingTexts(rec); len(say) != 0 || len(thinking) != 0 {
+		t.Fatalf("say texts = %#v, thinking texts = %#v, want none for redacted thinking", say, thinking)
 	}
 	if got := rec.lastState.Panes["agent"].Narration; got != "" {
 		t.Fatalf("pane narration = %q, want empty", got)
@@ -293,8 +310,11 @@ func TestHookClaudeNarrationAndTextBlockEachSaidOnce(t *testing.T) {
 	runClaudeHook(r, "say", map[string]interface{}{"message_id": "m1", "prompt_id": "p1", "index": 0, "final": true, "delta": "Done."})
 	runClaudeHook(r, "done", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "last_assistant_message": "Done."})
 
-	if got := claudeSayTexts(rec); !slices.Equal(got, []string{"I'll check the build.", "Done."}) {
-		t.Fatalf("say texts = %#v, want each block once", got)
+	if got := claudeThinkingTexts(rec); !slices.Equal(got, []string{"I'll check the build."}) {
+		t.Fatalf("thinking texts = %#v, want the thinking block once", got)
+	}
+	if got := claudeSayTexts(rec); !slices.Equal(got, []string{"Done."}) {
+		t.Fatalf("say texts = %#v, want the text block once", got)
 	}
 	for _, event := range rec.events {
 		if kinds := claudeChatKinds(event); slices.Contains(kinds, "message") {
@@ -316,8 +336,8 @@ func TestHookClaudeNarrationIsSaidOnceAcrossHooks(t *testing.T) {
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": "t3", "tool_name": "Edit"})
 	runClaudeHook(r, "done", map[string]interface{}{"prompt_id": "p1", "transcript_path": path})
 
-	if got := claudeSayTexts(rec); !slices.Equal(got, []string{"Reading the config.", "Editing the config."}) {
-		t.Fatalf("say texts = %#v, want each narration once and in order", got)
+	if got := claudeThinkingTexts(rec); !slices.Equal(got, []string{"Reading the config.", "Editing the config."}) {
+		t.Fatalf("thinking texts = %#v, want each block once and in order", got)
 	}
 }
 
@@ -333,8 +353,8 @@ func TestHookClaudeNarrationAfterLastToolIsSaidBeforeFinalMessage(t *testing.T) 
 
 	event := latestHookEvent(t, rec)
 	entries := chatEntries(event)
-	if kinds := claudeChatKinds(event); !slices.Equal(kinds, []string{"say", "message", "status"}) {
-		t.Fatalf("done chat kinds = %#v, want narration before the final message and the done status after it", kinds)
+	if kinds := claudeChatKinds(event); !slices.Equal(kinds, []string{"thinking", "message", "status"}) {
+		t.Fatalf("done chat kinds = %#v, want thinking before the final message and the done status after it", kinds)
 	}
 	if entries[0]["chat_text"] != "Checking the final state." || entries[1]["chat_text"] != "All green." {
 		t.Fatalf("done chat = %#v", entries)
@@ -356,8 +376,8 @@ func TestHookClaudeNewPromptStartsAtItsOwnNarration(t *testing.T) {
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationSecondAt, claudeToolUseBlock("Edit")))
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p2", "transcript_path": path, "tool_use_id": "t3", "tool_name": "Edit"})
 
-	if got := claudeSayTexts(rec); !slices.Equal(got, []string{"First turn.", "Second turn."}) {
-		t.Fatalf("say texts = %#v, want each turn's narration once", got)
+	if got := claudeThinkingTexts(rec); !slices.Equal(got, []string{"First turn.", "Second turn."}) {
+		t.Fatalf("thinking texts = %#v, want each turn's thinking once", got)
 	}
 }
 
@@ -368,8 +388,8 @@ func TestHookClaudeNarrationFromNewTranscriptFileIsRead(t *testing.T) {
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeToolUseBlock("Read")))
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": "t1", "tool_name": "Read"})
 
-	if got := claudeSayTexts(rec); !slices.Equal(got, []string{"First write of a new session."}) {
-		t.Fatalf("say texts = %#v, want narration from a transcript created after the prompt", got)
+	if got := claudeThinkingTexts(rec); !slices.Equal(got, []string{"First write of a new session."}) {
+		t.Fatalf("thinking texts = %#v, want thinking from a transcript created after the prompt", got)
 	}
 }
 
@@ -379,13 +399,13 @@ func TestHookClaudeSubagentToolStartDoesNotReadParentNarration(t *testing.T) {
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeThinkingBlock("Parent narration.")))
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeToolUseBlock("Read")))
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "agent_id": "sub-1", "transcript_path": path, "tool_use_id": "s1", "tool_name": "Read"})
-	if got := claudeSayTexts(rec); len(got) != 0 {
-		t.Fatalf("subagent tool_start said %#v, want none", got)
+	if got := claudeThinkingTexts(rec); len(got) != 0 {
+		t.Fatalf("subagent tool_start recorded thinking %#v, want none", got)
 	}
 
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": "t1", "tool_name": "Read"})
-	if got := claudeSayTexts(rec); !slices.Equal(got, []string{"Parent narration."}) {
-		t.Fatalf("say texts = %#v, want the parent narration once", got)
+	if got := claudeThinkingTexts(rec); !slices.Equal(got, []string{"Parent narration."}) {
+		t.Fatalf("thinking texts = %#v, want the parent's thinking once", got)
 	}
 }
 
@@ -395,14 +415,14 @@ func TestHookClaudeTranscriptPathChangeStartsAtNewEnd(t *testing.T) {
 	runClaudeHook(r, "working", map[string]interface{}{"prompt_id": "p1", "transcript_path": path})
 	appendClaudeTranscript(t, other, claudeTranscriptRecord(t, claudeNarrationEarlierAt, claudeThinkingBlock("Replayed history.")))
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": other, "tool_use_id": "t1", "tool_name": "Read"})
-	if got := claudeSayTexts(rec); len(got) != 0 {
-		t.Fatalf("say texts = %#v after switching transcripts, want no replay", got)
+	if got := claudeThinkingTexts(rec); len(got) != 0 {
+		t.Fatalf("thinking texts = %#v after switching transcripts, want no replay", got)
 	}
 
 	appendClaudeTranscript(t, other, claudeTranscriptRecord(t, claudeNarrationSecondAt, claudeThinkingBlock("New in the other file.")))
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": other, "tool_use_id": "t2", "tool_name": "Read"})
-	if got := claudeSayTexts(rec); !slices.Equal(got, []string{"New in the other file."}) {
-		t.Fatalf("say texts = %#v, want only narration written after the switch", got)
+	if got := claudeThinkingTexts(rec); !slices.Equal(got, []string{"New in the other file."}) {
+		t.Fatalf("thinking texts = %#v, want only thinking written after the switch", got)
 	}
 }
 
@@ -479,8 +499,8 @@ func TestHookClaudeLateNarrationKeepsNewerSayOnPlate(t *testing.T) {
 	if got := rec.lastState.Panes["agent"].Narration; got != "All green." {
 		t.Fatalf("plate line = %q, want the newer say", got)
 	}
-	if got := claudeSayTexts(rec); countOf(got, "Checking the final state.") != 1 || countOf(got, "All green.") != 1 {
-		t.Fatalf("say texts = %#v, want each once", got)
+	if thinking, said := claudeThinkingTexts(rec), claudeSayTexts(rec); countOf(thinking, "Checking the final state.") != 1 || countOf(said, "All green.") != 1 {
+		t.Fatalf("thinking texts = %#v, say texts = %#v, want each once", thinking, said)
 	}
 	if kinds := claudeChatKinds(latestHookEvent(t, rec)); slices.Contains(kinds, "message") {
 		t.Fatalf("done chat kinds = %#v, want no message for the text already said", kinds)
@@ -503,8 +523,8 @@ func TestHookClaudeNarrationBeforeSayKeepsSayOnPlate(t *testing.T) {
 	if got := rec.lastState.Panes["agent"].Narration; got != "Config looks right." {
 		t.Fatalf("plate line = %q, want the text block's say", got)
 	}
-	if got := claudeSayTexts(rec); countOf(got, "Reading the config next.") != 1 {
-		t.Fatalf("say texts = %#v, want the narration once", got)
+	if got := claudeThinkingTexts(rec); countOf(got, "Reading the config next.") != 1 {
+		t.Fatalf("thinking texts = %#v, want the thinking once", got)
 	}
 }
 
@@ -542,5 +562,64 @@ func TestClaudeNarrationsInLineReadsHeadlessTranscriptRecords(t *testing.T) {
 	empty := strings.Replace(line, "I'll read the config first.", "", 1)
 	if got := claudeNarrationsInLine([]byte(empty)); len(got) != 0 {
 		t.Fatalf("an empty thinking block produced narration: %v", got)
+	}
+}
+
+// A thinking block with a credential in it is recorded, and shown on the plate, with the credential redacted.
+func TestHookClaudeThinkingIsRedacted(t *testing.T) {
+	r, rec, path := newClaudeNarrationRunner(t)
+	runClaudeHook(r, "working", map[string]interface{}{"prompt_id": "p1", "transcript_path": path})
+	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeThinkingBlock("The env sets API_KEY=sk-secret-value, so I'll read it.")))
+	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeToolUseBlock("Read")))
+	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": "t1", "tool_name": "Read"})
+
+	got := claudeThinkingTexts(rec)
+	if len(got) != 1 || strings.Contains(got[0], "sk-secret-value") || !strings.Contains(got[0], "so I'll read it.") {
+		t.Fatalf("thinking texts = %#v, want the block with the credential redacted", got)
+	}
+	if plate := rec.lastState.Panes["agent"].Narration; strings.Contains(plate, "sk-secret-value") || !strings.Contains(plate, "so I'll read it.") {
+		t.Fatalf("plate line = %q, want the credential redacted there too", plate)
+	}
+}
+
+// One Claude turn travels from the transcript to the app's feed: the thinking block through
+// thinking.jsonl as a thinking entry, the text block through state.jsonl as a say, each
+// from its own file and cursor.
+func TestClaudeThinkingAndTextReachWorkerFeedByTheirOwnLogs(t *testing.T) {
+	r, rec, path := newClaudeNarrationRunner(t)
+	runClaudeHook(r, "working", map[string]interface{}{"prompt_id": "p1", "transcript_path": path})
+	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeThinkingBlock("I'll run the tests.")))
+	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeToolUseBlock("Bash")))
+	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": "t1", "tool_name": "Bash"})
+	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationSecondAt, claudeTextBlock("All green.")))
+	runClaudeMessageDisplay(r, "p1", "m1", "All green.")
+
+	store := setupStore(t)
+	createFeedManifests(t, store, "qm-master", "qm-w1")
+	for _, event := range rec.events {
+		if err := state.AppendStateEventAt(store.Root(), "qm-w1", event); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if data, err := os.ReadFile(state.SessionStateLogPath(store.Root(), "qm-w1")); err != nil || strings.Contains(string(data), "I'll run the tests.") {
+		t.Fatalf("state.jsonl (err %v) holds the thinking, which belongs in thinking.jsonl", err)
+	}
+	if data, err := os.ReadFile(state.SessionThinkingLogPath(store.Root(), "qm-w1")); err != nil || !strings.Contains(string(data), "I'll run the tests.") {
+		t.Fatalf("thinking.jsonl (err %v) lacks the thinking block", err)
+	}
+
+	got, err := workerfeed.ReadSinceWithThinking(store.Root(), "qm-master", nil, nil, []string{"qm-w1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, entry := range got.Entries {
+		if entry.Kind == "say" || entry.Kind == workerfeed.KindThinking {
+			kinds[entry.Kind] = entry.Text
+		}
+	}
+	if kinds[workerfeed.KindThinking] != "I'll run the tests." || kinds["say"] != "All green." {
+		t.Fatalf("feed kinds = %#v, want the thinking block as thinking and the text block as say", kinds)
 	}
 }

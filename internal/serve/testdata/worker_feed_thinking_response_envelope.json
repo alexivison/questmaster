@@ -1,0 +1,40 @@
+{
+  "protocol_version": 3,
+  "type": "response",
+  "id": "worker-feed-thinking-request",
+  "ok": true,
+  "topic": "worker_feed",
+  "data": {
+    "entries": [
+      {
+        "timestamp": "2026-06-19T04:20:00Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "thinking",
+        "text": "The test failed on the second case, so I will read it first."
+      },
+      {
+        "timestamp": "2026-06-19T04:20:01Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "say",
+        "text": "Reading the failing test."
+      }
+    ],
+    "cursors": {
+      "qm-worker": {
+        "offset": 192,
+        "file_id": "1:42"
+      }
+    },
+    "thinking_cursors": {
+      "qm-worker": {
+        "offset": 160,
+        "file_id": "1:43"
+      }
+    },
+    "has_more": {
+      "qm-worker": false
+    }
+  }
+}

@@ -859,7 +859,7 @@ func mustMarshalEvent(event state.StateEvent) []byte {
 	return append(data, '\n')
 }
 
-func TestThinkingEntriesStayOutOfTheAppFeedAndHistory(t *testing.T) {
+func TestThinkingEntriesStayOutOfTheDefaultFeedAndHistory(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	createMasterAndWorkers(t, root, "qm-master", "qm-w1")
@@ -1119,4 +1119,61 @@ func TestModeEntries(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A read that ends in the middle of a line, with more log behind it, leaves that line for the next
+// read. Each page of a backlog bigger than one read starts where the last one stopped.
+func TestReadSinceBacklogLosesNoLineAtAPageBoundary(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	createMasterAndWorkers(t, root, "qm-master", "qm-w1")
+	appendEvent(t, root, "qm-w1", chatEvent("message", "first", time.Unix(1, 0)))
+	first, err := ReadSince(root, "qm-master", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const backlog = 800
+	block := CapText(strings.Repeat("a long message about the next step. ", 60)) // the capped size, 1,500 characters
+	var data []byte
+	for i := 0; i < backlog; i++ {
+		data = append(data, mustMarshalEvent(chatEvent("message", fmt.Sprintf("%04d %s", i, block), time.Unix(int64(i+2), 0)))...)
+	}
+	f, err := os.OpenFile(state.SessionStateLogPath(root, "qm-w1"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	cursors := first.Cursors
+	var seen []string
+	for pages := 0; ; pages++ {
+		if pages > 20 {
+			t.Fatal("a backlog never ended")
+		}
+		page, err := ReadSince(root, "qm-master", cursors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range page.Entries {
+			seen = append(seen, entry.Text[:4])
+		}
+		cursors = page.Cursors
+		if !page.HasMore["qm-w1"] {
+			break
+		}
+	}
+	if len(seen) != backlog {
+		t.Fatalf("got %d entries across the pages, want %d", len(seen), backlog)
+	}
+	for i, id := range seen {
+		if id != fmt.Sprintf("%04d", i) {
+			t.Fatalf("entry %d is %q: lost, repeated or out of order", i, id)
+		}
+	}
 }
