@@ -11925,11 +11925,11 @@ enum LogicSelfTests {
         try dock.keyDown(with: keyEvent("j", keyCode: 38))
         try expect(chat.menu.cursor == 1, "j should move the cursor, got \(chat.menu.cursor)")
         try dock.keyDown(with: keyEvent(" ", keyCode: 49))
-        try expect(chat.filter.actions == [.item], "Space should toggle the row under the cursor, got \(chat.filter.actions)")
+        try expect(chat.filter.actions == [.message], "Space should toggle the row under the cursor, got \(chat.filter.actions)")
         try dock.keyDown(with: keyEvent("k", keyCode: 40, modifierFlags: .control))
         try expect(chat.menu.cursor == 1, "a ⌃ chord is not the filter's")
         try dock.keyDown(with: keyEvent("\u{1b}", keyCode: 53))
-        try expect(!chat.menu.isOpen && chat.filter.actions == [.item], "Esc should close the filter and keep what it selected")
+        try expect(!chat.menu.isOpen && chat.filter.actions == [.message], "Esc should close the filter and keep what it selected")
 
         // [ and ] step the worker tabs, All first, with the dropdown closed or open.
         try dock.keyDown(with: keyEvent("]", keyCode: 30))
@@ -11950,7 +11950,7 @@ enum LogicSelfTests {
         try dock.keyDown(with: keyEvent("[", keyCode: 33))
         try expect(chat.filter.workerID == "w1" && chat.menu.isOpen, "[ should step the tabs with the dropdown open, and leave it open")
         try dock.keyDown(with: keyEvent("\r", keyCode: 36))
-        try expect(attachments == ["w2", "w2"] && chat.filter.actions == [.item, .cast], "Return in the dropdown should tick its row without attaching")
+        try expect(attachments == ["w2", "w2"] && chat.filter.actions == [.message, .cast], "Return in the dropdown should tick its row without attaching")
         try dock.keyDown(with: keyEvent("\u{1b}", keyCode: 53))
 
         try dock.keyDown(with: keyEvent("f", keyCode: 3))
@@ -12349,7 +12349,7 @@ enum LogicSelfTests {
         }
         try expect(try ink() != nil, "the chip should show with a master attached")
         _ = chat.sync(selectedSessionID: "sh", sessions: sessions, isVisible: true)
-        try expect(chat.filter.actions == [.item], "the ticks should survive the master going")
+        try expect(chat.filter.actions == [.message], "the ticks should survive the master going")
         try expect(try ink() == nil, "a log with nothing attached should be blank, without the chip")
         _ = chat.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
         try expect(try ink() != nil, "the chip should come back with the master")

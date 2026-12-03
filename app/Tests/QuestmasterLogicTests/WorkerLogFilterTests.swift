@@ -16,6 +16,7 @@ struct WorkerLogFilterTests {
         feedKindsMapToTheActionBoxes()
         summonBoxShowsSummonAndDismissLines()
         possessionBoxShowsOnlyTheModeLines()
+        statusBoxShowsOrdersReportsAndStatuses()
         actionsAreORedWithinTheSection()
         actionAndWorkerTabAreANDed()
         tickingEveryBoxIsAnOrdinarySelection()
@@ -52,17 +53,17 @@ struct WorkerLogFilterTests {
         expect(store.menu == WorkerLogMenu(), "the dropdown starts closed with its cursor on the first row")
     }
 
-    /// Cast = tool calls; Status = status; Summon = summon + dismiss; Message = say + message; Item = report + instructions;
+    /// Cast = tool calls; Status = status + report + instructions; Summon = summon + dismiss; Message = say + message;
     /// Possession = mode. The boxes are alphabetical, in the dropdown and so on the chip.
     private static func actionBoxesAreAlphabetical() {
         let titles = WorkerLogAction.allCases.map(\.title)
-        expect(titles == ["Cast", "Item", "Message", "Possession", "Status", "Summon"], "the boxes should be listed Cast, Item, Message, Possession, Status, Summon, got \(titles)")
+        expect(titles == ["Cast", "Message", "Possession", "Status", "Summon"], "the boxes should be listed Cast, Message, Possession, Status, Summon, got \(titles)")
         expect(titles == titles.sorted(), "and in alphabetical order")
     }
 
     private static func feedKindsMapToTheActionBoxes() {
         let kinds: [(String, WorkerLogAction)] = [
-            ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("mode", .possession), ("say", .message), ("message", .message), ("report", .item), ("instructions", .item),
+            ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("mode", .possession), ("say", .message), ("message", .message), ("report", .status), ("instructions", .status),
         ]
         for (index, (kind, expected)) in kinds.enumerated() {
             let text = kind == "status" ? "working" : kind == "mode" ? "tui" : "text"
@@ -102,13 +103,47 @@ struct WorkerLogFilterTests {
         expect(store.lines.contains { $0.action == .possession }, "with no tick the mode lines show with every other line")
     }
 
+    /// Status is the one box for status lines, the orders a worker receives and the reports it sends: it shows all three and
+    /// nothing else, and an orders line that absorbed its Working status is still one Status line.
+    private static func statusBoxShowsOrdersReportsAndStatuses() {
+        let entries = [
+            entry(0, "w1", "instructions", "Write the migration first."),
+            entry(1, "w1", "action", "Bash"),
+            entry(2, "w1", "status", "working"),
+            entry(3, "w1", "say", "on it"),
+            entry(4, "w1", "report", "Migration written."),
+            entry(5, "w2", "instructions", "Review it."),
+            entry(6, "w2", "status", "working"),
+            entry(7, "w2", "status", "done"),
+        ]
+        let (store, _) = openStore(entries: entries)
+        expect(store.lines.count == 7, "the orders and Working of Worker Two should fold into one line, got \(store.lines.count)")
+        store.toggleAction(at: row(.status))
+        expect(store.lines.allSatisfy { $0.action == .status }, "Status alone should show only Status lines, got \(store.lines.map(\.action))")
+        let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(
+            tails == [
+                " Received [Scroll of Orders]",
+                " Received status [Working]",
+                " Used [Debriefing Stone]: Migration written.",
+                " Received [Scroll of Orders]",
+                " Received status [Done]",
+            ],
+            "Status should show the orders, the lone Working, the report and the statuses, got \(tails)"
+        )
+        expect(store.filter.actionSummary == "Status", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
+        store.toggleAction(at: row(.status))
+        store.toggleAction(at: row(.message))
+        expect(store.lines.map(\.action) == [.message], "Message alone should not show orders or reports, got \(store.lines.map(\.action))")
+    }
+
     private static func actionsAreORedWithinTheSection() {
         let (store, _) = openStore(entries: sampleEntries)
         store.toggleAction(at: row(.cast))
         store.toggleAction(at: row(.status))
         let actions = Set(store.lines.map(\.action))
         expect(actions == [.cast, .status], "Cast and Status together should show both kinds, got \(actions)")
-        expect(store.lines.count == 3, "one Cast run and two status lines should show, got \(store.lines.count)")
+        expect(store.lines.count == 4, "one Cast run, Worker One's Working and Worker Two's report and Done should show, got \(store.lines.count)")
     }
 
     /// The Action ticks and the worker tab both have to allow a line.
@@ -119,9 +154,9 @@ struct WorkerLogFilterTests {
         expect(store.lines.allSatisfy { $0.action == .status && $0.workerID == "w1" }, "Status on Worker One's tab should show only Worker One's status lines")
         expect(store.lines.count == 1, "Worker One has one status line, got \(store.lines.count)")
         store.selectWorker("w2")
-        expect(store.lines.map(\.workerID) == ["w2"] && store.lines.allSatisfy { $0.action == .status }, "Worker Two's tab shows its own status line, not Worker One's")
+        expect(store.lines.map(\.workerID) == ["w2", "w2"] && store.lines.allSatisfy { $0.action == .status }, "Worker Two's tab shows its own report and status line, not Worker One's")
         store.selectWorker(nil)
-        expect(store.lines.count == 2, "the All tab shows every worker's status lines again, got \(store.lines.count)")
+        expect(store.lines.count == 3, "the All tab shows every worker's status lines again, got \(store.lines.count)")
         expect(store.filter.actions == [.status], "and the tab change leaves the Action ticks alone")
     }
 
@@ -129,9 +164,9 @@ struct WorkerLogFilterTests {
     private static func tickingEveryBoxIsAnOrdinarySelection() {
         let (store, _) = openStore(entries: sampleEntries, workers: 3)
         WorkerLogAction.allCases.indices.forEach(store.toggleAction)
-        expect(store.filter.actions == Set(WorkerLogAction.allCases) && narrows(store.filter), "every Action box ticked should keep all six ticks, got \(store.filter.actions)")
-        expect(store.filter.actionSummary == "Cast, Item, Message, Possession, Status, Summon", "and name them all on the chip, got \(String(describing: store.filter.actionSummary))")
-        expect(store.lines.count == 5, "all six Actions still show every line, got \(store.lines.count)")
+        expect(store.filter.actions == Set(WorkerLogAction.allCases) && narrows(store.filter), "every Action box ticked should keep all five ticks, got \(store.filter.actions)")
+        expect(store.filter.actionSummary == "Cast, Message, Possession, Status, Summon", "and name them all on the chip, got \(String(describing: store.filter.actionSummary))")
+        expect(store.lines.count == 5, "all five Actions still show every line, got \(store.lines.count)")
 
         store.toggleAction(at: row(.cast))
         expect(store.filter.actions.count == WorkerLogAction.allCases.count - 1, "a tick can still come off")
@@ -213,12 +248,12 @@ struct WorkerLogFilterTests {
         _ = store.sync(selectedSessionID: "m2", sessions: both, isVisible: true)
         expect(store.filter.actions == [.status], "another master keeps the Action ticks, got \(store.filter.actions)")
         expect(store.filter.workerID == nil, "but starts on the All tab, got \(String(describing: store.filter.workerID))")
-        store.toggleAction(at: row(.item))
+        store.toggleAction(at: row(.summon))
         store.selectWorker("x1")
-        expect(store.filter.actions == [.status, .item] && store.filter.workerID == "x1", "the second master adds to the shared ticks and picks its own tab")
+        expect(store.filter.actions == [.status, .summon] && store.filter.workerID == "x1", "the second master adds to the shared ticks and picks its own tab")
 
         _ = store.sync(selectedSessionID: "m", sessions: both, isVisible: true)
-        expect(store.filter.actions == [.status, .item], "switching back keeps the ticks made meanwhile, got \(store.filter.actions)")
+        expect(store.filter.actions == [.status, .summon], "switching back keeps the ticks made meanwhile, got \(store.filter.actions)")
         expect(store.filter.workerID == "w2", "and restores the first master's tab, got \(String(describing: store.filter.workerID))")
         store.clearActions()
         _ = store.sync(selectedSessionID: "m2", sessions: both, isVisible: true)
@@ -252,20 +287,20 @@ struct WorkerLogFilterTests {
         expect(filter.actionSummary == nil, "no ticks, no chip")
         filter.toggle(.status)
         expect(filter.actionSummary == "Status", "one action shows its name")
-        filter.toggle(.item)
+        filter.toggle(.cast)
         filter.toggle(.message)
-        let ticked: Set<WorkerLogAction> = [.status, .item, .message]
+        let ticked: Set<WorkerLogAction> = [.status, .cast, .message]
         let inDropdownOrder = WorkerLogAction.allCases.filter(ticked.contains).map(\.title).joined(separator: ", ")
         expect(filter.actionSummary == inDropdownOrder, "several actions list their names in the dropdown's order, got \(String(describing: filter.actionSummary))")
-        expect(filter.actionSummary == "Item, Message, Status", "which is alphabetical: Item, Message, Status")
+        expect(filter.actionSummary == "Cast, Message, Status", "which is alphabetical: Cast, Message, Status")
         filter.toggle(.status)
-        expect(filter.actionSummary == "Item, Message", "unticking one drops its name")
+        expect(filter.actionSummary == "Cast, Message", "unticking one drops its name")
         WorkerLogAction.allCases.forEach { action in
             if !filter.actions.contains(action) {
                 filter.toggle(action)
             }
         }
-        expect(filter.actionSummary == WorkerLogAction.allCases.map(\.title).joined(separator: ", "), "every action ticked lists all six")
+        expect(filter.actionSummary == WorkerLogAction.allCases.map(\.title).joined(separator: ", "), "every action ticked lists all five")
         filter.clearActions()
         expect(filter.actionSummary == nil, "clearing the ticks takes the chip away")
         filter.toggle(.cast)
@@ -406,13 +441,13 @@ struct WorkerLogFilterTests {
         expect(store.handle(.toggleMenu) && store.menu.isOpen, "f opens the dropdown")
         expect(store.handle(.moveDown) && store.menu.cursor == 1, "j moves the cursor down")
         expect(store.handle(.toggleRow), "Space toggles")
-        expect(store.filter.actions == [.item], "the row under the cursor toggled, got \(store.filter.actions)")
+        expect(store.filter.actions == [.message], "the row under the cursor toggled, got \(store.filter.actions)")
         expect(store.menu.isOpen, "the dropdown stays open while toggling")
         expect(store.handle(.moveUp) && store.menu.cursor == 0, "k moves the cursor up")
-        expect(store.handle(.toggleRow) && store.filter.actions == [.item, .cast], "Return toggles the next row too, got \(store.filter.actions)")
+        expect(store.handle(.toggleRow) && store.filter.actions == [.message, .cast], "Return toggles the next row too, got \(store.filter.actions)")
         store.toggleAction(at: row(.status))
         expect(store.menu.cursor == row(.status), "a click puts the cursor on its row")
-        expect(store.filter.actions == [.item, .cast, .status], "and toggles it")
+        expect(store.filter.actions == [.message, .cast, .status], "and toggles it")
         (0..<10).forEach { _ in _ = store.handle(.moveDown) }
         expect(store.menu.cursor == WorkerLogAction.allCases.count - 1, "the cursor stops at the last Action row, got \(store.menu.cursor)")
         expect(store.handle(.close) && !store.menu.isOpen, "Esc closes")

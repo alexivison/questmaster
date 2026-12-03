@@ -15,6 +15,13 @@ struct WorkerChatTests {
         statusLinesMuteTheVerbAndColourTheTag()
         idleAndUnknownEntriesAreNotShown()
         messageKeepsParagraphsAndItemTagsCarryTheirRarity()
+        reportShowsItsTextAndKeepsParagraphs()
+        ordersAbsorbTheWorkingStatusThatFollows()
+        ordersFoldPastAnotherWorkersLine()
+        ordersStayApartFromAnythingButTheNextWorking()
+        workingOnItsOwnKeepsItsStatusLine()
+        workingArrivingLateFoldsIntoTheOrdersLine()
+        foldedOrdersAreTrimmedWithTheirWorkingRecord()
         summonAndDismissLinesNameTheFamiliar()
         summonLinesCutCastRunsAndNeverFoldIntoThem()
         modeLinesNameTheSummonersWill()
@@ -117,21 +124,169 @@ struct WorkerChatTests {
         expect(
             segments(store, 1) == [
                 WorkerChatSegment("Worker One:", .name),
-                WorkerChatSegment(" Used item ", .muted),
+                WorkerChatSegment(" Used ", .muted),
                 WorkerChatSegment("[Debriefing Stone]", .rarity(.rare)),
+                WorkerChatSegment(":", .muted),
+                WorkerChatSegment(" Tests pass.", .normal),
             ],
             "report line mismatch: \(segments(store, 1))"
         )
         expect(
             segments(store, 2) == [
                 WorkerChatSegment("Worker One:", .name),
-                WorkerChatSegment(" Received item ", .muted),
+                WorkerChatSegment(" Received ", .muted),
                 WorkerChatSegment("[Scroll of Orders]", .rarity(.epic)),
             ],
             "instructions line mismatch: \(segments(store, 2))"
         )
         let drawn = store.lines.flatMap(\.segments).map(\.text).joined()
-        expect(!drawn.contains("Tests pass") && !drawn.contains("Write the migration"), "report and instruction text should not be drawn, got \(drawn)")
+        expect(!drawn.contains("Write the migration"), "the orders text should not be drawn, got \(drawn)")
+        expect(!drawn.contains("item"), "no line should say item any more, got \(drawn)")
+    }
+
+    /// A report's own text follows its tag, trimmed and laid out as a message is: paragraphs and line breaks stay in the
+    /// segment, and the closing message the worker sends after it is a separate line.
+    private static func reportShowsItsTextAndKeepsParagraphs() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "report", "\n  Done.\n\n- one\n- two  \n"),
+            entry(1, "w1", "message", "Anything else?"),
+        ])
+        expect(store.lines.count == 2, "the report and the message after it should be two lines, got \(store.lines.count)")
+        expect(
+            segments(store, 0) == [
+                WorkerChatSegment("Worker One:", .name),
+                WorkerChatSegment(" Used ", .muted),
+                WorkerChatSegment("[Debriefing Stone]", .rarity(.rare)),
+                WorkerChatSegment(":", .muted),
+                WorkerChatSegment(" Done.\n\n- one\n- two", .normal),
+            ],
+            "a multi-line report should keep its line breaks, got \(segments(store, 0))"
+        )
+        expect(segments(store, 1).last == WorkerChatSegment(" Anything else?", .normal), "the closing message should stay its own line, got \(segments(store, 1))")
+        expect(store.lines.map(\.action) == [.status, .message], "a report files under Status and a message under Message, got \(store.lines.map(\.action))")
+    }
+
+    /// The Working status that follows orders is the turn they started: one line, "Received [Scroll of Orders]", at the
+    /// orders' time and with the orders' id.
+    private static func ordersAbsorbTheWorkingStatusThatFollows() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "instructions", "Write the migration first."),
+            entry(90, "w1", "status", "working"),
+            entry(120, "w1", "say", "starting"),
+        ])
+        expect(store.lines.count == 2, "orders and the Working after them should be one line, then the say, got \(store.lines.count)")
+        expect(
+            segments(store, 0) == [
+                WorkerChatSegment("Worker One:", .name),
+                WorkerChatSegment(" Received ", .muted),
+                WorkerChatSegment("[Scroll of Orders]", .rarity(.epic)),
+            ],
+            "folded orders line mismatch: \(segments(store, 0))"
+        )
+        expect(store.lines[0].id == "e0" && store.lines[0].time == "09:00", "the folded line keeps the orders' id and time, got \(store.lines[0].id) at \(store.lines[0].time)")
+        expect(store.lines[0].action == .status && store.lines[0].workerID == "w1", "and files under Status for its worker")
+        expect(lastText(store.lines[1]) == " starting", "the line after the fold should be the next record, got \(lastText(store.lines[1]))")
+    }
+
+    /// Another worker's line between the orders and the Working does not break the fold, and keeps its own place.
+    private static func ordersFoldPastAnotherWorkersLine() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "instructions", "Write the migration first."),
+            entry(1, "w2", "say", "hello"),
+            entry(2, "w2", "action", "Read"),
+            entry(3, "w1", "status", "working"),
+        ])
+        let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(tails == [" Received [Scroll of Orders]", " hello", " Cast [Read]"], "the Working should fold into the orders across Worker Two's lines, got \(tails)")
+        expect(store.lines.map(\.workerID) == ["w1", "w2", "w2"], "each line keeps its worker, got \(store.lines.map(\.workerID))")
+    }
+
+    /// Only the same worker's very next record folds, and only a Working one: a Cast, a message, a Done, a Blocked or a
+    /// second orders closes the fold, and a second Working stays a status line.
+    private static func ordersStayApartFromAnythingButTheNextWorking() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "instructions", "one"),
+            entry(1, "w1", "action", "Bash"),
+            entry(2, "w1", "status", "working"),
+            entry(10, "w1", "instructions", "two"),
+            entry(11, "w1", "say", "ok"),
+            entry(12, "w1", "status", "working"),
+            entry(20, "w1", "instructions", "three"),
+            entry(21, "w1", "status", "done"),
+            entry(22, "w1", "status", "working"),
+            entry(30, "w1", "instructions", "four"),
+            entry(31, "w1", "status", "blocked"),
+            entry(40, "w1", "instructions", "five"),
+            entry(41, "w1", "instructions", "six"),
+            entry(42, "w1", "status", "working"),
+            entry(43, "w1", "status", "working"),
+        ])
+        let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(
+            tails == [
+                " Received [Scroll of Orders]", " Cast [Bash]", " Received status [Working]",
+                " Received [Scroll of Orders]", " ok", " Received status [Working]",
+                " Received [Scroll of Orders]", " Received status [Done]", " Received status [Working]",
+                " Received [Scroll of Orders]", " Received status [Blocked]",
+                " Received [Scroll of Orders]", " Received [Scroll of Orders]", " Received status [Working]",
+            ],
+            "only a Working straight after the orders should fold, got \(tails)"
+        )
+    }
+
+    private static func workingOnItsOwnKeepsItsStatusLine() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "status", "working"),
+            entry(1, "w2", "instructions", "for the other worker"),
+            entry(2, "w1", "status", "working"),
+        ])
+        let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(
+            tails == [" Received status [Working]", " Received [Scroll of Orders]", " Received status [Working]"],
+            "a Working with no orders of its own worker before it should keep its line, got \(tails)"
+        )
+        expect(segments(store, 0).last == WorkerChatSegment("[Working]", .working), "and its working colour, got \(segments(store, 0))")
+    }
+
+    /// The store rebuilds every line from its records, so a Working that arrives in a later pull folds into the orders
+    /// line already on screen: the line, its id and the revision stay as they were.
+    private static func workingArrivingLateFoldsIntoTheOrdersLine() {
+        let store = makeStore()
+        let first = open(store)
+        _ = store.receive(WorkerFeedPayload(entries: [entry(0, "w1", "instructions", "Write the migration first.")]), for: first)
+        let before = store.lines
+        let revision = store.revision
+        expect(before.count == 1 && lastText(before[0]) == "[Scroll of Orders]", "the orders alone should show their line, got \(before)")
+
+        _ = store.receive(WorkerFeedPayload(entries: [entry(5, "w1", "status", "working")]), for: first)
+        expect(store.lines == before, "a late Working should fold into the orders line, got \(store.lines)")
+        expect(store.revision == revision, "and change nothing the view would redraw")
+
+        _ = store.receive(WorkerFeedPayload(entries: [entry(6, "w1", "say", "starting")]), for: first)
+        expect(store.lines.count == 2 && store.lastUpdateAppended, "the next line should still append below, got \(store.lines.count)")
+    }
+
+    /// A folded line shows two records. A trim that drops the line takes both, so the Working must not come back on its
+    /// own at the next rebuild.
+    private static func foldedOrdersAreTrimmedWithTheirWorkingRecord() {
+        let store = makeStore()
+        let first = open(store)
+        let early = [entry(0, "w1", "instructions", "Write the migration first."), entry(1, "w1", "status", "working")]
+        let late = (0..<WorkerChatStore.maxLines).map { entry(60 + TimeInterval($0), "w2", "say", "line \($0)") }
+        _ = store.receive(WorkerFeedPayload(entries: early + late), for: first)
+        expect(store.lines.count == WorkerChatStore.trimTarget, "the overflow should trim to \(WorkerChatStore.trimTarget) lines, got \(store.lines.count)")
+        expect(!store.lines.contains { $0.workerID == "w1" }, "the trim should drop the folded orders line")
+
+        var renamed = group()
+        renamed[2].title = "Worker Two renamed"
+        _ = store.sync(selectedSessionID: "m", sessions: renamed, isVisible: true)
+        expect(!store.lines.contains { $0.workerID == "w1" }, "a rebuild should not bring the dropped Working back as a line, got \(store.lines.filter { $0.workerID == "w1" })")
+        expect(store.lines.count == WorkerChatStore.trimTarget, "and keep the trimmed history, got \(store.lines.count)")
     }
 
     private static func summonAndDismissLinesNameTheFamiliar() {
@@ -523,7 +678,7 @@ struct WorkerChatTests {
             WorkerFeedPayload(entries: [entry(0, "w2", "report", "retained report")], cursors: ["w1": WorkerFeedCursor(offset: 5, fileID: "w1-file"), "w2": before]),
             for: initial
         )
-        expect(store.lines.filter { $0.workerID == "w2" && $0.action == .item }.count == 1, "the initial report should be retained")
+        expect(store.lines.filter { $0.workerID == "w2" && $0.action == .status }.count == 1, "the initial report should be retained")
 
         let absentGroup = group().filter { $0.id != "w2" }
         let incremental = store.sync(selectedSessionID: "m", sessions: absentGroup, isVisible: true)
@@ -535,7 +690,7 @@ struct WorkerChatTests {
             WorkerFeedPayload(entries: [entry(2, "w2", "report", "incremental report")], cursors: ["w2": after]),
             for: incremental!
         )
-        let reports = store.lines.filter { $0.workerID == "w2" && $0.action == .item }
+        let reports = store.lines.filter { $0.workerID == "w2" && $0.action == .status }
         expect(reports.count == 2, "the readded worker should keep its retained report and apply the incremental report")
         expect(followUp?.cursors["w2"] == after, "the follow-up should carry the advanced cursor without a tail reread")
     }
@@ -808,7 +963,7 @@ struct WorkerChatTests {
             for: followUp!
         )
         expect(report == nil, "the refreshed initial response should complete the pull")
-        expect(store.lines.contains { $0.workerID == "w2" && $0.action == .item }, "the remaining worker's displaced report should be recovered")
+        expect(store.lines.contains { $0.workerID == "w2" && $0.action == .status }, "the remaining worker's displaced report should be recovered")
         expect(store.sync(selectedSessionID: "m", sessions: remainingGroup, isVisible: true) == nil, "the completed feed should not request another pull")
     }
 

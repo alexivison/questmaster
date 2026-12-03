@@ -5,12 +5,11 @@ import Foundation
 public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
     /// Tool calls.
     case cast
-    /// The item tags: reports and instructions.
-    case item
     /// A worker's free text.
     case message
     /// A worker switching between headless and a TUI: the mode lines.
     case possession
+    /// Status lines, and the orders a worker receives and the reports it sends.
     case status
     /// Sub-agents appearing and leaving: summon and dismiss lines.
     case summon
@@ -18,7 +17,6 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
     public var title: String {
         switch self {
         case .cast: "Cast"
-        case .item: "Item"
         case .message: "Message"
         case .possession: "Possession"
         case .status: "Status"
@@ -31,11 +29,10 @@ extension WorkerChatRecord.Kind {
     var logAction: WorkerLogAction {
         switch self {
         case .action: .cast
-        case .status: .status
+        case .status, .report, .instructions: .status
         case .summon, .dismiss: .summon
         case .mode: .possession
         case .say, .message: .message
-        case .report, .instructions: .item
         }
     }
 }
