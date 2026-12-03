@@ -482,6 +482,13 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 		if prompt != "" {
 			prompt = "Handoff from the previous conversation.\n\n" + prompt
 		}
+		mode := agentState.Mode
+		if mode == "" && role == agent.RoleAgent && agentRole == agent.RoleWorker && agent.SpecOf(provider.Name()).Runtime.Headless {
+			// A worker launched before modes existed restarts as the TUI it was, and
+			// this relaunch records that: the mode makes it a worker the daemon's
+			// idle-return job may switch to headless (returnCandidate).
+			mode = state.ModeTUI
+		}
 		l.agentCmds[role] = provider.BuildCmd(agent.CmdOpts{
 			Binary:          cli,
 			AgentPath:       l.agentPath,
@@ -500,7 +507,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
 			// A headless worker restarts headless; a TUI one, and any session
 			// that predates modes, restarts as a TUI.
-			Mode: agentState.Mode,
+			Mode: mode,
 		})
 		if resumeID != "" {
 			l.agentResume[role] = resumeInfo{
@@ -527,7 +534,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			// none. A TUI reports nothing and keeps what its headless run did.
 			ActualModel:           agentState.ActualModel,
 			ActualReasoningEffort: agentState.ActualReasoningEffort,
-			Mode:                  agentState.Mode,
+			Mode:                  mode,
 		})
 	}
 	return l, nil

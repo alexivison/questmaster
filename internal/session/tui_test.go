@@ -88,24 +88,32 @@ func TestContinueRestartsEachModeAsItWas(t *testing.T) {
 	cases := []struct {
 		name     string
 		mode     string
+		master   bool   // a master, not a worker
+		want     string // the mode the manifest records after Continue
 		headless bool
 	}{
-		{"headless restarts headless", state.ModeHeadless, true},
-		{"tui restarts as a tui", state.ModeTUI, false},
-		{"a session from before modes is a tui", "", false},
+		{"headless restarts headless", state.ModeHeadless, false, state.ModeHeadless, true},
+		{"tui restarts as a tui", state.ModeTUI, false, state.ModeTUI, false},
+		// A worker from before modes restarts as the TUI it was, and the relaunch
+		// records that, so the daemon's idle-return job may switch it from then on.
+		{"a worker from before modes is a tui, and records it", "", false, state.ModeTUI, false},
+		{"a master from before modes records nothing", "", true, "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, runner := setupService(t)
 			sessionID := "qm-continue-mode"
-			if err := svc.Store.Create(state.Manifest{
+			m := state.Manifest{
 				TmuxServer: "questmaster", SessionID: sessionID, Cwd: t.TempDir(),
-				SessionType: "worker",
 				Agents: []state.AgentManifest{{
 					Name: "claude", Role: "agent", CLI: "/bin/sh", Window: 0, ResumeID: "conversation-1",
 					Mode: tc.mode, ActualModel: "reported-model", ActualReasoningEffort: "reported-effort",
 				}},
-			}); err != nil {
+			}
+			if !tc.master {
+				m.SetExtra("parent_session", "qm-master")
+			}
+			if err := svc.Store.Create(m); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = os.RemoveAll(state.NewRuntimeDir(svc.Store.Root(), sessionID)) })
@@ -123,8 +131,8 @@ func TestContinueRestartsEachModeAsItWas(t *testing.T) {
 				t.Fatalf("worker was not resumed as a TUI: headless=%q tui=%q", headless, tui)
 			}
 			agent := agentOf(t, svc.Store, sessionID)
-			if agent.Mode != tc.mode {
-				t.Errorf("mode after Continue = %q, want %q", agent.Mode, tc.mode)
+			if agent.Mode != tc.want {
+				t.Errorf("mode after Continue = %q, want %q", agent.Mode, tc.want)
 			}
 			// A Continue with no prompt starts no turn, so nothing reports a model
 			// until one does: the row keeps what the last process reported rather
@@ -640,6 +648,30 @@ func TestSwitchToTUIHoldsTheDeliveryLockUntilTheInboxOpens(t *testing.T) {
 	}
 	if !f.deliveryLockFree(t) {
 		t.Fatal("the delivery lock was still held after the switch returned")
+	}
+}
+
+// The wait for an inbox polls every 100ms. The pane's pid cannot change while its
+// harness starts, so the pane is resolved once and a poll only reads files: it used
+// to spawn a tmux query each time, ten of them in a worst-case wait.
+func TestAwaitInboxResolvesThePaneOnce(t *testing.T) {
+	f := newTUIInboxFixture(t)
+	f.svc.tuiInboxTimeout = 450 * time.Millisecond
+	m, err := f.svc.Store.Read(f.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.svc.awaitInbox(t.Context(), m, f.pane) {
+		t.Fatal("the inbox was ready with no session record")
+	}
+	queries := 0
+	for _, call := range f.runner.calls {
+		if len(call.args) > 0 && call.args[0] == "display-message" && strings.Contains(call.args[len(call.args)-1], "#{pane_pid}") {
+			queries++
+		}
+	}
+	if queries != 1 {
+		t.Errorf("the pane was resolved %d times over a 450ms wait, want once", queries)
 	}
 }
 

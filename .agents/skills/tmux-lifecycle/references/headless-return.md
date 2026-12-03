@@ -53,8 +53,9 @@ resumes as a TUI.
 
 ## The daemon job
 
-`tui-idle-return` runs under `jobs.lock` and looks every 5 s. A worker is switched only when it is
-a TUI worker of a harness with a headless mode, on a live recorded server, and all of these have
+`tui-idle-return` runs under `jobs.lock` and looks every 5 s. A worker is switched only when its
+manifest *records* `mode: tui` (`Manifest.RecordedAgentMode`, not `AgentMode`, which reads no mode as
+`tui`), it is a worker of a harness with a headless mode, on a live recorded server, and all of these have
 held for `session.IdleReturnGrace` (3 minutes) without a break: no tmux client is attached to its
 session (`tmux.Client.AttachedClients`, one `list-clients` per server per pass; an unreadable
 server counts as someone attached), and its state is idle or done. The clock is the job's own
@@ -62,6 +63,14 @@ server counts as someone attached), and its state is idle or done. The clock is 
 attached clients under the locks. A worker the switch refuses (a dialog or typed text on its
 screen) or fails to switch starts its grace over, so it is tried again no sooner than 3 minutes
 later. One worker is switched per pass.
+
+**A worker launched before modes existed stays a TUI.** Its manifest records no mode, so it is a TUI
+nobody chose to make headless, and the job (`returnCandidate`) leaves it alone: after an upgrade the
+daemon does not relaunch every idle old worker as a burst of conversation resumes. A relaunch of the
+worker, a Continue or the restart of an exited agent, starts it as a TUI as before and now records
+`mode: tui` (`buildSavedLaunch`; only a worker of a harness with a headless mode), which makes it a
+worker the job may return. `questmaster headless <id>` still works on one: the user asked for it, and the
+same checks apply (quiet state, an empty input box).
 
 ## Mode entries
 

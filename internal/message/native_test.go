@@ -487,10 +487,12 @@ type headlessClaudeFixture struct {
 	sessionsDir string
 	configDir   string
 	runtimeDir  string
-	panePID     int
+	panePID     int // 0 reports a pane with no process, as tmux does once it has exited
 	childPID    int
 	canonical   string
 	listener    net.Listener
+	// identityQueries counts the pane identity queries tmux was asked.
+	identityQueries int
 }
 
 func newHeadlessClaudeFixture(t *testing.T, id string) *headlessClaudeFixture {
@@ -535,6 +537,10 @@ func newHeadlessClaudeFixture(t *testing.T, id string) *headlessClaudeFixture {
 	base := idleAndSendRunner(f.sent)
 	f.svc = newService(store, &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
 		if len(args) > 0 && args[0] == "display-message" && strings.Contains(args[len(args)-1], "#{pane_pid}") {
+			f.identityQueries++
+			if f.panePID == 0 {
+				return "\t" + f.canonical, nil // how tmux reports a pane whose process has exited
+			}
 			return strconv.Itoa(f.panePID) + "\t" + f.canonical, nil
 		}
 		return base.Run(ctx, args...)
@@ -659,6 +665,73 @@ func TestClaudeHeadlessSendWaitsForAClaudeThatIsStillStarting(t *testing.T) {
 	}
 	if len(*f.sent) != 0 {
 		t.Fatalf("a headless worker was typed into: %v", *f.sent)
+	}
+}
+
+// A headless worker whose launcher has exited leaves its pane behind (remain-on-exit).
+// A send fails at once with a "not running" error, not after the inbox wait, and
+// never types into the dead pane. `send all` is sequential, so a wait here costs the
+// whole broadcast one inbox wait for every dead worker.
+func TestClaudeHeadlessSendToAnExitedLauncherFailsAtOnce(t *testing.T) {
+	cases := map[string]func(t *testing.T, f *headlessClaudeFixture){
+		"tmux reports the pane with no process": func(t *testing.T, f *headlessClaudeFixture) { f.panePID = 0 },
+		"the pane's pid no longer exists": func(t *testing.T, f *headlessClaudeFixture) {
+			cmd := exec.Command("true")
+			if err := cmd.Run(); err != nil {
+				t.Fatal(err)
+			}
+			f.panePID = cmd.Process.Pid
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHeadlessClaudeFixture(t, "qm-claude-exited")
+			f.svc.inboxWait = 5 * time.Second
+			setup(t, f)
+			started := time.Now()
+			delivery, err := f.svc.Relay(t.Context(), "qm-claude-exited", "hello")
+			if err == nil {
+				t.Fatalf("delivery = %q with no error; a dead launcher takes nothing", delivery)
+			}
+			if !errors.Is(err, agent.ErrWorkerNotRunning) || !strings.Contains(err.Error(), "questmaster continue qm-claude-exited") {
+				t.Errorf("err = %v, want a not-running error that says how to restart the worker", err)
+			}
+			if elapsed := time.Since(started); elapsed > time.Second {
+				t.Errorf("the send took %s, want it to fail at once, not after the 5s inbox wait", elapsed)
+			}
+			if len(*f.sent) != 0 {
+				t.Fatalf("keystrokes were sent to a dead headless pane: %v", *f.sent)
+			}
+			if f.identityQueries > 2 {
+				t.Errorf("the pane identity was queried %d times, want it resolved once", f.identityQueries)
+			}
+		})
+	}
+}
+
+// A send waits for a launcher that is still starting by resolving the pane once,
+// not on every 100ms poll.
+func TestClaudeHeadlessSendWaitResolvesThePaneOnce(t *testing.T) {
+	f := newHeadlessClaudeFixture(t, "qm-claude-pinned")
+	f.svc.inboxWait = 5 * time.Second
+	go func() {
+		conn, err := f.listener.Accept()
+		if err != nil {
+			return
+		}
+		conn.Close()
+	}()
+	go func() {
+		time.Sleep(600 * time.Millisecond)
+		f.writeRecord(t, f.childPID, f.canonical)
+		_ = launcher.WriteChildPID(f.runtimeDir, f.childPID)
+	}()
+	delivery, err := f.svc.Relay(t.Context(), "qm-claude-pinned", "early")
+	if err != nil || delivery != DeliveryAccepted {
+		t.Fatalf("send during startup = %q, %v; want it to wait and be accepted", delivery, err)
+	}
+	if f.identityQueries != 1 {
+		t.Errorf("the pane identity was queried %d times over a 600ms wait, want once", f.identityQueries)
 	}
 }
 

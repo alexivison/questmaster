@@ -184,7 +184,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   A TUI worker returns to headless: `qm headless <id>` (and the `headless` mutation) by
   hand, and the daemon's `tui-idle-return` job once no client has been attached and the
   worker idle or done for 3 minutes (`session.IdleReturnGrace`), never with a dialog or
-  typed text on its screen. Every switch, either way, is a `mode` feed entry (text `tui` or
+  typed text on its screen, and skips a worker with no recorded mode (an older build)
+  until a Continue records one. Every switch, either way, is a `mode` feed entry (text `tui` or
   `headless`, reason `jump`, `manual` or `idle`). `internal/launcher` is the
   harness-neutral half; mode, control socket and restart rules live in
   `tmux-lifecycle`. `qm read` reads the worker feed, not the pane, for agents. A

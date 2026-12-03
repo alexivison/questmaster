@@ -35,7 +35,9 @@ const (
 // over, which delays a switch and never causes one.
 //
 // A worker is switched only when all of these hold:
-//   - it is a worker running as a TUI on a harness with a headless mode;
+//   - it is a worker recorded as running as a TUI (mode "tui") on a harness with a
+//     headless mode: a worker launched before modes existed records none, and
+//     stays a TUI until a relaunch records one (returnCandidate);
 //   - no tmux client is attached to its session (the app or a terminal);
 //   - its state is idle or done;
 //   - both have held, without a break, for IdleReturnGrace;
@@ -247,7 +249,11 @@ func (j *IdleReturnJob) forgetOthers(live map[string]bool) {
 }
 
 // returnCandidate reports whether m is a TUI worker the job may return to headless.
+// Only a recorded mode counts: a worker launched before modes existed records none,
+// so it is a TUI nobody chose to make headless, and the job leaves it alone until a
+// Continue or restart records its mode (buildSavedLaunch). A manual
+// `questmaster headless` still works on one, since the user asked for it.
 func returnCandidate(m state.Manifest) bool {
-	return m.AgentMode() == state.ModeTUI && m.AgentSessionType() == "worker" &&
+	return m.RecordedAgentMode() == state.ModeTUI && m.AgentSessionType() == "worker" &&
 		agent.IsBuiltin(m.AgentName()) && agent.SpecOf(m.AgentName()).Runtime.Headless
 }

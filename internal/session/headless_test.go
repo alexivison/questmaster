@@ -238,6 +238,22 @@ func TestSwitchToHeadless(t *testing.T) {
 		}
 	})
 
+	// The daemon's idle-return job skips a worker launched before modes existed
+	// (TestReturnCandidate); asking for the switch by hand is the user's own choice.
+	t.Run("a worker from before modes switches when asked by hand", func(t *testing.T) {
+		f := newReturnFixture(t)
+		f.openInbox(t)
+		if err := f.svc.Store.Update(f.id, func(m *state.Manifest) { m.Agents[0].Mode = "" }); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.SwitchToHeadless(t.Context(), f.id); err != nil {
+			t.Fatalf("SwitchToHeadless: %v", err)
+		}
+		if got := f.manifest(t).RecordedAgentMode(); got != state.ModeHeadless {
+			t.Fatalf("recorded mode = %q, want headless", got)
+		}
+	})
+
 	t.Run("a done worker and a dim placeholder switch too", func(t *testing.T) {
 		f := newReturnFixture(t)
 		f.openInbox(t)

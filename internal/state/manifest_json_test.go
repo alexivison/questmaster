@@ -330,6 +330,32 @@ func TestManifest_AgentModeAndActualRuntimeRoundTrip(t *testing.T) {
 	}
 }
 
+// AgentMode reads an agent with no recorded mode as a TUI; RecordedAgentMode
+// tells it apart from one recorded as a TUI.
+func TestManifest_RecordedAgentMode(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		agents []AgentManifest
+		want   string
+	}{
+		{"plain terminal", nil, ""},
+		{"headless", []AgentManifest{{Name: "claude", Role: "agent", Mode: ModeHeadless}}, ModeHeadless},
+		{"tui", []AgentManifest{{Name: "claude", Role: "agent", Mode: ModeTUI}}, ModeTUI},
+		{"recorded before modes existed", []AgentManifest{{Name: "claude", Role: "agent"}}, ""},
+		{"a non-agent pane is not the agent", []AgentManifest{{Name: "claude", Role: "party", Mode: ModeHeadless}}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := (Manifest{Agents: tc.agents}).RecordedAgentMode(); got != tc.want {
+				t.Fatalf("RecordedAgentMode = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestManifest_AgentMode(t *testing.T) {
 	t.Parallel()
 
