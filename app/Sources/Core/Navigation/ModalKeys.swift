@@ -36,7 +36,7 @@ public struct ModalKeyContext: Equatable {
     public var hasTextFields: Bool
     /// A submit is in flight: every key is held except Esc, which still closes.
     public var submitting: Bool
-    /// Whether Return and ⌘Return submit. Settings applies each change as it is made, so it submits nothing.
+    /// Whether Return and ⌘Return submit.
     public var submits: Bool
 
     public init(focus: Focus?, fieldCount: Int, hasTextFields: Bool, submitting: Bool, submits: Bool) {

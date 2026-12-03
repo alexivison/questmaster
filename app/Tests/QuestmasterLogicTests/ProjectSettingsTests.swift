@@ -18,6 +18,7 @@ struct ProjectSettingsTests {
         addingSendsThePathAndOnlyTheNameAndColourGiven()
         pathShortensTheHomeDirectoryAtAComponentBoundary()
         folderListFollowsTheProjectsAndHidesWhileArranging()
+        projectRowIsFoundInTheListOrder()
         folderRowAddsWithItsPathFilled()
         folderSessionLabelCountsSessions()
         folderRowsDimUntilHighlighted()
@@ -198,6 +199,17 @@ struct ProjectSettingsTests {
         )
         expect(ProjectListEntry.list(projects: projects, folders: []).count == projects.count, "no folders should leave only the projects")
         expect(ProjectListEntry.list(projects: [], folders: folders).count == folders.count, "folders should list on their own when no project exists")
+    }
+
+    /// Going back from a project's page finds that project's row: its place in the order, never a folder, and nothing for a
+    /// project the list no longer shows.
+    private static func projectRowIsFoundInTheListOrder() {
+        let entries = ProjectListEntry.list(projects: projects, folders: folders)
+        expect(ProjectListEntry.index(ofProject: "repo-b", in: entries) == 1, "beta's row should sit at its place in the order")
+        expect(ProjectListEntry.index(ofProject: "repo-c", in: entries) == 2, "gamma's row should sit at its place in the order")
+        expect(ProjectListEntry.index(ofProject: "/Users/dev/scratch", in: entries) == nil, "a folder's path is not a project, so no row matches it")
+        expect(ProjectListEntry.index(ofProject: "repo-missing", in: entries) == nil, "a project the list no longer shows should have no row")
+        expect(ProjectListEntry.index(ofProject: "repo-b", in: []) == nil, "an empty list should have no row")
     }
 
     private static func folderRowAddsWithItsPathFilled() {

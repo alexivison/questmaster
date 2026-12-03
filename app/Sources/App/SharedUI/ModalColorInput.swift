@@ -27,6 +27,8 @@ struct ModalColorInput: View {
     @Binding var colorFocus: ModalColorFocus
     let focused: Bool
     var onFocus: () -> Void
+    /// Called after a click on the swatch cycles the colour, so a page can save the pick as it is made.
+    var onChange: () -> Void = {}
 
     var body: some View {
         ColorField(
@@ -44,6 +46,7 @@ struct ModalColorInput: View {
                 let before = color.mode
                 color.cycle(1)
                 colorFocus.follow(from: before, to: color.mode)
+                onChange()
             }
         )
     }

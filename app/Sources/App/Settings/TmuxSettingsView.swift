@@ -55,6 +55,13 @@ final class TmuxSettingsPageModel: ObservableObject {
         details?.moveFocus(delta)
     }
 
+    /// Opening the page puts the highlight on its first action.
+    func showFirstAction() {
+        if let first = TmuxSettingsAction.allCases.first {
+            details?.focus(first)
+        }
+    }
+
     func performFocused() {
         guard let action = details?.focusedAction else { return }
         perform(action)
