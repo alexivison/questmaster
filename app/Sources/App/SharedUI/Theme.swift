@@ -83,8 +83,6 @@ enum AppPalette {
     static let questLogButtonGold = NSColor(hex: 0xa27c2f)
     /// The Codex mark's tint in pill tabs.
     static let agentMarkTint = NSColor(hex: 0xb8b8b8)
-    /// Settings (settings-models.svg) descriptions; its section titles and labels are `text`. The compact picker is a field.
-    static let settingsDescription = NSColor(hex: 0x69737c)
     static let questLogButtonDangerDeep = NSColor(hex: 0x703835)
     static let questLogButtonDanger = NSColor(hex: 0xb34640)
     /// The user's parchment colours: paper, its shade, the fold browns and the highlights.
@@ -256,11 +254,12 @@ enum AppFonts {
     static let modalButtonLabel = monospaced(size: 12.5, weight: .semibold)
     /// Sectioned-list group titles (e.g. the repo name above a Tracker group).
     static let sectionTitle = monospaced(size: 11, weight: .semibold)
-    /// The Settings sheet's per-role group titles (Master/Worker) —
-    /// a step up from `bodyBold` since each heads its own separator-ruled block.
-    static let settingsSectionTitle = monospaced(size: 15, weight: .bold)
-    static let settingsLabel = monospaced(size: 11)
-    static let settingsDescription = monospaced(size: 10)
+    /// Settings' type, regular weight throughout (bold means selected, and no Settings title is selected): a 14pt page
+    /// title; 12pt text for row labels, section titles and a page's subtitle; an 11pt detail for descriptions, a section's
+    /// subtitle and captions. Colour comes from `AppPalette`: titles and labels in `textBody`, subtitles in `textMeta`.
+    static let settingsPageTitle = monospaced(size: 14)
+    static let settingsText = monospaced(size: 12)
+    static let settingsDetail = monospaced(size: 11)
 
     /// Worker chat lines at the design's 12pt.
     static let chat = monospaced(size: 12)

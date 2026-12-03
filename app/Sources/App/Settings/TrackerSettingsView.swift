@@ -6,27 +6,17 @@ struct TrackerSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
-            VStack(alignment: .leading, spacing: Space.item) {
-                Text("Tracker")
-                    .font(Font(AppFonts.settingsSectionTitle))
-                    .foregroundStyle(AppPalette.text.swiftUI)
-                SettingsSectionRule(width: SettingsMetrics.columnWidth)
-            }
+            SettingsPageHeading(title: "Tracker")
             sizeRow(.attached, title: "Attached sprite size")
             sizeRow(.company, title: "Workers beside master")
             Text("Sizes use whole display pixels and may step down to fit the Tracker.")
-                .font(Font(AppFonts.settingsDescription))
-                .foregroundStyle(AppPalette.settingsDescription.swiftUI)
+                .font(Font(AppFonts.settingsDetail))
+                .foregroundStyle(AppPalette.textMeta.swiftUI)
         }
-        .padding(.top, Space.section)
     }
 
     private func sizeRow(_ setting: TrackerSpriteSetting, title: String) -> some View {
-        HStack(spacing: Space.item) {
-            Text(title)
-                .font(Font(AppFonts.settingsLabel))
-                .foregroundStyle(AppPalette.text.swiftUI)
-                .frame(width: SettingsMetrics.labelWidth, alignment: .leading)
+        SettingsPageRow(title: title) {
             PillTabRow(
                 tabs: TrackerSpriteSize.allCases.map { size in
                     let label = size.rawValue.capitalized
@@ -36,6 +26,7 @@ struct TrackerSettingsView: View {
                 focused: model.focusedSpriteSetting == setting,
                 onSelect: { model.setSpriteSize($0, for: setting) }
             )
+            .frame(width: SettingsMetrics.fieldWidth)
         }
     }
 }
