@@ -188,16 +188,17 @@ func recordEntryAt(root, sessionID, kind, text, reason string, at time.Time, isE
 		},
 	}
 	return state.UpdateAndLogAt(root, sessionID, event, func(ss *state.SessionState) bool {
-		if chatText == "" {
+		// A thinking entry is only logged. It is no exchange and sets no chat time, and
+		// state.json is rewritten, and every watcher woken, for a change; a Codex worker
+		// records one reasoning item per tool call.
+		if chatText == "" || kind == KindThinking {
 			return false
 		}
 		pane, ok := ss.Panes["agent"]
 		if !ok {
 			pane = state.PaneState{Role: "agent"}
 		}
-		if kind != KindThinking {
-			pane.LastChatAt = event.Ts
-		}
+		pane.LastChatAt = event.Ts
 		if isExchange {
 			pane.LastExchangeKind = kind
 			pane.LastExchangeAt = event.Ts

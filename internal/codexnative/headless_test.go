@@ -359,6 +359,21 @@ func TestHeadlessRecordsReasoningSummariesAsThinking(t *testing.T) {
 	}
 }
 
+// The feed keeps 1500 characters of a thought, and the launcher's recorder scans
+// what it is given for credentials: a long summary is cut first, so the scan reads
+// no more than the feed can keep.
+func TestHeadlessCutsALongReasoningSummaryBeforeRecordingIt(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("word ", 100<<10/5) // 100 KiB
+	f := newHeadlessFixture(t, fakecodex.Scenario{Reasoning: []string{long}}, "idle-server")
+	f.opts.Prompt = "fix it"
+	f.run()
+	waitUntil(t, "a thinking entry", func() bool { return len(f.thinkingTexts()) == 1 })
+	if got := len(f.thinkingTexts()[0]); got != maxThinkingBytes {
+		t.Errorf("recorded %d bytes of a %d-byte summary, want it cut to %d", got, len(strings.TrimSpace(long)), maxThinkingBytes)
+	}
+}
+
 func TestHeadlessIgnoresReasoningWithoutASummary(t *testing.T) {
 	t.Parallel()
 	f := newHeadlessFixture(t, fakecodex.Scenario{Reasoning: []string{" "}}, "idle-server")

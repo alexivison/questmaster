@@ -295,7 +295,10 @@ func TestReturnCandidate(t *testing.T) {
 		want bool
 	}{
 		{"a claude TUI worker", worker("claude", state.ModeTUI), true},
-		{"a worker from before modes", worker("claude", ""), true},
+		// A worker launched before modes existed is a TUI nobody chose to make
+		// headless: the job leaves it alone until a relaunch records its mode.
+		{"a worker from before modes", worker("claude", ""), false},
+		{"a pi worker from before modes", worker("pi", ""), false},
 		{"a pi TUI worker", worker("pi", state.ModeTUI), true},
 		{"a codex TUI worker", worker("codex", state.ModeTUI), true},
 		{"a headless worker", worker("claude", state.ModeHeadless), false},

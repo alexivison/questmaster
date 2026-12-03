@@ -1161,6 +1161,44 @@ func TestCapture_InvalidLines(t *testing.T) {
 	}
 }
 
+// PaneIdentity reads the pane's pid and canonical name. tmux reports no pid for
+// a pane whose process has exited (it remains on exit), and that is
+// ErrPaneExited, not an unreadable pid.
+func TestPaneIdentity(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		out     string
+		wantPID int
+		wantErr string
+		exited  bool
+	}{
+		"a live pane":           {out: "4242\tqm-1:@3.%7", wantPID: 4242},
+		"a pane that exited":    {out: "\tqm-1:@3.%7", wantErr: "the pane's process has exited", exited: true},
+		"a pid that is not one": {out: "abc\tqm-1:@3.%7", wantErr: "invalid pid"},
+		"no pane name":          {out: "4242\t", wantErr: "invalid output"},
+		"no separator":          {out: "4242", wantErr: "invalid output"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			client := NewClient(newMock(func(context.Context, ...string) (string, error) { return tc.out, nil }))
+			pid, canonical, err := client.PaneIdentity(t.Context(), "%7")
+			if tc.wantErr == "" {
+				if err != nil || pid != tc.wantPID || canonical != "qm-1:@3.%7" {
+					t.Fatalf("PaneIdentity = %d, %q, %v", pid, canonical, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want one containing %q", err, tc.wantErr)
+			}
+			if got := errors.Is(err, ErrPaneExited); got != tc.exited {
+				t.Errorf("errors.Is(err, ErrPaneExited) = %v, want %v", got, tc.exited)
+			}
+		})
+	}
+}
+
 // RolePane reads the role pane's ID and, for a dead pane (remain-on-exit),
 // how its process ended.
 func TestRolePane(t *testing.T) {

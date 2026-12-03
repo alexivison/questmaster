@@ -230,6 +230,10 @@ func (c *Client) RolePane(ctx context.Context, sessionID, role string) (PaneStat
 	}
 }
 
+// ErrPaneExited is PaneIdentity's answer for a pane whose process has exited and
+// which remains on exit: tmux reports no pid for it.
+var ErrPaneExited = errors.New("the pane's process has exited")
+
 func (c *Client) PaneIdentity(ctx context.Context, target string) (int, string, error) {
 	out, err := c.runner.Run(ctx, "display-message", "-t", target, "-p", "#{pane_pid}\t#{session_name}:#{window_id}.#{pane_id}")
 	if err != nil {
@@ -238,6 +242,9 @@ func (c *Client) PaneIdentity(ctx context.Context, target string) (int, string, 
 	pidText, canonical, ok := strings.Cut(out, "\t")
 	if !ok || canonical == "" {
 		return 0, "", fmt.Errorf("pane identity: invalid output %q", out)
+	}
+	if pidText == "" {
+		return 0, "", fmt.Errorf("pane identity: %w", ErrPaneExited)
 	}
 	pid, err := strconv.Atoi(pidText)
 	if err != nil || pid <= 0 {

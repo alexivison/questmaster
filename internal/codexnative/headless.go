@@ -47,8 +47,10 @@ const (
 	HeadlessLogName = "codex-launcher.log"
 	maxLogBytes     = 1 << 20
 	agentName       = "codex"
-	// maxThinkingBytes bounds one reasoning summary handed to the feed.
-	maxThinkingBytes = 64 << 10
+	// maxThinkingBytes bounds one reasoning summary handed to the feed, before the
+	// credential scan: the feed keeps at most 1500 characters (workerfeed.CapText),
+	// 6000 bytes at the widest, so the scan need not read more.
+	maxThinkingBytes = 8 << 10
 )
 
 // Waits the launcher makes; tests shorten them.

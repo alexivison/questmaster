@@ -352,6 +352,12 @@ func validateUserOwned(info os.FileInfo) error {
 	return nil
 }
 
+// processGone reports whether no process has pid: signal 0 finds none. A process
+// the caller may not signal still exists.
+func processGone(pid int) bool {
+	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+}
+
 func claudeProcessAlive(pid int) error {
 	process, err := os.FindProcess(pid)
 	if err != nil {

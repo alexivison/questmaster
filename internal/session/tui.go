@@ -325,7 +325,7 @@ func (s *Service) awaitInbox(ctx context.Context, m state.Manifest, pane string)
 	msg := agent.InboxMessage{
 		Manifest:     m,
 		PaneIdentity: func(ctx context.Context) (int, string, error) { return s.Client.PaneIdentity(ctx, pane) },
-	}
+	}.PinPane() // the pane's pid does not change while the harness starts: one tmux query, not one a poll
 	runtime := agent.SpecOf(m.AgentName()).Runtime
 	deadline := time.NewTimer(s.inboxTimeout())
 	defer deadline.Stop()

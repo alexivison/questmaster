@@ -181,9 +181,11 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   the jump of a stopped worker) reads the note and both switches exactly as a TUI worker
   does. Masters, and so the class voice, are never headless.
 - **Mode** is `agents[].mode`, `headless` or `tui`; empty means `tui`
-  (`Manifest.AgentMode`). Start sets `headless` for a worker whose harness opts in.
+  (`Manifest.AgentMode`; `RecordedAgentMode` is the raw value). Start sets `headless` for a
+  worker whose harness opts in.
   Continue, restart and handoff keep it: headless resumes with `-p --resume`, a TUI
-  as a TUI. A jump changes it to `tui`, and a TUI worker returns to `headless` by hand
+  as a TUI; a worker with no mode restarts as a TUI and the relaunch records `tui`
+  (the idle-return job skips it until then). A jump changes it to `tui`, and a TUI worker returns to `headless` by hand
   (`qm headless`) or when the daemon finds it idle (see "Return to headless"). Each
   switch is a `mode` feed entry. `actual_model` and `actual_reasoning_effort` are the launcher's
   record from `system/init` (the model Claude reports; init reports no effort, so
@@ -213,6 +215,9 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   100 ms, bounded at `DefaultHeadlessInboxWait` = 5 s, under the delivery lock). Past
   the bound the send fails with "headless Claude/Pi is not accepting messages" and
   the cause, never a tmux-keystroke error. A TUI-mode worker is not waited for.
+  A launcher that has exited has nothing to wait for: the send fails at once with
+  `agent.ErrWorkerNotRunning`, and the waits resolve the pane once. Read
+  `references/headless-send.md` before changing `waitForHeadlessInbox` or `awaitInbox`.
 - **Permission requests, no questions.** `--permission-prompt-tool stdio` makes
   Claude send a `can_use_tool` `control_request` before a tool that needs a person.
   The launcher allows every one at once (a bare allow runs the tool as asked; the
