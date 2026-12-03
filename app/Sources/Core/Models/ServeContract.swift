@@ -47,23 +47,38 @@ public struct TmuxHookUpdate: Decodable, Equatable {
 public struct WorkerFeedPayload: Decodable, Equatable {
     public var entries: [WorkerFeedEntry]
     public var cursors: [String: WorkerFeedCursor]
+    /// The position in each worker's thinking log, which the next pull sends back beside `cursors`. A backend that
+    /// does not send thinking leaves it empty.
+    public var thinkingCursors: [String: WorkerFeedCursor]
     public var hasMore: [String: Bool]
     public var errors: [String: String]?
 
     public init(
         entries: [WorkerFeedEntry] = [],
         cursors: [String: WorkerFeedCursor] = [:],
+        thinkingCursors: [String: WorkerFeedCursor] = [:],
         hasMore: [String: Bool] = [:],
         errors: [String: String]? = nil
     ) {
         self.entries = entries
         self.cursors = cursors
+        self.thinkingCursors = thinkingCursors
         self.hasMore = hasMore
         self.errors = errors
     }
 
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        entries = try container.decode([WorkerFeedEntry].self, forKey: .entries)
+        cursors = try container.decode([String: WorkerFeedCursor].self, forKey: .cursors)
+        thinkingCursors = try container.decodeIfPresent([String: WorkerFeedCursor].self, forKey: .thinkingCursors) ?? [:]
+        hasMore = try container.decode([String: Bool].self, forKey: .hasMore)
+        errors = try container.decodeIfPresent([String: String].self, forKey: .errors)
+    }
+
     enum CodingKeys: String, CodingKey {
         case entries, cursors, errors
+        case thinkingCursors = "thinking_cursors"
         case hasMore = "has_more"
     }
 }

@@ -13,6 +13,8 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
     case status
     /// Sub-agents appearing and leaving: summon and dismiss lines.
     case summon
+    /// A worker's thinking, as muted lines.
+    case thinking
 
     public var title: String {
         switch self {
@@ -21,6 +23,7 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
         case .possession: "Possession"
         case .status: "Status"
         case .summon: "Summon"
+        case .thinking: "Thinking"
         }
     }
 }
@@ -33,6 +36,7 @@ extension WorkerChatRecord.Kind {
         case .summon, .dismiss: .summon
         case .mode: .possession
         case .say, .message: .message
+        case .thinking: .thinking
         }
     }
 }

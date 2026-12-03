@@ -1,26 +1,34 @@
 import Foundation
 import Observation
 
-/// One `worker_feed` pull. The cursors are the backend's own, sent back unchanged.
+/// One `worker_feed` pull. The cursors are the backend's own, sent back unchanged: the state log's, and the thinking
+/// log's apart from them. Every pull asks for thinking (`include_thinking`); a backend that does not know the field
+/// ignores it and sends none.
 public struct WorkerFeedRequest: Equatable {
     public let masterID: String
     public let cursors: [String: WorkerFeedCursor]
+    public let thinkingCursors: [String: WorkerFeedCursor]
     public let visibleWorkerIDs: [String]
     let generation: Int
 
     public func jsonObject(id: String) -> [String: Any] {
-        let cursorObjects = cursors.mapValues { cursor in
-            ["offset": cursor.offset, "file_id": cursor.fileID ?? ""] as [String: Any]
-        }
-        return [
+        [
             "id": id,
             "method": "worker_feed",
             "data": [
                 "master_id": masterID,
-                "cursors": cursorObjects,
+                "cursors": Self.cursorObjects(cursors),
+                "include_thinking": true,
+                "thinking_cursors": Self.cursorObjects(thinkingCursors),
                 "visible_worker_ids": visibleWorkerIDs,
             ] as [String: Any],
         ]
+    }
+
+    private static func cursorObjects(_ cursors: [String: WorkerFeedCursor]) -> [String: Any] {
+        cursors.mapValues { cursor in
+            ["offset": cursor.offset, "file_id": cursor.fileID ?? ""] as [String: Any]
+        }
     }
 }
 
@@ -84,6 +92,8 @@ public final class WorkerChatStore {
     @ObservationIgnored private var readErrorWorkerIDs: [String] = []
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var cursors: [String: WorkerFeedCursor] = [:]
+    /// The position in each worker's thinking log, kept apart from `cursors` as the backend does.
+    @ObservationIgnored private var thinkingCursors: [String: WorkerFeedCursor] = [:]
     @ObservationIgnored private var records: [WorkerChatRecord] = []
     /// The records behind each line on screen, in line order, so a rebuild can tell when a line is gone.
     @ObservationIgnored private var lineSources: [[Int]] = []
@@ -256,6 +266,7 @@ public final class WorkerChatStore {
         }
         if !initialWorkersToReread.isEmpty {
             cursors = cursors.filter { !initialWorkersToReread.contains($0.key) }
+            thinkingCursors = thinkingCursors.filter { !initialWorkersToReread.contains($0.key) }
             records.removeAll { initialWorkersToReread.contains($0.workerID) }
             hasLoaded = false
             pullWanted = true
@@ -264,6 +275,11 @@ public final class WorkerChatStore {
         for (workerID, cursor) in payload.cursors {
             if !initialWorkersToReread.contains(workerID) {
                 cursors[workerID] = cursor
+            }
+        }
+        for (workerID, cursor) in payload.thinkingCursors {
+            if !initialWorkersToReread.contains(workerID) {
+                thinkingCursors[workerID] = cursor
             }
         }
         let hasMore = payload.hasMore.contains { workerID, hasMore in
@@ -301,7 +317,7 @@ public final class WorkerChatStore {
         }
         pullWanted = false
         inFlight = true
-        return WorkerFeedRequest(masterID: masterID, cursors: cursors, visibleWorkerIDs: workerOrder, generation: generation)
+        return WorkerFeedRequest(masterID: masterID, cursors: cursors, thinkingCursors: thinkingCursors, visibleWorkerIDs: workerOrder, generation: generation)
     }
 
     private func reset(to nextMasterID: String?) {
@@ -320,6 +336,7 @@ public final class WorkerChatStore {
         allLines = []
         generation += 1
         cursors = [:]
+        thinkingCursors = [:]
         records = []
         feedNames = [:]
         readErrorWorkerIDs = []
@@ -514,6 +531,7 @@ public final class WorkerChatStore {
         case "action": return .action(tool: text)
         case "say": return .say
         case "message": return .message
+        case "thinking": return .thinking
         case "report": return .report
         case "instructions": return .instructions
         case "summon": return .summon

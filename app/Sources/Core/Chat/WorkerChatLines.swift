@@ -57,6 +57,8 @@ struct WorkerChatRecord: Equatable {
         case action(tool: String)
         case say
         case message
+        /// A completed thinking block (Claude, Pi or Codex): speech like a say, drawn muted.
+        case thinking
         case report
         case instructions
         /// A sub-agent started or finished; `text` is its familiar name.
@@ -235,6 +237,9 @@ public enum WorkerChatLineBuilder {
             return idle ? line + [WorkerChatSegment(" (idle)", .muted)] : line
         case .say, .message, .action:
             return [WorkerChatSegment(" " + text, .normal)]
+        case .thinking:
+            // Speech, so no verb or tag; muted, so it reads behind what the worker says.
+            return [WorkerChatSegment(" " + text, .muted)]
         }
     }
 
