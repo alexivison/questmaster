@@ -29,7 +29,7 @@ struct SettingsKeysTests {
     }
 
     /// Every page the sidebar or Projects opens, with a project's page among them.
-    private static let pages: [SettingsSection] = [.modelsAndReasoning, .projects, .project("repo-a"), .memory, .tracker, .watcher, .tmux]
+    private static let pages: [SettingsSection] = [.display, .modelsAndReasoning, .projects, .project("repo-a"), .memory, .tmux]
 
     private static func press(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
         Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)

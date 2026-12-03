@@ -8,8 +8,7 @@ public enum SettingsSection: Hashable {
     /// A project's detail page, by its project ID.
     case project(String)
     case memory
-    case tracker
-    case watcher
+    case display
     case tmux
 
     /// The sidebar entry this page sits under: a project's page is under Projects, and every other page is its own entry.
@@ -33,7 +32,7 @@ public enum SettingsSection: Hashable {
 /// The sidebar's entries in order, and the keys that step through them.
 public enum SettingsSidebar {
     /// Every sidebar entry in order. Projects lists the projects, and each project's page opens from it.
-    public static let pages: [SettingsSection] = [.modelsAndReasoning, .projects, .memory, .tracker, .watcher, .tmux]
+    public static let pages: [SettingsSection] = [.display, .modelsAndReasoning, .projects, .memory, .tmux]
 
     /// The entry `delta` steps from `section`, wrapping at either end. A project's page steps from Projects, the entry it sits
     /// under.

@@ -335,6 +335,7 @@ enum RenderPreview {
         render(projectsSettingsView(folders: settingsUnlistedFolders), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-folders.png")
         render(projectSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-project.png")
         render(memorySettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-memory.png")
+        render(settingsSectionView(.display), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-display.png")
         render(projectEditView(), size: projectEditSize(fields: 3), to: "\(outputDir)/settings-project-add.png")
         print("RenderPreview: done")
         exit(0)
@@ -3512,6 +3513,23 @@ enum RenderPreview {
             editedSinceStart: true, enforcedPending: true, templateVersion: 1, builtinTemplateVersion: 3
         ))
         model.selectSection(.tmux)
+        return SettingsSheetView(model: model)
+    }
+
+    /// A Settings page opened on `section`, over the preview's stand-in clients: the Display page, which the fixtures above
+    /// don't open.
+    @MainActor
+    private static func settingsSectionView(_ section: SettingsSection) -> some View {
+        let model = SettingsSheetModel(
+            presentation: SettingsSheetPresentation(
+                mutationClient: SettingsPreviewMutationClient(),
+                modelClient: nil,
+                effortClient: nil,
+                runtime: RuntimeStore(sourceLabel: "preview")
+            ),
+            dismiss: {}
+        )
+        model.selectSection(section)
         return SettingsSheetView(model: model)
     }
 

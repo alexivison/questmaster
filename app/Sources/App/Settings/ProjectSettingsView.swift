@@ -4,11 +4,8 @@ import SwiftUI
 /// The Project settings page's layout: the display name and colour, edited in place, then the Memory section. A name saves
 /// when its typing ends, and a colour saves as it is picked; the Memory section's switch and Edit memory action sit under them.
 enum ProjectSettingsMetrics {
-    /// The label column's width. The control takes what the row has left, less the gap between them.
-    static let labelWidth: CGFloat = 300
-    static let fieldWidth = SettingsMetrics.columnWidth - labelWidth - Space.section
     static let editButtonWidth: CGFloat = 160
-    /// From the name and colour rows to the Memory heading: a group of blocks apart.
+    /// From the name and colour rows to the Memory section, and from the Memory section to the Delete row: a group of blocks apart.
     static let blockGap = Space.group
 }
 
@@ -45,9 +42,9 @@ struct ProjectSettingsView: View {
                 colorRow
             }
             VStack(alignment: .leading, spacing: Space.section) {
-                SettingsPageHeading(
+                SettingsSectionHeading(
                     title: "Memory",
-                    description: "The note is added to this project's sessions when they start."
+                    subtitle: "The note is added to this project's sessions when they start."
                 )
                 memoryRow
                 editMemoryRow
@@ -59,7 +56,7 @@ struct ProjectSettingsView: View {
     private var nameRow: some View {
         SettingsPageRow(
             title: "Display name",
-            description: "The name shown in the tracker and the Projects list. Clear it to use the folder's name."
+            description: "Shown in the tracker. Clear it to use the folder's name."
         ) {
             FormTextField(
                 text: $model.nameText,
@@ -69,14 +66,14 @@ struct ProjectSettingsView: View {
                 onFocusChanged: model.nameFocusChanged
             )
             .accessibilityLabel("Display name")
-            .frame(width: ProjectSettingsMetrics.fieldWidth, height: ControlHeight.field)
+            .frame(width: SettingsMetrics.fieldWidth, height: ControlHeight.field)
         }
     }
 
     private var colorRow: some View {
         SettingsPageRow(
             title: "Color",
-            description: "The color shown for this project in the tracker and other parts."
+            description: "The color shown for this project in the tracker."
         ) {
             ModalColorInput(
                 color: $model.color,
@@ -85,7 +82,7 @@ struct ProjectSettingsView: View {
                 onFocus: { model.focusByClick(.color) },
                 onChange: model.colorPickedByClick
             )
-            .frame(width: ProjectSettingsMetrics.fieldWidth, height: ControlHeight.field)
+            .frame(width: SettingsMetrics.fieldWidth, height: ControlHeight.field)
         }
         .background(FocusSink(nonce: model.colorFocus.sinkNonce))
     }
@@ -110,18 +107,12 @@ struct ProjectSettingsView: View {
     /// until a Questmaster session is attached.
     private var editMemoryRow: some View {
         let availability = model.memoryEdit
-        return HStack(alignment: .center, spacing: Space.section) {
-            Text(memoryCaption(availability))
-                .font(Font(AppFonts.settingsDescription))
-                .foregroundStyle(AppPalette.textBody.swiftUI)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        return SettingsPageRow(title: "Memory note", description: memoryCaption(availability)) {
             Button("Edit memory", action: model.editMemory)
                 .buttonStyle(OutlineButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
                 .disabled(!availability.isAvailable || model.isOpeningMemory)
         }
-        .padding(Space.row)
-        .stateRow(model.focus == .editMemory ? .highlighted : .rest, cornerRadius: Space.row)
+        .settingsRowHighlight(model.focus == .editMemory ? .highlighted : .rest)
     }
 
     /// The page's last row: the project's removal, with its one line and a red Delete. Return on the stop, or the button,
@@ -135,8 +126,7 @@ struct ProjectSettingsView: View {
                 .buttonStyle(DangerButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
                 .disabled(model.isDeleting)
         }
-        .padding(Space.row)
-        .stateRow(model.focus == .delete ? .highlighted : .rest, cornerRadius: Space.row)
+        .settingsRowHighlight(model.focus == .delete ? .highlighted : .rest)
     }
 
     private func memoryCaption(_ availability: ProjectMemoryEditAvailability) -> String {
@@ -151,8 +141,8 @@ struct ProjectSettingsView: View {
     }
 }
 
-/// The page's breadcrumb over the section rule: a back arrow, then "Projects - <name>". The arrow and "Projects" both go back
-/// to the Projects list, with a click as the keys' Esc does.
+/// The page's breadcrumb over the rule: a back arrow, then "Projects - <name>". The arrow and "Projects" both go back
+/// to the Projects list, with a click as the keys' Esc does. The title is the page title, 14pt regular.
 private struct ProjectPageHeading: View {
     let title: ProjectPageTitle
     let onBack: () -> Void
@@ -171,10 +161,10 @@ private struct ProjectPageHeading: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                .font(Font(AppFonts.settingsSectionTitle))
-                .foregroundStyle(AppPalette.text.swiftUI)
+                .font(Font(AppFonts.settingsPageTitle))
+                .foregroundStyle(AppPalette.textBody.swiftUI)
             }
-            SettingsSectionRule(width: SettingsMetrics.columnWidth)
+            SettingsRule()
         }
     }
 }

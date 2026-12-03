@@ -78,7 +78,7 @@ struct SettingsProjectRow: View {
         return ZStack(alignment: .topLeading) {
             BaselineText(project.name, font: AppFonts.questLogBody, color: nameColor, baseline: ProjectRowMetrics.nameBaseline)
                 .lineLimit(1)
-            BaselineText(ProjectPathDisplay.shortened(project.path, homeDirectory: NSHomeDirectory()), font: AppFonts.monoSmall, color: look.meta.color, baseline: ProjectRowMetrics.pathBaseline)
+            BaselineText(ProjectPathDisplay.shortened(project.path, homeDirectory: NSHomeDirectory()), font: AppFonts.questLogBody, color: look.meta.color, baseline: ProjectRowMetrics.pathBaseline)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -156,7 +156,7 @@ struct SettingsFolderRow: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.trailing, ProjectRowMetrics.folderCountTrailingInset)
-            BaselineText(ProjectPathDisplay.shortened(folder.path, homeDirectory: NSHomeDirectory()), font: AppFonts.monoSmall, color: look.meta.color, baseline: ProjectRowMetrics.pathBaseline)
+            BaselineText(ProjectPathDisplay.shortened(folder.path, homeDirectory: NSHomeDirectory()), font: AppFonts.questLogBody, color: look.meta.color, baseline: ProjectRowMetrics.pathBaseline)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.trailing, ProjectRowMetrics.glyphSide)

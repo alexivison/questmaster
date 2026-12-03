@@ -16,15 +16,15 @@ struct MemoryPageView: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Space.section) {
                     SettingsPageHeading(
                         title: "Memory",
-                        description: "Edit the settings for how memory is handled in Questmaster"
+                        subtitle: "Edit the settings for how memory is handled in Questmaster"
                     )
-                    .padding(.bottom, Space.section)
-                    globalRow
-                        .padding(.bottom, Space.group)
-                    lists
+                    VStack(alignment: .leading, spacing: Space.group) {
+                        globalRow
+                        lists
+                    }
                 }
                 .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
             }
@@ -72,15 +72,12 @@ struct MemoryPageView: View {
 
     /// One list: its title over a rule, then a row per project in the user's order.
     private func column(title: String, projects: [TrackerProject], toEnabled: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Space.item) {
-            Text(title)
-                .font(Font(AppFonts.settingsLabel))
-                .foregroundStyle(AppPalette.textBody.swiftUI)
-            Rectangle()
-                .fill(AppPalette.line.swiftUI)
-                .frame(height: Token.Size.divider)
-            ForEach(projects) { project in
-                chip(project, toEnabled: toEnabled)
+        VStack(alignment: .leading, spacing: Space.section) {
+            SettingsSectionHeading(title: title)
+            VStack(alignment: .leading, spacing: Space.item) {
+                ForEach(projects) { project in
+                    chip(project, toEnabled: toEnabled)
+                }
             }
         }
     }

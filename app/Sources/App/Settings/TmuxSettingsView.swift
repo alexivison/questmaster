@@ -132,13 +132,14 @@ struct TmuxSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.section) {
-                header
+                SettingsPageHeading(title: "Tmux")
                 if let details = model.details {
                     status(details)
                     actions(details)
                     results
                 } else if let error = model.errorMessage {
                     Text(error)
+                        .font(Font(AppFonts.settingsText))
                         .foregroundStyle(AppPalette.textBody.swiftUI)
                 }
             }
@@ -147,29 +148,19 @@ struct TmuxSettingsView: View {
         .frame(width: SettingsMetrics.columnWidth)
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Space.item) {
-            Text("Tmux")
-                .font(Font(AppFonts.settingsSectionTitle))
-                .foregroundStyle(AppPalette.text.swiftUI)
-            SettingsSectionRule(width: SettingsMetrics.columnWidth)
-        }
-        .padding(.top, Space.section)
-    }
-
     private func status(_ details: TmuxSettingsModel) -> some View {
         VStack(alignment: .leading, spacing: Space.item) {
             Text(details.status.config)
                 .textSelection(.enabled)
-                .font(Font(AppFonts.settingsLabel))
+                .font(Font(AppFonts.settingsText))
                 .foregroundStyle(AppPalette.textBody.swiftUI)
             Text("Server \(details.status.effectiveLabel) · \(details.serverCaption)")
             if details.showsEditedSinceStart { Text("Edited since the server started") }
             if details.showsEnforcedPending { Text("Questmaster settings change pending") }
             if details.showsNewerTemplate { Text("A newer built-in template is available. qm tmux config template prints it.") }
         }
-        .font(Font(AppFonts.settingsDescription))
-        .foregroundStyle(AppPalette.textBody.swiftUI)
+        .font(Font(AppFonts.settingsDetail))
+        .foregroundStyle(AppPalette.textMeta.swiftUI)
     }
 
     private func actions(_ details: TmuxSettingsModel) -> some View {
@@ -191,8 +182,8 @@ struct TmuxSettingsView: View {
                 .disabled(!details.canPerform(action) || model.isBusy)
             if let caption {
                 Text(caption)
-                    .font(Font(AppFonts.settingsDescription))
-                    .foregroundStyle(AppPalette.textBody.swiftUI)
+                    .font(Font(AppFonts.settingsDetail))
+                    .foregroundStyle(AppPalette.textMeta.swiftUI)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { model.perform(action) }
@@ -205,15 +196,19 @@ struct TmuxSettingsView: View {
     @ViewBuilder
     private var results: some View {
         if let message = model.message {
-            Text(message).foregroundStyle(AppPalette.textBody.swiftUI)
+            Text(message)
+                .font(Font(AppFonts.settingsText))
+                .foregroundStyle(AppPalette.textBody.swiftUI)
         }
         if let error = model.errorMessage {
-            Text(error).foregroundStyle(AppPalette.textBody.swiftUI)
+            Text(error)
+                .font(Font(AppFonts.settingsText))
+                .foregroundStyle(AppPalette.textBody.swiftUI)
         }
         ForEach(Array((model.checkResult?.errors ?? model.operationErrors).enumerated()), id: \.offset) { _, error in
             Text(error)
                 .textSelection(.enabled)
-                .font(Font(AppFonts.settingsDescription))
+                .font(Font(AppFonts.settingsText))
                 .foregroundStyle(AppPalette.textBody.swiftUI)
         }
     }

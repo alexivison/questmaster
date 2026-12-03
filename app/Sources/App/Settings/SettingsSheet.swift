@@ -38,32 +38,30 @@ struct SettingsSheetPresentation: Identifiable {
     var openTmuxConfig: TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
 }
 
-/// settings-models.svg, widened to the sheet's 1200 x 940: the sections as pill tabs down the left (280 wide), and the
-/// selected section on the right (860 wide): the agent tabs and availability switch, then a "Master" and a "Worker" section,
-/// each a bold title over a vine-ended rule and separate searchable model and reasoning fields.
+/// Settings (Settings (Models and Reasoning).svg), widened to the sheet's 1200 x 940: the sections as pill tabs down the left,
+/// as wide as their longest title, and the selected section on the right: the agent tabs and the availability switch, then a
+/// "Master" and a "Worker" section, each a title and subtitle over a straight rule and separate searchable model and reasoning fields.
 enum SettingsMetrics {
     static let inset = PanelMetrics.contentInset
-    static let sidebarWidth: CGFloat = 280
+    /// The sidebar is as wide as its longest page title in the pill label font, past the label's lead and a trailing inset,
+    /// rounded up to the 5pt grid. A longer title, or a terminal font with wider characters, widens it.
+    static let sidebarWidth: CGFloat = {
+        let widest = SettingsSidebar.pages
+            .map { ($0.title as NSString).size(withAttributes: [.font: AppFonts.pillTab]).width }
+            .max() ?? 0
+        return ((PillTabMetrics.labelLead + widest + sidebarTrailingInset) / Space.row).rounded(.up) * Space.row
+    }()
+    /// After the longest title: the design leaves about 16 there, and 15 is one item gap and one row step.
+    static let sidebarTrailingInset = Space.item + Space.row
     static let columnSpacing = Space.section
     static let columnWidth = SettingsSheetModel.sheetSize.width - 2 * inset - sidebarWidth - columnSpacing
     static let sidebarSpacing = Space.item
     /// A section's glyph fills its tab's 20pt icon square. The keylined brain, folder and terminal measure 15 x 15, 15 x 14
     /// and 15 x 13 there, against the SF symbols' 15.6 x 15, 16.3 x 13.2 and 16.0 x 12.5 that the tab fitted into that square.
     static let sectionIconSide: CGFloat = PillTabMetrics.iconSide
-    /// The availability row follows the agent tabs by one section gap.
-    static let availabilityOffset = PillTabMetrics.rowHeight + Space.section
-    static let availabilityHeight = ControlHeight.field + Space.row
-    /// The first role section follows the availability row by one group gap.
-    static let firstSectionBaseline = availabilityOffset + availabilityHeight + Space.group
-    /// Each role section title sits 175 below the previous one.
-    static let sectionPitch: CGFloat = 175
-    /// From a section title's baseline: its rule, then each row's picker top, 55 apart (a field and the 20 between).
-    static let ruleDrop: CGFloat = 15
-    static let firstRowDrop: CGFloat = 35
-    static let rowPitch = pickerHeight + Space.section
-    static let labelWidth: CGFloat = 150
-    static let labelBaseline = FormFieldMetrics.baseline
-    static let pickerHeight = ControlHeight.field
+    /// A field row's control, at the column's right edge: the design's half-column field, scaled to the 860 column. The row's
+    /// label and description take the rest of the width.
+    static let fieldWidth: CGFloat = 420
     /// The ghost of the picker's value, and the opacities the whole ghost breathes between.
     static let skeletonValueWidth: CGFloat = 40
     static let skeletonPulseFrom = 0.5
@@ -82,10 +80,8 @@ extension SettingsSection {
             return "Memory"
         case .tmux:
             return "Tmux"
-        case .watcher:
-            return "Watcher"
-        case .tracker:
-            return "Tracker"
+        case .display:
+            return "Display"
         }
     }
 
@@ -99,10 +95,8 @@ extension SettingsSection {
             return .artifactMarkdownNotebook
         case .tmux:
             return .discShellTerminal
-        case .watcher:
-            return .watcherEye
-        case .tracker:
-            return .trackerBanner
+        case .display:
+            return .artifactImagePortrait
         }
     }
 }
@@ -110,8 +104,11 @@ extension SettingsSection {
 struct SettingsSheetView: View {
     @StateObject private var model: SettingsSheetModel
 
-    /// Role groups shown for the active tab, top-to-bottom.
-    private static let roleGroups = [("master", "Master"), ("worker", "Worker")]
+    /// The Models page's role sections, top to bottom, each with its title and subtitle.
+    private static let roleGroups = [
+        RoleGroup(role: "master", title: "Master", subtitle: "Default settings for master sessions"),
+        RoleGroup(role: "worker", title: "Worker", subtitle: "Default settings for worker sessions"),
+    ]
 
     init(presentation: SettingsSheetPresentation, dismiss: @escaping () -> Void) {
         _model = StateObject(wrappedValue: SettingsSheetModel(presentation: presentation, dismiss: dismiss))
@@ -198,45 +195,15 @@ struct SettingsSheetView: View {
                 MemoryPageView(model: model.memory)
             case .tmux:
                 TmuxSettingsView(model: model.tmux)
-            case .watcher:
-                watcherColumn
-            case .tracker:
-                TrackerSettingsView(model: model)
+            case .display:
+                DisplaySettingsView(model: model)
             }
         }
         .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
     }
 
-    private var watcherColumn: some View {
-        VStack(alignment: .leading, spacing: Space.section) {
-            VStack(alignment: .leading, spacing: Space.item) {
-                Text("Watcher")
-                    .font(Font(AppFonts.settingsSectionTitle))
-                    .foregroundStyle(AppPalette.text.swiftUI)
-                SettingsSectionRule(width: SettingsMetrics.columnWidth)
-            }
-            VStack(alignment: .leading, spacing: Space.item) {
-                Text("Reviewer command")
-                    .font(Font(AppFonts.settingsLabel))
-                    .foregroundStyle(AppPalette.textBody.swiftUI)
-                FormTextField(
-                    text: Binding(get: { model.reviewerCommand }, set: model.setReviewerCommand),
-                    placeholder: PullRequestReviewerPreference.defaultCommand,
-                    focusNonce: model.reviewerFocusNonce,
-                    focused: model.reviewerFocused,
-                    onFocusChanged: model.setReviewerEditing
-                )
-                .accessibilityLabel("Reviewer command")
-                Text("The PR URL is passed as the final argument. Clear the field to use \(PullRequestReviewerPreference.defaultCommand).")
-                    .font(Font(AppFonts.settingsDescription))
-                    .foregroundStyle(AppPalette.settingsDescription.swiftUI)
-            }
-        }
-        .padding(.top, Space.section)
-    }
-
     private var modelsColumn: some View {
-        ZStack(alignment: .topLeading) {
+        VStack(alignment: .leading, spacing: Space.section) {
             PillTabRow(
                 tabs: model.state.agents.map { .agent($0) },
                 selectedID: model.state.selectedAgent,
@@ -248,11 +215,12 @@ struct SettingsSheetView: View {
                     }
                 }
             )
-            availabilityRow
-            ForEach(Array(Self.roleGroups.enumerated()), id: \.offset) { offset, group in
-                roleSection(role: group.0, title: group.1)
-                    .offset(y: SettingsMetrics.firstSectionBaseline + CGFloat(offset) * SettingsMetrics.sectionPitch)
-                    .zIndex(RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == group.0 ? 1 : 0)
+            VStack(alignment: .leading, spacing: Space.group) {
+                availabilityRow
+                ForEach(Self.roleGroups, id: \.role) { group in
+                    roleSection(group)
+                        .zIndex(RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == group.role ? 1 : 0)
+                }
             }
         }
     }
@@ -260,61 +228,49 @@ struct SettingsSheetView: View {
     private var availabilityRow: some View {
         let agent = model.state.selectedAgent
         let agentName = AgentKind.displayName(for: agent)
-        return HStack(alignment: .center, spacing: Space.section) {
-            VStack(alignment: .leading, spacing: Space.row) {
-                Text("Enable Agent")
-                    .font(Font(AppFonts.settingsLabel))
-                    .foregroundStyle(AppPalette.textBody.swiftUI)
-                Text(model.availabilityStatusMessage(for: agent))
-                    .font(Font(AppFonts.settingsDescription))
-                    .foregroundStyle(AppPalette.settingsDescription.swiftUI)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        return SettingsPageRow(title: "Enable Agent", description: model.availabilityStatusMessage(for: agent)) {
             Toggle("Enable \(agentName)", isOn: Binding(
                 get: { model.isAgentEnabled(agent) },
                 set: { model.setAgentEnabled(agent, enabled: $0) }
             ))
             .labelsHidden()
             .toggleStyle(SettingsSwitchStyle())
-            .overlay {
-                if model.isAvailabilityToggleFocused(for: agent) {
-                    Capsule()
-                        .strokeBorder(OutlineLook.field(focused: true).border.color.swiftUI, lineWidth: Token.Size.divider)
-                        .allowsHitTesting(false)
-                }
-            }
+            .settingsSwitchFocusRing(model.isAvailabilityToggleFocused(for: agent))
             .accessibilityLabel("Enable \(agentName)")
             .accessibilityValue(model.availabilityAccessibilityValue(for: agent))
             .accessibilityHint("Turning this off hides \(agentName) from New Session and blocks launches. Running sessions stay available.")
             .disabled(!model.isAvailabilityLoaded || model.isSavingAvailability(for: agent) || model.isAvailabilityUnverified(for: agent))
         }
-        .frame(width: SettingsMetrics.columnWidth, height: SettingsMetrics.availabilityHeight, alignment: .center)
-        .offset(y: SettingsMetrics.availabilityOffset)
     }
 
-    /// Laid out from the title's baseline, which sits at the section's top.
+    /// A role's title and subtitle over their rule, then its model and reasoning effort fields, each `Space.section` apart.
     @ViewBuilder
-    private func roleSection(role: String, title: String) -> some View {
-        if let rowIndex = model.state.index(agent: model.state.selectedAgent, role: role) {
+    private func roleSection(_ group: RoleGroup) -> some View {
+        if let rowIndex = model.state.index(agent: model.state.selectedAgent, role: group.role) {
             let row = model.state.rows[rowIndex]
             let unavailable = !model.canUseAvailability(for: row.agent)
-            ZStack(alignment: .topLeading) {
-                BaselineText(title, font: AppFonts.settingsSectionTitle, color: AppPalette.text, baseline: 0)
-                SettingsSectionRule(width: SettingsMetrics.columnWidth)
-                    .offset(y: SettingsMetrics.ruleDrop)
-                roleField(role: role, field: .model, title: "Model", isLoading: !row.hasResolvedModelOptions)
-                .offset(y: SettingsMetrics.firstRowDrop)
-                .zIndex(model.state.focusedField == .model ? 1 : 0)
-                roleField(role: role, field: .effort, title: "Reasoning effort", isLoading: !row.hasResolvedEffortOptions)
-                .offset(y: SettingsMetrics.firstRowDrop + SettingsMetrics.rowPitch)
+            VStack(alignment: .leading, spacing: Space.section) {
+                SettingsSectionHeading(title: group.title, subtitle: group.subtitle)
+                roleField(
+                    role: group.role,
+                    field: .model,
+                    title: "Model",
+                    description: "The default \(group.role) model",
+                    isLoading: !row.hasResolvedModelOptions
+                )
+                roleField(
+                    role: group.role,
+                    field: .effort,
+                    title: "Reasoning effort",
+                    description: "The default \(group.role) reasoning effort",
+                    isLoading: !row.hasResolvedEffortOptions
+                )
             }
-            .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
             .opacity(model.isAvailabilityLoaded && unavailable ? Token.Opacity.dimmed : 1)
         }
     }
 
-    private func roleField(role: String, field: RoleDefaultField, title: String, isLoading: Bool) -> some View {
+    private func roleField(role: String, field: RoleDefaultField, title: String, description: String, isLoading: Bool) -> some View {
         let agent = model.state.selectedAgent
         let focused = !model.isAvailabilityToggleFocused(for: agent)
             && RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == role
@@ -322,33 +278,39 @@ struct SettingsSheetView: View {
         let unavailable = !model.canUseAvailability(for: agent)
         let disabled = model.isAvailabilityLoaded && unavailable
         let waiting = !model.isAvailabilityLoaded || (!unavailable && isLoading)
-        return SettingsRoleRow(title: title, isLoading: waiting) {
-            if disabled {
-                SettingsSavedDefaultControl(
-                    value: model.savedDefault(agent: agent, role: role, field: field),
-                    accessibilityLabel: "\(role) \(title)"
-                )
-            } else {
-                FormTextField(
-                    text: Binding(
-                        get: { model.state.text(role: role, field: field) },
-                        set: { model.typePickerText($0, role: role, field: field) }
-                    ),
-                    placeholder: "Not configured",
-                    focusNonce: model.focusNonce(role: role, field: field),
-                    focused: focused,
-                    onFocusChanged: { editing in
-                        if editing { model.search(role: role, field: field) }
-                    }
-                )
-                .accessibilityLabel("\(role) \(title)")
-                .suggestionDropdown(focused && model.state.showsPickerSuggestions ? SuggestionDropdown(
-                    rows: model.state.pickerSuggestions.map(\.label),
-                    highlightedIndex: model.state.pickerWindow.visibleHighlightIndex,
-                    onSelect: { model.pickSuggestion(visibleRow: $0) }
-                ) : nil)
+        return SettingsPageRow(title: title, description: description) {
+            Group {
+                if waiting {
+                    SettingsSkeletonControl()
+                } else if disabled {
+                    SettingsSavedDefaultControl(
+                        value: model.savedDefault(agent: agent, role: role, field: field),
+                        accessibilityLabel: "\(role) \(title)"
+                    )
+                } else {
+                    FormTextField(
+                        text: Binding(
+                            get: { model.state.text(role: role, field: field) },
+                            set: { model.typePickerText($0, role: role, field: field) }
+                        ),
+                        placeholder: "Not configured",
+                        focusNonce: model.focusNonce(role: role, field: field),
+                        focused: focused,
+                        onFocusChanged: { editing in
+                            if editing { model.search(role: role, field: field) }
+                        }
+                    )
+                    .accessibilityLabel("\(role) \(title)")
+                    .suggestionDropdown(focused && model.state.showsPickerSuggestions ? SuggestionDropdown(
+                        rows: model.state.pickerSuggestions.map(\.label),
+                        highlightedIndex: model.state.pickerWindow.visibleHighlightIndex,
+                        onSelect: { model.pickSuggestion(visibleRow: $0) }
+                    ) : nil)
+                }
             }
+            .frame(width: SettingsMetrics.fieldWidth, height: ControlHeight.field)
         }
+        .zIndex(model.state.focusedField == field ? 1 : 0)
     }
 }
 
@@ -381,54 +343,11 @@ private struct AgentAvailabilitySetAck: Decodable {
     let enabled: Bool
 }
 
-/// The rule under a section title: a 1pt line with the Quest Log's rule vines at each end. `QuestLogArt`
-/// draws them about its rule at y 206 from x 20; here they hang off a line at the frame's top.
-struct SettingsSectionRule: View {
-    let width: CGFloat
-
-    private static let svgRuleY: CGFloat = 206
-    private static let svgVineLeft: CGFloat = 20
-    private static let svgVineRight: CGFloat = 453
-    /// The vine art stands 8 above the line and 9 below it, inside a 20pt band; the line runs 4 in from each end, into
-    /// the vines' path data.
-    private static let svgReachAbove: CGFloat = 8
-    private static let bandHeight: CGFloat = 20
-    private static let svgLineInset: CGFloat = 4
-
-    var body: some View {
-        Canvas { context, _ in
-            let color = GraphicsContext.Shading.color(AppPalette.line.swiftUI)
-            let dy = Self.svgReachAbove - Self.svgRuleY
-            let pieces = QuestLogArt.ruleVineLeft.map { (SVGPath.parse($0.d, dx: -Self.svgVineLeft, dy: dy), $0.evenOdd) }
-                + QuestLogArt.ruleVineRight.map { (SVGPath.parse($0.d, dx: width - Self.svgVineRight, dy: dy), $0.evenOdd) }
-            for (path, evenOdd) in pieces {
-                context.fill(path, with: color, style: FillStyle(eoFill: evenOdd))
-            }
-            context.fill(Path(CGRect(x: Self.svgLineInset, y: Self.svgReachAbove, width: width - 2 * Self.svgLineInset, height: Token.Size.divider)), with: color)
-        }
-        .frame(width: width, height: Self.bandHeight)
-        .offset(y: -Self.svgReachAbove)
-    }
-}
-
-/// A label and the same searchable field used in New Session, with no description line.
-private struct SettingsRoleRow<Input: View>: View {
+/// A role section on the Models page: its role, and the title and subtitle over its fields.
+private struct RoleGroup {
+    let role: String
     let title: String
-    let isLoading: Bool
-    @ViewBuilder var input: () -> Input
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Space.item) {
-            BaselineText(title, font: AppFonts.settingsLabel, color: AppPalette.text, baseline: SettingsMetrics.labelBaseline)
-                .frame(width: SettingsMetrics.labelWidth, alignment: .leading)
-            if isLoading {
-                SettingsSkeletonControl()
-            } else {
-                input()
-            }
-        }
-        .frame(width: SettingsMetrics.columnWidth, height: SettingsMetrics.pickerHeight, alignment: .topLeading)
-    }
+    let subtitle: String
 }
 
 /// A ghost of the picker, shown in its place until its options resolve: the picker's own field chrome around a ghost of
@@ -458,11 +377,10 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var focusNonces: [String: [RoleDefaultField: Int]] = [:]
     @Published private(set) var sinkNonce = 0
     @Published private(set) var reviewerCommand: String
-    /// The Watcher's command field is the page's focused stop: highlighted, and typed into only while `reviewerEditing`.
-    @Published private(set) var reviewerFocused = false
+    /// The Display page's focused stop: one sprite size, or the reviewer command, which is typed into only while `reviewerEditing`.
+    @Published private(set) var displayStop = DisplayStop.sprite(.attached)
     @Published private(set) var reviewerEditing = false
     @Published private(set) var reviewerFocusNonce = 0
-    @Published private(set) var focusedSpriteSetting = TrackerSpriteSetting.attached
     @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
     let projects: SettingsProjectsModel
     let projectSettings: ProjectSettingsModel
@@ -772,9 +690,7 @@ final class SettingsSheetModel: ObservableObject {
             projectSettings.leave()
         }
         state.endPickerSearch()
-        reviewerFocused = next == .watcher
         reviewerEditing = false
-        focusedSpriteSetting = .attached
         sinkNonce += 1
         section = next
         showFirstStop(of: next)
@@ -785,7 +701,8 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     /// Every page opens on its first stop, highlighted: Models on its master model, or on its agent switch while the agent is
-    /// off; Projects, Memory and Tmux on their first row or action. A project's page, the tracker and the Watcher set their own.
+    /// off; Projects, Memory and Tmux on their first row or action; Display on its attached sprite size. A project's page
+    /// sets its own.
     private func showFirstStop(of page: SettingsSection) {
         switch page {
         case .modelsAndReasoning:
@@ -798,7 +715,9 @@ final class SettingsSheetModel: ObservableObject {
             memory.showFirstRow()
         case .tmux:
             tmux.showFirstAction()
-        case .project, .tracker, .watcher:
+        case .display:
+            displayStop = .sprite(.attached)
+        case .project:
             break
         }
     }
@@ -813,22 +732,22 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     func setSpriteSize(_ size: TrackerSpriteSize, for setting: TrackerSpriteSetting) {
-        focusedSpriteSetting = setting
+        displayStop = .sprite(setting)
         guard spriteSize(for: setting) != size else { return }
         spriteSizes[setting] = size
         setting.save(size, in: defaults)
     }
 
-    /// The Watcher's command field gained or lost the keyboard: a click into it starts typing, and leaving it stops.
+    /// The reviewer command field gained or lost the keyboard: a click into it starts typing, and leaving it stops.
     func setReviewerEditing(_ editing: Bool) {
-        guard section == .watcher else { return }
-        reviewerFocused = true
+        guard section == .display else { return }
+        displayStop = .reviewer
         reviewerEditing = editing
     }
 
     /// Return on the command field: the field takes the typing.
     private func beginReviewerEditing() {
-        reviewerFocused = true
+        displayStop = .reviewer
         reviewerEditing = true
         reviewerFocusNonce += 1
     }
@@ -958,16 +877,16 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     /// Whether the focused stop takes typed text now: a model or reasoning search, a project's name being typed in or its
-    /// colour search, or the Watcher's command being typed in.
+    /// colour search, or the Display page's command being typed in.
     private var isEditingFocusedStop: Bool {
         switch section {
         case .modelsAndReasoning:
             return state.pickerMode == .search
         case .project:
             return projectSettings.isEditing
-        case .watcher:
+        case .display:
             return reviewerEditing
-        case .projects, .memory, .tracker, .tmux:
+        case .projects, .memory, .tmux:
             return false
         }
     }
@@ -1018,10 +937,10 @@ final class SettingsSheetModel: ObservableObject {
             projectSettings.activate()
         case .memory:
             memory.submit()
-        case .tracker:
-            break
-        case .watcher:
-            beginReviewerEditing()
+        case .display:
+            if displayStop == .reviewer {
+                beginReviewerEditing()
+            }
         case .tmux:
             tmux.performFocused()
         }
@@ -1055,7 +974,7 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     /// Leaves the focused field or search: a model or reasoning search ends, a name being typed is saved, a colour search
-    /// ends, and the Watcher's command stops taking the typing.
+    /// ends, and the reviewer command stops taking the typing.
     private func leaveEditing() {
         guard isEditingFocusedStop else {
             return
@@ -1066,9 +985,9 @@ final class SettingsSheetModel: ObservableObject {
         case .project:
             projectSettings.leaveEditing()
             sinkNonce += 1
-        case .watcher:
+        case .display:
             endReviewerEditing()
-        case .projects, .memory, .tracker, .tmux:
+        case .projects, .memory, .tmux:
             break
         }
     }
@@ -1087,11 +1006,8 @@ final class SettingsSheetModel: ObservableObject {
             memory.moveHighlight(by: delta)
         case .tmux:
             tmux.moveFocus(delta)
-        case .tracker:
-            moveSpriteSettingFocus(delta)
-        case .watcher:
-            // The command field is the page's only stop.
-            break
+        case .display:
+            moveDisplayStop(delta)
         }
     }
 
@@ -1100,13 +1016,15 @@ final class SettingsSheetModel: ObservableObject {
         switch section {
         case .modelsAndReasoning:
             cycleFocusedValue(delta)
-        case .tracker:
-            setSpriteSize(spriteSize(for: focusedSpriteSetting).stepped(by: delta), for: focusedSpriteSetting)
+        case .display:
+            if case .sprite(let setting) = displayStop {
+                setSpriteSize(spriteSize(for: setting).stepped(by: delta), for: setting)
+            }
         case .project:
             projectSettings.cycleColor(delta)
         case .memory:
             memory.cycle(delta)
-        case .projects, .tmux, .watcher:
+        case .projects, .tmux:
             break
         }
     }
@@ -1134,11 +1052,11 @@ final class SettingsSheetModel: ObservableObject {
         sinkNonce += 1
     }
 
-    /// The Tracker's two sizes, in order and wrapping: j and k move the highlight between them.
-    private func moveSpriteSettingFocus(_ delta: Int) {
-        let all = TrackerSpriteSetting.allCases
-        let index = all.firstIndex(of: focusedSpriteSetting) ?? 0
-        focusedSpriteSetting = all[((index + delta) % all.count + all.count) % all.count]
+    /// The Display page's stops in order, wrapping: the two sprite sizes, then the reviewer command. j and k move between them.
+    private func moveDisplayStop(_ delta: Int) {
+        let stops = DisplayStop.all
+        let index = stops.firstIndex(of: displayStop) ?? 0
+        displayStop = stops[((index + delta) % stops.count + stops.count) % stops.count]
     }
 
     /// A model or reasoning search takes its own keys (`SettingsKeys.searchCommand`): the arrows move its suggestions, Return
@@ -1163,7 +1081,7 @@ final class SettingsSheetModel: ObservableObject {
             return handlePickerKey(press)
         case .project:
             return projectSettings.handleColorKey(press)
-        case .projects, .memory, .tracker, .watcher, .tmux:
+        case .projects, .memory, .display, .tmux:
             return false
         }
     }
