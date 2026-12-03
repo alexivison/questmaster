@@ -16,7 +16,7 @@ commit the keyboard cursor; a row the pointer only crossed needs a click. The
 one exception is the tracker while it has the keys: hover moves its cursor
 (`highlightOnHover`, real pointer motion only), and its list doesn't scroll to
 a cursor the pointer moved, and drops a key scroll still queued
-(`PointerCursor`). A pill tab is already `item`
+(`PointerCursor`). A resting pill tab is `item`
 filled, so tabs have no hover look.
 
 A region has the keys while it's focused and no modal is drawn
@@ -43,9 +43,9 @@ again where it was when the keys come back.
 | | highlighted (`RowLook.raisedHighlighted`) | `line` fill, one step above the surface (an `item` fill would vanish on it), `textSelected`, meta `textMetaHighlighted` |
 | | under the pointer | 1pt `controlBorder` outline, no fill; text, icon and meta as at rest |
 | Lasting-selection row | selected (`RowLook.selected`) | `item` fill, **bold** `textSelected`; the Quest Log's card also keeps its `controlBorder` border |
-| Tab (agent tabs, Settings sidebar) | rest (`OutlineLook.tabRest`) | `line` outline, `textBody` |
-| | selected (`.tabSelected`) | `controlBorder` outline, `textSelected` |
-| | selected, area unfocused (`.tabSelectedUnfocused`) | `controlBorder` outline, `textBody` |
+| Tab (agent tabs, Settings sidebar) | rest (`OutlineLook.tabRest`) | `item` fill, `line` outline, `textBody`; the disc `item` with a `line` ring |
+| | selected (`.tabSelected`) | `line` fill (raised), `controlBorder` outline, `textSelected`; the disc `panel` with a `controlBorder` ring |
+| | selected, area unfocused (`.tabSelectedUnfocused`) | as selected, `textBody` |
 | Text tab (the Worker Log's worker tabs, the Quest Log's project tabs, the Artifacts' Session/All) | rest (`TextTabLook.rest`) | no outline or fill, `textMeta`, regular |
 | | under the pointer (`.hovered`) | `textBody`, regular |
 | | selected (`TextTabLook.tab`) | **bold**, the selected tab's label colour: `textSelected` while the panel has the keys, `textBody` without them; the pointer adds nothing |

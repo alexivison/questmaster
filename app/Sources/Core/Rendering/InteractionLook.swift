@@ -131,24 +131,34 @@ public struct RowLook: Equatable, Sendable {
     }
 }
 
-/// A tab's, a field's or a frame's outline and label.
+/// A tab's, a field's or a frame's outline, label and, for a pill tab, fill.
 public struct OutlineLook: Equatable, Sendable {
     public let border: StateColor
     public let label: StateColor
-    /// A highlighted or selected tab's disc sinks to the panel colour (new-session.svg).
+    /// A pill tab's fill: `item` at rest, and `line` while highlighted or selected, so the pill reads raised over
+    /// the panel. Nil for an outline with no fill (a field, a dock frame).
+    public let fill: StateColor?
+    /// A highlighted or selected tab's disc sinks to the panel colour (new-session.svg); a resting disc is `item`.
     public let recessed: Bool
 
-    public static let tabRest = OutlineLook(border: .line, label: .textBody, recessed: false)
-    /// Highlighted or selected. Tabs carry no gold or brass.
-    public static let tabSelected = OutlineLook(border: .controlBorder, label: .textSelected, recessed: true)
-    public static let tabSelectedUnfocused = OutlineLook(border: .controlBorder, label: .textBody, recessed: true)
+    public init(border: StateColor, label: StateColor, fill: StateColor? = nil, recessed: Bool) {
+        self.border = border
+        self.label = label
+        self.fill = fill
+        self.recessed = recessed
+    }
+
+    public static let tabRest = OutlineLook(border: .line, label: .textBody, fill: .item, recessed: false)
+    /// Highlighted or selected: the pill is raised in `line`. Tabs carry no gold or brass.
+    public static let tabSelected = OutlineLook(border: .controlBorder, label: .textSelected, fill: .line, recessed: true)
+    public static let tabSelectedUnfocused = OutlineLook(border: .controlBorder, label: .textBody, fill: .line, recessed: true)
     public static let fieldRest = OutlineLook(border: .line, label: .textBody, recessed: false)
     public static let fieldFocused = OutlineLook(border: .controlBorder, label: .textBody, recessed: false)
     /// A dock's 2pt frame: it lifts one step while the dock has keyboard focus.
     public static let frameRest = OutlineLook(border: .lineSoftSubtle, label: .textBody, recessed: false)
     public static let frameFocused = OutlineLook(border: .controlBorder, label: .textBody, recessed: false)
 
-    /// The keys and a click move a tab row's selection; an unfocused row dims it one step. A pill tab is already
+    /// The keys and a click move a tab row's selection; an unfocused row dims it one step. A resting pill tab is
     /// `item` filled, so the pointer adds no hover look.
     public static func tab(selected: Bool, areaFocused: Bool) -> OutlineLook {
         guard selected else { return .tabRest }

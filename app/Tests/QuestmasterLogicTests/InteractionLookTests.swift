@@ -50,6 +50,8 @@ struct InteractionLookTests {
         expect(OutlineLook.frame(focused: false) == .frameRest && OutlineLook.frame(focused: true) == .frameFocused, "a dock frame lifts with focus")
         expect(OutlineLook.tabSelected.recessed && OutlineLook.tabSelectedUnfocused.recessed, "a selected tab's disc is recessed")
         expect(!OutlineLook.tabRest.recessed, "a resting tab's disc is not recessed")
+        expect(OutlineLook.tabRest.fill == .item && OutlineLook.tabSelected.fill == .line && OutlineLook.tabSelectedUnfocused.fill == .line, "a pill tab rests on item and is raised on line when highlighted or selected, dimmed or not")
+        expect(OutlineLook.fieldRest.fill == nil && OutlineLook.frameFocused.fill == nil, "a field and a dock frame have no fill")
         let button = { (active: Bool, on: Bool, hovered: Bool) in ActionBarButtonLook.of(active: active, on: on, hovered: hovered) }
         let recessed = button(false, false, false), raised = button(true, false, false), on = button(false, true, false)
         expect(recessed.fill == .well && recessed.border == .lineSoftSubtle && recessed.icon == .textMeta && !recessed.filled, "a resting action-bar button is a recessed well with a soft border and a meta line glyph")
@@ -127,7 +129,7 @@ struct InteractionLookTests {
         let rows = [RowLook.rest, .hovered, .highlighted, .highlightedUnfocused, .selected, .shellRest, .shellCursor, .shellSelectedCursor]
         expect(rows.filter(\.bold) == [.selected, .shellSelectedCursor], "only a lasting selection (the viewed shell, under the cursor or not) should be bold")
         let rowColors = rows.flatMap { [$0.fill, $0.outline, $0.text, $0.meta, $0.icon, $0.iconBorder].compactMap { $0 } }
-        let outlineColors = [OutlineLook.tabRest, .tabSelected, .tabSelectedUnfocused, .fieldRest, .fieldFocused, .frameRest, .frameFocused].flatMap { [$0.border, $0.label] }
+        let outlineColors = [OutlineLook.tabRest, .tabSelected, .tabSelectedUnfocused, .fieldRest, .fieldFocused, .frameRest, .frameFocused].flatMap { [$0.border, $0.label] + [$0.fill].compactMap { $0 } }
         for color in rowColors + outlineColors {
             expect(color != .accent && color != .brassActive, "rows, tabs and fields carry no gold or brass, got \(color)")
         }
@@ -232,7 +234,7 @@ struct InteractionLookTests {
     }
 
     private static func levels(_ look: OutlineLook) -> [Double] {
-        [look.border.luminance, look.label.luminance]
+        [look.fill?.luminance ?? 0, look.border.luminance, look.label.luminance]
     }
 
     /// Each step is at least as bright as the one below in every part, and brighter in one.

@@ -5,8 +5,9 @@ import SwiftUI
 /// Pill tabs (new-session.svg's agent tabs, settings-models.svg's agent tabs and sidebar): a 25-high pill
 /// with scalloped ends, a 30pt disc holding the icon 10 in, and the 10pt label on a baseline 16.5 down,
 /// 45 in. A tab without an icon has no disc: the pill alone, its label centred on
-/// the same baseline. It draws its `OutlineLook`: the outline and disc ring in its border colour, the label in its
-/// label colour, and a highlighted or selected tab's disc recessed to the panel colour. It is one accessibility
+/// the same baseline. It draws its `OutlineLook`: the pill in its fill (`item` at rest, `line` while highlighted or
+/// selected), the outline and disc ring in its border colour, the label in its label colour, and a highlighted or
+/// selected tab's disc recessed to the panel colour. It is one accessibility
 /// element: its label, "Selected" as the value while selected, and its help.
 struct PillTab: View {
     let title: String
@@ -42,7 +43,7 @@ struct PillTab: View {
 
     private var pill: some View {
         PillTabShape()
-            .fill(AppPalette.item.swiftUI)
+            .fill(look.fill?.color.swiftUI ?? Color.clear)
             .overlay(PillTabShape().stroke(borderColor.swiftUI, lineWidth: 2 * Token.Size.divider))
             .clipShape(PillTabShape())
             .frame(height: PillTabMetrics.height)
