@@ -11,14 +11,14 @@ Detail lives in project skills: read the file the "Skills index" row names first
   mechanics, and CLI behavior. The shared master prompt may suggest using
   Questmaster workers. User and project instructions set delegation policy,
   reviewer cadence, model preferences, and general practices.
-- Master launches alone get the shared voice rules and mapped archetype from
-  `internal/agent/prompts/`. Claude and Pi append the voice, and Codex passes it
-  through `developer_instructions`. Reclassing takes effect at the next fresh
+- Master launches get the shared voice rules and mapped archetype from
+  `internal/agent/prompts/` (Claude and Pi append the voice; Codex passes it
+  through `developer_instructions`). Reclassing takes effect at the next fresh
   launch. A Continue or restart that resumes a recorded Claude or Codex
-  conversation keeps the voice it recorded until that conversation is compacted.
-  Pi applies a new voice on Continue as a labelled update, and the superseded
-  text stays in the prompt until compaction. Each archetype sets its own degree
-  of older diction, formality and theatre.
+  conversation keeps its recorded voice until compaction; Pi applies a new voice
+  on Continue as a labelled update, and the superseded text stays in the prompt
+  until compaction. Each archetype sets its own degree of older diction,
+  formality and theatre.
 - Branch from a freshly fetched `origin/main` (`git fetch origin`, then
   `git worktree add <path> -b <branch> origin/main`), never from a local `main`:
   it can be stale or still on a history `main` has since rewritten, and a PR
@@ -120,25 +120,23 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   go test -buildvcs=false ./internal/serve -update
   ```
 
-  The tracker session row carries an optional `last_exchange` object, `{"kind": "instructions" | "report", "at": RFC3339}`.
-  It is set only when a master messages a worker or a worker reports to its master, and spawn prompts leave it empty. The
-  class avatar diffs it between payloads to play its message and report cues (`TrackerAvatarEventDetector`), so status and
-  action entries don't change it. Old decoders ignore the key (no `ServeProtocolVersion` bump).
+  The tracker session row carries an optional `last_exchange` object, `{"kind": "instructions" | "report", "at": RFC3339}`,
+  set only when a master messages a worker or a worker reports to its master (spawn prompts leave it empty). The class
+  avatar diffs it between payloads for its message and report cues (`TrackerAvatarEventDetector`). Old decoders ignore the
+  key (no `ServeProtocolVersion` bump).
 
-  The row also carries `active_subagents`, the count of sub-agents the session has running. Only Claude reports them: the
-  hooks add an id on `SubagentStart` and remove it on `SubagentStop` (a stop with no matching start is ignored, and so is a
-  start with no agent type or an `internal` one), and both `starting` and `stopped` clear the set. A finished turn keeps its
-  sub-agents until they stop. The key is omitted at zero (no `ServeProtocolVersion` bump).
+  The row also carries `active_subagents`, the count of running sub-agents. Only Claude reports them: the hooks add an id
+  on `SubagentStart` and remove it on `SubagentStop` (a stop with no matching start is ignored, and so is a start with no
+  agent type or an `internal` one); `starting` and `stopped` clear the set, and a finished turn keeps its sub-agents until
+  they stop. Omitted at zero (no `ServeProtocolVersion` bump).
   Quest rows carry optional `attachments` (id, name, stored path and size in bytes). Files are private copies in
   `quest-files`, capped at 20 per quest and 25 MiB each; add/edit mutations accept `attach_paths` and edit accepts
   `detach_ids`. Removing an attachment or its quest removes the copy. These fields are additive.
-  Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the
-  `model` and `reasoning_effort` it reported at start. Rows may also carry
-  `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever the
-  mode), each omitted when the launch took its default; the Worker Log's worker tag shows the
-  reported value, else the requested one. All are additive, and `questmaster status <id>`
-  and each `questmaster workers` entry carry the same five keys. The tag's turn
-  time is `elapsed_since`, as on the plates.
+  Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the `model` and `reasoning_effort` it
+  reported at start, plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever
+  the mode; each omitted when the launch took its default). The Worker Log's worker tag shows the reported value, else
+  the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `questmaster status <id>`
+  and each `questmaster workers` entry carry the same five keys.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
   outside active work, separate from narration and the Worker Log, and additive.
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never in `state.jsonl` (storage
@@ -147,22 +145,22 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   app never asks, so no `ServeProtocolVersion` bump.
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
-  `pull_requests_rev`. Unknown states are excluded; the object is omitted
-  when all counts are zero. It is additive (no protocol bump).
+  `pull_requests_rev`. Unknown states are excluded and the object is omitted when all
+  counts are zero. Additive (no protocol bump).
   Memory switches are additive (no protocol bump). The tracker snapshot carries
-  `memory_disabled` while the global switch is off, and each project row carries
-  `memory_disabled` while that project's own switch is off; both are omitted when on.
+  `memory_disabled` while the global switch is off, and each project row carries it
+  while that project's own switch is off; both omit it when on.
   `memory.enable` (`{enabled: bool}`) sets the global switch. `project.memory.enable`
   (`{project_id, enabled: bool}`) sets one listed project's switch and refuses an unknown
-  project. Both reply with `{enabled, project_id}`, where `project_id` is set only for a
+  project. Both reply with `{enabled, project_id}`; `project_id` is set only for a
   project's switch.
   `project.delete` (`{project_id}`) hides a listed project (no protocol bump): the
   project leaves the snapshot's `projects` and `unlisted_folders`, and its sessions show ungrouped.
-  It clears the name, the order entry, the color and the memory switch, and keeps sessions,
-  quests, artifacts and the memory note. The registry keeps the folder path with a `hidden`
-  flag, so a discovered repo or added folder stays hidden until `project.add` adds the folder
-  again, which shows it. It refuses an unknown project, and a project with a running session
-  (or an unreadable tmux inventory). It replies `{project_id, deleted: true}`.
+  It clears the name, order entry, color and memory switch, and keeps sessions, quests,
+  artifacts and the memory note. The registry keeps the folder path with a `hidden` flag, so a
+  discovered repo or added folder stays hidden until `project.add` adds it again. It refuses
+  an unknown project, and a project with a running session (or an unreadable tmux inventory).
+  It replies `{project_id, deleted: true}`.
   Managed rows and `qm status` expose optional `health` with creation time
   and the current native conversation's observed metrics. See
   [session health](docs/session-health-research.md) for event sources and field semantics.
@@ -195,10 +193,13 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   through `send master`. A question that still reaches a launcher (Codex user input or
   MCP elicitation, a Pi extension dialog) is held, reported to the master and answered
   by a plain send (`launcher.Held`; rules in `tmux-lifecycle`).
-- Workers ask the master for clarification through `send master`, rather than an
-  ask-user tool. The daemon's `worker-attention` job alerts masters between
-  turns when a live, registered worker blocks or stays working without activity.
-  See `tmux-lifecycle` for alert timing and acknowledgements.
+- Workers ask the master through `send master`, not an ask-user tool. The daemon's
+  `worker-attention` job alerts masters between turns when a live, registered worker
+  blocks or stays working without activity (timing and acknowledgements: `tmux-lifecycle`).
+- **Worker guard** (`tmux-lifecycle` `references/worker-guard.md`): before a worker's tool
+  calls on Claude, Codex and Pi, `questmaster guard check` blocks a few destructive or
+  secret-reading actions unless its master approved that exact call once. A guardrail, not a
+  security boundary; keep the three harnesses in step.
 - **Project memory** is the user's local Markdown note for one project:
   `<state root>/memory/<project key>/note.md`, with `project.json` beside it naming
   the project. The cap is 8 KiB (8192 bytes), and the note must be UTF-8 with tabs
@@ -210,10 +211,9 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   session (a master, a worker or a plain shell, in any project) running the same edit
   for the project's folder. It refuses a project the tracker does not list and a
   session it does not know, and it has no read or write method for the note. That
-  window runs the edit through the session's shell as an interactive shell (`$SHELL -i`,
-  or `/bin/sh` when `SHELL` is unset), so `EDITOR` and `VISUAL` exported in an
-  interactive startup file (`.zshrc`, `.bashrc`) are seen; login-only files are not
-  read. Memory is on by default. `<state root>/memory/settings.json` holds the switches,
+  window runs the edit in an interactive shell (`$SHELL -i`, or `/bin/sh` when `SHELL`
+  is unset), so `EDITOR` and `VISUAL` exported in `.zshrc` or `.bashrc` are seen;
+  login-only files are not read. Memory is on by default. `<state root>/memory/settings.json` holds the switches,
   `{"enabled": bool, "projects": {"<project ID>": {"enabled": bool}}}`: `enabled` is the
   global switch and each project entry is that project's switch. A missing file, key or
   entry means on. A file that cannot be read counts as on at launch and in the tracker,
@@ -227,10 +227,10 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   `questmaster memory enable|disable` sets a project's switch (`--project`, else the
   current directory's project), or the global one with `--global`. Show and edit work
   whatever the switches say. A fresh launch picks up a changed note. Continue and restart
-  resume the recorded conversation instead: on Claude and Codex the conversation keeps the
-  note it recorded until compaction, and on Pi a changed note comes as a labelled update and
-  a cleared note as a removed-section addendum, both until compaction. Compaction keeps the
-  note on Codex and Pi by source, and on Claude by its binary; Claude is not yet live-tested.
+  resume the recorded conversation instead: Claude and Codex keep the note they recorded
+  until compaction; on Pi a changed note comes as a labelled update and a cleared one as a
+  removed-section addendum, both until compaction. Compaction keeps the note on Codex and
+  Pi by source, and on Claude by its binary; Claude is not yet live-tested.
 
 ## Swift app
 

@@ -46,15 +46,15 @@ var memoryPromptGuide = strings.TrimSpace(memoryGuideMD)
 
 // masterPrompt is the canonical system prompt for master sessions.
 var masterPrompt = strings.TrimRight(masterPromptMD, "\n") + `
-(4) ` + commonPromptGuide + `
-(5) ` + questPromptGuide + `
-(6) ` + artifactPromptGuide
+(6) ` + commonPromptGuide + `
+(7) ` + questPromptGuide + `
+(8) ` + artifactPromptGuide
 
 // workerPrompt is the canonical system prompt for worker sessions.
 var workerPrompt = strings.TrimRight(workerPromptMD, "\n") + `
-(3) ` + commonPromptGuide + `
-(4) ` + questPromptGuide + `
-(5) ` + artifactPromptGuide
+(5) ` + commonPromptGuide + `
+(6) ` + questPromptGuide + `
+(7) ` + artifactPromptGuide
 
 //go:embed prompts/class_voice.md
 var classVoiceMD string

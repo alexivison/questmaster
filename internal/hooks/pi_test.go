@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 func TestMain(m *testing.M) {
@@ -134,6 +136,62 @@ func TestPiActivityHookUsesQuestmasterBinAndWaitsForBoundedHook(t *testing.T) {
 	out, err := piNodeCommand(t, ctx, node, filepath.Join("testdata", "pi_hook_bin.mjs"), extension, binary).CombinedOutput()
 	if err != nil {
 		t.Fatalf("Pi hook binary check: %v\n%s", err, out)
+	}
+}
+
+// TestPiGuardBlocksThroughTheBinary drives the extension's tool_call handler
+// against the real binary, a worker and a master (testdata/pi_guard.mjs).
+func TestPiGuardBlocksThroughTheBinary(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node is unavailable")
+	}
+	if err := exec.Command(node, "--experimental-strip-types", "-e", "").Run(); err != nil {
+		t.Skip("Node TypeScript type stripping is unavailable")
+	}
+	extension, err := filepath.Abs(filepath.Join("assets", "questmaster-pi-messaging.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "questmaster")
+	build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", binary, "../..")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build guard binary: %v\n%s", err, output)
+	}
+	root := filepath.Join(dir, "state")
+	store, err := state.NewStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := []state.AgentManifest{{Name: "pi", Role: "agent", Mode: state.ModeHeadless}}
+	master := state.Manifest{SessionID: "qm-piguard-m", Cwd: dir, Agents: agents}
+	worker := state.Manifest{SessionID: "qm-piguard-w", Cwd: dir, Agents: agents}
+	worker.SetExtra("parent_session", master.SessionID)
+	for _, m := range []state.Manifest{master, worker} {
+		if err := store.Create(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	marker := filepath.Join(dir, "binary-ran")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	out, err := piNodeCommand(t, ctx, node, filepath.Join("testdata", "pi_guard.mjs"), extension, binary, root,
+		worker.SessionID, master.SessionID,
+		script("fail", "cat >/dev/null\nexit 3"),
+		script("garbage", "cat >/dev/null\necho 'not json'"),
+		script("marker", "cat >/dev/null\necho \"$@\" >> '"+marker+"'"),
+		marker,
+	).CombinedOutput()
+	if err != nil {
+		t.Fatalf("Pi guard check: %v\n%s", err, out)
 	}
 }
 

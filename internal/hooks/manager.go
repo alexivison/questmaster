@@ -46,6 +46,13 @@ func logf(opts InstallOptions, format string, args ...interface{}) {
 //go:embed assets/questmaster-state.sh
 var ScriptTemplate string
 
+// GuardScriptTemplate is the embedded worker-guard hook script, for the
+// harnesses whose hooks run a command (Claude and Codex). It passes the
+// harness's tool call to `questmaster guard check` and prints the verdict.
+//
+//go:embed assets/questmaster-guard.sh
+var GuardScriptTemplate string
+
 // Status enumerates the per-agent installation states reported by
 // `questmaster hooks status`.
 type Status string
@@ -204,4 +211,9 @@ func (m *Manager) selection(agents []string) []string {
 // for installer implementations (and tests).
 func RenderScript(agent string) string {
 	return strings.ReplaceAll(ScriptTemplate, "__AGENT__", agent)
+}
+
+// RenderGuardScript fills the embedded guard script for a given agent.
+func RenderGuardScript(agent string) string {
+	return strings.ReplaceAll(GuardScriptTemplate, "__AGENT__", agent)
 }

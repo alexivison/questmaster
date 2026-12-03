@@ -75,6 +75,54 @@ func TestWorkerPromptKeepsOrchestrationWithMaster(t *testing.T) {
 	}
 }
 
+func TestPromptsExplainTheWorkerGuard(t *testing.T) {
+	for _, want := range []string{
+		"A guard blocks a few worker actions",
+		"names the rule and a grant ID",
+		"Do not work around it",
+		`questmaster send master "<grant ID, the exact command, and why it is needed>"`,
+		"retry the exact same call",
+	} {
+		if !strings.Contains(workerPrompt, want) {
+			t.Errorf("worker prompt missing guard rule %q", want)
+		}
+	}
+	for _, want := range []string{
+		"Your workers are guarded",
+		"questmaster guard list <worker-id>",
+		"approve only what the assignment needs",
+		"questmaster guard approve <worker-id> <grant-id>",
+		"questmaster guard deny <worker-id> <grant-id>",
+	} {
+		if !strings.Contains(masterPrompt, want) {
+			t.Errorf("master prompt missing guard rule %q", want)
+		}
+	}
+	if strings.Contains(workerPrompt, "questmaster guard approve") || strings.Contains(workerPrompt, "guard deny") {
+		t.Error("the worker prompt must not tell a worker how to approve its own request")
+	}
+}
+
+// Each numbered rule opens its own line, and no number repeats.
+func TestPromptRulesAreNumberedOnce(t *testing.T) {
+	for name, prompt := range map[string]string{"master": masterPrompt, "worker": workerPrompt} {
+		seen := map[string]bool{}
+		for _, line := range strings.Split(prompt, "\n") {
+			if len(line) < 4 || line[0] != '(' || line[2] != ')' || line[1] < '1' || line[1] > '9' {
+				continue
+			}
+			if seen[line[:3]] {
+				t.Errorf("%s prompt numbers a rule %s twice", name, line[:3])
+			}
+			seen[line[:3]] = true
+		}
+		// The worker's rule (1) shares the HARD RULES line, so it is not counted.
+		if len(seen) < 6 {
+			t.Errorf("%s prompt has %d numbered rules at a line start, want at least 6", name, len(seen))
+		}
+	}
+}
+
 func TestClassVoiceDefinitions(t *testing.T) {
 	t.Parallel()
 

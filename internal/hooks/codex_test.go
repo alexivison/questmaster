@@ -67,16 +67,19 @@ func currentCodexHooksJSON(t *testing.T, c *CodexInstaller) []byte {
 		if i > 0 {
 			b.WriteString(",\n")
 		}
-		command, err := json.Marshal(c.commandString(event))
-		if err != nil {
-			t.Fatalf("encode command: %v", err)
+		var handlers []string
+		for _, cmd := range c.handlerCommands(event) {
+			command, err := json.Marshal(cmd)
+			if err != nil {
+				t.Fatalf("encode command: %v", err)
+			}
+			handlers = append(handlers, fmt.Sprintf("{\"timeout\": %d, \"command\": %s, \"type\": \"command\"}", codexHookTimeoutSec, command))
 		}
 		fmt.Fprintf(
 			&b,
-			"    %s: [{\"hooks\": [{\"timeout\": %d, \"command\": %s, \"type\": \"command\"}], \"_questmaster\": %q}]",
+			"    %s: [{\"hooks\": [%s], \"_questmaster\": %q}]",
 			strconv.Quote(event.Event),
-			codexHookTimeoutSec,
-			command,
+			strings.Join(handlers, ", "),
 			AssetTag,
 		)
 	}
@@ -313,9 +316,14 @@ func TestCodexTagRoundTripPreservesCodexSchema(t *testing.T) {
 		if entry["_questmaster"] != AssetTag {
 			t.Errorf("round-trip lost questmaster tag: %+v", entry)
 		}
-		hooks, ok := entry["hooks"].([]interface{})
-		if !ok || len(hooks) != 1 {
-			t.Errorf("round-trip hook handler wrong shape: %+v", entry)
+	}
+	hooksByEvent := codexHookMap(t, readCodexHooks(t, c))
+	for _, event := range codexEvents {
+		group, _ := hooksByEvent[event.Event].([]interface{})
+		entry, _ := group[0].(map[string]interface{})
+		handlers, ok := entry["hooks"].([]interface{})
+		if !ok || len(handlers) != len(c.handlerCommands(event)) {
+			t.Errorf("round-trip %s handlers wrong shape: %+v", event.Event, entry)
 		}
 	}
 	if got := c.Status(); got.Status != StatusCurrent {

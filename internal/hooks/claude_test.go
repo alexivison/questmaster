@@ -190,7 +190,7 @@ func TestClaudeInstallSkipsCurrentSettingsWithoutReformatting(t *testing.T) {
   "hooks": {
     "Notification": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh blocked", "type": "command"}]}],
     "SessionEnd": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh stopped", "type": "command"}]}],
-    "PreToolUse": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh tool_start", "type": "command"}]}],
+    "PreToolUse": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh tool_start", "type": "command"}]}, {"matcher": "Bash|Read|Grep", "hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-guard.sh", "type": "command"}]}],
     "SubagentStart": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh subagent_start", "type": "command"}]}],
     "SubagentStop": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh subagent_stop", "type": "command"}]}],
     "SessionStart": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh starting", "type": "command"}]}],
@@ -391,10 +391,11 @@ func TestClaudeInstallPreservesUserManagedHooks(t *testing.T) {
 		t.Error("SessionStart: questmaster entry not appended")
 	}
 
-	// PreToolUse: user-managed matcher block, user-managed no-matcher block, and questmaster block.
+	// PreToolUse: user-managed matcher block, user-managed no-matcher block, and
+	// questmaster's state block and guard block.
 	preArr, _ := hooks["PreToolUse"].([]interface{})
-	if len(preArr) != 3 {
-		t.Errorf("PreToolUse: want 3 entries (matcher + user-managed + questmaster), got %d", len(preArr))
+	if len(preArr) != 4 {
+		t.Errorf("PreToolUse: want 4 entries (matcher + user-managed + questmaster state + guard), got %d", len(preArr))
 	}
 	if !entryMatchesField(preArr, "matcher", "Bash") {
 		t.Error("PreToolUse: user-managed Bash matcher block was removed")

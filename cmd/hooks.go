@@ -14,10 +14,11 @@ func newHooksCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "hooks",
 		Short: "Manage per-agent state hooks (install, status, uninstall)",
-		Long: `Manage the agent-native hooks that drive questmaster's state tracker.
+		Long: `Manage the agent-native hooks that drive questmaster's state tracker and
+the worker guard (see "questmaster guard --help").
 
-The installer uses Claude settings.json and a script, Codex hooks.json and a
-script with trusted_hash config, and a Pi extension and marker. Re-running
+The installer uses Claude settings.json and two scripts, Codex hooks.json and
+two scripts with trusted_hash config, and a Pi extension and marker. Re-running
 install is idempotent.`,
 	}
 

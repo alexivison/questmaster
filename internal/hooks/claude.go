@@ -47,13 +47,23 @@ const claudeScriptCommandPath = "~/.claude/hooks/questmaster-state.sh"
 // earlier installer versions, which install then rewrites.
 const claudeScriptCommandToken = "questmaster-state.sh"
 
+// The worker guard is a second PreToolUse block next to the state hook's: its
+// own script, scoped by matcher to the tools it checks. The token identifies it
+// the way claudeScriptCommandToken identifies the state hook.
+const (
+	claudeGuardScriptName  = "questmaster-guard.sh"
+	claudeGuardCommandPath = "~/.claude/hooks/" + claudeGuardScriptName
+	claudeGuardToken       = claudeGuardScriptName
+	claudeGuardMatcher     = "Bash|Read|Grep"
+)
+
 // claudeHookTimeoutSec is the timeout written into each hook entry. The
 // hook bounds itself well under it.
 const claudeHookTimeoutSec = 5
 
 // ClaudeInstaller manages the Claude Code hook surface. Writes the
-// script to ~/.claude/hooks/questmaster-state.sh and merges hook entries
-// into ~/.claude/settings.json — Claude Code does not load hooks from
+// scripts to ~/.claude/hooks/questmaster-state.sh and questmaster-guard.sh and
+// merges hook entries into ~/.claude/settings.json — Claude Code does not load hooks from
 // settings.local.json, so writing there is a no-op.
 type ClaudeInstaller struct {
 	// Home is the resolved Claude config directory (~/.claude or
@@ -80,6 +90,10 @@ func (c *ClaudeInstaller) Name() string { return "claude" }
 
 func (c *ClaudeInstaller) scriptPath() string {
 	return filepath.Join(c.Home, "hooks", "questmaster-state.sh")
+}
+
+func (c *ClaudeInstaller) guardScriptPath() string {
+	return filepath.Join(c.Home, "hooks", claudeGuardScriptName)
 }
 
 func (c *ClaudeInstaller) settingsPath() string {
@@ -117,9 +131,10 @@ func (c *ClaudeInstaller) Uninstall() error {
 	if err := c.removeFromSettings(); err != nil {
 		return err
 	}
-	scriptPath := c.scriptPath()
-	if err := os.Remove(scriptPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove claude script: %w", err)
+	for _, path := range []string{c.scriptPath(), c.guardScriptPath()} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove claude script: %w", err)
+		}
 	}
 	return nil
 }
@@ -129,11 +144,8 @@ func (c *ClaudeInstaller) Status() Report {
 	if c.Home == "" {
 		return Report{Agent: "claude", Status: StatusNotInstalled, Detail: "home dir not resolved"}
 	}
-	scriptPath := c.scriptPath()
-	scriptOK := false
-	if data, err := os.ReadFile(scriptPath); err == nil {
-		scriptOK = string(data) == RenderScript("claude")
-	}
+	scriptOK := fileHasBody(c.scriptPath(), RenderScript("claude")) &&
+		fileHasBody(c.guardScriptPath(), RenderGuardScript("claude"))
 	settings, err := c.loadSettings()
 	if err != nil {
 		return Report{Agent: "claude", Status: StatusOutdated, Detail: fmt.Sprintf("settings unreadable: %v", err)}
@@ -150,7 +162,14 @@ func (c *ClaudeInstaller) Status() Report {
 			current++
 		}
 	}
-	want := len(claudeEvents)
+	preToolUse, _ := hooks["PreToolUse"].([]interface{})
+	if found, ok := claudeGuardState(preToolUse); found {
+		present++
+		if ok {
+			current++
+		}
+	}
+	want := len(claudeEvents) + 1
 	switch {
 	case !scriptOK && present == 0:
 		return Report{Agent: "claude", Status: StatusNotInstalled}
@@ -166,30 +185,44 @@ func (c *ClaudeInstaller) Status() Report {
 }
 
 func (c *ClaudeInstaller) writeScriptWithOptions(opts InstallOptions) error {
-	body := []byte(RenderScript("claude"))
-	if opts.DryRun {
-		if existing, err := os.ReadFile(c.scriptPath()); err == nil && string(existing) == string(body) {
-			return nil
+	for _, script := range []struct{ path, body string }{
+		{c.scriptPath(), RenderScript("claude")},
+		{c.guardScriptPath(), RenderGuardScript("claude")},
+	} {
+		if err := c.writeOneScript(opts, script.path, script.body); err != nil {
+			return err
 		}
-		logf(opts, "questmaster: dry-run: would write Claude hook script %s", c.scriptPath())
+	}
+	return nil
+}
+
+func (c *ClaudeInstaller) writeOneScript(opts InstallOptions, path, body string) error {
+	if opts.DryRun {
+		if !fileHasBody(path, body) {
+			logf(opts, "questmaster: dry-run: would write Claude hook script %s", path)
+		}
 		return nil
 	}
-	dir := filepath.Join(c.Home, "hooks")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("mkdir claude hooks: %w", err)
 	}
-	tmp := c.scriptPath() + ".tmp"
-	if err := os.WriteFile(tmp, body, 0o755); err != nil {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(body), 0o755); err != nil {
 		return fmt.Errorf("write claude script: %w", err)
 	}
 	if err := os.Chmod(tmp, 0o755); err != nil {
 		return fmt.Errorf("chmod claude script: %w", err)
 	}
-	if err := os.Rename(tmp, c.scriptPath()); err != nil {
+	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
 		return fmt.Errorf("rename claude script: %w", err)
 	}
 	return nil
+}
+
+func fileHasBody(path, body string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && string(data) == body
 }
 
 func (c *ClaudeInstaller) loadSettings() (map[string]interface{}, error) {
@@ -273,14 +306,19 @@ func (c *ClaudeInstaller) mergeOurEntries(settings map[string]interface{}) bool 
 		if _, current := claudeEntryState(existing, e); current {
 			continue
 		}
-		hooks[e.Event] = append(dropQuestmasterEntries(existing), c.buildEntry(e))
+		hooks[e.Event] = append(dropEntries(existing, claudeScriptCommandToken), c.buildEntry(e))
+		changed = true
+	}
+	preToolUse, _ := hooks["PreToolUse"].([]interface{})
+	if _, current := claudeGuardState(preToolUse); !current {
+		hooks["PreToolUse"] = append(dropEntries(preToolUse, claudeGuardToken), c.buildGuardEntry())
 		changed = true
 	}
 	return changed
 }
 
 // removeFromSettings drops only questmaster inner hooks (matched by
-// command path containing questmaster-state.sh). Entries whose inner
+// command path containing questmaster-state.sh or questmaster-guard.sh). Entries whose inner
 // hooks array becomes empty are dropped; empty event arrays and an
 // empty `hooks` map are pruned.
 func (c *ClaudeInstaller) removeFromSettings() error {
@@ -304,7 +342,7 @@ func (c *ClaudeInstaller) removeFromSettings() error {
 		if !ok {
 			continue
 		}
-		filtered := dropQuestmasterEntries(arr)
+		filtered := dropEntries(arr, claudeScriptCommandToken, claudeGuardToken)
 		if len(filtered) == 0 {
 			delete(hooks, ev)
 		} else {
@@ -340,16 +378,33 @@ func (c *ClaudeInstaller) buildEntry(e claudeEntry) map[string]interface{} {
 	}
 }
 
+// buildGuardEntry returns the guard's PreToolUse block: matcher-scoped to the
+// tools the guard checks, and synchronous, since its verdict decides the call.
+func (c *ClaudeInstaller) buildGuardEntry() map[string]interface{} {
+	return map[string]interface{}{
+		"matcher": claudeGuardMatcher,
+		"hooks": []interface{}{
+			map[string]interface{}{
+				"type":    "command",
+				"command": claudeGuardCommandPath,
+				"timeout": claudeHookTimeoutSec,
+			},
+		},
+	}
+}
+
 func claudeCommand(e claudeEntry) string {
 	return claudeScriptCommandPath + " " + e.Action
 }
 
-// claudeEntryState reports whether arr, one event's hook entries, holds any
-// questmaster hook, and whether it holds exactly the one buildEntry writes:
-// the same command path, timeout and async flag. Any other questmaster hook
-// there, a legacy absolute path or a duplicate included, makes it stale.
-func claudeEntryState(arr []interface{}, e claudeEntry) (present, current bool) {
-	var ours []map[string]interface{}
+// claudeHook is one inner hook with the entry block that holds it.
+type claudeHook struct {
+	block, hook map[string]interface{}
+}
+
+// hooksNamed returns the inner hooks of arr whose command contains token.
+func hooksNamed(arr []interface{}, token string) []claudeHook {
+	var out []claudeHook
 	for _, item := range arr {
 		obj, ok := item.(map[string]interface{})
 		if !ok {
@@ -361,15 +416,24 @@ func claudeEntryState(arr []interface{}, e claudeEntry) (present, current bool) 
 			if !ok {
 				continue
 			}
-			if cmd, _ := hook["command"].(string); strings.Contains(cmd, claudeScriptCommandToken) {
-				ours = append(ours, hook)
+			if cmd, _ := hook["command"].(string); strings.Contains(cmd, token) {
+				out = append(out, claudeHook{block: obj, hook: hook})
 			}
 		}
 	}
+	return out
+}
+
+// claudeEntryState reports whether arr, one event's hook entries, holds any
+// questmaster state hook, and whether it holds exactly the one buildEntry
+// writes: the same command path, timeout and async flag. Any other questmaster
+// hook there, a legacy absolute path or a duplicate included, makes it stale.
+func claudeEntryState(arr []interface{}, e claudeEntry) (present, current bool) {
+	ours := hooksNamed(arr, claudeScriptCommandToken)
 	if len(ours) != 1 {
 		return len(ours) > 0, false
 	}
-	hook := ours[0]
+	hook := ours[0].hook
 	typ, _ := hook["type"].(string)
 	cmd, _ := hook["command"].(string)
 	async, _ := hook["async"].(bool)
@@ -377,11 +441,28 @@ func claudeEntryState(arr []interface{}, e claudeEntry) (present, current bool) 
 		numericEqual(hook["timeout"], claudeHookTimeoutSec) && async == e.Async
 }
 
-// dropQuestmasterEntries returns arr with questmaster inner hooks removed. An
-// entry whose inner-hooks array becomes empty is dropped entirely;
-// entries with surviving non-questmaster inner hooks are kept with their
-// `matcher` field intact.
-func dropQuestmasterEntries(arr []interface{}) []interface{} {
+// claudeGuardState is claudeEntryState for the guard hook in the PreToolUse
+// entries: exactly one, with the current matcher, command and timeout, and
+// synchronous.
+func claudeGuardState(arr []interface{}) (present, current bool) {
+	ours := hooksNamed(arr, claudeGuardToken)
+	if len(ours) != 1 {
+		return len(ours) > 0, false
+	}
+	block, hook := ours[0].block, ours[0].hook
+	matcher, _ := block["matcher"].(string)
+	typ, _ := hook["type"].(string)
+	cmd, _ := hook["command"].(string)
+	async, _ := hook["async"].(bool)
+	return true, matcher == claudeGuardMatcher && typ == "command" && cmd == claudeGuardCommandPath &&
+		numericEqual(hook["timeout"], claudeHookTimeoutSec) && !async
+}
+
+// dropEntries returns arr with the inner hooks whose command contains any of
+// tokens removed. An entry whose inner-hooks array becomes empty is dropped
+// entirely; entries with surviving inner hooks are kept with their `matcher`
+// field intact.
+func dropEntries(arr []interface{}, tokens ...string) []interface{} {
 	out := make([]interface{}, 0, len(arr))
 	for _, item := range arr {
 		obj, ok := item.(map[string]interface{})
@@ -402,7 +483,7 @@ func dropQuestmasterEntries(arr []interface{}) []interface{} {
 				continue
 			}
 			cmd, _ := ihObj["command"].(string)
-			if strings.Contains(cmd, claudeScriptCommandToken) {
+			if containsAny(cmd, tokens) {
 				continue
 			}
 			kept = append(kept, ih)
@@ -414,6 +495,15 @@ func dropQuestmasterEntries(arr []interface{}) []interface{} {
 		out = append(out, obj)
 	}
 	return out
+}
+
+func containsAny(s string, tokens []string) bool {
+	for _, t := range tokens {
+		if strings.Contains(s, t) {
+			return true
+		}
+	}
+	return false
 }
 
 // dropTaggedEntries keeps entries whose `_questmaster` tag does not equal
