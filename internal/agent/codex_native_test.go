@@ -51,7 +51,9 @@ func TestCodexHeadlessCommandLeavesThreadAndPromptToTheLauncher(t *testing.T) {
 
 	opts.ResumeID, opts.Prompt = "", ""
 	got = provider.BuildCmd(opts)
-	if !strings.Contains(got, "--binary '/bin/codex' --headless --config") || strings.Contains(got, "--resume") || strings.Contains(got, "--prompt") {
+	// Match the flags with their quoted values: the developer instructions can name
+	// other flags, such as spawn's --prompt-file.
+	if !strings.Contains(got, "--binary '/bin/codex' --headless --config") || strings.Contains(got, " --resume '") || strings.Contains(got, " --prompt '") {
 		t.Errorf("a fresh headless command = %s", got)
 	}
 }
