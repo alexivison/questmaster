@@ -55,7 +55,7 @@ func (g *guardFixture) options(harness, session, input string) Options {
 	}
 	return Options{
 		Harness: harness, Session: session, Root: g.state, Stdin: strings.NewReader(input),
-		Environ: environ, Now: func() time.Time { return g.now },
+		Environ: environ, Now: func() time.Time { return g.now }, TempDirs: []string{g.tmp},
 	}
 }
 
@@ -434,6 +434,52 @@ func TestComplexCommandsBlockOnlyWhenTheyMentionARule(t *testing.T) {
 	huge = toolJSON("Bash", map[string]any{"command": strings.Repeat("a ", maxInputBytes)}, g.zone)
 	if d := g.decide(t, HarnessClaude, workerID, huge); d.Block {
 		t.Errorf("oversize input that mentions no rule was blocked: %s", d.Reason)
+	}
+}
+
+// The fixtures inject their own temp directories, so this is the one test of
+// the Env a real check builds: it allows the system temp directories, the
+// platform's os.TempDir and the TMPDIR the environment names, and nothing else.
+func TestProductionEnvAllowsTheRealTempDirs(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	zone := filepath.Join(home, "wt")
+	mkdirs(t, zone)
+	const custom = "/qm-custom-tmp"
+	withTmpdir := func(name string) string {
+		if name == "TMPDIR" {
+			return custom
+		}
+		return ""
+	}
+	none := func(string) string { return "" }
+	check := func(environ func(string) string, command string) bool {
+		t.Helper()
+		v, err := Options{Root: root, Environ: environ}.env(home, zone).CheckCommand(command, zone)
+		if err != nil {
+			t.Fatalf("%q: %v", command, err)
+		}
+		return v == nil
+	}
+	allowed := []string{
+		"rm -rf /tmp/qm-x",
+		"rm -rf /var/tmp/qm-x",
+		"rm -rf /private/tmp/qm-x",
+		"rm -rf " + filepath.Join(os.TempDir(), "qm-x"),
+	}
+	for _, command := range allowed {
+		if !check(none, command) {
+			t.Errorf("%q was blocked", command)
+		}
+	}
+	if !check(withTmpdir, "rm -rf "+custom+"/qm-x") {
+		t.Errorf("a delete inside $TMPDIR was blocked")
+	}
+	if check(none, "rm -rf "+custom+"/qm-x") {
+		t.Errorf("a delete inside a directory no temp list names was allowed")
+	}
+	if check(none, "rm -rf /tmp") {
+		t.Errorf("deleting the temp directory itself was allowed")
 	}
 }
 

@@ -32,33 +32,9 @@ func writeFile(t testing.TB, path, text string) {
 	}
 }
 
-// fixtureRoot makes a directory for a fixture outside every temp directory.
-// The guard lets a worker delete inside /tmp and $TMPDIR, and on Linux
-// t.TempDir() lives there, which would turn every blocked delete into an
-// allowed one. The package directory is not a temp directory.
-func fixtureRoot(t testing.TB) string {
-	t.Helper()
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.MkdirTemp(wd, "guardfix-*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	root = realPath(root)
-	for _, dir := range []string{"/tmp", "/var/tmp", "/private/tmp", "/private/var/tmp"} {
-		if withinOrEqual(root, realPath(dir)) {
-			t.Fatalf("the package directory %s is inside the temp directory %s; run the tests from a checkout outside it", wd, dir)
-		}
-	}
-	return root
-}
-
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
-	root := fixtureRoot(t)
+	root := realPath(t.TempDir())
 	f := &fixture{root: root}
 	f.home = filepath.Join(root, "home")
 	f.zone = filepath.Join(f.home, "Code", "wt")
@@ -78,7 +54,7 @@ func newFixture(t testing.TB) *fixture {
 	writeFile(t, filepath.Join(gitdir, "commondir"), "../..\n")
 	writeFile(t, filepath.Join(f.linked, ".git"), "gitdir: "+gitdir+"\n")
 	f.env = &Env{
-		Home: f.home, StateRoot: f.state, Zone: f.zone,
+		Home: f.home, StateRoot: f.state, Zone: f.zone, TempDirs: []string{f.tmp},
 		Environ: func(name string) string {
 			if name == "TMPDIR" {
 				return f.tmp
@@ -304,8 +280,6 @@ func TestDeleteRule(t *testing.T) {
 		{"glob in zone", "rm -rf build/*", ""},
 		{"zone itself", "rm -rf @ZONE/x", ""},
 		{"temp dir", "rm -rf @TMP/x", ""},
-		{"static tmp", "rm -rf /tmp/qm-test-x", ""},
-		{"private tmp", "rm -rf /private/tmp/qm-test-x", ""},
 		{"tmpdir variable", "rm -rf $TMPDIR/x", ""},
 		{"pwd variable", "rm -rf $PWD/build", ""},
 		{"cd into zone", "cd build && rm -rf *", ""},

@@ -9,8 +9,8 @@ import (
 )
 
 // Env is what the checker knows about the machine and the worker it checks.
-// Every path in it is absolute. Zone, TempDirs and Protected are resolved
-// through symlinks, on first use, because only a delete needs them.
+// Every path in it is absolute. Zone, TempDirs and the protected paths are
+// resolved through symlinks, on first use, because only a delete needs them.
 type Env struct {
 	// Home is the user's home directory.
 	Home string
@@ -19,6 +19,9 @@ type Env struct {
 	// Zone is the worker's worktree: the directory a delete may reach into. It
 	// is empty when unknown, which leaves only the temp directories.
 	Zone string
+	// TempDirs are the temp directories a delete may reach into, inside but
+	// not the directory itself. Production uses DefaultTempDirs.
+	TempDirs []string
 	// Environ reads a process environment variable.
 	Environ func(string) string
 	// Rules says which rules are on.
@@ -28,6 +31,16 @@ type Env struct {
 	zone      string
 	temps     []string
 	protected []string
+}
+
+// DefaultTempDirs are the temp directories of this machine: the usual system
+// ones, the platform's os.TempDir and the TMPDIR the environment names.
+func DefaultTempDirs(environ func(string) string) []string {
+	dirs := []string{"/tmp", "/var/tmp", "/private/tmp", "/private/var/tmp", os.TempDir()}
+	if dir := environ("TMPDIR"); dir != "" {
+		dirs = append(dirs, dir)
+	}
+	return dirs
 }
 
 func (e *Env) environ(name string) string {
@@ -44,11 +57,7 @@ func (e *Env) fill() {
 	if e.Zone != "" {
 		e.zone = realPath(e.Zone)
 	}
-	tmp := []string{"/tmp", "/var/tmp", "/private/tmp", "/private/var/tmp"}
-	if dir := e.environ("TMPDIR"); dir != "" && filepath.IsAbs(dir) {
-		tmp = append(tmp, dir)
-	}
-	e.temps = realPaths(tmp)
+	e.temps = realPaths(e.TempDirs)
 	prot := []string{e.StateRoot}
 	if e.Home != "" {
 		for _, dir := range []string{".claude", ".codex", ".pi"} {

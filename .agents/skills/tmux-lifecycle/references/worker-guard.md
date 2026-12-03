@@ -71,8 +71,8 @@ turn off.
 - **The zone** a delete may reach is the git worktree root found by walking up from the
   manifest's `cwd` (the call's `cwd` if the manifest has none); a stray `~/.git` or `/.git`
   does not count, and then the zone is the cwd. Temp directories (`/tmp`, `/var/tmp`,
-  `$TMPDIR` and their `/private` forms) are also allowed, inside but not the directory
-  itself. Always protected, checked first, even inside the zone: the home directory and its
+  `$TMPDIR`, `os.TempDir()` and their `/private` forms; `guard.DefaultTempDirs`) are also
+  allowed, inside but not the directory itself. Always protected, checked first, even inside the zone: the home directory and its
   parents, `~/.claude`, `~/.codex`, `~/.pi` (and `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
   `PI_HOME`, `PI_CODING_AGENT_DIR`), the state root, and system trees. Paths are resolved
   through symlinks. The home directory itself, the agent paths and the state root are also
@@ -117,4 +117,5 @@ turn off.
   installers, the Pi handler and `testdata/pi_guard.mjs`, which runs the real binary.
 - Run `go test -p 2` on `internal/guard`, `cmd`, `internal/hooks` and `internal/agent`.
   Tests use a temporary `HOME` and state root, never the real `~/.claude`, `~/.codex` or
-  `~/.pi`.
+  `~/.pi`. The temp directories are an injected field (`Env.TempDirs`, `Options.TempDirs`),
+  so a fixture under `t.TempDir()` is not inside them on Linux, where it sits in `/tmp`.

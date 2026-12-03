@@ -51,6 +51,9 @@ type Options struct {
 	Environ func(string) string
 	// Now is the clock (time.Now when nil).
 	Now func() time.Time
+	// TempDirs are the temp directories a worker may delete in
+	// (DefaultTempDirs when nil).
+	TempDirs []string
 }
 
 // Decision is a check's verdict. Block is false for an allowed call.
@@ -128,11 +131,7 @@ func Check(o Options) (Decision, error) {
 	if zoneDir == "" {
 		zoneDir = in.Cwd
 	}
-	env := &Env{
-		Home: home, StateRoot: o.Root, Environ: o.environ, Rules: LoadRules(o.Root),
-		Zone: findWorktree(zoneDir, home),
-	}
-	v, tool, subject, err := evaluate(env, c, in.Cwd)
+	v, tool, subject, err := evaluate(o.env(home, zoneDir), c, in.Cwd)
 	if err != nil {
 		return o.tooComplex(subject, in.Cwd, m)
 	}
@@ -140,6 +139,18 @@ func Check(o Options) (Decision, error) {
 		return Decision{}, nil
 	}
 	return o.decide(m, tool, subject, in.Cwd, v)
+}
+
+// env is what a check knows about the machine and the worker's worktree.
+func (o Options) env(home, zoneDir string) *Env {
+	temps := o.TempDirs
+	if temps == nil {
+		temps = DefaultTempDirs(o.environ)
+	}
+	return &Env{
+		Home: home, StateRoot: o.Root, Environ: o.environ, Rules: LoadRules(o.Root),
+		Zone: findWorktree(zoneDir, home), TempDirs: temps,
+	}
 }
 
 // tooComplex handles a command the guard cannot read through: it blocks it
