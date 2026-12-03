@@ -7,7 +7,18 @@ struct DestructiveConfirmationTests {
         deleteArtifactRemovesFileAndLinks()
         deleteArtifactsRemoveFilesAndLinks()
         deleteQuestsCopyIsExplicit()
+        deleteProjectNamesItAndSaysWhatIsKept()
         print("DestructiveConfirmationTests: all tests passed")
+    }
+
+    private static func deleteProjectNamesItAndSaysWhatIsKept() {
+        let spec = DestructiveConfirmation.deleteProject(name: " Questmaster ", projectID: " /tmp/example-app/.git ")
+        expect(spec.action == .deleteProject, "project delete action mismatch")
+        expect(spec.subjectID == "/tmp/example-app/.git", "project delete subject should be the trimmed project ID")
+        expect(spec.title == "Delete project Questmaster?", "project delete title mismatch: \(spec.title)")
+        expect(spec.message.contains("Its sessions, quests, artifacts and memory note are kept."), "project delete should say what is kept")
+        expect(spec.message.contains("Adding the folder again shows the project."), "project delete should say how to bring it back")
+        expect(spec.confirmLabel == "Delete" && spec.cancelLabel == "Cancel", "project delete labels mismatch")
     }
 
     private static func deleteSessionCopyIsExplicit() {

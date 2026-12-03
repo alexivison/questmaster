@@ -2,7 +2,7 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// Settings > Projects cards, with an arrow column in arrange mode and a quill at rest.
+/// Settings > Projects cards, with an arrow column in arrange mode. A project's page opens from the row itself.
 enum ProjectRowMetrics {
     static let height = ListItemMetrics.height
     static let rowSpacing = ListItemMetrics.spacing
@@ -18,7 +18,7 @@ enum ProjectRowMetrics {
     static let arrowUpTop: CGFloat = 5
     static let arrowDownTop: CGFloat = 30
     /// The trailing glyph's square, `trailingInset` in from the row's trailing edge: the Settings icon side, which is also its
-    /// hit square. The quill at rest and the folder row's `+` sit in it.
+    /// hit square. The folder row's `+` sits in it.
     static let glyphSide = SettingsMetrics.sectionIconSide
     static let trailingInset = ListItemMetrics.textInset
     /// The session count clears the `+`'s square and a `Space.item` gap.
@@ -43,8 +43,8 @@ struct ProjectRowGlyph: View {
 }
 
 /// One project in the Projects list: its name in the project's colour, or the row look's own text without one, and its
-/// folder under it. At rest a click on the row, or its quill, opens its settings page; Return does the same from the
-/// highlight. Arranging puts the arrow column on its left, and a click only highlights the row.
+/// folder under it. At rest a click on the row opens its settings page; Return does the same from the highlight. Arranging
+/// puts the arrow column on its left, and a click only highlights the row.
 struct SettingsProjectRow: View {
     let project: TrackerProject
     let look: RowLook
@@ -59,12 +59,6 @@ struct SettingsProjectRow: View {
                 arrowColumn
             }
             nameAndPath
-            if !arranging {
-                ProjectRowGlyph(icon: .castEditQuill, color: look.icon.color)
-                    .onTapGesture(perform: onOpen)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                    .padding(.trailing, ProjectRowMetrics.trailingInset)
-            }
         }
         .frame(maxWidth: .infinity, minHeight: ProjectRowMetrics.height, maxHeight: ProjectRowMetrics.height, alignment: .topLeading)
         .stateRow(look, scoopRadius: ListItemMetrics.scoopRadius)
@@ -81,7 +75,6 @@ struct SettingsProjectRow: View {
 
     private var nameAndPath: some View {
         let inset = arranging ? ProjectRowMetrics.arrangedTextInset : ProjectRowMetrics.textInset
-        let trailing = ProjectRowMetrics.trailingInset + (arranging ? 0 : ProjectRowMetrics.glyphSide + Space.item)
         return ZStack(alignment: .topLeading) {
             BaselineText(project.name, font: AppFonts.questLogBody, color: nameColor, baseline: ProjectRowMetrics.nameBaseline)
                 .lineLimit(1)
@@ -90,7 +83,7 @@ struct SettingsProjectRow: View {
                 .truncationMode(.middle)
         }
         .padding(.leading, inset)
-        .padding(.trailing, trailing)
+        .padding(.trailing, ProjectRowMetrics.trailingInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
