@@ -3,12 +3,20 @@
 package serve
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/alexivison/questmaster/internal/state"
 )
+
+// ProjectDeleteResult is the reply to project.delete. The project is hidden, not
+// removed: its sessions, quests, artifacts and memory note stay where they are.
+type ProjectDeleteResult struct {
+	ProjectID string `json:"project_id"`
+	Deleted   bool   `json:"deleted"`
+}
 
 // projectUpdatePayload separates an absent field from an empty one. An absent
 // name or color leaves the stored value alone; an empty one clears it.
@@ -85,6 +93,79 @@ func (s *Server) mutateProjectUpdate(raw json.RawMessage) (any, error) {
 		}
 	}
 	return s.project(id)
+}
+
+// mutateProjectDelete deletes a project from the user's view. The project's name,
+// colour, order entry and memory switch are forgotten; its sessions, quests,
+// artifacts and memory note stay. It is refused while a session in the project is
+// running, and an unknown project is refused as the other project mutations refuse it.
+// The colour and memory switch are cleared before the project is hidden, so a failed
+// delete leaves the project listed and a retry finds it.
+func (s *Server) mutateProjectDelete(ctx context.Context, payload mutationPayload) (any, error) {
+	id, err := requiredValue("project_id", payload.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.project(id); err != nil {
+		return nil, err
+	}
+	store := s.mutationStore()
+	if err := s.refuseRunningProject(ctx, store, id); err != nil {
+		return nil, err
+	}
+	if err := state.NewRepoColorStore(store.Root()).Set(id, ""); err != nil {
+		return nil, err
+	}
+	if err := state.NewMemorySettingsStore(store.Root()).ClearProject(id); err != nil {
+		return nil, err
+	}
+	if err := state.NewProjectStore(store.Root()).Update(func(reg *state.ProjectRegistry) error {
+		reg.Hide(id)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return ProjectDeleteResult{ProjectID: id, Deleted: true}, nil
+}
+
+// refuseRunningProject refuses when a session whose folder belongs to the project
+// is running in tmux. An inventory that cannot be read refuses too, so a delete
+// never hides a project whose sessions it could not check.
+func (s *Server) refuseRunningProject(ctx context.Context, store *state.Store, id string) error {
+	router, err := s.mutationRouter(store)
+	if err != nil {
+		return fmt.Errorf("check project sessions: %w", err)
+	}
+	live, err := router.LiveIDs(ctx)
+	if err != nil {
+		return fmt.Errorf("check project sessions: %w", err)
+	}
+	manifests, err := store.DiscoverSessions()
+	if err != nil {
+		return fmt.Errorf("check project sessions: %w", err)
+	}
+	registry, err := state.NewProjectStore(store.Root()).Load()
+	if err != nil {
+		return fmt.Errorf("check project sessions: %w", err)
+	}
+	resolver := state.NewProjectResolver()
+	running := 0
+	for _, manifest := range manifests {
+		if !live[manifest.SessionID] {
+			continue
+		}
+		if project, ok := resolver.Resolve(registry, manifest.Cwd); ok && project.ID == id {
+			running++
+		}
+	}
+	switch running {
+	case 0:
+		return nil
+	case 1:
+		return fmt.Errorf("stop the 1 running session in this project before deleting it")
+	default:
+		return fmt.Errorf("stop the %d running sessions in this project before deleting it", running)
+	}
 }
 
 func (s *Server) mutateProjectReorder(raw json.RawMessage) (any, error) {

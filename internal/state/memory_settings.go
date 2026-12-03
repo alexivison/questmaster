@@ -119,6 +119,20 @@ func (s *MemorySettingsStore) SetProjectEnabled(projectID string, enabled bool) 
 	})
 }
 
+// ClearProject removes one project's switch entry, so the project's memory is on
+// again by default. A project with no entry is left as it is.
+func (s *MemorySettingsStore) ClearProject(projectID string) error {
+	if projectID == "" {
+		return fmt.Errorf("memory settings need a project ID")
+	}
+	return s.update(func(settings *MemorySettings) {
+		delete(settings.Projects, projectID)
+		if len(settings.Projects) == 0 {
+			settings.Projects = nil
+		}
+	})
+}
+
 // update applies change under the directory lock. It reads the file as it is at
 // that moment, so two writers cannot drop each other's switch, and it replaces the
 // file atomically. A file that cannot be read stops the update, so a damaged file

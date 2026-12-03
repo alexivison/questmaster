@@ -1,0 +1,11 @@
+{
+  "protocol_version": 3,
+  "type": "response",
+  "id": "project-delete-request",
+  "ok": true,
+  "topic": "project.delete",
+  "data": {
+    "project_id": "/tmp/questmaster/.git",
+    "deleted": true
+  }
+}
