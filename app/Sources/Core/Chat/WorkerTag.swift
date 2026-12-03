@@ -47,6 +47,12 @@ public struct WorkerTag: Equatable {
         }
     }
 
+    /// Whether the worker runs as a TUI: only then does the tag carry the TUI badge. A headless worker and a row that
+    /// reports no mode show none.
+    public var runsAsTUI: Bool {
+        HeadlessJump.runsAsTUI(worker)
+    }
+
     /// Whether the worker is working: only then does the tag carry a turn time, and the app counts it each second.
     public var isWorking: Bool {
         TrackerStatusClassifier.classify(worker).kind == .working

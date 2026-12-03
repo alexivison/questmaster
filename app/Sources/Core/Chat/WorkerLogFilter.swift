@@ -9,6 +9,8 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
     case item
     /// A worker's free text.
     case message
+    /// A worker switching between headless and a TUI: the mode lines.
+    case possession
     case status
     /// Sub-agents appearing and leaving: summon and dismiss lines.
     case summon
@@ -18,6 +20,7 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
         case .cast: "Cast"
         case .item: "Item"
         case .message: "Message"
+        case .possession: "Possession"
         case .status: "Status"
         case .summon: "Summon"
         }
@@ -30,6 +33,7 @@ extension WorkerChatRecord.Kind {
         case .action: .cast
         case .status: .status
         case .summon, .dismiss: .summon
+        case .mode: .possession
         case .say, .message: .message
         case .report, .instructions: .item
         }

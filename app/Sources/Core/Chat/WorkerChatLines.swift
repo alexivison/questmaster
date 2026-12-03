@@ -9,6 +9,8 @@ public struct WorkerChatSegment: Equatable {
         case working
         case done
         case blocked
+        /// The tag of a worker's mode line, "Summoner's Will": the colour the worker tag's TUI badge shares.
+        case possession
         case rarity(WorkerChatRarity)
     }
 
@@ -60,6 +62,9 @@ struct WorkerChatRecord: Equatable {
         /// A sub-agent started or finished; `text` is its familiar name.
         case summon
         case dismiss
+        /// The worker switched between headless and a TUI. `idle` marks a return to headless the backend made because
+        /// the user had left the TUI idle.
+        case mode(toTUI: Bool, idle: Bool)
     }
 
     let sequence: Int
@@ -207,6 +212,12 @@ public enum WorkerChatLineBuilder {
             return itemSegments(verb: "Summoned", item: text, rarity: .common)
         case .dismiss:
             return itemSegments(verb: "Dismissed", item: text, rarity: .common)
+        case .mode(let toTUI, let idle):
+            let line = [
+                WorkerChatSegment(toTUI ? " Possessed by " : " Released from ", .muted),
+                WorkerChatSegment("[Summoner's Will]", .possession),
+            ]
+            return idle ? line + [WorkerChatSegment(" (idle)", .muted)] : line
         case .say, .message, .action:
             return [WorkerChatSegment(" " + text, .normal)]
         }

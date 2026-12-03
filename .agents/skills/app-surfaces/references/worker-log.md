@@ -4,7 +4,7 @@
   checkbox rows on `dropdownChrome(.raised)`: it stands in front of the dock, so it is
   lighter than it (`item` fill, `line` border, radius 4.5), and its rows take the
   raised looks (`RowLook.raisedPick`). A checked box's mark takes the row's text
-  colour. Ticking every box is an ordinary selection (the chip names all five
+  colour. Ticking every box is an ordinary selection (the chip names all six
   and only its x clears it). The Action ticks are app-wide: one selection shared by
   every master, kept when the attached master changes (`WorkerChatStore`, in
   memory only, so not across restarts). The dropdown is as tall as its rows, up to the panel's height less the room under the bar and the
@@ -17,7 +17,7 @@
   on the dock, either top bar included, closes it too. Its one chip reads "Action:" in
   `textMetaHighlighted` at regular weight, then the ticked names in `textBody` **bold** (the
   current selection is what bold means), comma-separated in the dropdown's order, which is
-  alphabetical (Cast, Item, Message, Status, Summon; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
+  alphabetical (Cast, Item, Message, Possession, Status, Summon; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
   blank, chip included. It sits on the top bar's bottom edge, `Space.item` under the title (`PanelHeaderMetrics`), and
   stays there whatever the feed is doing (first read pending or failed, empty, lines). The feed fades in under its header,
   the bar and the chip when there is one, over its `topInset` (the Quest Log's overflow mask), so lines scrolled up under
@@ -35,8 +35,26 @@
   what the harness reported (`model`, `reasoning_effort`), else what the worker was launched with (`requested_model`,
   `requested_reasoning_effort`), each on its own; with neither known the line is left out. On the right is the current
   turn's time (`elapsed_since`, in the plates' units), counting each second on the tracker's duration clock and shown only
-  while the worker works, so an idle, stopped, blocked or done worker has none. The model line runs on under the time's
-  column; the title stops short of it. Thinking is not shown here or anywhere else in the log.
+  while the worker works, so an idle, stopped, blocked or done worker has none. The time sits on the title's baseline in
+  every mode (`WorkerTagMetrics.timeBaseline` is `titleBaseline`, as the TUI mock draws it), so nothing moves when a worker
+  switches between headless and a TUI. The model line runs on under the time's column; the title stops short of it.
+  Thinking is not shown here or anywhere else in the log.
+  A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a
+  TUI badge, right-aligned on the detail line's baseline under the time (from the user's `chat-worker-tag-tui.png`): the
+  `disc-shell-terminal` line icon through `AppIcon`, `WorkerTagMetrics.modeGap` (5), then "TUI" in the chat font, the
+  glyph and the text both in `AppPalette.chatPossession`, the Possession teal (`#2bb8a3`, its own token and used for nothing
+  else but the mode line's tag below). The badge shows whatever the worker is doing, working or not. The `model · effort`
+  line ends `textGap` short of it and truncates there.
+- A worker's switch between headless and a TUI is a feed entry of kind `mode`: its text is exactly `tui` or `headless`, and
+  an optional `reason` is `jump`, `manual` or `idle` (`WorkerFeedEntry.reason`). The line is drawn like the summon and
+  dismiss lines, a muted verb and a bracketed coloured tag: "Possessed by [Summoner's Will]" for a switch to the TUI and
+  "Released from [Summoner's Will]" for a return to headless, the tag in the Possession teal (`WorkerChatSegment.Style.possession`)
+  and a muted " (idle)" after it when `reason` is `idle` on a return (`jump` and `manual` read the same, and a reason on a
+  switch to the TUI is ignored). Any other text drops the entry, as an unknown kind is dropped (the entry still decodes, so
+  an older or newer backend never breaks the feed). Mode lines have their own Action box, Possession, apart from Summon,
+  which stays for sub-agents' summon and dismiss lines (`WorkerChatRecord.Kind.logAction`): the Possession tick shows
+  only them, any other tick hides them, and like every box it narrows nothing while unticked. The worker tab narrows
+  them like every other line, and they end a worker's open Cast run.
 - The Worker Log's worker tabs (`WorkerLogTabRow`, from `Tabs (Simple).svg`) are pinned to the bottom of the panel: All, then
   one text tab per worker of the attached master in tracker order (`WorkerChatStore.workers`), the feed's chat
   font (`AppFonts.workerTab`), a diamond (the `line` colour) between them (`TextTabMetrics.separatorGap` on each side). They take a `TextTabLook`. One tab is

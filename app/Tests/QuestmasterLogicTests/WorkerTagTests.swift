@@ -12,6 +12,7 @@ struct WorkerTagTests {
         runtimeIsWhatTheHarnessReportedElseWhatWasRequested()
         theTimeIsTheCurrentTurnsAndOnlyWhileWorking()
         theTimeStaysInTheTrackersUnits()
+        onlyATUIWorkerCarriesTheBadge()
         theTagTakesItsPortraitFromTheWorkersClass()
         theStoreFollowsTabsAndRows()
         theStoreHasNoTagUnattachedOrWithoutWorkers()
@@ -108,6 +109,18 @@ struct WorkerTagTests {
         }
     }
 
+    /// The badge follows the row's mode, whatever the worker is doing: a headless row, a row that reports no mode and an
+    /// unknown mode show none, and a TUI worker keeps it while idle, stopped or working.
+    private static func onlyATUIWorkerCarriesTheBadge() {
+        expect(tag(row("w1", mode: "tui")).runsAsTUI, "a TUI row should carry the badge")
+        for mode in ["headless", "", "future"] {
+            expect(!tag(row("w1", mode: mode)).runsAsTUI, "a row in mode \"\(mode)\" should not carry the badge")
+        }
+        for state in ["idle", "working", "stopped"] {
+            expect(tag(row("w1", state: state, mode: "tui")).runsAsTUI, "a \(state) TUI worker should keep the badge")
+        }
+    }
+
     private static func theTagTakesItsPortraitFromTheWorkersClass() {
         expect(tag(row("w1", sessionClass: "wizard")).portrait == .familiar(.wizard), "a worker of a wizard's company shows the wizard's familiar")
         expect(tag(row("w1", sessionClass: "")).portrait == nil, "a worker with no known class has no portrait, so the tag draws its agent's logo")
@@ -177,11 +190,12 @@ struct WorkerTagTests {
         model: String = "",
         effort: String = "",
         requestedModel: String = "",
-        requestedEffort: String = ""
+        requestedEffort: String = "",
+        mode: String = ""
     ) -> TrackerSession {
         TrackerSession(
             id: id, title: title, repoName: "Repo", sessionClass: sessionClass, agent: "claude", role: "worker", state: state,
-            lifecycle: lifecycle, parentID: "m", elapsedSince: since, elapsedSeedMS: seedMS, model: model, reasoningEffort: effort,
+            lifecycle: lifecycle, parentID: "m", elapsedSince: since, elapsedSeedMS: seedMS, mode: mode, model: model, reasoningEffort: effort,
             requestedModel: requestedModel, requestedReasoningEffort: requestedEffort
         )
     }

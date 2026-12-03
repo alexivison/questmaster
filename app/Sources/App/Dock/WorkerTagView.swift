@@ -7,8 +7,9 @@ import SwiftUI
 /// notch cut from each corner, a 1pt `line` border inside its `item` fill and the raised shadow. The portrait disc is the
 /// tracker's worker disc (40 across, a 2pt stroke), `inset` from the plate's left edge; the title, the model and the
 /// time stand 10 from the disc and from the right edge. All three lines are the chat font (12pt): the title and the time
-/// in `textBody`, the model and effort in `textMeta`, a `line` dot between the two. Each line sits on its own baseline,
-/// measured from the plate's top.
+/// in `textBody`, the model and effort in `textMeta`, a `line` dot between the two. The title and the time share one
+/// baseline and the model line has its own, measured from the plate's top; the TUI badge sits under the time on the
+/// model line's.
 enum WorkerTagMetrics {
     static let height: CGFloat = 50
     /// The plate's left edge to the disc, and the time's right edge to the plate's.
@@ -23,7 +24,9 @@ enum WorkerTagMetrics {
     /// The baselines, down from the plate's top.
     static let titleBaseline: CGFloat = 21
     static let detailBaseline: CGFloat = 38
-    static let timeBaseline: CGFloat = 29
+    /// The time shares the title's line in every mode, as the TUI mock draws it, so nothing moves when a worker switches
+    /// between headless and a TUI: the TUI badge sits under it on the detail line.
+    static let timeBaseline = titleBaseline
 
     /// Where the disc starts in the plate, and its centre.
     static let discOrigin = CGPoint(x: inset, y: (height - discDiameter) / 2)
@@ -39,6 +42,16 @@ enum WorkerTagMetrics {
     static var timeWidth: CGFloat { (6 * advance).rounded(.up) }
     /// The gap between the model and the effort, the dot centred in it.
     static var separatorWidth: CGFloat { 2 * advance }
+
+    /// The TUI badge, on the detail line against the right inset: the terminal glyph, `modeGap`, then the label, both in
+    /// the Possession teal. The glyph side is the mock's ink (about 12 by 11 against the plate's 50) on the nearest 5, and
+    /// the glyph's centre stands `modeGlyphLift` above the label's baseline, level with the capitals.
+    static let modeLabel = "TUI"
+    static let modeGlyphSide: CGFloat = 15
+    static let modeGap = Space.row
+    static let modeGlyphLift: CGFloat = 4
+    /// The badge's width: the glyph, its gap and the label's characters.
+    static var modeWidth: CGFloat { modeGlyphSide + modeGap + (CGFloat(modeLabel.count) * advance).rounded(.up) }
 }
 
 /// The tag's outline: the plate with a notch cut from each of its corners, so the body's four corners step out to an ear on
@@ -86,7 +99,7 @@ struct WorkerTagView: View {
         }
         .frame(height: WorkerTagMetrics.height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(([tag.title] + tag.runtime).joined(separator: ", "))
+        .accessibilityLabel(([tag.title] + tag.runtime + (tag.runsAsTUI ? [WorkerTagMetrics.modeLabel] : [])).joined(separator: ", "))
     }
 
     private var plate: some View {
@@ -143,10 +156,18 @@ struct WorkerTagView: View {
             .frame(width: max(lineWidth - timeSpace, 0), alignment: .leading)
             .offset(x: WorkerTagMetrics.textX)
         if !tag.runtime.isEmpty {
-            // The time ends on its baseline, above this line's glyphs, so this line runs past the time's column.
+            // The time is on the title's line, so this line runs under the time's column, up to the TUI badge when
+            // there is one.
+            let badgeSpace = tag.runsAsTUI ? WorkerTagMetrics.modeWidth + WorkerTagMetrics.textGap : 0
             WorkerTagRuntime(parts: tag.runtime)
                 .alignmentGuide(.top) { $0[.firstTextBaseline] - WorkerTagMetrics.detailBaseline }
-                .frame(width: lineWidth, height: WorkerTagMetrics.height, alignment: .topLeading)
+                .frame(width: max(lineWidth - badgeSpace, 0), height: WorkerTagMetrics.height, alignment: .topLeading)
+                .offset(x: WorkerTagMetrics.textX)
+        }
+        if tag.runsAsTUI {
+            WorkerTagModeBadge()
+                .alignmentGuide(.top) { $0[.firstTextBaseline] - WorkerTagMetrics.detailBaseline }
+                .frame(width: lineWidth, height: WorkerTagMetrics.height, alignment: .topTrailing)
                 .offset(x: WorkerTagMetrics.textX)
         }
         if showsTime {
@@ -178,6 +199,24 @@ private struct WorkerTagRuntime: View {
                     .truncationMode(.tail)
             }
         }
+    }
+}
+
+/// The TUI badge: the terminal glyph and "TUI" in the Possession teal, shown while the worker runs as a TUI. Its baseline is
+/// the label's, and the glyph's centre sits `modeGlyphLift` above it.
+private struct WorkerTagModeBadge: View {
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: WorkerTagMetrics.modeGap) {
+            if let image = AppIcon.discShellTerminal.image(glyphSide: WorkerTagMetrics.modeGlyphSide, tint: AppPalette.chatPossession) {
+                Image(nsImage: image)
+                    .alignmentGuide(.firstTextBaseline) { $0.height / 2 + WorkerTagMetrics.modeGlyphLift }
+            }
+            Text(WorkerTagMetrics.modeLabel)
+                .font(AppFonts.chat.swiftUI)
+                .foregroundStyle(AppPalette.chatPossession.swiftUI)
+                .lineLimit(1)
+        }
+        .fixedSize()
     }
 }
 

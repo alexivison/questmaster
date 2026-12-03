@@ -17,6 +17,9 @@ struct WorkerChatTests {
         messageKeepsParagraphsAndItemTagsCarryTheirRarity()
         summonAndDismissLinesNameTheFamiliar()
         summonLinesCutCastRunsAndNeverFoldIntoThem()
+        modeLinesNameTheSummonersWill()
+        modeLinesIgnoreWhatTheyDoNotKnow()
+        modeEntriesDecodeWithAndWithoutAReason()
         actionRunCollapsesWithCountsAndNoCommas()
         actionRunSplitsAtCalendarMinute()
         timestampsKeepFormatterOrderingAndStableTies()
@@ -170,6 +173,79 @@ struct WorkerChatTests {
         let tails = store.lines.map(lastText)
         expect(tails == ["[Bash]", "[Explore]", "[Bash]", "[Explore]"], "summon lines should stand alone between two Cast lines, got \(tails)")
         expect(store.lines.map(\.action) == [.cast, .summon, .cast, .summon], "line actions mismatch: \(store.lines.map(\.action))")
+    }
+
+    /// A switch to the TUI is "Possessed by", a return to headless "Released from", both naming the Summoner's Will in the
+    /// Possession tag; only an idle return says so, and only after the tag. The reason changes nothing else.
+    private static func modeLinesNameTheSummonersWill() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "mode", "tui", reason: "jump"),
+            entry(1, "w1", "mode", "headless", reason: "manual"),
+            entry(2, "w1", "mode", "tui"),
+            entry(3, "w1", "mode", "headless", reason: "idle"),
+        ])
+        let possessed = [
+            WorkerChatSegment("Worker One:", .name),
+            WorkerChatSegment(" Possessed by ", .muted),
+            WorkerChatSegment("[Summoner's Will]", .possession),
+        ]
+        let released = [
+            WorkerChatSegment("Worker One:", .name),
+            WorkerChatSegment(" Released from ", .muted),
+            WorkerChatSegment("[Summoner's Will]", .possession),
+        ]
+        expect(store.lines.count == 4, "every mode entry should produce a line, got \(store.lines.count)")
+        expect(segments(store, 0) == possessed, "a jump to the TUI should read as possession, got \(segments(store, 0))")
+        expect(segments(store, 1) == released, "a manual return should read as a release, got \(segments(store, 1))")
+        expect(segments(store, 2) == possessed, "a switch with no reason should read as possession, got \(segments(store, 2))")
+        expect(segments(store, 3) == released + [WorkerChatSegment(" (idle)", .muted)], "an idle return should end with a muted (idle), got \(segments(store, 3))")
+        expect(store.lines.allSatisfy { $0.action == .possession }, "mode lines should file under their own Possession box, not Summon, got \(store.lines.map(\.action))")
+    }
+
+    /// Text is exactly `tui` or `headless`; any other mode text is skipped, and a reason is only read on a return. A mode
+    /// entry is a non-action, so it closes the worker's open Cast run.
+    private static func modeLinesIgnoreWhatTheyDoNotKnow() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "mode", "TUI"),
+            entry(1, "w1", "mode", "future-mode"),
+            entry(2, "w1", "mode", "  "),
+            entry(3, "w1", "mode", "tui", reason: "idle"),
+            entry(4, "w1", "mode", "headless", reason: "someday"),
+        ])
+        expect(store.lines.count == 2, "only exact tui and headless text should produce lines, got \(store.lines.count)")
+        expect(segments(store, 0).count == 3, "an idle reason on a switch to the TUI should add nothing, got \(segments(store, 0))")
+        expect(segments(store, 1).count == 3, "an unknown reason should add nothing, got \(segments(store, 1))")
+
+        let run = makeStore()
+        feed(run, [
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w1", "mode", "tui", reason: "jump"),
+            entry(2, "w1", "action", "Bash"),
+        ])
+        expect(run.lines.map(\.action) == [.cast, .possession, .cast], "a mode line should stand between two Cast lines, got \(run.lines.map(\.action))")
+    }
+
+    /// `reason` is optional on the wire, and a kind this app does not know still decodes (the store then skips it).
+    private static func modeEntriesDecodeWithAndWithoutAReason() {
+        let json = """
+        {"entries":[
+          {"timestamp":"2026-10-07T00:00:00Z","worker_id":"w1","worker_title":"Worker One","kind":"mode","text":"headless","reason":"idle"},
+          {"timestamp":"2026-10-07T00:00:01Z","worker_id":"w1","kind":"mode","text":"tui"},
+          {"timestamp":"2026-10-07T00:00:02Z","worker_id":"w1","kind":"from-the-future","text":"x","reason":"y","extra":{"a":1}}
+        ],"cursors":{},"has_more":{}}
+        """
+        guard let payload = try? JSONDecoder().decode(WorkerFeedPayload.self, from: Data(json.utf8)) else {
+            fail("a feed with mode entries and an unknown kind should decode")
+        }
+        expect(payload.entries.map(\.kind) == ["mode", "mode", "from-the-future"], "kinds mismatch: \(payload.entries.map(\.kind))")
+        expect(payload.entries.map(\.reason) == ["idle", nil, "y"], "reasons mismatch: \(payload.entries.map(\.reason))")
+
+        let store = makeStore()
+        feed(store, payload.entries)
+        expect(store.lines.count == 2, "the store should show the two mode entries and skip the unknown kind, got \(store.lines.count)")
+        expect(segments(store, 0).last == WorkerChatSegment(" (idle)", .muted), "the decoded idle reason should reach the line, got \(segments(store, 0))")
     }
 
     private static func actionRunCollapsesWithCountsAndNoCommas() {
@@ -1014,13 +1090,14 @@ struct WorkerChatTests {
         return formatter.string(from: base(seconds))
     }
 
-    private static func entry(_ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String, title: String? = nil) -> WorkerFeedEntry {
+    private static func entry(_ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String, title: String? = nil, reason: String? = nil) -> WorkerFeedEntry {
         WorkerFeedEntry(
             timestamp: timestamp(seconds),
             workerID: worker,
             workerTitle: title ?? (worker == "w1" ? "Worker One" : "Worker Two"),
             kind: kind,
-            text: text
+            text: text,
+            reason: reason
         )
     }
 

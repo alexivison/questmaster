@@ -366,6 +366,7 @@ enum LogicSelfTests {
         ("testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody", testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody),
         ("testWorkerLogChipShowsOnlyWhileAMasterIsAttached", testWorkerLogChipShowsOnlyWhileAMasterIsAttached),
         ("testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours", testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours),
+        ("testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt),
         ("testWorkerTagSitsUnderTheChipAndOverTheFeed", testWorkerTagSitsUnderTheChipAndOverTheFeed),
         ("testWorkerTagTimeReadsAsTheTrackerPlateDoes", testWorkerTagTimeReadsAsTheTrackerPlateDoes),
         ("testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond", testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond),
@@ -12238,15 +12239,66 @@ enum LogicSelfTests {
         try expect(try ink() != nil, "the chip should come back with the master")
     }
 
-    private static func workerTagRow(state: String = "working", lifecycle: String = "active", since: Date? = nil, model: String = "", effort: String = "") -> TrackerSession {
+    private static func workerTagRow(state: String = "working", lifecycle: String = "active", since: Date? = nil, mode: String = "", model: String = "", effort: String = "") -> TrackerSession {
         TrackerSession(
             id: "w1", title: "Worker 1", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: state,
-            lifecycle: lifecycle, parentID: "m", elapsedSince: since, model: model, reasoningEffort: effort
+            lifecycle: lifecycle, parentID: "m", elapsedSince: since, mode: mode, model: model, reasoningEffort: effort
         )
     }
 
-    /// The tag is the design's plate: 50 high, its title on the 21st line from the plate's top, its model line on the 38th and
-    /// its time on the 29th, the title and the time in the body colour and the model line in the meta colour. A worker that is
+    /// A TUI worker's tag carries the terminal glyph and "TUI" in the Possession teal, right-aligned on the detail line's
+    /// baseline under the time. A headless worker or one with no mode shows none, and the model line ends `textGap` short of
+    /// the badge instead of running under it.
+    private static func testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt() throws {
+        let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
+        let size = CGSize(width: width, height: WorkerTagMetrics.height)
+        let scale: CGFloat = 2
+        let slack: CGFloat = 1
+        let badgeStart = Int(width - WorkerTagMetrics.inset - WorkerTagMetrics.modeWidth)
+        let badge = badgeStart - 1..<Int(width - WorkerTagMetrics.inset) + 1
+        let labelStart = Int(width - WorkerTagMetrics.inset - (CGFloat(WorkerTagMetrics.modeLabel.count) * WorkerTagMetrics.advance).rounded(.up))
+        let rows = 28..<46
+
+        func tag(mode: String, model: String = "claude-haiku-5-5") throws -> NSBitmapImageRep {
+            try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", mode: mode, model: model, effort: "max"), title: "")), size: size, scale: scale)
+        }
+
+        let tui = try tag(mode: "tui")
+        try expect(inkEdges(tui, scale: scale, columns: badgeStart..<badgeStart + Int(WorkerTagMetrics.modeGlyphSide), rows: rows, over: AppPalette.item) != nil, "a TUI worker's tag should draw the terminal glyph")
+        let label = inkEdges(tui, scale: scale, columns: labelStart..<Int(width - WorkerTagMetrics.inset) + 1, rows: rows, over: AppPalette.item)
+        try expect(abs((label?.bottom ?? -1) - WorkerTagMetrics.detailBaseline) <= slack, "the badge's label should end on the detail line's baseline \(WorkerTagMetrics.detailBaseline), got \(String(describing: label?.bottom))")
+        try expectInkColor(
+            brightestInk(tui, scale: scale, columns: CGFloat(badge.lowerBound)..<CGFloat(badge.upperBound)),
+            AppPalette.chatPossession, notLike: AppPalette.trackerWorking, "the TUI badge"
+        )
+        // The time is on the title's line in every mode, so it stays put when a worker switches between headless and a TUI.
+        let timeColumns = Int(width - WorkerTagMetrics.inset - WorkerTagMetrics.timeWidth) - 2..<Int(width - WorkerTagMetrics.inset) + 2
+        func timeBottom(mode: String, rows: Range<Int>) throws -> CGFloat? {
+            let bitmap = try drawnBitmap(
+                WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776), mode: mode, model: "claude-haiku-5-5", effort: "max"), title: "")),
+                size: size, scale: scale
+            )
+            return inkEdges(bitmap, scale: scale, columns: timeColumns, rows: rows, over: AppPalette.item)?.bottom
+        }
+        for mode in ["tui", "headless", ""] {
+            let bottom = try timeBottom(mode: mode, rows: 5..<27)
+            try expect(abs((bottom ?? -1) - WorkerTagMetrics.titleBaseline) <= slack, "a worker in mode \"\(mode)\" should show its time on the title's baseline \(WorkerTagMetrics.titleBaseline), got \(String(describing: bottom))")
+        }
+        for mode in ["headless", "", "future"] {
+            let bare = try tag(mode: mode)
+            try expect(inkEdges(bare, scale: scale, columns: badge, rows: rows, over: AppPalette.item) == nil, "a worker in mode \"\(mode)\" should show no badge")
+        }
+
+        let long = try tag(mode: "tui", model: String(repeating: "m", count: 80))
+        let gap = badgeStart - Int(WorkerTagMetrics.textGap) + 2..<badgeStart
+        try expect(inkEdges(long, scale: scale, columns: gap, rows: rows, over: AppPalette.item) == nil, "the model line should stop \(WorkerTagMetrics.textGap) short of the badge")
+        let bareLong = try tag(mode: "headless", model: String(repeating: "m", count: 80))
+        try expect(inkEdges(bareLong, scale: scale, columns: gap, rows: rows, over: AppPalette.item) != nil, "with no badge the model line should run on into that gap")
+    }
+
+    /// The tag is the design's plate: 50 high, its title and its time on the 21st line from the plate's top (the TUI mock's
+    /// layout, with no mode moving it) and its model line on the 38th, the title and the time in the body colour and the
+    /// model line in the meta colour. A worker that is
     /// not working shows no time, and the outline's corners are cut.
     private static func testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours() throws {
         let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
