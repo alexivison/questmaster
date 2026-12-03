@@ -719,7 +719,10 @@ func TestClaudeHeadlessSendWaitResolvesThePaneOnce(t *testing.T) {
 		if err != nil {
 			return
 		}
-		conn.Close()
+		defer conn.Close()
+		// Read the frame before closing: a close that lands first breaks the send's
+		// write with EPIPE.
+		_, _ = bufio.NewReader(conn).ReadBytes('\n')
 	}()
 	go func() {
 		time.Sleep(600 * time.Millisecond)
