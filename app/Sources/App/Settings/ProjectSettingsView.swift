@@ -107,18 +107,12 @@ struct ProjectSettingsView: View {
     /// until a Questmaster session is attached.
     private var editMemoryRow: some View {
         let availability = model.memoryEdit
-        return HStack(alignment: .center, spacing: Space.section) {
-            Text(memoryCaption(availability))
-                .font(Font(AppFonts.settingsDetail))
-                .foregroundStyle(AppPalette.textMeta.swiftUI)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        return SettingsPageRow(title: "Memory note", description: memoryCaption(availability)) {
             Button("Edit memory", action: model.editMemory)
                 .buttonStyle(OutlineButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
                 .disabled(!availability.isAvailable || model.isOpeningMemory)
         }
-        .padding(Space.row)
-        .stateRow(model.focus == .editMemory ? .highlighted : .rest, cornerRadius: Space.row)
+        .settingsRowHighlight(model.focus == .editMemory ? .highlighted : .rest)
     }
 
     /// The page's last row: the project's removal, with its one line and a red Delete. Return on the stop, or the button,
@@ -132,8 +126,7 @@ struct ProjectSettingsView: View {
                 .buttonStyle(DangerButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
                 .disabled(model.isDeleting)
         }
-        .padding(Space.row)
-        .stateRow(model.focus == .delete ? .highlighted : .rest, cornerRadius: Space.row)
+        .settingsRowHighlight(model.focus == .delete ? .highlighted : .rest)
     }
 
     private func memoryCaption(_ availability: ProjectMemoryEditAvailability) -> String {

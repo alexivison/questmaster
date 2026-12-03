@@ -29,6 +29,16 @@ struct SettingsPageRow<Control: View>: View {
 }
 
 extension View {
+    /// A Settings row's keyboard highlight: the row's state look, drawn `Space.row` past each side of the row. The row's own
+    /// layout keeps its text and control on the column's edges, so only the highlight extends past them.
+    func settingsRowHighlight(_ look: RowLook) -> some View {
+        background {
+            Color.clear
+                .stateRow(look, cornerRadius: Space.row)
+                .padding(-Space.row)
+        }
+    }
+
     /// The keyboard focus ring of a settings switch: a capsule outline in the focus colour, shown while the switch has the keys.
     func settingsSwitchFocusRing(_ focused: Bool) -> some View {
         overlay {
