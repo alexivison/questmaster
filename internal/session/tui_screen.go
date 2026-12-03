@@ -15,7 +15,8 @@ import (
 // stops the TUI, which would lose typed text and strand a dialog.
 //
 // The layouts are what the harnesses draw, taken from live panes: Claude's input
-// box is one line, "❯ ", between two full-width rules, with status lines below; Pi's
+// box is one line, "❯ ", between two full-width rules (the upper one carries the
+// session's name), with status lines below; Pi's
 // is an empty editor between two rules; Codex draws a "› " composer line with a
 // footer under it and no rules. A dialog replaces the input box (Claude's permission
 // and /model pickers, Pi's selectors and extension dialogs), so a screen without the
@@ -75,18 +76,33 @@ func screenLines(screen string) []screenLine {
 	return lines
 }
 
-// isRule reports whether a line is a full-width horizontal rule.
+// maxRuleLabel bounds the label a rule may carry.
+const maxRuleLabel = 62
+
+// isRule reports whether a line is a full-width horizontal rule. Claude breaks the
+// rule above its input box with the session's name near the right end
+// ("──────── name ─"), so one label of at most maxRuleLabel characters, set off by
+// spaces, may stand in it.
 func isRule(line screenLine) bool {
-	text := strings.TrimSpace(line.plain)
-	if utf8.RuneCountInString(text) < 20 {
+	runes := []rune(strings.TrimSpace(line.plain))
+	n := len(runes)
+	if n < 20 || runes[0] != '─' || runes[n-1] != '─' {
 		return false
 	}
-	for _, r := range text {
-		if r != '─' {
-			return false
-		}
+	lead := 0
+	for lead < n && runes[lead] == '─' {
+		lead++
 	}
-	return true
+	if lead == n {
+		return true
+	}
+	trail := 0
+	for runes[n-1-trail] == '─' {
+		trail++
+	}
+	label := string(runes[lead : n-trail])
+	return lead >= 10 && strings.HasPrefix(label, " ") && strings.HasSuffix(label, " ") &&
+		utf8.RuneCountInString(label) <= maxRuleLabel && !strings.ContainsRune(label, '─')
 }
 
 // boxedInputRefusal checks a screen whose input box sits between its last two

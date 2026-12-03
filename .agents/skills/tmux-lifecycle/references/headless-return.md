@@ -24,7 +24,7 @@ note; a stopped worker (Continue resumes it as a TUI); a state that is not `idle
 has been up that long qualifies); and a screen that is not an empty input box.
 
 1. **Screen check** (`tuiScreenRefusal`, a `capture-pane -p -e` of the visible screen): Claude's
-   input box is one `❯` line between the last two full-width `─` rules, Pi's is the empty editor
+   input box is one `❯` line between the last two full-width `─` rules (Claude puts the session's name in the upper one, which a rule may carry), Pi's is the empty editor
    between them, Codex's is the last `›` composer line with a footer under it. Dim text is a
    placeholder or a suggestion and counts as empty; normal-intensity text is typed text. A screen
    with no such box (a permission dialog, a `/model` picker, an extension select), more than a status

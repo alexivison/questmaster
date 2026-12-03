@@ -35,6 +35,20 @@ func TestTUIScreenRefusal(t *testing.T) {
 			screen: screen("● Done.", testRule, "\x1b[38;5;5m❯"+reset+" "+dim+"run the tests"+reset, testRule, "  ? for shortcuts"),
 		},
 		{
+			name: "claude with the session's name in the rule above the box", harness: "claude",
+			screen: screen("● Done.", "", testRule+" example-worker ─", "❯ ", testRule, "  ? for shortcuts"),
+		},
+		{
+			name: "claude with a named rule and typed text", harness: "claude",
+			screen:  screen("● Done.", "", testRule+" example-worker ─", "❯ draft", testRule, "  ? for shortcuts"),
+			refused: "text is typed in the input line",
+		},
+		{
+			name: "claude with prose between dashes is no rule", harness: "claude",
+			screen:  screen("● Done.", "── a short heading ──", "❯ ", testRule, "  ? for shortcuts"),
+			refused: "no input box",
+		},
+		{
 			name: "claude with typed text", harness: "claude",
 			screen:  screen("● Done.", testRule, "❯ fix the parser", testRule, "  ? for shortcuts"),
 			refused: "text is typed in the input line",
