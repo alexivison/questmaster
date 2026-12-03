@@ -24,7 +24,7 @@ Sources rank in this order, highest first: what the user says in the conversatio
 own rules (such as AGENTS.md or CLAUDE.md), this note, the user's global instruction files, and
 memories you saved yourself. Safety rules in the global files hold whatever the note says.
 Repository rules usually win over memories. The note wins over your own memory without asking:
-fix or delete your memory and say so. On a clash between the note and a repository rule, name both
+correct or delete your memory and say so. On a clash between the note and a repository rule, name both
 sources and ask the user which holds. When the user settles a clash, offer to record the answer in
 the note, and write it only on their yes.
 
