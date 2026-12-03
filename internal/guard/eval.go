@@ -290,6 +290,10 @@ func (ev *evaluator) exec(args []decoded, ctx execCtx, st shellState, depth int)
 		v = ev.rm(args, ctx, st)
 	case name == "rmdir":
 		v = ev.rmdir(args, ctx, st)
+	case name == "unlink":
+		v = ev.unlink(args, st)
+	case name == "mv":
+		v = ev.mv(args, ctx, st)
 	case name == "find":
 		return ev.find(args, ctx, st, depth)
 	case name == "git":
@@ -531,7 +535,8 @@ func (ev *evaluator) eval(args []decoded, st shellState, depth int) (*Violation,
 	return ev.script(strings.Join(parts, " "), st, depth+1)
 }
 
-// rm blocks a recursive delete outside the worker's worktree.
+// rm blocks a recursive delete outside the worker's worktree, and any delete,
+// recursive or not, of the home directory or of agent configuration and state.
 func (ev *evaluator) rm(args []decoded, ctx execCtx, st shellState) *Violation {
 	recursive := false
 	var paths []decoded
@@ -556,26 +561,144 @@ func (ev *evaluator) rm(args []decoded, ctx execCtx, st shellState) *Violation {
 		}
 	}
 	if !recursive {
-		return nil
+		return ev.deleteKept(paths, st, "rm")
 	}
 	return ev.deleteAll(paths, ctx, st, "rm -r")
 }
 
 func (ev *evaluator) rmdir(args []decoded, ctx execCtx, st shellState) *Violation {
-	var paths []decoded
+	return ev.deleteAll(operands(args), ctx, st, "rmdir")
+}
+
+func (ev *evaluator) unlink(args []decoded, st shellState) *Violation {
+	return ev.deleteKept(operands(args), st, "unlink")
+}
+
+// operands returns the arguments of a command that takes no option values:
+// everything that is not an option, and everything after "--".
+func operands(args []decoded) []decoded {
+	var out []decoded
 	end := false
 	for _, a := range args[1:] {
 		switch t := a.text; {
 		case end:
-			paths = append(paths, a)
+			out = append(out, a)
 		case t == "--":
 			end = true
 		case strings.HasPrefix(t, "-") && len(t) > 1:
 		default:
-			paths = append(paths, a)
+			out = append(out, a)
 		}
 	}
-	return ev.deleteAll(paths, ctx, st, "rmdir")
+	return out
+}
+
+// deleteKept blocks a delete of a single file, or a glob of files, only when
+// it reaches the home directory or the agent configuration and state that
+// deleteAll also protects. A single-file delete elsewhere is not checked, and
+// a path that cannot be resolved, or that arrives on stdin, is let through:
+// the recursive check, not this one, treats an unknown path as a risk.
+func (ev *evaluator) deleteKept(paths []decoded, st shellState, verb string) *Violation {
+	if !ev.env.Rules.On(RuleDeleteOutside) {
+		return nil
+	}
+	for _, w := range paths {
+		if w.text == "" {
+			continue
+		}
+		p, glob, ok := ev.targetPath(w, st)
+		if !ok {
+			continue
+		}
+		if why := ev.env.keptReason(p); why != "" {
+			shown := p
+			if glob {
+				shown = p + "/<glob>"
+			}
+			return ev.viol(RuleDeleteOutside, "%s would delete %s, which is protected: %s", verb, shown, why)
+		}
+	}
+	return nil
+}
+
+// mv blocks moving or renaming the home directory, or anything in agent
+// configuration and state, to a place outside the protected directory it
+// came from: the content is gone from there, as after a delete. A move within
+// that directory is allowed, and so is a move of anything else.
+func (ev *evaluator) mv(args []decoded, ctx execCtx, st shellState) *Violation {
+	if !ev.env.Rules.On(RuleDeleteOutside) || ctx.stdinArgs {
+		return nil
+	}
+	var ops []decoded
+	var target *decoded
+	end := false
+	for i := 1; i < len(args); i++ {
+		a := args[i]
+		t := a.text
+		switch {
+		case end:
+			ops = append(ops, a)
+		case t == "--":
+			end = true
+		case t == "--target-directory" || t == "--suffix":
+			if i+1 < len(args) {
+				if t == "--target-directory" {
+					target = &args[i+1]
+				}
+				i++
+			}
+		case strings.HasPrefix(t, "--target-directory="):
+			target = &decoded{word: word{text: strings.TrimPrefix(t, "--target-directory="), dyn: a.dyn, glob: a.glob}}
+		case strings.HasPrefix(t, "--"):
+		case len(t) > 1 && t[0] == '-':
+			// A short cluster: -t and -S take the rest of the cluster, else the next word.
+			if n := strings.IndexAny(t[1:], "tS"); n >= 0 {
+				letter, rest := t[1+n], t[2+n:]
+				switch {
+				case rest != "" && letter == 't':
+					target = &decoded{word: word{text: rest, dyn: a.dyn, glob: a.glob}}
+				case rest == "" && i+1 < len(args):
+					if letter == 't' {
+						target = &args[i+1]
+					}
+					i++
+				}
+			}
+		default:
+			ops = append(ops, a)
+		}
+	}
+	sources, dest := ops, target
+	if dest == nil {
+		if len(ops) < 2 {
+			return nil
+		}
+		sources, dest = ops[:len(ops)-1], &ops[len(ops)-1]
+	}
+	for _, w := range sources {
+		if w.text == "" {
+			continue
+		}
+		p, glob, ok := ev.targetPath(w, st)
+		if !ok {
+			continue
+		}
+		root, why := ev.env.keptRoot(p)
+		if why == "" {
+			continue
+		}
+		if !glob && p == root {
+			return ev.viol(RuleDeleteOutside, "mv would move %s, which is protected: %s", p, why)
+		}
+		dp, _, dok := ev.targetPath(*dest, st)
+		if !dok {
+			return ev.uncertain(RuleDeleteOutside, "where mv moves "+p)
+		}
+		if !withinOrEqual(dp, root) {
+			return ev.viol(RuleDeleteOutside, "mv would move %s out of %s, which is protected: %s", p, root, why)
+		}
+	}
+	return nil
 }
 
 func (ev *evaluator) deleteAll(paths []decoded, ctx execCtx, st shellState, verb string) *Violation {

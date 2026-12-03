@@ -45,6 +45,8 @@ func (ev *evaluator) secrets(name string, args []decoded, st shellState) *Violat
 		return nil
 	case grepFamily[name]:
 		list = dropPattern(list)
+	case name == "cp":
+		list = dropDestination(list)
 	}
 	for _, a := range list {
 		if v := ev.secretArg(name, a); v != nil {
@@ -82,6 +84,29 @@ func dropPattern(list []decoded) []decoded {
 		}
 	}
 	return out
+}
+
+// dropDestination removes cp's last operand, which it writes and does not
+// read: "cp .env.example .env" creates .env. Nothing is dropped with a
+// -t/--target-directory option, where every operand is a source, or with
+// fewer than two operands.
+func dropDestination(list []decoded) []decoded {
+	last, operands := -1, 0
+	for i, a := range list {
+		t := a.text
+		if t == "--target-directory" || strings.HasPrefix(t, "--target-directory=") ||
+			(len(t) > 1 && t[0] == '-' && t[1] != '-' && strings.Contains(t, "t")) {
+			return list
+		}
+		if !strings.HasPrefix(t, "-") || t == "-" {
+			last = i
+			operands++
+		}
+	}
+	if operands < 2 {
+		return list
+	}
+	return append(list[:last:last], list[last+1:]...)
 }
 
 func (ev *evaluator) secretArg(name string, a decoded) *Violation {

@@ -93,26 +93,43 @@ var (
 	}
 )
 
-// protectedReason says why p may never be deleted, or "".
-func (e *Env) protectedReason(p string) string {
+// keptRoot says which directory of the home directory and of agent
+// configuration and state p is, or is inside, and why it is kept. Nothing in
+// it may be deleted, and nothing may be moved out of it. root is "" when p is
+// elsewhere.
+func (e *Env) keptRoot(p string) (root, why string) {
 	e.resolve()
 	if e.Home != "" {
-		home := realPath(e.Home)
-		if p == home {
-			return "the home directory"
-		}
-		if within(home, p) {
-			return "a parent of the home directory"
+		if home := realPath(e.Home); p == home {
+			return home, "the home directory"
 		}
 	}
 	for _, dir := range e.protected {
-		switch {
-		case withinOrEqual(p, dir):
-			if dir == realPath(e.StateRoot) {
-				return "the Questmaster state root"
+		if withinOrEqual(p, dir) {
+			if e.StateRoot != "" && dir == realPath(e.StateRoot) {
+				return dir, "the Questmaster state root"
 			}
-			return "agent configuration (" + dir + ")"
-		case within(dir, p):
+			return dir, "agent configuration (" + dir + ")"
+		}
+	}
+	return "", ""
+}
+
+func (e *Env) keptReason(p string) string {
+	_, why := e.keptRoot(p)
+	return why
+}
+
+// protectedReason says why p may never be deleted by a recursive command, or "".
+func (e *Env) protectedReason(p string) string {
+	if why := e.keptReason(p); why != "" {
+		return why
+	}
+	if e.Home != "" && within(realPath(e.Home), p) {
+		return "a parent of the home directory"
+	}
+	for _, dir := range e.protected {
+		if within(dir, p) {
 			return "a parent of protected state (" + dir + ")"
 		}
 	}
@@ -256,9 +273,21 @@ func findWorktree(dir, home string) string {
 
 // Secret paths: .env, .env.*, and anything under a secrets directory.
 
+// envTemplateSuffixes end the name of a committed template, which holds
+// placeholders and no secrets: .env.example, .env.local.example and so on.
+var envTemplateSuffixes = []string{".example", ".sample", ".template", ".dist"}
+
 func isEnvName(base string) bool {
 	b := strings.ToLower(base)
-	return b == ".env" || strings.HasPrefix(b, ".env.")
+	if b != ".env" && !strings.HasPrefix(b, ".env.") {
+		return false
+	}
+	for _, s := range envTemplateSuffixes {
+		if strings.HasSuffix(b, s) {
+			return false
+		}
+	}
+	return true
 }
 
 func isSecretsName(c string) bool { return strings.EqualFold(c, "secrets") }

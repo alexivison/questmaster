@@ -62,9 +62,9 @@ turn off.
 | `git-branch-delete` | `git branch -D`, or `-d --force`. |
 | `git-rewrite-default` | `git rebase` of or onto the default branch, `git commit --amend` while it is checked out, `git filter-branch` of it or with `--all`, any `git filter-repo`. |
 | `git-main-worktree-branch` | `git checkout` or `switch` to another branch, or creating one, in the main worktree. Switching to the default branch and restoring paths are fine. |
-| `delete-outside-worktree` | `rm`, `rmdir`, `find -delete` and `-exec rm`, and `apply_patch` deletes, outside the worker's worktree and the temp directories. |
+| `delete-outside-worktree` | A recursive `rm`, `rmdir`, `find -delete` and `-exec rm`, and `apply_patch` deletes, outside the worker's worktree and the temp directories. Any `rm`, recursive or not, and `unlink`, of the home directory or of anything in the always-protected agent paths below; `mv` of the home directory, or of anything in those paths, to a place outside the protected directory it came from. A single-file `rm` elsewhere is fine, and so is a move within a protected directory. |
 | `process-kill` | `pkill`, `killall`, and `kill $(pgrep …)` or `pgrep … \| xargs kill`: a kill by name. Killing a PID is fine. |
-| `secret-read` | Reading `.env`, `.env.*` (`.env.example` too) or anything under a `secrets/` directory, by a shell command, a redirect, `git show REV:path`, or the Read and Grep tools. |
+| `secret-read` | Reading `.env`, `.env.*` or anything under a `secrets/` directory, by a shell command, a redirect, `git show REV:path`, or the Read and Grep tools. Committed templates are exempt, by name ending in `.example`, `.sample`, `.template` or `.dist` in any directory (`.env.example`, `.env.local.example`); `cp .env.example .env` reads no secret, since `cp` writes its last operand. |
 
 - The default branches are `main`, `master` and whatever `refs/remotes/origin/HEAD` names. The
   git rules read `.git`, `HEAD` and refs directly; no git process runs.
@@ -75,7 +75,11 @@ turn off.
   itself. Always protected, checked first, even inside the zone: the home directory and its
   parents, `~/.claude`, `~/.codex`, `~/.pi` (and `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
   `PI_HOME`, `PI_CODING_AGENT_DIR`), the state root, and system trees. Paths are resolved
-  through symlinks.
+  through symlinks. The home directory itself, the agent paths and the state root are also
+  protected from a non-recursive `rm`, from `unlink` and from a `mv` out; the parents and
+  system trees are not (`rm ~/x` and `rm /etc/y` are allowed). Such a delete with an
+  unresolved path, or paths from stdin (`xargs`), is not blocked. A write into a protected
+  path (`cp`, a redirect, `mv` into it) is not a delete and not covered.
 - The lexer handles quoting, env prefixes, `sudo`, `command`, `env`, `nice`, `timeout`,
   absolute paths, `bash -c` and `eval` (to a depth limit), `git -C`, `xargs`, chains and
   heredocs. It **fails closed narrowly**: a command it cannot resolve (a variable path, a

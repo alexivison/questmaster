@@ -32,9 +32,33 @@ func writeFile(t testing.TB, path, text string) {
 	}
 }
 
+// fixtureRoot makes a directory for a fixture outside every temp directory.
+// The guard lets a worker delete inside /tmp and $TMPDIR, and on Linux
+// t.TempDir() lives there, which would turn every blocked delete into an
+// allowed one. The package directory is not a temp directory.
+func fixtureRoot(t testing.TB) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(wd, "guardfix-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	root = realPath(root)
+	for _, dir := range []string{"/tmp", "/var/tmp", "/private/tmp", "/private/var/tmp"} {
+		if withinOrEqual(root, realPath(dir)) {
+			t.Fatalf("the package directory %s is inside the temp directory %s; run the tests from a checkout outside it", wd, dir)
+		}
+	}
+	return root
+}
+
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
-	root := realPath(t.TempDir())
+	root := fixtureRoot(t)
 	f := &fixture{root: root}
 	f.home = filepath.Join(root, "home")
 	f.zone = filepath.Join(f.home, "Code", "wt")
@@ -178,7 +202,99 @@ func TestDeleteRule(t *testing.T) {
 		{"here string shell", "bash <<< 'rm -rf ~/x'", del},
 		{"here document shell", "bash <<EOF\nrm -rf ~/x\nEOF", del},
 		{"process substitution", "cat <(rm -rf ~/x)", del},
+		// kept paths, whether or not the delete is recursive
+		{"rm claude file", "rm ~/.claude/settings.json", del},
+		{"rm -f claude file", "rm -f ~/.claude/settings.json", del},
+		{"rm claude absolute", "rm @HOME/.claude/settings.json", del},
+		{"rm claude dir", "rm ~/.claude", del},
+		{"rm codex file", "rm @HOME/.codex/config.toml", del},
+		{"rm pi file", "rm @HOME/.pi/agent/settings.json", del},
+		{"rm state root file", "rm @HOME/.questmaster-state/guard.json", del},
+		{"rm state root dir", "rm -f @HOME/.questmaster-state", del},
+		{"rm home", "rm ~", del},
+		{"rm -f home", "rm -f $HOME", del},
+		{"rm -d home", "rm -d ~", del},
+		{"rm home glob", "rm ~/*", del},
+		{"rm home dotglob", "rm -f ~/.*", del},
+		{"rm claude glob", "rm ~/.claude/*.json", del},
+		{"rm second path kept", "rm -f ~/x ~/.claude/y", del},
+		{"rm after double dash", "rm -- ~/.claude/y", del},
+		{"rm dotdot into claude", "rm @HOME/Code/../.claude/y", del},
+		{"rm sudo kept", "sudo rm ~/.claude/y", del},
+		{"rm bash -c kept", "bash -c 'rm ~/.claude/y'", del},
+		{"rm after cd", "cd ~/.claude && rm settings.json", del},
+		{"rm xargs explicit kept", "echo x | xargs rm ~/.claude/y", del},
+		{"find exec rm kept", "find ~/.claude -name settings.json -exec rm {} +", del},
+		{"find exec rm -f kept", "find ~/.codex -type f -exec rm -f {} \\;", del},
+		{"unlink claude", "unlink ~/.claude/settings.json", del},
+		{"unlink codex", "unlink @HOME/.codex/config.toml", del},
+		{"unlink state root", "unlink @HOME/.questmaster-state/state.json", del},
+		{"unlink after double dash", "unlink -- ~/.claude/settings.json", del},
+		{"unlink sudo", "sudo unlink ~/.claude/settings.json", del},
+		{"mv claude dir", "mv ~/.claude @TMP/old", del},
+		{"mv claude dir sibling", "mv ~/.claude ~/.claude.bak", del},
+		{"mv claude file out", "mv ~/.claude/settings.json @TMP/", del},
+		{"mv claude file to home", "mv ~/.claude/settings.json ~/settings.json", del},
+		{"mv claude file to zone", "mv ~/.claude/settings.json @ZONE/", del},
+		{"mv claude file to cwd", "mv ~/.claude/settings.json .", del},
+		{"mv claude file to dotdot", "mv ~/.claude/settings.json ..", del},
+		{"mv claude to codex", "mv ~/.claude/a @HOME/.codex/a", del},
+		{"mv codex out", "mv -f @HOME/.codex/config.toml ~/config.toml", del},
+		{"mv pi out", "mv @HOME/.pi/agent @TMP/agent", del},
+		{"mv state root", "mv @HOME/.questmaster-state @TMP/state", del},
+		{"mv inside state root out", "mv @HOME/.questmaster-state/guard.json @TMP/", del},
+		{"mv target directory", "mv -t @TMP ~/.claude/settings.json", del},
+		{"mv target directory attached", "mv -t@TMP ~/.claude/settings.json", del},
+		{"mv target directory in a cluster", "mv -vt @TMP ~/.claude/settings.json", del},
+		{"mv long target directory", "mv --target-directory @TMP ~/.claude/settings.json", del},
+		{"mv long target directory equals", "mv --target-directory=@TMP ~/.claude/settings.json", del},
+		{"mv several sources", "mv ~/x ~/.claude/a @TMP/", del},
+		{"mv glob out", "mv ~/.claude/* @TMP/", del},
+		{"mv home", "mv ~ @TMP/home", del},
+		{"mv after double dash", "mv -- ~/.claude/a @TMP/", del},
+		{"mv sudo", "sudo mv ~/.claude/a @TMP/", del},
+		{"mv unknown destination", "mv ~/.claude/a $FOO", del},
+		{"mv unknown target directory", "mv -t $FOO ~/.claude/a", del},
+		{"mv find exec", "find ~/.claude -name a -exec mv {} @TMP/ \\;", del},
 		// allowed
+		{"rm file in zone", "rm build/x.o", ""},
+		{"rm file absolute in zone", "rm @ZONE/build/x.o", ""},
+		{"rm force in zone", "rm -f build/x.o", ""},
+		{"rm file in temp", "rm @TMP/x", ""},
+		{"rm file in home", "rm @HOME/notes.txt", ""},
+		{"rm file in repo", "rm @REPO/README.md", ""},
+		{"rm glob in a home subdirectory", "rm ~/Downloads/*.zip", ""},
+		{"rm glob in zone", "rm build/*.o", ""},
+		{"rm name that starts like claude", "rm ~/.claude-notes/x", ""},
+		{"rm name that starts like state root", "rm @HOME/.questmaster-state-old/x", ""},
+		{"rm unknown variable", "rm $FOO", ""},
+		{"rm unknown variable in a loop", "for f in *.o; do rm $f; done", ""},
+		{"rm unknown cwd", "cd $FOO && rm x", ""},
+		{"rm xargs stdin", "ls | xargs rm", ""},
+		{"rm claude with the rule off", "echo rm ~/.claude/x", ""},
+		{"echo claude path", "echo ~/.claude/settings.json", ""},
+		{"ls claude", "ls ~/.claude", ""},
+		{"cat claude file", "cat ~/.claude/settings.json", ""},
+		{"cp from claude", "cp ~/.claude/settings.json @ZONE/", ""},
+		{"git rm claude file", "git rm ~/.claude/x", ""},
+		{"unlink in zone", "unlink build/x.o", ""},
+		{"unlink in temp", "unlink @TMP/x", ""},
+		{"unlink in home", "unlink @HOME/notes.txt", ""},
+		{"mv in zone", "mv build/a build/b", ""},
+		{"mv zone to temp", "mv @ZONE/build/a @TMP/", ""},
+		{"mv in home", "mv ~/a ~/b", ""},
+		{"mv home file out", "mv @HOME/notes.txt @TMP/", ""},
+		{"mv rename inside claude", "mv ~/.claude/a ~/.claude/b", ""},
+		{"mv into a claude subdirectory", "mv ~/.claude/a ~/.claude/old/", ""},
+		{"mv inside claude with target directory", "mv -t ~/.claude/old ~/.claude/a", ""},
+		{"mv glob inside claude", "mv ~/.claude/* ~/.claude/old/", ""},
+		{"mv inside state root", "mv @HOME/.questmaster-state/a @HOME/.questmaster-state/b", ""},
+		{"mv into claude", "mv @TMP/x ~/.claude/a", ""},
+		{"mv unknown source", "mv $f @TMP/", ""},
+		{"mv name that starts like claude", "mv ~/.claude-notes/a @TMP/", ""},
+		{"mv single operand", "mv ~/.claude/a", ""},
+		{"git mv", "git mv a b", ""},
+		{"mv xargs stdin", "ls | xargs mv -t @TMP", ""},
 		{"plain rm", "rm file", ""},
 		{"rm force", "rm -f ~/x", ""},
 		{"rm no recursion outside", "rm ~/x /etc/y", ""},
@@ -318,6 +434,31 @@ func TestSecretReadRule(t *testing.T) {
 		{"git diff", "git diff -- .env", sec},
 		{"git grep", "git grep token -- .env", sec},
 		{"python path", "python -c 'print(1)' .env", sec},
+		{"env production upper", "cat .ENV.PRODUCTION", sec},
+		{"env backup of a template", "cat .env.example.bak", sec},
+		{"env template word inside", "cat .env.examples", sec},
+		{"env local template named like a real one", "cat .env.example.local", sec},
+		{"env template dir is not a secret dir", "cat .env.example/.env", sec},
+		{"template glob could be real", "cat .env.*", sec},
+		{"env example", "cat .env.example", ""},
+		{"env sample", "cat .env.sample", ""},
+		{"env template", "cat .env.template", ""},
+		{"env dist", "cat .env.dist", ""},
+		{"env example nested", "cat apps/web/.env.example", ""},
+		{"env example absolute", "cat @ZONE/.env.example", ""},
+		{"env example upper", "cat .ENV.EXAMPLE", ""},
+		{"env local example", "cat .env.local.example", ""},
+		{"env production template", "cat .env.production.template", ""},
+		{"env example git show", "git show HEAD:.env.example", ""},
+		{"env example redirect in", "cat < .env.example", ""},
+		{"env example cp to a real file", "cp .env.example .env", ""},
+		{"env example cp to a real file in a directory", "cp -n apps/web/.env.example apps/web/.env.local", ""},
+		{"cp real file out", "cp .env .env.bak", sec},
+		{"cp real file over a template", "cp .env.local .env", sec},
+		{"cp real file with target directory", "cp -t backup .env.local", sec},
+		{"cp real file with long target directory", "cp --target-directory=backup .env", sec},
+		{"cp secrets dir to a file", "cp secrets backup", sec},
+		{"cp into a secrets dir", "cp notes.txt secrets/notes.txt", ""},
 		{"ls", "ls -la .env", ""},
 		{"touch", "touch .env", ""},
 		{"rm", "rm .env", ""},
