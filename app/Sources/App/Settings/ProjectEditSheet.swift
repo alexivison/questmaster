@@ -9,7 +9,8 @@ struct ProjectEditPresentation: Identifiable {
     let mutationClient: ServeMutationSending
 }
 
-/// The sheet's fields. The path shows only when adding: a listed project's folder can't change.
+/// The sheet's fields. The path is always shown: Add Project is the only way into this sheet, and a listed project's folder
+/// can't change.
 enum ProjectEditField: Equatable {
     case path
     case name

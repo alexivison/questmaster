@@ -1,8 +1,8 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The Project settings page's layout: the display name and colour, edited in place, then the Memory section. A field saves
-/// as it is left; the Memory section's switch and Edit memory action sit under them.
+/// The Project settings page's layout: the display name and colour, edited in place, then the Memory section. A name saves
+/// when its typing ends, and a colour saves as it is picked; the Memory section's switch and Edit memory action sit under them.
 enum ProjectSettingsMetrics {
     /// The label column's width. The control takes what the row has left, less the gap between them.
     static let labelWidth: CGFloat = 300
@@ -58,11 +58,7 @@ struct ProjectSettingsView: View {
                 placeholder: model.project?.defaultName ?? "Project name",
                 focusNonce: model.nameNonce,
                 focused: model.focus == .name,
-                onFocusChanged: { editing in
-                    if editing {
-                        model.moveFocus(to: .name, byClick: true)
-                    }
-                }
+                onFocusChanged: model.nameFocusChanged
             )
             .accessibilityLabel("Display name")
             .frame(width: ProjectSettingsMetrics.fieldWidth, height: ControlHeight.field)
@@ -78,7 +74,8 @@ struct ProjectSettingsView: View {
                 color: $model.color,
                 colorFocus: $model.colorFocus,
                 focused: model.focus == .color,
-                onFocus: { model.moveFocus(to: .color, byClick: true) }
+                onFocus: { model.focusByClick(.color) },
+                onChange: model.colorPickedByClick
             )
             .frame(width: ProjectSettingsMetrics.fieldWidth, height: ControlHeight.field)
         }

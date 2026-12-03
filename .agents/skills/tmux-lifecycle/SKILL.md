@@ -76,6 +76,18 @@ The always-needed tmux rules (name the server and the exact session on every cal
   older close hooks need one manual Continue each to restore membership.
   The close handler rewrites its own manifest through `Store.Update` to signal
   the daemon's liveness watcher; runtime-directory removal alone is not watched.
+- **A worker's title is unique among its master's workers**, compared trimmed and
+  case-insensitively against every worker in the master's `workers` list, running or
+  stopped; a worker whose manifest is gone (deleted) does not count, and workers of
+  other masters may share a title. `Store.CheckWorkerTitle` makes the check and
+  returns `*state.WorkerTitleTakenError`, which names the existing worker's
+  session ID. It runs under the master's lifecycle lock, the one lock that orders
+  spawns: `Service.Start` checks before claiming an ID, and the socket `rename`
+  mutation takes that lock around its check and manifest write (only for a
+  worker; the pane write follows outside it). The `spawn` mutation shells out to
+  the CLI, so its error carries the CLI's stderr. The first-prompt hook
+  (`maybeDeriveTitle`) never writes a worker's title: a hook cannot wait on the
+  lifecycle lock, and spawn already gives every worker an explicit locked title.
 - The daemon's `worker-attention` job inventories recorded servers once per pass
   and reads hook state for live, registered workers with a live owning master.
   Both sessions must use supported harnesses. With no eligible registered

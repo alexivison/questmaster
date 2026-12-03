@@ -20,6 +20,16 @@ public enum ProjectListEntry: Equatable, Identifiable {
         projects.map(ProjectListEntry.project) + folders.map(ProjectListEntry.folder)
     }
 
+    /// The index of a project's row in `entries`, or nil when no row lists that project. A folder never matches.
+    public static func index(ofProject projectID: String, in entries: [ProjectListEntry]) -> Int? {
+        entries.firstIndex { entry in
+            if case .project(let project) = entry {
+                return project.id == projectID
+            }
+            return false
+        }
+    }
+
     /// What the add key opens from this row: Add Project with the folder's path filled in, or blank on a project.
     public var addDraft: ProjectEditDraft {
         switch self {

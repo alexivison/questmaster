@@ -3,52 +3,43 @@ import QuestmasterCore
 
 struct SettingsSidebarTests {
     static func run() {
-        sidebarListsProjectsUnderProjectsInUserOrder()
-        sidebarWithoutProjectsHasNoProjectPages()
+        sidebarListsNoProjects()
         stepWrapsAtBothEnds()
-        stepMovesThroughProjectPages()
-        unlistedPageStepsFromTheFirstPage()
+        stepFromAProjectPageStepsFromProjects()
+        projectPageIsUnderProjectsInTheSidebar()
         print("SettingsSidebarTests: all tests passed")
     }
 
-    private static func sidebarListsProjectsUnderProjectsInUserOrder() {
-        let sections = SettingsSidebar.sections(projectIDs: ["repo-b", "repo-a"])
-        expect(sections == [.modelsAndReasoning, .projects, .project("repo-b"), .project("repo-a"), .memory, .tracker, .watcher, .tmux],
-               "each project should sit under Projects in the user's order, with Memory after them, got \(sections)")
-    }
-
-    private static func sidebarWithoutProjectsHasNoProjectPages() {
-        expect(SettingsSidebar.sections(projectIDs: []) == [.modelsAndReasoning, .projects, .memory, .tracker, .watcher, .tmux],
-               "with no projects the sidebar should have no project pages")
+    /// Projects is the one entry for projects: the sidebar has no project pages of its own, so no project ID is listed.
+    private static func sidebarListsNoProjects() {
+        expect(SettingsSidebar.pages == [.modelsAndReasoning, .projects, .memory, .tracker, .watcher, .tmux],
+               "the sidebar should list only its own pages, got \(SettingsSidebar.pages)")
     }
 
     private static func stepWrapsAtBothEnds() {
-        let ids = ["repo-a"]
-        expect(SettingsSidebar.step(from: .tmux, by: 1, projectIDs: ids) == .modelsAndReasoning,
+        expect(SettingsSidebar.step(from: .tmux, by: 1) == .modelsAndReasoning,
                "J from the last page should wrap to the first")
-        expect(SettingsSidebar.step(from: .modelsAndReasoning, by: -1, projectIDs: ids) == .tmux,
+        expect(SettingsSidebar.step(from: .modelsAndReasoning, by: -1) == .tmux,
                "K from the first page should wrap to the last")
+        expect(SettingsSidebar.step(from: .projects, by: 1) == .memory, "J from Projects should reach Memory")
+        expect(SettingsSidebar.step(from: .memory, by: -1) == .projects, "K from Memory should reach Projects")
     }
 
-    private static func stepMovesThroughProjectPages() {
-        let ids = ["repo-a", "repo-b"]
-        expect(SettingsSidebar.step(from: .projects, by: 1, projectIDs: ids) == .project("repo-a"),
-               "J from Projects should reach the first project's page")
-        expect(SettingsSidebar.step(from: .project("repo-a"), by: 1, projectIDs: ids) == .project("repo-b"),
-               "J should step from one project's page to the next")
-        expect(SettingsSidebar.step(from: .project("repo-b"), by: 1, projectIDs: ids) == .memory,
-               "J past the last project should reach Memory")
-        expect(SettingsSidebar.step(from: .memory, by: -1, projectIDs: ids) == .project("repo-b"),
-               "K from Memory should reach the last project's page")
+    /// A project's page is not an entry of its own, so K and J from it step as they do from Projects.
+    private static func stepFromAProjectPageStepsFromProjects() {
+        expect(SettingsSidebar.step(from: .project("repo-a"), by: 1) == .memory,
+               "J from a project's page should step past Projects to Memory")
+        expect(SettingsSidebar.step(from: .project("repo-a"), by: -1) == .modelsAndReasoning,
+               "K from a project's page should step before Projects to Models")
+        expect(SettingsSidebar.step(from: .project("repo-gone"), by: 1) == .memory,
+               "a project's page steps from Projects whether or not the project is still listed")
     }
 
-    /// A page the sidebar no longer lists, such as a removed project's, steps from the first page.
-    private static func unlistedPageStepsFromTheFirstPage() {
-        let ids = ["repo-a"]
-        expect(SettingsSidebar.step(from: .project("repo-gone"), by: 1, projectIDs: ids) == .projects,
-               "a removed project's page should step down from the first page")
-        expect(SettingsSidebar.step(from: .project("repo-gone"), by: -1, projectIDs: ids) == .tmux,
-               "a removed project's page should step up from the first page, wrapping to the last")
+    /// The sidebar keeps Projects selected while a project's page is open.
+    private static func projectPageIsUnderProjectsInTheSidebar() {
+        expect(SettingsSection.project("repo-a").sidebarPage == .projects, "a project's page should sit under Projects")
+        expect(SettingsSection.projects.sidebarPage == .projects, "Projects should be its own entry")
+        expect(SettingsSection.watcher.sidebarPage == .watcher, "a top-level page should be its own entry")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

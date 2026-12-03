@@ -38,15 +38,12 @@ struct SettingsSheetPresentation: Identifiable {
     var openTmuxConfig: TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
 }
 
-/// settings-models.svg, widened to the sheet's 1200 x 940: the sections as pill tabs down the left (280 wide, with a
-/// project's tab indented under Projects), and the selected section on the right (860 wide): the agent tabs and
-/// availability switch, then a "Master" and a "Worker" section, each a bold title over a vine-ended rule and separate
-/// searchable model and reasoning fields.
+/// settings-models.svg, widened to the sheet's 1200 x 940: the sections as pill tabs down the left (280 wide), and the
+/// selected section on the right (860 wide): the agent tabs and availability switch, then a "Master" and a "Worker" section,
+/// each a bold title over a vine-ended rule and separate searchable model and reasoning fields.
 enum SettingsMetrics {
     static let inset = PanelMetrics.contentInset
     static let sidebarWidth: CGFloat = 280
-    /// A project's tab sits this far in from the sidebar's edge, under Projects.
-    static let projectIndent = Space.section
     static let columnSpacing = Space.section
     static let columnWidth = SettingsSheetModel.sheetSize.width - 2 * inset - sidebarWidth - columnSpacing
     static let sidebarSpacing = Space.item
@@ -74,15 +71,13 @@ enum SettingsMetrics {
 }
 
 extension SettingsSection {
-    /// The sidebar's label. A project's is its name, which the sheet reads from the snapshot.
-    func title(projectName: String?) -> String {
+    /// The sidebar's label. Only the sidebar's own entries are labelled: a project's page sits under Projects.
+    var title: String {
         switch self {
         case .modelsAndReasoning:
             return "Models and Reasoning"
-        case .projects:
+        case .projects, .project:
             return "Projects"
-        case .project:
-            return projectName ?? "Project"
         case .memory:
             return "Memory"
         case .tmux:
@@ -154,49 +149,40 @@ struct SettingsSheetView: View {
         section.icon.image(glyphSide: SettingsMetrics.sectionIconSide, canvasSide: PillTabMetrics.iconSide, tint: tint)
     }
 
-    /// Every page in sidebar order, in a list that scrolls once the projects no longer fit. A project's tab is indented under
-    /// Projects, and the list keeps the selected page in view.
+    /// The sidebar's pages in order. A project's page is open under Projects, which stays selected while it is.
     private var sidebar: some View {
         ScrollViewReader { reader in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: SettingsMetrics.sidebarSpacing) {
-                    ForEach(SettingsSidebar.sections(projectIDs: model.projectIDs), id: \.self) { section in
-                        sidebarTab(section)
-                            .padding(.leading, sidebarIndent(section))
-                            .id(section)
+                    ForEach(SettingsSidebar.pages, id: \.self) { page in
+                        sidebarTab(page)
+                            .id(page)
                     }
                 }
                 .frame(width: SettingsMetrics.sidebarWidth)
             }
             .onChange(of: model.section) { _, next in
-                reader.scrollTo(next)
+                reader.scrollTo(next.sidebarPage)
             }
         }
         .frame(width: SettingsMetrics.sidebarWidth)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private func sidebarTab(_ section: SettingsSection) -> some View {
-        let selected = section == model.section
+    private func sidebarTab(_ page: SettingsSection) -> some View {
+        let selected = page == model.section.sidebarPage
         let look: OutlineLook = selected ? .tabSelected : .tabRest
-        let title = section.title(projectName: model.projectName(for: section))
+        let title = page.title
         return PillTab(
             title: title,
-            icon: sectionImage(section, tint: look.label.color),
+            icon: sectionImage(page, tint: look.label.color),
             look: look,
             selected: selected,
             help: "\(title) settings",
             accessibilityLabel: "Settings section \(title)"
         )
         .contentShape(Rectangle())
-        .onTapGesture { model.selectSection(section) }
-    }
-
-    private func sidebarIndent(_ section: SettingsSection) -> CGFloat {
-        if case .project = section {
-            return SettingsMetrics.projectIndent
-        }
-        return 0
+        .onTapGesture { model.selectSection(page) }
     }
 
     private var sectionColumn: some View {
@@ -237,8 +223,8 @@ struct SettingsSheetView: View {
                     text: Binding(get: { model.reviewerCommand }, set: model.setReviewerCommand),
                     placeholder: PullRequestReviewerPreference.defaultCommand,
                     focusNonce: model.reviewerFocusNonce,
-                    focused: model.reviewerFieldFocused,
-                    onFocusChanged: model.setReviewerFieldFocus
+                    focused: model.reviewerFocused,
+                    onFocusChanged: model.setReviewerEditing
                 )
                 .accessibilityLabel("Reviewer command")
                 Text("The PR URL is passed as the final argument. Clear the field to use \(PullRequestReviewerPreference.defaultCommand).")
@@ -472,7 +458,9 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var focusNonces: [String: [RoleDefaultField: Int]] = [:]
     @Published private(set) var sinkNonce = 0
     @Published private(set) var reviewerCommand: String
-    @Published private(set) var reviewerFieldFocused = false
+    /// The Watcher's command field is the page's focused stop: highlighted, and typed into only while `reviewerEditing`.
+    @Published private(set) var reviewerFocused = false
+    @Published private(set) var reviewerEditing = false
     @Published private(set) var reviewerFocusNonce = 0
     @Published private(set) var focusedSpriteSetting = TrackerSpriteSetting.attached
     @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
@@ -482,7 +470,6 @@ final class SettingsSheetModel: ObservableObject {
     let tmux: TmuxSettingsPageModel
     /// The pages' changes redraw the sheet too, since its error row belongs to the sheet.
     private var childChanges: [AnyCancellable] = []
-    private let runtime: RuntimeStore
 
     private let mutationClient: ServeMutationSending
     private let modelClient: ServeModelSuggesting?
@@ -513,7 +500,6 @@ final class SettingsSheetModel: ObservableObject {
         let rowCount = RoleDefaultsSettingsModel.defaultAgents.count * RoleDefaultsSettingsModel.roles.count
         modelRequestIDs = Array(repeating: 0, count: rowCount)
         effortRequestIDs = Array(repeating: 0, count: rowCount)
-        runtime = presentation.runtime
         projects = SettingsProjectsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         projectSettings = ProjectSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         memory = MemoryPageModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
@@ -534,19 +520,6 @@ final class SettingsSheetModel: ObservableObject {
     /// A page's failed save, whichever page it came from, shows in the sheet's error row.
     var visibleError: String? {
         errorMessage ?? projects.errorMessage ?? projectSettings.errorMessage ?? memory.errorMessage
-    }
-
-    /// The sidebar's project IDs, in the order the sidebar lists them.
-    var projectIDs: [String] {
-        runtime.snapshot.tracker.projects.map(\.id)
-    }
-
-    /// A project page's name in the sidebar, read from the snapshot; nil for every other page.
-    func projectName(for section: SettingsSection) -> String? {
-        guard case .project(let projectID) = section else {
-            return nil
-        }
-        return runtime.snapshot.tracker.projects.first { $0.id == projectID }?.name
     }
 
     var isAvailabilityLoaded: Bool { availability != nil }
@@ -796,15 +769,35 @@ final class SettingsSheetModel: ObservableObject {
             projectSettings.leave()
         }
         state.endPickerSearch()
-        focusedAvailabilityToggleAgent = next == .modelsAndReasoning && !canUseAvailability(for: state.selectedAgent) ? state.selectedAgent : nil
-        reviewerFieldFocused = false
+        reviewerFocused = next == .watcher
+        reviewerEditing = false
         focusedSpriteSetting = .attached
         sinkNonce += 1
         section = next
+        showFirstStop(of: next)
         if case .project(let projectID) = next, next != previous {
             projectSettings.show(projectID: projectID)
         }
         if next == .tmux { tmux.loadIfNeeded() }
+    }
+
+    /// Every page opens on its first stop, highlighted: Models on its master model, or on its agent switch while the agent is
+    /// off; Projects, Memory and Tmux on their first row or action. A project's page, the tracker and the Watcher set their own.
+    private func showFirstStop(of page: SettingsSection) {
+        switch page {
+        case .modelsAndReasoning:
+            state.focusedRoleIndex = 0
+            state.focusedField = .model
+            focusedAvailabilityToggleAgent = canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
+        case .projects:
+            projects.showFirstRow()
+        case .memory:
+            memory.showFirstRow()
+        case .tmux:
+            tmux.showFirstAction()
+        case .project, .tracker, .watcher:
+            break
+        }
     }
 
     func setReviewerCommand(_ command: String) {
@@ -823,27 +816,33 @@ final class SettingsSheetModel: ObservableObject {
         setting.save(size, in: defaults)
     }
 
-    func setReviewerFieldFocus(_ focused: Bool) {
+    /// The Watcher's command field gained or lost the keyboard: a click into it starts typing, and leaving it stops.
+    func setReviewerEditing(_ editing: Bool) {
         guard section == .watcher else { return }
-        reviewerFieldFocused = focused
+        reviewerFocused = true
+        reviewerEditing = editing
     }
 
-    private func toggleReviewerFieldFocus() {
-        if reviewerFieldFocused {
-            reviewerFieldFocused = false
-            sinkNonce += 1
-        } else {
-            reviewerFocusNonce += 1
-        }
+    /// Return on the command field: the field takes the typing.
+    private func beginReviewerEditing() {
+        reviewerFocused = true
+        reviewerEditing = true
+        reviewerFocusNonce += 1
     }
 
-    /// K and J step up and down through the sidebar's pages, wrapping as the agent tabs do. Arranging holds the section: Save
-    /// or Esc ends it first.
+    /// Return or Esc ends the command's typing. The focus sink takes the caret back, and the field stays highlighted.
+    private func endReviewerEditing() {
+        reviewerEditing = false
+        sinkNonce += 1
+    }
+
+    /// K and J step up and down through the sidebar's entries, wrapping as the agent tabs do. Arranging holds the section:
+    /// K and J move a row there, and Save or Esc ends it first.
     private func moveSection(_ delta: Int) {
         guard !projects.isArranging else {
             return
         }
-        selectSection(SettingsSidebar.step(from: section, by: delta, projectIDs: projectIDs))
+        selectSection(SettingsSidebar.step(from: section, by: delta))
     }
 
     func present() {
@@ -930,98 +929,162 @@ final class SettingsSheetModel: ObservableObject {
         changeFocusedValue { self.state.applyPickerCommand(command) }
     }
 
-    /// The focused picker takes its keys first; the shared modal keys move between fields. Changes apply as they are picked.
+    /// The Settings keys (`SettingsKeys`). A focused search takes its own keys first: a model or reasoning search's, or a
+    /// colour's. Then the page's route decides, and its command runs on the focused stop. A key the focused text takes passes
+    /// to it.
     func handle(_ event: NSEvent) -> Bool {
-        ModalKeyActions(
-            context: { self.modalKeyContext },
-            fieldKey: { self.handleFieldKey($0) },
-            submit: { self.submit() },
-            cancel: { self.cancel() },
-            moveFocus: { self.moveFocus($0) },
-            cycle: { self.cycleFocused($0) }
-        ).handle(event)
+        let press = event.keymapPress
+        if handleSearchKey(press) {
+            return true
+        }
+        switch SettingsKeys.route(press, in: keyState) {
+        case .typed, .passThrough:
+            return false
+        case .consumed:
+            return true
+        case .command(let command):
+            perform(command)
+            return true
+        }
     }
 
-    /// Models and Watcher have text fields. Tracker's size controls take select-only keys.
-    private var modalKeyContext: ModalKeyContext {
+    /// What the key route reads for a press: the page, whether its focused stop takes typed text, and whether Projects is
+    /// arranging.
+    private var keyState: SettingsKeyState {
+        SettingsKeyState(page: section, editing: isEditingFocusedStop, arranging: projects.isArranging)
+    }
+
+    /// Whether the focused stop takes typed text now: a model or reasoning search, a project's name being typed in or its
+    /// colour search, or the Watcher's command being typed in.
+    private var isEditingFocusedStop: Bool {
         switch section {
         case .modelsAndReasoning:
-            return ModalKeyContext(focus: state.pickerMode == .search ? .line : .select, fieldCount: RoleDefaultsSettingsModel.focusableFieldCount + 1, hasTextFields: true, submitting: false, submits: false)
-        case .projects:
-            return ModalKeyContext(focus: nil, fieldCount: projects.entries.count, hasTextFields: false, submitting: false, submits: true)
-        case .tmux:
-            return ModalKeyContext(focus: nil, fieldCount: TmuxSettingsAction.allCases.count, hasTextFields: false, submitting: false, submits: true)
-        case .watcher:
-            // The sidebar and command field are both focus stops.
-            return ModalKeyContext(focus: reviewerFieldFocused ? .line : nil, fieldCount: 2, hasTextFields: true, submitting: false, submits: true)
-        case .tracker:
-            return ModalKeyContext(focus: .select, fieldCount: TrackerSpriteSetting.allCases.count, hasTextFields: false, submitting: false, submits: false)
+            return state.pickerMode == .search
         case .project:
-            return projectSettings.keyContext
-        case .memory:
-            return memory.keyContext
+            return projectSettings.isEditing
+        case .watcher:
+            return reviewerEditing
+        case .projects, .memory, .tracker, .tmux:
+            return false
         }
     }
 
-    private func submit() {
+    /// Runs a page's command on its focused stop.
+    private func perform(_ command: SettingsKeyCommand) {
+        switch command {
+        case .activate:
+            activateFocusedStop()
+        case .back:
+            backOneLevel()
+        case .moveStop(let delta):
+            leaveEditing()
+            moveStop(delta)
+        case .changeValue(let delta):
+            leaveEditing()
+            changeValue(delta)
+        case .page(let delta):
+            moveSection(delta)
+        case .agentTab(let delta):
+            moveTab(delta)
+        case .arrange:
+            projects.beginArrange()
+        case .add:
+            projects.addProject()
+        case .moveArrangedRow(let delta):
+            projects.moveArrangedRow(at: projects.highlightIndex, by: delta)
+        }
+    }
+
+    /// Return on the focused stop: it opens, toggles, runs, or enters its field or search. Return on a field or search that
+    /// already takes the typing ends it, as Esc does.
+    private func activateFocusedStop() {
+        if isEditingFocusedStop {
+            leaveEditing()
+            return
+        }
         switch section {
-        case .modelsAndReasoning, .tracker: break
-        case .projects: projects.submit()
-        case .project: projectSettings.submit()
-        case .memory: memory.submit()
-        case .tmux: tmux.performFocused()
-        case .watcher: toggleReviewerFieldFocus()
+        case .modelsAndReasoning:
+            if isAvailabilityToggleFocused(for: state.selectedAgent) {
+                setAgentEnabled(state.selectedAgent, enabled: !isAgentEnabled(state.selectedAgent))
+            } else {
+                search(role: RoleDefaultsSettingsModel.roles[state.focusedRoleIndex], field: state.focusedField)
+            }
+        case .projects:
+            projects.submit()
+        case .project:
+            projectSettings.activate()
+        case .memory:
+            memory.submit()
+        case .tracker:
+            break
+        case .watcher:
+            beginReviewerEditing()
+        case .tmux:
+            tmux.performFocused()
         }
     }
 
-    /// Esc leaves arrange mode and stays in Settings; anywhere else it closes the sheet.
-    private func cancel() {
-        if section == .projects, projects.isArranging {
+    /// Esc: leaves the focused field or search, cancels arranging, goes from a project's page back to Projects with that
+    /// project's row highlighted, or closes the sheet from a top-level page.
+    private func backOneLevel() {
+        if isEditingFocusedStop {
+            leaveEditing()
+        } else if section == .projects, projects.isArranging {
             projects.cancelArrange()
+        } else if let parent = section.parentPage {
+            let leaving = section
+            selectSection(parent)
+            if case .project(let projectID) = leaving {
+                projects.highlightProject(projectID)
+            }
         } else {
             close()
         }
     }
 
-    private func moveFocus(_ delta: Int) {
+    /// Leaves the focused field or search: a model or reasoning search ends, a name being typed is saved, a colour search
+    /// ends, and the Watcher's command stops taking the typing.
+    private func leaveEditing() {
+        guard isEditingFocusedStop else {
+            return
+        }
         switch section {
         case .modelsAndReasoning:
-            state.endPickerSearch()
-            let agent = state.selectedAgent
-            guard canUseAvailability(for: agent) else {
-                focusedAvailabilityToggleAgent = agent
-                sinkNonce += 1
-                return
-            }
-            let current = state.focusedRoleIndex * 2 + (state.focusedField == .model ? 0 : 1)
-            if focusedAvailabilityToggleAgent == agent {
-                focusedAvailabilityToggleAgent = nil
-                let target = delta > 0 ? 0 : RoleDefaultsSettingsModel.focusableFieldCount - 1
-                state.focusedRoleIndex = target / 2
-                state.focusedField = target.isMultiple(of: 2) ? .model : .effort
-            } else if (delta < 0 && current == 0) || (delta > 0 && current == RoleDefaultsSettingsModel.focusableFieldCount - 1) {
-                focusedAvailabilityToggleAgent = agent
-            } else {
-                state.moveFocus(delta)
-            }
+            applyPickerCommand(.endSearch)
+        case .project:
+            projectSettings.leaveEditing()
             sinkNonce += 1
+        case .watcher:
+            endReviewerEditing()
+        case .projects, .memory, .tracker, .tmux:
+            break
+        }
+    }
+
+    /// j and k (and ⇧⌘J, ⇧⌘K): the next or previous stop on the page.
+    private func moveStop(_ delta: Int) {
+        switch section {
+        case .modelsAndReasoning:
+            moveModelsFocus(delta)
         case .projects:
             projects.moveHighlight(by: delta)
         case .project:
             sinkNonce += 1
-            projectSettings.moveFocus(by: delta)
+            projectSettings.moveStop(by: delta)
         case .memory:
             memory.moveHighlight(by: delta)
         case .tmux:
             tmux.moveFocus(delta)
-        case .watcher:
-            toggleReviewerFieldFocus()
         case .tracker:
-            focusedSpriteSetting = focusedSpriteSetting == .attached ? .company : .attached
+            moveSpriteSettingFocus(delta)
+        case .watcher:
+            // The command field is the page's only stop.
+            break
         }
     }
 
-    private func cycleFocused(_ delta: Int) {
+    /// h and l (and ⇧⌘H, ⇧⌘L): the focused stop's value. A stop with no value takes the key and does nothing.
+    private func changeValue(_ delta: Int) {
         switch section {
         case .modelsAndReasoning:
             cycleFocusedValue(delta)
@@ -1031,70 +1094,66 @@ final class SettingsSheetModel: ObservableObject {
             projectSettings.cycleColor(delta)
         case .memory:
             memory.cycle(delta)
-        default:
+        case .projects, .tmux, .watcher:
             break
         }
     }
 
-    private func handleFieldKey(_ event: NSEvent) -> Bool {
-        let press = event.keymapPress
-        if section == .watcher && reviewerFieldFocused {
-            return false
+    /// The Models stops, top to bottom: the master's model and reasoning, the worker's, then the agent switch, and round again.
+    private func moveModelsFocus(_ delta: Int) {
+        state.endPickerSearch()
+        let agent = state.selectedAgent
+        guard canUseAvailability(for: agent) else {
+            focusedAvailabilityToggleAgent = agent
+            sinkNonce += 1
+            return
         }
-        if case .project = section, projectSettings.isTyping {
-            return false
+        let current = state.focusedRoleIndex * 2 + (state.focusedField == .model ? 0 : 1)
+        if focusedAvailabilityToggleAgent == agent {
+            focusedAvailabilityToggleAgent = nil
+            let target = delta > 0 ? 0 : RoleDefaultsSettingsModel.focusableFieldCount - 1
+            state.focusedRoleIndex = target / 2
+            state.focusedField = target.isMultiple(of: 2) ? .model : .effort
+        } else if (delta < 0 && current == 0) || (delta > 0 && current == RoleDefaultsSettingsModel.focusableFieldCount - 1) {
+            focusedAvailabilityToggleAgent = agent
+        } else {
+            state.moveFocus(delta)
         }
-        if section == .modelsAndReasoning,
-           state.pickerMode != .search,
-           isAvailabilityToggleFocused(for: state.selectedAgent),
-           press.keyCode == 49,
-           press.modifiers.isEmpty {
-            setAgentEnabled(state.selectedAgent, enabled: !isAgentEnabled(state.selectedAgent))
-            return true
-        }
-        if section == .modelsAndReasoning, state.pickerMode == .search {
-            // Printable section/tab shortcuts belong to the query while editing.
-            return handlePickerKey(press)
-        }
-        if section == .projects, projects.isArranging {
-            return projects.handleKey(press)
-        }
-        if Keymap.matches(press, .previousSection) {
-            moveSection(-1)
-            return true
-        }
-        if Keymap.matches(press, .nextSection) {
-            moveSection(1)
-            return true
-        }
-        if section == .projects {
-            return projects.handleKey(press)
-        }
-        if case .project = section {
-            return projectSettings.handleFieldKey(event)
-        }
-        if section == .memory {
-            return memory.handleKey(press)
-        }
-        if section == .watcher || section == .tracker {
-            return false
-        }
-        if Keymap.matches(press, .previousTab) {
-            moveTab(-1)
-            return true
-        }
-        if Keymap.matches(press, .nextTab) {
-            moveTab(1)
-            return true
-        }
-        return section == .modelsAndReasoning && handlePickerKey(press)
+        sinkNonce += 1
     }
 
+    /// The Tracker's two sizes, in order and wrapping: j and k move the highlight between them.
+    private func moveSpriteSettingFocus(_ delta: Int) {
+        let all = TrackerSpriteSetting.allCases
+        let index = all.firstIndex(of: focusedSpriteSetting) ?? 0
+        focusedSpriteSetting = all[((index + delta) % all.count + all.count) % all.count]
+    }
+
+    /// A model or reasoning search takes its own keys (`SettingsKeys.searchCommand`): the arrows move its suggestions, Return
+    /// picks, and Esc restores. Normal mode takes none of them, so a typed letter never starts a search.
     private func handlePickerKey(_ press: Keymap.KeyPress) -> Bool {
-        guard canUseAvailability(for: state.selectedAgent), !isAvailabilityToggleFocused(for: state.selectedAgent) else { return false }
-        guard let command = PickerFieldKey.command(press, mode: state.pickerMode, showsSuggestions: state.showsPickerSuggestions) else { return false }
+        guard state.pickerMode == .search,
+              canUseAvailability(for: state.selectedAgent),
+              !isAvailabilityToggleFocused(for: state.selectedAgent) else {
+            return false
+        }
+        guard let command = SettingsKeys.searchCommand(press, mode: state.pickerMode, showsSuggestions: state.showsPickerSuggestions) else {
+            return false
+        }
         applyPickerCommand(command)
         return true
+    }
+
+    /// A focused search takes its keys before the page's route: a model or reasoning search's, or a colour's.
+    private func handleSearchKey(_ press: Keymap.KeyPress) -> Bool {
+        switch section {
+        case .modelsAndReasoning:
+            return handlePickerKey(press)
+        case .project:
+            return projectSettings.handleColorKey(press)
+        case .projects, .memory, .tracker, .watcher, .tmux:
+            return false
+        }
     }
 
     /// Closes the sheet. Every change already applies the moment it's made,
@@ -1103,6 +1162,8 @@ final class SettingsSheetModel: ObservableObject {
     /// nowhere left to show its error; that's an accepted tradeoff of
     /// applying live instead of batching behind a confirm step.
     func close() {
+        // A name still being typed is saved first.
+        projectSettings.leave()
         disappear()
         dismiss()
     }
