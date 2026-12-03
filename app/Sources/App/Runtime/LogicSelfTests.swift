@@ -10798,7 +10798,8 @@ enum LogicSelfTests {
     }
 
     /// Return opens a project's page from the list, and the sidebar keeps Projects selected while it is open. Esc goes back to
-    /// Projects, and K steps the sidebar from Projects, not from the project.
+    /// Projects with that project's row highlighted. K steps the sidebar from Projects, not from the project, and any other entry
+    /// to Projects opens on its first row.
     private static func testSettingsProjectPageStepsBackToProjects() throws {
         let runtime = RuntimeStore(sourceLabel: "test")
         let projects = ["alpha", "beta"].map { TrackerProject(id: "/p/\($0)", name: $0, path: "/p/\($0)") }
@@ -10814,17 +10815,27 @@ enum LogicSelfTests {
             dismiss: { dismissed = true }
         )
         model.selectSection(.projects)
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.projects.highlightIndex == 1, "j should highlight beta")
         try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should open the highlighted project")
-        try expect(model.section == .project("/p/alpha"), "Return should open the highlighted project's page, got \(model.section)")
+        try expect(model.section == .project("/p/beta"), "Return should open beta's page, got \(model.section)")
         try expect(model.section.sidebarPage == .projects, "a project's page should keep Projects selected in the sidebar")
         try expect(model.projectSettings.focus == .name && !model.projectSettings.isEditing, "a project's page should open on its name, not typing")
 
+        try expect(model.handle(try keyEvent("K", keyCode: 40, modifierFlags: .shift)) && model.section == .modelsAndReasoning,
+                   "K on a project's page should step the sidebar from Projects, to Models")
+        try expect(model.handle(try keyEvent("J", keyCode: 38, modifierFlags: .shift)) && model.section == .projects,
+                   "J from Models should reach Projects")
+        try expect(model.projects.highlightIndex == 0,
+                   "a sidebar entry to Projects should open on its first row, got \(model.projects.highlightIndex)")
+
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.projects.highlightIndex == 1, "j should highlight beta again")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && model.section == .project("/p/beta"), "Return should reopen beta")
         try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && model.section == .projects && !dismissed,
                    "Esc on a project's page should go back to Projects")
-        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && model.section == .project("/p/alpha"), "Return should reopen the project")
-        try expect(model.handle(try keyEvent("K", keyCode: 40, modifierFlags: .shift)) && model.section == .modelsAndReasoning,
-                   "K on a project's page should step the sidebar back from Projects")
-        try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && dismissed, "Esc on a top-level page should close Settings")
+        try expect(model.projects.highlightIndex == 1,
+                   "Esc should return to Projects with beta's row highlighted, got \(model.projects.highlightIndex)")
+
+        try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && dismissed, "Esc on Projects, a top-level page, should close Settings")
     }
 
     /// The Projects list only opens, adds and arranges: e takes nothing, n opens Add Project, and r arranges until Esc.

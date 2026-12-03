@@ -71,6 +71,15 @@ final class SettingsProjectsModel: ObservableObject {
         highlight = 0
     }
 
+    /// Going back from a project's page highlights that project's row, so the cursor stays where it was. A project the list
+    /// no longer shows keeps the first row the list opened on.
+    func highlightProject(_ projectID: String) {
+        guard !isArranging, let index = ProjectListEntry.index(ofProject: projectID, in: entries) else {
+            return
+        }
+        highlight = index
+    }
+
     /// Return on the highlighted row: Save while arranging, otherwise open the row (`editRow`).
     func submit() {
         if isArranging {

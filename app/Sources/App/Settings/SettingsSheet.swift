@@ -1024,15 +1024,19 @@ final class SettingsSheetModel: ObservableObject {
         }
     }
 
-    /// Esc: leaves the focused field or search, cancels arranging, goes from a project's page back to Projects, or closes the
-    /// sheet from a top-level page.
+    /// Esc: leaves the focused field or search, cancels arranging, goes from a project's page back to Projects with that
+    /// project's row highlighted, or closes the sheet from a top-level page.
     private func backOneLevel() {
         if isEditingFocusedStop {
             leaveEditing()
         } else if section == .projects, projects.isArranging {
             projects.cancelArrange()
         } else if let parent = section.parentPage {
+            let leaving = section
             selectSection(parent)
+            if case .project(let projectID) = leaving {
+                projects.highlightProject(projectID)
+            }
         } else {
             close()
         }
