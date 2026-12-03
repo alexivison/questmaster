@@ -90,13 +90,13 @@ struct WorkerChatTests {
         expect(
             segments(store, 0) == [
                 WorkerChatSegment("Worker One:", .name),
-                WorkerChatSegment(" Received status ", .muted),
+                WorkerChatSegment(" Started ", .muted),
                 WorkerChatSegment("[Working]", .working),
             ],
             "status line mismatch: \(segments(store, 0))"
         )
-        expect(segments(store, 1).last == WorkerChatSegment("[Done]", .done), "done tag mismatch")
-        expect(segments(store, 2).last == WorkerChatSegment("[Blocked]", .blocked), "blocked tag mismatch")
+        expect(segments(store, 1) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" Became ", .muted), WorkerChatSegment("[Done]", .done)], "done line mismatch: \(segments(store, 1))")
+        expect(segments(store, 2) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" Became ", .muted), WorkerChatSegment("[Blocked]", .blocked)], "blocked line mismatch: \(segments(store, 2))")
     }
 
     private static func idleAndUnknownEntriesAreNotShown() {
@@ -228,11 +228,11 @@ struct WorkerChatTests {
         let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
             tails == [
-                " Received [Scroll of Orders]", " Cast [Bash]", " Received status [Working]",
-                " Received [Scroll of Orders]", " ok", " Received status [Working]",
-                " Received [Scroll of Orders]", " Received status [Done]", " Received status [Working]",
-                " Received [Scroll of Orders]", " Received status [Blocked]",
-                " Received [Scroll of Orders]", " Received [Scroll of Orders]", " Received status [Working]",
+                " Received [Scroll of Orders]", " Cast [Bash]", " Started [Working]",
+                " Received [Scroll of Orders]", " ok", " Started [Working]",
+                " Received [Scroll of Orders]", " Became [Done]", " Started [Working]",
+                " Received [Scroll of Orders]", " Became [Blocked]",
+                " Received [Scroll of Orders]", " Received [Scroll of Orders]", " Started [Working]",
             ],
             "only a Working straight after the orders should fold, got \(tails)"
         )
@@ -247,7 +247,7 @@ struct WorkerChatTests {
         ])
         let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
-            tails == [" Received status [Working]", " Received [Scroll of Orders]", " Received status [Working]"],
+            tails == [" Started [Working]", " Received [Scroll of Orders]", " Started [Working]"],
             "a Working with no orders of its own worker before it should keep its line, got \(tails)"
         )
         expect(segments(store, 0).last == WorkerChatSegment("[Working]", .working), "and its working colour, got \(segments(store, 0))")

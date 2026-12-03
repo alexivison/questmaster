@@ -1745,7 +1745,7 @@ enum RenderPreview {
             WorkerChatLine(id: "plain", time: "", agent: "", segments: plain),
             WorkerChatLine(id: "status", time: "", agent: "", segments: [
                 WorkerChatSegment("Worker Name:", .name),
-                WorkerChatSegment(" Received status ", .muted),
+                WorkerChatSegment(" Started ", .muted),
                 WorkerChatSegment("[Working]", .working),
             ]),
             WorkerChatLine(id: "cast", time: "", agent: "", segments: [

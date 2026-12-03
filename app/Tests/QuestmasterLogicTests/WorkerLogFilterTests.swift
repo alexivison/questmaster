@@ -124,10 +124,10 @@ struct WorkerLogFilterTests {
         expect(
             tails == [
                 " Received [Scroll of Orders]",
-                " Received status [Working]",
+                " Started [Working]",
                 " Used [Debriefing Stone]: Migration written.",
                 " Received [Scroll of Orders]",
-                " Received status [Done]",
+                " Became [Done]",
             ],
             "Status should show the orders, the lone Working, the report and the statuses, got \(tails)"
         )

@@ -63,9 +63,15 @@
   lists both records as its sources, so a trim drops them together. The store rebuilds lines from its records, so a Working
   that arrives in a later pull folds into the orders already on screen. Orders with no Working after them (a message folded
   into a running turn) still show the line, and a Working with no orders before it (a watcher alert, a background task, a hook)
-  stays "Received status [Working]". A report is "Used [Debriefing Stone]: <its text>" (rare tag, a muted colon, then the
+  stays "Started [Working]". A report is "Used [Debriefing Stone]: <its text>" (rare tag, a muted colon, then the
   text in the normal message style, line breaks kept as a message's are); the worker's closing message after it is its own
   Message line.
+- Every line but speech follows one formula: a muted past-tense verb, one bracketed tag (a Cast line's may hold several), then
+  optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message) are plain text, with no
+  verb or tag. The lines as drawn: "Started [Working]", "Became [Done]" and "Became [Blocked]" (the tag in the status's
+  colour: `working`, `done`, `blocked`), "Received [Scroll of Orders]", "Used [Debriefing Stone]: text", "Cast [Bash] [Read](x3)",
+  "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)". A new
+  kind of line takes a verb and a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
 - The Worker Log's worker tabs (`WorkerLogTabRow`, from `Tabs (Simple).svg`) are pinned to the bottom of the panel: All, then
   one text tab per worker of the attached master in tracker order (`WorkerChatStore.workers`), the feed's chat
   font (`AppFonts.workerTab`), a diamond (the `line` colour) between them (`TextTabMetrics.separatorGap` on each side). They take a `TextTabLook`. One tab is

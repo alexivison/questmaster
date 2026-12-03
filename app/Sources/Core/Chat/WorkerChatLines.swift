@@ -211,8 +211,9 @@ public enum WorkerChatLineBuilder {
         let text = record.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch record.kind {
         case .status(let style):
+            // A turn starts; any other status is something the worker became.
             return [
-                WorkerChatSegment(" Received status ", .muted),
+                WorkerChatSegment(style == .working ? " Started " : " Became ", .muted),
                 WorkerChatSegment("[\(text.capitalized)]", style),
             ]
         case .report:
