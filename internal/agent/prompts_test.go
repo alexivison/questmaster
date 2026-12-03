@@ -250,6 +250,8 @@ func TestSessionPromptsDescribeArtifactRegistration(t *testing.T) {
 				"questmaster artifact create image.png --from /absolute/path/to/image.png",
 				"questmaster artifact add <artifact-id-or-path> --session qm-...",
 				"Questmaster artifact view",
+				"Artifacts are for the user",
+				"Never put agent-to-agent traffic there: briefs, assignments",
 				"UTF-8 charset meta tag",
 			} {
 				if !strings.Contains(got, want) {
