@@ -2789,6 +2789,13 @@ func maybeDeriveTitle(ctx context.Context, r *HookRunner, sessionID, prompt stri
 		(strings.TrimSpace(manifest.Title) != "" && manifest.ExtraString(titleProvisionalExtraKey) == "") {
 		return
 	}
+	// A worker's title is unique among its master's workers, and that check runs
+	// under the master's lifecycle lock, which a hook must not wait on. Spawn
+	// already gives every worker an explicit title, so a worker is named by its
+	// master and never by its first prompt: keep whatever title it has.
+	if manifest.AgentSessionType() == "worker" {
+		return
+	}
 	committed, agentPane := false, false
 	if err := r.Store.Update(sessionID, func(m *state.Manifest) {
 		// Re-check under the lock: a concurrent turn may have set it.
