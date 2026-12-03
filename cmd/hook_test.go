@@ -5048,7 +5048,7 @@ func TestHookPiThinkingIsFeedOnlyAndRedacted(t *testing.T) {
 			t.Fatalf("thinking reached the app feed: %#v", entry)
 		}
 	}
-	history, err := workerfeed.ReadHistoryWithThinking(root, "qm-master", "qm-pi-thinker", "", 10)
+	history, err := workerfeed.ReadHistory(root, "qm-master", "qm-pi-thinker", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}

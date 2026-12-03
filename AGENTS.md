@@ -123,39 +123,40 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   The tracker session row carries an optional `last_exchange` object, `{"kind": "instructions" | "report", "at": RFC3339}`.
   It is set only when a master messages a worker or a worker reports to its master, and spawn prompts leave it empty. The
   class avatar diffs it between payloads to play its message and report cues (`TrackerAvatarEventDetector`), so status and
-  action chat entries don't change it. Old decoders ignore the key, so it needed no `ServeProtocolVersion` bump.
+  action entries don't change it. Old decoders ignore the key (no `ServeProtocolVersion` bump).
 
   The row also carries `active_subagents`, the count of sub-agents the session has running. Only Claude reports them: the
   hooks add an id on `SubagentStart` and remove it on `SubagentStop` (a stop with no matching start is ignored, and so is a
   start with no agent type or an `internal` one), and both `starting` and `stopped` clear the set. A finished turn keeps its
-  sub-agents until they stop. The key is omitted at zero, and it needed no `ServeProtocolVersion` bump either.
+  sub-agents until they stop. The key is omitted at zero (no `ServeProtocolVersion` bump).
   Quest rows carry optional `attachments` (id, name, stored path and size in bytes). Files are private copies in
   `quest-files`, capped at 20 per quest and 25 MiB each; add/edit mutations accept `attach_paths` and edit accepts
   `detach_ids`. Removing an attachment or its quest removes the copy. These fields are additive.
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the
-  `model` and `reasoning_effort` it reported at start. They are additive. Rows may also carry
+  `model` and `reasoning_effort` it reported at start. Rows may also carry
   `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever the
   mode), each omitted when the launch took its default; the Worker Log's worker tag shows the
-  reported value, else the requested one. They are additive, and `questmaster status <id>`
-  (top level) and each `questmaster workers` entry carry the same five keys. The tag's turn
+  reported value, else the requested one. All are additive, and `questmaster status <id>`
+  and each `questmaster workers` entry carry the same five keys. The tag's turn
   time is `elapsed_since`, as on the plates.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
-  outside active work and is separate from narration and the Worker Log. It is additive.
-  The worker feed has a hidden `thinking` kind, stored apart in `thinking.jsonl`, never in `state.jsonl`:
-  `worker_feed` and `ReadHistory` skip it, and `qm chat --thinking` merges it in (storage and caps:
-  `tmux-lifecycle` `references/headless-pi.md`). The wire shape is unchanged.
+  outside active work, separate from narration and the Worker Log, and additive.
+  The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never in `state.jsonl` (storage
+  and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm chat` and `qm read` show it; `--no-thinking` hides it.
+  `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old
+  app never asks, so no `ServeProtocolVersion` bump.
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded; the object is omitted
-  when all counts are zero. It is additive and needs no protocol version bump.
-  Memory switches are additive and need no protocol bump. The tracker snapshot carries
+  when all counts are zero. It is additive (no protocol bump).
+  Memory switches are additive (no protocol bump). The tracker snapshot carries
   `memory_disabled` while the global switch is off, and each project row carries
   `memory_disabled` while that project's own switch is off; both are omitted when on.
   `memory.enable` (`{enabled: bool}`) sets the global switch. `project.memory.enable`
   (`{project_id, enabled: bool}`) sets one listed project's switch and refuses an unknown
   project. Both reply with `{enabled, project_id}`, where `project_id` is set only for a
   project's switch.
-  `project.delete` (`{project_id}`) hides a listed project and needs no protocol bump: the
+  `project.delete` (`{project_id}`) hides a listed project (no protocol bump): the
   project leaves the snapshot's `projects` and `unlisted_folders`, and its sessions show ungrouped.
   It clears the name, the order entry, the color and the memory switch, and keeps sessions,
   quests, artifacts and the memory note. The registry keeps the folder path with a `hidden`

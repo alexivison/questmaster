@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/workerfeed"
 )
 
 // ---------------------------------------------------------------------------
@@ -182,6 +184,44 @@ func TestReadCmd_AgentSessionReadsRecordedActivity(t *testing.T) {
 	}
 	if strings.Contains(got.Output, "captured output") || got.Output != "(no recorded activity)" {
 		t.Fatalf("agent read = %q, want the recorded-activity fallback and no pane capture", got.Output)
+	}
+}
+
+// A worker's thinking is part of what read shows, and --no-thinking leaves it out.
+func TestReadCmd_ShowsThinkingUnlessAskedNotTo(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	master := state.Manifest{TmuxServer: "dev_previous", SessionID: "qm-master", Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}, Workers: []string{"qm-w1"}}
+	if err := store.Create(master); err != nil {
+		t.Fatal(err)
+	}
+	createWorkerManifest(t, store, "qm-w1", "qm-master")
+	for i, item := range []struct{ kind, text string }{
+		{"say", "Reading the config."},
+		{"thinking", "the config may be stale"},
+		{"message", "Done."},
+	} {
+		if err := workerfeed.RecordChatEntryAt(store.Root(), "qm-w1", item.kind, item.text, time.Now().Add(time.Duration(i-10)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	read := func(args ...string) string {
+		t.Helper()
+		var got struct {
+			Output string `json:"output"`
+		}
+		out := runCmd(t, store, messagingRunner("qm-w1"), append([]string{"read", "qm-w1"}, args...)...)
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("read output is not JSON: %v\n%s", err, out)
+		}
+		return got.Output
+	}
+	if shown := read(); !strings.Contains(shown, "[Thinking] the config may be stale") || !strings.Contains(shown, "Done.") {
+		t.Fatalf("default read = %q, want the thinking among the entries", shown)
+	}
+	if hidden := read("--no-thinking"); strings.Contains(hidden, "stale") || !strings.Contains(hidden, "Reading the config.") || !strings.Contains(hidden, "Done.") {
+		t.Fatalf("read --no-thinking = %q, want the entries without the thinking", hidden)
 	}
 }
 

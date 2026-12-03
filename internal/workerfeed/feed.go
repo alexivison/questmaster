@@ -19,14 +19,15 @@ import (
 	"github.com/alexivison/questmaster/internal/state"
 )
 
-// KindThinking is a completed thinking or reasoning block. It is recorded for
-// the CLI only, in the session's own thinking.jsonl with its own byte cap
-// (state.ThinkingLogMaxSize), never in state.jsonl: ReadSince, which feeds the app,
-// and ReadHistory do not read that file, so thinking can neither be shown nor
-// take bytes from the first-load tail or the on-disk history of what is.
-// ReadHistoryWithThinking reads it and merges by time. Recording one never
-// advances the pane's chat timestamp, because that timestamp is what the app
-// treats as visible activity.
+// KindThinking is a completed thinking or reasoning block: a Claude thinking
+// block, a Pi thinking block or a Codex reasoning summary. It is recorded in the
+// session's own thinking.jsonl with its own byte cap (state.ThinkingLogMaxSize),
+// never in state.jsonl, so a worker that thinks a lot cannot take bytes from the
+// first-load tail or the on-disk history of the entries around it. ReadSince and
+// ReadSinceWithVisibleWorkers do not read that file; ReadSinceWithThinking, which
+// the app opts into, and ReadHistory (so qm chat and qm read) do, and merge by
+// time. Pi and Codex record one without touching the pane's chat timestamp;
+// Claude's rides on hook events that already advance it.
 const KindThinking = state.ChatKindThinking
 
 // KindMode is the chat_kind of a worker's switch between headless and TUI mode.
@@ -81,6 +82,11 @@ type Cursor struct {
 type Response struct {
 	Entries []Entry           `json:"entries"`
 	Cursors map[string]Cursor `json:"cursors"`
+	// ThinkingCursors is the position in each worker's thinking.jsonl. It is set
+	// only by ReadSinceWithThinking, and the caller sends it back with the next read.
+	ThinkingCursors map[string]Cursor `json:"thinking_cursors,omitempty"`
+	// HasMore says a worker has more to read: in state.jsonl or, when thinking is
+	// read, in thinking.jsonl.
 	HasMore map[string]bool   `json:"has_more"`
 	Errors  map[string]string `json:"errors,omitempty"`
 }
@@ -211,47 +217,102 @@ func recordEntryAt(root, sessionID, kind, text, reason string, at time.Time, isE
 
 // ReadSince returns the raw bounded feed for the workers listed by a master's manifest.
 func ReadSince(root, masterID string, cursors map[string]Cursor) (Response, error) {
-	return readSince(root, masterID, cursors, nil, false)
+	return readSince(root, masterID, cursors, nil, false, nil)
 }
 
 // ReadSinceWithVisibleWorkers opts into the native Worker's Log initial-history filtering and
 // separate visible and hidden budgets. A nil worker list means all workers are visible; an empty
 // list means all workers are hidden. Incremental entries retain ReadSince's raw behavior.
 func ReadSinceWithVisibleWorkers(root, masterID string, cursors map[string]Cursor, visibleWorkerIDs []string) (Response, error) {
-	var visibleWorkers map[string]struct{}
-	if visibleWorkerIDs != nil {
-		visibleWorkers = make(map[string]struct{}, len(visibleWorkerIDs))
-		for _, workerID := range visibleWorkerIDs {
-			visibleWorkers[workerID] = struct{}{}
-		}
-	}
-	return readSince(root, masterID, cursors, visibleWorkers, true)
+	return readSince(root, masterID, cursors, visibleWorkerSet(visibleWorkerIDs), true, nil)
 }
 
-func readSince(root, masterID string, cursors map[string]Cursor, visibleWorkers map[string]struct{}, nativeInitial bool) (Response, error) {
+// ReadSinceWithThinking is ReadSinceWithVisibleWorkers that also reads each worker's
+// thinking.jsonl. Its position is kept apart in thinkingCursors (Response.ThinkingCursors
+// comes back to send again), so a caller that never asks for thinking keeps its cursors
+// exactly as they were. The thinking entries join the first-load budgets with the rest, and
+// each file is read as state.jsonl is: a bounded tail the first time, then at most
+// maxIncrementalRead bytes a call. A thinking log that cannot be read adds an error for the
+// worker and leaves that cursor where it was, and the worker's other entries are still returned.
+func ReadSinceWithThinking(root, masterID string, cursors, thinkingCursors map[string]Cursor, visibleWorkerIDs []string) (Response, error) {
+	if thinkingCursors == nil {
+		thinkingCursors = map[string]Cursor{}
+	}
+	return readSince(root, masterID, cursors, visibleWorkerSet(visibleWorkerIDs), true, thinkingCursors)
+}
+
+func visibleWorkerSet(visibleWorkerIDs []string) map[string]struct{} {
+	if visibleWorkerIDs == nil {
+		return nil
+	}
+	visible := make(map[string]struct{}, len(visibleWorkerIDs))
+	for _, workerID := range visibleWorkerIDs {
+		visible[workerID] = struct{}{}
+	}
+	return visible
+}
+
+// readSince reads every worker's state.jsonl from its cursor, and its thinking.jsonl from its
+// thinking cursor when thinkingCursors is not nil (which also means nativeInitial).
+func readSince(root, masterID string, cursors map[string]Cursor, visibleWorkers map[string]struct{}, nativeInitial bool, thinkingCursors map[string]Cursor) (Response, error) {
 	workers, err := workersForMaster(root, masterID, "")
 	if err != nil {
 		return Response{}, err
 	}
 	result := Response{Entries: []Entry{}, Cursors: make(map[string]Cursor, len(workers)), HasMore: make(map[string]bool, len(workers))}
+	withThinking := thinkingCursors != nil
+	if withThinking {
+		result.ThinkingCursors = make(map[string]Cursor, len(workers))
+	}
+	addError := func(workerID, message string) {
+		if result.Errors == nil {
+			result.Errors = make(map[string]string)
+		}
+		result.Errors[workerID] = message
+	}
 	var rawInitialEntries, visibleInitialEntries, hiddenInitialEntries []Entry
 	for _, worker := range workers {
 		result.HasMore[worker.id] = false
-		entries, cursor, hasMore, err := readWorkerSince(root, worker, cursors[worker.id])
+		entries, cursor, hasMore, err := readWorkerSince(state.SessionStateLogPath(root, worker.id), worker, cursors[worker.id])
 		if err != nil {
 			result.Cursors[worker.id] = cursors[worker.id]
-			if result.Errors == nil {
-				result.Errors = make(map[string]string)
+			if withThinking {
+				result.ThinkingCursors[worker.id] = thinkingCursors[worker.id]
 			}
-			result.Errors[worker.id] = err.Error()
+			addError(worker.id, err.Error())
 			continue
 		}
 		// Before any window or limit counts them, so they cannot crowd out what the app shows.
 		entries = withoutThinking(entries)
+		// What a stream with no cursor yet reads is a first load and counts against the budget
+		// below; the rest is new since the last read and is returned whole.
+		var firstLoad []Entry
 		initialRead := cursors[worker.id].FileID == ""
 		if initialRead {
+			firstLoad = entries
+		} else {
+			result.Entries = append(result.Entries, entries...)
+		}
+		if withThinking {
+			thinkingEntries, thinkingCursor, thinkingMore, err := readWorkerSince(state.SessionThinkingLogPath(root, worker.id), worker, thinkingCursors[worker.id])
+			if err != nil {
+				thinkingCursor = thinkingCursors[worker.id]
+				addError(worker.id, "thinking: "+err.Error())
+			} else {
+				thinkingEntries = onlyThinking(thinkingEntries)
+				if thinkingCursors[worker.id].FileID == "" {
+					firstLoad = append(firstLoad, thinkingEntries...)
+					initialRead = initialRead || len(thinkingEntries) > 0
+				} else {
+					result.Entries = append(result.Entries, thinkingEntries...)
+				}
+				hasMore = hasMore || thinkingMore
+			}
+			result.ThinkingCursors[worker.id] = thinkingCursor
+		}
+		if initialRead {
 			if nativeInitial {
-				entries = storeRecordableEntries(entries)
+				firstLoad = storeRecordableEntries(firstLoad)
 				limit := InitialEntryLimit
 				candidates := &visibleInitialEntries
 				if visibleWorkers != nil {
@@ -260,15 +321,13 @@ func readSince(root, masterID string, cursors map[string]Cursor, visibleWorkers 
 						candidates = &hiddenInitialEntries
 					}
 				}
-				*candidates = newestEntries(append(*candidates, newestEntries(entries, limit)...), limit)
+				*candidates = newestEntries(append(*candidates, newestEntries(firstLoad, limit)...), limit)
 			} else {
-				if len(entries) > InitialEntryLimit {
-					entries = entries[len(entries)-InitialEntryLimit:]
+				if len(firstLoad) > InitialEntryLimit {
+					firstLoad = firstLoad[len(firstLoad)-InitialEntryLimit:]
 				}
-				rawInitialEntries = append(rawInitialEntries, entries...)
+				rawInitialEntries = append(rawInitialEntries, firstLoad...)
 			}
-		} else {
-			result.Entries = append(result.Entries, entries...)
 		}
 		result.Cursors[worker.id] = cursor
 		result.HasMore[worker.id] = hasMore
@@ -295,6 +354,17 @@ func withoutThinking(entries []Entry) []Entry {
 	return kept
 }
 
+// onlyThinking keeps the thinking entries, reusing entries' storage.
+func onlyThinking(entries []Entry) []Entry {
+	kept := entries[:0]
+	for _, entry := range entries {
+		if entry.Kind == KindThinking {
+			kept = append(kept, entry)
+		}
+	}
+	return kept
+}
+
 func storeRecordableEntries(entries []Entry) []Entry {
 	kept := entries[:0]
 	for _, entry := range entries {
@@ -302,7 +372,7 @@ func storeRecordableEntries(entries []Entry) []Entry {
 			continue
 		}
 		switch entry.Kind {
-		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindMode:
+		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindMode, KindThinking:
 			kept = append(kept, entry)
 		case "status":
 			switch strings.ToLower(strings.TrimSpace(entry.Text)) {
@@ -323,14 +393,14 @@ func newestEntries(entries []Entry, limit int) []Entry {
 }
 
 // ReadHistory returns the newest bounded page, optionally for one worker and before a timestamp or entry token.
-// Thinking entries are left out before the limit counts.
+// Thinking entries are included, merged with the rest by time, and count toward the limit.
 func ReadHistory(root, masterID, workerID, before string, limit int) (HistoryPage, error) {
-	return readHistory(root, masterID, workerID, before, limit, false)
+	return readHistory(root, masterID, workerID, before, limit, true)
 }
 
-// ReadHistoryWithThinking is ReadHistory with the thinking entries included.
-func ReadHistoryWithThinking(root, masterID, workerID, before string, limit int) (HistoryPage, error) {
-	return readHistory(root, masterID, workerID, before, limit, true)
+// ReadHistoryWithoutThinking is ReadHistory with the thinking entries left out before the limit counts.
+func ReadHistoryWithoutThinking(root, masterID, workerID, before string, limit int) (HistoryPage, error) {
+	return readHistory(root, masterID, workerID, before, limit, false)
 }
 
 func readHistory(root, masterID, workerID, before string, limit int, includeThinking bool) (HistoryPage, error) {
@@ -418,8 +488,9 @@ func workersForMaster(root, masterID, filter string) ([]worker, error) {
 	return workers, nil
 }
 
-func readWorkerSince(root string, worker worker, cursor Cursor) ([]Entry, Cursor, bool, error) {
-	path := state.SessionStateLogPath(root, worker.id)
+// readWorkerSince reads the entries a worker's log at path (and its rolled path+".1")
+// holds after cursor: a bounded tail with no cursor, else at most maxIncrementalRead bytes.
+func readWorkerSince(path string, worker worker, cursor Cursor) ([]Entry, Cursor, bool, error) {
 	current, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		rotated, rotatedErr := os.Open(path + ".1")
@@ -606,7 +677,11 @@ func readForward(file *os.File, worker worker, fileID string, offset int64, maxB
 		lineStart += int64(i + 1)
 		data = data[i+1:]
 	}
-	if len(data) > 0 && info.Size()-lineStart > maxIncrementalLineBytes {
+	// What is left is a line this read cut short. It is skipped only when it is itself too long
+	// to be an entry; a short one is read whole from its start by the next read. (This compared
+	// the rest of the file with the limit, so a read that ended mid-line with a backlog behind
+	// it dropped that line.)
+	if len(data) > maxIncrementalLineBytes {
 		cursor.Offset = lineStart + int64(len(data))
 		cursor.FileID = fileID
 		skipping = true

@@ -15,6 +15,11 @@ type workerFeedPayload struct {
 	MasterID         string                       `json:"master_id"`
 	Cursors          map[string]workerfeed.Cursor `json:"cursors"`
 	VisibleWorkerIDs []string                     `json:"visible_worker_ids"`
+	// IncludeThinking asks for the workers' thinking entries too, with their own
+	// ThinkingCursors, which the reply carries as thinking_cursors. A caller that
+	// leaves it out gets the feed it always got, and its cursors are unchanged.
+	IncludeThinking bool                         `json:"include_thinking"`
+	ThinkingCursors map[string]workerfeed.Cursor `json:"thinking_cursors"`
 }
 
 func (s *Server) workerFeed(req Request) (any, error) {
@@ -28,6 +33,9 @@ func (s *Server) workerFeed(req Request) (any, error) {
 	root := state.StateRoot()
 	if s.Snapshotter != nil {
 		root = s.Snapshotter.StateRoot()
+	}
+	if payload.IncludeThinking {
+		return workerfeed.ReadSinceWithThinking(root, payload.MasterID, payload.Cursors, payload.ThinkingCursors, payload.VisibleWorkerIDs)
 	}
 	if payload.VisibleWorkerIDs == nil {
 		return workerfeed.ReadSince(root, payload.MasterID, payload.Cursors)

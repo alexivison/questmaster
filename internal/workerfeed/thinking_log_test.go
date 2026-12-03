@@ -82,7 +82,7 @@ func TestThinkingTakesNoBytesFromTheVisibleLog(t *testing.T) {
 	if len(gotFeed.Entries) != visible || len(gotFeed.Entries) != len(wantFeed.Entries) {
 		t.Fatalf("first load = %d entries, want the %d visible ones (%d without thinking)", len(gotFeed.Entries), visible, len(wantFeed.Entries))
 	}
-	gotHistory, err := ReadHistory(with, "qm-master", "qm-w1", "", MaxLimit)
+	gotHistory, err := ReadHistoryWithoutThinking(with, "qm-master", "qm-w1", "", MaxLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +90,8 @@ func TestThinkingTakesNoBytesFromTheVisibleLog(t *testing.T) {
 		t.Fatalf("history = %d entries, next %q; want the %d visible ones", len(gotHistory.Entries), gotHistory.NextBefore, visible)
 	}
 
-	// Opting in merges the thinking that is still kept, in time order.
-	opted, err := ReadHistoryWithThinking(with, "qm-master", "qm-w1", "", MaxLimit)
+	// The default history merges the thinking that is still kept, in time order.
+	opted, err := ReadHistory(with, "qm-master", "qm-w1", "", MaxLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,11 +101,11 @@ func TestThinkingTakesNoBytesFromTheVisibleLog(t *testing.T) {
 			thinking++
 		}
 		if i > 0 && entry.Timestamp.Before(opted.Entries[i-1].Timestamp) {
-			t.Fatalf("opt-in history is out of order at %d", i)
+			t.Fatalf("history is out of order at %d", i)
 		}
 	}
 	if thinking == 0 {
-		t.Fatal("opt-in history has no thinking")
+		t.Fatal("history has no thinking")
 	}
 }
 

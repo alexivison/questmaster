@@ -80,5 +80,5 @@ same checks apply (quiet state, an empty input box).
 changed, to the session's state log like any chat entry (`workerfeed.RecordModeEntryAt`; the hook
 event field is `chat_reason`). `qm chat --text` and `qm read` print "[Mode] Switched to TUI (jump)" and
 "[Mode] Returned to headless (idle)"; a Pi worker's `qm read` returns Pi's own recent lines, which carry
-no switches, so the newest five mode entries follow them (`message.recentModeEntries`). It is additive: no protocol bump, and a decoder that does not
+no switches, so the newest five mode entries follow them (`message.recentSideEntries`, which adds thinking entries). It is additive: no protocol bump, and a decoder that does not
 know the kind drops it.
