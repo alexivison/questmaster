@@ -213,7 +213,7 @@ enum RenderPreview {
         // it, and in the states the log can hold it in.
         render(workerTagDesignView(), size: CGSize(width: 283, height: 58), to: "\(outputDir)/worker-tag.png")
         renderView(workerLogFocusView(), size: CGSize(width: 480, height: 1015), to: "\(outputDir)/worker-log-worker-focus.png")
-        render(workerTagStatesView(), size: CGSize(width: 440, height: 5 * 70 + 30), to: "\(outputDir)/worker-tag-states.png")
+        render(workerTagStatesView(), size: CGSize(width: 440, height: 8 * 60 + 40), to: "\(outputDir)/worker-tag-states.png")
         render(workerChatFeedView(rounds: 1), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-overflow.png")
         render(workerChatFeedView(rounds: 0, entryLimit: 3), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-few.png")
         render(chatItemDesignView(), size: CGSize(width: 480, height: 32), to: "\(outputDir)/chat-item-design.png")
@@ -1462,8 +1462,8 @@ enum RenderPreview {
         return (store, request)
     }
 
-    private static func entry(_ minute: Int, _ second: Int, _ worker: String, _ kind: String, _ text: String) -> WorkerFeedEntry {
-        WorkerFeedEntry(timestamp: String(format: "2026-10-07T08:%02d:%02dZ", minute, second), workerID: worker, kind: kind, text: text)
+    private static func entry(_ minute: Int, _ second: Int, _ worker: String, _ kind: String, _ text: String, reason: String? = nil) -> WorkerFeedEntry {
+        WorkerFeedEntry(timestamp: String(format: "2026-10-07T08:%02d:%02dZ", minute, second), workerID: worker, kind: kind, text: text, reason: reason)
     }
 
     /// The worker log as `Worker Chat.png` draws it: four workers under one master, the Action filter on Item, Message,
@@ -1499,6 +1499,8 @@ enum RenderPreview {
             entry(25, 50, "w1", "dismiss", "Explore"),
             entry(25, 55, "w1", "dismiss", "general-purpose"),
             entry(26, 0, "w1", "status", "done"),
+            entry(26, 10, "w1", "mode", "tui", reason: "jump"),
+            entry(26, 20, "w1", "mode", "headless", reason: "idle"),
             entry(26, 30, "w4", "say", "The regression suite passes. Both the UI fix and the previous patch are covered."),
         ]
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
@@ -1576,12 +1578,13 @@ enum RenderPreview {
         effort: String = "max",
         requestedModel: String = "",
         requestedEffort: String = "",
-        sessionClass: String = "wizard"
+        sessionClass: String = "wizard",
+        mode: String = "tui"
     ) -> TrackerSession {
         TrackerSession(
             id: "w1", title: title, repoName: "Repo", sessionClass: sessionClass, agent: "claude", role: "worker", state: state,
             lifecycle: lifecycle, parentID: "m", elapsedSince: Date().addingTimeInterval(-775), elapsedSeedMS: 775_000,
-            mode: "tui", model: model, reasoningEffort: effort, requestedModel: requestedModel, requestedReasoningEffort: requestedEffort
+            mode: mode, model: model, reasoningEffort: effort, requestedModel: requestedModel, requestedReasoningEffort: requestedEffort
         )
     }
 
@@ -1606,6 +1609,8 @@ enum RenderPreview {
             workerTagRow(title: "Asked for a model", model: "", effort: "", requestedModel: "claude-haiku-5-5", requestedEffort: "high"),
             workerTagRow(title: "Nothing known, no class", model: "", effort: "", sessionClass: ""),
             workerTagRow(title: "Stopped", state: "stopped", lifecycle: "stopped"),
+            workerTagRow(title: "Headless, no badge", mode: "headless"),
+            workerTagRow(title: "A model name too long to share its line with the badge", model: "claude-haiku-5-5-with-a-very-long-suffix", effort: "max"),
         ]
         return VStack(alignment: .leading, spacing: Space.item) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in

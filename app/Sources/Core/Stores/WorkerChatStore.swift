@@ -518,6 +518,12 @@ public final class WorkerChatStore {
         case "instructions": return .instructions
         case "summon": return .summon
         case "dismiss": return .dismiss
+        case "mode":
+            switch text {
+            case HeadlessJump.tuiMode: return .mode(toTUI: true, idle: false)
+            case HeadlessJump.headlessMode: return .mode(toTUI: false, idle: entry.reason == "idle")
+            default: return nil
+            }
         default: return nil
         }
     }

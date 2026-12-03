@@ -34,7 +34,7 @@ enum WorkerChatMetrics {
     /// Design `#D8DEE9` and `#9DA7B1` land on the nearest palette tokens by RGB; `#768390` is exact, and
     /// `#E8B34A` has its own `chatWorking` token. Worker free text is `#D9DBB8`, which has its own `chatSpeech` token. Tags are
     /// named by RPG rarity: common (white) for tool calls and summoned or dismissed familiars, rare and epic for item tags.
-    /// Status tags keep their status colours.
+    /// Status tags keep their status colours, and the mode lines' "Summoner's Will" tag is the Possession teal.
     enum Color {
         static let text = AppPalette.text
         static let speech = AppPalette.chatSpeech
@@ -44,6 +44,7 @@ enum WorkerChatMetrics {
         static let rare = AppPalette.rarityRare
         static let epic = AppPalette.rarityEpic
         static let working = AppPalette.chatWorking
+        static let possession = AppPalette.chatPossession
         static let done = AppPalette.trackerDone
         static let blocked = AppPalette.trackerBlocked
         static let logoTint = AppPalette.muted
@@ -57,6 +58,7 @@ enum WorkerChatMetrics {
         case .working: Color.working
         case .done: Color.done
         case .blocked: Color.blocked
+        case .possession: Color.possession
         case .rarity(let rarity): color(for: rarity)
         }
     }

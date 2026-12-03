@@ -37,6 +37,23 @@
   turn's time (`elapsed_since`, in the plates' units), counting each second on the tracker's duration clock and shown only
   while the worker works, so an idle, stopped, blocked or done worker has none. The model line runs on under the time's
   column; the title stops short of it. Thinking is not shown here or anywhere else in the log.
+  A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a
+  TUI badge, right-aligned on the detail line's baseline under the time (from the user's `chat-worker-tag-tui.png`): the
+  `disc-shell-terminal` line icon through `AppIcon`, `WorkerTagMetrics.modeGap` (5), then "TUI" in the chat font, the
+  glyph and the text both in `AppPalette.chatPossession`, the Possession teal (`#2bb8a3`, its own token and used for nothing
+  else but the mode line's tag below). The badge shows whatever the worker is doing, working or not. The `model · effort`
+  line ends `textGap` short of it and truncates there, and with the badge the time rises from `timeBaseline` to the
+  title's baseline (`timeBaselineAboveBadge`), as the mock draws it, since the detail line is too close under the
+  design's own time baseline to hold the badge.
+- A worker's switch between headless and a TUI is a feed entry of kind `mode`: its text is exactly `tui` or `headless`, and
+  an optional `reason` is `jump`, `manual` or `idle` (`WorkerFeedEntry.reason`). The line is drawn like the summon and
+  dismiss lines, a muted verb and a bracketed coloured tag: "Possessed by [Summoner's Will]" for a switch to the TUI and
+  "Released from [Summoner's Will]" for a return to headless, the tag in the Possession teal (`WorkerChatSegment.Style.possession`)
+  and a muted " (idle)" after it when `reason` is `idle` on a return (`jump` and `manual` read the same, and a reason on a
+  switch to the TUI is ignored). Any other text drops the entry, as an unknown kind is dropped (the entry still decodes, so
+  an older or newer backend never breaks the feed). The mode lines are lifecycle lines like summon and dismiss, so they
+  file under the filter's Summon box (`WorkerChatRecord.Kind.logAction`): the Summon tick shows them and any other
+  tick hides them, and the worker tab narrows them like every other line. They end a worker's open Cast run.
 - The Worker Log's worker tabs (`WorkerLogTabRow`, from `Tabs (Simple).svg`) are pinned to the bottom of the panel: All, then
   one text tab per worker of the attached master in tracker order (`WorkerChatStore.workers`), the feed's chat
   font (`AppFonts.workerTab`), a diamond (the `line` colour) between them (`TextTabMetrics.separatorGap` on each side). They take a `TextTabLook`. One tab is

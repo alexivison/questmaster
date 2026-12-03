@@ -15,6 +15,7 @@ struct WorkerLogFilterTests {
         actionBoxesAreAlphabetical()
         feedKindsMapToTheActionBoxes()
         summonBoxShowsSummonAndDismissLines()
+        summonBoxShowsModeLinesToo()
         actionsAreORedWithinTheSection()
         actionAndWorkerTabAreANDed()
         tickingEveryBoxIsAnOrdinarySelection()
@@ -61,10 +62,10 @@ struct WorkerLogFilterTests {
 
     private static func feedKindsMapToTheActionBoxes() {
         let kinds: [(String, WorkerLogAction)] = [
-            ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("say", .message), ("message", .message), ("report", .item), ("instructions", .item),
+            ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("mode", .summon), ("say", .message), ("message", .message), ("report", .item), ("instructions", .item),
         ]
         for (index, (kind, expected)) in kinds.enumerated() {
-            let text = kind == "status" ? "working" : "text"
+            let text = kind == "status" ? "working" : kind == "mode" ? "tui" : "text"
             let (store, _) = openStore(entries: [entry(TimeInterval(index * 60), "w1", kind, text)])
             expect(store.lines.first?.action == expected, "\(kind) should file under \(expected), got \(String(describing: store.lines.first?.action))")
             expect(store.lines.first?.workerID == "w1", "a line should carry its worker id")
@@ -77,6 +78,25 @@ struct WorkerLogFilterTests {
         store.toggleAction(at: row(.summon))
         expect(store.lines.map(\.action) == [.summon, .summon], "Summon alone should show the summon and the dismiss line, got \(store.lines.map(\.action))")
         expect(store.filter.actionSummary == "Summon", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
+    }
+
+    /// A worker's switch between headless and a TUI is a lifecycle line like a summon: the Summon box shows it and any
+    /// other box hides it, and the worker tab narrows it like every other line.
+    private static func summonBoxShowsModeLinesToo() {
+        let entries = sampleEntries + [
+            entry(300, "w1", "mode", "tui"),
+            entry(360, "w2", "mode", "headless"),
+            entry(420, "w1", "summon", "Explore"),
+        ]
+        let (store, _) = openStore(entries: entries)
+        store.toggleAction(at: row(.summon))
+        expect(store.lines.map(\.action) == [.summon, .summon, .summon], "Summon alone should show the mode lines with the summon line, got \(store.lines.map(\.action))")
+        store.selectWorker("w2")
+        expect(store.lines.map(\.workerID) == ["w2"], "Worker Two's tab should show only its own mode line, got \(store.lines.map(\.workerID))")
+        store.selectWorker(nil)
+        store.toggleAction(at: row(.summon))
+        store.toggleAction(at: row(.message))
+        expect(!store.lines.contains { $0.action == .summon }, "Message alone should hide the mode lines")
     }
 
     private static func actionsAreORedWithinTheSection() {
