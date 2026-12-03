@@ -353,6 +353,11 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 			if err := s.Store.RequireNoHandoff(opts.MasterID); err != nil {
 				return err
 			}
+			// The master's lifecycle lock orders this check against every other
+			// spawn and rename under the same master.
+			if err := s.Store.CheckWorkerTitle(opts.MasterID, opts.Title, ""); err != nil {
+				return err
+			}
 		}
 		return s.claimSessionID(ctx, m, launch)
 	}); err != nil {

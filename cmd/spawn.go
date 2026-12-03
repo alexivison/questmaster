@@ -33,7 +33,9 @@ func newSpawnCmd(store *state.Store, client *tmux.Client, repoRoot string, route
 
 If master-id is omitted, discovers the current tmux session and validates
 it is a master session. A worker title is required and may contain at most
-16 Unicode characters (runes).`,
+16 Unicode characters (runes). It must be unique among the master's workers,
+running or stopped, ignoring case and surrounding spaces; a clash is refused
+and names the existing worker.`,
 		Args: cobra.MaximumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
