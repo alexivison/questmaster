@@ -227,7 +227,7 @@ func TestIntegrationHeadlessCodexWorkerLifecycle(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 	for {
-		page, err := workerfeed.ReadHistoryWithThinking(f.store.Root(), master, id, "", 50)
+		page, err := workerfeed.ReadHistory(f.store.Root(), master, id, "", 50)
 		if err == nil && len(page.Entries) > 0 && func() bool {
 			for _, e := range page.Entries {
 				if e.Kind == workerfeed.KindThinking && e.Text == "Checking the build." {

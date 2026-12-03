@@ -250,7 +250,7 @@ func createFeedManifests(t *testing.T, store *state.Store, masterID string, work
 	}
 }
 
-func TestChatCommandThinkingIsOptIn(t *testing.T) {
+func TestChatCommandShowsThinkingUnlessAskedNotTo(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
 	createFeedManifests(t, store, "qm-master", "qm-w1")
@@ -265,19 +265,37 @@ func TestChatCommandThinkingIsOptIn(t *testing.T) {
 		}
 	}
 
-	hidden := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
-	if strings.Contains(hidden, "stale") || !strings.Contains(hidden, "Reading the config.") || !strings.Contains(hidden, "Done.") {
-		t.Fatalf("default output = %q, want the visible entries without the thinking", hidden)
-	}
-	shown := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text", "--thinking")
-	if !strings.Contains(shown, "[Thinking] the config may be stale") {
-		t.Fatalf("--thinking output = %q, want the thinking entry", shown)
+	shown := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	if !strings.Contains(shown, "[Thinking] the config may be stale") || !strings.Contains(shown, "Reading the config.") || !strings.Contains(shown, "Done.") {
+		t.Fatalf("default output = %q, want every entry, thinking included", shown)
 	}
 	var page workerfeed.HistoryPage
-	if err := json.Unmarshal([]byte(runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--thinking")), &page); err != nil {
+	if err := json.Unmarshal([]byte(runCmd(t, store, &mockRunner{}, "chat", "qm-master")), &page); err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Entries) != 3 || page.Entries[1].Kind != workerfeed.KindThinking {
-		t.Fatalf("--thinking JSON entries = %#v", page.Entries)
+		t.Fatalf("default JSON entries = %#v, want the thinking entry between the say and the message", page.Entries)
+	}
+
+	hidden := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text", "--no-thinking")
+	if strings.Contains(hidden, "stale") || !strings.Contains(hidden, "Reading the config.") || !strings.Contains(hidden, "Done.") {
+		t.Fatalf("--no-thinking output = %q, want the visible entries without the thinking", hidden)
+	}
+	page = workerfeed.HistoryPage{}
+	if err := json.Unmarshal([]byte(runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--no-thinking")), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Entries) != 2 {
+		t.Fatalf("--no-thinking JSON entries = %#v, want the say and the message", page.Entries)
+	}
+
+	// The limit counts thinking when it is shown and not when it is hidden.
+	limited := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text", "--limit", "2")
+	if strings.Contains(limited, "Reading the config.") || !strings.Contains(limited, "stale") {
+		t.Fatalf("--limit 2 output = %q, want the newest two entries: the thinking and the message", limited)
+	}
+	limitedHidden := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text", "--limit", "2", "--no-thinking")
+	if strings.Contains(limitedHidden, "stale") || !strings.Contains(limitedHidden, "Reading the config.") {
+		t.Fatalf("--limit 2 --no-thinking output = %q, want the say and the message", limitedHidden)
 	}
 }

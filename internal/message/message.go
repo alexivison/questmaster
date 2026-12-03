@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -298,6 +299,15 @@ func (s *Service) broadcastTo(ctx context.Context, workers []string, senderID st
 // worker feed, which is on disk, so a stopped worker reads too: that is when a
 // master most wants to know why it stopped.
 func (s *Service) Read(ctx context.Context, workerID string, lines int) (string, error) {
+	return s.read(ctx, workerID, lines, true)
+}
+
+// ReadWithoutThinking is Read leaving out the worker's thinking entries.
+func (s *Service) ReadWithoutThinking(ctx context.Context, workerID string, lines int) (string, error) {
+	return s.read(ctx, workerID, lines, false)
+}
+
+func (s *Service) read(ctx context.Context, workerID string, lines int, thinking bool) (string, error) {
 	m, handle, err := s.recipient(workerID)
 	if err != nil {
 		return "", err
@@ -317,7 +327,7 @@ func (s *Service) Read(ctx context.Context, workerID string, lines int) (string,
 	if lines <= 0 {
 		lines = defaultReadLines
 	}
-	return s.readRecordedActivity(m, lines), nil
+	return s.readRecordedActivity(m, lines, thinking), nil
 }
 
 // defaultReadLines is how much Read returns when the caller names no count.
@@ -325,18 +335,23 @@ const defaultReadLines = 50
 
 // readRecordedActivity prefers the harness's own recent lines (Pi), then the
 // worker feed, then the latest activity snippet. The harness's lines carry no mode
-// switches, so the worker's newest mode entries follow them.
-func (s *Service) readRecordedActivity(m state.Manifest, lines int) string {
+// switches or thinking, so the worker's newest of those follow them. The feed
+// includes thinking entries unless thinking is false.
+func (s *Service) readRecordedActivity(m state.Manifest, lines int, thinking bool) string {
 	recent, activity := readHookActivity(m.SessionID, m.AgentName())
 	if len(recent) > 0 {
 		out := strings.Join(tailLines(recent, lines), "\n")
-		if modes := s.recentModeEntries(m); modes != "" {
-			out += "\n\n" + modes
+		if extras := s.recentSideEntries(m, thinking); extras != "" {
+			out += "\n\n" + extras
 		}
 		return out
 	}
 	if parent := m.ExtraString("parent_session"); parent != "" {
-		page, err := workerfeed.ReadHistory(s.store.Root(), parent, m.SessionID, "", lines)
+		read := workerfeed.ReadHistory
+		if !thinking {
+			read = workerfeed.ReadHistoryWithoutThinking
+		}
+		page, err := read(s.store.Root(), parent, m.SessionID, "", lines)
 		if err == nil && len(page.Entries) > 0 {
 			return workerfeed.RenderText(page.Entries, false)
 		}
@@ -347,30 +362,46 @@ func (s *Service) readRecordedActivity(m state.Manifest, lines int) string {
 	return "(no recorded activity)"
 }
 
-// maxReadModeEntries bounds the mode entries a read appends to a harness's own lines.
-const maxReadModeEntries = 5
+// What a read appends to a harness's own lines is bounded: the worker's newest mode
+// entries and, unless thinking is left out, its newest thinking entries.
+const (
+	maxReadModeEntries     = 5
+	maxReadThinkingEntries = 5
+)
 
-// recentModeEntries renders the worker's newest mode switches, each under its
-// time, or "" when it has none or is not a worker.
-func (s *Service) recentModeEntries(m state.Manifest) string {
+// recentSideEntries renders the worker's newest mode switches and, when thinking is
+// asked for, its newest thinking entries, in time order, each under its time. It is
+// "" when there are none or the session is not a worker.
+func (s *Service) recentSideEntries(m state.Manifest, thinking bool) string {
 	parent := m.ExtraString("parent_session")
 	if parent == "" {
 		return ""
 	}
-	page, err := workerfeed.ReadHistory(s.store.Root(), parent, m.SessionID, "", workerfeed.MaxLimit)
-	if err != nil {
+	// Modes are looked for among the visible entries, so a long run of thinking cannot push one out of the page.
+	entries := s.newestOfKind(parent, m.SessionID, workerfeed.KindMode, maxReadModeEntries, workerfeed.ReadHistoryWithoutThinking)
+	if thinking {
+		entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindThinking, maxReadThinkingEntries, workerfeed.ReadHistory)...)
+	}
+	if len(entries) == 0 {
 		return ""
 	}
-	var modes []workerfeed.Entry
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].Timestamp.Before(entries[j].Timestamp) })
+	return workerfeed.RenderText(entries, false)
+}
+
+// newestOfKind returns the newest max entries of kind among the worker's newest page.
+func (s *Service) newestOfKind(parent, workerID, kind string, max int, read func(root, masterID, workerID, before string, limit int) (workerfeed.HistoryPage, error)) []workerfeed.Entry {
+	page, err := read(s.store.Root(), parent, workerID, "", workerfeed.MaxLimit)
+	if err != nil {
+		return nil
+	}
+	var matched []workerfeed.Entry
 	for _, entry := range page.Entries {
-		if entry.Kind == workerfeed.KindMode {
-			modes = append(modes, entry)
+		if entry.Kind == kind {
+			matched = append(matched, entry)
 		}
 	}
-	if len(modes) == 0 {
-		return ""
-	}
-	return workerfeed.RenderText(tailEntries(modes, maxReadModeEntries), false)
+	return tailEntries(matched, max)
 }
 
 func tailEntries(entries []workerfeed.Entry, max int) []workerfeed.Entry {

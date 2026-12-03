@@ -13,7 +13,7 @@ import (
 func newChatCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 	var workerID, beforeText string
 	var limit int
-	var textOutput, expand, thinking bool
+	var textOutput, expand, noThinking bool
 	cmd := &cobra.Command{
 		Use:   "chat [master-id]",
 		Short: "Read a master's worker chat feed",
@@ -30,8 +30,8 @@ func newChatCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 				masterID = id
 			}
 			read := workerfeed.ReadHistory
-			if thinking {
-				read = workerfeed.ReadHistoryWithThinking
+			if noThinking {
+				read = workerfeed.ReadHistoryWithoutThinking
 			}
 			page, err := read(store.Root(), masterID, workerID, beforeText, limit)
 			if err != nil {
@@ -64,6 +64,6 @@ func newChatCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 	cmd.Flags().StringVar(&beforeText, "before", "", "return entries before an RFC3339 timestamp or page cursor")
 	cmd.Flags().BoolVar(&textOutput, "text", false, "render a human-readable feed")
 	cmd.Flags().BoolVar(&expand, "expand", false, "render each tool call with its safe activity summary")
-	cmd.Flags().BoolVar(&thinking, "thinking", false, "include the workers' thinking entries, which `qm chat` and `qm read` leave out")
+	cmd.Flags().BoolVar(&noThinking, "no-thinking", false, "leave out the workers' thinking entries")
 	return cmd
 }

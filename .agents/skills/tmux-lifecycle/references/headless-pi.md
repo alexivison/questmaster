@@ -87,9 +87,11 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   256 KiB cap, one rolled file; deleted with the session's state dir), never in
   `state.jsonl`. Claude's thinking text (read from the transcript by the hook) and
   Codex's reasoning summaries are recorded the same way, so all three harnesses reach
-  the app by one path. `qm chat` and `qm read` leave it out unless `qm chat --thinking`
-  asks. The app's `worker_feed` request sets `include_thinking` to get it, with a
-  `thinking_cursors` map beside `cursors` (`workerfeed.ReadSinceWithThinking`): each
+  the app by one path. `qm chat` and `qm read` show it as `[Thinking]` lines, counted
+  by their limits; `--no-thinking` leaves it out. A Pi worker's `qm read` returns Pi's own
+  recent lines, which carry none, so the newest five thinking entries follow them
+  (`message.recentSideEntries`, with the mode entries). The app's `worker_feed` request
+  sets `include_thinking` to get it, with a `thinking_cursors` map beside `cursors` (`workerfeed.ReadSinceWithThinking`): each
   worker's thinking log is read like `state.jsonl` (a bounded tail the first time, then
   at most 256 KiB a pull, `has_more` set by either file), and thinking joins the
   first-load entry budgets. Pi and Codex thinking does not advance `last_chat_at`, which

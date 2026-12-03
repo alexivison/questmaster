@@ -24,10 +24,10 @@ import (
 // session's own thinking.jsonl with its own byte cap (state.ThinkingLogMaxSize),
 // never in state.jsonl, so a worker that thinks a lot cannot take bytes from the
 // first-load tail or the on-disk history of the entries around it. ReadSince and
-// ReadSinceWithVisibleWorkers and ReadHistory do not read that file.
-// ReadSinceWithThinking, which the app opts into, and ReadHistoryWithThinking
-// read it and merge by time. Pi and Codex record one without touching the pane's
-// chat timestamp; Claude's rides on hook events that already advance it.
+// ReadSinceWithVisibleWorkers do not read that file; ReadSinceWithThinking, which
+// the app opts into, and ReadHistory (so qm chat and qm read) do, and merge by
+// time. Pi and Codex record one without touching the pane's chat timestamp;
+// Claude's rides on hook events that already advance it.
 const KindThinking = state.ChatKindThinking
 
 // KindMode is the chat_kind of a worker's switch between headless and TUI mode.
@@ -393,14 +393,14 @@ func newestEntries(entries []Entry, limit int) []Entry {
 }
 
 // ReadHistory returns the newest bounded page, optionally for one worker and before a timestamp or entry token.
-// Thinking entries are left out before the limit counts.
+// Thinking entries are included, merged with the rest by time, and count toward the limit.
 func ReadHistory(root, masterID, workerID, before string, limit int) (HistoryPage, error) {
-	return readHistory(root, masterID, workerID, before, limit, false)
+	return readHistory(root, masterID, workerID, before, limit, true)
 }
 
-// ReadHistoryWithThinking is ReadHistory with the thinking entries included.
-func ReadHistoryWithThinking(root, masterID, workerID, before string, limit int) (HistoryPage, error) {
-	return readHistory(root, masterID, workerID, before, limit, true)
+// ReadHistoryWithoutThinking is ReadHistory with the thinking entries left out before the limit counts.
+func ReadHistoryWithoutThinking(root, masterID, workerID, before string, limit int) (HistoryPage, error) {
+	return readHistory(root, masterID, workerID, before, limit, false)
 }
 
 func readHistory(root, masterID, workerID, before string, limit int, includeThinking bool) (HistoryPage, error) {

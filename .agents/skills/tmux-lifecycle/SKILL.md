@@ -294,10 +294,9 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   stopped worker, a working, blocked or starting TUI, and a screen that shows a dialog or
   typed text. Read `references/headless-return.md` before changing `returnToHeadless`,
   `tuiScreenRefusal` or `IdleReturnJob`.
-- **Hooks** are unchanged and still drive state, Worker Log thinking entries
-  (the transcript's thinking text, which `--thinking-display summarized` keeps, goes
-  to `thinking.jsonl` as `references/headless-pi.md` describes, and the plate takes
-  it as its latest line), actions, reports, health and `worker-attention`. The
+- **Hooks** are unchanged and still drive state, Worker Log thinking (the transcript's
+  thinking text, which `--thinking-display summarized` keeps, goes to `thinking.jsonl`:
+  see `references/headless-pi.md`), actions, reports, health and `worker-attention`. The
   launcher drops `CLAUDECODE` and `CLAUDE_CODE_SIMPLE` from Claude's environment
   (no `--bare`), so hooks fire.
 - **Events the launcher reads** (the `result` line, `system/init`, `can_use_tool`,
@@ -327,8 +326,9 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   headless row to a fresh `starting` (`state.ResetBlockedAgent`; it folds to idle).
   A question the launcher holds (`launcher.QuestionHeld`) and a TUI row are left.
 - **`qm read`** never captures an agent session's pane: it renders the worker feed,
-  then Pi's recent lines or the latest activity, and a stopped worker reads too (the
-  feed is on disk). Plain terminals still capture, and need to be running.
+  then Pi's recent lines or the latest activity (thinking included unless `--no-thinking`),
+  and a stopped worker reads too (the feed is on disk). Plain terminals still capture, and
+  need to be running.
 - Old binaries rewrite `AgentManifest` without `mode`, so a `session-closed` hook
   run by a stale install turns a headless worker into a TUI on the next restart.
 

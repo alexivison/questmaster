@@ -1154,6 +1154,104 @@ func TestRead_ModeEntriesShowForEveryHarness(t *testing.T) {
 	}
 }
 
+// A read shows a worker's thinking for every harness, in time order among the rest, and leaves it
+// out when asked. Pi's own recent lines have none, so a Pi read appends its newest thinking entries,
+// at most maxReadThinkingEntries of them, after those lines.
+func TestRead_ThinkingShowsForEveryHarnessUnlessLeftOut(t *testing.T) {
+	t.Parallel()
+	for _, agentName := range []string{"claude", "codex", "pi"} {
+		for _, withRecent := range []bool{false, true} {
+			if withRecent && agentName != "pi" {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s recent=%v", agentName, withRecent), func(t *testing.T) {
+				t.Parallel()
+				store := setupStore(t)
+				createManifest(t, store, "qm-master", "master", "master")
+				workerID := fmt.Sprintf("qm-think-%s-%v", agentName, withRecent) // Pi's recent lines live in a shared state root
+				createWorkerManifest(t, store, workerID, "qm-master")
+				setAgent(t, store, workerID, agentName)
+				if withRecent {
+					writePiActivityState(t, workerID, piActivityFixture{State: "done", Recent: []string{"one", "two", "three"}})
+				}
+				entries := [][2]string{{"say", "reading the config"}}
+				for i := 1; i <= maxReadThinkingEntries+2; i++ {
+					entries = append(entries, [2]string{"thinking", fmt.Sprintf("thought %d", i)})
+				}
+				entries = append(entries, [2]string{"message", "all done"})
+				recordFeed(t, store, workerID, entries...)
+
+				shown, err := newService(store, noPaneCaptureRunner(t)).Read(t.Context(), workerID, 50)
+				if err != nil {
+					t.Fatalf("read: %v", err)
+				}
+				hidden, err := newService(store, noPaneCaptureRunner(t)).ReadWithoutThinking(t.Context(), workerID, 50)
+				if err != nil {
+					t.Fatalf("read without thinking: %v", err)
+				}
+				if strings.Contains(hidden, "thought") {
+					t.Errorf("a read without thinking shows it:\n%s", hidden)
+				}
+				if !withRecent {
+					for _, want := range []string{"reading the config", "[Thinking] thought 1", "[Thinking] thought 7", "all done"} {
+						if !strings.Contains(shown, want) {
+							t.Errorf("output lacks %q:\n%s", want, shown)
+						}
+					}
+					if strings.Index(shown, "reading the config") > strings.Index(shown, "[Thinking] thought 1") || strings.Index(shown, "[Thinking] thought 7") > strings.Index(shown, "all done") {
+						t.Errorf("thinking is out of time order among the rest:\n%s", shown)
+					}
+					for _, want := range []string{"reading the config", "all done"} {
+						if !strings.Contains(hidden, want) {
+							t.Errorf("a read without thinking lacks %q:\n%s", want, hidden)
+						}
+					}
+					return
+				}
+				// Pi's own lines, then the newest five thinking entries and nothing older.
+				if !strings.HasPrefix(shown, "one\ntwo\nthree\n\n") || !strings.HasPrefix(hidden, "one\ntwo\nthree") || strings.Contains(hidden, "[") {
+					t.Errorf("a Pi read lost its own lines or its tail changed:\nshown:\n%s\nhidden:\n%s", shown, hidden)
+				}
+				for _, want := range []string{"[Thinking] thought 3", "[Thinking] thought 7"} {
+					if !strings.Contains(shown, want) {
+						t.Errorf("output lacks %q:\n%s", want, shown)
+					}
+				}
+				if strings.Contains(shown, "thought 2") || strings.Contains(shown, "thought 1\n") {
+					t.Errorf("a Pi read shows more than its newest %d thinking entries:\n%s", maxReadThinkingEntries, shown)
+				}
+			})
+		}
+	}
+}
+
+// The line count bounds a read that includes thinking as it does one that leaves it out.
+func TestRead_LineCountBoundsThinkingToo(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	createManifest(t, store, "qm-master", "master", "master")
+	createWorkerManifest(t, store, "qm-w1", "qm-master")
+	var entries [][2]string
+	for i := 1; i <= 4; i++ {
+		entries = append(entries, [2]string{"say", fmt.Sprintf("say-%d", i)}, [2]string{"thinking", fmt.Sprintf("think-%d", i)})
+	}
+	recordFeed(t, store, "qm-w1", entries...)
+	shown, err := newService(store, noPaneCaptureRunner(t)).Read(t.Context(), "qm-w1", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(shown, "say-1") || strings.Contains(shown, "think-2") || !strings.Contains(shown, "think-3") || !strings.Contains(shown, "think-4") {
+		t.Errorf("three lines with thinking = %q, want the newest three entries: think-3, say-4 and think-4", shown)
+	}
+	hidden, err := newService(store, noPaneCaptureRunner(t)).ReadWithoutThinking(t.Context(), "qm-w1", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(hidden, "think") || !strings.Contains(hidden, "say-2") || !strings.Contains(hidden, "say-4") {
+		t.Errorf("three lines without thinking = %q, want the newest three says", hidden)
+	}
+}
+
 func TestRead_LineCountBoundsTheFeed(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)

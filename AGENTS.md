@@ -142,7 +142,7 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary. It is omitted
   outside active work, separate from narration and the Worker Log, and additive.
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never in `state.jsonl` (storage
-  and caps: `tmux-lifecycle` `references/headless-pi.md`). `ReadHistory` skips it; `qm chat --thinking` merges it in.
+  and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm chat` and `qm read` show it; `--no-thinking` hides it.
   `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old
   app never asks, so no `ServeProtocolVersion` bump.
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`

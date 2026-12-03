@@ -918,9 +918,9 @@ func TestThinkingEntriesStayOutOfTheDefaultFeedAndHistory(t *testing.T) {
 		}
 	})
 
-	t.Run("history leaves them out before the limit counts and can opt in", func(t *testing.T) {
+	t.Run("history includes them by default and can leave them out before the limit counts", func(t *testing.T) {
 		t.Parallel()
-		page, err := ReadHistory(root, "qm-master", "qm-w1", "", visible)
+		page, err := ReadHistoryWithoutThinking(root, "qm-master", "qm-w1", "", visible)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -929,10 +929,10 @@ func TestThinkingEntriesStayOutOfTheDefaultFeedAndHistory(t *testing.T) {
 		}
 		for _, entry := range page.Entries {
 			if entry.Kind == KindThinking {
-				t.Fatalf("thinking entry in default history: %#v", entry)
+				t.Fatalf("thinking entry in history without thinking: %#v", entry)
 			}
 		}
-		with, err := ReadHistoryWithThinking(root, "qm-master", "qm-w1", "", MaxLimit)
+		with, err := ReadHistory(root, "qm-master", "qm-w1", "", MaxLimit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -943,7 +943,7 @@ func TestThinkingEntriesStayOutOfTheDefaultFeedAndHistory(t *testing.T) {
 			}
 		}
 		if len(with.Entries) != MaxLimit || thinking == 0 {
-			t.Fatalf("opt-in history = %d entries with %d thinking, want a full page that includes some", len(with.Entries), thinking)
+			t.Fatalf("default history = %d entries with %d thinking, want a full page that includes some", len(with.Entries), thinking)
 		}
 	})
 }
