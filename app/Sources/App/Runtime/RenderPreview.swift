@@ -3435,7 +3435,7 @@ enum RenderPreview {
     }
 
     /// An edit sheet at the top of a canvas tall enough for its colour list, which hangs past the sheet.
-    private static let editCanvas = CGSize(width: 460, height: 300)
+    private static let editCanvas = CGSize(width: ModalFormMetrics.editWidth, height: 300)
 
     @MainActor
     private static func editSheetCanvas<Sheet: View>(_ sheet: Sheet) -> some View {

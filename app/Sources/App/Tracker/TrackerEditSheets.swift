@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Edit Session and Edit Repo (user-edit-modals.png): no labels; the session's title row (or the repo's fixed
 /// name) and the colour input, 20 apart, then Cancel and Save, under the shared header. The overview's
-/// fields and buttons put them at 460 wide (the old modals were 420), with 150-wide buttons (the overview's 152).
+/// fields and buttons put them at 450 wide (the old modals were 420), with 150-wide buttons (the overview's 152).
 /// A master's or worker's title row starts with its portrait, 5 taller than a field.
 private enum TrackerEditMetrics {
     static let width = ModalFormMetrics.editWidth
