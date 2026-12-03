@@ -12271,7 +12271,7 @@ enum LogicSelfTests {
             brightestInk(tui, scale: scale, columns: CGFloat(badge.lowerBound)..<CGFloat(badge.upperBound)),
             AppPalette.chatPossession, notLike: AppPalette.trackerWorking, "the TUI badge"
         )
-        // Over the badge the time rises to the title's line, as the TUI mock draws it; without one it keeps the design's.
+        // The time is on the title's line in every mode, so it stays put when a worker switches between headless and a TUI.
         let timeColumns = Int(width - WorkerTagMetrics.inset - WorkerTagMetrics.timeWidth) - 2..<Int(width - WorkerTagMetrics.inset) + 2
         func timeBottom(mode: String, rows: Range<Int>) throws -> CGFloat? {
             let bitmap = try drawnBitmap(
@@ -12280,10 +12280,10 @@ enum LogicSelfTests {
             )
             return inkEdges(bitmap, scale: scale, columns: timeColumns, rows: rows, over: AppPalette.item)?.bottom
         }
-        let aboveBadge = try timeBottom(mode: "tui", rows: 5..<27)
-        try expect(abs((aboveBadge ?? -1) - WorkerTagMetrics.timeBaselineAboveBadge) <= slack, "a TUI worker's time should end on the title's baseline \(WorkerTagMetrics.timeBaselineAboveBadge), got \(String(describing: aboveBadge))")
-        let alone = try timeBottom(mode: "headless", rows: 15..<35)
-        try expect(abs((alone ?? -1) - WorkerTagMetrics.timeBaseline) <= slack, "a headless worker's time should stay on the design's baseline \(WorkerTagMetrics.timeBaseline), got \(String(describing: alone))")
+        for mode in ["tui", "headless", ""] {
+            let bottom = try timeBottom(mode: mode, rows: 5..<27)
+            try expect(abs((bottom ?? -1) - WorkerTagMetrics.titleBaseline) <= slack, "a worker in mode \"\(mode)\" should show its time on the title's baseline \(WorkerTagMetrics.titleBaseline), got \(String(describing: bottom))")
+        }
         for mode in ["headless", "", "future"] {
             let bare = try tag(mode: mode)
             try expect(inkEdges(bare, scale: scale, columns: badge, rows: rows, over: AppPalette.item) == nil, "a worker in mode \"\(mode)\" should show no badge")
@@ -12296,8 +12296,9 @@ enum LogicSelfTests {
         try expect(inkEdges(bareLong, scale: scale, columns: gap, rows: rows, over: AppPalette.item) != nil, "with no badge the model line should run on into that gap")
     }
 
-    /// The tag is the design's plate: 50 high, its title on the 21st line from the plate's top, its model line on the 38th and
-    /// its time on the 29th, the title and the time in the body colour and the model line in the meta colour. A worker that is
+    /// The tag is the design's plate: 50 high, its title and its time on the 21st line from the plate's top (the TUI mock's
+    /// layout, with no mode moving it) and its model line on the 38th, the title and the time in the body colour and the
+    /// model line in the meta colour. A worker that is
     /// not working shows no time, and the outline's corners are cut.
     private static func testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours() throws {
         let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset

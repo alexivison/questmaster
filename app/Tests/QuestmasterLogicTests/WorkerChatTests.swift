@@ -200,7 +200,7 @@ struct WorkerChatTests {
         expect(segments(store, 1) == released, "a manual return should read as a release, got \(segments(store, 1))")
         expect(segments(store, 2) == possessed, "a switch with no reason should read as possession, got \(segments(store, 2))")
         expect(segments(store, 3) == released + [WorkerChatSegment(" (idle)", .muted)], "an idle return should end with a muted (idle), got \(segments(store, 3))")
-        expect(store.lines.allSatisfy { $0.action == .summon }, "mode lines should file with the other lifecycle lines under Summon, got \(store.lines.map(\.action))")
+        expect(store.lines.allSatisfy { $0.action == .possession }, "mode lines should file under their own Possession box, not Summon, got \(store.lines.map(\.action))")
     }
 
     /// Text is exactly `tui` or `headless`; any other mode text is skipped, and a reason is only read on a return. A mode
@@ -224,7 +224,7 @@ struct WorkerChatTests {
             entry(1, "w1", "mode", "tui", reason: "jump"),
             entry(2, "w1", "action", "Bash"),
         ])
-        expect(run.lines.map(\.action) == [.cast, .summon, .cast], "a mode line should stand between two Cast lines, got \(run.lines.map(\.action))")
+        expect(run.lines.map(\.action) == [.cast, .possession, .cast], "a mode line should stand between two Cast lines, got \(run.lines.map(\.action))")
     }
 
     /// `reason` is optional on the wire, and a kind this app does not know still decodes (the store then skips it).

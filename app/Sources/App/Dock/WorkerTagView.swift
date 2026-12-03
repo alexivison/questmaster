@@ -7,8 +7,9 @@ import SwiftUI
 /// notch cut from each corner, a 1pt `line` border inside its `item` fill and the raised shadow. The portrait disc is the
 /// tracker's worker disc (40 across, a 2pt stroke), `inset` from the plate's left edge; the title, the model and the
 /// time stand 10 from the disc and from the right edge. All three lines are the chat font (12pt): the title and the time
-/// in `textBody`, the model and effort in `textMeta`, a `line` dot between the two. Each line sits on its own baseline,
-/// measured from the plate's top.
+/// in `textBody`, the model and effort in `textMeta`, a `line` dot between the two. The title and the time share one
+/// baseline and the model line has its own, measured from the plate's top; the TUI badge sits under the time on the
+/// model line's.
 enum WorkerTagMetrics {
     static let height: CGFloat = 50
     /// The plate's left edge to the disc, and the time's right edge to the plate's.
@@ -23,10 +24,9 @@ enum WorkerTagMetrics {
     /// The baselines, down from the plate's top.
     static let titleBaseline: CGFloat = 21
     static let detailBaseline: CGFloat = 38
-    static let timeBaseline: CGFloat = 29
-    /// With the TUI badge under it, the time rises to the title's line, as the TUI mock draws it: the detail line's
-    /// baseline is only 9 under the time's at `timeBaseline`, which would run the badge into it.
-    static let timeBaselineAboveBadge = titleBaseline
+    /// The time shares the title's line in every mode, as the TUI mock draws it, so nothing moves when a worker switches
+    /// between headless and a TUI: the TUI badge sits under it on the detail line.
+    static let timeBaseline = titleBaseline
 
     /// Where the disc starts in the plate, and its centre.
     static let discOrigin = CGPoint(x: inset, y: (height - discDiameter) / 2)
@@ -156,8 +156,8 @@ struct WorkerTagView: View {
             .frame(width: max(lineWidth - timeSpace, 0), alignment: .leading)
             .offset(x: WorkerTagMetrics.textX)
         if !tag.runtime.isEmpty {
-            // The time ends on its baseline, above this line's glyphs, so this line runs past the time's column, up to
-            // the TUI badge when there is one.
+            // The time is on the title's line, so this line runs under the time's column, up to the TUI badge when
+            // there is one.
             let badgeSpace = tag.runsAsTUI ? WorkerTagMetrics.modeWidth + WorkerTagMetrics.textGap : 0
             WorkerTagRuntime(parts: tag.runtime)
                 .alignmentGuide(.top) { $0[.firstTextBaseline] - WorkerTagMetrics.detailBaseline }
@@ -231,7 +231,7 @@ private struct WorkerTagTurnTime: View {
             tag.turnTime(at: Date()) ?? "",
             font: AppFonts.chat,
             color: AppPalette.textBody,
-            baseline: tag.runsAsTUI ? WorkerTagMetrics.timeBaselineAboveBadge : WorkerTagMetrics.timeBaseline
+            baseline: WorkerTagMetrics.timeBaseline
         )
         .lineLimit(1)
         .modifier(TrackerPulseSubscription(isActive: true, clock: .durations))

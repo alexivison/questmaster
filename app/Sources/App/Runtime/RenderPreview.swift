@@ -181,6 +181,7 @@ enum RenderPreview {
         let logDock = CGSize(width: DockWidthPreference.panelWidth + 2, height: 1020)
         renderView(workerLogDockView(menuOpen: true), size: logDock, to: "\(outputDir)/worker-log-filter-open.png")
         renderView(workerLogDockView(menuOpen: false), size: logDock, to: "\(outputDir)/worker-log-filter-closed.png")
+        renderView(workerLogDockView(menuOpen: false, filtered: false), size: logDock, to: "\(outputDir)/worker-log-unfiltered.png")
         renderView(workerLogNothingMatchesView(), size: CGSize(width: logDock.width, height: 480), to: "\(outputDir)/worker-log-filter-nothing-matches.png")
         // The feed's top edge under the header: with the chip and with none; the lines scrolled up under the fade (the
         // follower's usual place) and the feed scrolled to its top.
@@ -212,6 +213,7 @@ enum RenderPreview {
         // The worker tag: alone at the size of `Chat Worker Tag.png`, in the Worker Log as `Worker Chat (Worker Focus).png` draws
         // it, and in the states the log can hold it in.
         render(workerTagDesignView(), size: CGSize(width: 283, height: 58), to: "\(outputDir)/worker-tag.png")
+        render(workerTagDesignView(mode: "headless"), size: CGSize(width: 283, height: 58), to: "\(outputDir)/worker-tag-headless.png")
         renderView(workerLogFocusView(), size: CGSize(width: 480, height: 1015), to: "\(outputDir)/worker-log-worker-focus.png")
         render(workerTagStatesView(), size: CGSize(width: 440, height: 8 * 60 + 40), to: "\(outputDir)/worker-tag-states.png")
         render(workerChatFeedView(rounds: 1), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-overflow.png")
@@ -1462,6 +1464,12 @@ enum RenderPreview {
         return (store, request)
     }
 
+    /// Ticks `actions` by their dropdown rows, so a fixture keeps its ticks when a box is added.
+    @MainActor
+    private static func tick(_ actions: [WorkerLogAction], in store: WorkerChatStore) {
+        actions.compactMap(WorkerLogAction.allCases.firstIndex(of:)).forEach(store.toggleAction)
+    }
+
     private static func entry(_ minute: Int, _ second: Int, _ worker: String, _ kind: String, _ text: String, reason: String? = nil) -> WorkerFeedEntry {
         WorkerFeedEntry(timestamp: String(format: "2026-10-07T08:%02d:%02dZ", minute, second), workerID: worker, kind: kind, text: text, reason: reason)
     }
@@ -1504,9 +1512,9 @@ enum RenderPreview {
             entry(26, 30, "w4", "say", "The regression suite passes. Both the UI fix and the previous patch are covered."),
         ]
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
-        // Rows: Cast, Item, Message, Status, Summon.
+        // The design's ticks: Item, Message, Status and Summon, by their dropdown rows.
         if filtered {
-            [1, 2, 3, 4].forEach(store.toggleAction)
+            tick([.item, .message, .status, .summon], in: store)
         }
         return store
     }
@@ -1533,7 +1541,7 @@ enum RenderPreview {
         let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
             + (1...2).map { TrackerSession(id: "w\($0)", title: "Worker \($0)", repoName: "Repo", agent: "codex", role: "worker", parentID: "m") }
         _ = store.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
-        [1, 2, 3].forEach(store.toggleAction)
+        tick([.item, .message, .status], in: store)
         let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
         return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
     }
@@ -1590,8 +1598,8 @@ enum RenderPreview {
 
     /// The tag alone on the dock's fill, 4 clear of the plate at each side and 2 above it, as the PNG is.
     @MainActor
-    private static func workerTagDesignView() -> some View {
-        let row = workerTagRow(title: "worker-title")
+    private static func workerTagDesignView(mode: String = "tui") -> some View {
+        let row = workerTagRow(title: "worker-title", mode: mode)
         return WorkerTagView(tag: WorkerTag(worker: row, title: row.title))
             .padding(.horizontal, 4)
             .padding(.top, 2)
@@ -1646,8 +1654,8 @@ enum RenderPreview {
             ]
             _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
         }
-        // Rows: Cast, Item, Message, Status, Summon.
-        [1, 2, 3, 4].forEach(store.toggleAction)
+        // The design's ticks: Item, Message, Status and Summon, by their dropdown rows.
+        tick([.item, .message, .status, .summon], in: store)
         store.selectWorker("w1")
         let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
         return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
@@ -1658,7 +1666,7 @@ enum RenderPreview {
     @MainActor
     private static func workerLogPanelDesignView(hovering: Int? = nil) -> some View {
         var filter = WorkerLogFilter()
-        [WorkerLogAction.status, .summon, .message, .item].forEach { filter.toggle($0) }
+        [WorkerLogAction.status, .summon, .message, .item, .possession].forEach { filter.toggle($0) }
         return WorkerLogFilterPanel(filter: filter, cursor: 0, previewHoveredRow: hovering, onToggle: { _ in })
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(AppPalette.window.swiftUI)
