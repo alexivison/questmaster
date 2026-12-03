@@ -7,8 +7,8 @@
 // repo.Resolve, which skips the project registry. ProjectIDForFolder is the
 // separate operation for assigning the ID of a folder being added.
 //
-// ProjectRegistry stores order, added folders, and name overrides in
-// projects.json. RepoColorStore stores colors in repo-colors.json under those
+// ProjectRegistry stores order, added folders, name overrides, and deleted
+// (hidden) projects in projects.json. RepoColorStore stores colors in repo-colors.json under those
 // same IDs, so project resolution must produce the key used by both.
 //
 // Pull-request watches, event logs, source deduplication, and per-watcher

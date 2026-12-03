@@ -2,20 +2,46 @@
 name: questmaster-write-memory
 description: >-
   Use when the user asks to read, add to or change a project's Questmaster memory
-  note, the local Markdown that new agent sessions in that project receive. Show the
-  note first, keep the user's existing text, write the full note with
-  `questmaster memory edit --file -`, and confirm the save. Not for task logs,
-  scratch notes, secrets, or repository docs such as AGENTS.md.
+  note, the local Markdown that new agent sessions in that project receive, or says
+  yes to adding a fact you suggested for it. Show the note first, keep the user's
+  existing text, write the full note with `questmaster memory edit --file -`, and
+  confirm the save. Not for task logs, scratch notes, secrets, or repository docs
+  such as AGENTS.md.
 ---
 
 # Read or change the Questmaster memory note
 
-Use this skill when the user asks to read, add to or change the project memory note.
-The note lives on this machine, outside the repository. Agent sessions in the project
-receive it in their system prompt, so keep it to guidance every session should follow.
+Use this skill when the user asks to read, add to or change the project memory note, or says
+yes to a fact you suggested for it. The note lives on this machine, outside the repository.
+Agent sessions in the project receive it in their system prompt, so keep it to guidance every
+session should follow.
 
-Write to the note only when the user asks. Never use it as a task log or scratchpad,
-and never write secrets to it, such as tokens, passwords, keys or account details.
+Write to the note only when the user asks, or says yes to a suggestion of yours.
+
+## Ranking
+
+Sources rank in this order, highest first: what the user says in the conversation, the repository's
+own rules (such as AGENTS.md or CLAUDE.md), this note, the user's global instruction files, and
+memories you saved yourself. Safety rules in the global files hold whatever the note says.
+Repository rules usually win over memories. The note wins over your own memory without asking:
+correct or delete your memory and say so. On a clash between the note and a repository rule, name both
+sources and ask the user which holds. When the user settles a clash, offer to record the answer in
+the note, and write it only on their yes.
+
+## What belongs
+
+- The user's preferences for how work is done in this project.
+- Project context that the repository does not hold.
+- Dated decisions, with the reason.
+- Gotchas that cost time, and how to avoid them.
+
+## What does not belong
+
+- Repository content: code structure, past fixes, git history, or anything the repository's own
+  instruction files already say.
+- Task logs, scratch notes, and progress on the current task.
+- Model or reasoning-effort choices. Those live in Settings.
+- Secrets, such as tokens, passwords, keys or account details.
 
 ## Read
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/alexivison/questmaster/internal/repo"
@@ -24,10 +25,12 @@ type ProjectRegistry struct {
 }
 
 // ProjectRecord is one project's stored settings. Path is set only for an
-// added folder; Name only when the user overrides the folder name.
+// added folder; Name only when the user overrides the folder name. Hidden is set
+// when the user deletes the project, until its folder is added again.
 type ProjectRecord struct {
-	Path string `json:"path,omitempty"`
-	Name string `json:"name,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
 }
 
 // ProjectStore persists the project registry in <root>/projects.json. Writes
@@ -102,11 +105,33 @@ func (reg *ProjectRegistry) SetName(id, name string) {
 	reg.setRecord(id, record)
 }
 
-// SetPath records id as an added folder at path.
+// SetPath records id as an added folder at path. Adding a folder shows the
+// project again if the user had deleted it.
 func (reg *ProjectRegistry) SetPath(id, path string) {
 	record := reg.Projects[id]
 	record.Path = path
+	record.Hidden = false
 	reg.setRecord(id, record)
+}
+
+// Hide deletes a project from the user's view. Its name override and its order
+// entry are forgotten, and it stays hidden until SetPath adds its folder again.
+// Its path is kept, so its folder is still known to be the hidden project and is
+// not offered back as an unlisted folder. The colour and the memory switch live
+// in their own files, which the caller clears.
+func (reg *ProjectRegistry) Hide(id string) {
+	record := reg.Projects[id]
+	record.Name = ""
+	record.Hidden = true
+	reg.setRecord(id, record)
+	reg.Order = slices.DeleteFunc(slices.Clone(reg.Order), func(other string) bool {
+		return other == id
+	})
+}
+
+// IsHidden reports whether the user deleted id and has not added it again.
+func (reg ProjectRegistry) IsHidden(id string) bool {
+	return reg.Projects[id].Hidden
 }
 
 // setRecord keeps the map free of empty entries, so a cleared override leaves

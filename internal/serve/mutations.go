@@ -168,6 +168,10 @@ var mutationRegistry = map[string]mutationHandler{
 	"project.reorder": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateProjectReorder(req.Data)
 	},
+	"project.delete": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+		result, err := s.mutateProjectDelete(ctx, payload)
+		return s.syncThemeAfter(ctx, result, err)
+	},
 	"project.memory.edit": func(s *Server, ctx context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateProjectMemoryEdit(ctx, req.Data)
 	},

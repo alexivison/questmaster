@@ -796,9 +796,14 @@ func buildProjectSnapshots(store *state.Store, resolver *state.ProjectResolver, 
 		}
 		return ok
 	}
+	// A deleted project's folder is not an unlisted folder either: Settings does not offer it back
+	// until the folder is added again. Its sessions stay in the tracker, ungrouped.
+	deletedPath := func(path string) bool {
+		return isProjectPath(path) && resolver.HiddenAt(registry, path)
+	}
 	sessionCwdCounts := make(map[string]int)
 	for _, manifest := range manifests {
-		if !addPath(manifest.Cwd) {
+		if !addPath(manifest.Cwd) && !deletedPath(manifest.Cwd) {
 			sessionCwdCounts[manifest.Cwd]++
 		}
 	}

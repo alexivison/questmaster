@@ -181,6 +181,44 @@ func TestMemorySettingsRejectsAnEmptyProjectID(t *testing.T) {
 	}
 }
 
+func TestMemorySettingsClearProjectForgetsOnlyThatProjectsSwitch(t *testing.T) {
+	t.Parallel()
+
+	store := NewMemorySettingsStore(t.TempDir())
+	if err := store.SetProjectEnabled("/a/.git", false); err != nil {
+		t.Fatalf("disable a: %v", err)
+	}
+	if err := store.SetProjectEnabled("/b/.git", false); err != nil {
+		t.Fatalf("disable b: %v", err)
+	}
+
+	if err := store.ClearProject("/a/.git"); err != nil {
+		t.Fatalf("clear a: %v", err)
+	}
+
+	settings := mustReadMemorySettings(t, store)
+	if !settings.ProjectEnabled("/a/.git") {
+		t.Fatal("cleared project is still off, want its default (on)")
+	}
+	if settings.ProjectEnabled("/b/.git") {
+		t.Fatal("another project's switch was cleared with it")
+	}
+	if err := store.ClearProject("/b/.git"); err != nil {
+		t.Fatalf("clear b: %v", err)
+	}
+	if settings := mustReadMemorySettings(t, store); settings.Projects != nil {
+		t.Fatalf("projects after clearing the last switch = %#v, want none", settings.Projects)
+	}
+}
+
+func TestMemorySettingsClearProjectRejectsAnEmptyProjectID(t *testing.T) {
+	t.Parallel()
+
+	if err := NewMemorySettingsStore(t.TempDir()).ClearProject(""); err == nil {
+		t.Fatal("ClearProject(\"\") succeeded, want an error")
+	}
+}
+
 func TestMemorySettingsConcurrentWritersKeepEverySwitch(t *testing.T) {
 	t.Parallel()
 
