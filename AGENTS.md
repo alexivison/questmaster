@@ -183,6 +183,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   framed in its system prompt (`internal/agent/prompts/project_memory.md`) only while both
   switches are on; shells do not. While both switches are on, that block also opens with a
   guide to the note, even when the note is blank (`internal/agent/prompts/memory_guide.md`).
+  The framing ranks sources: the user's messages, repository rules, the note, the global
+  instruction files, then the agent's own memory, with the global safety rules holding over the note.
   `questmaster memory enable|disable` sets a project's switch (`--project`, else the
   current directory's project), or the global one with `--global`. Show and edit work
   whatever the switches say. A fresh launch picks up a changed note. Continue and restart
