@@ -29,6 +29,9 @@ import (
 const (
 	fakeEnv    = "QM_FAKE_CLAUDE"
 	fakeLogEnv = "QM_FAKE_LOG"
+	// fakeLoseEnv makes the fake write a turn's prompt only to a queue-operation
+	// entry, as Claude does when an interrupt lands before it records the turn.
+	fakeLoseEnv = "QM_FAKE_LOSE_PROMPT"
 	// fakeManifestEnv names the manifest file the fake reads to log the mode the
 	// worker had when its stdin closed.
 	fakeManifestEnv = "QM_FAKE_MANIFEST"
@@ -62,7 +65,8 @@ func TestMain(m *testing.M) {
 // fakeClaude modes:
 //
 //	idle   answer each turn, exit on stdin EOF
-//	busy   start a turn and never finish it; acknowledge interrupts
+//	busy   start a turn and never finish it; acknowledge interrupts, ending the
+//	       turn with an interrupted result
 //	once   answer the first turn, then exit 0
 //	fail   print to stderr and exit 3
 //	deaf   ignore stdin, SIGTERM and EOF
@@ -87,6 +91,41 @@ func fakeClaude(mode string) int {
 		}
 	}
 	logf("args %s", strings.Join(os.Args[1:], " "))
+	// The conversation's transcript, where Claude records the turns it takes.
+	record := func(entry map[string]any) {
+		dir := os.Getenv("CLAUDE_CONFIG_DIR")
+		if dir == "" {
+			return
+		}
+		id := fakeSession
+		for i := 1; i+1 < len(os.Args); i++ {
+			if os.Args[i] == "--session-id" || os.Args[i] == "--resume" {
+				id = os.Args[i+1]
+			}
+		}
+		project := filepath.Join(dir, "projects", "-fake-project")
+		if err := os.MkdirAll(project, 0o700); err != nil {
+			return
+		}
+		f, err := os.OpenFile(filepath.Join(project, id+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return
+		}
+		data, _ := json.Marshal(entry)
+		f.Write(append(data, '\n'))
+		f.Close()
+	}
+	recordPrompt := func(text string) {
+		if os.Getenv(fakeLoseEnv) != "" {
+			record(map[string]any{"type": "queue-operation", "operation": "enqueue", "content": text})
+			return
+		}
+		record(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}})
+	}
+	recordInterrupt := func() {
+		record(map[string]any{"type": "user", "message": map[string]any{"role": "user",
+			"content": []map[string]any{{"type": "text", "text": "[Request interrupted by user]"}}}})
+	}
 	// Claude reports the conversation it was started with or asked to resume.
 	sessionID := fakeSession
 	for i := 1; i+1 < len(os.Args); i++ {
@@ -130,6 +169,8 @@ func fakeClaude(mode string) int {
 	// queue mode: whether a turn is in flight, and how many messages wait behind it.
 	var turn bool
 	var queued int
+	// busy mode: a turn is in flight until an interrupt ends it.
+	var busyTurn bool
 	startTurn := func() {
 		turn = true
 		emit(fmt.Sprintf(`{"type":"system","subtype":"init","session_id":%q,"model":%q,"cwd":"/tmp","tools":["Bash"]}`, sessionID, fakeModelName))
@@ -159,6 +200,9 @@ func fakeClaude(mode string) int {
 		}
 		var msg struct {
 			Type    string `json:"type"`
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
 			Request struct {
 				Subtype string `json:"subtype"`
 			} `json:"request"`
@@ -171,6 +215,7 @@ func fakeClaude(mode string) int {
 		switch msg.Type {
 		case "user":
 			logf("user %s", strings.TrimSpace(line))
+			recordPrompt(msg.Message.Content)
 			if mode == "queue" {
 				if !turn {
 					emit(strings.TrimSpace(stateRunning))
@@ -182,6 +227,7 @@ func fakeClaude(mode string) int {
 			emit(fmt.Sprintf(`{"type":"system","subtype":"init","session_id":%q,"model":%q,"cwd":"/tmp","tools":["Bash"]}`, sessionID, fakeModelName))
 			switch mode {
 			case "busy":
+				busyTurn = true
 				emit(`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"working"}]}}`)
 				continue
 			case "perm":
@@ -219,8 +265,15 @@ func fakeClaude(mode string) int {
 				emit(strings.TrimSpace(resultInterrupted))
 			}
 			emit(fmt.Sprintf(`{"type":"control_response","response":{"subtype":"success","request_id":%q}}`, msg.RequestID))
+			if busyTurn {
+				// An interrupt ends the turn in flight with an error result.
+				busyTurn = false
+				recordInterrupt()
+				emit(strings.TrimSpace(resultInterrupted))
+			}
 			if mode == "queue" {
 				if turn {
+					recordInterrupt()
 					emit(strings.TrimSpace(resultInterrupted))
 					turn = false
 				}
@@ -242,7 +295,10 @@ type harness struct {
 	store *state.Store
 	dir   string
 	log   string
-	opts  Options
+	// configDir is the fake Claude's configuration directory, where it writes
+	// its transcripts.
+	configDir string
+	opts      Options
 }
 
 const testSession = "qm-1700000001"
@@ -272,13 +328,14 @@ func newHarness(t *testing.T, mode string) *harness {
 		t.Fatal(err)
 	}
 	log := filepath.Join(t.TempDir(), "fake.log")
-	return &harness{t: t, store: store, dir: dir, log: log, opts: Options{
+	configDir := t.TempDir()
+	return &harness{t: t, store: store, dir: dir, log: log, configDir: configDir, opts: Options{
 		Binary:     exe,
 		RuntimeDir: dir,
 		SessionID:  testSession,
 		Store:      store,
 		Args:       []string{"--model", "haiku", "--effort", "low"},
-		Env:        append(os.Environ(), fakeEnv+"="+mode, fakeLogEnv+"="+log, fakeManifestEnv+"="+filepath.Join(store.Root(), testSession+".json"), "CLAUDECODE=1", "CLAUDE_CODE_SIMPLE=1"),
+		Env:        append(os.Environ(), fakeEnv+"="+mode, fakeLogEnv+"="+log, fakeManifestEnv+"="+filepath.Join(store.Root(), testSession+".json"), "CLAUDECODE=1", "CLAUDE_CODE_SIMPLE=1", "CLAUDE_CONFIG_DIR="+configDir),
 		newID:      func() string { return fakeSession },
 	}}
 }
@@ -438,8 +495,8 @@ func TestSwitchToTUIInterruptsBusyTurnAndExecsResume(t *testing.T) {
 		if filepath.Base(call.path) != filepath.Base(h.opts.Binary) {
 			t.Errorf("exec path = %q", call.path)
 		}
-		if joined := strings.Join(call.argv[1:], " "); joined != "--model haiku --effort low --resume "+fakeSession {
-			t.Errorf("TUI argv = %q, want the session flags and --resume %s with no -p", joined, fakeSession)
+		if joined := strings.Join(call.argv[1:], " "); joined != "--model haiku --effort low --resume "+fakeSession+" -- "+carryOnPrompt {
+			t.Errorf("TUI argv = %q, want the session flags, --resume %s and the carry-on prompt, with no -p", joined, fakeSession)
 		}
 		for _, kv := range call.env {
 			if strings.HasPrefix(kv, "CLAUDECODE=") || strings.HasPrefix(kv, "CLAUDE_CODE_SIMPLE=") {
@@ -492,6 +549,132 @@ func TestSwitchToTUIBeforeAnyTurnResumesNothingNew(t *testing.T) {
 	}
 	if err := <-runErr; err != nil {
 		t.Fatalf("Run: %v", err)
+	}
+}
+
+// runJump starts the launcher on h, waits for Claude's init to be recorded (a turn
+// is in flight in the modes that start one), asks it to switch and returns what
+// it execs.
+func runJump(t *testing.T, h *harness) execCall {
+	t.Helper()
+	execs := make(chan execCall, 1)
+	h.opts.execTUI = func(path string, argv, env []string) error {
+		execs <- execCall{path, argv, env}
+		return nil
+	}
+	runErr := make(chan error, 1)
+	go func() { runErr <- Run(context.Background(), h.opts) }()
+	waitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	if resp, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil || !resp.OK {
+		t.Fatalf("Send tui = %+v, %v", resp, err)
+	}
+	var call execCall
+	select {
+	case call = <-execs:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the TUI was never started")
+	}
+	if err := <-runErr; err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	return call
+}
+
+func tuiTail(call execCall) string { return strings.Join(call.argv[1:], " ") }
+
+// A jump a second or so after a spawn lands before Claude has written the first
+// user turn: init is seen (it is emitted as the turn starts) and the interrupt
+// leaves only a queue entry and an interrupt marker in the transcript. Resuming
+// that conversation alone gave a TUI with no assignment, three runs of three
+// live. The prompt is passed again, and it runs.
+func TestSwitchToTUIRightAfterSpawnGivesTheTUITheLostPrompt(t *testing.T) {
+	h := newHarness(t, "busy")
+	h.opts.Env = append(h.opts.Env, fakeLoseEnv+"=1")
+	h.opts.Prompt = "write about lighthouses"
+	call := runJump(t, h)
+	if want := "--model haiku --effort low --resume " + fakeSession + " -- write about lighthouses"; tuiTail(call) != want {
+		t.Errorf("TUI argv = %q, want %q", tuiTail(call), want)
+	}
+}
+
+// With the prompt in the transcript, an interrupted turn is carried on instead.
+func TestSwitchToTUIOfAWorkingWorkerCarriesOn(t *testing.T) {
+	h := newHarness(t, "busy")
+	h.opts.Prompt = "write about lighthouses"
+	call := runJump(t, h)
+	if want := "--model haiku --effort low --resume " + fakeSession + " -- " + carryOnPrompt; tuiTail(call) != want {
+		t.Errorf("TUI argv = %q, want %q", tuiTail(call), want)
+	}
+	for _, kv := range call.env {
+		if strings.HasPrefix(kv, "CLAUDECODE=") {
+			t.Errorf("TUI env carries %q", kv)
+		}
+	}
+}
+
+// An idle worker has nothing to carry on: the TUI opens and waits.
+func TestSwitchToTUIOfAnIdleWorkerGivesNoPrompt(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "idle")
+	h.opts.Prompt = "say ok"
+	call := runJump(t, h)
+	if want := "--model haiku --effort low --resume " + fakeSession; tuiTail(call) != want {
+		t.Errorf("TUI argv = %q, want %q with no prompt", tuiTail(call), want)
+	}
+}
+
+// A resumed conversation may hold the same words from an earlier turn; only what
+// this launch wrote counts as the prompt being recorded.
+func TestSwitchToTUIResumedPromptIsLookedForOnlyInTheNewLaunch(t *testing.T) {
+	h := newHarness(t, "busy")
+	h.opts.Env = append(h.opts.Env, fakeLoseEnv+"=1")
+	h.opts.ResumeID = "old-conversation"
+	h.opts.Prompt = "continue"
+	project := filepath.Join(h.configDir, "projects", "-fake-project")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"type":"user","message":{"role":"user","content":"continue"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(project, "old-conversation.jsonl"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	call := runJump(t, h)
+	if want := "--model haiku --effort low --resume old-conversation -- continue"; tuiTail(call) != want {
+		t.Errorf("TUI argv = %q, want %q: the earlier \"continue\" is not this launch's prompt", tuiTail(call), want)
+	}
+}
+
+// The row must not read stopped while a jump replaces the process: Claude's exit
+// marked it so, and the TUI's SessionStart is a moment away.
+func TestSwitchToTUISeedsTheStartingRow(t *testing.T) {
+	h := newHarness(t, "busy")
+	h.opts.Prompt = "long task"
+	// What the headless run's SessionEnd hook leaves behind.
+	then := time.Now().UTC().Add(-time.Minute)
+	ev := &state.StateEvent{Ts: then, Agent: "claude", Role: "agent", Action: "stopped", State: "stopped"}
+	if err := state.UpdateAndLogAt(h.store.Root(), testSession, ev, func(ss *state.SessionState) bool {
+		ss.Panes["agent"] = state.PaneState{Role: "agent", Agent: "claude", State: "stopped", Activity: "x", LastKind: "SessionEnd", LastEvent: then}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	runJump(t, h)
+	got, err := state.LoadSessionStateAt(h.store.Root(), testSession)
+	if err != nil || got == nil {
+		t.Fatalf("LoadSessionStateAt = %v, %v", got, err)
+	}
+	pane := got.Panes["agent"]
+	if pane.State != "starting" || pane.LastKind != "SessionStart" || !pane.LastEvent.After(then) {
+		t.Errorf("pane after the jump = %+v, want the fresh starting row", pane)
+	}
+	// The flag that kept the dying Claude's SessionEnd off the row ends with the
+	// stop: a later exit of the TUI must still mark the worker stopped.
+	m, err := h.store.Read(testSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.TUISwitching(m, time.Now()) {
+		t.Error("the switching flag outlived the jump")
 	}
 }
 

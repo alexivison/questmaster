@@ -172,6 +172,40 @@ func TestHeadlessBlockedAlertHasNoDialogOrPane(t *testing.T) {
 	}
 }
 
+// A jump whose TUI never opens its inbox (a trust dialog is up) marks the row
+// blocked itself; the job then alerts the master once, as for any TUI block, with
+// the pane to inspect, and does not repeat it.
+func TestJumpedTUIWaitingOnADialogAlertsTheMasterOnce(t *testing.T) {
+	t.Parallel()
+	j, runner := newAlertFixture(t)
+	root := j.store.Root()
+	if err := j.store.Update("qm-worker", func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+		t.Fatal(err)
+	}
+	writePane(t, root, "qm-worker", state.PaneState{Role: "agent", Agent: "claude", State: "starting", LastKind: "SessionStart", LastEvent: blockedAt.Add(-time.Second)})
+	const activity = "The TUI has not started: it may be waiting on a dialog in its pane"
+	marked, err := state.MarkTUIWaitingOnDialogAt(root, "qm-worker", "claude", activity, blockedAt, blockedAt.Add(10*time.Second))
+	if err != nil || !marked {
+		t.Fatalf("MarkTUIWaitingOnDialogAt = %v, %v", marked, err)
+	}
+	step(t, j)
+	if len(runner.sends) != 1 {
+		t.Fatalf("sends = %v, want one blocked alert", runner.sends)
+	}
+	for _, want := range []string{"[WORKER BLOCKED:qm-worker]", "Parser fix", activity, `"=qm-worker:"`, "inspect the current dialog"} {
+		if !strings.Contains(runner.sends[0], want) {
+			t.Errorf("alert missing %q: %s", want, runner.sends[0])
+		}
+	}
+	if !loadPane(t, root, "qm-worker").BlockedAlerted {
+		t.Fatal("the delivered alert was not acknowledged")
+	}
+	step(t, j)
+	if len(runner.sends) != 1 {
+		t.Fatalf("the same block alerted again: %v", runner.sends)
+	}
+}
+
 // A headless worker's question reaches the master as the launcher's report, and
 // the launcher says it holds a reported question with a marker in the runtime
 // directory. The blocked alert stays quiet only then, whatever tool or dialog

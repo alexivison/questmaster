@@ -175,6 +175,11 @@ func Run(ctx context.Context, opts Options) error {
 	defer stop()
 
 	r := &run{opts: opts, log: logFile, exit: make(chan error, 1), wake: make(chan struct{}, 1)}
+	if opts.ResumeID != "" && opts.Prompt != "" {
+		// A resumed conversation may already hold the prompt's words: a jump looks
+		// for it only in what this launch writes.
+		r.mark = markTranscript(opts.Env, opts.ResumeID)
+	}
 	if err := r.start(); err != nil {
 		return err
 	}
@@ -250,7 +255,12 @@ type run struct {
 	// stopping is set once the launcher interrupts Claude to stop it: the error
 	// results that interrupt causes are not failed turns.
 	stopping atomic.Bool
-	exit     chan error
+	// interrupted is set when such an error result arrives: the stop cut a turn
+	// short, which the TUI is told to carry on (see tuiPrompt).
+	interrupted atomic.Bool
+	// mark is the resumed conversation's transcript as it stood at launch.
+	mark transcriptMark
+	exit chan error
 }
 
 func (r *run) logf(format string, args ...any) {
@@ -543,9 +553,13 @@ func (r *run) handleResult(line []byte) {
 	if ev.Type != "result" {
 		return
 	}
-	r.turnEnded()
 	// The interrupt that stops the launcher's own Claude ends its turn with an
-	// error result; that is no failure.
+	// error result; that is no failure, but it is a turn cut short. Say so before
+	// the stop waiting on this result goes on.
+	if ev.IsError && r.stopping.Load() {
+		r.interrupted.Store(true)
+	}
+	r.turnEnded()
 	if !ev.IsError || r.stopping.Load() {
 		return
 	}
@@ -668,9 +682,8 @@ func flagValue(args []string, flag string) string {
 // conversation up as a TUI. A conversation Claude has taken a turn in resumes by
 // ID. One it never started (a jump before the first turn, which is when init
 // first appears) does not exist on disk, so --resume would fail: a new one is
-// created under the ID chosen at launch, and an earlier conversation resumes. In
-// both cases the first prompt, if Claude never took it, is given to the TUI so
-// the assignment is not lost.
+// created under the ID chosen at launch, and an earlier conversation resumes. A
+// first prompt, when the TUI has one to run, follows (see tuiPrompt).
 func (r *run) tuiArgs() []string {
 	r.mu.Lock()
 	id, started := r.sessionID, r.started
@@ -684,10 +697,33 @@ func (r *run) tuiArgs() []string {
 	default:
 		args = append(args, "--session-id", id)
 	}
-	if !started && r.opts.Prompt != "" {
-		args = append(args, "--", r.opts.Prompt)
+	if prompt := r.tuiPrompt(id); prompt != "" {
+		args = append(args, "--", prompt)
 	}
 	return args
+}
+
+// tuiPrompt is the TUI's first prompt. The conversation it resumes must not be
+// left with nothing to do, in two cases:
+//
+//   - The launch prompt is not in the conversation. init and the interrupt can
+//     both land before Claude writes the first user turn (a jump about a second
+//     after a spawn), so "init was seen" does not say the transcript has the
+//     assignment. The prompt is given again, and it runs.
+//   - The jump cut a turn short (an error result the stop caused). The TUI is
+//     told so, and to carry on and answer what was queued behind it: those
+//     messages are in the conversation as interrupted turns, which a resumed
+//     Claude does not act on by itself.
+//
+// A worker that was idle at the jump has neither, and the TUI waits.
+func (r *run) tuiPrompt(id string) string {
+	if r.opts.Prompt != "" && !promptRecorded(r.opts.Env, id, r.opts.Prompt, r.mark) {
+		return r.opts.Prompt
+	}
+	if r.interrupted.Load() {
+		return carryOnPrompt
+	}
+	return ""
 }
 
 // handle runs one control command from Questmaster.
@@ -703,9 +739,11 @@ func (r *run) handle(_ context.Context, req launcher.Request) (launcher.Response
 // session's delivery lock, so no message is delivered meanwhile; the order of the
 // steps still keeps a sender that does not take it from reaching a Claude being
 // stopped: forget the child, stop it, and only then record the mode, so the
-// manifest says headless for as long as a headless Claude might be running. A
-// failure after the child is touched ends the launcher with that error, and the
-// session is left headless for Continue to resume.
+// manifest says headless for as long as a headless Claude might be running. The
+// row is then seeded "starting", since Claude's exit marked it stopped and the
+// TUI's own SessionStart is a moment away. A failure after the child is touched
+// ends the launcher with that error, and the session is left headless for
+// Continue to resume.
 func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	path, err := exec.LookPath(r.opts.Binary)
 	if err != nil {
@@ -714,12 +752,18 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	r.switching.Store(true)
 	r.logf("switching to TUI")
 	launcher.RemoveChildPID(r.opts.RuntimeDir, r.cmd.Process.Pid)
+	if err := state.MarkTUISwitching(r.opts.Store, r.opts.SessionID, time.Now()); err != nil {
+		r.logf("mark the switch: %v", err)
+	}
 	stopped := r.stopChild(true)
 	if !stopped {
 		return r.failSwitch(errors.New("Claude did not stop"))
 	}
 	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
 		return r.failSwitch(fmt.Errorf("record TUI mode: %w", err))
+	}
+	if err := state.SeedAgentStartingAt(r.opts.Store.Root(), r.opts.SessionID, "claude", time.Now()); err != nil {
+		r.logf("seed the starting state: %v", err)
 	}
 
 	argv := append(append([]string{r.opts.Binary}, r.opts.Args...), r.tuiArgs()...)
@@ -742,6 +786,7 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 // the caller of the jump also gets.
 func (r *run) failSwitch(err error) (launcher.Response, func(), error) {
 	r.logf("switch to TUI failed: %v", err)
+	_ = r.opts.Store.Update(r.opts.SessionID, state.ClearTUISwitching)
 	select {
 	case r.exit <- err:
 	default:
@@ -873,6 +918,7 @@ func recordActual(store *state.Store, sessionID, model, effort string) error {
 // recordMode stores the worker's mode; a TUI stays a TUI.
 func recordMode(store *state.Store, sessionID, mode string) error {
 	return store.Update(sessionID, func(m *state.Manifest) {
+		state.ClearTUISwitching(m)
 		for i := range m.Agents {
 			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "claude" {
 				m.Agents[i].Mode = mode

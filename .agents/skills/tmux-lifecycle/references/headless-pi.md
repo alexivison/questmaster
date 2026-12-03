@@ -64,8 +64,13 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   messages, the rest logged as dropped). A failed or unanswered `clear_queue`
   carries nothing, since the queued messages would still run, and the jump still
   completes; an unreadable card list loses only the cards. Pi's
-  `session_shutdown` hook marks the worker `stopped` and the TUI's `session_start`
-  `starting`, as for any restart.
+  `session_shutdown` hook would mark the worker `stopped` and the TUI's `session_start`
+  `starting`, so the launcher sets the switching flag first (`state.MarkTUISwitching`;
+  the hook then leaves the row alone, and recording the mode clears the flag) and seeds
+  `starting` (`state.SeedAgentStartingAt`) after it records the mode: the row never reads
+  as a death meanwhile. A Pi TUI runs the first
+  prompt it is given (the unrecorded assignment, the queued messages) and gets no
+  carry-on prompt; Claude's is in `references/headless-claude-jump.md`.
 - **Closed mid-turn.** When the launcher is stopped by a signal (its pane closed),
   `turnInFlight` asks Pi `get_state` (bounded at `busyGrace`, 1 s) whether it is
   streaming, compacting or holding queued messages, and if so `Options.ClosedMidTurn`

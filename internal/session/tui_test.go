@@ -103,7 +103,7 @@ func TestContinueRestartsEachModeAsItWas(t *testing.T) {
 				SessionType: "worker",
 				Agents: []state.AgentManifest{{
 					Name: "claude", Role: "agent", CLI: "/bin/sh", Window: 0, ResumeID: "conversation-1",
-					Mode: tc.mode, ActualModel: "stale-model", ActualReasoningEffort: "stale-effort",
+					Mode: tc.mode, ActualModel: "reported-model", ActualReasoningEffort: "reported-effort",
 				}},
 			}); err != nil {
 				t.Fatal(err)
@@ -126,8 +126,11 @@ func TestContinueRestartsEachModeAsItWas(t *testing.T) {
 			if agent.Mode != tc.mode {
 				t.Errorf("mode after Continue = %q, want %q", agent.Mode, tc.mode)
 			}
-			if agent.ActualModel != "" || agent.ActualReasoningEffort != "" {
-				t.Errorf("the previous process's model/effort survived the relaunch: %q/%q", agent.ActualModel, agent.ActualReasoningEffort)
+			// A Continue with no prompt starts no turn, so nothing reports a model
+			// until one does: the row keeps what the last process reported rather
+			// than showing none, and the relaunched launcher's init overwrites it.
+			if agent.ActualModel != "reported-model" || agent.ActualReasoningEffort != "reported-effort" {
+				t.Errorf("the reported model/effort after Continue = %q/%q, want the last process's kept", agent.ActualModel, agent.ActualReasoningEffort)
 			}
 		})
 	}
@@ -644,6 +647,44 @@ func TestSwitchToTUIReleasesTheDeliveryLockWhenTheInboxNeverOpens(t *testing.T) 
 	}
 	if !f.deliveryLockFree(t) {
 		t.Fatal("the delivery lock was still held after the timeout")
+	}
+}
+
+// The usual reason a TUI never opens its inbox is a dialog in its pane (Claude's
+// workspace-trust prompt), which no hook reports. The jump marks the row blocked
+// so the master's attention alert fires, and the TUI's SessionStart clears it.
+func TestSwitchToTUIMarksTheWorkerBlockedWhenTheInboxNeverOpens(t *testing.T) {
+	f := newTUIInboxFixture(t)
+	f.svc.tuiInboxTimeout = 300 * time.Millisecond
+	if _, err := f.svc.SwitchToTUI(t.Context(), f.id); err != nil {
+		t.Fatalf("SwitchToTUI: %v", err)
+	}
+	ss, err := state.LoadSessionStateAt(f.svc.Store.Root(), f.id)
+	if err != nil || ss == nil {
+		t.Fatalf("LoadSessionStateAt = %v, %v", ss, err)
+	}
+	pane := ss.Panes["agent"]
+	if pane.State != "blocked" || pane.Activity != tuiDialogActivity || pane.LastKind != state.LastKindTUIDialogWait {
+		t.Errorf("pane = %s %q %s, want the dialog-wait block", pane.State, pane.Activity, pane.LastKind)
+	}
+	if !pane.HasBlockedEpisode() || pane.BlockedSince.IsZero() || pane.BlockedAlerted {
+		t.Errorf("the block is no new alert episode: since %v alerted %v", pane.BlockedSince, pane.BlockedAlerted)
+	}
+}
+
+// A TUI that opens its inbox is up: its row is left as the hooks have it.
+func TestSwitchToTUILeavesTheRowAloneWhenTheInboxOpens(t *testing.T) {
+	f := newTUIInboxFixture(t)
+	f.svc.tuiInboxTimeout = 10 * time.Second
+	done := make(chan error, 1)
+	go func() { _, err := f.svc.SwitchToTUI(t.Context(), f.id); done <- err }()
+	<-f.started
+	f.openInbox(t)
+	if err := <-done; err != nil {
+		t.Fatalf("SwitchToTUI: %v", err)
+	}
+	if ss, err := state.LoadSessionStateAt(f.svc.Store.Root(), f.id); err == nil && ss != nil && ss.Panes["agent"].State == "blocked" {
+		t.Errorf("a TUI with an inbox was marked blocked: %+v", ss.Panes["agent"])
 	}
 }
 

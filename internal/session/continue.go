@@ -83,20 +83,6 @@ func withAgentMode(m state.Manifest, mode string) state.Manifest {
 	return m
 }
 
-// keepReportedRuntime carries the model and effort the saved agents reported onto
-// the relaunched entries. Continue drops them, since the relaunched process
-// reports its own; a jump to the TUI keeps what the headless run reported.
-func (l *continueLaunch) keepReportedRuntime(saved []state.AgentManifest) {
-	for i := range l.manifestAgents {
-		for _, old := range saved {
-			if old.Role == l.manifestAgents[i].Role {
-				l.manifestAgents[i].ActualModel = old.ActualModel
-				l.manifestAgents[i].ActualReasoningEffort = old.ActualReasoningEffort
-			}
-		}
-	}
-}
-
 // continueLocked runs under Continue's lifecycle locks, so the liveness check
 // below cannot go stale before new-session or a respawn runs. A non-empty asMode
 // is the agent mode the relaunch uses and records in place of the saved one: a
@@ -142,9 +128,6 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 	launch, err := s.buildSavedLaunch(m, note.Note)
 	if err != nil {
 		return ContinueResult{}, err
-	}
-	if asMode != "" {
-		launch.keepReportedRuntime(m.Agents)
 	}
 	previousServer := m.TmuxServer
 	creation, err := s.router().Creation()
@@ -277,7 +260,7 @@ func (s *Service) reattach(ctx context.Context, sessionID, asMode string) (Conti
 		s.clearHeadlessFailure(m)
 		return result, nil
 	}
-	if err := s.respawnDeadAgent(ctx, withAgentMode(m, asMode), pane, asMode != ""); err != nil {
+	if err := s.respawnDeadAgent(ctx, withAgentMode(m, asMode), pane); err != nil {
 		return ContinueResult{}, err
 	}
 	result.Respawned, result.AgentExit = true, pane.Exit
@@ -302,7 +285,7 @@ func (s *Service) clearHeadlessFailure(m state.Manifest) {
 // resuming its conversation by the saved resume ID, and records how the agent
 // ended. Without a saved ID the harness would start a new conversation in
 // place of the one that ended, so it refuses and names the recovery.
-func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus, keepReported bool) error {
+func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus) error {
 	note, err := s.continueHandoffNote(m)
 	if err != nil {
 		return err
@@ -310,9 +293,6 @@ func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane t
 	launch, err := s.buildSavedLaunch(m, note.Note)
 	if err != nil {
 		return err
-	}
-	if keepReported {
-		launch.keepReportedRuntime(m.Agents)
 	}
 	if _, ok := launch.agentResume[agent.RoleAgent]; !ok && note.Note == "" {
 		name := agent.SpecOf(launch.agents[agent.RoleAgent].Name()).DisplayName
@@ -529,9 +509,14 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			// recorded so it survives in the recents list.
 			Model:           agentState.Model,
 			ReasoningEffort: agentState.ReasoningEffort,
-			// The model and effort the previous process reported are dropped: the
-			// relaunched one reports its own, and a TUI reports nothing.
-			Mode: agentState.Mode,
+			// The model and effort the previous process reported stay until the
+			// relaunched one reports its own (a launcher overwrites them when its
+			// init differs): the relaunch asks for the same model and effort, and a
+			// worker that has not taken a turn yet would otherwise read as having
+			// none. A TUI reports nothing and keeps what its headless run did.
+			ActualModel:           agentState.ActualModel,
+			ActualReasoningEffort: agentState.ActualReasoningEffort,
+			Mode:                  agentState.Mode,
 		})
 	}
 	return l, nil

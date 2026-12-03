@@ -270,12 +270,16 @@ const tuiInboxPoll = 100 * time.Millisecond
 // Enter; a timeout releases the lock anyway (that message then takes the
 // keystroke fallback) and is logged. The usual cause of a timeout is a dialog the
 // TUI is waiting on in its pane, such as Claude's workspace-trust prompt for a
-// folder it has not trusted; the jump does not answer it.
+// folder it has not trusted; the jump does not answer it, but it marks the row
+// blocked (tuiDialogActivity) when the TUI has fired no hook meanwhile, so the
+// master's attention alert names it. The TUI's first SessionStart hook, which
+// only fires once the dialog is answered, clears the mark.
 func (s *Service) waitForTUIInbox(ctx context.Context, m state.Manifest, pane string) {
 	timeout := s.tuiInboxTimeout
 	if timeout <= 0 {
 		timeout = defaultTUIInboxTimeout
 	}
+	waitStart := time.Now()
 	msg := agent.InboxMessage{
 		Manifest:     m,
 		PaneIdentity: func(ctx context.Context) (int, string, error) { return s.Client.PaneIdentity(ctx, pane) },
@@ -290,12 +294,19 @@ func (s *Service) waitForTUIInbox(ctx context.Context, m state.Manifest, pane st
 		case <-poll.C:
 		case <-deadline.C:
 			fmt.Fprintln(os.Stderr, inboxTimeoutWarning(m.SessionID, timeout))
+			if _, err := state.MarkTUIWaitingOnDialogAt(s.Store.Root(), m.SessionID, m.AgentName(), tuiDialogActivity, waitStart, time.Now()); err != nil {
+				fmt.Fprintf(os.Stderr, "questmaster: %s: could not mark the worker blocked: %v\n", m.SessionID, err)
+			}
 			return
 		case <-ctx.Done():
 			return
 		}
 	}
 }
+
+// tuiDialogActivity is the blocked row's text, and the master's alert, when a
+// jumped TUI has not opened its inbox.
+const tuiDialogActivity = "The TUI has not started: it may be waiting on a dialog in its pane (for example, the workspace-trust prompt)"
 
 // inboxTimeoutWarning is what a jump says when the TUI has not opened its inbox.
 func inboxTimeoutWarning(sessionID string, timeout time.Duration) string {

@@ -175,7 +175,9 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   Pi `pi --mode rpc` under `qm agent pi`. Codex runs under `qm agent codex --headless`,
   which supervises the session-owned app-server and drives the thread as its client
   (`internal/codexnative`), with a TUI only after a jump. `qm tui <id>` (and the `tui`
-  serve mutation) jump a worker to its TUI for good. `internal/launcher` is the
+  serve mutation) jump a worker to its TUI for good; a Claude worker cut off mid-turn
+  carries on there (the TUI gets a first prompt saying so), an idle one waits.
+  `internal/launcher` is the
   harness-neutral half; mode, control socket and restart rules live in
   `tmux-lifecycle`. `qm read` reads the worker feed, not the pane, for agents. A
   headless Claude worker is not offered `AskUserQuestion` (`--disallowedTools`), and a

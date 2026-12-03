@@ -753,6 +753,12 @@ func TestSwitchToTUIStopsPiAndResumesTheConversation(t *testing.T) {
 	if _, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); !errors.Is(err, launcher.ErrNoLauncher) {
 		t.Errorf("second Send err = %v, want ErrNoLauncher once the launcher is gone", err)
 	}
+	// Pi's shutdown hook marks the row stopped; the jump seeds the fresh start so
+	// it never reads as a death while the TUI comes up.
+	ss, err := state.LoadSessionStateAt(h.store.Root(), testSession)
+	if err != nil || ss == nil || ss.Panes["agent"].State != "starting" || ss.Panes["agent"].Agent != "pi" {
+		t.Errorf("row after the jump = %+v, %v; want the starting row", ss, err)
+	}
 }
 
 // jumpWithQueue runs a launcher whose Pi answers clear_queue with queue, jumps,
