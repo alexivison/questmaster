@@ -43,12 +43,14 @@ public enum SettingsSidebar {
     }
 }
 
-/// The focus stops on a project's page, top to bottom: the order j and k move through them. A page opens on its name.
+/// The focus stops on a project's page, top to bottom: the order j and k move through them. A page opens on its name. Return on
+/// `delete` asks to delete the project, and the confirmation it opens names it.
 public enum ProjectPageStop: CaseIterable, Equatable {
     case name
     case color
     case memory
     case editMemory
+    case delete
 
     /// The stop a page opens on.
     public static var first: ProjectPageStop {

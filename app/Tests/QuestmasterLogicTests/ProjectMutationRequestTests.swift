@@ -11,7 +11,31 @@ struct ProjectMutationRequestTests {
         projectUpdateRequiresProjectID()
         projectReorderEncodesIDsAsAnArray()
         projectReorderRequiresIDs()
+        projectDeleteEncodesTheProjectID()
+        projectDeleteRequiresProjectID()
         print("ProjectMutationRequestTests: all tests passed")
+    }
+
+    private static func projectDeleteEncodesTheProjectID() {
+        do {
+            let request = try ServeMutationRequests.projectDelete(projectID: " /tmp/example-app/.git ")
+            let object = request.jsonObject(id: "project-delete") as NSDictionary
+            let data = object["data"] as? NSDictionary
+            expect(object["method"] as? String == "project.delete", "project delete should send the project.delete method")
+            expect(data?["project_id"] as? String == "/tmp/example-app/.git", "project delete should trim and send the project ID")
+            expect(data?.count == 1, "project delete should send only the project ID")
+        } catch {
+            fail("project delete request threw \(error)")
+        }
+    }
+
+    private static func projectDeleteRequiresProjectID() {
+        do {
+            _ = try ServeMutationRequests.projectDelete(projectID: "   ")
+            fail("a blank project ID should not build a project delete request")
+        } catch {
+            expect(true, "a blank project ID is refused")
+        }
     }
 
     private static func projectAddEncodesPathNameAndColor() {

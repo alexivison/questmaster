@@ -193,7 +193,7 @@ struct SettingsSheetView: View {
             case .projects:
                 SettingsProjectsView(model: model.projects)
             case .project:
-                ProjectSettingsView(model: model.projectSettings)
+                ProjectSettingsView(model: model.projectSettings, onBack: { model.leaveProjectPage() })
             case .memory:
                 MemoryPageView(model: model.memory)
             case .tmux:
@@ -514,6 +514,9 @@ final class SettingsSheetModel: ObservableObject {
         }
         projectSettings.onMemoryOpened = { [weak self] in
             self?.close()
+        }
+        projectSettings.onDeleted = { [weak self] in
+            self?.selectSection(.projects)
         }
     }
 
@@ -1031,14 +1034,23 @@ final class SettingsSheetModel: ObservableObject {
             leaveEditing()
         } else if section == .projects, projects.isArranging {
             projects.cancelArrange()
-        } else if let parent = section.parentPage {
-            let leaving = section
-            selectSection(parent)
-            if case .project(let projectID) = leaving {
-                projects.highlightProject(projectID)
-            }
+        } else if section.parentPage != nil {
+            leaveProjectPage()
         } else {
             close()
+        }
+    }
+
+    /// Goes from a project's page back to Projects, with that project's row highlighted while the list still shows it. The
+    /// breadcrumb's arrow and "Projects" call it as Esc does, and a name being typed is saved on the way.
+    func leaveProjectPage() {
+        guard let parent = section.parentPage else {
+            return
+        }
+        let leaving = section
+        selectSection(parent)
+        if case .project(let projectID) = leaving {
+            projects.highlightProject(projectID)
         }
     }
 

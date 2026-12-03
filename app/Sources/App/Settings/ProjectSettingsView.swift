@@ -12,10 +12,12 @@ enum ProjectSettingsMetrics {
     static let blockGap = Space.group
 }
 
-/// Settings > one project. The Projects list opens it, and the sidebar lists it under Projects. It edits the project's
-/// display name and colour in place, and holds the project's Memory section.
+/// Settings > one project. The Projects list opens it, and the sidebar lists it under Projects. Its breadcrumb goes back to the
+/// list. It edits the project's display name and colour in place, holds the Memory section, and ends with the Delete row.
 struct ProjectSettingsView: View {
     @ObservedObject var model: ProjectSettingsModel
+    /// Goes back to the Projects list: the breadcrumb's arrow and its "Projects" link.
+    let onBack: () -> Void
 
     var body: some View {
         Group {
@@ -28,12 +30,17 @@ struct ProjectSettingsView: View {
         }
         .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
         .floatingDropdownHost()
+        .inWindowSheet(item: $model.deleteConfirmation) { request in
+            DestructiveConfirmationSheetView(spec: request.spec) { confirmed in
+                model.finishDelete(request, confirmed: confirmed)
+            }
+        }
     }
 
     private var page: some View {
         VStack(alignment: .leading, spacing: ProjectSettingsMetrics.blockGap) {
             VStack(alignment: .leading, spacing: Space.section) {
-                SettingsPageHeading(title: "Project settings")
+                ProjectPageHeading(title: ProjectPageTitle(projectName: model.project?.name ?? ""), onBack: onBack)
                 nameRow
                 colorRow
             }
@@ -45,6 +52,7 @@ struct ProjectSettingsView: View {
                 memoryRow
                 editMemoryRow
             }
+            deleteRow
         }
     }
 
@@ -116,6 +124,21 @@ struct ProjectSettingsView: View {
         .stateRow(model.focus == .editMemory ? .highlighted : .rest, cornerRadius: Space.row)
     }
 
+    /// The page's last row: the project's removal, with its one line and a red Delete. Return on the stop, or the button,
+    /// asks first, and the confirmation names the project.
+    private var deleteRow: some View {
+        SettingsPageRow(
+            title: "Delete project",
+            description: "Removes this project from the Projects list and the tracker. Its sessions, quests and memory note are kept."
+        ) {
+            Button("Delete", action: model.requestDelete)
+                .buttonStyle(DangerButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
+                .disabled(model.isDeleting)
+        }
+        .padding(Space.row)
+        .stateRow(model.focus == .delete ? .highlighted : .rest, cornerRadius: Space.row)
+    }
+
     private func memoryCaption(_ availability: ProjectMemoryEditAvailability) -> String {
         switch availability {
         case .available:
@@ -124,6 +147,34 @@ struct ProjectSettingsView: View {
             return "This project is no longer listed."
         case .unavailable(.noAttachedSession):
             return "Attach a Questmaster session to edit this project's memory."
+        }
+    }
+}
+
+/// The page's breadcrumb over the section rule: a back arrow, then "Projects - <name>". The arrow and "Projects" both go back
+/// to the Projects list, with a click as the keys' Esc does.
+private struct ProjectPageHeading: View {
+    let title: ProjectPageTitle
+    let onBack: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.item) {
+            HStack(alignment: .center, spacing: Space.item) {
+                ChromeIconButton(glyph: .icon(.dockBackArrow), accessibilityLabel: "Back to Projects", tooltip: "Back (Esc)", action: onBack)
+                // The link and the separator are one run of text, so the separator sits against the link.
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Button(action: onBack) {
+                        Text(ProjectPageTitle.backLabel)
+                    }
+                    .buttonStyle(.plain)
+                    Text(ProjectPageTitle.separator + title.projectName)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .font(Font(AppFonts.settingsSectionTitle))
+                .foregroundStyle(AppPalette.text.swiftUI)
+            }
+            SettingsSectionRule(width: SettingsMetrics.columnWidth)
         }
     }
 }

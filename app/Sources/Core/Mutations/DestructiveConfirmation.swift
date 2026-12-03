@@ -6,6 +6,7 @@ public enum DestructiveConfirmationAction: Equatable {
     case deleteArtifacts
     case deleteQuests
     case removeQuestAttachment
+    case deleteProject
 }
 
 public struct DestructiveConfirmation: Equatable {
@@ -70,6 +71,20 @@ public struct DestructiveConfirmation: Equatable {
             subjectID: String(count),
             title: "Delete \(subject)?",
             message: "This can't be undone.",
+            confirmLabel: "Delete",
+            cancelLabel: "Cancel"
+        )
+    }
+
+    /// Deleting a project hides it from the list and the tracker. The copy says what is forgotten and what is kept, and that
+    /// adding the folder again shows the project.
+    public static func deleteProject(name: String, projectID: String) -> DestructiveConfirmation {
+        let name = cleaned(name)
+        return DestructiveConfirmation(
+            action: .deleteProject,
+            subjectID: cleaned(projectID),
+            title: "Delete project \(name)?",
+            message: "Its name, color, order and memory switch are forgotten. Its sessions, quests, artifacts and memory note are kept. Adding the folder again shows the project.",
             confirmLabel: "Delete",
             cancelLabel: "Cancel"
         )

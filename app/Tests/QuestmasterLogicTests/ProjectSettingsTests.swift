@@ -3,6 +3,7 @@ import QuestmasterCore
 
 struct ProjectSettingsTests {
     static func run() {
+        projectPageTitleIsTheBreadcrumbToProjects()
         cursorMovesAndHoldsAtTheEnds()
         arrangementMovesTheHighlightedRowAndHoldsAtTheEnds()
         arrangementIsDirtyOnlyWhileTheOrderDiffers()
@@ -30,6 +31,13 @@ struct ProjectSettingsTests {
         TrackerProject(id: "repo-b", name: "beta", defaultName: "beta", path: "/Users/dev/Code/beta", color: ""),
         TrackerProject(id: "repo-c", name: "Gamma", defaultName: "gamma", path: "/Users/dev/Code/gamma", color: "green"),
     ]
+
+    private static func projectPageTitleIsTheBreadcrumbToProjects() {
+        let title = ProjectPageTitle(projectName: "Questmaster")
+        expect(ProjectPageTitle.backLabel == "Projects", "the breadcrumb should link back to Projects")
+        expect(title.projectName == "Questmaster", "the breadcrumb should carry the project's name")
+        expect(title.text == "Projects - Questmaster", "the breadcrumb should read Projects - <name>, got \(title.text)")
+    }
 
     private static func cursorMovesAndHoldsAtTheEnds() {
         expect(ProjectListCursor.moved(from: 0, by: 1, count: 3) == 1, "down should move one row")
