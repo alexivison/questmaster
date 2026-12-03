@@ -81,14 +81,23 @@ public final class WorkerChatStore {
     public private(set) var tag: WorkerTag?
     /// A single muted notice naming the workers whose log the last pull couldn't read; cleared by a clean pull.
     public private(set) var readNotice: String?
-    /// Changes with every replacement of `lines`, so a view can tell one update from the next.
+    /// Changes with every replacement of `lines` and every re-layout of them (`isFullTranscript`, `openedLineIDs`), so a view
+    /// can tell one update from the next.
     public private(set) var revision = 0
-    /// Counts the updates that trimmed or replaced `lines` (a filter change), so a view can tell either from an arrival.
+    /// Counts the updates that trimmed or replaced `lines` (a filter change) or re-laid them out, so a view can tell those
+    /// from an arrival.
     public private(set) var trimCount = 0
     /// Whether the last update only added lines at the end, so the new ones sit below the old ones.
     public private(set) var lastUpdateAppended = false
+    /// Whether the log shows every line in full. Off is the compact view, where each line is cut to its kind's
+    /// `WorkerChatLineKind.compactLimit`. `saveFullTranscript` gets each change.
+    public private(set) var isFullTranscript: Bool
+    /// The cut lines the user opened, by line id. In memory only; an id leaves the set with its line.
+    public private(set) var openedLineIDs: Set<String> = []
 
     @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored private let homeDirectory: String
+    @ObservationIgnored private let saveFullTranscript: (Bool) -> Void
     @ObservationIgnored private var masterID: String?
     @ObservationIgnored private var selectedSessionID: String?
     @ObservationIgnored private var readErrorWorkerIDs: [String] = []
@@ -118,8 +127,17 @@ public final class WorkerChatStore {
     @ObservationIgnored private var pullWanted = false
     @ObservationIgnored private var inFlight = false
 
-    public init(calendar: Calendar = .autoupdatingCurrent) {
+    /// `homeDirectory` is the folder every line shows as `~`.
+    public init(
+        calendar: Calendar = .autoupdatingCurrent,
+        homeDirectory: String = NSHomeDirectory(),
+        isFullTranscript: Bool = false,
+        saveFullTranscript: @escaping (Bool) -> Void = { _ in }
+    ) {
         self.calendar = calendar
+        self.homeDirectory = homeDirectory
+        self.isFullTranscript = isFullTranscript
+        self.saveFullTranscript = saveFullTranscript
     }
 
     public func toggleMenu() {
@@ -134,6 +152,25 @@ public final class WorkerChatStore {
             return
         }
         menu.close()
+    }
+
+    /// Switches between the compact view and the full transcript. Both show the same lines, so only their drawing changes.
+    public func toggleFullTranscript() {
+        isFullTranscript.toggle()
+        saveFullTranscript(isFullTranscript)
+        relayout()
+    }
+
+    /// Opens a cut line, or closes an open one, on a click. Only a line the compact view can cut takes a click, so a click
+    /// does nothing in the full transcript or on a line that is never cut.
+    public func toggleLineOpen(_ id: String) {
+        guard let line = lines.first(where: { $0.id == id }), line.opensOnClick(fullTranscript: isFullTranscript) else {
+            return
+        }
+        if !openedLineIDs.insert(id).inserted {
+            openedLineIDs.remove(id)
+        }
+        relayout()
     }
 
     /// Toggles the Action box at `index` and puts the cursor on it.
@@ -188,6 +225,8 @@ public final class WorkerChatStore {
         switch key {
         case .toggleMenu:
             toggleMenu()
+        case .toggleTranscript:
+            toggleFullTranscript()
         case .previousTab, .nextTab:
             guard showsTabs else {
                 return false
@@ -209,7 +248,7 @@ public final class WorkerChatStore {
         case .moveUp: menu.moveCursor(by: -1, rowCount: rowCount)
         case .moveDown: menu.moveCursor(by: 1, rowCount: rowCount)
         case .toggleRow: toggleAction(at: menu.cursor)
-        case .toggleMenu, .previousTab, .nextTab: break
+        case .toggleMenu, .toggleTranscript, .previousTab, .nextTab: break
         }
     }
 
@@ -339,6 +378,7 @@ public final class WorkerChatStore {
         workerRows = []
         tag = nil
         allLines = []
+        openedLineIDs = []
         generation += 1
         cursors = [:]
         thinkingCursors = [:]
@@ -402,7 +442,7 @@ public final class WorkerChatStore {
         let visible = records.filter { agents[$0.workerID] != nil }
         var visibleKept = Array(visible.suffix(Self.maxRecords))
         let hiddenKept = Array(records.filter { agents[$0.workerID] == nil }.suffix(Self.trimTarget))
-        var build = WorkerChatLineBuilder.build(from: visibleKept, names: names, agents: agents, calendar: calendar)
+        var build = WorkerChatLineBuilder.build(from: visibleKept, names: names, agents: agents, calendar: calendar, home: homeDirectory)
         var didTrim = capRemovedShownLine(from: visible, keeping: visibleKept.count)
         if build.lines.count > Self.maxLines {
             // A trim of hidden lines changes nothing on screen, so it doesn't count.
@@ -420,6 +460,7 @@ public final class WorkerChatStore {
         lineSources = build.sources
         allLines = build.lines
         setShown(from: visibleKept, names: names, replaced: filterChanged)
+        pruneOpenedLines()
         updateReadNotice()
         refreshTag()
     }
@@ -441,6 +482,7 @@ public final class WorkerChatStore {
     private func refilter() {
         let names = feedNames.merging(trackerNames) { _, tracker in tracker }
         setShown(from: records.filter { agents[$0.workerID] != nil }, names: names, replaced: true)
+        pruneOpenedLines()
         refreshTag()
     }
 
@@ -454,7 +496,7 @@ public final class WorkerChatStore {
             setLines(allLines, replaced: replaced)
             return
         }
-        let shown = WorkerChatLineBuilder.build(from: kept.filter(filter.allows), names: names, agents: agents, calendar: calendar)
+        let shown = WorkerChatLineBuilder.build(from: kept.filter(filter.allows), names: names, agents: agents, calendar: calendar, home: homeDirectory)
         shownSources = shown.sources
         setLines(shown.lines, replaced: replaced)
     }
@@ -492,6 +534,27 @@ public final class WorkerChatStore {
         }
         lines = next
         revision += 1
+    }
+
+    /// Re-lays out the lines on screen without changing them: the mode switch, or a cut line opened or closed. The view
+    /// treats it as a replacement (no fade-in, no glide), as it does a filter change.
+    private func relayout() {
+        revision += 1
+        trimCount += 1
+        lastUpdateAppended = false
+    }
+
+    /// Drops the opened lines that are in neither the history nor the lines on screen, so the set is no bigger than the
+    /// lines it can name. A filter hides a line without dropping it, so its opened state survives the filter.
+    private func pruneOpenedLines() {
+        guard !openedLineIDs.isEmpty else {
+            return
+        }
+        let live = Set(allLines.map(\.id)).union(lines.map(\.id))
+        let kept = openedLineIDs.intersection(live)
+        if kept != openedLineIDs {
+            openedLineIDs = kept
+        }
     }
 
     private func updateReadNotice() {

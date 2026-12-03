@@ -182,6 +182,8 @@ enum RenderPreview {
         renderView(workerLogDockView(menuOpen: true), size: logDock, to: "\(outputDir)/worker-log-filter-open.png")
         renderView(workerLogDockView(menuOpen: false), size: logDock, to: "\(outputDir)/worker-log-filter-closed.png")
         renderView(workerLogDockView(menuOpen: false, filtered: false), size: logDock, to: "\(outputDir)/worker-log-unfiltered.png")
+        // Compact lines by default; the Full transcript draws each one in full, with its top bar button filled.
+        renderView(workerLogDockView(menuOpen: false, filtered: false, fullTranscript: true), size: logDock, to: "\(outputDir)/worker-log-full-transcript.png")
         renderView(workerLogNothingMatchesView(), size: CGSize(width: logDock.width, height: 480), to: "\(outputDir)/worker-log-filter-nothing-matches.png")
         // The feed's top edge under the header: with the chip and with none; the lines scrolled up under the fade (the
         // follower's usual place) and the feed scrolled to its top.
@@ -1523,14 +1525,20 @@ enum RenderPreview {
     /// The dock under its top bar; `menuOpen` adds the dropdown with its cursor on row `cursor`, and `selected` picks a
     /// worker's tab.
     @MainActor
-    private static func workerLogDockView(menuOpen: Bool, workers: Int = 4, cursor: Int = 0, filtered: Bool = true, selected: String? = nil) -> DockShellView {
+    private static func workerLogDockView(menuOpen: Bool, workers: Int = 4, cursor: Int = 0, filtered: Bool = true, selected: String? = nil, fullTranscript: Bool = false) -> DockShellView {
         let store = workerLogStore(workers: workers, filtered: filtered)
         store.selectWorker(selected)
+        if fullTranscript {
+            store.toggleFullTranscript()
+        }
         if menuOpen {
             store.toggleMenu()
             (0..<cursor).forEach { _ in _ = store.handle(.moveDown) }
         }
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
+        let model = DockChromeModel(
+            topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true),
+            isFullTranscript: { [store] in store.isFullTranscript }
+        )
         return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
     }
 
@@ -3118,6 +3126,7 @@ enum RenderPreview {
             onCopyArtifactPath: {},
             onRefreshArtifact: {},
             onToggleLogFilter: {},
+            onToggleFullTranscript: {},
             onDismissLogFilter: {},
             onHideDock: {}
         )

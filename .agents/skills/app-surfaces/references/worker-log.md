@@ -117,3 +117,26 @@
   opened through the Worker Log also moves the keys back to the log when it is still visible.
   The button enters from above with a fade and leaves the same way, like expanding and collapsing tracker workers,
   over `MotionStep.standard`; startup and Reduce Motion skip the transition.
+- The log opens compact. Each line kind has a limit in lines (`WorkerChatLineKind.compactLimit`, read through
+  `WorkerChatLine.visibleLineLimit`, which the view applies): thinking 1; a say or a closing message, a report and an
+  order 2. Status, cast, possession and summon lines are never cut. A cut line ends in a tail ellipsis. Orders draw no text
+  of their own today (`Received [Scroll of Orders]` only), so their cap applies to no text until one does.
+- The Full transcript switch draws every line in full (`WorkerChatStore.isFullTranscript`, `toggleFullTranscript`). It is
+  app-wide like the Action ticks, but unlike them it is kept across launches in `UserDefaults`
+  (`Questmaster.WorkerLogFullTranscript`, `WorkerLogTranscriptPreference`), as the dock width is. Its key is `t`
+  (`Keymap.Action.toggleTranscript`, resolved in `WorkerLogFilterKey.resolve` ahead of the dropdown, so it works with the
+  dropdown open or closed). Its control is the top bar's transcript button, left of the funnel: the `dock-transcript-book`
+  drawing (`AppIcon`), filled while the switch is on, as an action bar button draws its filled glyph when on. It shows
+  whenever the funnel does, with a master attached, and a click focuses the bottom panel first.
+- A click on a line the compact view can cut opens it, and a second click closes it (`WorkerChatStore.toggleLineOpen`,
+  `WorkerChatLine.opensOnClick`). Only that line opens; a click on a line that fits its limit changes nothing on screen.
+  Opened lines are `openedLineIDs`, in memory only. A line's id is its first record's, so a pull that folds into it (a
+  working status into its orders, a later call of a cast run) keeps it open, and a filter that hides it keeps it open too.
+  An id leaves the set when its line leaves the history (`pruneOpenedLines`). A re-read after a worker joins or leaves the
+  visible set renumbers its records, so their open lines close.
+- Every switch and every open or close re-lays the lines out as a replacement (`relayout`: no fade-in and no glide), as a
+  filter change does.
+- The home folder shows as `~` in every line's text, in both modes (`WorkerChatHomePath.abbreviate`, with the store's
+  `homeDirectory`, `NSHomeDirectory()` by default). Only a home path that starts a path and ends at a path boundary is
+  replaced: `/Users/name/x` reads `~/x`, and `/Users/namesake` and `/opt/Users/name` keep their text. Display only; the
+  records keep the backend's text.

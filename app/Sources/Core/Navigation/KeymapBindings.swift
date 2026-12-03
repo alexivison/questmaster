@@ -44,6 +44,8 @@ extension Keymap {
         case toggleWorkersCollapsed
         case toggleAllWorkersCollapsed
         case toggleFilterMenu
+        /// The Worker Log's Full transcript switch: every line in full, or cut to its kind's compact limit.
+        case toggleTranscript
 
         // Focus: ⇧⌘H/J/K/L move between regions and dock panels; ⌃h/j/k/l hand focus across to the list
         case focusLeft
@@ -122,6 +124,7 @@ extension Keymap {
         case .toggleWorkersCollapsed: return [.character("c")]
         case .toggleAllWorkersCollapsed: return [.character("C")]
         case .toggleFilterMenu: return [.character("f")]
+        case .toggleTranscript: return [.character("t")]
 
         case .focusLeft: return [.character("H", [.command])]
         case .focusDown: return [.character("J", [.command])]

@@ -96,7 +96,7 @@ final class ShellWindowController {
             placeholderView: TerminalSkeletonHostingView(rootView: TerminalAttachSkeleton())
         )
 
-        let dockChromeModel = DockChromeModel()
+        let dockChromeModel = DockChromeModel(isFullTranscript: { [store = workerChatStore] in store.isFullTranscript })
         let trackerShell = TrackerShellView(body: trackerContent)
         let terminalShell = TerminalShellView(body: terminalHost.view)
         let bottomDockShell = DockShellView(body: dockView, model: dockChromeModel)

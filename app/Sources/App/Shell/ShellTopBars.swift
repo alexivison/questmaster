@@ -15,6 +15,9 @@ final class DockChromeModel {
     /// Whether the panel is refreshing what it lists, shown as the spinner beside its title. A closure, so the bar's body
     /// tracks the store behind it.
     let isRefreshing: () -> Bool
+    /// Whether the Worker Log shows the full transcript, which the Full transcript button draws filled. A closure, as
+    /// `isRefreshing` is, so the bar's body tracks the store behind it.
+    let isFullTranscript: () -> Bool
 
     init(
         topBar: DockTopBarModel = .make(
@@ -23,10 +26,12 @@ final class DockChromeModel {
             artifactTitle: nil,
             logAttached: false
         ),
-        isRefreshing: @escaping () -> Bool = { false }
+        isRefreshing: @escaping () -> Bool = { false },
+        isFullTranscript: @escaping () -> Bool = { false }
     ) {
         self.topBar = topBar
         self.isRefreshing = isRefreshing
+        self.isFullTranscript = isFullTranscript
     }
 }
 
@@ -46,6 +51,7 @@ struct DockTopBar: View {
     let onCopyArtifactPath: () -> Void
     let onRefreshArtifact: () -> Void
     let onToggleLogFilter: () -> Void
+    let onToggleFullTranscript: () -> Void
     /// A click on the bar that isn't on one of its buttons: it ends the log filter's dropdown, as one on the feed does.
     let onDismissLogFilter: () -> Void
     let onHideDock: () -> Void
@@ -76,6 +82,13 @@ struct DockTopBar: View {
                 Color.clear.frame(width: ChromeMetrics.iconWidth, height: 1)
                 Spacer(minLength: 0)
                 if topBar.showsLogFilter {
+                    ChromeIconButton(
+                        glyph: .icon(.dockTranscriptBook),
+                        accessibilityLabel: "Full transcript",
+                        tooltip: "Full transcript (\(Keymap.badgeCharacter(for: .toggleTranscript) ?? ""))",
+                        filled: model.isFullTranscript(),
+                        action: onToggleFullTranscript
+                    )
                     ChromeIconButton(
                         glyph: .icon(.dockFilterFunnel),
                         accessibilityLabel: "Filter Worker Log",

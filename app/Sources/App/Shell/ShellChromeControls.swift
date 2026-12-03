@@ -27,6 +27,8 @@ struct ChromeIconButton: View {
     /// The icon's colour in every state, for a mark that names its own colour (Settings' cancel and save). Nil takes
     /// the row look's icon colour, rest or under the pointer.
     var tint: NSColor?
+    /// Draws the glyph's filled drawing, for a button that is on (where the glyph has one).
+    var filled = false
     let action: () -> Void
     @State private var isHovered = false
 
@@ -47,7 +49,7 @@ struct ChromeIconButton: View {
     private func glyphView(_ color: NSColor) -> some View {
         switch glyph {
         case .icon(let icon):
-            if let image = icon.image(glyphSide: ChromeMetrics.glyphSide, tint: color) {
+            if let image = icon.image(glyphSide: ChromeMetrics.glyphSide, tint: color, filled: filled) {
                 Image(nsImage: image)
             }
         }

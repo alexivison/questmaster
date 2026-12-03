@@ -235,6 +235,7 @@ final class DockShellView: NSView {
     var onCopyArtifactPath: (() -> Void)?
     var onRefreshArtifact: (() -> Void)?
     var onToggleLogFilter: (() -> Void)?
+    var onToggleFullTranscript: (() -> Void)?
     var onDismissLogFilter: (() -> Void)?
 
     init(body: NSView, model: DockChromeModel = DockChromeModel()) {
@@ -250,6 +251,7 @@ final class DockShellView: NSView {
             onCopyArtifactPath: { [weak self] in self?.onCopyArtifactPath?() },
             onRefreshArtifact: { [weak self] in self?.onRefreshArtifact?() },
             onToggleLogFilter: { [weak self] in self?.onToggleLogFilter?() },
+            onToggleFullTranscript: { [weak self] in self?.onToggleFullTranscript?() },
             onDismissLogFilter: { [weak self] in self?.onDismissLogFilter?() },
             onHideDock: { [weak self] in self?.onHideDock?() }
         ))
