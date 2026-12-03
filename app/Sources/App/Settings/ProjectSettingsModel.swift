@@ -5,24 +5,22 @@ import SwiftUI
 /// One project's settings page: its display name and colour, edited in place, and the Memory section's switch and Edit
 /// memory action. The page reads its project from the runtime store, so it follows each snapshot. The sheet selects a
 /// project with `show`, and `leave` saves what was typed before another page takes the sheet.
+///
+/// The keys are `SettingsKeys`, applied to the focused stop (`ProjectPageStop`): j and k move between the stops, h and l cycle
+/// the colour, and Return acts on the stop. A name is saved when its typing ends (Return, Esc or a click elsewhere); a colour
+/// is saved as it is picked.
 @MainActor
 final class ProjectSettingsModel: ObservableObject {
-    /// The focus stops, top to bottom: the order Tab moves through them.
-    enum Field: CaseIterable {
-        case name
-        case color
-        case memory
-        case editMemory
-    }
-
     /// The project the page shows, by ID.
     @Published private(set) var projectID: String?
-    /// The name field's text. A change is saved on Return, or when focus leaves the field.
+    /// The name field's text.
     @Published var nameText = ""
     @Published var color = ColorFieldModel(selected: "")
     @Published var colorFocus = ModalColorFocus()
-    /// The focused stop, or nil while none has the keys: then K and J step through the sidebar, and Tab takes the first stop.
-    @Published private(set) var focus: Field?
+    /// The focused stop. A page opens on its name, highlighted and not yet typing.
+    @Published private(set) var focus = ProjectPageStop.first
+    /// The name takes typed text: Return or a click began it, and Return, Esc or a click elsewhere ends it.
+    @Published private(set) var isTypingName = false
     @Published var nameNonce = 0
     @Published var errorMessage: String?
     /// True from the switch's send until its reply, so a second press can't send a second change.
@@ -48,13 +46,9 @@ final class ProjectSettingsModel: ObservableObject {
         return runtime.snapshot.tracker.projects.first { $0.id == projectID }
     }
 
-    /// Whether the keys are typing: the name's text, or a colour search's letters. Section keys wait for them.
-    var isTyping: Bool {
-        focus == .name || (focus == .color && color.mode == .search)
-    }
-
-    var keyContext: ModalKeyContext {
-        ModalKeyContext(focus: keyFocus, fieldCount: Field.allCases.count, hasTextFields: true, submitting: false, submits: true)
+    /// Whether the focused stop takes typed text: the name while it is typed in, or the colour's search.
+    var isEditing: Bool {
+        isTypingName || color.mode == .search
     }
 
     /// The Edit memory action's availability for this project and the attached session.
@@ -66,90 +60,119 @@ final class ProjectSettingsModel: ObservableObject {
         )
     }
 
-    /// Shows a project's page: its fields start from the project's values, and no stop holds the keys.
+    /// Shows a project's page: its fields start from the project's values, its name is the focused stop, and no text takes the
+    /// keys.
     func show(projectID: String) {
         self.projectID = projectID
         let project = self.project
         nameText = project.map { ProjectEditDraft.editing($0).name } ?? ""
         color = ColorFieldModel(selected: project?.color ?? "")
         colorFocus = ModalColorFocus()
-        focus = nil
+        focus = .first
+        isTypingName = false
         errorMessage = nil
     }
 
-    /// Leaves the page for another one: a name or colour still to save is saved first.
+    /// Leaves the page for another one: a name or a colour still being typed is saved first.
     func leave() {
+        leaveEditing()
+    }
+
+    /// Leaves the focused text: a name being typed is saved, and a colour search ends on the colour its highlight shows.
+    func leaveEditing() {
+        leaveNameTyping()
+        if color.mode == .search {
+            let before = color.mode
+            commitColor()
+            colorFocus.follow(from: before, to: color.mode)
+        }
+    }
+
+    /// Ends the name's typing and saves the name. A name that is not being typed is left alone.
+    private func leaveNameTyping() {
+        guard isTypingName else {
+            return
+        }
+        isTypingName = false
         commitName()
-        commitColor()
     }
 
-    /// Tab, ⇧Tab, ⌃J and ⌃K: the next stop, wrapping.
-    func moveFocus(by delta: Int) {
-        let stops = Field.allCases
-        let current = focus.flatMap { stops.firstIndex(of: $0) } ?? (delta > 0 ? -1 : stops.count)
-        moveFocus(to: stops[(current + delta + stops.count) % stops.count])
+    /// The name field gained or lost the keyboard. A click into it starts typing, and leaving it saves the name.
+    func nameFocusChanged(_ editing: Bool) {
+        if editing {
+            focusByClick(.name)
+            isTypingName = true
+        } else {
+            leaveNameTyping()
+        }
     }
 
-    /// A stop taken directly, by a click or by the keys. The stop being left saves its change first.
-    func moveFocus(to field: Field, byClick: Bool = false) {
-        guard field != focus else {
+    /// A click takes the focus to a stop, as the keys would. The stop being left ends its typing first.
+    func focusByClick(_ stop: ProjectPageStop) {
+        guard stop != focus else {
             return
         }
-        saveFocusedChange()
-        focus = field
-        guard !byClick else {
-            return
-        }
-        switch field {
+        leaveEditing()
+        focus = stop
+    }
+
+    /// j and k: the next or previous stop. The sheet has already ended any typing a navigation chord would leave.
+    func moveStop(by delta: Int) {
+        focus = focus.moved(by: delta)
+    }
+
+    /// Return on the focused stop: the name enters typing, the colour starts its search, the switch flips, and Edit memory
+    /// opens the note.
+    func activate() {
+        switch focus {
         case .name:
+            isTypingName = true
             nameNonce += 1
         case .color:
-            colorFocus.sinkNonce += 1
-        case .memory, .editMemory:
-            break
-        }
-    }
-
-    /// Return: the focused stop's action. A name or colour saves, the switch flips, and Edit memory opens the note.
-    func submit() {
-        switch focus {
-        case .name?:
-            commitName()
-        case .color?:
-            commitColor()
-        case .memory?:
+            let before = color.mode
+            color.startSearch(.editCurrent)
+            colorFocus.follow(from: before, to: color.mode)
+        case .memory:
             toggleMemory()
-        case .editMemory?:
+        case .editMemory:
             editMemory()
-        case nil:
-            break
         }
     }
 
-    /// The focused stop's own keys, taken before the shared modal keys: the colour input's, and Space on the switch. The name
-    /// takes its own keys, and Edit memory takes only Return.
-    func handleFieldKey(_ event: NSEvent) -> Bool {
-        switch focus {
-        case .name?, .editMemory?, nil:
+    /// The colour's keys, taken before the page's route: ⌥←/⌥→ in either state, and a search's own keys. A pick or a
+    /// cycle saves the colour. True when the colour took the press.
+    func handleColorKey(_ press: Keymap.KeyPress) -> Bool {
+        guard focus == .color else {
             return false
-        case .color?:
-            return ModalColorInput.handle(event, color: &color, colorFocus: &colorFocus)
-        case .memory?:
-            let press = event.keymapPress
-            guard press.keyCode == 49, press.modifiers.isEmpty else {
-                return false
-            }
-            toggleMemory()
-            return true
         }
+        let before = color.mode
+        let selection = color.selectedIndex
+        if let delta = ColorFieldModel.optionCycleDelta(press) {
+            color.cycle(delta)
+        } else if before == .search, let command = SettingsKeys.searchCommand(press, mode: before, showsSuggestions: color.showsSuggestions) {
+            color.apply(command)
+        } else {
+            return false
+        }
+        colorFocus.follow(from: before, to: color.mode)
+        if color.selectedIndex != selection {
+            commitColor()
+        }
+        return true
     }
 
-    /// ← and → on the colour select, cycling it as the Add Project sheet does.
+    /// h and l, ← and → on the colour: the next or previous colour, saved as it is picked. Nothing on another stop.
     func cycleColor(_ step: Int) {
         guard focus == .color else {
             return
         }
         ModalColorInput.cycle(step, color: &color, colorFocus: &colorFocus)
+        commitColor()
+    }
+
+    /// A click on the colour's swatch cycled it: the pick saves, as a key's would.
+    func colorPickedByClick() {
+        commitColor()
     }
 
     /// The Enable Memory switch: the project's opposite state, sent until its reply.
@@ -195,18 +218,6 @@ final class ProjectSettingsModel: ObservableObject {
             }
         } catch {
             errorMessage = error.localizedDescription
-        }
-    }
-
-    /// The change the focused stop holds, saved as the stop is left: a name's text, or the colour the swatch shows.
-    private func saveFocusedChange() {
-        switch focus {
-        case .name?:
-            commitName()
-        case .color?:
-            commitColor()
-        case .memory?, .editMemory?, nil:
-            break
         }
     }
 
@@ -261,19 +272,6 @@ final class ProjectSettingsModel: ObservableObject {
                 }
                 onReply()
             }
-        }
-    }
-
-    /// The modal key context of the focused stop: a name's text takes the line keys, a colour's select cycles, and the
-    /// switch and the action have none.
-    private var keyFocus: ModalKeyContext.Focus? {
-        switch focus {
-        case .name?:
-            return .line
-        case .color?:
-            return color.mode == .select ? .select : .line
-        case .memory?, .editMemory?, nil:
-            return nil
         }
     }
 }

@@ -38,9 +38,9 @@ final class MemoryPageModel: ObservableObject {
         lists.rows
     }
 
-    /// The highlighted row is a select, so ← and → reach `cycle`. There is no text field: j and k move the rows.
-    var keyContext: ModalKeyContext {
-        ModalKeyContext(focus: .select, fieldCount: rows.count, hasTextFields: false, submitting: false, submits: true)
+    /// Opening the page puts the highlight on the global switch, its first row.
+    func showFirstRow() {
+        highlighted = .globalSwitch
     }
 
     /// j and k: the row up or down, held inside the rows.
@@ -57,16 +57,7 @@ final class MemoryPageModel: ObservableObject {
         }
     }
 
-    /// Space takes the key Return takes on a row, and consumes it.
-    func handleKey(_ press: Keymap.KeyPress) -> Bool {
-        guard press.keyCode == 49, press.modifiers.isEmpty else {
-            return false
-        }
-        submit()
-        return true
-    }
-
-    /// ← and → (h and l): the highlighted project moves to the list the arrow names. The global switch takes no move.
+    /// h and l, ← and →: the highlighted project moves to the list the key names. The global switch takes no move.
     func cycle(_ delta: Int) {
         send {
             try MemorySettings.moveRequest(from: highlighted, toEnabled: delta > 0, in: runtime.snapshot.tracker.projects, globalDisabled: globalDisabled)

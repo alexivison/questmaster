@@ -34,7 +34,7 @@ extension Keymap {
         // Settings: K and J step up and down through the sidebar's sections.
         case previousSection
         case nextSection
-        // Settings' Projects list: R arranges, n adds, e (the shared edit) edits, and K/J move the highlighted row while arranging
+        // Settings' Projects list: r arranges, n adds, and K/J move the highlighted row while arranging
         // (not ⌥k/⌥j: window managers such as AeroSpace take those system-wide)
         case arrangeProjects
         case addProject
