@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
+	"github.com/alexivison/questmaster/internal/workerfeed"
 )
 
 func startMasterAndWorker(t *testing.T, svc *Service, workerOpts StartOpts) string {
@@ -712,6 +714,20 @@ func TestSwitchToTUIMarksTheWorkerBlockedWhenTheInboxNeverOpens(t *testing.T) {
 	}
 	if !pane.HasBlockedEpisode() || pane.BlockedSince.IsZero() || pane.BlockedAlerted {
 		t.Errorf("the block is no new alert episode: since %v alerted %v", pane.BlockedSince, pane.BlockedAlerted)
+	}
+	// The Worker Log shows the block as a status line, as it does a hook's.
+	page, err := workerfeed.ReadHistory(f.svc.Store.Root(), "qm-master", f.id, "", workerfeed.MaxLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statuses []string
+	for _, entry := range page.Entries {
+		if entry.Kind == "status" {
+			statuses = append(statuses, entry.Text)
+		}
+	}
+	if !slices.Equal(statuses, []string{"blocked"}) {
+		t.Errorf("status entries = %q, want one blocked", statuses)
 	}
 }
 

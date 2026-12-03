@@ -123,7 +123,8 @@ func MarkTUIWaitingOnDialogAt(root, id, agentName, activity string, notBefore, n
 		pane.BlockedSince, pane.BlockedAlerted = now, false
 		pane.WorkingSince, pane.LastWorkActivity, pane.InactivityAlerted = time.Time{}, time.Time{}, false
 		pane.LastEvent, pane.Seq = now, now.UnixNano()
-		pane.LastChatStatus = ""
+		// The caller records the blocked status entry for the Worker Log.
+		pane.LastChatStatus = "blocked"
 		ss.Panes["agent"] = pane
 		ss.SeenAt = now
 		ev := StateEvent{

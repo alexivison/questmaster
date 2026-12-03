@@ -87,8 +87,10 @@ func TestMarkTUIWaitingOnDialogBlocksARowTheTUINeverTouched(t *testing.T) {
 	if !pane.HasBlockedEpisode() || !pane.BlockedSince.Equal(now) || pane.BlockedAlerted {
 		t.Errorf("blocked episode = since %v alerted %v, want a new episode at %v", pane.BlockedSince, pane.BlockedAlerted, now)
 	}
-	if pane.LastChatStatus != "" {
-		t.Errorf("LastChatStatus = %q, want it cleared so the next status entry is written", pane.LastChatStatus)
+	// The caller writes the blocked status entry; the next done or working one
+	// still differs, so it is written too.
+	if pane.LastChatStatus != "blocked" {
+		t.Errorf("LastChatStatus = %q, want blocked", pane.LastChatStatus)
 	}
 	log, err := os.ReadFile(SessionStateLogPath(root, id))
 	if err != nil || !strings.Contains(string(log), `"state":"blocked"`) || !strings.Contains(string(log), LastKindTUIDialogWait) {
