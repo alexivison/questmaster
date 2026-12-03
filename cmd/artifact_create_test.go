@@ -184,3 +184,34 @@ func TestArtifactAddLinksIDWithoutCopy(t *testing.T) {
 		t.Fatalf("repeated link changed record: before=%#v after=%#v err=%v", after, repeated, err)
 	}
 }
+
+func TestArtifactCreateAndAddRefuseNonUserFacingFiles(t *testing.T) {
+	store := setupStore(t)
+	t.Setenv(state.StateRootEnv, store.Root())
+	t.Setenv(state.SessionEnv, "qm-policy")
+	if _, err := runCmdInputErr(t, store, sessionsRunner(), strings.NewReader("{}"), "artifact", "create", "run-log.json"); err == nil || !strings.Contains(err.Error(), "--message-file") {
+		t.Fatalf("create json err = %v", err)
+	}
+	dir := t.TempDir()
+	patch := filepath.Join(dir, "change.patch")
+	if err := os.WriteFile(patch, []byte("diff"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCmdErr(t, store, sessionsRunner(), "artifact", "add", patch); err == nil || !strings.Contains(err.Error(), "--prompt-file") {
+		t.Fatalf("add patch err = %v", err)
+	}
+	page := filepath.Join(dir, "page.html")
+	if err := os.WriteFile(page, []byte("<html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCmdErr(t, store, sessionsRunner(), "artifact", "add", page, "--kind", "patch"); err == nil || !strings.Contains(err.Error(), "artifact kind") {
+		t.Fatalf("add bad kind err = %v", err)
+	}
+	artifacts, err := state.LoadArtifacts("qm-policy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(artifacts) != 0 {
+		t.Fatalf("refused files were registered: %+v", artifacts)
+	}
+}
