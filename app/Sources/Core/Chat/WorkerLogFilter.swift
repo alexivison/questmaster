@@ -175,6 +175,17 @@ public struct WorkerLogMenu: Equatable, Sendable {
     }
 }
 
+/// The window-wide chords that step the Worker Log's tab: ⇧⌘[ back and ⇧⌘] forward (`Keymap.Command.previousWorkerTab` and
+/// `nextWorkerTab`). Each takes the step the log's own `[` and `]` take (`WorkerLogFilter.moveTab`).
+public enum WorkerLogTabChord: Equatable, Sendable {
+    case previous
+    case next
+
+    public var delta: Int {
+        self == .previous ? -1 : 1
+    }
+}
+
 /// What a key does to the Worker Log's filter, its tabs and its Full transcript switch. Only the exact chords in `Keymap` match,
 /// so a ⌘, ⌃, ⌥ or ⇧ press passes through.
 public enum WorkerLogFilterKey: Equatable, Sendable {

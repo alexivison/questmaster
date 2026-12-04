@@ -20,6 +20,15 @@ final class WorkerChatController {
         pull(request)
     }
 
+    /// The step a window-wide tab chord takes now, or nil (`WorkerChatStore.windowTabStep`).
+    func windowTabStep(for chord: WorkerLogTabChord, logShown: Bool) -> Int? {
+        store.windowTabStep(for: chord, logShown: logShown)
+    }
+
+    func moveTab(by delta: Int) {
+        store.moveTab(by: delta)
+    }
+
     private func pull(_ request: WorkerFeedRequest) {
         guard let client = feedClient() else {
             store.fail(request)

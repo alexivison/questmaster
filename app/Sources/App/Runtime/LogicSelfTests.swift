@@ -5806,7 +5806,7 @@ enum LogicSelfTests {
     }
 
     /// The terminal consumes command-key chords as key equivalents before the menu sees them, so the chords that must work
-    /// from it (⇧⌘H/L, ⇧⌘R, ⇧⌘U, ⌥⌘Z) run from `MenuController`'s key monitor, which comes first; ⇧⌘K/J do too, but only in the
+    /// from it (⇧⌘H/L, ⇧⌘R, ⇧⌘U, ⌥⌘Z, ⇧⌘[ and ⇧⌘]) run from `MenuController`'s key monitor, which comes first; ⇧⌘K/J do too, but only in the
     /// dock's scope (⇧⌘J is also Ghostty's own write_screen_file:paste, shadowed only there), and the monitor returns them
     /// untouched elsewhere. A stand-in for the terminal consumes every key equivalent; an in-process key event for each
     /// chord must reach its action once, never the stand-in (so the menu can't run it a second time), and a held key must
@@ -5839,7 +5839,7 @@ enum LogicSelfTests {
             }
             NSApp.sendEvent(event)
         }
-        // keyCodes: K 40, J 38, H 4, L 37, R 15, U 32, Z 6.
+        // keyCodes: K 40, J 38, H 4, L 37, R 15, U 32, Z 6, [ 33, ] 30. Shift types the brackets as { and }.
         let chords: [(name: String, characters: String, plain: String, keyCode: UInt16, flags: NSEvent.ModifierFlags)] = [
             ("⇧⌘K", "K", "K", 40, [.command, .shift]),
             ("⇧⌘J", "J", "J", 38, [.command, .shift]),
@@ -5848,6 +5848,8 @@ enum LogicSelfTests {
             ("⇧⌘L", "L", "L", 37, [.command, .shift]),
             ("⇧⌘U", "U", "U", 32, [.command, .shift]),
             ("⌥⌘Z", "Ω", "z", 6, [.command, .option]),
+            ("⇧⌘[", "{", "{", 33, [.command, .shift]),
+            ("⇧⌘]", "}", "}", 30, [.command, .shift]),
         ]
 
         // The premise: the view hierarchy sees a key equivalent before the menu, and the terminal consumes it, so a menu item
@@ -5864,8 +5866,10 @@ enum LogicSelfTests {
         terminal.keyEquivalents = 0
 
         var ran: [String] = []
-        // The dock's chords are in scope only while it has the keys (`NavigationStore.dockPanelKeyRoute`).
+        // The dock's chords are in scope only while it has the keys (`NavigationStore.dockPanelKeyRoute`), and the tab chords
+        // only while the Worker Log shows its row (`WorkerChatStore.windowTabStep`).
         var dockHasKeys = true
+        var workerTabsShown = true
         let actions = CommandKeyActions(
             focusRegionLeft: .anywhere { ran.append("⇧⌘H") },
             focusRegionRight: .anywhere { ran.append("⇧⌘L") },
@@ -5873,7 +5877,9 @@ enum LogicSelfTests {
             focusDockBottom: CommandKeyAction(handles: { dockHasKeys }, run: { ran.append("⇧⌘J") }),
             toggleZenMode: .anywhere { ran.append("⌥⌘Z") },
             toggleWatcherDock: .anywhere { ran.append("⇧⌘R") },
-            returnToMaster: .anywhere { ran.append("⇧⌘U") }
+            returnToMaster: .anywhere { ran.append("⇧⌘U") },
+            previousWorkerTab: CommandKeyAction(handles: { workerTabsShown }, run: { ran.append("⇧⌘[") }),
+            nextWorkerTab: CommandKeyAction(handles: { workerTabsShown }, run: { ran.append("⇧⌘]") })
         )
         let menu = MenuController()
         menu.installCommandKeyMonitor(actions)
@@ -5928,11 +5934,27 @@ enum LogicSelfTests {
                 try expect(result == nil, "\(chord.name) works from every region")
             }
         }
-        try expect(ran == ["⇧⌘R", "⇧⌘H", "⇧⌘L", "⇧⌘U", "⌥⌘Z"], "only the global chords ran outside the dock, got \(ran)")
+        try expect(ran == ["⇧⌘R", "⇧⌘H", "⇧⌘L", "⇧⌘U", "⌥⌘Z", "⇧⌘[", "⇧⌘]"], "only the global chords ran outside the dock, got \(ran)")
         ran.removeAll()
         try send("K", "K", keyCode: 40, [.command, .shift], isARepeat: true)
         try expect(ran.isEmpty, "a held dock chord outside the dock runs nothing either")
         dockHasKeys = true
+
+        // With no tab row to step (the Worker Log hidden, or fewer than two workers), the tab chords pass on untouched.
+        ran.removeAll()
+        workerTabsShown = false
+        for chord in chords where chord.name == "⇧⌘[" || chord.name == "⇧⌘]" {
+            guard let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: chord.flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: chord.characters, charactersIgnoringModifiers: chord.plain,
+                isARepeat: false, keyCode: chord.keyCode
+            ) else {
+                throw TestFailure("could not create the \(chord.name) event")
+            }
+            try expect(handler(event) === event, "\(chord.name) with no tab row to step should go on to the terminal, not be taken")
+        }
+        try expect(ran.isEmpty, "and run nothing, got \(ran)")
+        workerTabsShown = true
 
         ran.removeAll()
         for (characters, plain, keyCode, flags) in [("˚", "k", UInt16(40), NSEvent.ModifierFlags([.command, .option])), ("K", "K", UInt16(40), NSEvent.ModifierFlags([.command, .option, .shift])), ("k", "k", UInt16(40), []), ("r", "r", UInt16(15), [.command])] {

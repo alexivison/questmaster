@@ -46,6 +46,8 @@ final class MenuController {
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleDock, action: actions.toggleDock, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleQuestLog, action: actions.toggleQuestLog, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleWorkerChatDock, action: actions.toggleWorkerChatDock, target: target))
+        viewMenu.addItem(commandMenuItem(Keymap.Command.previousWorkerTab, action: actions.previousWorkerTab, target: target))
+        viewMenu.addItem(commandMenuItem(Keymap.Command.nextWorkerTab, action: actions.nextWorkerTab, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleWatcherDock, action: actions.toggleWatcherDock, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.widenDock, action: actions.widenDock, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.narrowDock, action: actions.narrowDock, target: target))
@@ -162,6 +164,8 @@ struct CommandKeyActions {
     let toggleZenMode: CommandKeyAction
     let toggleWatcherDock: CommandKeyAction
     let returnToMaster: CommandKeyAction
+    let previousWorkerTab: CommandKeyAction
+    let nextWorkerTab: CommandKeyAction
 
     var table: [(binding: Keymap.CommandBinding, action: CommandKeyAction)] {
         [
@@ -172,6 +176,8 @@ struct CommandKeyActions {
             (Keymap.Command.toggleZenMode, toggleZenMode),
             (Keymap.Command.toggleWatcherDock, toggleWatcherDock),
             (Keymap.Command.returnToMaster, returnToMaster),
+            (Keymap.Command.previousWorkerTab, previousWorkerTab),
+            (Keymap.Command.nextWorkerTab, nextWorkerTab),
         ]
     }
 }
@@ -194,6 +200,8 @@ struct MenuActions {
     let toggleDock: Selector
     let toggleQuestLog: Selector
     let toggleWorkerChatDock: Selector
+    let previousWorkerTab: Selector
+    let nextWorkerTab: Selector
     let toggleWatcherDock: Selector
     let focusDockTop: Selector
     let focusDockBottom: Selector

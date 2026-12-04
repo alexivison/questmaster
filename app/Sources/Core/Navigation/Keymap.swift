@@ -113,6 +113,10 @@ public enum Keymap {
         public static let toggleDock = CommandBinding(title: "Toggle Artifacts", keyEquivalent: "a", modifiers: [.command, .shift])
         public static let toggleQuestLog = CommandBinding(title: "Toggle Quest Log", keyEquivalent: "t", modifiers: [.command, .shift])
         public static let toggleWorkerChatDock = CommandBinding(title: "Toggle Worker Log", keyEquivalent: "w", modifiers: [.command, .shift])
+        // ⇧⌘[ and ⇧⌘] step the Worker Log's tab from anywhere, the terminal included. Ghostty binds both (previous_tab and
+        // next_tab), so they run from the key monitor (`CommandKeyActions`), which reads the character Shift types: `{` and `}`.
+        public static let previousWorkerTab = CommandBinding(title: "Previous Worker Tab", keyEquivalent: "{", modifiers: [.command, .shift])
+        public static let nextWorkerTab = CommandBinding(title: "Next Worker Tab", keyEquivalent: "}", modifiers: [.command, .shift])
         // R for pull Request. ⌘⇧V would shadow Ghostty's paste_from_selection; Ghostty binds no ⌘⇧R.
         public static let toggleWatcherDock = CommandBinding(title: "Toggle Watcher", keyEquivalent: "r", modifiers: [.command, .shift])
         // ">"/"<" match vim's window-resize convention (Ctrl-w >/Ctrl-w <). Bound via

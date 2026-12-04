@@ -107,7 +107,13 @@
   `WorkerChatStore.showsTabs` is the one predicate for the view, the dropdown's room and the keys), and when the row
   goes away the selection falls back to All, a remembered tab included. A click selects a tab; `[` and `]` step to the previous
   and next, wrapping as the Settings tabs do (`Keymap.Action.previousTab` and `nextTab`, handled where `f` is), with the dropdown open or closed,
-  and work only while the bottom panel has the keys and the row shows (otherwise they pass through). The feed ends where
+  and work only while the bottom panel has the keys and the row shows (otherwise they pass through). `⇧⌘[` and `⇧⌘]`
+  (View menu: Previous and Next Worker Tab, `Keymap.Command.previousWorkerTab` and `nextWorkerTab`) step the same way from
+  anywhere in the window, the terminal included: the key monitor (`CommandKeyActions`) takes them before Ghostty, whose
+  defaults bind them to previous_tab and next_tab. They change the attached master's tab through `WorkerChatStore.moveTab(by:)`,
+  the state a click or `[` changes. A press takes its step only when `WorkerChatStore.windowTabStep` gives one: the Worker Log
+  is on screen (its bottom panel holds it and Zen Mode is off) and the row shows. With the log hidden, or fewer than two
+  workers, the chords do nothing: the press passes on and the menu item is disabled. They show no feedback. The feed ends where
   the row begins; the row's height, baseline and bottom inset are `TextTabMetrics` and `WorkerLogTabMetrics` (`reserved`,
   `bottomInset`). Tabs too many for the
   panel scroll sideways with no scroller, in a view inset by `WorkerLogTabMetrics.sideInset` (the bottom corners' scoop
