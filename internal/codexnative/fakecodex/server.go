@@ -32,6 +32,9 @@ type Scenario struct {
 	ResumeError string `json:"resume_error,omitempty"`
 	// Reasoning is the summary of a reasoning item each turn completes.
 	Reasoning []string `json:"reasoning,omitempty"`
+	// ReasoningDeltas streams each summary part's text, by part index, before the
+	// reasoning item completes. The item's summary is Reasoning, which may be empty.
+	ReasoningDeltas [][]string `json:"reasoning_deltas,omitempty"`
 	// Ask lists the server requests the first turn raises one after another; the
 	// turn waits for each answer (or an interrupt) before the next.
 	Ask []Ask `json:"ask,omitempty"`
@@ -355,10 +358,21 @@ func (s *Server) turnBody(id, status string) map[string]any {
 func (s *Server) runTurn(turn string, stop <-chan struct{}) {
 	thread := s.sc.ThreadID
 	s.notify("turn/started", map[string]any{"threadId": thread, "turn": s.turnBody(turn, "inProgress")})
-	if len(s.sc.Reasoning) > 0 {
+	if len(s.sc.Reasoning) > 0 || len(s.sc.ReasoningDeltas) > 0 {
+		for part, deltas := range s.sc.ReasoningDeltas {
+			for _, delta := range deltas {
+				s.notify("item/reasoning/summaryTextDelta", map[string]any{
+					"threadId": thread, "turnId": turn, "itemId": "rs-" + turn, "summaryIndex": part, "delta": delta,
+				})
+			}
+		}
+		summary := s.sc.Reasoning
+		if summary == nil {
+			summary = []string{}
+		}
 		s.notify("item/completed", map[string]any{
 			"threadId": thread, "turnId": turn, "completedAtMs": time.Now().UnixMilli(),
-			"item": map[string]any{"type": "reasoning", "id": "rs-" + turn, "summary": s.sc.Reasoning, "content": []string{}},
+			"item": map[string]any{"type": "reasoning", "id": "rs-" + turn, "summary": summary, "content": []string{}},
 		})
 	}
 	status := "completed"

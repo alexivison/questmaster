@@ -12,7 +12,10 @@ package codexnative
 // over a websocket on the app-server's Unix socket.
 //
 //	initialize / initialized            capabilities.experimentalApi, and an
-//	                                    opt-out of the delta notifications
+//	                                    opt-out of the delta notifications it does
+//	                                    not read
+//	item/reasoning/summaryTextDelta     a reasoning item's summary as it streams, which
+//	                                    stands in when the completed item has none
 //	thread/start | thread/resume        reply: thread.id, model, reasoningEffort
 //	turn/start                          input [{type:"text", text}]
 //	turn/interrupt                      {threadId, turnId}
@@ -73,7 +76,8 @@ const (
 )
 
 // optOutNotifications are the stream notifications this connection never reads:
-// deltas and progress, which are the bulk of a turn's traffic.
+// deltas and progress, which are the bulk of a turn's traffic. Summary deltas are
+// read (noteSummaryDelta): a completed item may carry its summary only in them.
 var optOutNotifications = []string{
 	"item/started",
 	"item/agentMessage/delta",
@@ -82,7 +86,6 @@ var optOutNotifications = []string{
 	"item/commandExecution/terminalInteraction",
 	"item/fileChange/outputDelta",
 	"item/fileChange/patchUpdated",
-	"item/reasoning/summaryTextDelta",
 	"item/reasoning/summaryPartAdded",
 	"item/reasoning/textDelta",
 	"item/mcpToolCall/progress",
@@ -138,6 +141,12 @@ type headless struct {
 
 	// switchTUI wakes the supervisor once the reply to a tui request is out.
 	switchTUI chan struct{}
+
+	// thinking records the reasoning summaries noteItem queues, on a writer of its own.
+	thinking *thinkingLog
+	// streamed holds, per reasoning item, the summary its deltas have streamed so far
+	// (guarded by mu). A turn that ends forgets them.
+	streamed map[string]*streamedSummary
 }
 
 // errJumpedDuringStart is what startup returns when a jump asked it to stop.
@@ -170,6 +179,8 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 	}
 	h.held = launcher.NewHeld(opts.RuntimeDir, h.logf)
 	defer h.held.Clear() // on any exit, before the app-server is stopped
+	h.thinking = newThinkingLog(opts.RecordThinking, h.logf)
+	defer h.thinking.stop() // after the connection closes, so it records what is queued
 	if h.cwd, err = os.Getwd(); err != nil {
 		return fmt.Errorf("find the working directory: %w", err)
 	}
@@ -565,12 +576,15 @@ func (h *headless) onNotify(method string, params json.RawMessage) {
 		if json.Unmarshal(params, &n) != nil || !h.ours(n.ThreadID) {
 			return
 		}
+		h.forgetStreamed()
 		h.dropQuestions("the turn ended")
 		h.setActive("")
 		h.logf("turn %s completed (%s)", n.Turn.ID, n.Turn.Status)
 		if n.Turn.Status == "failed" {
 			h.noteFailure(n.Turn.Error)
 		}
+	case "item/reasoning/summaryTextDelta":
+		h.noteSummaryDelta(params)
 	case "item/completed":
 		h.noteItem(params)
 	case "serverRequest/resolved":
@@ -637,13 +651,16 @@ func (h *headless) noteFailure(failure *struct {
 	}
 }
 
-// noteItem records a completed reasoning item as a thinking entry: the summary
-// Codex wrote, one entry per item. Raw reasoning content is never recorded.
+// noteItem queues a completed reasoning item as a thinking entry: the summary Codex
+// wrote, one entry per item, or the summary its deltas streamed when the item carries
+// none. Raw reasoning content is never recorded. The store write is the writer's
+// (thinking.go), so the read loop does not wait for it.
 func (h *headless) noteItem(params json.RawMessage) {
 	var n struct {
 		ThreadID      string `json:"threadId"`
 		CompletedAtMS int64  `json:"completedAtMs"`
 		Item          struct {
+			ID      string   `json:"id"`
 			Type    string   `json:"type"`
 			Summary []string `json:"summary"`
 		} `json:"item"`
@@ -651,13 +668,11 @@ func (h *headless) noteItem(params json.RawMessage) {
 	if json.Unmarshal(params, &n) != nil || n.Item.Type != "reasoning" || !h.ours(n.ThreadID) {
 		return
 	}
-	var parts []string
-	for _, s := range n.Item.Summary {
-		if s = strings.TrimSpace(s); s != "" {
-			parts = append(parts, s)
-		}
+	streamed := h.takeStreamed(n.Item.ID)
+	text := joinSummary(n.Item.Summary)
+	if text == "" {
+		text = streamed
 	}
-	text := strings.Join(parts, "\n\n")
 	if text == "" || h.opts.RecordThinking == nil {
 		return
 	}
@@ -668,9 +683,50 @@ func (h *headless) noteItem(params json.RawMessage) {
 	if n.CompletedAtMS > 0 {
 		at = time.UnixMilli(n.CompletedAtMS).UTC()
 	}
-	if err := h.opts.RecordThinking(text, at); err != nil {
-		h.logf("record thinking: %v", err)
+	h.thinking.add(text, at)
+}
+
+// noteSummaryDelta keeps a piece of a reasoning item's summary as it streams.
+func (h *headless) noteSummaryDelta(params json.RawMessage) {
+	var n struct {
+		ThreadID     string `json:"threadId"`
+		ItemID       string `json:"itemId"`
+		SummaryIndex int    `json:"summaryIndex"`
+		Delta        string `json:"delta"`
 	}
+	if json.Unmarshal(params, &n) != nil || n.ItemID == "" || !h.ours(n.ThreadID) {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.streamed == nil {
+		h.streamed = make(map[string]*streamedSummary)
+	}
+	s := h.streamed[n.ItemID]
+	if s == nil {
+		s = &streamedSummary{}
+		h.streamed[n.ItemID] = s
+	}
+	s.add(n.SummaryIndex, n.Delta)
+}
+
+// takeStreamed returns the summary an item streamed, and forgets it.
+func (h *headless) takeStreamed(itemID string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.streamed[itemID]
+	delete(h.streamed, itemID)
+	if s == nil {
+		return ""
+	}
+	return s.text()
+}
+
+// forgetStreamed drops what a turn streamed and never completed.
+func (h *headless) forgetStreamed() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.streamed = nil
 }
 
 // handle runs one control command from Questmaster.

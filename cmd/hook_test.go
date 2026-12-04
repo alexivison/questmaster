@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -4989,7 +4988,7 @@ func TestHookClaudeSessionStartAndStopClearRunningSubagents(t *testing.T) {
 	}
 }
 
-func TestHookPiThinkingIsFeedOnlyAndRedacted(t *testing.T) {
+func TestHookPiThinkingIsRedactedOnThePlateAndFeed(t *testing.T) {
 	t.Setenv("QUESTMASTER_TMUX_SERVER", "dev_previous")
 	root := t.TempDir()
 	t.Setenv(state.StateRootEnv, root)
@@ -5035,8 +5034,9 @@ func TestHookPiThinkingIsFeedOnlyAndRedacted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(before.Panes["agent"], after.Panes["agent"]) {
-		t.Fatalf("thinking changed the pane:\nbefore %+v\nafter  %+v", before.Panes["agent"], after.Panes["agent"])
+	pane := after.Panes["agent"]
+	if !pane.LastChatAt.After(before.Panes["agent"].LastChatAt) || !strings.Contains(pane.Narration, "Then run the tests.") || strings.Contains(pane.Narration, "sk-secret-value") {
+		t.Fatalf("thinking did not reach the plate, redacted:\nbefore %+v\nafter  %+v", before.Panes["agent"], pane)
 	}
 
 	app, err := workerfeed.ReadSince(root, "qm-master", nil)

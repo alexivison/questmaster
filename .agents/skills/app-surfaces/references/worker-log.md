@@ -81,8 +81,8 @@
   map (`WorkerFeedRequest`), each worker's position in that log, which the response's own `thinking_cursors` fills
   (`WorkerFeedPayload.thinkingCursors`) and the store sends back unchanged, apart from `cursors`. A backend that does not
   know the field sends no thinking and no cursor. A worker read afresh drops both cursors. Goldens:
-  `worker_feed_thinking_request.json` and `worker_feed_thinking_response_envelope.json`. A Claude worker's thinking moves
-  `last_chat_at` and so arrives at once; Pi's and Codex's does not, so it shows with the next entry that does.
+  `worker_feed_thinking_request.json` and `worker_feed_thinking_response_envelope.json`. A worker's thinking, from Claude, Pi or Codex, moves
+  `last_chat_at` and so arrives at once.
 - The filter cuts the records before they are folded, so a line it hides never splits a fold (`WorkerChatStore.setShown`
   builds the shown lines from the records `WorkerLogFilter.allows(_: WorkerChatRecord)` lets through). With Thinking unticked
   a Cast run folds across the thinking between its calls, as it did before thinking existed; with it shown, Cast and thinking

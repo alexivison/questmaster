@@ -18,8 +18,9 @@ import (
 
 const (
 	// maxConnFrame bounds one frame on the launcher's long-lived connection. The
-	// launcher opts out of the streaming delta notifications, so what is left is
-	// whole items: command output and MCP results, which Codex already caps.
+	// launcher opts out of the streaming delta notifications it does not read, so what
+	// is left is whole items (command output and MCP results, which Codex already
+	// caps) and summary deltas, which are small.
 	maxConnFrame = 16 << 20
 	writeTimeout = 10 * time.Second
 )

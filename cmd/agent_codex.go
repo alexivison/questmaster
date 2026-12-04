@@ -40,9 +40,7 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 					}
 					return reportToMaster(ctx, store, router, sessionID, text)
 				}
-				opts.RecordThinking = func(text string, at time.Time) error {
-					return recordCodexThinking(store, sessionID, text, at)
-				}
+				opts.RecordThinking = thinkingRecorder(store, sessionID)
 				opts.RecordStatus = func(text string, at time.Time) error {
 					return recordWorkerFailure(store, sessionID, "codex", text, false, at)
 				}
@@ -64,17 +62,20 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 	return cmd
 }
 
-// recordCodexThinking appends a reasoning summary to a worker's thinking log
-// (thinking.jsonl, beside state.jsonl). Only a worker's is recorded: nothing reads a
-// master's, and a master does not run headless. Reasoning can quote what the model
-// read, so credentials go first.
-func recordCodexThinking(store *state.Store, sessionID, text string, at time.Time) error {
+// thinkingRecorder returns the launcher's recorder of a headless Codex worker's
+// reasoning summaries: each goes to the worker's thinking log and its plate. Only a
+// worker's is recorded: nothing reads a master's, and a master does not run headless.
+// The session's type is read once, here, since it does not change while the session
+// runs. Reasoning can quote what the model read, so credentials go first.
+func thinkingRecorder(store *state.Store, sessionID string) func(text string, at time.Time) error {
 	manifest, err := store.Read(sessionID)
 	if err != nil {
-		return err
+		return func(string, time.Time) error { return err }
 	}
 	if manifest.AgentSessionType() != "worker" {
-		return nil
+		return func(string, time.Time) error { return nil }
 	}
-	return workerfeed.RecordChatEntryAt(store.Root(), sessionID, workerfeed.KindThinking, redactCredentials(text), at)
+	return func(text string, at time.Time) error {
+		return workerfeed.RecordChatEntryAt(store.Root(), sessionID, workerfeed.KindThinking, redactCredentials(text), at)
+	}
 }

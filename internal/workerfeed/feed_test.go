@@ -948,66 +948,6 @@ func TestThinkingEntriesStayOutOfTheDefaultFeedAndHistory(t *testing.T) {
 	})
 }
 
-func TestRecordingThinkingLeavesTheChatTimestamp(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	const sessionID = "qm-thinking-feed"
-	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
-	if err := RecordChatEntryAt(root, sessionID, "report", "visible", at); err != nil {
-		t.Fatal(err)
-	}
-	if err := RecordChatEntryAt(root, sessionID, KindThinking, "a thought", at.Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	ss, err := state.LoadSessionStateAt(root, sessionID)
-	if err != nil || ss == nil {
-		t.Fatalf("load state = %v, %v", ss, err)
-	}
-	if got := ss.Panes["agent"].LastChatAt; !got.Equal(at) {
-		t.Fatalf("LastChatAt = %s after a thinking entry, want it left at %s", got, at)
-	}
-}
-
-// A thinking entry goes to the thinking log and changes nothing in state.json:
-// rewriting it wakes every watcher of the state root, and a Codex worker records
-// one reasoning item per tool call.
-func TestRecordingThinkingDoesNotRewriteTheState(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	const sessionID = "qm-thinking-quiet"
-	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
-	if err := RecordChatEntryAt(root, sessionID, "report", "visible", at); err != nil {
-		t.Fatal(err)
-	}
-	statePath := state.SessionStatePath(root, sessionID)
-	before, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	infoBefore, err := os.Stat(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := RecordChatEntryAt(root, sessionID, KindThinking, "a thought", at.Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	after, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	infoAfter, err := os.Stat(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(after) != string(before) || !infoAfter.ModTime().Equal(infoBefore.ModTime()) {
-		t.Errorf("state.json was rewritten for a thinking entry:\nbefore %s\nafter  %s", before, after)
-	}
-	logged, err := os.ReadFile(state.SessionThinkingLogPath(root, sessionID))
-	if err != nil || !strings.Contains(string(logged), "a thought") {
-		t.Errorf("the thought is not in the thinking log: %q, %v", logged, err)
-	}
-}
-
 func TestRenderTextLabelsThinking(t *testing.T) {
 	t.Parallel()
 	got := RenderText([]Entry{{Timestamp: time.Unix(1, 0), WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindThinking, Text: "weighing options"}}, false)
