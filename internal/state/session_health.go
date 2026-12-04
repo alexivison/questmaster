@@ -7,6 +7,24 @@ import "time"
 type SessionHealth struct {
 	CreatedAt    string             `json:"created_at,omitempty"`
 	Conversation ConversationHealth `json:"conversation,omitzero"`
+	// Score is 0 (hand off) to 1 (fresh), from context pressure and compactions;
+	// absent when nothing has been measured. It is a pointer so 0 is kept.
+	Score        *float64 `json:"score,omitempty"`
+	ScoreReason  string   `json:"score_reason,omitempty"`
+	BudgetTokens int64    `json:"budget_tokens,omitempty"`
+	// CacheCold is set when the latest request is over an hour old and the
+	// context is large, so the next turn pays for an uncached re-read. It is
+	// computed at read time and is not part of the score.
+	CacheCold bool `json:"cache_cold,omitempty"`
+}
+
+// Equal reports whether two health objects carry the same values.
+func (h SessionHealth) Equal(o SessionHealth) bool {
+	if (h.Score == nil) != (o.Score == nil) || (h.Score != nil && *h.Score != *o.Score) {
+		return false
+	}
+	h.Score, o.Score = nil, nil
+	return h == o
 }
 
 // ConversationHealth describes the native conversation currently observed by
@@ -79,13 +97,16 @@ type ConversationState struct {
 	Transcript TranscriptCursor `json:"transcript,omitzero"`
 }
 
-func SessionHealthFromState(agent, createdAt string, ss *SessionState) SessionHealth {
+// SessionHealthFromState reads a session's health from its state, with the
+// score and cache_cold computed as of scoring.Now.
+func SessionHealthFromState(agent, createdAt string, ss *SessionState, scoring HealthScoring) SessionHealth {
 	if agent == "" {
 		return SessionHealth{}
 	}
 	health := SessionHealth{CreatedAt: createdAt}
 	if ss != nil && ss.Health.Agent == agent && ss.Health.ID != "" {
 		health.Conversation = ss.Health.ConversationHealth
+		health.applyScore(scoring)
 	}
 	return health
 }

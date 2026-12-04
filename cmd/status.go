@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/sessionactivity"
 	"github.com/alexivison/questmaster/internal/state"
@@ -133,7 +134,7 @@ func collectStatusRouted(ctx context.Context, store *state.Store, client *tmux.C
 		UpdatedAt:   m.UpdatedAt,
 		Workers:     m.Workers,
 	}
-	result.Health = state.SessionHealthFromState(agentName, m.CreatedAt, ss)
+	result.Health = state.SessionHealthFromState(agentName, m.CreatedAt, ss, state.HealthScoring{Now: time.Now(), Budget: state.ReadContextBudget(state.StateRoot())})
 	result.AgentRuntime = m.AgentRuntime()
 	return result, nil
 }

@@ -143,6 +143,7 @@ func serveContractFixtures() []contractFixture {
 		CreatedAt:   observedAt.Add(-2 * time.Minute).Format(time.RFC3339),
 		UpdatedAt:   observedAt.Add(-time.Minute).Format(time.RFC3339),
 	}
+	healthScore := 0.06
 	tracker := TrackerSnapshot{
 		ObservedAt: observedAt,
 		Current: &CurrentSession{
@@ -156,7 +157,11 @@ func serveContractFixtures() []contractFixture {
 			Status: "active",
 			State:  "working",
 			Health: state.SessionHealth{
-				CreatedAt: observedAt.Add(-4 * time.Hour).Format(time.RFC3339),
+				CreatedAt:    observedAt.Add(-4 * time.Hour).Format(time.RFC3339),
+				Score:        &healthScore,
+				ScoreReason:  "context 183K of 285K",
+				BudgetTokens: 285000,
+				CacheCold:    true,
 				Conversation: state.ConversationHealth{
 					ObservedSince:             observedAt.Add(-time.Hour),
 					LastStartedAt:             observedAt.Add(-30 * time.Minute),

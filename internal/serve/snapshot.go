@@ -397,7 +397,7 @@ func (s *Snapshotter) reconcileClockTrackerRow(row *SessionSnapshot, observedAt 
 func sameClockTrackerRow(a, b SessionSnapshot) bool {
 	return a.Status == b.Status &&
 		a.State == b.State &&
-		a.Health == b.Health &&
+		a.Health.Equal(b.Health) &&
 		a.LatestActivity == b.LatestActivity &&
 		a.Narration == b.Narration &&
 		a.PiProgress == b.PiProgress &&
@@ -540,11 +540,17 @@ func trackerSessionIndex(rows []SessionSnapshot, sessionID string) int {
 	return -1
 }
 
+// healthScoring is the clock and context budget a session's health score is
+// computed with.
+func (s *Snapshotter) healthScoring(now time.Time) state.HealthScoring {
+	return state.HealthScoring{Now: now, Budget: state.ReadContextBudget(s.StateRoot())}
+}
+
 func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionState, observedAt time.Time, typicalCache *toolTypicalDurationCache) {
 	if row == nil || ss == nil {
 		return
 	}
-	row.Health = state.SessionHealthFromState(row.Agent, row.Health.CreatedAt, ss)
+	row.Health = state.SessionHealthFromState(row.Agent, row.Health.CreatedAt, ss, s.healthScoring(observedAt))
 	if row.Status != "active" {
 		row.State = "stopped"
 		row.ElapsedMS = 0
@@ -635,6 +641,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 
 	out := make([]SessionSnapshot, len(rows))
 	root := s.StateRoot()
+	scoring := s.healthScoring(observedAt)
 	for i, row := range rows {
 		ss, _ := state.LoadSessionStateAt(root, row.ID)
 		var result sessionactivity.Result
@@ -693,7 +700,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			Title:             row.Title,
 			Status:            row.Status,
 			State:             stateName,
-			Health:            state.SessionHealthFromState(row.Agent, row.CreatedAt, ss),
+			Health:            state.SessionHealthFromState(row.Agent, row.CreatedAt, ss, scoring),
 			ElapsedMS:         elapsedMS(observedAt, elapsedSince),
 			ElapsedSince:      timePtr(elapsedSince),
 			LastChatAt:        timePtr(result.LastChatAt),

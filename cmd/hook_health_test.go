@@ -211,6 +211,15 @@ func TestSessionHealthSizeFollowsTranscript(t *testing.T) {
 				t.Fatalf("size after start = %+v", got)
 			}
 
+			ss, err := state.LoadSessionStateAt(root, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			scored := state.SessionHealthFromState(tc.agent, "", ss, state.HealthScoring{Now: now, Budget: state.DefaultContextBudgetTokens})
+			if scored.Score == nil || *scored.Score <= 0 || scored.BudgetTokens == 0 || scored.ScoreReason == "" {
+				t.Fatalf("health score = %+v", scored)
+			}
+
 			appendTranscript := func(text string) {
 				t.Helper()
 				f, err := os.OpenFile(transcript, os.O_APPEND|os.O_WRONLY, 0o600)

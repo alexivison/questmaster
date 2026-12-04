@@ -40,6 +40,22 @@ Claude Code and Codex write every model request's token usage to their own trans
 - **Absence.** A missing, unreadable or unrecognised transcript leaves `size` as it was, or absent when it never had a value. Claude Code flushes its transcript after `Stop`, so the latest request can appear one hook late.
 - **Pi.** Pi supplies no transcript and keeps its `context_usage` sample alone.
 
+## Health score
+
+`score` condenses context pressure and compactions into 0 (hand off) to 1 (fresh):
+
+```
+pressure   = context_tokens / budget
+compaction = min(compactions × 0.15, 0.45)
+score      = clamp(1 − pressure − compaction, 0, 1)     rounded to 2 decimals
+```
+
+- `context_tokens` is `size.context_tokens`, or Pi's `context_usage.tokens` when there is no `size`. `compactions` is the current conversation's count, so a handoff's fresh conversation scores 1 again.
+- `budget` (reported as `budget_tokens`) is 0.6 × the context window when the agent reports one (Codex `size.context_window`, Pi `context_usage.context_window`). Otherwise it is the default budget, 250,000 tokens. No per-model table exists; the default is a user setting, `context_budget_tokens` in `<state root>/health-settings.json`. A missing, malformed or non-positive value means 250,000. Nothing writes the file yet: edit it by hand until Settings offers a control.
+- With no context figure and no compaction (no request seen yet), the score fields are omitted. With compactions but no context figure, as right after a compaction, pressure is 0.
+- `score_reason` names the larger term: `context 180K of 250K`, or `3 compactions` when the compaction penalty exceeds the pressure.
+- `cache_cold` is true when `size.observed_at` is more than an hour old and `size.context_tokens` is at least 100,000: the prompt cache has probably expired, so the next turn re-reads the context uncached. It is separate from the score. Questmaster computes it, and the score, when it builds a status or tracker snapshot, not in hooks, so a flip appears at the next snapshot. The periodic clock refresh covers idle (`done` or `starting`) sessions.
+
 ## Backend contract
 
 The optional `health` object is available in `qm status <session-id>` and in the daemon's tracker rows. Each row carries its own measurements, including stopped sessions. Status and age are independent. Use the timestamps to calculate wall-clock age.
@@ -48,6 +64,7 @@ The optional `health` object is available in `qm status <session-id>` and in the
 - `conversation.observed_since` marks when Questmaster began observing the current native conversation. `last_started_at` is the latest start or resume observed for it, when available.
 - `compactions` and `automatic_compactions` are counts for that conversation. `last_compaction_at` and `last_automatic_compaction_at` are present once the corresponding event has been observed.
 - `context_usage` is an optional Pi sample with `tokens`, `context_window`, and `observed_at`.
+- `score`, `score_reason`, `budget_tokens` and `cache_cold` sit beside `conversation`, not inside it. They are optional, computed at read time from the measurements (see Health score), and carry no thresholds or states.
 - `size` is the optional transcript-based measurement for Claude Code and Codex: `requests`, `context_tokens`, `context_window`, `totals` (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`; input excludes cached tokens) and `observed_at`, the time of the latest request. `context_tokens` and `context_window` are omitted when unknown. Totals count tokens, not money, and carry no thresholds.
 
 A native resume keeps its conversation ID and observations. A fresh conversation has a new native ID, so the next observed start or first turn of a handoff starts new measurements under the same Questmaster ID. Clearing or switching the conversation in the harness can also change that identity. [Claude Code session starts](https://code.claude.com/docs/en/hooks#sessionstart) · [Codex session starts](https://learn.chatgpt.com/docs/hooks#sessionstart) · [Pi session starts](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/docs/extensions.md#session_start)
