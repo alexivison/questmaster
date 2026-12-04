@@ -267,7 +267,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   the innermost lock: after the handoff lock (shared for deliveries) and the
   lifecycle lock. `message` takes it around every send and re-reads the manifest
   once it holds it, so a message that waited out a switch sees the mode the switch
-  left.
+  left. Keystroke sends to a Claude TUI: `references/keystroke-send.md`.
 - **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both `session.SwitchToTUI`)
   holds the lifecycle lock and the delivery lock for the whole switch: the launcher
   interrupts the turn in flight and the turns queued behind it, stops Claude, records
@@ -293,7 +293,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   (`session.IdleReturnGrace`), and any switch is refused for a master, a headless or
   stopped worker, a working, blocked or starting TUI, and a screen that shows a dialog or
   typed text. Read `references/headless-return.md` before changing `returnToHeadless`,
-  `tuiScreenRefusal` or `IdleReturnJob`.
+  `tuiscreen.Refusal` or `IdleReturnJob`.
 - **Hooks** are unchanged and still drive state, Worker Log thinking (the transcript's
   thinking text, which `--thinking-display summarized` keeps, goes to `thinking.jsonl`:
   see `references/headless-pi.md`), actions, reports, health and `worker-attention`. The

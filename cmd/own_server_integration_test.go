@@ -42,14 +42,21 @@ type rolloutFixture struct {
 
 // useEchoLauncher stands in for the headless launcher a worker's pane starts
 // (QUESTMASTER_BIN agent claude ...): without it the pane would run this test
-// binary. The stub echoes what the test types, like the stand-in agent.
+// binary. The stub is the idle agent of idleAgentScript.
 func useEchoLauncher(t *testing.T) {
 	t.Helper()
 	stub := filepath.Join(t.TempDir(), "qm")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexec cat\n"), 0o755); err != nil {
+	if err := os.WriteFile(stub, idleAgentScript(), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("QUESTMASTER_BIN", stub)
+}
+
+// idleAgentScript is a stand-in agent at its prompt: the empty Claude input box
+// between two rules, which the keystroke fallback checks before it types, then cat,
+// which echoes what the test types. Without the box the fallback holds the message.
+func idleAgentScript() []byte {
+	return []byte("#!/bin/sh\ncat <<'EOF'\n" + sendPromptScreen + "\nEOF\nexec cat\n")
 }
 
 // newRolloutFixture builds a state root and tmux servers with a stand-in agent
@@ -96,7 +103,7 @@ func newRolloutFixtureFor(t *testing.T, creation func() string, agentName string
 	cli := filepath.Join(t.TempDir(), "fake-agent")
 	if len(agentBinary) > 0 {
 		cli = agentBinary[0]
-	} else if err := os.WriteFile(cli, []byte("#!/bin/sh\nexec cat\n"), 0o755); err != nil {
+	} else if err := os.WriteFile(cli, idleAgentScript(), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	registry, err := agent.NewRegistry(&agent.Config{
@@ -114,7 +121,11 @@ func newRolloutFixtureFor(t *testing.T, creation func() string, agentName string
 
 func (f rolloutFixture) startRecorded(t *testing.T, run *tmuxtest.Runner, id, server, kind, parent string) {
 	t.Helper()
-	pane, err := run.Run(t.Context(), "new-session", "-d", "-s", id, "-P", "-F", "#{pane_id}", "cat")
+	stub := filepath.Join(t.TempDir(), "idle-agent")
+	if err := os.WriteFile(stub, idleAgentScript(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pane, err := run.Run(t.Context(), "new-session", "-d", "-s", id, "-P", "-F", "#{pane_id}", stub)
 	if err != nil {
 		t.Fatal(err)
 	}

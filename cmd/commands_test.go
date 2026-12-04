@@ -96,22 +96,29 @@ func runCmd(t *testing.T, store *state.Store, runner tmux.Runner, args ...string
 
 func runCmdInput(t *testing.T, store *state.Store, runner tmux.Runner, in io.Reader, args ...string) string {
 	t.Helper()
+	out, _ := runCmdStreams(t, store, runner, in, args...)
+	return out
+}
+
+// runCmdStreams runs the command and returns what it wrote to stdout and to stderr.
+func runCmdStreams(t *testing.T, store *state.Store, runner tmux.Runner, in io.Reader, args ...string) (string, string) {
+	t.Helper()
 	client := tmux.NewClient(ownedTestRunner{runner: runner, root: store.Root()})
 	root := NewRootCmd(
 		WithDeps(store, client),
 		WithTmuxRouter(tmuxroute.New(store, map[string]*tmux.Client{"default": tmux.NewClient(allPassRunner()), "dev_previous": client}, func() string { return "dev_previous" }, nil)),
 	)
-	var out bytes.Buffer
+	var out, errOut bytes.Buffer
 	if in != nil {
 		root.SetIn(in)
 	}
 	root.SetOut(&out)
-	root.SetErr(&bytes.Buffer{})
+	root.SetErr(&errOut)
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
 		t.Fatalf("execute %v: %v", args, err)
 	}
-	return out.String()
+	return out.String(), errOut.String()
 }
 
 func runCmdErr(t *testing.T, store *state.Store, runner tmux.Runner, args ...string) (string, error) {

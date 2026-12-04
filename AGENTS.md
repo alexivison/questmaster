@@ -169,7 +169,7 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   model ids are passed through verbatim. Pi uses its authorized native inventory,
   without a catalog fallback. When adding a harness, declare its sources; never add values to a list.
 - **Delivery labels are what happened:** `accepted` (a native socket took the frame),
-  `submitted` (tmux `send-keys` typed it), or empty (alert held). Never label a tmux
+  `submitted` (tmux `send-keys` typed it), or empty (held). Never label a tmux
   send as received.
 - Codex sessions use a session-owned app-server for messaging. Ownership, shutdown,
   legacy-session delivery and restart rules live in `tmux-lifecycle`.

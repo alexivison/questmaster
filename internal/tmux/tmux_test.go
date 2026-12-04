@@ -652,6 +652,29 @@ func TestSend_Success(t *testing.T) {
 	}
 }
 
+// The check is given the pane ID the text would go to, not the target it was
+// asked for, and a refusal types nothing.
+func TestSendWithPaneCheck_RefusalTypesNothing(t *testing.T) {
+	t.Parallel()
+	m := paneMock(nil)
+	c := NewClient(m)
+	refused := errors.New("not at its prompt")
+	var checked []string
+	result := c.SendWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "hello", func(_ context.Context, pane string) error {
+		checked = append(checked, pane)
+		return refused
+	})
+	if !errors.Is(result.Err, refused) || result.Submitted {
+		t.Fatalf("result = submitted %v, err %v; want the refusal and nothing submitted", result.Submitted, result.Err)
+	}
+	if len(checked) != 1 || checked[0] != "%5" {
+		t.Fatalf("check was given %q, want the pane ID %%5 once", checked)
+	}
+	if keys := sentKeys(m); len(keys) != 0 {
+		t.Fatalf("keys sent after a refusal: %v", keys)
+	}
+}
+
 // Text and Enter go to the pane resolved first, by ID, with the Enter delay
 // between them.
 func TestSend_VerifiesCommandArgs(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/codexnative"
-	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
@@ -39,8 +38,7 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 					if err != nil {
 						return err
 					}
-					_, err = message.NewServiceWithRouter(store, router).Report(ctx, sessionID, text)
-					return err
+					return reportToMaster(ctx, store, router, sessionID, text)
 				}
 				opts.RecordThinking = func(text string, at time.Time) error {
 					return recordCodexThinking(store, sessionID, text, at)

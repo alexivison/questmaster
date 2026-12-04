@@ -1,0 +1,52 @@
+# Keystroke sends to a TUI
+
+A send to a TUI agent first tries its native inbox (`Runtime.Send`). When the native send is
+unavailable (`agent.ErrInboxUnavailable`), `message.deliverToPane` (direct sends, reports and
+broadcasts) and `message.notifyPane` (alerts) fall back to tmux keystrokes: the text, a pause, then
+Enter.
+
+A Claude TUI with no session record has no native inbox. It is still starting, or it is held at a
+dialog such as Claude's workspace-trust prompt for a folder it has not trusted. Enter in a dialog
+picks its highlighted choice, so a keystroke send to one answers it. The fallback is checked, so a
+send never answers a dialog.
+
+## The prompt check
+
+`message.keystrokeCheck` is the check every keystroke fallback runs. `tmux.Client.SendWithPaneCheck`
+runs it after the target is resolved to its pane ID, with the pane's send lock held and the pane out
+of copy or choice mode (`waitIdle`; that does not mean the agent is idle), and before any text is
+typed. Only a Claude pane reads its screen (`tmux.Client.CaptureScreen`, `capture-pane -e`, on that
+pane ID). The send goes ahead only if `tuiscreen.Refusal("claude", screen)` is empty: the idle input
+box, empty, between two rules. These fail it: a dialog (one that prints a hint such as `Esc to
+cancel`, or numbered choices, like the workspace-trust prompt), a busy screen (`esc to interrupt`),
+typed text in the box, and a screen with no input box yet.
+
+Pi and Codex keep their fallback as it was, with no screen read.
+
+## Outcomes
+
+- At its prompt: the text and Enter are typed, and the send is `submitted`. For an alert, its own
+  `beforeSend` check runs after the prompt check, still under the lock.
+- Not at its prompt: nothing is typed, and the send is held (empty label). An alert stays pending, and
+  its job tries again on the next pass (`worker-attention`, and `pr-status`). A direct send (`send
+  <id>`, `send master`, `send all`) is not queued, so its sender sends it again. `questmaster send`
+  says so: `delivery` is empty, `note` says nothing was delivered and to send again later, the same
+  sentence goes to stderr as a warning, and `send all` lists the held workers in `held`. A held message
+  is not logged as an instruction or a report in the Worker Log. A launcher's report that is held is an
+  error (`cmd` `reportToMaster`), so the question is not marked reported.
+- The screen cannot be read: nothing is typed, and the send errors.
+
+Questmaster never answers a dialog. The trust prompt stays for the person. Once they answer it, the
+next send goes through: over the native inbox once the session record exists, or by the fallback at
+the prompt.
+
+A jump to a TUI in an untrusted folder releases the delivery lock after its 10 s inbox wait
+(`waitForTUIInbox`), so the next message to that TUI takes this path.
+
+## Where the code and its tests are
+
+`internal/tuiscreen` (`Refusal`) holds the screen layouts. A switch back to headless
+(`session.requireQuietTUI`) and the keystroke check both ask it. Tests: `internal/tuiscreen/screen_test.go`
+for the layouts, `internal/message/dialog_test.go` for the sends, `cmd/send_held_test.go` for the CLI
+output and the launcher report, and `TestSendWithPaneCheck_RefusalTypesNothing` in
+`internal/tmux/tmux_test.go`.

@@ -47,13 +47,25 @@ func (c *Client) Send(ctx context.Context, lockDir, target, text string) SendRes
 // SendWithCheck runs beforeSend with the pane lock held after all readiness
 // checks. A check error aborts before any text is typed.
 func (c *Client) SendWithCheck(ctx context.Context, lockDir, target, text string, beforeSend func() error) SendResult {
+	return c.SendWithPaneCheck(ctx, lockDir, target, text, func(context.Context, string) error {
+		if beforeSend != nil {
+			return beforeSend()
+		}
+		return nil
+	})
+}
+
+// SendWithPaneCheck is SendWithCheck whose check also gets the pane ID the text goes
+// to, once the pane is resolved and its lock held. A check that reads the pane must
+// use that ID: target names the pane by its window and index, which can move.
+func (c *Client) SendWithPaneCheck(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error) SendResult {
 	ctx, cancel := context.WithTimeout(ctx, c.SendTimeout)
 	defer cancel()
-	err := c.send(ctx, lockDir, target, text, beforeSend)
+	err := c.send(ctx, lockDir, target, text, check)
 	return SendResult{Submitted: err == nil, Target: target, Err: err}
 }
 
-func (c *Client) send(ctx context.Context, lockDir, target, text string, beforeSend func() error) error {
+func (c *Client) send(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error) error {
 	deadline, _ := ctx.Deadline()
 	waitCtx, cancel := context.WithDeadline(ctx, deadline.Add(-sendSubmitReserve))
 	defer cancel()
@@ -70,8 +82,8 @@ func (c *Client) send(ctx context.Context, lockDir, target, text string, beforeS
 	if err := c.waitIdle(waitCtx, pane); err != nil {
 		return err
 	}
-	if beforeSend != nil {
-		if err := beforeSend(); err != nil {
+	if check != nil {
+		if err := check(waitCtx, pane); err != nil {
 			return err
 		}
 	}

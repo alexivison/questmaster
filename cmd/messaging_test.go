@@ -5,6 +5,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,9 +79,39 @@ func messagingRunner(live ...string) *mockRunner {
 	}}
 }
 
+// sendRule is a full-width rule, as Claude draws it around its input box.
+var sendRule = strings.Repeat("─", 40)
+
+// sendPromptScreen is an ordinary Claude pane at its prompt: an empty input box between two rules.
+var sendPromptScreen = "● Done.\n\n" + sendRule + "\n❯ \n" + sendRule + "\n  ? for shortcuts"
+
+// sendTrustDialog is Claude 2.1.336's workspace-trust prompt for a fresh folder: the
+// plain text of a live capture of the pane, with the folder path replaced, as in the
+// message package's dialog test.
+var sendTrustDialog = sendRule + "\n" +
+	" Accessing workspace:\n" +
+	"\n" +
+	" /tmp/untrusted-folder\n" +
+	"\n" +
+	" Quick safety check: Is this a project you created or one you trust? (Like your\n" +
+	" own code, a well-known open source project, or work from your team). If not,\n" +
+	" take a moment to review what's in this folder first.\n" +
+	"\n" +
+	" Claude Code'll be able to read, edit, and execute files here.\n" +
+	"\n" +
+	" Security guide\n" +
+	"\n" +
+	" ❯ No, exit\n" +
+	"   Yes, I trust this folder\n" +
+	"\n" +
+	" Enter to confirm · Esc to cancel"
+
 type sendCaptureRunner struct {
 	live  map[string]bool
 	sends []string
+	// screen is what a keystroke send reads from a pane (capture-pane -e). It starts at
+	// an ordinary prompt, where a Claude pane takes text.
+	screen string
 }
 
 func newSendCaptureRunner(live ...string) *sendCaptureRunner {
@@ -88,7 +119,7 @@ func newSendCaptureRunner(live ...string) *sendCaptureRunner {
 	for _, s := range live {
 		liveSet[s] = true
 	}
-	return &sendCaptureRunner{live: liveSet}
+	return &sendCaptureRunner{live: liveSet, screen: sendPromptScreen}
 }
 
 func (r *sendCaptureRunner) Run(_ context.Context, args ...string) (string, error) {
@@ -115,6 +146,9 @@ func (r *sendCaptureRunner) Run(_ context.Context, args ...string) (string, erro
 		return "", nil
 	}
 	if len(args) >= 1 && args[0] == "capture-pane" {
+		if slices.Contains(args, "-e") {
+			return r.screen, nil
+		}
 		return "captured output", nil
 	}
 	return "", &tmux.ExitError{Code: 1}

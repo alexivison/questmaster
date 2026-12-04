@@ -47,7 +47,8 @@ has something to run.
   returns a warning (`inboxTimeoutWarning`) saying the TUI may be waiting on a dialog in
   its pane (Claude's workspace-trust prompt in a folder it has not trusted is the usual
   one; Questmaster does not answer it), and that message then takes the keystroke
-  fallback, which a TUI still starting can drop the Enter of. The timeout also marks the
+  fallback, which is held while the pane is not at its prompt (`keystroke-send.md`).
+  The timeout also marks the
   row `blocked` (`state.MarkTUIWaitingOnDialogAt`, `LastKind` `TUIDialogWait`, text
   `tuiDialogActivity`), but only when the TUI has fired no hook since the wait began
   (SessionStart only fires once any trust dialog is answered), so `worker-attention`

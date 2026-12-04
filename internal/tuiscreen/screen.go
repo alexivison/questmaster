@@ -1,4 +1,8 @@
-package session
+// Package tuiscreen says from a harness TUI's visible screen whether the TUI is at
+// rest: at its idle input box, with no dialog up and no typed text. A switch back to
+// headless asks it before stopping the TUI, and a keystroke send asks it before typing
+// into the pane.
+package tuiscreen
 
 import (
 	"regexp"
@@ -7,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// tuiScreenRefusal reads a TUI pane's visible screen (with its escape sequences,
+// Refusal reads a TUI pane's visible screen (with its escape sequences,
 // see tmux.Client.CaptureScreen) and says why it is not safe to take the TUI away:
 // a dialog is up, text is typed in the input line, and a switch would lose it, or the screen is not one this check
 // knows. It returns "" only when it positively recognises the idle input box of
@@ -23,7 +27,7 @@ import (
 // box is a refusal by itself, and the hint lines the dialogs print are checked as well.
 // Codex's layout is from its source and one idle pane; no live Codex session has
 // confirmed how its dialogs look.
-func tuiScreenRefusal(harness, screen string) string {
+func Refusal(harness, screen string) string {
 	lines := screenLines(screen)
 	switch harness {
 	case "claude":
@@ -55,19 +59,26 @@ var dialogHints = []string{
 // shape of a dialog's choices ("❯ 1. Yes", "› 2. No").
 var numberedChoice = regexp.MustCompile(`^\s*[❯›>]\s*\d+[.)]\s`)
 
-// ansiSGR matches a select-graphic-rendition escape. Other escape kinds are not in
-// a capture-pane -e of the visible screen.
+// ansiSGR matches a select-graphic-rendition escape: the colours and intensities that
+// capture-pane -e writes.
 var ansiSGR = regexp.MustCompile("\x1b\\[([0-9;:]*)m")
 
+// ansiOSC matches an operating-system command: ESC ] up to its terminator, BEL or ST
+// (ESC \), or to the end of the line when the line cuts it short. capture-pane -e
+// writes OSC 8 around a hyperlink's text. The text is what the screen shows, so the
+// command is dropped.
+var ansiOSC = regexp.MustCompile("\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\|$)")
+
 type screenLine struct {
-	raw   string // with escapes
-	plain string // without
+	raw   string // with SGR escapes; OSC commands are dropped
+	plain string // with neither
 }
 
 func screenLines(screen string) []screenLine {
 	raw := strings.Split(strings.ReplaceAll(screen, "\r\n", "\n"), "\n")
 	lines := make([]screenLine, len(raw))
 	for i, line := range raw {
+		line = ansiOSC.ReplaceAllString(line, "")
 		lines[i] = screenLine{raw: line, plain: strings.ReplaceAll(ansiSGR.ReplaceAllString(line, ""), " ", " ")}
 	}
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1].plain) == "" {

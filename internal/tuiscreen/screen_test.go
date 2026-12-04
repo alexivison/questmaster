@@ -1,21 +1,26 @@
-package session
+package tuiscreen
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
 
-// The screens are invented, drawn to the layouts tuiScreenRefusal documents: a rule
+// The screens are invented, drawn to the layouts Refusal documents: a rule
 // above and below the input box, status lines under it.
 var testRule = strings.Repeat("─", 40)
 
 func screen(lines ...string) string { return strings.Join(lines, "\n") }
 
-func TestTUIScreenRefusal(t *testing.T) {
+func TestRefusal(t *testing.T) {
 	const (
 		dim   = "\x1b[2m"
 		reset = "\x1b[0m"
 	)
+	// link is an OSC 8 hyperlink around text, as capture-pane -e writes one.
+	link := func(text string) string {
+		return "\x1b]8;id=ex;https://example.com/docs\x1b\\" + text + "\x1b]8;;\x1b\\"
+	}
 	cases := []struct {
 		name    string
 		harness string
@@ -95,6 +100,25 @@ func TestTUIScreenRefusal(t *testing.T) {
 			refused: "empty of lines",
 		},
 		{
+			name: "claude with a hyperlink in the status line", harness: "claude",
+			screen: screen("● Done.", testRule, "❯ ", testRule, "  ? for "+link("shortcuts")),
+		},
+		{
+			name: "claude with a hyperlink around a dim placeholder", harness: "claude",
+			screen: screen("● Done.", testRule, "❯ "+link(dim+`Try "add a test"`+reset), testRule, "  ? for shortcuts"),
+		},
+		{
+			name: "claude with typed text inside a hyperlink", harness: "claude",
+			screen:  screen("● Done.", testRule, "❯ "+link("fix the parser"), testRule, "  ? for shortcuts"),
+			refused: "text is typed in the input line",
+		},
+		{
+			name: "claude trust dialog with a hyperlink", harness: "claude",
+			screen: screen(testRule, " Accessing workspace:", "", " /tmp/untrusted-folder", "", " "+link("Security guide"), "",
+				" ❯ No, exit", "   Yes, I trust this folder", "", " Enter to confirm · Esc to cancel"),
+			refused: "no input box",
+		},
+		{
 			name: "claude with a blank screen", harness: "claude",
 			screen:  "",
 			refused: "no input box",
@@ -144,7 +168,7 @@ func TestTUIScreenRefusal(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := tuiScreenRefusal(tc.harness, tc.screen)
+			got := Refusal(tc.harness, tc.screen)
 			if tc.refused == "" {
 				if got != "" {
 					t.Fatalf("refused an idle TUI: %s", got)
@@ -181,5 +205,43 @@ func TestApplySGRTracksDim(t *testing.T) {
 		if got := applySGR(tc.start, tc.params); got != tc.want {
 			t.Errorf("%s: applySGR(%v, %q) = %v, want %v", tc.name, tc.start, tc.params, got, tc.want)
 		}
+	}
+}
+
+// TestLiveTrustDialogIsHeld reads the trust dialog as capture-pane -e wrote it from a
+// live pane: SGR colours, and an OSC 8 hyperlink on "Security guide".
+func TestLiveTrustDialogIsHeld(t *testing.T) {
+	screen, err := os.ReadFile("testdata/trust-dialog-live.ansi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Refusal("claude", string(screen)); got == "" {
+		t.Fatal("accepted the live trust dialog")
+	}
+}
+
+func TestScreenLinesStripEscapes(t *testing.T) {
+	cases := []struct {
+		name  string
+		row   string
+		raw   string // with the SGR escapes
+		plain string
+	}{
+		{"sgr is kept in raw", "\x1b[2mdim\x1b[0m", "\x1b[2mdim\x1b[0m", "dim"},
+		{"osc 8 ended by st", "see \x1b]8;id=x;https://example.com\x1b\\the docs\x1b]8;;\x1b\\ now", "see the docs now", "see the docs now"},
+		{"osc ended by bel", "\x1b]0;a title\x07text", "text", "text"},
+		{"osc cut at the line end", "text \x1b]8;;https://example.com", "text ", "text "},
+		{"sgr inside a link", "\x1b]8;;u\x1b\\\x1b[1mbold\x1b[22m\x1b]8;;\x1b\\", "\x1b[1mbold\x1b[22m", "bold"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lines := screenLines(tc.row)
+			if len(lines) != 1 {
+				t.Fatalf("got %d lines, want 1", len(lines))
+			}
+			if lines[0].raw != tc.raw || lines[0].plain != tc.plain {
+				t.Fatalf("raw %q, plain %q; want raw %q, plain %q", lines[0].raw, lines[0].plain, tc.raw, tc.plain)
+			}
+		})
 	}
 }
