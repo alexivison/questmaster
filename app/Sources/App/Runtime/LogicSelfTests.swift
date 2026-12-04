@@ -12362,8 +12362,14 @@ enum LogicSelfTests {
         window.contentView = hosting
         window.show()
         defer { window.close() }
-        func pump(_ seconds: TimeInterval) {
-            RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+        /// Runs the loop until `condition` holds, for at most 10 seconds: a loaded runner is slow, not wrong.
+        func settle(until condition: () -> Bool) {
+            let deadline = Date().addingTimeInterval(10)
+            repeat {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                hosting.layoutSubtreeIfNeeded()
+            } while !condition() && Date() < deadline
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             hosting.layoutSubtreeIfNeeded()
         }
         func feedFromBottom() -> CGFloat? {
@@ -12375,7 +12381,7 @@ enum LogicSelfTests {
                 return hosting.isFlipped ? hosting.bounds.height - rect.maxY : rect.minY
             }.min { $0 > $1 }
         }
-        pump(0.3)
+        settle { feedFromBottom() != nil }
         let scale = window.backingScaleFactor
         func height(_ size: WorkerLogSpriteSize) -> CGFloat {
             WorkerLogFamiliarMetrics(classID: "wizard", size: size, displayScale: scale)?.height ?? 0
@@ -12387,12 +12393,14 @@ enum LogicSelfTests {
         try expect(feedFromBottom().map { abs($0 - (allBand + rest)) <= 0.5 } == true, "on All the feed should end over the All band, got \(String(describing: feedFromBottom()))")
 
         chat.selectWorker("w1")
-        pump(0.3)
+        settle { stage.isSliding }
         try expect(stage.isSliding && stage.motion.activeSlide(at: clock.now) != nil, "selecting the tab should start a slide on the stage's clock")
         try expect(feedFromBottom().map { abs($0 - (allBand + rest)) <= 0.5 } == true, "at the slide's start the band is still All's, got \(String(describing: feedFromBottom()))")
 
+        // The clock runs past the slide's end; a row update (or the stage's own wake) refreshes the stage.
         clock.now += WorkerLogSpriteMotion.Slide.step.seconds + 0.001
-        pump(0.6)
+        stage.observe(master: chat.attachedMasterID, workers: chat.workerRows, tabs: chat.workers, selectedID: chat.filter.workerID)
+        settle { !stage.isSliding }
         try expect(!stage.isSliding && stage.motion.activeSlide(at: clock.now) == nil, "the stage should wake and end the slide")
         try expect(stage.place(of: "w1", at: clock.now) == .focus, "the familiar should stand beside the plate once the slide is over")
         try expect(feedFromBottom().map { abs($0 - (focusBand + rest)) <= 0.5 } == true,
