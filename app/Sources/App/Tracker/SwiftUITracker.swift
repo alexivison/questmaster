@@ -1122,8 +1122,9 @@ struct TrackerHealthPipsDraw: Equatable {
 }
 
 private extension GraphicsContext {
-    /// The pips over a narration row, clipped to its shape: filled ones in the health colour, empty ones in the well, so
-    /// the slits between them show across the whole row. The disc and the text draw over them.
+    /// The pips over a narration row, clipped to its shape: the run's slits in the well, the darkest, then filled pips in
+    /// the health colour and empty ones in the row's own panel colour, so the slits show across the whole row. The disc
+    /// and the text draw over them.
     func fillHealthPips(_ pips: TrackerHealthPipsDraw?, in strip: Path) {
         guard let pips else { return }
         let row = strip.boundingRect
@@ -1133,8 +1134,12 @@ private extension GraphicsContext {
         )
         drawLayer { clipped in
             clipped.clip(to: strip)
+            if let first = frames.first, let last = frames.last {
+                let run = CGRect(x: first.x, y: row.minY, width: last.x + last.width - first.x, height: row.height)
+                clipped.fill(Path(run), with: .color(AppPalette.well.swiftUI))
+            }
             for (index, frame) in frames.enumerated() {
-                let color = index < pips.filled ? AppPalette.health : AppPalette.well
+                let color = index < pips.filled ? AppPalette.health : AppPalette.panel
                 clipped.fill(Path(CGRect(x: frame.x, y: row.minY, width: frame.width, height: row.height)), with: .color(color.swiftUI))
             }
         }

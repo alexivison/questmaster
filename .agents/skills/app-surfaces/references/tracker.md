@@ -104,8 +104,8 @@ clipped to the strip's shape. Each pip is worth 0.1, filled whole and rounded up
 with the row's right edge (`TrackerHealthPips.frames`): the first pip, a 5pt gap, then nine equal pips with 2pt gaps. The nine
 take the widest whole-point width that fits (18 on a master, 17 on a worker) and the first takes what is left, at least
 `TrackerHealthPipsMetrics.firstMinWidth` (15 and 14), so every edge sits on a whole point. The first pip is the last one lit as
-the score nears 0. At the strip's height the disc's curve ends left of that edge, so the disc covers no pip in practice. Filled pips are the `health` palette colour, empty ones
-the `well` colour with no outline, so the slits show across the whole row. A row with no score draws no pips. Hovering
+the score nears 0. At the strip's height the disc's curve ends left of that edge, so the disc covers no pip in practice. Filled pips are the `health` palette colour, empty ones the row's own `panel` colour, and the slits
+between all pips the darker `well`, with no outline, so the slits show across the whole row. A row with no score draws no pips. Hovering
 the plate shows `health.score_reason` in the plate's tooltip, above the switch shortcut.
 
 Only master plates show PR chips. The stack starts at the top of the plate's project tab (`TrackerPRBadgeMetrics.topInset`,

@@ -32,7 +32,7 @@ enum AppPalette {
     static let gitAmber = NSColor(hex: ThemePalette.gitAmber)
     static let gitMerged = NSColor(hex: ThemePalette.gitMerged)
     static let warn = StateColor.warn.color
-    /// A filled health pip on a plate's narration row; an empty one is `well`.
+    /// A filled health pip on a plate's narration row; an empty one is `panel` and the slits between pips are `well`.
     static let health = StateColor.health.color
     static let well = StateColor.well.color
     /// The one gold: titles (modal titles included), project headers and marks.
