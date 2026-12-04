@@ -1306,13 +1306,13 @@ func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text s
 		// The Worker Log shows thinking as muted lines and the plate takes it as its
 		// latest line, as it does a say. The plate is redacted like the entry:
 		// thinking can quote what the model read.
-		pane.Narration = capNarration(redactCredentials(text))
+		pane.Narration = state.CapNarration(redactCredentials(text))
 		pane.NarrationAt = event.Ts
 		appendThinkingEntry(event, text, timestamp)
 		return
 	}
 	if kind == "say" || kind == "message" {
-		pane.Narration = capNarration(text)
+		pane.Narration = state.CapNarration(text)
 		pane.NarrationAt = event.Ts
 	}
 	appendChatEntry(event, kind, text, timestamp)
@@ -1443,14 +1443,6 @@ func isSubagentSpawnTool(agentName, name string) bool {
 	default:
 		return false
 	}
-}
-
-func capNarration(text string) string {
-	line := strings.Join(strings.Fields(text), " ")
-	if runes := []rune(line); len(runes) > 180 {
-		return string(runes[:177]) + "..."
-	}
-	return line
 }
 
 const (
@@ -3135,7 +3127,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 				if payload.Progress == nil || pane.Agent != agentName || pane.State != "working" || overtaken(now, pane.LastEvent) {
 					return false
 				}
-				label := capNarration(redactCredentials(*payload.Progress))
+				label := state.CapNarration(redactCredentials(*payload.Progress))
 				if label == pane.PiProgress {
 					return false
 				}
@@ -3153,11 +3145,19 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		}
 	}
 	if opts.action == "thinking" {
-		// One completed thinking block, recorded in the feed only. It changes no
-		// state, so the mutation reports no change.
+		// One completed thinking block: its feed entry, and the plate and chat time a
+		// Claude thinking block sets. Pi sends thinking in batches, so a batch is one
+		// state write.
+		text := piAssistantMessageText(payload)
 		event := &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action}
-		appendThinkingEntry(event, piAssistantMessageText(payload), occurredAt)
-		return preparedPiEvent{event: event, mutate: func(*state.SessionState) bool { return false }}, true
+		appendThinkingEntry(event, text, occurredAt)
+		return preparedPiEvent{event: event, mutate: func(ss *state.SessionState) bool {
+			if strings.TrimSpace(text) == "" {
+				return false
+			}
+			state.NoteThinking(ss, redactCredentials(text), now, occurredAt)
+			return true
+		}}, true
 	}
 	piSessionID := strings.TrimSpace(payload.PiSessionID)
 	if opts.action == "compacted" {

@@ -69,6 +69,10 @@ func (c *Codex) BuildCmd(opts CmdOpts) string {
 		// through questmaster send, so the model is not offered request_user_input
 		// (and its async form). The app-server keeps the setting after a jump.
 		settings = append(settings, codexNoUserInputTool)
+		// A headless worker's thinking log holds its reasoning summaries, so the launch
+		// asks for them instead of leaving Codex's default in place. A master, and a TUI
+		// worker, keep the configuration they have.
+		settings = append(settings, `model_reasoning_summary="auto"`)
 	}
 	if opts.Model != "" {
 		settings = append(settings, "model="+strconv.Quote(opts.Model))

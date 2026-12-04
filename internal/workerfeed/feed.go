@@ -26,8 +26,10 @@ import (
 // first-load tail or the on-disk history of the entries around it. ReadSince and
 // ReadSinceWithVisibleWorkers do not read that file; ReadSinceWithThinking, which
 // the app opts into, and ReadHistory (so qm chat and qm read) do, and merge by
-// time. Pi and Codex record one without touching the pane's chat timestamp;
-// Claude's rides on hook events that already advance it.
+// time. A thinking block also makes the pane's latest line and moves its chat
+// timestamp, as a Claude thinking block does, in the same state write, so the app
+// pulls the feed when it lands. The caller redacts credentials first: the block is
+// stored as given.
 const KindThinking = state.ChatKindThinking
 
 // KindMode is the chat_kind of a worker's switch between headless and TUI mode.
@@ -241,11 +243,14 @@ func recordEntryAt(root, sessionID, kind, text, reason string, at time.Time, isE
 		},
 	}
 	return state.UpdateAndLogAt(root, sessionID, event, func(ss *state.SessionState) bool {
-		// A thinking entry is only logged. It is no exchange and sets no chat time, and
-		// state.json is rewritten, and every watcher woken, for a change; a Codex worker
-		// records one reasoning item per tool call.
-		if chatText == "" || kind == KindThinking {
+		if chatText == "" {
 			return false
+		}
+		if kind == KindThinking {
+			// A thinking block is no exchange, but it is the pane's latest line and moves
+			// its chat time, as a Claude thinking block does: one state write per block.
+			state.NoteThinking(ss, text, event.Ts, event.Ts)
+			return true
 		}
 		noteChat(ss, kind, event.Ts, isExchange)
 		return true

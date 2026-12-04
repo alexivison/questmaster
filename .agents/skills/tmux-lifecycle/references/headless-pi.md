@@ -94,9 +94,9 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   sets `include_thinking` to get it, with a `thinking_cursors` map beside `cursors` (`workerfeed.ReadSinceWithThinking`): each
   worker's thinking log is read like `state.jsonl` (a bounded tail the first time, then
   at most 256 KiB a pull, `has_more` set by either file), and thinking joins the
-  first-load entry budgets. Pi and Codex thinking does not advance `last_chat_at`, which
-  is the app's cue to pull, so it appears with the next entry that does; Claude's rides
-  on hook events that already do.
+  first-load entry budgets. Pi's, Codex's and Claude's thinking all advance `last_chat_at`
+  and set the plate's latest line in the same state write (`state.NoteThinking`), so
+  the app pulls the feed when a block lands.
 - **TUI inbox wait.** Pi has `Runtime.InboxReady` too: ready once `pi.sock` exists and
   accepts a connection (no frame is sent). The jump holds the delivery lock until
   then, as for Claude, so a send during the TUI's start-up goes over the socket

@@ -443,11 +443,10 @@ go; a TUI worker's supervisor keeps the immediate refusal. Logs go to
   because the pane is empty and a usage limit or expired login would otherwise leave a
   silent worker. The launcher goes on: the app-server decides the lifetime. A
   launcher that exits with an error leaves the row `stopped`, as Claude's does.
-- **Thinking.** A completed `reasoning` item's `summary` becomes one `thinking`
-  feed entry (credentials redacted, capped), stored in the worker's `thinking.jsonl`
-  as `references/headless-pi.md` describes; a master's is not recorded (`recordCodexThinking`).
-  Raw reasoning content is never recorded, and `model_reasoning_summary` is left at
-  Codex's default, so a model that returns no summary records none.
+- **Thinking.** A completed `reasoning` item's summary becomes one `thinking` feed entry and
+  sets the plate (`state.NoteThinking`). A master's is not recorded, and raw reasoning content
+  never is. The setting, delta opt-in and writer are in `references/headless-codex-thinking.md`.
+  Fixture-tested only; Codex cannot run live here until about 2027-01-01.
 - **Jump to the TUI** (`qm tui <id>`, the `tui` mutation, `session.SwitchToTUI`):
   a jump during startup stops it before its next step (a call already sent
   finishes, so what Codex accepted is known); one that finds startup failed is

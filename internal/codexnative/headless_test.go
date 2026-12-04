@@ -253,10 +253,14 @@ func TestHeadlessStartsThreadAndSendsThePrompt(t *testing.T) {
 		t.Error("the launcher claimed the human-approval capability")
 	}
 	optOut, _ := json.Marshal(capabilities["optOutNotificationMethods"])
-	for _, delta := range []string{"item/agentMessage/delta", "item/commandExecution/outputDelta", "item/reasoning/summaryTextDelta"} {
+	for _, delta := range []string{"item/agentMessage/delta", "item/commandExecution/outputDelta", "item/reasoning/textDelta"} {
 		if !strings.Contains(string(optOut), delta) {
 			t.Errorf("delta %s not opted out: %s", delta, optOut)
 		}
+	}
+	// Summary deltas are read: a completed item may carry its summary only in them.
+	if strings.Contains(string(optOut), "item/reasoning/summaryTextDelta") {
+		t.Errorf("summary deltas are opted out: %s", optOut)
 	}
 	if len(f.fakeP.Load().Find("initialized")) != 1 {
 		t.Error("no initialized notification")
@@ -382,6 +386,29 @@ func TestHeadlessIgnoresReasoningWithoutASummary(t *testing.T) {
 	// The reasoning item comes before the turn's end, so by then it has been seen.
 	f.waitLog("turn turn-1 completed")
 	if got := f.thinkingTexts(); len(got) != 0 {
+		t.Errorf("thinking = %q", got)
+	}
+}
+
+func TestHeadlessRecordsASummaryStreamedAsDeltasWhenTheItemHasNone(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{ReasoningDeltas: [][]string{{"**Plan", "ning**"}, {"Read the", " failing test."}}}, "idle-server")
+	f.opts.Prompt = "fix it"
+	f.run()
+	waitUntil(t, "a thinking entry", func() bool { return len(f.thinkingTexts()) == 1 })
+	if got := f.thinkingTexts()[0]; got != "**Planning**\n\nRead the failing test." {
+		t.Errorf("thinking = %q", got)
+	}
+}
+
+// The completed item's own summary is what Codex settled on, so it wins over the deltas.
+func TestHeadlessRecordsTheCompletedSummaryNotItsDeltas(t *testing.T) {
+	t.Parallel()
+	f := newHeadlessFixture(t, fakecodex.Scenario{Reasoning: []string{"Final summary."}, ReasoningDeltas: [][]string{{"Streamed ", "text."}}}, "idle-server")
+	f.opts.Prompt = "fix it"
+	f.run()
+	waitUntil(t, "a thinking entry", func() bool { return len(f.thinkingTexts()) == 1 })
+	if got := f.thinkingTexts(); !slices.Equal(got, []string{"Final summary."}) {
 		t.Errorf("thinking = %q", got)
 	}
 }

@@ -34,6 +34,8 @@ func TestCodexHeadlessCommandLeavesThreadAndPromptToTheLauncher(t *testing.T) {
 		"exec '/bin/qm' agent codex --binary '/bin/codex' --headless --resume 'example-thread' --prompt 'check the result'",
 		`--config 'model="example-model"'`, `--config 'model_reasoning_effort="high"'`,
 		`--config 'approval_policy="never"'`, `--config 'sandbox_mode="danger-full-access"'`,
+		// A headless worker's thinking is its reasoning summaries, which Codex writes on request.
+		`--config 'model_reasoning_summary="auto"'`,
 		"--config 'developer_instructions=",
 		// A headless worker asks its master by message, so the model is not offered
 		// the ask-user tool.
@@ -65,6 +67,14 @@ func TestCodexTUICommandIsNotHeadless(t *testing.T) {
 		got := provider.BuildCmd(CmdOpts{Binary: "/bin/codex", LauncherBinary: "/bin/qm", AgentPath: "/bin", Role: RoleWorker, Mode: mode, ResumeID: "t1", Prompt: "go"})
 		if strings.Contains(got, "--headless") || !strings.HasSuffix(got, " -- resume 't1' -- 'go'") {
 			t.Errorf("mode %q: %s", mode, got)
+		}
+	}
+	// A master and a TUI worker keep the Codex configuration they have: no reasoning
+	// summaries are asked for on their behalf.
+	for _, role := range []SessionRole{RoleMaster, RoleWorker} {
+		got := provider.BuildCmd(CmdOpts{Binary: "/bin/codex", LauncherBinary: "/bin/qm", AgentPath: "/bin", Role: role})
+		if strings.Contains(got, "model_reasoning_summary") {
+			t.Errorf("role %v asks for reasoning summaries: %s", role, got)
 		}
 	}
 }
