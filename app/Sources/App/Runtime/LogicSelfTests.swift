@@ -317,6 +317,8 @@ enum LogicSelfTests {
         ("testSettingsLoadsAvailabilityInDaemonOrderAndFetchesOnlyEnabledAgents", testSettingsLoadsAvailabilityInDaemonOrderAndFetchesOnlyEnabledAgents),
         ("testSettingsDisablingInvalidatesSuggestionsAndBlocksRoleChanges", testSettingsDisablingInvalidatesSuggestionsAndBlocksRoleChanges),
         ("testSettingsKeyboardReachesAndTogglesAgentSwitch", testSettingsKeyboardReachesAndTogglesAgentSwitch),
+        ("testSettingsHealthLimitStepsWithTheKeysAndSaves", testSettingsHealthLimitStepsWithTheKeysAndSaves),
+        ("testSettingsHealthLimitFailedSaveRestoresTheSavedValue", testSettingsHealthLimitFailedSaveRestoresTheSavedValue),
         ("testSettingsKeepsEditedDefaultsVisibleAfterDisablingAndReopening", testSettingsKeepsEditedDefaultsVisibleAfterDisablingAndReopening),
         ("testSettingsDroppedAvailabilityReplyReadsSavedValue", testSettingsDroppedAvailabilityReplyReadsSavedValue),
         ("testSettingsRejectedAvailabilitySaveRestoresTheToggle", testSettingsRejectedAvailabilitySaveRestoresTheToggle),
@@ -11402,7 +11404,10 @@ enum LogicSelfTests {
         for _ in 0..<RoleDefaultsSettingsModel.focusableFieldCount {
             try expect(model.handle(down), "j should move down the agent's form")
         }
-        try expect(model.isAvailabilityToggleFocused(for: "codex"), "j after the last role field should reach the switch")
+        try expect(model.healthLimitFocused && !model.isAvailabilityToggleFocused(for: "codex"),
+                   "j after the last role field should reach the Session health limit")
+        try expect(model.handle(down) && model.isAvailabilityToggleFocused(for: "codex") && !model.healthLimitFocused,
+                   "j after the Session health limit should reach the switch")
         try expect(model.handle(down) && !model.isAvailabilityToggleFocused(for: "codex"),
                    "j from the switch should return to the first role field")
         try expect(model.state.focusedRoleIndex == 0 && model.state.focusedField == .model, "Master Model should be the first role field")
@@ -11425,6 +11430,38 @@ enum LogicSelfTests {
         try expect(mutations.count == 1 && mutations.first?.data == ["agent": "codex", "enabled": "false"],
                    "keyboard activation should save Codex as disabled")
         try expect(!client.configuration.enabledNames.contains("codex"), "the saved preference should disable Codex")
+    }
+
+    private static func testSettingsHealthLimitStepsWithTheKeysAndSaves() throws {
+        let client = StubMutationClient(result: .success(ServeMutationAck(data: nil)))
+        let model = settingsSheetModel(mutationClient: client)
+        model.state = RoleDefaultsSettingsModel(agents: ["claude"])
+        try expect(model.health.limit == HealthLimitSetting.defaultTokens, "the limit should open on the tracker's default")
+
+        let down = try keyEvent("j", keyCode: 38)
+        model.focus(role: "master", field: .model)
+        for _ in 0..<RoleDefaultsSettingsModel.focusableFieldCount {
+            try expect(model.handle(down), "j should move down the form")
+        }
+        try expect(model.healthLimitFocused, "j after the last role field should reach the Session health limit")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && client.sentRequests.isEmpty, "Return on the limit should open and send nothing")
+
+        try expect(model.handle(try keyEvent("l", keyCode: 37)) && model.health.limit == 275_000, "l should step the limit up 25K")
+        try expect(model.handle(try keyEvent("l", keyCode: 37)) && model.health.limit == 300_000, "a second l should step from the value shown")
+        try expect(model.handle(try keyEvent("h", keyCode: 4)) && model.health.limit == 275_000, "h should step the limit down")
+        let sent = client.sentRequests.map { ($0.method, $0.numbers["context_limit_tokens"]) }
+        try expect(sent.count == 3 && sent.allSatisfy { $0.0 == "health.settings" } && sent.map(\.1) == [275_000, 300_000, 275_000],
+                   "each step should save its own value as health.settings")
+        try expect(!client.sentRequests.contains { $0.method == "role_default.set" }, "the limit stop must not change a role default")
+    }
+
+    private static func testSettingsHealthLimitFailedSaveRestoresTheSavedValue() throws {
+        let client = StubMutationClient(result: .failure(TestFailure("save refused")))
+        let model = settingsSheetModel(mutationClient: client)
+        model.stepHealthLimit(1)
+        try waitForMainQueue("failed save", until: { model.health.errorMessage != nil })
+        try expect(model.health.limit == HealthLimitSetting.defaultTokens, "a failed save should show the saved value again")
+        try expect(model.visibleError == model.health.errorMessage, "the sheet should show the save's error")
     }
 
     private static func testSettingsDroppedAvailabilityReplyReadsSavedValue() throws {

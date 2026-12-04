@@ -56,6 +56,7 @@ func Update(agent, path string, conv *state.ConversationState) bool {
 	if cursor.Path != path || info.Size() < cursor.Offset {
 		// Another file, or the same one rewritten shorter: measure it afresh.
 		conv.Size = state.SessionSize{}
+		conv.BaselineTokens = 0
 		*cursor = state.TranscriptCursor{Path: path}
 	}
 	var buf []byte
@@ -169,6 +170,7 @@ func parseClaudeLine(line []byte, conv *state.ConversationState) {
 	}
 	size.Totals = addUsage(size.Totals, usage)
 	size.ContextTokens = usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens
+	conv.NoteContext(size.ContextTokens)
 	cursor.LastKey, cursor.LastRequest = key, usage
 	if at := parseTime(entry.Timestamp); !at.IsZero() {
 		size.ObservedAt = at
@@ -238,6 +240,7 @@ func parseCodexLine(line []byte, conv *state.ConversationState) {
 		CacheReadTokens: total.Cached, CacheWriteTokens: total.CacheWrite,
 	}
 	size.ContextTokens = last.Input
+	conv.NoteContext(size.ContextTokens)
 	if info.Window > 0 {
 		size.ContextWindow = info.Window
 	}

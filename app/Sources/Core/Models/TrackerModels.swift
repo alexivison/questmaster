@@ -9,6 +9,9 @@ public struct TrackerSnapshot: Decodable, Equatable {
     public var quests: [QuestItem]
     /// The global memory switch is off, so no project's note is added to a new session. Absent means on.
     public var memoryDisabled: Bool
+    /// The session health hand-off limit in tokens: the context size at which a score reaches 0, before a harness's window
+    /// caps it. Absent means the default.
+    public var healthLimitTokens: Int
 
     public init(
         repos: [TrackerRepo],
@@ -16,7 +19,8 @@ public struct TrackerSnapshot: Decodable, Equatable {
         unlistedFolders: [TrackerUnlistedFolder] = [],
         artifacts: [ArtifactReference] = [],
         quests: [QuestItem] = [],
-        memoryDisabled: Bool = false
+        memoryDisabled: Bool = false,
+        healthLimitTokens: Int = HealthLimitSetting.defaultTokens
     ) {
         self.repos = repos
         self.projects = projects
@@ -24,6 +28,7 @@ public struct TrackerSnapshot: Decodable, Equatable {
         self.artifacts = artifacts
         self.quests = quests
         self.memoryDisabled = memoryDisabled
+        self.healthLimitTokens = healthLimitTokens
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -34,10 +39,12 @@ public struct TrackerSnapshot: Decodable, Equatable {
         case artifacts
         case quests
         case memoryDisabled = "memory_disabled"
+        case healthLimitTokens = "health_limit_tokens"
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        healthLimitTokens = try container.decodeIfPresent(Int.self, forKey: .healthLimitTokens) ?? HealthLimitSetting.defaultTokens
         artifacts = try container.decodeIfPresent([ArtifactReference].self, forKey: .artifacts) ?? []
         quests = try container.decodeIfPresent([QuestItem].self, forKey: .quests) ?? []
         memoryDisabled = try container.decodeIfPresent(Bool.self, forKey: .memoryDisabled) ?? false

@@ -22,8 +22,16 @@ public struct ServeMutationRequest: Equatable {
     public let lists: [String: [String]]
     /// Switch fields, sent as JSON booleans, as the memory switches require.
     public let flags: [String: Bool]
+    /// Whole-number fields, sent as JSON numbers, such as the session health limit.
+    public let numbers: [String: Int]
 
-    public init(method: String, data: [String: String] = [:], lists: [String: [String]] = [:], flags: [String: Bool] = [:]) {
+    public init(
+        method: String,
+        data: [String: String] = [:],
+        lists: [String: [String]] = [:],
+        flags: [String: Bool] = [:],
+        numbers: [String: Int] = [:]
+    ) {
         self.method = method
         self.data = data.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         var normalizedLists = lists.mapValues { $0.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } }
@@ -31,6 +39,7 @@ public struct ServeMutationRequest: Equatable {
         normalizedLists["attach_paths"] = lists["attach_paths"]
         self.lists = normalizedLists
         self.flags = flags
+        self.numbers = numbers
     }
 
     /// How long to wait for this request's reply.
@@ -49,6 +58,9 @@ public struct ServeMutationRequest: Equatable {
         }
         for (key, flag) in flags {
             payload[key] = flag
+        }
+        for (key, number) in numbers {
+            payload[key] = number
         }
         if !payload.isEmpty {
             object["data"] = payload
@@ -340,6 +352,15 @@ public enum ServeMutationRequests {
         ServeMutationRequest(method: "project.memory.enable", data: [
             "project_id": try required("project_id", projectID),
         ], flags: ["enabled": enabled])
+    }
+
+    /// The session health hand-off limit, in tokens: the context size at which a session's health reaches 0. The backend
+    /// refuses a value that is not positive, and so does this.
+    public static func healthSettings(contextLimitTokens: Int) throws -> ServeMutationRequest {
+        guard contextLimitTokens > 0 else {
+            throw ServeMutationRequestError.invalid("The health limit must be positive")
+        }
+        return ServeMutationRequest(method: "health.settings", numbers: ["context_limit_tokens": contextLimitTokens])
     }
 
     public static func startFromQuests(

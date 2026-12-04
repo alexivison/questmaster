@@ -77,6 +77,9 @@ type TrackerSnapshot struct {
 	// MemoryDisabled is set while the global memory switch is off. It is omitted
 	// when memory is on.
 	MemoryDisabled bool `json:"memory_disabled,omitempty"`
+	// HealthLimitTokens is the session health hand-off limit: the context size at
+	// which a score reaches 0, before a harness's window caps it.
+	HealthLimitTokens int64 `json:"health_limit_tokens"`
 }
 
 // CurrentSession identifies the session the current process is attached to,
@@ -485,6 +488,8 @@ func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
 		Artifacts:       artifactSnapshots(artifacts),
 		Quests:          questSnapshots(quests),
 		MemoryDisabled:  !memory.GlobalEnabled(),
+
+		HealthLimitTokens: state.ReadContextLimit(s.StateRoot()),
 	}), nil
 }
 
@@ -540,10 +545,10 @@ func trackerSessionIndex(rows []SessionSnapshot, sessionID string) int {
 	return -1
 }
 
-// healthScoring is the clock and context budget a session's health score is
+// healthScoring is the clock and hand-off limit a session's health score is
 // computed with.
 func (s *Snapshotter) healthScoring(now time.Time) state.HealthScoring {
-	return state.HealthScoring{Now: now, Budget: state.ReadContextBudget(s.StateRoot())}
+	return state.HealthScoring{Now: now, Limit: state.ReadContextLimit(s.StateRoot())}
 }
 
 func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionState, observedAt time.Time, typicalCache *toolTypicalDurationCache) {

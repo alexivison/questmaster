@@ -95,6 +95,8 @@ type mutationPayload struct {
 	Cwd         string          `json:"cwd"`
 	Agent       string          `json:"agent"`
 	Enabled     json.RawMessage `json:"enabled"`
+	// ContextLimitTokens is the health.settings hand-off limit.
+	ContextLimitTokens json.RawMessage `json:"context_limit_tokens"`
 	// Decode only to reject old start/spawn clients explicitly.
 	LegacyPrimary   json.RawMessage `json:"primary"`
 	Role            string          `json:"role"`
@@ -180,6 +182,9 @@ var mutationRegistry = map[string]mutationHandler{
 	},
 	"project.memory.enable": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateProjectMemoryEnable(payload)
+	},
+	"health.settings": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
+		return s.mutateHealthSettings(payload)
 	},
 	"quest.add": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateQuestAdd(payload)

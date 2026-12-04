@@ -143,9 +143,10 @@ func serveContractFixtures() []contractFixture {
 		CreatedAt:   observedAt.Add(-2 * time.Minute).Format(time.RFC3339),
 		UpdatedAt:   observedAt.Add(-time.Minute).Format(time.RFC3339),
 	}
-	healthScore := 0.06
+	healthScore := 0.2
 	tracker := TrackerSnapshot{
-		ObservedAt: observedAt,
+		ObservedAt:        observedAt,
+		HealthLimitTokens: 250000,
 		Current: &CurrentSession{
 			ID:          "qm-demo",
 			Title:       "Serve runtime JSON",
@@ -159,8 +160,8 @@ func serveContractFixtures() []contractFixture {
 			Health: state.SessionHealth{
 				CreatedAt:    observedAt.Add(-4 * time.Hour).Format(time.RFC3339),
 				Score:        &healthScore,
-				ScoreReason:  "context 183K of 285K",
-				BudgetTokens: 285000,
+				ScoreReason:  "context 183K of 250K",
+				BudgetTokens: 250000,
 				CacheCold:    true,
 				Conversation: state.ConversationHealth{
 					ObservedSince:             observedAt.Add(-time.Hour),
@@ -169,6 +170,7 @@ func serveContractFixtures() []contractFixture {
 					LastCompactionAt:          observedAt.Add(-10 * time.Minute),
 					AutomaticCompactions:      1,
 					LastAutomaticCompactionAt: observedAt.Add(-10 * time.Minute),
+					BaselineTokens:            30000,
 					Size: state.SessionSize{
 						Requests:      42,
 						ContextTokens: 183000,
@@ -254,9 +256,10 @@ func serveContractFixtures() []contractFixture {
 	}
 	// Both memory switches off: the tracker reports the global switch and this project's own.
 	trackerMemorySwitch := TrackerSnapshot{
-		ObservedAt:     observedAt,
-		Sessions:       []SessionSnapshot{},
-		MemoryDisabled: true,
+		ObservedAt:        observedAt,
+		Sessions:          []SessionSnapshot{},
+		MemoryDisabled:    true,
+		HealthLimitTokens: 175000,
 		Projects: []ProjectSnapshot{{
 			ID:             "/tmp/questmaster/.git",
 			Name:           "questmaster",
@@ -478,6 +481,13 @@ func serveContractFixtures() []contractFixture {
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response", ID: json.RawMessage(`"project-memory-enable-request"`), OK: boolPtr(true), Topic: "project.memory.enable",
 			Data: MemorySwitchResult{ProjectID: "/tmp/questmaster/.git", Enabled: false},
+		}},
+		// The session health hand-off limit: the request and the reply that echoes the saved value.
+		{name: "health_settings_request.json", value: Request{ID: json.RawMessage(`"health-settings-request"`), Method: "health.settings", Data: json.RawMessage(`{"context_limit_tokens":175000}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "health_settings_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"health-settings-request"`), OK: boolPtr(true), Topic: "health.settings",
+			Data: HealthSettingsResult{ContextLimitTokens: 175000},
 		}},
 		// Deleting a project hides it: the request, and the reply that names the project.
 		{name: "project_delete_request.json", value: Request{ID: json.RawMessage(`"project-delete-request"`), Method: "project.delete", Data: json.RawMessage(`{"project_id":"/tmp/questmaster/.git"}`), ProtocolVersion: ServeProtocolVersion}},

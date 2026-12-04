@@ -134,7 +134,7 @@ func collectStatusRouted(ctx context.Context, store *state.Store, client *tmux.C
 		UpdatedAt:   m.UpdatedAt,
 		Workers:     m.Workers,
 	}
-	result.Health = state.SessionHealthFromState(agentName, m.CreatedAt, ss, state.HealthScoring{Now: time.Now(), Budget: state.ReadContextBudget(state.StateRoot())})
+	result.Health = state.SessionHealthFromState(agentName, m.CreatedAt, ss, state.HealthScoring{Now: time.Now(), Limit: state.ReadContextLimit(state.StateRoot())})
 	result.AgentRuntime = m.AgentRuntime()
 	return result, nil
 }

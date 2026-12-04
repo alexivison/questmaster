@@ -16,5 +16,6 @@
       "path": "/tmp/questmaster/scratch"
     }
   ],
-  "memory_disabled": true
+  "memory_disabled": true,
+  "health_limit_tokens": 175000
 }

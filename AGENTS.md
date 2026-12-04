@@ -162,8 +162,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   discovered repo or added folder stays hidden until `project.add` adds it again. It refuses
   an unknown project, and a project with a running session (or an unreadable tmux inventory).
   It replies `{project_id, deleted: true}`.
-  Managed rows and `qm status` expose optional `health` (creation time and observed metrics; see
-  [session health](docs/session-health-research.md) for event sources and field semantics).
+  Managed rows and `qm status` expose optional `health`, scored against `health_limit_tokens`
+  (set by `health.settings`); additive, see [session health](docs/session-health-research.md).
 - **No model or reasoning-effort list is hardcoded.** Each harness declares its
   native model listing, optional catalog sources and effort source in `agent.Spec`;
   model ids are passed through verbatim. Pi uses its authorized native inventory,
