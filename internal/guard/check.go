@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/workerfeed"
 )
 
 // Harness names.
@@ -131,14 +132,14 @@ func Check(o Options) (Decision, error) {
 	if zoneDir == "" {
 		zoneDir = in.Cwd
 	}
-	v, tool, subject, err := evaluate(o.env(home, zoneDir), c, in.Cwd)
+	v, tool, subject, shown, err := evaluate(o.env(home, zoneDir), c, in.Cwd)
 	if err != nil {
 		return o.tooComplex(subject, in.Cwd, m)
 	}
 	if v == nil {
 		return Decision{}, nil
 	}
-	return o.decide(m, tool, subject, in.Cwd, v)
+	return o.decide(m, tool, subject, shown, in.Cwd, v)
 }
 
 // env is what a check knows about the machine and the worker's worktree.
@@ -160,7 +161,7 @@ func (o Options) tooComplex(command, cwd string, m *state.Manifest) (Decision, e
 	if rule == "" || m == nil || !LoadRules(o.Root).On(rule) {
 		return Decision{}, nil
 	}
-	return o.decide(m, "shell", command, cwd, &Violation{
+	return o.decide(m, "shell", command, command, cwd, &Violation{
 		Rule:   rule,
 		Reason: "this command is too large or nested to inspect and mentions something the guard covers: use a simple literal command",
 	})
@@ -269,38 +270,40 @@ func shellJoin(parts []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// evaluate runs the rules for one call. subject is the text a grant matches.
-func evaluate(env *Env, c call, cwd string) (v *Violation, tool, subject string, err error) {
+// evaluate runs the rules for one call. subject is the text a grant matches; shown
+// is the part of the call the Worker Log names: the command, the delete line of a
+// patch, or the path or glob a read names.
+func evaluate(env *Env, c call, cwd string) (v *Violation, tool, subject, shown string, err error) {
 	switch {
 	case c.command != "":
 		v, err = env.CheckCommand(c.command, cwd)
-		return v, "shell", c.command, err
+		return v, "shell", c.command, c.command, err
 	case c.patch != "":
 		for _, line := range strings.Split(c.patch, "\n") {
 			if path, ok := strings.CutPrefix(strings.TrimSpace(line), "*** Delete File:"); ok {
 				if v := env.CheckDelete("apply_patch delete", strings.TrimSpace(path), cwd); v != nil {
-					return v, "apply_patch", c.patch, nil
+					return v, "apply_patch", c.patch, strings.TrimSpace(line), nil
 				}
 			}
 		}
-		return nil, "apply_patch", c.patch, nil
+		return nil, "apply_patch", c.patch, "", nil
 	}
 	for _, p := range c.reads {
 		if v := env.CheckRead(c.tool, p, cwd, false); v != nil {
-			return v, c.tool, p, nil
+			return v, c.tool, p, p, nil
 		}
 	}
 	for _, g := range c.globs {
 		if v := env.CheckRead(c.tool, g, cwd, true); v != nil {
-			return v, c.tool, g, nil
+			return v, c.tool, g, g, nil
 		}
 	}
-	return nil, c.tool, "", nil
+	return nil, c.tool, "", "", nil
 }
 
 // decide turns a violation into a block, unless the worker holds an approved
-// grant for exactly this call.
-func (o Options) decide(m *state.Manifest, tool, subject, cwd string, v *Violation) (Decision, error) {
+// grant for exactly this call. Every block is recorded in the worker's Worker Log.
+func (o Options) decide(m *state.Manifest, tool, subject, shown, cwd string, v *Violation) (Decision, error) {
 	grants := &Grants{Root: o.Root, Now: o.Now}
 	command := grantCommand(subject)
 	outcome, grant, _, err := grants.Decide(Call{
@@ -309,14 +312,21 @@ func (o Options) decide(m *state.Manifest, tool, subject, cwd string, v *Violati
 	if err != nil {
 		// Without a grant file the guard still blocks: the worker can ask its
 		// master, and the master can approve nothing, which is the safe side.
+		o.recordBlock(m, Grant{Tool: tool, Cwd: cwd, Command: command, Rule: v.Rule}, shown)
 		return Decision{Block: true, Reason: blockText(v, m.SessionID, "")}, nil
 	}
 	if outcome == Used {
 		o.record(m, "guard_use", grant, "")
 		return Decision{}, nil
 	}
-	o.record(m, "guard_block", grant, "")
+	o.recordBlock(m, grant, shown)
 	return Decision{Block: true, Reason: blockText(v, m.SessionID, grant.ID)}, nil
+}
+
+// recordBlock writes a block's guard_block event and its Worker Log entry in one state
+// write. Like the event alone it is best effort: a failure never changes the verdict.
+func (o Options) recordBlock(m *state.Manifest, g Grant, shown string) {
+	_ = workerfeed.RecordGuardBlockAt(o.Root, m.SessionID, guardEvent("guard_block", m, g, "", o.now()), shown, g.Rule, g.ID)
 }
 
 // grantCommand is the text a grant matches: the normalised command, with a long
@@ -347,17 +357,21 @@ func (o Options) record(m *state.Manifest, action string, g Grant, by string) {
 
 // RecordEvent appends a guard event (guard_block, guard_use, guard_approve or
 // guard_deny) to the worker's state event log. The log is best effort: a
-// failure to write it never changes the verdict.
+// failure to write it never changes the verdict. Only a block also shows in the
+// Worker Log (recordBlock).
 func RecordEvent(root string, m *state.Manifest, action string, g Grant, by string, at time.Time) {
+	_ = state.AppendStateEventAt(root, m.SessionID, guardEvent(action, m, g, by, at))
+}
+
+// guardEvent is the state event of one guard action on a call.
+func guardEvent(action string, m *state.Manifest, g Grant, by string, at time.Time) state.StateEvent {
 	fields := map[string]interface{}{
 		"rule": g.Rule, "grant": g.ID, "tool": g.Tool, "cwd": g.Cwd, "command": truncate(g.Command, 300),
 	}
 	if by != "" {
 		fields["by"] = by
 	}
-	_ = state.AppendStateEventAt(root, m.SessionID, state.StateEvent{
-		Ts: at.UTC(), Agent: m.AgentName(), Role: "worker", Action: action, Fields: fields,
-	})
+	return state.StateEvent{Ts: at.UTC(), Agent: m.AgentName(), Role: "worker", Action: action, Fields: fields}
 }
 
 func truncate(s string, n int) string {

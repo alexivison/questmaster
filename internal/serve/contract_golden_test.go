@@ -324,6 +324,14 @@ func serveContractFixtures() []contractFixture {
 			Kind:        workerfeed.KindMode,
 			Text:        state.ModeHeadless,
 			Reason:      workerfeed.ReasonIdle,
+		}, {
+			Timestamp:   observedAt.Add(6 * time.Second),
+			WorkerID:    "qm-worker",
+			WorkerTitle: "Worker",
+			Kind:        workerfeed.KindGuard,
+			Text:        "git push --force origin main",
+			Reason:      "git-force-push",
+			Grant:       "3fk29a",
 		}},
 		Cursors: map[string]workerfeed.Cursor{
 			"qm-worker": {Offset: 128, FileID: "1:42"},

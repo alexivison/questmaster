@@ -33,7 +33,7 @@ func newGuardFixture(t testing.TB) *guardFixture {
 		t.Fatal(err)
 	}
 	agent := []state.AgentManifest{{Name: "claude", Role: "agent", Mode: state.ModeHeadless}}
-	master := state.Manifest{SessionID: masterID, Cwd: g.zone, Agents: agent}
+	master := state.Manifest{SessionID: masterID, Cwd: g.zone, Agents: agent, Workers: []string{workerID, otherID}}
 	worker := state.Manifest{SessionID: workerID, Cwd: g.zone, Agents: agent}
 	worker.SetExtra("parent_session", masterID)
 	other := state.Manifest{SessionID: otherID, Cwd: g.zone, Agents: agent}

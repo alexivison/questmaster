@@ -1,4 +1,4 @@
-package cmd
+package workerfeed
 
 import (
 	"strings"
@@ -20,12 +20,12 @@ func TestRedactCredentialsMasksSecretsWhateverTheirShape(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := redactCredentials(tc.in)
+			got := RedactCredentials(tc.in)
 			if strings.Contains(got, tc.secret) {
-				t.Fatalf("redactCredentials(%q) = %q, still holds %q", tc.in, got, tc.secret)
+				t.Fatalf("RedactCredentials(%q) = %q, still holds %q", tc.in, got, tc.secret)
 			}
 			if !strings.Contains(got, redactedValue) {
-				t.Fatalf("redactCredentials(%q) = %q, nothing was masked", tc.in, got)
+				t.Fatalf("RedactCredentials(%q) = %q, nothing was masked", tc.in, got)
 			}
 		})
 	}
@@ -34,8 +34,8 @@ func TestRedactCredentialsMasksSecretsWhateverTheirShape(t *testing.T) {
 		"host: db.example.test",
 		"Reading the token handling in auth.go",
 	} {
-		if got := redactCredentials(plain); got != plain {
-			t.Errorf("redactCredentials(%q) = %q, want it unchanged", plain, got)
+		if got := RedactCredentials(plain); got != plain {
+			t.Errorf("RedactCredentials(%q) = %q, want it unchanged", plain, got)
 		}
 	}
 }

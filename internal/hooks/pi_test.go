@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/workerfeed"
 )
 
 func TestMain(m *testing.M) {
@@ -165,7 +166,7 @@ func TestPiGuardBlocksThroughTheBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	agents := []state.AgentManifest{{Name: "pi", Role: "agent", Mode: state.ModeHeadless}}
-	master := state.Manifest{SessionID: "qm-piguard-m", Cwd: dir, Agents: agents}
+	master := state.Manifest{SessionID: "qm-piguard-m", Cwd: dir, Agents: agents, Workers: []string{"qm-piguard-w"}}
 	worker := state.Manifest{SessionID: "qm-piguard-w", Cwd: dir, Agents: agents}
 	worker.SetExtra("parent_session", master.SessionID)
 	for _, m := range []state.Manifest{master, worker} {
@@ -192,6 +193,21 @@ func TestPiGuardBlocksThroughTheBinary(t *testing.T) {
 	).CombinedOutput()
 	if err != nil {
 		t.Fatalf("Pi guard check: %v\n%s", err, out)
+	}
+	// Each call the extension blocked is in the worker's Worker Log with its rule and
+	// grant. The allowed calls and the guards that could not run add nothing.
+	page, err := workerfeed.ReadHistory(root, master.SessionID, worker.SessionID, "", workerfeed.MaxLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var blocked []string
+	for _, e := range page.Entries {
+		if e.Kind == workerfeed.KindGuard && e.Grant != "" {
+			blocked = append(blocked, e.Text+" ("+e.Reason+")")
+		}
+	}
+	if want := "pkill node (process-kill); .env (secret-read); .env* (secret-read)"; strings.Join(blocked, "; ") != want {
+		t.Fatalf("Worker Log blocks = %q, want %q", strings.Join(blocked, "; "), want)
 	}
 }
 

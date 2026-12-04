@@ -124,13 +124,14 @@ struct ContractFixtureTests {
         let workerFeed = try decodeFixture(WorkerFeedEnvelopeFixture.self, "worker_feed_response_envelope.json").data
         expect(workerFeed.entries.first?.workerID == "qm-worker", "worker_feed worker id did not decode")
         expect(workerFeed.entries.first?.kind == "status" && workerFeed.entries.first?.text == "working", "worker_feed entry did not decode")
-        expect(workerFeed.entries.count == 6 && workerFeed.entries[1].kind == "action" && workerFeed.entries[1].text == "Bash", "worker_feed action did not decode")
+        expect(workerFeed.entries.count == 7 && workerFeed.entries[1].kind == "action" && workerFeed.entries[1].text == "Bash", "worker_feed action did not decode")
         expect(workerFeed.entries[2].kind == "summon" && workerFeed.entries[2].text == "Explore", "worker_feed summon did not decode")
         expect(workerFeed.entries[3].kind == "dismiss" && workerFeed.entries[3].text == "Explore", "worker_feed dismiss did not decode")
         expect(workerFeed.entries[4].kind == "mode" && workerFeed.entries[4].text == "tui" && workerFeed.entries[4].reason == "jump", "worker_feed jump mode entry did not decode")
         expect(workerFeed.entries[5].kind == "mode" && workerFeed.entries[5].text == "headless" && workerFeed.entries[5].reason == "idle", "worker_feed idle mode entry did not decode")
         expect(workerFeed.entries[0].reason == nil && workerFeed.entries[3].reason == nil, "worker_feed reason should be absent on other kinds")
-        // The store must accept every kind the golden carries: a kind it skips would silently drop the line.
+        expect(workerFeed.entries[6].kind == "guard" && workerFeed.entries[6].text == "git push --force origin main" && workerFeed.entries[6].reason == "git-force-push", "worker_feed guard entry did not decode")
+        // The store draws a line for each golden entry of a kind it knows. The guard entry has no line until the app draws guard lines.
         let feedStore = WorkerChatStore()
         let feedTracker = [
             TrackerSession(id: "qm-master", title: "Master", repoName: "Repo", role: "master"),
@@ -139,7 +140,7 @@ struct ContractFixtureTests {
         if let request = feedStore.sync(selectedSessionID: "qm-master", sessions: feedTracker, isVisible: true) {
             _ = feedStore.receive(workerFeed, for: request)
         }
-        expect(feedStore.lines.count == 6, "the store should build a line for every golden entry, got \(feedStore.lines.count)")
+        expect(feedStore.lines.count == 6, "the store should build a line for every golden entry it knows, got \(feedStore.lines.count)")
         expect(feedStore.lines[2...3].map(\.action) == [.summon, .summon], "the golden's summon and dismiss lines should file under Summon, got \(feedStore.lines.map(\.action))")
         expect(feedStore.lines.suffix(2).map(\.action) == [.possession, .possession], "the golden's mode lines should file under Possession, got \(feedStore.lines.map(\.action))")
         let modeLines = feedStore.lines.suffix(2).map { $0.segments.dropFirst().map(\.text).joined() }
