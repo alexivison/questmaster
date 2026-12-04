@@ -133,6 +133,15 @@ enum TrackerPlateDesign {
     )
 }
 
+/// The health pips on a plate's narration row (`TrackerHealthPips`): the first pip is a short square, the one beside it
+/// the cast row's tool square beside its bar, then a wider gap, then nine equal pips with small gaps. The run starts at
+/// the plate's text column, where the disc's edge has cleared the row, and ends flush with the row's right edge.
+enum TrackerHealthPipsMetrics {
+    static let firstWidth: CGFloat = 10
+    static let firstGap = Space.row
+    static let gap = Token.Size.hairline
+}
+
 /// A portrait disc in its SVG's coordinates: the stroke's path radius and width. Its fill reaches the stroke's outer edge.
 struct TrackerPlateDisc {
     let center: CGPoint

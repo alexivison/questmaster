@@ -43,11 +43,13 @@ struct ContractFixtureTests {
         expect(session.artifacts.first?.label == "Plan", "tracker artifact did not decode")
         expect(session.narration == "It seems that something is still ...", "tracker narration did not decode")
         expect(session.piProgress.isEmpty, "missing Pi progress should decode as empty")
+        expect(session.healthScore == 0.06 && session.healthScoreReason == "context 183K of 285K", "tracker health score and reason did not decode")
         expect(session.mode == "tui" && session.model.isEmpty && session.reasoningEffort.isEmpty, "a TUI row's mode did not decode, or it gained a model")
         guard let headless = tracker.repos.flatMap(\.sessions).first(where: { $0.id == "qm-claude" }) else {
             fail("headless tracker session missing")
         }
         expect(headless.mode == "headless", "tracker mode did not decode")
+        expect(headless.healthScore == nil && headless.healthScoreReason.isEmpty, "a row with no health object should decode with no score")
         expect(headless.model == "claude-sonnet-5-5" && headless.reasoningEffort == "medium", "tracker model and reasoning_effort did not decode")
         expect(headless.requestedModel == "sonnet" && headless.requestedReasoningEffort == "high", "tracker requested_model and requested_reasoning_effort did not decode")
         expect(session.requestedModel.isEmpty && session.requestedReasoningEffort.isEmpty, "a row that took its defaults gained a launch request")

@@ -97,6 +97,15 @@ Pi extension reads structured summary fields from the Codex, OpenAI and Azure Op
 The heading can span the tool work in that turn. The next ordinary assistant text, turn end or blocking prompt
 clears it, and the plate falls back to its usual narration or activity. The heading stays out of the Worker Log.
 
+Health pips: a row with a `health.score` (0 hand off, 1 fresh) draws ten pips on its plate's narration row (the master's
+bar, the worker's snippet strip), under the narration text and the disc, over the strip's fill and under its inner shadow,
+clipped to the strip's shape. Each pip is worth 0.1, filled whole and rounded up (`TrackerHealthPips.filled`: any score above
+0 fills one, 0 none, out-of-range scores clamp). The first pip is a short square (`TrackerHealthPipsMetrics.firstWidth`), then a
+wider gap, then nine equal pips with 2pt gaps (`TrackerHealthPips.frames`); the run starts at the plate's text column, so
+the disc never hides a pip, and ends flush with the row's right edge. Filled pips are the `health` palette colour, empty ones
+the `well` colour with no outline, so the slits show across the whole row. A row with no score draws no pips. Hovering
+the plate shows `health.score_reason` in the plate's tooltip, above the switch shortcut.
+
 Only master plates show PR chips. The stack starts at the top of the plate's project tab (`TrackerPRBadgeMetrics.topInset`,
 an offset that leaves the group's reserved height alone), not the disc's top, and stacks a merge-conflicts chip first
 (the Watcher's red X ring; a conflicting open or draft PR counts there only), then open, draft, merged, closed in

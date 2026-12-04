@@ -12,6 +12,7 @@ enum QuestmasterLogicTests {
         timed("TrackerPlateVariantTests") { TrackerPlateVariantTests.run() }
         timed("TrackerShellSectionTests") { TrackerShellSectionTests.run() }
         timed("TrackerAttachedDotTests") { TrackerAttachedDotTests.run() }
+        timed("TrackerHealthPipsTests") { TrackerHealthPipsTests.run() }
         timed("HeadlessJumpTests") { HeadlessJumpTests.run() }
         timed("TrackerPullRequestBadgeTests") { TrackerPullRequestBadgeTests.run() }
         timed("TrackerRecolorLogicTests") { TrackerRecolorLogicTests.run() }
