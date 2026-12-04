@@ -1122,9 +1122,8 @@ struct TrackerHealthPipsDraw: Equatable {
 }
 
 private extension GraphicsContext {
-    /// The pips over a narration row, clipped to its shape: the run's slits in the well, the darkest, then filled pips in
-    /// the health colour and empty ones in the row's own panel colour, so the slits show across the whole row. The disc
-    /// and the text draw over them.
+    /// The pips over a narration row, clipped to its shape, in the plate's health colour. The disc and the text draw
+    /// over them.
     func fillHealthPips(_ pips: TrackerHealthPipsDraw?, in strip: Path) {
         guard let pips else { return }
         let row = strip.boundingRect
@@ -1134,14 +1133,20 @@ private extension GraphicsContext {
         )
         drawLayer { clipped in
             clipped.clip(to: strip)
-            if let first = frames.first, let last = frames.last {
-                let run = CGRect(x: first.x, y: row.minY, width: last.x + last.width - first.x, height: row.height)
-                clipped.fill(Path(run), with: .color(AppPalette.well.swiftUI))
-            }
-            for (index, frame) in frames.enumerated() {
-                let color = index < pips.filled ? AppPalette.health : AppPalette.panel
-                clipped.fill(Path(CGRect(x: frame.x, y: row.minY, width: frame.width, height: row.height)), with: .color(color.swiftUI))
-            }
+            clipped.drawHealthPips(frames, filled: pips.filled, color: AppPalette.health.swiftUI, rowY: row.minY, height: row.height)
+        }
+    }
+}
+
+extension GraphicsContext {
+    /// A run of health pips, shared by the plates and the session banner: the run's slits in the well, the darkest,
+    /// then filled pips in `color` and empty ones in the panel colour, so the slits show across the whole run.
+    func drawHealthPips(_ frames: [(x: CGFloat, width: CGFloat)], filled: Int, color: Color, rowY: CGFloat, height: CGFloat) {
+        guard let first = frames.first, let last = frames.last else { return }
+        fill(Path(CGRect(x: first.x, y: rowY, width: last.x + last.width - first.x, height: height)), with: .color(AppPalette.well.swiftUI))
+        for (index, frame) in frames.enumerated() {
+            let fillColor = index < filled ? color : AppPalette.panel.swiftUI
+            fill(Path(CGRect(x: frame.x, y: rowY, width: frame.width, height: height)), with: .color(fillColor))
         }
     }
 }

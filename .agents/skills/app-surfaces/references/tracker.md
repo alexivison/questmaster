@@ -73,7 +73,7 @@ list and the shell section each receive it only for their own rows, and a cursor
 (`PointerCursor`).
 
 The session banner (`SelectedSessionTag`) carries the attached session's id, title and project below its class sprite.
-Its id tab is inset `Space.row` on each side, its title truncates, and its project bar uses the project's colour.
+Its id tab is inset `Space.row` on each side, its title truncates, and its project bar uses the project's colour. With a health score the bar draws the plate's ten health pips across its width (same rounding, gaps and slits), filled pips in the project's colour; with none it stays whole.
 Every attached plate shows its own title, id and project, including a class without art; its avatar slot stays reserved
 when no sprite is available. The banner resolver (`SelectedSessionTagContent.make`) returns no content for shell rows,
 nothing attached or an unknown id, so neither banner nor avatar slot appears. A click copies the attached id. The sprite
