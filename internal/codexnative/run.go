@@ -87,6 +87,10 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer release()
+	// A launcher that died without stopping its app-server left it holding the socket.
+	if err := reclaimAppServer(ctx, opts.RuntimeDir); err != nil {
+		return err
+	}
 	if err := clearStaleSocket(ctx, opts.RuntimeDir, path); err != nil {
 		return err
 	}
@@ -114,6 +118,8 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("start Codex app-server: %w", err)
 	}
+	// Registered before the stop, so the record goes after the process does.
+	defer removeAppServerRecord(opts.RuntimeDir, server.cmd.Process.Pid)
 	defer func() { _ = clearStaleSocket(context.Background(), opts.RuntimeDir, path) }()
 	defer server.stop(true)
 	readyCtx, readyCancel := context.WithTimeout(ctx, 10*time.Second)
@@ -121,6 +127,8 @@ func Run(ctx context.Context, opts Options) error {
 	if err := waitSocket(readyCtx, opts.RuntimeDir, server); err != nil {
 		return fmt.Errorf("Codex app-server startup: %w; see codex-server.log in the session runtime", err)
 	}
+	// Best effort: without a record, a later Continue refuses a live socket, as before.
+	_ = recordAppServer(ctx, opts.RuntimeDir, server.cmd.Process.Pid)
 	startTUI := func(args []string) (*child, error) {
 		tuiCmd := opts.command(opts.Binary, tuiArgv(opts.Config, path, args)...)
 		tuiCmd.Stdin, tuiCmd.Stdout, tuiCmd.Stderr = opts.In, opts.Out, opts.Err
