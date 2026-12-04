@@ -62,7 +62,7 @@ enum SelectedSessionTagMetrics {
 }
 
 /// The attached session's banner beneath the avatar: its id on a tab, its title on a band and its project on a bar in
-/// the project's colour. With a health score the bar is the plate's health pips, filled ones in the project's colour. It spans a master plate's width and truncates long titles. The frame casts the raised shadow.
+/// the project's colour. With a health score the bar is ten equal health pips, filled ones in the project's colour. It spans a master plate's width and truncates long titles. The frame casts the raised shadow.
 /// A click copies the id.
 struct SelectedSessionTag: View {
     let content: SelectedSessionTagContent
@@ -104,10 +104,12 @@ struct SelectedSessionTag: View {
                 context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color))
                 return
             }
-            let frames = TrackerHealthPips.frames(
-                start: 0, end: size.width.rounded(),
-                minFirst: TrackerHealthPipsMetrics.firstMinWidth, firstGap: TrackerHealthPipsMetrics.firstGap, gap: TrackerHealthPipsMetrics.gap
-            )
+            // Ten equal pips, centred: the points left over split into slit-coloured margins at both ends.
+            let gap = TrackerHealthPipsMetrics.gap
+            let run = TrackerHealthPips.frames(start: 0, end: size.width.rounded(.down), gap: gap)
+            let inset = ((run.first?.x ?? 0) / 2).rounded(.down)
+            let frames = run.map { (x: $0.x - inset, width: $0.width) }
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(AppPalette.well.swiftUI))
             context.drawHealthPips(frames, filled: TrackerHealthPips.filled(score: score), color: color, rowY: 0, height: size.height)
         }
     }

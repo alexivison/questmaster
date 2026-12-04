@@ -1122,28 +1122,40 @@ struct TrackerHealthPipsDraw: Equatable {
 }
 
 private extension GraphicsContext {
-    /// The pips over a narration row, clipped to its shape, in the plate's health colour. The disc and the text draw
+    /// The pips over a narration row, clipped to its shape, in the plate's health colour: ten equal pips from the disc's
+    /// edge to the row's end, and before them the reserve pip under the disc, lit even at 0. The disc and the text draw
     /// over them.
     func fillHealthPips(_ pips: TrackerHealthPipsDraw?, in strip: Path) {
         guard let pips else { return }
         let row = strip.boundingRect
-        let frames = TrackerHealthPips.frames(
-            start: pips.startX, end: row.maxX.rounded(),
-            minFirst: TrackerHealthPipsMetrics.firstMinWidth, firstGap: TrackerHealthPipsMetrics.firstGap, gap: TrackerHealthPipsMetrics.gap
-        )
+        let gap = TrackerHealthPipsMetrics.gap
+        let frames = TrackerHealthPips.frames(start: pips.startX, end: row.maxX.rounded(), gap: gap)
+        guard let first = frames.first else { return }
+        let reserve = (x: row.minX.rounded(.down), width: first.x - gap - row.minX.rounded(.down))
         drawLayer { clipped in
             clipped.clip(to: strip)
-            clipped.drawHealthPips(frames, filled: pips.filled, color: AppPalette.health.swiftUI, rowY: row.minY, height: row.height)
+            clipped.drawHealthPips(
+                frames, filled: pips.filled, color: AppPalette.health.swiftUI, rowY: row.minY, height: row.height,
+                reserve: reserve.width > 0 ? reserve : nil
+            )
         }
     }
 }
 
 extension GraphicsContext {
     /// A run of health pips, shared by the plates and the session banner: the run's slits in the well, the darkest,
-    /// then filled pips in `color` and empty ones in the panel colour, so the slits show across the whole run.
-    func drawHealthPips(_ frames: [(x: CGFloat, width: CGFloat)], filled: Int, color: Color, rowY: CGFloat, height: CGFloat) {
+    /// then filled pips in `color` and empty ones in the panel colour, so the slits show across the whole run. A
+    /// `reserve` pip before the run is always filled.
+    func drawHealthPips(
+        _ frames: [(x: CGFloat, width: CGFloat)], filled: Int, color: Color, rowY: CGFloat, height: CGFloat,
+        reserve: (x: CGFloat, width: CGFloat)? = nil
+    ) {
         guard let first = frames.first, let last = frames.last else { return }
-        fill(Path(CGRect(x: first.x, y: rowY, width: last.x + last.width - first.x, height: height)), with: .color(AppPalette.well.swiftUI))
+        let runStart = reserve?.x ?? first.x
+        fill(Path(CGRect(x: runStart, y: rowY, width: last.x + last.width - runStart, height: height)), with: .color(AppPalette.well.swiftUI))
+        if let reserve {
+            fill(Path(CGRect(x: reserve.x, y: rowY, width: reserve.width, height: height)), with: .color(color))
+        }
         for (index, frame) in frames.enumerated() {
             let fillColor = index < filled ? color : AppPalette.panel.swiftUI
             fill(Path(CGRect(x: frame.x, y: rowY, width: frame.width, height: height)), with: .color(fillColor))

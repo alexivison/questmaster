@@ -1,6 +1,7 @@
 import Foundation
 
-/// The health bar on a plate's narration row: ten pips, each worth 0.1 of the session's health score.
+/// The health bar on a plate's narration row and the session banner: ten equal pips, each worth 0.1 of the session's
+/// health score. On a plate a reserve pip behind the portrait stays lit at 0.
 public enum TrackerHealthPips {
     public static let count = 10
 
@@ -18,19 +19,13 @@ public enum TrackerHealthPips {
         return "Health: \(session.healthScoreReason)"
     }
 
-    /// Where the pips sit from `start` to `end`: the first one, `firstGap`, then the other nine equal pips `gap`
-    /// apart. The nine are as wide as whole points allow with the first at least `minFirst` wide, and the first takes
-    /// what is left, so the run fills `start...end` exactly and every edge stays on a whole point when the inputs are.
-    /// A run too short for the minimums shrinks the nine, never below 1pt.
-    public static func frames(start: CGFloat, end: CGFloat, minFirst: CGFloat, firstGap: CGFloat, gap: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
-        let rest = count - 1
-        let gaps = gap * CGFloat(rest - 1)
-        let width = max(1, ((end - start - minFirst - firstGap - gaps) / CGFloat(rest)).rounded(.down))
-        let first = max(1, end - start - firstGap - gaps - width * CGFloat(rest))
-        var result = [(x: start, width: first)]
-        for index in 0..<rest {
-            result.append((x: start + first + firstGap + CGFloat(index) * (width + gap), width: width))
-        }
-        return result
+    /// Ten equal pips `gap` apart between `start` and `end`, as wide as whole points allow, so every edge stays on a whole
+    /// point when the inputs are. The run ends flush at `end`; the points left over (fewer than ten) stay before it.
+    /// A run too short shrinks the pips, never below 1pt.
+    public static func frames(start: CGFloat, end: CGFloat, gap: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
+        let gaps = gap * CGFloat(count - 1)
+        let width = max(1, ((end - start - gaps) / CGFloat(count)).rounded(.down))
+        let first = end - width * CGFloat(count) - gaps
+        return (0..<count).map { (x: first + CGFloat($0) * (width + gap), width: width) }
     }
 }

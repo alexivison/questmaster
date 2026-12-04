@@ -137,7 +137,7 @@ enum RenderPreview {
         // The session banner's project bar as health pips, at the same scores as the plates, and with no score.
         render(
             VStack(spacing: Space.item) {
-                ForEach([1.0, 0.55, 0.08], id: \.self) { selectedSessionTagView(healthScore: $0) }
+                ForEach([1.0, 0.55, 0], id: \.self) { selectedSessionTagView(healthScore: $0) }
                 selectedSessionTagView()
             },
             size: CGSize(width: TrackerAvatarMetrics.slotWidth, height: 260), to: "\(outputDir)/selected-session-tag-health.png"
@@ -1945,7 +1945,7 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// The health pips on the plates: masters at scores 1.0, 0.55 and 0.08 and one with no score, then a master with two
+    /// The health pips on the plates: masters at scores 1.0, 0.55 and 0 (the reserve pip alone) and one with no score, then a master with two
     /// expanded workers at 0.55 and 0.08.
     @MainActor
     private static func trackerHealthPipsView() -> some View {
@@ -1958,7 +1958,7 @@ enum RenderPreview {
             )
         }
         let sessions = [
-            session("h1", score: 1.0), session("h2", score: 0.55), session("h3", score: 0.08), session("h4", score: nil),
+            session("h1", score: 1.0), session("h2", score: 0.55), session("h3", score: 0), session("h4", score: nil),
             session("h5", score: 0.9),
             session("h5-w0", score: 0.55, role: "worker", parent: "h5"), session("h5-w1", score: 0.08, role: "worker", parent: "h5"),
         ]
