@@ -118,6 +118,10 @@ struct WorkerChatRecord: Equatable {
         /// The worker switched between headless and a TUI. `idle` marks a return to headless the backend made because
         /// the user had left the TUI idle.
         case mode(toTUI: Bool, idle: Bool)
+        /// A call the guard blocked: `text` is the command, `rule` the guard rule it broke ("" when the entry names none).
+        /// It is a line of its own on every tab. Like a status line, it ends the worker's open Cast run and orders fold, and
+        /// on the All tab it cuts another worker's run.
+        case guardBlock(rule: String)
     }
 
     let sequence: Int
@@ -134,7 +138,7 @@ extension WorkerChatRecord.Kind {
         case .thinking: .thinking
         case .report: .report
         case .instructions: .orders
-        case .status, .action, .summon, .dismiss, .mode: .uncut
+        case .status, .action, .summon, .dismiss, .mode, .guardBlock: .uncut
         }
     }
 }
@@ -191,7 +195,9 @@ public enum WorkerChatLineBuilder {
     /// unless a same-worker non-action or earlier-arriving other-worker line follows the run. An `instructions`
     /// record absorbs the same worker's next record when that is a `working` status (the turn the orders started), so
     /// the two show as one line; other workers' lines in between leave the fold open, and any other record of the
-    /// worker, a status other than working included, closes it. `home` is the folder every line shows as `~`.
+    /// worker, a status other than working included, closes it. A blocked call (`guardBlock`) is an ordinary non-action
+    /// line: it closes the worker's fold and breaks another worker's run, as a status line does.
+    /// `home` is the folder every line shows as `~`.
     static func build(
         from records: [WorkerChatRecord],
         names: [String: String],
@@ -212,7 +218,7 @@ public enum WorkerChatLineBuilder {
                 if record.kind == .instructions {
                     openOrders[record.workerID] = drafts.count
                 }
-                drafts.append(Draft(id: "e\(record.sequence)", timestamp: record.timestamp, workerID: record.workerID, sequence: record.sequence, sources: [record.sequence], body: .record(record)))
+                drafts.append(recordDraft(record))
                 continue
             }
             if let index = openRuns[record.workerID],
@@ -250,6 +256,10 @@ public enum WorkerChatLineBuilder {
             },
             sources: drafts.map(\.sources)
         )
+    }
+
+    private static func recordDraft(_ record: WorkerChatRecord) -> Draft {
+        Draft(id: "e\(record.sequence)", timestamp: record.timestamp, workerID: record.workerID, sequence: record.sequence, sources: [record.sequence], body: .record(record))
     }
 
     /// The segments with the home folder shown as `~` (`WorkerChatHomePath`). Display only: the records keep their text.
@@ -315,6 +325,15 @@ public enum WorkerChatLineBuilder {
                 WorkerChatSegment("[Summoner's Will]", .possession),
             ]
             return idle ? line + [WorkerChatSegment(" (idle)", .muted)] : line
+        case .guardBlock(let rule):
+            // A blocked call: a muted verb, the guard's tag in the Blocked colour, the command, then the rule as a muted note.
+            let line = [
+                WorkerChatSegment(" Blocked by ", .muted),
+                WorkerChatSegment("[Guard]", .blocked),
+                WorkerChatSegment(":", .muted),
+                WorkerChatSegment(" " + text, .normal),
+            ]
+            return rule.isEmpty ? line : line + [WorkerChatSegment(" (\(rule))", .muted)]
         case .say, .message, .action:
             return [WorkerChatSegment(" " + text, .normal)]
         case .thinking:

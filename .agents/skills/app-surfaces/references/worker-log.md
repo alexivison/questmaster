@@ -54,17 +54,23 @@
   which stays for sub-agents' summon and dismiss lines (`WorkerChatRecord.Kind.logAction`): the Possession tick shows
   only them, any other tick hides them, and like every box it narrows nothing while unticked. The worker tab narrows
   them like every other line, and while shown they end a worker's open Cast run.
-- Orders, reports and statuses are all the Status box's lines (there is no Item box). The master's message to a worker is
+- Orders, reports, statuses and blocked calls are all the Status box's lines (there is no Item box). The master's message to a worker is
   "Received [Scroll of Orders]" (epic), and the Working status that follows it is the turn it started, so the orders absorb
   it (`WorkerChatLineBuilder.build`): the next record from the same worker, when it is a Working status. Other workers'
   lines in between leave the fold open; any other record from that worker (a Cast, a message, a second orders) closes it,
-  and so does a Done or Blocked status, which keeps its own line. The folded line keeps the orders' time, position and id, and
+  and so does a Done or Blocked status or a blocked call, each of which keeps its own line. The folded line keeps the orders' time, position and id, and
   lists both records as its sources, so a trim drops them together. The store rebuilds lines from its records, so a Working
   that arrives in a later pull folds into the orders already on screen. Orders with no Working after them (a message folded
   into a running turn) still show the line, and a Working with no orders before it (a watcher alert, a background task, a hook)
   stays "Started [Working]". A report is "Used [Debriefing Stone]: <its text>" (rare tag, a muted colon, then the
   text in the normal message style, line breaks kept as a message's are); the worker's closing message after it is its own
   Message line.
+- A worker's blocked call is a feed entry of kind `guard`: `text` the command, `reason` the guard rule. It is drawn
+  "Blocked by [Guard]: command (rule)": a muted verb, the `[Guard]` tag in the Blocked colour
+  (`WorkerChatSegment.Style.blocked`), a muted colon, the command, and the rule as a muted note (none when the entry names
+  no rule). It files under Status and is never cut. Like a status line, it closes the worker's open orders fold and Cast
+  run, and on the All tab it cuts another worker's run as their lines do (`WorkerChatLineBuilder.build`). Its place in
+  time stays true: Cast [Bash], Blocked by [Guard], Cast [Bash], not one run with the block after both.
 - A worker's thinking is a feed entry of kind `thinking` (Claude's thinking blocks, Pi's thinking, Codex's reasoning
   summaries), drawn as speech: the name, then the text muted (`WorkerChatSegment.Style.muted`) with line breaks kept, and no
   verb or tag. It has its own Action box, Thinking (`WorkerChatRecord.Kind.logAction`), last in the alphabetical list, apart
@@ -90,7 +96,7 @@
   optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message, plain; thinking, muted) have no
   verb or tag. The lines as drawn: "Started [Working]", "Became [Done]" and "Became [Blocked]" (the tag in the status's
   colour: `working`, `done`, `blocked`), "Received [Scroll of Orders]", "Used [Debriefing Stone]: text", "Cast [Bash] [Read](x3)",
-  "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)". A new
+  "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)", "Blocked by [Guard]: pkill node (process-kill)". A new
   kind of line takes a verb and a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
 - The Worker Log's worker tabs (`WorkerLogTabRow`, from `Tabs (Simple).svg`) are pinned to the bottom of the panel: All, then
   one text tab per worker of the attached master in tracker order (`WorkerChatStore.workers`), the feed's chat
