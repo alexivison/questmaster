@@ -25,8 +25,8 @@ enum WorkerTagMetrics {
     static let titleBaseline: CGFloat = 21
     static let detailBaseline: CGFloat = 38
     /// The health pips' strip, as the tracker plate's narration strip: a band on the detail row from the disc's right edge to the plate's right
-    /// edge, which the model line is drawn over. It runs from just over the model line's top to `pipsBottomInset` above the plate's bottom.
-    static let pipsTop = 3 * Space.item
+    /// edge, which the model line is drawn over. It spans the line's ink (about 29 to 41) with 4 to spare, from `pipsTop` to `pipsBottomInset` above the plate's bottom.
+    static let pipsTop = 5 * Space.row
     static let pipsBottomInset = Space.row
     static let pipsStart = discOrigin.x + discDiameter
 

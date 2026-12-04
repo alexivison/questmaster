@@ -39,7 +39,7 @@
   every mode (`WorkerTagMetrics.timeBaseline` is `titleBaseline`, as the TUI mock draws it), so nothing moves when a worker
   switches between headless and a TUI. The model line runs on under the time's column; the title stops short of it.
   When the worker reports a health score (`WorkerTag.healthScore`, the tracker row's `health`), the detail row sits on a recessed strip
-  (`pipsTop` 30 down to `pipsBottomInset` 5 above the bottom, `panel` fill and the `strip` inner shadow, as the tracker plate's narration
+  (`pipsTop` 25 down to `pipsBottomInset` 5 above the bottom, so the model line and the TUI badge sit wholly inside it, `panel` fill and the `strip` inner shadow, as the tracker plate's narration
   strip) from the disc's right edge to the plate's right edge, with ten pips on it (`TrackerHealthPips` frames, `drawHealthPips`,
   `AppPalette.health`). The `model · effort` line and the TUI badge draw over the pips, and the time stays on the title's baseline; with no
   score the plate is as before.
