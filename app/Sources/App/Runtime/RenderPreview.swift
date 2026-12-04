@@ -133,6 +133,7 @@ enum RenderPreview {
         render(TrackerPRBadgeFixture.tallView(), size: TrackerPRBadgeFixtureMetrics.tallCanvasSize, to: "\(outputDir)/tracker-pr-badges-tall.png")
         render(TrackerPRBadgeFixture.view(unwatched: true), size: TrackerPRBadgeFixtureMetrics.canvasSize, to: "\(outputDir)/tracker-pr-badges-unwatched.png")
         render(trackerListStatusView(), size: CGSize(width: 340, height: 780), to: "\(outputDir)/tracker-list-status.png")
+        render(trackerHealthPipsView(), size: CGSize(width: 340, height: 520), to: "\(outputDir)/tracker-health-pips.png")
         render(trackerListGapsView(), size: CGSize(width: 340, height: 820), to: "\(outputDir)/tracker-list-gaps.png")
         // The status list at the shell's real tracker column width, on a wider canvas: past the column's edge shows
         // whether the plates' bands and shadows survive the list's clip.
@@ -1930,6 +1931,34 @@ enum RenderPreview {
         return TrackerRootView(
             store: store,
             navigation: NavigationStore(state: AppNavigationState(focusedRegion: selectedID == nil ? .terminal : .tracker)),
+            newSessionPresenter: NewSessionSheetPresenter(),
+            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
+        )
+        .background(AppPalette.window.swiftUI)
+    }
+
+    /// The health pips on the plates: masters at scores 1.0, 0.55 and 0.08 and one with no score, then a master with two
+    /// expanded workers at 0.55 and 0.08.
+    @MainActor
+    private static func trackerHealthPipsView() -> some View {
+        func session(_ id: String, score: Double?, role: String = "master", parent: String = "") -> TrackerSession {
+            TrackerSession(
+                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: "Example", displayColor: "lime",
+                agent: "claude", role: role, state: "idle",
+                snippet: role == "worker" ? "Ranked exact matches a..." : "Ranked exact matches and row...", parentID: parent,
+                healthScore: score, healthScoreReason: score == nil ? "" : "context 180K of 250K"
+            )
+        }
+        let sessions = [
+            session("h1", score: 1.0), session("h2", score: 0.55), session("h3", score: 0.08), session("h4", score: nil),
+            session("h5", score: 0.9),
+            session("h5-w0", score: 0.55, role: "worker", parent: "h5"), session("h5-w1", score: 0.08, role: "worker", parent: "h5"),
+        ]
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none", expandedMasterIDs: ["h5"])
+        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "example", name: "Example", color: "lime", sessions: sessions)])))
+        return TrackerRootView(
+            store: store,
+            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
             newSessionPresenter: NewSessionSheetPresenter(),
             destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
         )

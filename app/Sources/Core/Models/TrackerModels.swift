@@ -238,6 +238,12 @@ private struct WireExchange: Decodable {
     let at: String
 }
 
+/// The part of a row's `health` object the tracker reads; the rest of it is for other clients.
+private struct WireHealth: Decodable {
+    let score: Double?
+    let score_reason: String?
+}
+
 public struct TrackerSession: Decodable, Equatable {
     public var id: String
     public var title: String
@@ -274,6 +280,10 @@ public struct TrackerSession: Decodable, Equatable {
     public var lastExchange: TrackerExchange?
     /// The sub-agents the session has running. Only Claude reports them; any other agent is 0.
     public var activeSubagents: Int
+    /// The session's health, 0 (hand off) to 1 (fresh); nil when the row reports none.
+    public var healthScore: Double?
+    /// The larger term behind the score, like `context 180K of 250K`; empty when there is none.
+    public var healthScoreReason: String
     /// How the agent runs: `headless` (no terminal UI) or `tui`. Empty for a plain terminal.
     public var mode: String
     /// The model a headless worker reported at start; empty otherwise.
@@ -315,6 +325,8 @@ public struct TrackerSession: Decodable, Equatable {
         cast: TrackerCast? = nil,
         lastExchange: TrackerExchange? = nil,
         activeSubagents: Int = 0,
+        healthScore: Double? = nil,
+        healthScoreReason: String = "",
         mode: String = "",
         model: String = "",
         reasoningEffort: String = "",
@@ -350,6 +362,8 @@ public struct TrackerSession: Decodable, Equatable {
         self.cast = cast
         self.lastExchange = lastExchange
         self.activeSubagents = activeSubagents
+        self.healthScore = healthScore
+        self.healthScoreReason = healthScoreReason
         self.mode = mode
         self.model = model
         self.reasoningEffort = reasoningEffort
@@ -383,6 +397,7 @@ public struct TrackerSession: Decodable, Equatable {
         case cast
         case last_exchange
         case active_subagents
+        case health
         case mode
         case model
         case reasoning_effort
@@ -443,6 +458,9 @@ public struct TrackerSession: Decodable, Equatable {
             TrackerSession.parseInstant(wire.at).map { TrackerExchange(kind: wire.kind, at: $0) }
         }
         activeSubagents = try container.decodeIfPresent(Int.self, forKey: .active_subagents) ?? 0
+        let wireHealth = try? container.decodeIfPresent(WireHealth.self, forKey: .health)
+        healthScore = wireHealth?.score
+        healthScoreReason = wireHealth?.score_reason ?? ""
         mode = try container.decodeIfPresent(String.self, forKey: .mode) ?? ""
         model = try container.decodeIfPresent(String.self, forKey: .model) ?? ""
         reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoning_effort) ?? ""

@@ -1087,6 +1087,8 @@ struct TrackerPulseSubscription: ViewModifier {
 /// project name and the disc's side diamonds; a working session shows on its portrait's ring.
 private struct TrackerPlateArt: View {
     let artwork: TrackerPlateArtwork
+    /// The health pips on the narration row; nil draws none.
+    var healthPips: TrackerHealthPipsDraw?
 
     var body: some View {
         Canvas { context, _ in
@@ -1100,14 +1102,42 @@ private struct TrackerPlateArt: View {
             context.fillInnerShadow(artwork.titleStrip, .strip)
             if let bar = artwork.bar {
                 context.fill(bar, with: .color(AppPalette.panel.swiftUI))
+                context.fillHealthPips(healthPips, in: bar)
                 context.fillInnerShadow(bar, .strip)
             }
             if let snippetStrip = artwork.snippetStrip {
                 context.fill(snippetStrip, with: .color(AppPalette.panel.swiftUI))
+                context.fillHealthPips(healthPips, in: snippetStrip)
                 context.fillInnerShadow(snippetStrip, .strip)
             }
         }
         .silhouetteFrame(artwork.size)
+    }
+}
+
+/// The health pips a plate draws: how many are filled, and where the run starts on the narration row (the disc's right edge).
+struct TrackerHealthPipsDraw: Equatable {
+    let filled: Int
+    let startX: CGFloat
+}
+
+private extension GraphicsContext {
+    /// The pips over a narration row, clipped to its shape: filled ones in the health colour, empty ones in the well, so
+    /// the slits between them show across the whole row. The disc and the text draw over them.
+    func fillHealthPips(_ pips: TrackerHealthPipsDraw?, in strip: Path) {
+        guard let pips else { return }
+        let row = strip.boundingRect
+        let frames = TrackerHealthPips.frames(
+            start: pips.startX, end: row.maxX.rounded(),
+            minFirst: TrackerHealthPipsMetrics.firstMinWidth, firstGap: TrackerHealthPipsMetrics.firstGap, gap: TrackerHealthPipsMetrics.gap
+        )
+        drawLayer { clipped in
+            clipped.clip(to: strip)
+            for (index, frame) in frames.enumerated() {
+                let color = index < pips.filled ? AppPalette.health : AppPalette.well
+                clipped.fill(Path(CGRect(x: frame.x, y: row.minY, width: frame.width, height: row.height)), with: .color(color.swiftUI))
+            }
+        }
     }
 }
 
@@ -1179,6 +1209,8 @@ struct TrackerNameplateBackground<Text: View>: View {
     /// Whether the attached-session dot sits left of the disc: in the project colour, as the master's project name and side
     /// diamonds are. It draws outside the plate's silhouette, so it never moves the band, the hit shape or the layout.
     var showsAttachedDot = false
+    /// The session's health score; nil (no score) draws no pips.
+    var healthScore: Double? = nil
     let text: Text
 
     var body: some View {
@@ -1188,7 +1220,10 @@ struct TrackerNameplateBackground<Text: View>: View {
                 TrackerGlowView(path: artwork.glow, color: band.color)
                     .silhouetteFrame(artwork.size)
             }
-            TrackerPlateArt(artwork: artwork)
+            TrackerPlateArt(
+                artwork: artwork,
+                healthPips: healthScore.map { TrackerHealthPipsDraw(filled: TrackerHealthPips.filled(score: $0), startX: artwork.discEdge.boundingRect.maxX) }
+            )
             TrackerPortraitDisc(artwork: artwork, portrait: portrait)
             if let statusColor {
                 TrackerPortraitStatus(geometry: artwork.statusGeometry, color: statusColor, ring: ring, finishColor: finishColor)
@@ -1533,6 +1568,7 @@ private struct TrackerSessionRow: View {
                     finishColor: rendered.status.finishColor,
                     portrait: portrait,
                     showsAttachedDot: showsAttachedDot,
+                    healthScore: session.healthScore,
                     text: TrackerPlateText(
                         rendered: rendered,
                         role: role,
@@ -1558,7 +1594,7 @@ private struct TrackerSessionRow: View {
         .onChange(of: session.cast) { updateCast() }
         .onChange(of: rendered.status.kind) { updateCast() }
         .modifier(TrackerStoppedDimming(isStopped: rendered.status.kind == .stopped))
-        .help(shortcutTooltip)
+        .help(tooltip)
         .accessibilityLabel("\(session.title.isEmpty ? session.id : session.title), \(rendered.status.classification.label)")
         .contextMenu {
             Button("Edit Session…") {
@@ -1619,8 +1655,13 @@ private struct TrackerSessionRow: View {
         }
     }
 
-    private var shortcutTooltip: String {
-        guard let shortcutNumber else { return "" }
+    /// The plate's hover text: the health reason, then the switch shortcut, each on its own line.
+    private var tooltip: String {
+        [TrackerHealthPips.tooltip(for: session), shortcutTooltip].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    private var shortcutTooltip: String? {
+        guard let shortcutNumber else { return nil }
         return "Switch to session \(shortcutNumber)  \(Keymap.Command.selectSession[shortcutNumber - 1].displayGlyph)"
     }
 }

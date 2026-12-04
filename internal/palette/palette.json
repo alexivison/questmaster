@@ -26,7 +26,7 @@
     {
       "name": "well",
       "hex": "#1c2128",
-      "description": "An inactive action-bar button's recessed fill: the window colour, a step darker than the bar."
+      "description": "An inactive action-bar button's recessed fill, and an empty health pip's: the window colour, a step darker than the bar."
     },
     {
       "name": "controlBorder",
@@ -67,6 +67,11 @@
       "name": "warn",
       "hex": "#d29922",
       "description": "A warning: a missing file's icon, in every state."
+    },
+    {
+      "name": "health",
+      "hex": "#662a3f",
+      "description": "A filled health pip on a tracker plate's narration row. Empty pips take `well`."
     }
   ],
   "display": {
