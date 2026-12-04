@@ -1022,7 +1022,7 @@ func TestLoadArtifactsAtMissingSessionDoesNotCreateSessionDir(t *testing.T) {
 }
 
 func TestMarkSessionObservedFoldsStaleDoneToIdle(t *testing.T) {
-	setStateRoot(t)
+	root := setStateRoot(t)
 	id := "qm-observed-done"
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	if err := SaveSessionState(id, &SessionState{
@@ -1040,12 +1040,12 @@ func TestMarkSessionObservedFoldsStaleDoneToIdle(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	changed, err := MarkSessionObserved(id, now)
+	changed, err := MarkSessionObservedAt(root, id, now)
 	if err != nil {
 		t.Fatalf("mark observed: %v", err)
 	}
 	if !changed {
-		t.Fatal("MarkSessionObserved changed = false, want true")
+		t.Fatal("MarkSessionObservedAt changed = false, want true")
 	}
 	got, err := LoadSessionState(id)
 	if err != nil {
@@ -1117,12 +1117,12 @@ func TestMarkSessionObservedLeavesFreshDoneUnwritten(t *testing.T) {
 		t.Fatalf("read before: %v", err)
 	}
 
-	changed, err := MarkSessionObserved(id, now)
+	changed, err := MarkSessionObservedAt(root, id, now)
 	if err != nil {
 		t.Fatalf("mark observed: %v", err)
 	}
 	if changed {
-		t.Fatal("MarkSessionObserved changed = true, want false inside grace window")
+		t.Fatal("MarkSessionObservedAt changed = true, want false inside grace window")
 	}
 	after, err := os.ReadFile(SessionStatePath(root, id))
 	if err != nil {
@@ -1136,7 +1136,7 @@ func TestMarkSessionObservedLeavesFreshDoneUnwritten(t *testing.T) {
 func TestMarkSessionObservedSkipsHooklessSession(t *testing.T) {
 	root := setStateRoot(t)
 
-	changed, err := MarkSessionObserved("qm-hookless", time.Now())
+	changed, err := MarkSessionObservedAt(root, "qm-hookless", time.Now())
 	if err != nil {
 		t.Fatalf("mark observed: %v", err)
 	}

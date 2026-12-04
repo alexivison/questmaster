@@ -306,7 +306,7 @@ func (s *Snapshotter) TrackerForChange(change Change) (TrackerSnapshot, error) {
 			}
 		}
 		if next.Sessions[idx].Status == "active" {
-			_, _ = state.MarkSessionObserved(sessionID, observedAt)
+			_, _ = state.MarkSessionObservedAt(s.StateRoot(), sessionID, observedAt)
 		}
 		ss, err := state.LoadSessionStateAt(s.StateRoot(), sessionID)
 		if err != nil || ss == nil {
@@ -378,7 +378,7 @@ func (s *Snapshotter) reconcileClockTrackerRow(row *SessionSnapshot, observedAt 
 		return false, nil
 	}
 	before := *row
-	_, _ = state.MarkSessionObserved(row.ID, observedAt)
+	_, _ = state.MarkSessionObservedAt(s.StateRoot(), row.ID, observedAt)
 	ss, err := state.LoadSessionStateAt(s.StateRoot(), row.ID)
 	if err != nil {
 		return false, err
@@ -499,7 +499,7 @@ func (s *Snapshotter) cacheTracker(snapshot TrackerSnapshot) TrackerSnapshot {
 func (s *Snapshotter) observeTrackerRows(rows []tracker.SessionRow, observedAt time.Time) {
 	for _, row := range rows {
 		if row.Status == "active" {
-			_, _ = state.MarkSessionObserved(row.ID, observedAt)
+			_, _ = state.MarkSessionObservedAt(s.StateRoot(), row.ID, observedAt)
 		}
 	}
 }

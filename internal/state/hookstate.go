@@ -1301,14 +1301,9 @@ func parseArtifactTime(raw string) (time.Time, bool) {
 	return t, err == nil
 }
 
-// MarkSessionObserved folds completed turns and stale SessionStart states to
-// idle in an existing state.json. It never creates state for hookless sessions.
-func MarkSessionObserved(id string, now time.Time) (bool, error) {
-	return MarkSessionObservedAt(StateRoot(), id, now)
-}
-
-// MarkSessionObservedAt applies the same transition for an explicit state root.
-// The PR monitor uses its own root even when it runs without an app subscriber.
+// MarkSessionObservedAt folds completed turns and stale SessionStart states to
+// idle in an existing state.json under root. It never creates state for
+// hookless sessions. Callers pass the store root they read from.
 func MarkSessionObservedAt(root, id string, now time.Time) (bool, error) {
 	if now.IsZero() {
 		now = time.Now()
