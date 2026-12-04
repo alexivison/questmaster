@@ -718,8 +718,15 @@ func TestContendedAcknowledgementDoesNotResendOrRetainWaiters(t *testing.T) {
 			t.Fatalf("held lock error=%v, want a bounded acknowledgement wait", err)
 		}
 	}
-	if after := runtime.NumGoroutine(); after > before+2 {
-		t.Fatalf("cancelled acknowledgements retained goroutines: before=%d after=%d", before, after)
+	// A context deadline runs its cancel on a timer goroutine that may still be
+	// exiting when the loop returns. Wait for the count to settle; retained
+	// waiters would never settle.
+	deadline := time.Now().Add(5 * time.Second)
+	for runtime.NumGoroutine() > before+2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("cancelled acknowledgements retained goroutines: before=%d after=%d", before, runtime.NumGoroutine())
+		}
+		time.Sleep(time.Millisecond)
 	}
 	if sends != 1 || len(j.delivered) != 1 {
 		t.Fatalf("pending acknowledgement: sends=%d retained=%d, want one of each", sends, len(j.delivered))

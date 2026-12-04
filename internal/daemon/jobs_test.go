@@ -91,6 +91,13 @@ func TestOneJobsOwnerRunsAndTheOtherTakesOverWithinARetryWindow(t *testing.T) {
 
 	releasedAt := clock.Now()
 	stopJobsServer(a)
+	// The lock can stay held briefly: a child that a parallel test forked still holds
+	// a copy of the descriptor until it execs. Wait for it to be free before retrying.
+	lockPath := filepath.Join(dir, "jobs.lock")
+	waitForDaemonTestCondition(t, "jobs.lock to be released", func() bool {
+		held, err := jobsLockHeld(lockPath)
+		return err == nil && !held
+	})
 	var tookAt time.Time
 	for range int(2 * jobsRetryInterval / time.Second) {
 		clock.Advance(time.Second)
@@ -180,5 +187,9 @@ func TestPRMonitoringReportsWhetherAJobsOwnerHoldsTheLock(t *testing.T) {
 	want(MonitoringActive)
 
 	stopJobsServer(owner)
-	want(MonitoringUnavailable)
+	// Wait for the release: see TestOneJobsOwnerRunsAndTheOtherTakesOverWithinARetryWindow.
+	waitForDaemonTestCondition(t, "jobs.lock to be released", func() bool {
+		state, err := PRMonitoring(root)
+		return err == nil && state == MonitoringUnavailable
+	})
 }

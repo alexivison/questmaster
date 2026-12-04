@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -129,6 +130,44 @@ func TestRunnerRefusesCallsThatSelectAnotherServer(t *testing.T) {
 	}
 	if stubRan(dir) {
 		t.Fatal("tmux was started for a call that selects another server")
+	}
+}
+
+// recordTmuxCalls puts a stub named tmux first on PATH. The stub appends each call's
+// argv to a log and answers display-message as if no server runs, so stopServer
+// does not wait for a process. The returned function reads the log.
+func recordTmuxCalls(t *testing.T) func() []string {
+	t.Helper()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(dir, "calls.log")
+	stub := `#!/bin/sh
+printf '%s\n' "$*" >> "$QMTEST_CALLS_LOG"
+case "$*" in *display-message*) echo "no server running on stub" >&2; exit 1 ;; esac
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(bin, "tmux"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("QMTEST_CALLS_LOG", logPath)
+	return func() []string { return readLines(t, logPath) }
+}
+
+// TestStopServerClearsSessionClosedHooksBeforeKillServer pins the order of the
+// harness teardown. Stopping the server closes its session, and tmux 3.6 runs
+// session-closed hooks then, so the clear must come before kill-server.
+func TestStopServerClearsSessionClosedHooksBeforeKillServer(t *testing.T) {
+	calls := recordTmuxCalls(t)
+	stopServer(t, "/tmp/qmt-short/tmux.sock")
+	logged := calls()
+	clearAt := slices.IndexFunc(logged, func(call string) bool { return strings.HasSuffix(call, " set-hook -gu session-closed") })
+	stopAt := slices.IndexFunc(logged, func(call string) bool { return strings.HasSuffix(call, " kill-server") })
+	if clearAt < 0 || stopAt < 0 || clearAt > stopAt {
+		t.Fatalf("server stopped without clearing its session-closed hooks first; tmux calls: %q", logged)
 	}
 }
 

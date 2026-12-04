@@ -151,6 +151,11 @@ func stopServer(t testing.TB, socket string) {
 	if pidErr != nil && !isNoServer(pidErr) {
 		t.Errorf("read private tmux server pid %s: %v", socket, pidErr)
 	}
+	// Clear the session-closed hooks first. Stopping the server closes its session,
+	// and tmux 3.6 runs session-closed hooks then. An enforced hook starts a background
+	// shell that writes into the test's state root, possibly while the root is being
+	// removed. A failed clear still leaves the kill to run, as before.
+	_, _ = runTmux(context.Background(), socket, []string{"-S", socket, "set-hook", "-gu", "session-closed"})
 	_, err := runTmux(context.Background(), socket, []string{"-S", socket, "kill-server"})
 	if err != nil && !isNoServer(err) {
 		t.Errorf("kill private tmux server %s: %v", socket, err)

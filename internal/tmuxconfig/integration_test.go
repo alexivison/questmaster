@@ -3,10 +3,13 @@ package tmuxconfig_test
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
 )
@@ -55,6 +58,53 @@ func TestIntegrationRenderQuotesPaths(t *testing.T) {
 	errors, err := tmuxconfig.Check(t.Context(), paths.Config, paths.Enforced)
 	if err != nil || len(errors) != 0 {
 		t.Fatalf("Check: errors %q, err %v", errors, err)
+	}
+}
+
+// TestIntegrationCheckClearsSessionClosedHooksBeforeStopping pins the teardown of
+// Check's probe server. Stopping the server closes its session, and tmux 3.6 runs
+// session-closed hooks then, including the one that writes a marker into the state
+// root. So Check must clear those hooks before kill-server.
+func TestIntegrationCheckClearsSessionClosedHooksBeforeStopping(t *testing.T) {
+	tmuxtest.RequireIntegration(t)
+	root := filepath.Join(t.TempDir(), "state")
+	if err := prepareConfig(t, root); err != nil {
+		t.Fatal(err)
+	}
+	calls := recordTmuxCalls(t)
+	paths := tmuxconfig.Paths(root)
+	if errs, err := tmuxconfig.Check(t.Context(), paths.Config, paths.Enforced); err != nil || len(errs) != 0 {
+		t.Fatalf("Check: errors %q, err %v", errs, err)
+	}
+	logged := calls()
+	clearAt := slices.IndexFunc(logged, func(call string) bool { return strings.HasSuffix(call, " set-hook -gu session-closed") })
+	stopAt := slices.IndexFunc(logged, func(call string) bool { return strings.HasSuffix(call, " kill-server") })
+	if clearAt < 0 || stopAt < 0 || clearAt > stopAt {
+		t.Fatalf("probe server stopped without clearing its session-closed hooks first; tmux calls: %q", logged)
+	}
+}
+
+// recordTmuxCalls puts a tmux shim first on PATH. The shim appends each call's
+// arguments to a log and then runs the real tmux. The returned function reads the log.
+func recordTmuxCalls(t *testing.T) func() []string {
+	t.Helper()
+	tmuxPath, err := exec.LookPath("tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "calls.log")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + config.ShellQuote(logPath) + "\nexec " + config.ShellQuote(tmuxPath) + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() []string {
+		data, err := os.ReadFile(logPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(strings.TrimSpace(string(data)), "\n")
 	}
 }
 

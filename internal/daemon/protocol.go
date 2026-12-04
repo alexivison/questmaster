@@ -31,6 +31,8 @@ type Config struct {
 	ClockInterval                            time.Duration
 	LoginEnvironmentRunner                   LoginEnvironmentRunner
 	Exec                                     func(string, []string, []string) error
+	// ProbeTimeout bounds a candidate build's version probe; zero means upgradeProbeTimeout.
+	ProbeTimeout time.Duration
 	// OnLifetimeLockWait is a test hook called once when Ensure waits on a daemon lifetime lock.
 	OnLifetimeLockWait func()
 	Clock              func() time.Time // nil means time.Now; tests inject a fake

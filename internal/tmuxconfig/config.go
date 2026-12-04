@@ -335,6 +335,10 @@ func Check(ctx context.Context, file string, enforced ...string) ([]string, erro
 	defer func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
+		// Clear the session-closed hooks first. Stopping the server closes its
+		// session, and tmux 3.6 runs session-closed hooks then, so the state-root
+		// hook would write its marker after Check returned.
+		_, _ = server.Run(stopCtx, "set-hook", "-gu", "session-closed")
 		_, _ = server.Run(stopCtx, "kill-server")
 	}()
 	if _, err := server.Run(ctx, "new-session", "-d", "-s", "qm-config-check", "sleep 60"); err != nil {

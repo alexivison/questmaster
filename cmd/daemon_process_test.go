@@ -603,6 +603,23 @@ func TestDaemonStartDoesNotRestartAfterStop(t *testing.T) {
 	cleanupNeeded = false
 }
 
+// staleSocket leaves a socket file that nothing listens on, as a crashed daemon does.
+// It binds without ever listening. A listener closed in this process can stay
+// connectable: a child that a parallel test forks keeps its copy of the descriptor
+// until it execs, so a dial would connect and be reset instead of refused.
+func staleSocket(t *testing.T, path string) {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindErr := syscall.Bind(fd, &syscall.SockaddrUnix{Name: path})
+	syscall.Close(fd)
+	if bindErr != nil {
+		t.Fatal(bindErr)
+	}
+}
+
 func TestDaemonStaleSocketAndLongRoot(t *testing.T) {
 	for _, long := range []bool{false, true} {
 		t.Run(fmt.Sprint("long=", long), func(t *testing.T) {
@@ -619,14 +636,7 @@ func TestDaemonStaleSocketAndLongRoot(t *testing.T) {
 				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 					t.Fatal(err)
 				}
-				ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				ln.SetUnlinkOnClose(false)
-				if err := ln.Close(); err != nil {
-					t.Fatal(err)
-				}
+				staleSocket(t, path)
 			}
 			status := h.must("daemon", "start")
 			socket := status["socket"].(string)

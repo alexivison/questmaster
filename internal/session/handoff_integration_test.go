@@ -215,11 +215,25 @@ exec sleep 600
 		t.Fatal(err)
 	}
 	marker := filepath.Join(stopped.Cwd, "handoff-received")
-	waitForFile(t, marker)
-	if data, err := os.ReadFile(marker); err != nil || !strings.HasSuffix(string(data), noteText[stopped.SessionID]) {
-		t.Fatalf("continued worker's initial prompt = %q, %v", data, err)
-	}
+	waitForPromptEnding(t, marker, noteText[stopped.SessionID])
 	if n, err := svc.Store.HandoffNote(stopped.SessionID); err != nil || n.Note != "" {
 		t.Fatalf("continued note = %+v, %v", n, err)
+	}
+}
+
+// waitForPromptEnding waits until path holds a prompt that ends with note. The marker
+// existing does not show that the prompt under test has been written, so the wait is on its content.
+func waitForPromptEnding(t *testing.T, path, note string) {
+	t.Helper()
+	deadline := time.Now().Add(sessionIntegrationWaitTimeout)
+	for {
+		data, err := os.ReadFile(path)
+		if err == nil && strings.HasSuffix(string(data), note) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("continued worker's initial prompt = %q, %v", data, err)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
