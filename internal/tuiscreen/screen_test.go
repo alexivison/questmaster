@@ -1,17 +1,17 @@
-package session
+package tuiscreen
 
 import (
 	"strings"
 	"testing"
 )
 
-// The screens are invented, drawn to the layouts tuiScreenRefusal documents: a rule
+// The screens are invented, drawn to the layouts Refusal documents: a rule
 // above and below the input box, status lines under it.
 var testRule = strings.Repeat("─", 40)
 
 func screen(lines ...string) string { return strings.Join(lines, "\n") }
 
-func TestTUIScreenRefusal(t *testing.T) {
+func TestRefusal(t *testing.T) {
 	const (
 		dim   = "\x1b[2m"
 		reset = "\x1b[0m"
@@ -144,7 +144,7 @@ func TestTUIScreenRefusal(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := tuiScreenRefusal(tc.harness, tc.screen)
+			got := Refusal(tc.harness, tc.screen)
 			if tc.refused == "" {
 				if got != "" {
 					t.Fatalf("refused an idle TUI: %s", got)

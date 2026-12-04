@@ -18,6 +18,7 @@ import (
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
+	"github.com/alexivison/questmaster/internal/tuiscreen"
 	"github.com/alexivison/questmaster/internal/workerfeed"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -131,7 +132,9 @@ func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message str
 	if err != nil {
 		return "", err
 	}
-	s.recordInstructions(senderID, targetID, sender, recipient, message)
+	if delivery != "" { // a held message reached nobody, so the Worker Log does not show it
+		s.recordInstructions(senderID, targetID, sender, recipient, message)
+	}
 	return delivery, nil
 }
 
@@ -194,14 +197,55 @@ func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tm
 	if indirected {
 		msg = pointerPrefix + msg
 	}
-	if err := handle.Client().Send(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, msg).Err; err != nil {
+	client := handle.Client()
+	return keystrokeDelivery(client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, msg, keystrokeCheck(client, m, nil)).Err)
+}
+
+// errPaneNotAtPrompt means a keystroke fallback found its pane not at its input
+// box, so it typed nothing. keystrokeDelivery reports it as a held delivery.
+var errPaneNotAtPrompt = errors.New("pane is not at its prompt")
+
+// keystrokeCheck is the readiness check a keystroke fallback runs under the pane's
+// send lock, once the pane is resolved, just before it types. A Claude pane is typed
+// into only at its idle input box: a dialog, such as the workspace-trust prompt, would
+// take the Enter as its answer, and Questmaster never answers one. Other harnesses are
+// typed into as before. commit, when set, is the caller's own check and runs after this one.
+func keystrokeCheck(client *tmux.Client, m state.Manifest, commit func() error) func(context.Context, string) error {
+	claude := m.AgentName() == "claude"
+	return func(ctx context.Context, pane string) error {
+		if claude {
+			screen, err := client.CaptureScreen(ctx, pane)
+			if err != nil {
+				return err
+			}
+			if tuiscreen.Refusal("claude", screen) != "" {
+				return errPaneNotAtPrompt
+			}
+		}
+		if commit != nil {
+			return commit()
+		}
+		return nil
+	}
+}
+
+// keystrokeDelivery is what a keystroke send came to: submitted once its text and
+// Enter are typed, held (nothing typed) when the pane was not at its prompt, and an
+// error otherwise.
+func keystrokeDelivery(err error) (Delivery, error) {
+	switch {
+	case errors.Is(err, errPaneNotAtPrompt):
+		return "", nil
+	case err != nil:
 		return "", err
 	}
 	return DeliverySubmitted, nil
 }
 
 // Delivery says how far a message got. Neither label says the agent read it.
-// The zero value means the message was held and nothing was sent.
+// The zero value means the message was held and nothing was sent. A held alert is
+// tried again on the job's next pass; a held direct send is not queued, so its sender
+// sends it again.
 type Delivery string
 
 const (
@@ -215,9 +259,10 @@ const (
 
 // BroadcastResult distinguishes "no registered workers" from "registered but none reachable."
 type BroadcastResult struct {
-	Registered int // total workers in manifest
-	Accepted   int // workers whose native socket accepted the message
-	Submitted  int // workers whose pane got the message through tmux send-keys
+	Registered int      // total workers in manifest
+	Accepted   int      // workers whose native socket accepted the message
+	Submitted  int      // workers whose pane got the message through tmux send-keys
+	Held       []string // workers whose pane was not at its prompt, so nothing was typed into it
 }
 
 // BroadcastFrom sends a message with sender provenance to all workers of a master session.
@@ -281,12 +326,16 @@ func (s *Service) broadcastTo(ctx context.Context, workers []string, senderID st
 			errs = append(errs, fmt.Errorf("send to %q: %w", wid, err))
 			continue
 		}
-		s.recordInstructions(senderID, wid, sender, recipient, message)
+		if delivery != "" { // a held message reached nobody, so the Worker Log does not show it
+			s.recordInstructions(senderID, wid, sender, recipient, message)
+		}
 		switch delivery {
 		case DeliveryAccepted:
 			result.Accepted++
 		case DeliverySubmitted:
 			result.Submitted++
+		case "":
+			result.Held = append(result.Held, wid)
 		}
 	}
 	return result, errors.Join(errs...)
@@ -454,7 +503,9 @@ func (s *Service) Report(ctx context.Context, sessionID, message string) (Delive
 	if err != nil {
 		return "", err
 	}
-	_ = workerfeed.RecordChatEntryAt(s.store.Root(), sessionID, "report", message, time.Now().UTC())
+	if delivery != "" { // a held report reached nobody, so the Worker Log does not show it
+		_ = workerfeed.RecordChatEntryAt(s.store.Root(), sessionID, "report", message, time.Now().UTC())
+	}
 	return delivery, nil
 }
 

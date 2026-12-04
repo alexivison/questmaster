@@ -1,6 +1,11 @@
 package cmd
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -52,12 +57,19 @@ Use --message-file <path> or --message-file - for file or stdin input.`,
 				if err != nil {
 					return err
 				}
-				return writeJSON(cmd.OutOrStdout(), struct {
-					Recipient  string `json:"recipient"`
-					Registered int    `json:"registered"`
-					Accepted   int    `json:"accepted"`
-					Submitted  int    `json:"submitted"`
-				}{recipient, result.Registered, result.Accepted, result.Submitted})
+				out := struct {
+					Recipient  string   `json:"recipient"`
+					Registered int      `json:"registered"`
+					Accepted   int      `json:"accepted"`
+					Submitted  int      `json:"submitted"`
+					Held       []string `json:"held,omitempty"`
+					Note       string   `json:"note,omitempty"`
+				}{recipient, result.Registered, result.Accepted, result.Submitted, result.Held, ""}
+				if len(result.Held) > 0 {
+					out.Note = heldNote(result.Held)
+					warnHeld(cmd, out.Note)
+				}
+				return writeJSON(cmd.OutOrStdout(), out)
 			default:
 				sender, err := discoverSessionRouted(ctx, store, router)
 				if err != nil {
@@ -71,12 +83,49 @@ Use --message-file <path> or --message-file - for file or stdin input.`,
 					return err
 				}
 			}
+			var note string
+			if delivery == "" {
+				note = heldNote([]string{recipient})
+				warnHeld(cmd, note)
+			}
 			return writeJSON(cmd.OutOrStdout(), struct {
 				Recipient string           `json:"recipient"`
 				Delivery  message.Delivery `json:"delivery"`
-			}{recipient, delivery})
+				Note      string           `json:"note,omitempty"`
+			}{recipient, delivery, note})
 		},
 	}
 	cmd.Flags().StringVar(&messageFile, "message-file", "", "read message from a file, or '-' for stdin")
 	return cmd
+}
+
+// errReportHeld is a launcher's report that the master's pane did not take. Nothing
+// was typed, so the report is not marked reported and its question stays open.
+var errReportHeld = errors.New("report not delivered: the master's pane is not at its prompt (it may be showing a dialog), so nothing was typed into it")
+
+// reportToMaster is a launcher's report to its master. A held report is an error, so
+// the launcher logs it instead of dropping it.
+func reportToMaster(ctx context.Context, store *state.Store, router *tmuxroute.Router, sessionID, text string) error {
+	delivery, err := message.NewServiceWithRouter(store, router).Report(ctx, sessionID, text)
+	if err != nil {
+		return err
+	}
+	if delivery == "" {
+		return errReportHeld
+	}
+	return nil
+}
+
+// heldNote says what a send did not do: the keystroke fallback found the recipients'
+// panes not at their prompt, so nothing was typed into them.
+func heldNote(recipients []string) string {
+	if len(recipients) == 1 {
+		return fmt.Sprintf("Nothing was delivered to %s: its pane is not at its prompt (it may be showing a dialog), so nothing was typed into it. Send the message again later.", recipients[0])
+	}
+	return fmt.Sprintf("Nothing was delivered to %s: their panes are not at their prompt (they may be showing a dialog), so nothing was typed into them. Send the message again later.", strings.Join(recipients, ", "))
+}
+
+// warnHeld repeats a held note on stderr, where a sender reads it as plain text.
+func warnHeld(cmd *cobra.Command, note string) {
+	fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", note)
 }

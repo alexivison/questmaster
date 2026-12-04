@@ -42,7 +42,7 @@ const (
 //   - its state is idle or done;
 //   - both have held, without a break, for IdleReturnGrace;
 //   - the switch itself, under the session's locks, finds the TUI at rest: no
-//     dialog, an empty input line (SwitchToHeadless, tuiScreenRefusal).
+//     dialog, an empty input line (SwitchToHeadless, tuiscreen.Refusal).
 type IdleReturnJob struct {
 	service *Service
 	router  *tmuxroute.Router

@@ -14,6 +14,7 @@ import (
 	"github.com/alexivison/questmaster/internal/sessionactivity"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tuiscreen"
 	"github.com/alexivison/questmaster/internal/workerfeed"
 )
 
@@ -196,7 +197,7 @@ func (s *Service) requireQuietTUI(ctx context.Context, m state.Manifest, pane tm
 	if err != nil {
 		return err
 	}
-	if reason := tuiScreenRefusal(m.AgentName(), screen); reason != "" {
+	if reason := tuiscreen.Refusal(m.AgentName(), screen); reason != "" {
 		return refuse("worker %s's TUI is not at rest: %s", id, reason)
 	}
 	return nil

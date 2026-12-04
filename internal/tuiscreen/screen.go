@@ -1,4 +1,8 @@
-package session
+// Package tuiscreen says from a harness TUI's visible screen whether the TUI is at
+// rest: at its idle input box, with no dialog up and no typed text. A switch back to
+// headless asks it before stopping the TUI, and a keystroke send asks it before typing
+// into the pane.
+package tuiscreen
 
 import (
 	"regexp"
@@ -7,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// tuiScreenRefusal reads a TUI pane's visible screen (with its escape sequences,
+// Refusal reads a TUI pane's visible screen (with its escape sequences,
 // see tmux.Client.CaptureScreen) and says why it is not safe to take the TUI away:
 // a dialog is up, text is typed in the input line, and a switch would lose it, or the screen is not one this check
 // knows. It returns "" only when it positively recognises the idle input box of
@@ -23,7 +27,7 @@ import (
 // box is a refusal by itself, and the hint lines the dialogs print are checked as well.
 // Codex's layout is from its source and one idle pane; no live Codex session has
 // confirmed how its dialogs look.
-func tuiScreenRefusal(harness, screen string) string {
+func Refusal(harness, screen string) string {
 	lines := screenLines(screen)
 	switch harness {
 	case "claude":

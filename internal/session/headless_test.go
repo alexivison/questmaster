@@ -23,6 +23,9 @@ const idleClaudeScreen = "● Renamed the helper.\n\n" +
 	"────────────────────────────────────────\n" +
 	"  ? for shortcuts"
 
+// testRule is a full-width rule, as Claude draws it around its input box.
+var testRule = strings.Repeat("─", 40)
+
 const returnResumeID = "6f1c2d3e-0000-4000-8000-000000000001"
 
 // returnFixture is a live Claude worker running as a TUI, resting at an empty

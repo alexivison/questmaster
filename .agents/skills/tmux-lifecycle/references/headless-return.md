@@ -4,8 +4,8 @@ A worker that jumped to its TUI (`references/headless-claude-jump.md`) goes back
 launcher by `questmaster headless <id>` (the `headless` serve mutation, both
 `session.SwitchToHeadless`) or by the daemon's `tui-idle-return` job
 (`session.IdleReturnJob`). Both are `Service.returnToHeadless`. Claude, Pi and Codex share it; the
-harness-specific parts are the screen layout (`tui_screen.go`) and the conversation's record of
-its model and effort (`agent.Runtime.ConversationRuntime`).
+harness-specific parts are the screen layout (`internal/tuiscreen/screen.go`) and the
+conversation's record of its model and effort (`agent.Runtime.ConversationRuntime`).
 
 ## The switch
 
@@ -23,7 +23,7 @@ note; a stopped worker (Continue resumes it as a TUI); a state that is not `idle
 `starting` row that has been quiet for 15 s counts as idle, as the tracker folds it, so a TUI that
 has been up that long qualifies); and a screen that is not an empty input box.
 
-1. **Screen check** (`tuiScreenRefusal`, a `capture-pane -p -e` of the visible screen): Claude's
+1. **Screen check** (`tuiscreen.Refusal`, a `capture-pane -p -e` of the visible screen): Claude's
    input box is one `❯` line between the last two full-width `─` rules (Claude puts the session's name in the upper one, which a rule may carry), Pi's is the empty editor
    between them, Codex's is the last `›` composer line with a footer under it. Dim text is a
    placeholder or a suggestion and counts as empty; normal-intensity text is typed text. A screen

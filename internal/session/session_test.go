@@ -2022,7 +2022,7 @@ func TestSpawn_FromMasterPassesPromptAsFirstTurn(t *testing.T) {
 // exchange; only the master's later message does.
 func TestSpawn_PromptLeavesExchangeUntilMasterRelays(t *testing.T) {
 	t.Parallel()
-	svc, _ := setupService(t)
+	svc, runner := setupService(t)
 	counter := int64(5200)
 	svc.Now = func() int64 { counter++; return counter }
 	masterID := "qm-master"
@@ -2067,6 +2067,14 @@ func TestSpawn_PromptLeavesExchangeUntilMasterRelays(t *testing.T) {
 		t.Fatalf("make the worker a TUI worker: %v", err)
 	}
 	svc.Router = tmuxroute.New(svc.Store, map[string]*tmux.Client{"questmaster": svc.Client}, func() string { return "questmaster" }, nil)
+	// The fake pane is at its prompt, as a worker is when it takes a relay.
+	base := runner.fn
+	runner.fn = func(ctx context.Context, args ...string) (string, error) {
+		if args[0] == "capture-pane" {
+			return idleClaudeScreen, nil
+		}
+		return base(ctx, args...)
+	}
 	relay := message.NewServiceWithRouter(svc.Store, svc.Router)
 	if _, err := relay.RelayFrom(t.Context(), masterID, result.SessionID, "follow up"); err != nil {
 		t.Fatalf("relay from master: %v", err)

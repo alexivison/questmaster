@@ -93,8 +93,5 @@ func (s *Service) notifyPane(ctx context.Context, m state.Manifest, handle tmuxr
 	if err != nil || busy {
 		return "", err
 	}
-	if err := client.SendWithCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, text, beforeSend).Err; err != nil {
-		return "", err
-	}
-	return DeliverySubmitted, nil
+	return keystrokeDelivery(client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, text, keystrokeCheck(client, m, beforeSend)).Err)
 }

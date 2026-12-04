@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -190,12 +191,32 @@ func createWorkerManifest(t *testing.T, store *state.Store, id, parentID string)
 }
 
 func newService(store *state.Store, runner tmux.Runner) *Service {
-	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": tmux.NewClient(runner)}, func() string { return "dev_previous" }, nil)
+	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": tmux.NewClient(idlePromptScreen(runner))}, func() string { return "dev_previous" }, nil)
 	svc := NewServiceWithRouter(store, router)
 	// A send to a headless worker that is not taking messages waits for it; a
 	// test that expects the refusal must not wait the production five seconds.
 	svc.inboxWait = 20 * time.Millisecond
 	return svc
+}
+
+// promptRule is a full-width rule, as Claude draws it around its input box.
+var promptRule = strings.Repeat("─", 40)
+
+// idleClaudePrompt is the screen of an ordinary Claude pane at its prompt: an empty
+// input box between two rules, with a status line under it.
+var idleClaudePrompt = "● Renamed the helper.\n\n" + promptRule + "\n❯ \n" + promptRule + "\n  ? for shortcuts"
+
+// idlePromptScreen answers the visible-screen query a keystroke send makes
+// (capture-pane -e) with idleClaudePrompt, and passes every other command to runner.
+// A Claude pane is typed into only at its prompt (keystrokeCheck), so a test whose
+// runner does not model the screen gets an ordinary pane.
+func idlePromptScreen(runner tmux.Runner) tmux.Runner {
+	return &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "capture-pane" && slices.Contains(args, "-e") {
+			return idleClaudePrompt, nil
+		}
+		return runner.Run(ctx, args...)
+	}}
 }
 
 func flagValue(args []string, flag string) string {

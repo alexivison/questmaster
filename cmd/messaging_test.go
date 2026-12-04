@@ -5,6 +5,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,9 +79,25 @@ func messagingRunner(live ...string) *mockRunner {
 	}}
 }
 
+// sendRule is a full-width rule, as Claude draws it around its input box.
+var sendRule = strings.Repeat("─", 40)
+
+// sendPromptScreen is an ordinary Claude pane at its prompt: an empty input box between two rules.
+var sendPromptScreen = "● Done.\n\n" + sendRule + "\n❯ \n" + sendRule + "\n  ? for shortcuts"
+
+// sendTrustDialog is Claude's workspace-trust prompt for a folder it has not trusted.
+// The screen is invented, as in the message package's dialog test.
+var sendTrustDialog = "Accessing workspace:\n\n/tmp/untrusted-folder\n\n" +
+	"Quick safety check: Is this a project you created or one you trust?\n\n" +
+	"❯ 1. No, exit\n  2. Yes, I trust this folder\n\n" +
+	"Enter to confirm · Esc to cancel"
+
 type sendCaptureRunner struct {
 	live  map[string]bool
 	sends []string
+	// screen is what a keystroke send reads from a pane (capture-pane -e). It starts at
+	// an ordinary prompt, where a Claude pane takes text.
+	screen string
 }
 
 func newSendCaptureRunner(live ...string) *sendCaptureRunner {
@@ -88,7 +105,7 @@ func newSendCaptureRunner(live ...string) *sendCaptureRunner {
 	for _, s := range live {
 		liveSet[s] = true
 	}
-	return &sendCaptureRunner{live: liveSet}
+	return &sendCaptureRunner{live: liveSet, screen: sendPromptScreen}
 }
 
 func (r *sendCaptureRunner) Run(_ context.Context, args ...string) (string, error) {
@@ -115,6 +132,9 @@ func (r *sendCaptureRunner) Run(_ context.Context, args ...string) (string, erro
 		return "", nil
 	}
 	if len(args) >= 1 && args[0] == "capture-pane" {
+		if slices.Contains(args, "-e") {
+			return r.screen, nil
+		}
 		return "captured output", nil
 	}
 	return "", &tmux.ExitError{Code: 1}

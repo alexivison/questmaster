@@ -102,8 +102,8 @@ func TestHookCodexSessionStartSourceDecidesState(t *testing.T) {
 }
 
 // notifyTmuxRunner stands in for tmux so message.Notify can reach its send
-// path: the recipient is alive, no client is typing, and no native socket
-// exists under the temporary state root.
+// path: the recipient is alive, no client is typing, no native socket exists
+// under the temporary state root, and the Claude pane is at its prompt.
 type notifyTmuxRunner struct {
 	sendKeys int
 }
@@ -119,6 +119,9 @@ func (r *notifyTmuxRunner) Run(_ context.Context, args ...string) (string, error
 			return "%0\t0", nil
 		}
 		return "0", nil
+	case "capture-pane":
+		// A Claude pane takes a keystroke alert only at its input box.
+		return sendPromptScreen, nil
 	case "send-keys":
 		if args[len(args)-1] != "Enter" {
 			r.sendKeys++

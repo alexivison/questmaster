@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 
-	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/piheadless"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -31,8 +30,7 @@ func newAgentPiCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute
 					if err != nil {
 						return err
 					}
-					_, err = message.NewServiceWithRouter(store, router).Report(ctx, sessionID, text)
-					return err
+					return reportToMaster(ctx, store, router, sessionID, text)
 				},
 				ClosedMidTurn: closedMidTurnRecorder(store, sessionID),
 			})
