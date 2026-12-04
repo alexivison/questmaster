@@ -61,6 +61,7 @@ func (o healthObservation) apply(ss *state.SessionState) bool {
 	if o.compacted {
 		// The next request supplies the size of the compacted context.
 		current.Size.ContextTokens = 0
+		current.BaselineTokens = 0
 		current.Compactions++
 		if !overtaken(o.at, current.LastCompactionAt) {
 			current.LastCompactionAt = o.at
@@ -77,6 +78,7 @@ func (o healthObservation) apply(ss *state.SessionState) bool {
 	}
 	if o.sampleUsage && !overtaken(o.at, current.LastCompactionAt) && !overtaken(o.at, current.ContextUsage.ObservedAt) {
 		current.ContextUsage = o.usage
+		current.NoteContext(o.usage.Tokens)
 	}
 	return *current != previous
 }

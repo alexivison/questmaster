@@ -414,6 +414,13 @@ func (s *FileChangeSource) classify(path string) Change {
 				TmuxHooks: TmuxHookUpdate{Notifications: []tmuxconfig.HookNotification{hook}},
 			}
 		}
+		if base == state.HealthSettingsFile {
+			// The hand-off limit sets every session's score and the snapshot's
+			// own health_limit_tokens.
+			change := topicChange(topicTracker)
+			change.BroadTracker = true
+			return change
+		}
 		if base == state.ProjectMemoryDir {
 			// The directory appearing or going away can change the switches, so
 			// the tracker is rebuilt after the watch above is in place.

@@ -221,6 +221,7 @@ struct SettingsSheetView: View {
                     roleSection(group)
                         .zIndex(RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == group.role ? 1 : 0)
                 }
+                SessionHealthSection(model: model)
             }
         }
     }
@@ -273,6 +274,7 @@ struct SettingsSheetView: View {
     private func roleField(role: String, field: RoleDefaultField, title: String, description: String, isLoading: Bool) -> some View {
         let agent = model.state.selectedAgent
         let focused = !model.isAvailabilityToggleFocused(for: agent)
+            && !model.healthLimitFocused
             && RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == role
             && model.state.focusedField == field
         let unavailable = !model.canUseAvailability(for: agent)
@@ -381,10 +383,13 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var displayStop = DisplayStop.sprite(.attached)
     @Published private(set) var reviewerEditing = false
     @Published private(set) var reviewerFocusNonce = 0
+    /// The Models page's Session health stop has the keys. No agent field or the agent switch does then.
+    @Published private(set) var healthLimitFocused = false
     @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
     let projects: SettingsProjectsModel
     let projectSettings: ProjectSettingsModel
     let memory: MemoryPageModel
+    let health: SessionHealthSettingsModel
     let tmux: TmuxSettingsPageModel
     /// The pages' changes redraw the sheet too, since its error row belongs to the sheet.
     private var childChanges: [AnyCancellable] = []
@@ -421,11 +426,13 @@ final class SettingsSheetModel: ObservableObject {
         projects = SettingsProjectsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         projectSettings = ProjectSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         memory = MemoryPageModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
+        health = SessionHealthSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         tmux = TmuxSettingsPageModel(mutationClient: presentation.mutationClient, openEditor: presentation.openTmuxConfig)
         childChanges = [
             projects.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             projectSettings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             memory.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
+            health.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
         ]
         projects.onOpenProject = { [weak self] projectID in
             self?.selectSection(.project(projectID))
@@ -440,7 +447,7 @@ final class SettingsSheetModel: ObservableObject {
 
     /// A page's failed save, whichever page it came from, shows in the sheet's error row.
     var visibleError: String? {
-        errorMessage ?? projects.errorMessage ?? projectSettings.errorMessage ?? memory.errorMessage
+        errorMessage ?? projects.errorMessage ?? projectSettings.errorMessage ?? memory.errorMessage ?? health.errorMessage
     }
 
     var isAvailabilityLoaded: Bool { availability != nil }
@@ -708,6 +715,7 @@ final class SettingsSheetModel: ObservableObject {
         case .modelsAndReasoning:
             state.focusedRoleIndex = 0
             state.focusedField = .model
+            healthLimitFocused = false
             focusedAvailabilityToggleAgent = canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
         case .projects:
             projects.showFirstRow()
@@ -810,19 +818,26 @@ final class SettingsSheetModel: ObservableObject {
             return
         }
         focusedAvailabilityToggleAgent = nil
+        healthLimitFocused = false
         state.focusedRoleIndex = roleIndex
         state.focusedField = field
     }
 
     func selectTab(_ index: Int) {
         state.selectTab(index)
-        focusedAvailabilityToggleAgent = canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
+        refocusAfterTabChange()
         sinkNonce += 1
+    }
+
+    /// A new tab keeps the Session health stop when it has the keys, as that stop is the same on every tab. Otherwise a
+    /// disabled agent puts the focus on its switch, and an enabled one on the field it had.
+    private func refocusAfterTabChange() {
+        focusedAvailabilityToggleAgent = healthLimitFocused || canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
     }
 
     private func moveTab(_ delta: Int) {
         state.moveTab(delta)
-        focusedAvailabilityToggleAgent = canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
+        refocusAfterTabChange()
         sinkNonce += 1
     }
 
@@ -926,6 +941,10 @@ final class SettingsSheetModel: ObservableObject {
         }
         switch section {
         case .modelsAndReasoning:
+            if healthLimitFocused {
+                // A value stop: h and l change it, and Return has nothing to open.
+                return
+            }
             if isAvailabilityToggleFocused(for: state.selectedAgent) {
                 setAgentEnabled(state.selectedAgent, enabled: !isAgentEnabled(state.selectedAgent))
             } else {
@@ -1015,7 +1034,11 @@ final class SettingsSheetModel: ObservableObject {
     private func changeValue(_ delta: Int) {
         switch section {
         case .modelsAndReasoning:
-            cycleFocusedValue(delta)
+            if healthLimitFocused {
+                health.step(delta)
+            } else {
+                cycleFocusedValue(delta)
+            }
         case .display:
             if case .sprite(let setting) = displayStop {
                 setSpriteSize(spriteSize(for: setting).stepped(by: delta), for: setting)
@@ -1029,27 +1052,51 @@ final class SettingsSheetModel: ObservableObject {
         }
     }
 
-    /// The Models stops, top to bottom: the master's model and reasoning, the worker's, then the agent switch, and round again.
+    /// A stop on the Models page.
+    private enum ModelsStop: Equatable {
+        case field(Int)
+        case health
+        case agentSwitch
+    }
+
+    /// The Models stops in the order j walks them, wrapping: the master's model and reasoning, the worker's, the hand-off limit,
+    /// then the agent switch, and round again. A disabled agent has no fields, so only the limit and the switch.
     private func moveModelsFocus(_ delta: Int) {
         state.endPickerSearch()
         let agent = state.selectedAgent
-        guard canUseAvailability(for: agent) else {
-            focusedAvailabilityToggleAgent = agent
-            sinkNonce += 1
-            return
-        }
-        let current = state.focusedRoleIndex * 2 + (state.focusedField == .model ? 0 : 1)
-        if focusedAvailabilityToggleAgent == agent {
-            focusedAvailabilityToggleAgent = nil
-            let target = delta > 0 ? 0 : RoleDefaultsSettingsModel.focusableFieldCount - 1
-            state.focusedRoleIndex = target / 2
-            state.focusedField = target.isMultiple(of: 2) ? .model : .effort
-        } else if (delta < 0 && current == 0) || (delta > 0 && current == RoleDefaultsSettingsModel.focusableFieldCount - 1) {
-            focusedAvailabilityToggleAgent = agent
+        let fields = canUseAvailability(for: agent) ? (0..<RoleDefaultsSettingsModel.focusableFieldCount).map(ModelsStop.field) : []
+        let stops = fields + [.health, .agentSwitch]
+        let current: ModelsStop
+        if healthLimitFocused {
+            current = .health
+        } else if focusedAvailabilityToggleAgent == agent {
+            current = .agentSwitch
         } else {
-            state.moveFocus(delta)
+            current = .field(state.focusedRoleIndex * 2 + (state.focusedField == .model ? 0 : 1))
+        }
+        let target: ModelsStop
+        if let index = stops.firstIndex(of: current) {
+            target = stops[((index + delta) % stops.count + stops.count) % stops.count]
+        } else {
+            // The focus sits on a field the disabled agent no longer has.
+            target = delta > 0 ? stops[0] : stops[stops.count - 1]
+        }
+        healthLimitFocused = target == .health
+        focusedAvailabilityToggleAgent = target == .agentSwitch ? agent : nil
+        if case .field(let index) = target {
+            state.focusedRoleIndex = index / 2
+            state.focusedField = index.isMultiple(of: 2) ? .model : .effort
         }
         sinkNonce += 1
+    }
+
+    /// The Session health stop's click: the stop is focused, any model search ends, and the limit steps.
+    func stepHealthLimit(_ delta: Int) {
+        state.endPickerSearch()
+        focusedAvailabilityToggleAgent = nil
+        healthLimitFocused = true
+        sinkNonce += 1
+        health.step(delta)
     }
 
     /// The Display page's stops in order, wrapping: the two sprite sizes, then the reviewer command. j and k move between them.

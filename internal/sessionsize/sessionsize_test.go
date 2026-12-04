@@ -172,6 +172,39 @@ func TestUpdateRestartsWhenFileChangesOrShrinks(t *testing.T) {
 	}
 }
 
+func TestUpdateKeepsTheSmallestContextAsBaseline(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	claude := filepath.Join(dir, "claude.jsonl")
+	writeLines(t, claude,
+		claudeEntry("msg_1", "req_1", 3, 10, 5000, 0, ""),
+		claudeEntry("msg_2", "req_2", 3, 10, 9000, 0, ""),
+		claudeEntry("msg_3", "req_3", 3, 10, 7000, 0, ""),
+	)
+	var conv state.ConversationState
+	Update("claude", claude, &conv)
+	if conv.BaselineTokens != 5003 {
+		t.Fatalf("claude baseline = %d, want the first request's 5003", conv.BaselineTokens)
+	}
+	// A transcript rewritten shorter is measured afresh, baseline included.
+	writeLines(t, claude, claudeEntry("msg_9", "req_9", 1, 1, 8000, 0, ""))
+	Update("claude", claude, &conv)
+	if conv.BaselineTokens != 8001 {
+		t.Fatalf("baseline after a rewrite = %d, want 8001", conv.BaselineTokens)
+	}
+
+	codex := filepath.Join(dir, "rollout.jsonl")
+	writeLines(t, codex,
+		codexEvent(2000, 0, 50, 2050, 2000, 100000),
+		codexEvent(5000, 1200, 130, 5130, 3000, 100000),
+	)
+	var codexConv state.ConversationState
+	Update("codex", codex, &codexConv)
+	if codexConv.BaselineTokens != 2000 {
+		t.Fatalf("codex baseline = %d, want 2000", codexConv.BaselineTokens)
+	}
+}
+
 func TestUpdateMissingOrUnusableFileChangesNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

@@ -38,6 +38,10 @@ type ConversationHealth struct {
 	LastAutomaticCompactionAt time.Time    `json:"last_automatic_compaction_at,omitzero"`
 	ContextUsage              ContextUsage `json:"context_usage,omitzero"`
 	Size                      SessionSize  `json:"size,omitzero"`
+	// BaselineTokens is the smallest context size seen since the conversation
+	// started or was last compacted: its own starting context. Zero until one is
+	// seen.
+	BaselineTokens int64 `json:"baseline_tokens,omitempty"`
 }
 
 // SessionSize is the conversation's size as its agent's transcript records it

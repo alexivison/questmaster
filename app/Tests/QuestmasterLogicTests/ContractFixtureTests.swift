@@ -16,6 +16,7 @@ struct ContractFixtureTests {
             try projectMemoryEditFixturesMatch()
             try projectDeleteFixturesMatch()
             try memorySwitchFixturesMatch()
+            try healthSettingsFixturesMatch()
             let emptyCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data("{}".utf8))
             expect(emptyCounts == PullRequestCounts(), "omitted PR counts should default to zero")
             let sparseCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data(#"{"merged":2,"future":7}"#.utf8))
@@ -43,7 +44,7 @@ struct ContractFixtureTests {
         expect(session.artifacts.first?.label == "Plan", "tracker artifact did not decode")
         expect(session.narration == "It seems that something is still ...", "tracker narration did not decode")
         expect(session.piProgress.isEmpty, "missing Pi progress should decode as empty")
-        expect(session.healthScore == 0.06 && session.healthScoreReason == "context 183K of 285K", "tracker health score and reason did not decode")
+        expect(session.healthScore == 0.2 && session.healthScoreReason == "context 183K of 250K", "tracker health score and reason did not decode")
         expect(session.mode == "tui" && session.model.isEmpty && session.reasoningEffort.isEmpty, "a TUI row's mode did not decode, or it gained a model")
         guard let headless = tracker.repos.flatMap(\.sessions).first(where: { $0.id == "qm-claude" }) else {
             fail("headless tracker session missing")
@@ -85,6 +86,9 @@ struct ContractFixtureTests {
         let memorySwitch = try decodeFixture(TrackerSnapshot.self, "tracker_memory_switch_payload.json")
         expect(memorySwitch.memoryDisabled, "the tracker's memory_disabled should decode as memory off")
         expect(memorySwitch.projects.map(\.memoryDisabled) == [true, false], "each project's memory_disabled should decode, with an omitted key meaning memory on")
+
+        expect(tracker.healthLimitTokens == 250_000, "the tracker's health_limit_tokens did not decode")
+        expect(memorySwitch.healthLimitTokens == 175_000, "a saved health limit did not decode")
 
         let suggestions = try decodeFixture(DirSuggestFixture.self, "dir_suggest_payload.json")
         expect(suggestions.suggestions == ["/tmp/project-app", "/tmp/project-log"], "dir_suggest suggestions did not decode")
@@ -319,6 +323,16 @@ struct ContractFixtureTests {
                "project.memory.enable reply drifted from the golden")
     }
 
+    private static func healthSettingsFixturesMatch() throws {
+        let request = try ServeMutationRequests.healthSettings(contextLimitTokens: 175_000)
+        let sent = request.jsonObject(id: "health-settings-request")
+        let golden = try JSONSerialization.jsonObject(with: fixtureData("health_settings_request.json")) as? [String: Any]
+        expect(sent["id"] as? String == golden?["id"] as? String && sent["method"] as? String == golden?["method"] as? String, "health.settings id or method drifted from the golden")
+        expect((sent["data"] as? NSDictionary)?.isEqual(golden?["data"] as? NSDictionary) == true, "health.settings data drifted from the golden: context_limit_tokens must be a JSON number")
+        let reply = try decodeFixture(HealthSettingsEnvelopeFixture.self, "health_settings_response_envelope.json")
+        expect(reply.ok && reply.topic == request.method && reply.data.contextLimitTokens == 175_000, "health.settings reply drifted from the golden")
+    }
+
     private static func decodeFixture<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
         try JSONDecoder().decode(T.self, from: fixtureData(name))
     }
@@ -426,6 +440,20 @@ private struct MemorySwitchEnvelopeFixture: Decodable {
         enum CodingKeys: String, CodingKey {
             case projectID = "project_id"
             case enabled
+        }
+    }
+
+    let ok: Bool
+    let topic: String
+    let data: Payload
+}
+
+private struct HealthSettingsEnvelopeFixture: Decodable {
+    struct Payload: Decodable {
+        let contextLimitTokens: Int
+
+        enum CodingKeys: String, CodingKey {
+            case contextLimitTokens = "context_limit_tokens"
         }
     }
 
