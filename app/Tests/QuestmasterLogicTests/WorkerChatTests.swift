@@ -28,6 +28,8 @@ struct WorkerChatTests {
         modeLinesNameTheSummonersWill()
         modeLinesIgnoreWhatTheyDoNotKnow()
         modeEntriesDecodeWithAndWithoutAReason()
+        guardBlocksNameTheRuleAndKeepTheirOwnLine()
+        guardBlocksNeitherFoldNorBreakTheirWorkersFolds()
         actionRunCollapsesWithCountsAndNoCommas()
         actionRunSplitsAtCalendarMinute()
         timestampsKeepFormatterOrderingAndStableTies()
@@ -375,6 +377,72 @@ struct WorkerChatTests {
         expect(segments(store, 2) == possessed, "a switch with no reason should read as possession, got \(segments(store, 2))")
         expect(segments(store, 3) == released + [WorkerChatSegment(" (idle)", .muted)], "an idle return should end with a muted (idle), got \(segments(store, 3))")
         expect(store.lines.allSatisfy { $0.action == .possession }, "mode lines should file under their own Possession box, not Summon, got \(store.lines.map(\.action))")
+    }
+
+    /// A blocked call reads "Blocked by [Guard]: command (rule)": the tag in the Blocked colour, the rule a muted note, and no
+    /// note when the entry names no rule. It files under Status and is never cut.
+    private static func guardBlocksNameTheRuleAndKeepTheirOwnLine() {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "guard", "pkill node", reason: "process-kill"),
+            entry(1, "w1", "guard", "rm -rf ~/x"),
+        ])
+        expect(store.lines.count == 2, "every guard entry should produce a line, got \(store.lines.count)")
+        expect(
+            segments(store, 0) == [
+                WorkerChatSegment("Worker One:", .name),
+                WorkerChatSegment(" Blocked by ", .muted),
+                WorkerChatSegment("[Guard]", .blocked),
+                WorkerChatSegment(":", .muted),
+                WorkerChatSegment(" pkill node", .normal),
+                WorkerChatSegment(" (process-kill)", .muted),
+            ],
+            "a blocked call should name its rule as a muted note, got \(segments(store, 0))"
+        )
+        expect(lastText(store.lines[1]) == " rm -rf ~/x", "a blocked call with no rule should end at its command, got \(lastText(store.lines[1]))")
+        expect(store.lines.allSatisfy { $0.action == .status && $0.kind == .uncut }, "blocked calls should file under Status and never be cut, got \(store.lines.map { ($0.action, $0.kind) })")
+    }
+
+    /// A blocked call between a worker's orders and its Working, or between two of its calls, neither joins the fold nor
+    /// closes it: the fold keeps its first line's place and the blocked call follows it. Another worker's blocked call does
+    /// not cut a Cast run either.
+    private static func guardBlocksNeitherFoldNorBreakTheirWorkersFolds() {
+        let orders = makeStore()
+        feed(orders, [
+            entry(0, "w1", "instructions", "Write the migration first."),
+            entry(1, "w1", "guard", "pkill node", reason: "process-kill"),
+            entry(2, "w1", "status", "working"),
+        ])
+        let orderTails = orders.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(
+            orderTails == [" Received [Scroll of Orders]", " Blocked by [Guard]: pkill node (process-kill)"],
+            "the Working should still fold into the orders across a blocked call, got \(orderTails)"
+        )
+        expect(orders.lines.first?.id == "e0", "the folded orders line keeps its own id, got \(orders.lines.first?.id ?? "none")")
+
+        let runs = makeStore()
+        feed(runs, [
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w1", "guard", "pkill node", reason: "process-kill"),
+            entry(2, "w1", "action", "Bash"),
+        ])
+        let runTails = runs.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(
+            runTails == [" Cast [Bash](x2)", " Blocked by [Guard]: pkill node (process-kill)"],
+            "a Cast run should fold across a blocked call, got \(runTails)"
+        )
+
+        let others = makeStore()
+        feed(others, [
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w2", "guard", "pkill node", reason: "process-kill"),
+            entry(2, "w1", "action", "Bash"),
+        ])
+        let otherTails = others.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(
+            otherTails == [" Cast [Bash](x2)", " Blocked by [Guard]: pkill node (process-kill)"],
+            "another worker's blocked call should not cut Worker One's run, got \(otherTails)"
+        )
     }
 
     /// Text is exactly `tui` or `headless`; any other mode text is skipped, and a reason is only read on a return. A mode

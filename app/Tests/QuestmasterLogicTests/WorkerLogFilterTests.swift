@@ -15,6 +15,7 @@ struct WorkerLogFilterTests {
         actionBoxesAreAlphabetical()
         feedKindsMapToTheActionBoxes()
         summonBoxShowsSummonAndDismissLines()
+        guardBlocksFileUnderStatus()
         possessionBoxShowsOnlyTheModeLines()
         thinkingBoxShowsOnlyTheThinkingLines()
         thinkingShowsByDefaultAndIsHiddenByAnyOtherBox()
@@ -60,7 +61,7 @@ struct WorkerLogFilterTests {
         expect(store.menu == WorkerLogMenu(), "the dropdown starts closed with its cursor on the first row")
     }
 
-    /// Cast = tool calls; Status = status + report + instructions; Summon = summon + dismiss; Message = say + message;
+    /// Cast = tool calls; Status = status + report + instructions + guard; Summon = summon + dismiss; Message = say + message;
     /// Possession = mode; Thinking = a worker's thinking. The boxes are alphabetical, in the dropdown and so on the chip.
     private static func actionBoxesAreAlphabetical() {
         let titles = WorkerLogAction.allCases.map(\.title)
@@ -70,7 +71,7 @@ struct WorkerLogFilterTests {
 
     private static func feedKindsMapToTheActionBoxes() {
         let kinds: [(String, WorkerLogAction)] = [
-            ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("mode", .possession), ("say", .message), ("message", .message), ("report", .status), ("instructions", .status), ("thinking", .thinking),
+            ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("mode", .possession), ("say", .message), ("message", .message), ("report", .status), ("instructions", .status), ("guard", .status), ("thinking", .thinking),
         ]
         for (index, (kind, expected)) in kinds.enumerated() {
             let text = kind == "status" ? "working" : kind == "mode" ? "tui" : "text"
@@ -78,6 +79,23 @@ struct WorkerLogFilterTests {
             expect(store.lines.first?.action == expected, "\(kind) should file under \(expected), got \(String(describing: store.lines.first?.action))")
             expect(store.lines.first?.workerID == "w1", "a line should carry its worker id")
         }
+    }
+
+    /// A blocked call files under Status: the Status box shows it, and the Cast box, which holds tool calls, does not.
+    private static func guardBlocksFileUnderStatus() {
+        let entries = sampleEntries + [entry(400, "w1", "guard", "pkill node")]
+        let (store, _) = openStore(entries: entries)
+        store.toggleAction(at: row(.status))
+        expect(
+            store.lines.filter { $0.segments.contains { $0.text == "[Guard]" } }.count == 1,
+            "Status should show the blocked call, got \(store.lines.map(\.action))"
+        )
+        store.toggleAction(at: row(.status))
+        store.toggleAction(at: row(.cast))
+        expect(
+            store.lines.count == 1 && store.lines.allSatisfy { $0.action == .cast },
+            "Cast alone should hide the blocked call and keep the folded tool calls, got \(store.lines.map(\.action))"
+        )
     }
 
     private static func summonBoxShowsSummonAndDismissLines() {

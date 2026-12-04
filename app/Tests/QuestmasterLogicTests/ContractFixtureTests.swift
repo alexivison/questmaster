@@ -131,7 +131,7 @@ struct ContractFixtureTests {
         expect(workerFeed.entries[5].kind == "mode" && workerFeed.entries[5].text == "headless" && workerFeed.entries[5].reason == "idle", "worker_feed idle mode entry did not decode")
         expect(workerFeed.entries[0].reason == nil && workerFeed.entries[3].reason == nil, "worker_feed reason should be absent on other kinds")
         expect(workerFeed.entries[6].kind == "guard" && workerFeed.entries[6].text == "git push --force origin main" && workerFeed.entries[6].reason == "git-force-push", "worker_feed guard entry did not decode")
-        // The store draws a line for each golden entry of a kind it knows. The guard entry has no line until the app draws guard lines.
+        // The store draws a line for each golden entry of a kind it knows, the guard entry included.
         let feedStore = WorkerChatStore()
         let feedTracker = [
             TrackerSession(id: "qm-master", title: "Master", repoName: "Repo", role: "master"),
@@ -140,11 +140,14 @@ struct ContractFixtureTests {
         if let request = feedStore.sync(selectedSessionID: "qm-master", sessions: feedTracker, isVisible: true) {
             _ = feedStore.receive(workerFeed, for: request)
         }
-        expect(feedStore.lines.count == 6, "the store should build a line for every golden entry it knows, got \(feedStore.lines.count)")
+        expect(feedStore.lines.count == 7, "the store should build a line for every golden entry it knows, got \(feedStore.lines.count)")
         expect(feedStore.lines[2...3].map(\.action) == [.summon, .summon], "the golden's summon and dismiss lines should file under Summon, got \(feedStore.lines.map(\.action))")
-        expect(feedStore.lines.suffix(2).map(\.action) == [.possession, .possession], "the golden's mode lines should file under Possession, got \(feedStore.lines.map(\.action))")
-        let modeLines = feedStore.lines.suffix(2).map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(feedStore.lines[4...5].map(\.action) == [.possession, .possession], "the golden's mode lines should file under Possession, got \(feedStore.lines.map(\.action))")
+        let modeLines = feedStore.lines[4...5].map { $0.segments.dropFirst().map(\.text).joined() }
         expect(modeLines == [" Possessed by [Summoner's Will]", " Released from [Summoner's Will] (idle)"], "the golden's mode lines should read as possession and an idle release, got \(modeLines)")
+        let guardLine = feedStore.lines[6]
+        let guardText = guardLine.segments.dropFirst().map(\.text).joined()
+        expect(guardLine.action == .status && guardText == " Blocked by [Guard]: git push --force origin main (git-force-push)", "the golden's guard entry should read as a blocked-call status line, got \(guardText)")
         expect(workerFeed.cursors["qm-worker"]?.offset == 128, "worker_feed cursor did not decode")
         expect(workerFeed.cursors["qm-worker"]?.fileID == "1:42", "worker_feed file identity did not decode")
         expect(workerFeed.hasMore["qm-worker"] == true, "worker_feed has_more did not decode")

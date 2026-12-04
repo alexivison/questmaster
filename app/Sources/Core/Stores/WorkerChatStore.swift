@@ -627,6 +627,7 @@ public final class WorkerChatStore {
             case HeadlessJump.headlessMode: return .mode(toTUI: false, idle: entry.reason == "idle")
             default: return nil
             }
+        case "guard": return .guardBlock(rule: entry.reason ?? "")
         default: return nil
         }
     }

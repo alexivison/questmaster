@@ -9,7 +9,7 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
     case message
     /// A worker switching between headless and a TUI: the mode lines.
     case possession
-    /// Status lines, and the orders a worker receives and the reports it sends.
+    /// Status lines, the orders a worker receives, the reports it sends, and the calls the guard blocks.
     case status
     /// Sub-agents appearing and leaving: summon and dismiss lines.
     case summon
@@ -32,7 +32,7 @@ extension WorkerChatRecord.Kind {
     var logAction: WorkerLogAction {
         switch self {
         case .action: .cast
-        case .status, .report, .instructions: .status
+        case .status, .report, .instructions, .guardBlock: .status
         case .summon, .dismiss: .summon
         case .mode: .possession
         case .say, .message: .message

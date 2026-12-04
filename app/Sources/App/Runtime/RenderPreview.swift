@@ -1454,6 +1454,7 @@ enum RenderPreview {
             entry(31, 2, "w2", "report", "The fix is in and the tests pass."),
             entry(31, 3, "w2", "status", "done"),
             entry(31, 9, "w3", "status", "blocked"),
+            entry(31, 10, "w3", "guard", "pkill node", reason: "process-kill"),
         ]
         for round in 0..<rounds {
             entries.append(entry(40 + round, 1, "w2", "say", "Round \(round): a long narration line that wraps across several rows of the dock so the feed has to measure every wrapped row correctly."))
