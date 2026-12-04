@@ -79,12 +79,12 @@ struct WorkerLogTabRow: View {
         let tabs = layout(entries: entries)
         return TabStripScroll(selectedIndex: selectedIndex(in: entries), height: rowHeight) {
             HStack(alignment: .bottom, spacing: 0) {
-                column(index: 0, entry: nil, width: tabs[0].width, presence: 1, phase: nil, isLast: entries.isEmpty)
+                column(index: 0, entry: nil, width: tabs[0].width, presence: 1, phase: nil, isLast: entries.isEmpty, at: now)
                     .id(0)
                 ForEach(Array(entries.enumerated()), id: \.element.id) { offset, entry in
                     column(
                         index: offset + 1, entry: entry, width: tabs[offset + 1].width, presence: stage.tabsMotion.presence(of: entry.id, at: now),
-                        phase: stage.tabsMotion.phase(of: entry.id, at: now), isLast: offset == entries.count - 1
+                        phase: stage.tabsMotion.phase(of: entry.id, at: now), isLast: offset == entries.count - 1, at: now
                     )
                     .id(offset + 1)
                 }
@@ -119,14 +119,14 @@ struct WorkerLogTabRow: View {
 
     /// One pill with its band. A pill joining or leaving takes `presence` of its place (and its gap) in the row and fades with it, so the pills
     /// after it slide over as it opens or closes.
-    private func column(index: Int, entry: WorkerLogSpriteStage.Entry?, width: CGFloat, presence: Double, phase: WorkerLogTabsMotion.Phase?, isLast: Bool) -> some View {
+    private func column(index: Int, entry: WorkerLogSpriteStage.Entry?, width: CGFloat, presence: Double, phase: WorkerLogTabsMotion.Phase?, isLast: Bool, at now: TimeInterval) -> some View {
         let id = entry?.id
         let title = entry?.worker.name ?? "All"
         let selected = !(entry?.isLeaving ?? false) && id == selectedID
         let gap = isLast ? 0 : PillTabMetrics.spacing
         return VStack(spacing: WorkerLogTabMetrics.bandGap) {
             if bandHeight > 0 {
-                slot(entry: entry, width: width, phase: phase)
+                slot(entry: entry, width: width, phase: phase, at: now)
             }
             PillTab(
                 title: title,
@@ -152,14 +152,17 @@ struct WorkerLogTabRow: View {
     /// The band over a pill: the familiar standing on it while the All tab is selected (and it is not on its way), or the master's marker
     /// over All. It reports where it stands, so a familiar that slides to or from the tag knows where its pill is. A joined familiar waits
     /// for its pill to land, then plays its entrance.
-    private func slot(entry: WorkerLogSpriteStage.Entry?, width: CGFloat, phase: WorkerLogTabsMotion.Phase?) -> some View {
+    private func slot(entry: WorkerLogSpriteStage.Entry?, width: CGFloat, phase: WorkerLogTabsMotion.Phase?, at now: TimeInterval) -> some View {
         ZStack(alignment: .bottom) {
             if let entry {
-                if let familiar = entry.familiar, entry.isLeaving || stage.place(of: entry.id) == .tab, phase != .waiting {
-                    WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale, entrance: phase.flatMap(Self.elapsed))
+                if let familiar = entry.familiar {
+                    switch stage.pillFamiliar(of: entry, phase: phase, at: now) {
+                    case .hidden: EmptyView()
+                    case .standing: WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale)
+                    case .entering(let elapsed): WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale, entrance: elapsed)
+                    }
                 }
-            } else if selectedID == nil {
-                // The marker stands over All on the All tab only: on a worker's tab the familiar stands in that corner of the band.
+            } else if WorkerLogSpriteMotion.showsAllMarker(selectedID: selectedID) {
                 WorkerLogAllMarker(count: workers.count, portrait: masterPortrait)
             }
         }
@@ -175,13 +178,6 @@ struct WorkerLogTabRow: View {
                 }
             }
         }
-    }
-
-    private static func elapsed(_ phase: WorkerLogTabsMotion.Phase) -> TimeInterval? {
-        if case .entering(let elapsed) = phase {
-            return elapsed
-        }
-        return nil
     }
 }
 

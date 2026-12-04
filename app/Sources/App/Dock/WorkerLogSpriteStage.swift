@@ -78,14 +78,14 @@ final class WorkerLogSpriteStage {
             kept[worker.id] = director
         }
         directors = kept
-        var next = motion
-        next.observe(selectedID: selectedID, animated: !Motion.reducesMotion(), at: now)
-        if next != motion {
-            motion = next
-        }
         let ids = workers.map(\.id)
         if ids != workerIDs {
             workerIDs = ids
+        }
+        var next = motion
+        next.observe(master: master, selectedID: selectedID, workerIDs: ids, animated: !Motion.reducesMotion(), at: now)
+        if next != motion {
+            motion = next
         }
         var nextTabs = tabsMotion
         nextTabs.observe(master: master, live: names.map(\.id), entranceSeconds: entranceSeconds(of: workers), at: now, animated: !Motion.reducesMotion())
@@ -143,6 +143,17 @@ final class WorkerLogSpriteStage {
     func place(of id: String) -> WorkerLogSpritePlace {
         _ = isSliding
         return motion.place(of: id, workerIDs: workerIDs, at: clock())
+    }
+
+    /// What `entry`'s pill shows for its familiar at `now`; Core decides.
+    func pillFamiliar(of entry: Entry, phase: WorkerLogTabsMotion.Phase?, at now: TimeInterval) -> WorkerLogPillFamiliar {
+        _ = isSliding
+        return motion.pillFamiliar(of: entry.id, isLeaving: entry.isLeaving, phase: phase, workerIDs: workerIDs, at: now)
+    }
+
+    /// How many small sizes `classID`'s familiar has.
+    func sizeCount(of classID: String) -> Int {
+        TrackerAvatarLibrary.companions[classID]?.count ?? 0
     }
 
     /// The slide under way, if any.
@@ -277,7 +288,7 @@ struct WorkerLogFamiliarView: View {
             )
             .frame(width: metrics.width, height: metrics.height)
             .offset(x: -metrics.centreOffset, y: metrics.drop)
-            .opacity(familiar.dimmed ? Token.Opacity.dimmed : 1)
+            .opacity(familiar.dimmed ? Token.Opacity.resting : 1)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }

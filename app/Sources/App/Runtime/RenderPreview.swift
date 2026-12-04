@@ -214,8 +214,9 @@ enum RenderPreview {
         renderView(workerLogDockView(menuOpen: false, workers: 4, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-4.png")
         renderView(workerLogDockView(menuOpen: false, workers: 9, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-9.png")
         renderView(workerLogDockView(menuOpen: false, workers: 2, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-2.png")
-        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w2", familiars: true, health: 0.55), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health.png")
-        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w2", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-no-health.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55, tui: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health-tui.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-no-health.png")
         renderView(workerLogDockView(menuOpen: false, workers: 9, selected: "w5", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-9.png")
         // A joined familiar's entrance on its landed pill, at ticks from the landing: the pedestal first, then the entrance plays.
         render(workerLogEntranceView(), size: CGSize(width: 780, height: 180), to: "\(outputDir)/worker-log-sprites-entrance.png")
@@ -1338,7 +1339,7 @@ enum RenderPreview {
     /// The worker log as `Worker Chat.png` draws it: four workers under one master, the Action filter on Message,
     /// Status and Summon, and the All tab selected. With more `workers` the extra ones are named "Worker 06" on.
     @MainActor
-    private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil) -> WorkerChatStore {
+    private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil, tui: Bool = false) -> WorkerChatStore {
         let store = WorkerChatStore()
         let named = [("Fix UI Bug", "claude"), ("Implement-ABC-123", "codex"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "codex")]
         let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
@@ -1349,7 +1350,8 @@ enum RenderPreview {
                 return TrackerSession(
                     id: "w\(index)", title: title, repoName: "Repo", sessionClass: familiars ? "wizard" : "", agent: agent, role: "worker",
                     state: familiars ? states[(index - 1) % states.count] : "idle", parentID: "m",
-                    elapsedSince: familiars ? Date().addingTimeInterval(-60) : nil, healthScore: health
+                    elapsedSince: familiars ? Date().addingTimeInterval(-776) : nil, healthScore: health,
+                    mode: tui && index == 1 ? "tui" : "", model: familiars ? "claude-haiku-5-5" : "", reasoningEffort: familiars ? "max" : ""
                 )
             }
         guard let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) else {
@@ -1389,8 +1391,8 @@ enum RenderPreview {
     /// The dock under its top bar; `menuOpen` adds the dropdown with its cursor on row `cursor`, and `selected` picks a
     /// worker's tab.
     @MainActor
-    private static func workerLogDockView(menuOpen: Bool, workers: Int = 4, cursor: Int = 0, filtered: Bool = true, selected: String? = nil, fullTranscript: Bool = false, familiars: Bool = false, health: Double? = nil) -> DockShellView {
-        let store = workerLogStore(workers: workers, filtered: filtered, familiars: familiars, health: health)
+    private static func workerLogDockView(menuOpen: Bool, workers: Int = 4, cursor: Int = 0, filtered: Bool = true, selected: String? = nil, fullTranscript: Bool = false, familiars: Bool = false, health: Double? = nil, tui: Bool = false) -> DockShellView {
+        let store = workerLogStore(workers: workers, filtered: filtered, familiars: familiars, health: health, tui: tui)
         store.selectWorker(selected)
         if fullTranscript {
             store.toggleFullTranscript()

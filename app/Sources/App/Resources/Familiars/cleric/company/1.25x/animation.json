@@ -668,10 +668,6 @@
       }
     }
   },
-  "company": {
-    "pitch": 43.75,
-    "capacity": 5
-  },
   "idle": {
     "lid_colour": "#000000",
     "breathing": {

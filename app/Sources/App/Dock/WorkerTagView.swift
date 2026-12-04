@@ -24,9 +24,10 @@ enum WorkerTagMetrics {
     /// The baselines, down from the plate's top.
     static let titleBaseline: CGFloat = 21
     static let detailBaseline: CGFloat = 38
-    /// The health pips' strip: from the disc's right edge to the plate's right edge, under the title's row down to the plate's bottom,
-    /// which the model line sits in. The plate's border and notches draw over it.
-    static let pipsTop: CGFloat = 25
+    /// The health pips' strip, as the tracker plate's narration strip: a band on the detail row from the disc's right edge to the plate's right
+    /// edge, which the model line is drawn over. It runs from just over the model line's top to `pipsBottomInset` above the plate's bottom.
+    static let pipsTop = 3 * Space.item
+    static let pipsBottomInset = Space.row
     static let pipsStart = discOrigin.x + discDiameter
 
     /// The time shares the title's line in every mode, as the TUI mock draws it, so nothing moves when a worker switches
@@ -189,19 +190,26 @@ struct WorkerTagView: View {
     }
 }
 
-/// The worker's health pips (`TrackerHealthPips`, drawn as the tracker's plates and session banner draw them): ten equal pips from the disc's right
-/// edge to the plate's right edge, behind the model line, filled in the health colour as far as the score reaches.
+/// The worker's health pips (`TrackerHealthPips`, drawn as the tracker's plates and session banner draw them) on a recessed strip over the detail
+/// row, as the tracker plate's narration strip: ten equal pips from the disc's right edge to the plate's right edge, filled in the health colour as
+/// far as the score reaches. The disc and the model line draw over it.
 private struct WorkerTagHealthPips: View {
     let score: Double
     let width: CGFloat
 
     var body: some View {
         Canvas { context, size in
+            let strip = Path(CGRect(
+                x: WorkerTagMetrics.pipsStart, y: WorkerTagMetrics.pipsTop,
+                width: size.width - WorkerTagMetrics.pipsStart, height: size.height - WorkerTagMetrics.pipsBottomInset - WorkerTagMetrics.pipsTop
+            ))
+            context.fill(strip, with: .color(AppPalette.panel.swiftUI))
             let frames = TrackerHealthPips.frames(start: WorkerTagMetrics.pipsStart, end: size.width.rounded(), gap: TrackerHealthPipsMetrics.gap)
             context.drawHealthPips(
                 frames, filled: TrackerHealthPips.filled(score: score), color: AppPalette.health.swiftUI,
-                rowY: WorkerTagMetrics.pipsTop, height: size.height - WorkerTagMetrics.pipsTop
+                rowY: WorkerTagMetrics.pipsTop, height: strip.boundingRect.height
             )
+            context.fillInnerShadow(strip, .strip)
         }
         .frame(width: width, height: WorkerTagMetrics.height)
         .allowsHitTesting(false)

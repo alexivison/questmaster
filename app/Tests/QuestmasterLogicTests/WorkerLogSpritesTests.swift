@@ -16,8 +16,14 @@ struct WorkerLogSpritesTests {
         returningToAllSlidesItBack()
         movingBetweenWorkersSlidesTheNewOneIn()
         nothingSlidesAtStartupOrUnderReduceMotion()
+        aMasterSwitchSlidesNothing()
+        aSlideNeedsADifferentFocusedWorker()
+        aSlideStepsThroughTheDesignedSizes()
+        pillsShowFamiliarsOnAllOnly()
+        theMarkerStandsOverAllOnAllOnly()
         aSlideEasesOutAndSnapsToTheDeviceGrid()
         theFirstRowAndAMasterSwitchAreTheBaseline()
+        staggeredLeaversKeepTheirPlaces()
         aJoinFadesInItsPillThenPlaysItsEntrance()
         aJoinedFamiliarWithoutEntranceArtPopsInOnceItsPillLands()
         aLeaverFadesOutWhereItStood()
@@ -97,21 +103,21 @@ struct WorkerLogSpritesTests {
 
     private static func familiarsStandOnTheirPillsOnAllAndTheSelectedOneBesideTheTag() {
         var motion = WorkerLogSpriteMotion()
-        motion.observe(selectedID: nil, animated: true, at: 0)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         expect(ids.allSatisfy { motion.place(of: $0, workerIDs: ids, at: 0) == .tab }, "on All every familiar stands on its pill")
-        motion.observe(selectedID: "b", animated: false, at: 1)
+        motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: false, at: 1)
         expect(motion.place(of: "b", workerIDs: ids, at: 1) == .focus, "the selected worker stands beside the tag")
         expect(motion.place(of: "a", workerIDs: ids, at: 1) == .hidden && motion.place(of: "c", workerIDs: ids, at: 1) == .hidden,
                "the pills show no familiar while a worker's tab is selected")
         var lone = WorkerLogSpriteMotion()
-        lone.observe(selectedID: nil, animated: true, at: 0)
+        lone.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 0)
         expect(lone.place(of: "a", workerIDs: ["a"], at: 0) == .focus, "a lone worker stands beside its tag")
     }
 
     private static func selectingATabSlidesTheFamiliarToTheTag() {
         var motion = WorkerLogSpriteMotion()
-        motion.observe(selectedID: nil, animated: true, at: 0)
-        motion.observe(selectedID: "b", animated: true, at: 10)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
+        motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
         guard let slide = motion.activeSlide(at: 10) else {
             fail("selecting a tab should start a slide")
         }
@@ -124,9 +130,9 @@ struct WorkerLogSpritesTests {
 
     private static func returningToAllSlidesItBack() {
         var motion = WorkerLogSpriteMotion()
-        motion.observe(selectedID: nil, animated: true, at: 0)
-        motion.observe(selectedID: "b", animated: true, at: 10)
-        motion.observe(selectedID: nil, animated: true, at: 20)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
+        motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 20)
         guard let slide = motion.activeSlide(at: 20) else {
             fail("returning to All should start a slide")
         }
@@ -138,9 +144,9 @@ struct WorkerLogSpritesTests {
 
     private static func movingBetweenWorkersSlidesTheNewOneIn() {
         var motion = WorkerLogSpriteMotion()
-        motion.observe(selectedID: nil, animated: true, at: 0)
-        motion.observe(selectedID: "a", animated: true, at: 10)
-        motion.observe(selectedID: "c", animated: true, at: 10.05)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
+        motion.observe(master: "m", selectedID: "a", workerIDs: ids, animated: true, at: 10)
+        motion.observe(master: "m", selectedID: "c", workerIDs: ids, animated: true, at: 10.05)
         expect(motion.activeSlide(at: 10.05)?.workerID == "c" && motion.activeSlide(at: 10.05)?.direction == .toFocus,
                "the newly selected worker slides in from its pill")
         expect(motion.place(of: "a", workerIDs: ids, at: 10.05) == .hidden, "the worker that was selected is simply gone from the tag")
@@ -148,25 +154,25 @@ struct WorkerLogSpritesTests {
 
     private static func nothingSlidesAtStartupOrUnderReduceMotion() {
         var startup = WorkerLogSpriteMotion()
-        startup.observe(selectedID: "b", animated: true, at: 0)
+        startup.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 0)
         expect(startup.activeSlide(at: 0) == nil, "the first selection seen is the baseline, so opening the log slides nothing")
         expect(startup.place(of: "b", workerIDs: ids, at: 0) == .focus, "and the familiar is simply beside the tag")
         var reduced = WorkerLogSpriteMotion()
-        reduced.observe(selectedID: nil, animated: false, at: 0)
-        reduced.observe(selectedID: "b", animated: false, at: 1)
+        reduced.observe(master: "m", selectedID: nil, workerIDs: ids, animated: false, at: 0)
+        reduced.observe(master: "m", selectedID: "b", workerIDs: ids, animated: false, at: 1)
         expect(reduced.activeSlide(at: 1) == nil, "Reduce Motion skips the slide")
-        reduced.observe(selectedID: nil, animated: false, at: 2)
+        reduced.observe(master: "m", selectedID: nil, workerIDs: ids, animated: false, at: 2)
         expect(reduced.activeSlide(at: 2) == nil, "and the slide back")
         var same = WorkerLogSpriteMotion()
-        same.observe(selectedID: "b", animated: true, at: 0)
-        same.observe(selectedID: "b", animated: true, at: 5)
+        same.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 0)
+        same.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 5)
         expect(same.activeSlide(at: 5) == nil, "a selection that did not change slides nothing")
     }
 
     private static func aSlideEasesOutAndSnapsToTheDeviceGrid() {
         var motion = WorkerLogSpriteMotion()
-        motion.observe(selectedID: nil, animated: true, at: 0)
-        motion.observe(selectedID: "b", animated: true, at: 10)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
+        motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
         guard let toFocus = motion.activeSlide(at: 10) else {
             fail("a slide should start")
         }
@@ -180,12 +186,141 @@ struct WorkerLogSpritesTests {
             let point = toFocus.position(tab: tab, focus: focus, at: 10 + step * fraction, displayScale: 2)
             expect(point.x * 2 == (point.x * 2).rounded() && point.y * 2 == (point.y * 2).rounded(), "every step lands on a device pixel at 2x")
         }
-        motion.observe(selectedID: nil, animated: true, at: 20)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 20)
         guard let toTab = motion.activeSlide(at: 20) else {
             fail("the slide back should start")
         }
         expect(toTab.position(tab: tab, focus: focus, at: 20, displayScale: 2) == focus, "a slide back starts beside the tag")
         expect(toTab.position(tab: tab, focus: focus, at: 20 + step, displayScale: 2) == tab, "and ends on the pill")
+    }
+
+    private static func aMasterSwitchSlidesNothing() {
+        // Master A on All, then master B whose saved tab is b2: its restored selection is a baseline, not a selection.
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "A", selectedID: nil, workerIDs: ["a1", "a2"], animated: true, at: 0)
+        motion.observe(master: "B", selectedID: "b2", workerIDs: ["b1", "b2"], animated: true, at: 10)
+        expect(motion.activeSlide(at: 10) == nil && motion.place(of: "b2", workerIDs: ["b1", "b2"], at: 10) == .focus,
+               "a master whose saved tab is a worker's stands that familiar beside the tag with no slide")
+        // Master A on a1, then master B on b2.
+        var tabbed = WorkerLogSpriteMotion()
+        tabbed.observe(master: "A", selectedID: "a1", workerIDs: ["a1", "a2"], animated: true, at: 0)
+        tabbed.observe(master: "B", selectedID: "b2", workerIDs: ["b1", "b2"], animated: true, at: 10)
+        expect(tabbed.activeSlide(at: 10) == nil, "a switch from one worker's tab to another master's slides nothing")
+        // Master A on a1, then master B on All: nothing slides back either.
+        tabbed.observe(master: "A", selectedID: nil, workerIDs: ["a1", "a2"], animated: true, at: 20)
+        expect(tabbed.activeSlide(at: 20) == nil, "a switch to a master on All slides nothing back")
+        // A slide in flight is dropped by the switch, and the next change on the new master slides again.
+        var flight = WorkerLogSpriteMotion()
+        flight.observe(master: "A", selectedID: nil, workerIDs: ["a1", "a2"], animated: true, at: 0)
+        flight.observe(master: "A", selectedID: "a1", workerIDs: ["a1", "a2"], animated: true, at: 10)
+        flight.observe(master: "B", selectedID: nil, workerIDs: ["b1", "b2"], animated: true, at: 10.05)
+        expect(flight.activeSlide(at: 10.05) == nil, "a master switch ends a slide in flight")
+        flight.observe(master: "B", selectedID: "b1", workerIDs: ["b1", "b2"], animated: true, at: 20)
+        expect(flight.activeSlide(at: 20)?.workerID == "b1", "a tab chosen on the new master slides")
+    }
+
+    private static func aSlideNeedsADifferentFocusedWorker() {
+        // Two workers, a's tab selected, b deleted: the selection falls to All, but a is still the worker whose tag shows (the lone worker).
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: "a", workerIDs: ["a", "b"], animated: true, at: 0)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 10)
+        expect(motion.activeSlide(at: 10) == nil && motion.place(of: "a", workerIDs: ["a"], at: 10) == .focus,
+               "deleting the other worker moves no familiar: a stays beside its tag")
+        // The tab's own worker deleted: its tag goes, and there is no pill to return to.
+        var gone = WorkerLogSpriteMotion()
+        gone.observe(master: "m", selectedID: "b", workerIDs: ["a", "b", "c"], animated: true, at: 0)
+        gone.observe(master: "m", selectedID: nil, workerIDs: ["a", "c"], animated: true, at: 10)
+        expect(gone.activeSlide(at: 10) == nil, "a selected worker that is deleted slides back to no pill")
+        // 2 -> 1 workers on All: the remaining worker takes the tag; 1 -> 2: it goes back to a pill.
+        var shrink = WorkerLogSpriteMotion()
+        shrink.observe(master: "m", selectedID: nil, workerIDs: ["a", "b"], animated: true, at: 0)
+        shrink.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 10)
+        expect(shrink.activeSlide(at: 10)?.workerID == "a" && shrink.activeSlide(at: 10)?.direction == .toFocus,
+               "the remaining worker slides from its pill to the tag when the row goes")
+        shrink.observe(master: "m", selectedID: nil, workerIDs: ["a", "c"], animated: true, at: 20)
+        expect(shrink.activeSlide(at: 20)?.workerID == "a" && shrink.activeSlide(at: 20)?.direction == .toTab,
+               "and back to its pill when a second worker arrives")
+        // A worker that joins or leaves while the same worker stays focused slides nothing.
+        var steady = WorkerLogSpriteMotion()
+        steady.observe(master: "m", selectedID: "a", workerIDs: ["a", "b"], animated: true, at: 0)
+        steady.observe(master: "m", selectedID: "a", workerIDs: ["a", "b", "c"], animated: true, at: 10)
+        expect(steady.activeSlide(at: 10) == nil, "a worker joining another's tab slides nothing")
+        var allSteady = WorkerLogSpriteMotion()
+        allSteady.observe(master: "m", selectedID: nil, workerIDs: ["a", "b"], animated: true, at: 0)
+        allSteady.observe(master: "m", selectedID: nil, workerIDs: ["a", "b", "c"], animated: true, at: 10)
+        expect(allSteady.activeSlide(at: 10) == nil, "a worker joining on All slides nothing")
+    }
+
+    private static func aSlideStepsThroughTheDesignedSizes() {
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
+        motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
+        guard let toFocus = motion.activeSlide(at: 10) else {
+            fail("a slide should start")
+        }
+        let length = WorkerLogSpriteMotion.Slide.step.seconds
+        // Three sizes, largest first (1.5x, 1.25x, 1x): the slide to the tag runs 1x, 1.25x, 1.5x.
+        func indexes(_ slide: WorkerLogSpriteMotion.Slide, from start: Double) -> [Int] {
+            stride(from: 0.0, through: 1.0, by: 0.05).map { slide.artIndex(sizeCount: 3, at: start + length * $0) }
+        }
+        let forward = indexes(toFocus, from: 10)
+        expect(forward.first == 2 && forward.last == 0, "the slide to the tag starts at the pill's size and ends at the tag's, got \(forward)")
+        expect(Set(forward) == [0, 1, 2], "it passes every designed size, got \(forward)")
+        expect(forward == forward.sorted(by: >), "and never steps back, got \(forward)")
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 20)
+        guard let toTab = motion.activeSlide(at: 20) else {
+            fail("the slide back should start")
+        }
+        let backward = indexes(toTab, from: 20)
+        expect(backward.first == 0 && backward.last == 2 && Set(backward) == [0, 1, 2] && backward == backward.sorted(), "the slide back steps down through every size, got \(backward)")
+        expect(toFocus.artIndex(sizeCount: 1, at: 10.1) == 0 && toFocus.artIndex(sizeCount: 0, at: 10.1) == 0, "a class with one size, or none, keeps it")
+        expect(toFocus.artIndex(sizeCount: 3, at: 10 + length * 5) == 0, "a slide long over rests at the tag's size")
+        expect(WorkerLogSpriteSize.step(1).artIndex(sizeCount: 3) == 1 && WorkerLogSpriteSize.step(9).artIndex(sizeCount: 3) == 2
+               && WorkerLogSpriteSize.step(-1).artIndex(sizeCount: 3) == 0 && WorkerLogSpriteSize.step(1).artIndex(sizeCount: 0) == nil,
+               "a stepped size names a designed one, kept inside the sizes")
+    }
+
+    private static func pillsShowFamiliarsOnAllOnly() {
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
+        func shown(_ id: String, leaving: Bool = false, phase: WorkerLogTabsMotion.Phase? = nil, at now: TimeInterval = 0) -> WorkerLogPillFamiliar {
+            motion.pillFamiliar(of: id, isLeaving: leaving, phase: phase, workerIDs: ids, at: now)
+        }
+        expect(shown("a") == .standing, "on All a familiar stands on its pill")
+        expect(shown("a", phase: .waiting) == .hidden, "a joined familiar waits for its pill to land")
+        expect(shown("a", phase: .entering(elapsed: 0.2)) == .entering(elapsed: 0.2), "and then plays its entrance")
+        expect(shown("a", leaving: true) == .standing, "a leaver's familiar fades out on its pill on All")
+        motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: false, at: 1)
+        expect(ids.allSatisfy { shown($0, at: 1) == .hidden }, "on a worker's tab no pill shows a familiar")
+        expect(shown("a", leaving: true, at: 1) == .hidden, "a leaver's familiar is not drawn on a worker's tab either")
+        expect(shown("b", phase: .entering(elapsed: 0.2), at: 1) == .hidden, "nor does an entrance play on a pill then")
+        motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 20)
+        expect(shown("b", at: 20.05) == .hidden && shown("a", at: 20.05) == .standing, "a familiar on its way back is drawn by the slide, not on its pill")
+        var lone = WorkerLogSpriteMotion()
+        lone.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 0)
+        expect(lone.pillFamiliar(of: "a", isLeaving: false, phase: nil, workerIDs: ["a"], at: 0) == .hidden, "a lone worker's familiar stands beside its tag")
+    }
+
+    private static func theMarkerStandsOverAllOnAllOnly() {
+        expect(WorkerLogSpriteMotion.showsAllMarker(selectedID: nil), "the count and portrait stand over All on the All tab")
+        expect(!WorkerLogSpriteMotion.showsAllMarker(selectedID: "a"), "and not on a worker's tab")
+    }
+
+    private static func staggeredLeaversKeepTheirPlaces() {
+        var motion = seeded(["a", "b", "c", "d"])
+        motion.observe(master: "m", live: ["a", "b", "d"], entranceSeconds: [:], at: 10, animated: true)
+        motion.observe(master: "m", live: ["a", "d"], entranceSeconds: [:], at: 10.05, animated: true)
+        expect(motion.row(at: 10.06) == ["a", "b", "c", "d"], "c, then b, leaving apart each fade where they stood, got \(motion.row(at: 10.06))")
+        var reversed = seeded(["a", "b", "c", "d"])
+        reversed.observe(master: "m", live: ["a", "c", "d"], entranceSeconds: [:], at: 10, animated: true)
+        reversed.observe(master: "m", live: ["a", "d"], entranceSeconds: [:], at: 10.05, animated: true)
+        expect(reversed.row(at: 10.06) == ["a", "b", "c", "d"], "b, then c, leaving apart keep their places, got \(reversed.row(at: 10.06))")
+        var first = seeded(["a", "b", "c"])
+        first.observe(master: "m", live: ["b", "c"], entranceSeconds: [:], at: 10, animated: true)
+        first.observe(master: "m", live: ["c"], entranceSeconds: [:], at: 10.05, animated: true)
+        expect(first.row(at: 10.06) == ["a", "b", "c"], "the first worker, then the next, leaving apart keep their places, got \(first.row(at: 10.06))")
+        expect(motion.row(at: 10 + step + 0.01) == ["a", "b", "d"] && motion.row(at: 10.05 + step + 0.01) == ["a", "d"],
+               "each is gone from the row when its own fade ends")
     }
 
     private static let step = WorkerLogTabsMotion.step.seconds

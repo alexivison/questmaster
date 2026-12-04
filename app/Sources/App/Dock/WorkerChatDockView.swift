@@ -232,18 +232,19 @@ struct WorkerChatDockView: View {
     }
 
     /// The familiar on its way between its pill and the tag, drawn over the block. It leaves its pill where the pill stood when it was
-    /// selected and returns to where the pill stands now, and it draws at the size it is heading for.
+    /// selected and returns to where the pill stands now, and it steps through the designed sizes along the way (`Slide.artIndex`).
     @ViewBuilder
     private func movingFamiliar(band: CGFloat) -> some View {
         if stage.isSliding, let slide = stage.slide, let familiar = stage.familiars.first(where: { $0.id == slide.workerID }) {
-            let size: WorkerLogSpriteSize = slide.direction == .toFocus ? .focus : .tab
             let focusX = WorkerChatMetrics.inset + focusColumn / 2
-            if let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: size, displayScale: displayScale) {
-                TimelineView(.animation) { context in
+            let sizeCount = stage.sizeCount(of: familiar.classID)
+            TimelineView(.animation) { context in
+                let now = context.date.timeIntervalSince1970
+                let size = WorkerLogSpriteSize.step(slide.artIndex(sizeCount: sizeCount, at: now))
+                if let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: size, displayScale: displayScale) {
                     let tabX = (slide.direction == .toFocus ? positions.resting[slide.workerID] : positions.live[slide.workerID]) ?? focusX
                     let point = slide.position(
-                        tab: CGPoint(x: tabX, y: band), focus: CGPoint(x: focusX, y: band),
-                        at: context.date.timeIntervalSince1970, displayScale: displayScale
+                        tab: CGPoint(x: tabX, y: band), focus: CGPoint(x: focusX, y: band), at: now, displayScale: displayScale
                     )
                     WorkerLogFamiliarView(familiar: familiar, size: size, displayScale: displayScale)
                         .offset(x: point.x - metrics.width / 2, y: point.y - metrics.height)

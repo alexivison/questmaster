@@ -6,13 +6,20 @@ import Foundation
 public enum WorkerLogSpriteSize: Equatable, Sendable {
     case tab
     case focus
+    /// One of the designed sizes by its place in the order, largest (0) first: a familiar on its way between its pill and the tag steps
+    /// through them.
+    case step(Int)
 
     /// The index into `sizeCount` art sizes, ordered largest first; nil when there are none.
     public func artIndex(sizeCount: Int) -> Int? {
         guard sizeCount > 0 else {
             return nil
         }
-        return self == .focus ? 0 : sizeCount - 1
+        switch self {
+        case .focus: return 0
+        case .tab: return sizeCount - 1
+        case .step(let index): return min(max(index, 0), sizeCount - 1)
+        }
     }
 }
 
@@ -101,6 +108,16 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
             MotionEasing.eased((now - start) / Self.step.seconds)
         }
 
+        /// The designed size a familiar draws at `now`, as an index into `sizeCount` sizes ordered largest first. It steps through every size
+        /// in equal shares of the slide's progress, from the pill's size to the tag's (or back), so no size pops in.
+        public func artIndex(sizeCount: Int, at now: TimeInterval) -> Int {
+            guard sizeCount > 1 else {
+                return 0
+            }
+            let share = min(sizeCount - 1, Int(progress(at: now) * Double(sizeCount)))
+            return direction == .toFocus ? sizeCount - 1 - share : share
+        }
+
         /// Where a familiar is at `now` between `tab` (its pill's place) and `focus` (beside the tag), snapped to the device grid so its
         /// pixels stay crisp.
         public func position(tab: CGPoint, focus: CGPoint, at now: TimeInterval, displayScale: CGFloat) -> CGPoint {
@@ -115,29 +132,44 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
     /// The selected worker tab seen last, or nil for All.
     public private(set) var selectedID: String?
     public private(set) var slide: Slide?
+    /// The attached master seen last.
+    public private(set) var master: String?
+    private var focused: String?
     private var seen = false
 
     public init() {}
 
-    /// Takes the selection. The first one seen is the baseline, so opening the log slides nothing. A change slides the familiar that
-    /// gains the place beside the tag (from its pill), or the one that leaves it for All (back to its pill); a change from one worker to
-    /// another slides the new one in, and the old one is simply gone from its pill. `animated` is false under Reduce Motion.
-    public mutating func observe(selectedID next: String?, animated: Bool, at now: TimeInterval) {
+    /// Takes the attached master, the selected tab and the master's workers. The first one seen is the baseline, so opening the log slides
+    /// nothing, and neither does a change of master (it restores that master's saved tab). Otherwise a slide plays only when the worker
+    /// whose tag shows changes: the familiar that gains the place beside the tag slides from its pill, and the one that leaves it for All
+    /// slides back to its pill (when it is still there). A change from one worker to another slides the new one in, and the old one is simply
+    /// gone from its pill. A selection that falls back to All because its worker went away, or a tab that gives way to a lone worker, moves
+    /// no familiar. `animated` is false under Reduce Motion.
+    public mutating func observe(master nextMaster: String?, selectedID next: String?, workerIDs: [String], animated: Bool, at now: TimeInterval) {
+        let nextFocused = Self.focusedID(selectedID: next, workerIDs: workerIDs)
         defer {
+            master = nextMaster
             selectedID = next
+            focused = nextFocused
             seen = true
         }
-        guard seen, next != selectedID else {
+        guard seen, nextMaster == master else {
+            slide = nil
+            return
+        }
+        guard nextFocused != focused else {
             return
         }
         guard animated else {
             slide = nil
             return
         }
-        if let next {
-            slide = Slide(workerID: next, direction: .toFocus, start: now)
-        } else if let previous = selectedID {
+        if let nextFocused {
+            slide = Slide(workerID: nextFocused, direction: .toFocus, start: now)
+        } else if let previous = focused, workerIDs.contains(previous) {
             slide = Slide(workerID: previous, direction: .toTab, start: now)
+        } else {
+            slide = nil
         }
     }
 
@@ -162,6 +194,44 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
         }
         // A familiar returning to All is on its way; the others stand on their pills the moment the tab is All.
         return focused == workerID ? .focus : .hidden
+    }
+}
+
+/// What a pill's band draws for a worker's familiar.
+public enum WorkerLogPillFamiliar: Equatable, Sendable {
+    case hidden
+    case standing
+    /// Playing its entrance, `elapsed` seconds in.
+    case entering(elapsed: TimeInterval)
+}
+
+extension WorkerLogSpriteMotion {
+    /// What `id`'s pill shows for its familiar at `now`. Pills show familiars on the All tab only: on a worker's tab none does, a worker
+    /// whose pill is fading out included, and a familiar on its way to or from the tag (or standing beside it) is not on its pill. A joined
+    /// familiar waits for its pill to land (`phase`), then plays its entrance.
+    public func pillFamiliar(
+        of id: String, isLeaving: Bool, phase: WorkerLogTabsMotion.Phase?, workerIDs: [String], at now: TimeInterval
+    ) -> WorkerLogPillFamiliar {
+        guard selectedID == nil else {
+            return .hidden
+        }
+        if isLeaving {
+            return .standing
+        }
+        guard place(of: id, workerIDs: workerIDs, at: now) == .tab else {
+            return .hidden
+        }
+        switch phase {
+        case .waiting: return .hidden
+        case .entering(let elapsed): return .entering(elapsed: elapsed)
+        case nil: return .standing
+        }
+    }
+
+    /// Whether the master's count and portrait stand over the All pill: on the All tab, where the band's other corner is empty. On a worker's
+    /// tab that corner holds the worker's familiar.
+    public static func showsAllMarker(selectedID: String?) -> Bool {
+        selectedID == nil
     }
 }
 
@@ -271,14 +341,15 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
         return elapsed < 0 ? .waiting : .entering(elapsed: elapsed)
     }
 
-    /// The workers still fading out at `now`, in the order they left the row.
+    /// The workers still fading out at `now`, the newest to leave first (workers that left together in their row order).
     public func departures(at now: TimeInterval) -> [Departure] {
         leaves.filter { !$0.value.isOver(at: now) }
-            .sorted { ($0.value.start, $0.value.index) < ($1.value.start, $1.value.index) }
+            .sorted { ($1.value.start, $0.value.index) < ($0.value.start, $1.value.index) }
             .map { Departure(id: $0.key, after: $0.value.after) }
     }
 
-    /// The row's ids at `now`: the live workers, with each one on its way out back where it stood.
+    /// The row's ids at `now`: the live workers, with each one on its way out back where it stood. A leaver stood after a worker that was
+    /// still in the row when it left, so it is the newest to leave that goes in first: a worker that left earlier may have stood after it.
     public func row(at now: TimeInterval) -> [String] {
         var ids = live
         for departure in departures(at: now) {

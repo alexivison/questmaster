@@ -191,8 +191,8 @@ enum TrackerAvatarLibrary {
     }
 
     /// Decodes, ahead of the draw, the small art the Worker Log shows. `shown` are the poses on screen, by worker: each worker's familiar at its
-    /// place's size, at the top of the queue. Every worker's own shown pose also decodes at the other size, so a tab selected next opens on warm
-    /// frames. The `focused` worker's pose decodes at the focus size first.
+    /// place's size, at the top of the queue. Every worker's own shown pose also decodes at the other sizes (the slide steps through them), so a
+    /// tab selected next opens on warm frames. The `focused` worker's pose decodes at the focus size first.
     static func prefetchWorkerLog(workers: [TrackerSession], shown: [String: TrackerAvatarPose], focusedID: String?) {
         var current: [String: [Int: Set<TrackerAvatarPose>]] = [:]
         var neighbouring: [String: [Int: Set<TrackerAvatarPose>]] = [:]
@@ -207,10 +207,9 @@ enum TrackerAvatarLibrary {
                 continue
             }
             let place = worker.id == focusedID ? focus : tab
-            let other = worker.id == focusedID ? tab : focus
             current[key.classID, default: [:]][place, default: []].insert(pose)
             visible[key.classID, default: [:]][place, default: []].insert(pose)
-            if other != place {
+            for other in sizes.indices where other != place {
                 neighbouring[key.classID, default: [:]][other, default: []].insert(pose)
             }
         }

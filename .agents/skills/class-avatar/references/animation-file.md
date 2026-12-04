@@ -19,9 +19,9 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   folder. The converter (`~/Code/questmaster-sprites/tools/familiar-ship/`, outside the repo) writes the folders from the frozen tracks
   and the effects export, copying each PNG byte for byte under the app's frame names. Fire and Lightning Elementals ship without effect
   layers until their export arrives. Its top-level `scale` is its size in percent of one art pixel per point, decimals allowed (50 when absent; the designed familiars
-  are 46.5 to 82, the War Hound 82). The converter still writes a `company` object
-  (`{"pitch", "capacity"}`) and a class's `head` box; the app no longer reads either (the Worker Log sizes a pill from the figure's own
-  resting box), so they may be dropped from the converter. Each familiar has a `company/` folder with one subfolder per
+  are 46.5 to 82, the War Hound 82). The sprite converter (private sprites repo) still
+  emits a `company` object (`{"pitch", "capacity"}`) and a class's `head` box; the app reads neither (the Worker Log sizes a pill from the
+  figure's own resting box), so they are stripped from the bundled files, and copying converter output back in needs them stripped again. Each familiar has a `company/` folder with one subfolder per
   small size, `1.5x`, `1.25x` and `1x` (the designed size), which the Worker Log draws (the folder keeps its old name). Each subfolder holds the same frame names on the 2x device grid at that size's
   scale (each frame `round(260 x 2 x scale)` by `round(188 x 2 x scale)` pixels, palette-snapped) and its own `animation.json`, whose
   `scale` is that size's and whose pixel coordinates are on that grid. A size's `scale` may go up to 150 (the parser's

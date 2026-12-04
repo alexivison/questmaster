@@ -2973,12 +2973,12 @@ enum LogicSelfTests {
         }
         TrackerAvatarLibrary.prefetch(for: [master] + workers)
         TrackerAvatarLibrary.prefetchWorkerLog(workers: workers, shown: [:], focusedID: nil)
-        try waitForMainQueue("the pill and tag sizes", until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try waitForMainQueue("the pill, slide and tag sizes", until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
 
         let after = sizes.map(\.cachedFrameCount)
         try expect(after[2] > before[2], "the 1x size the pills draw should be warm")
         try expect(after[0] > before[0], "the 1.5x size beside the tag should be warm, so a selected tab opens on decoded frames")
-        try expect(after[1] <= before[1], "the unused 1.25x size should not be prefetched")
+        try expect(after[1] > before[1], "the 1.25x size the slide steps through should be warm too")
         try expect(
             TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes,
             "retained decoded avatar frames should stay within the shared cache limit"
