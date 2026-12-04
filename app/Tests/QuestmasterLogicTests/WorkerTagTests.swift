@@ -11,8 +11,6 @@ struct WorkerTagTests {
         theAllTabAndAMissingRowHaveNoTag()
         theTagKeepsTheWholeTitle()
         runtimeIsWhatTheHarnessReportedElseWhatWasRequested()
-        theTimeIsTheCurrentTurnsAndOnlyWhileWorking()
-        theTimeStaysInTheTrackersUnits()
         onlyATUIWorkerCarriesTheBadge()
         theTagTakesItsPortraitFromTheWorkersClass()
         theTagCarriesTheWorkersHealthScore()
@@ -80,39 +78,6 @@ struct WorkerTagTests {
         expect(runtime("  ", "\n", requested: " sonnet ", " high ") == ["sonnet", "high"], "blanks count as nothing and the rest is trimmed")
     }
 
-    // MARK: - Turn time
-
-    private static func theTimeIsTheCurrentTurnsAndOnlyWhileWorking() {
-        let since = now.addingTimeInterval(-(12 * 60 + 56))
-        let working = tag(row("w1", state: "working", since: since))
-        expect(working.isWorking && working.turnTime(at: now) == "12m56s", "a working worker shows its turn's time, got \(String(describing: working.turnTime(at: now)))")
-        expect(working.turnTime(at: now.addingTimeInterval(4)) == "13m00s", "the time counts from the instant the turn began")
-        expect(working.turnTime(at: now.addingTimeInterval(-3_600)) == nil, "a clock behind the turn's start shows no time rather than a negative one")
-
-        let states: [(String, String)] = [
-            ("idle", "active"), ("starting", "active"), ("done", "active"), ("blocked", "active"), ("needs-input", "active"),
-            ("error", "active"), ("working", "stopped"), ("stopped", "stopped"), ("exited", "exited"),
-        ]
-        for (state, lifecycle) in states {
-            let other = tag(row("w1", state: state, lifecycle: lifecycle, since: since))
-            expect(!other.isWorking && other.turnTime(at: now) == nil, "a \(state) worker (\(lifecycle)) shows no time, got \(String(describing: other.turnTime(at: now)))")
-        }
-        let unknown = tag(row("w1", state: "working"))
-        expect(unknown.isWorking && unknown.turnTime(at: now) == nil, "a working worker with no start instant has no time to show")
-        let seeded = tag(row("w1", state: "working", seedMS: 125_000))
-        expect(seeded.turnTime(at: now) == "02m05s", "a time that does not count from an instant is the seeded one, got \(String(describing: seeded.turnTime(at: now)))")
-    }
-
-    /// The plates' own units: minutes and seconds under an hour, hours and minutes from one.
-    private static func theTimeStaysInTheTrackersUnits() {
-        let cases: [(TimeInterval, String)] = [(1, "00m01s"), (59, "00m59s"), (600, "10m00s"), (3_599, "59m59s"), (3_600, "01h00m"), (5_400, "01h30m"), (36_000 + 120, "10h02m")]
-        for (seconds, expected) in cases {
-            let shown = tag(row("w1", state: "working", since: now.addingTimeInterval(-seconds))).turnTime(at: now)
-            expect(shown == expected, "\(Int(seconds)) s should read \(expected), got \(String(describing: shown))")
-            expect(shown?.count == 6, "the time is always six characters, so its column never moves: \(String(describing: shown))")
-        }
-    }
-
     /// The badge follows the row's mode, whatever the worker is doing: a headless row, a row that reports no mode and an
     /// unknown mode show none, and a TUI worker keeps it while idle, stopped or working.
     private static func onlyATUIWorkerCarriesTheBadge() {
@@ -142,13 +107,13 @@ struct WorkerTagTests {
         store.selectWorker("w2")
         expect(store.tag?.worker.id == "w2" && store.tag?.runtime == ["claude-haiku-5-5", "max"], "selecting a tab shows that worker's tag")
         store.selectWorker("w1")
-        expect(store.tag?.worker.id == "w1" && store.tag?.isWorking == true, "another tab shows its own")
+        expect(store.tag?.worker.id == "w1" && store.tag?.worker.state == "working", "another tab shows its own")
 
         var working = first
         working.state = "idle"
         working.model = "claude-sonnet-5-5"
         _ = store.sync(selectedSessionID: "m", sessions: [master, working, second], isVisible: true)
-        expect(store.tag?.worker.id == "w1" && store.tag?.isWorking == false && store.tag?.runtime.first == "claude-sonnet-5-5", "a row update reaches the tag of the selected tab")
+        expect(store.tag?.worker.id == "w1" && store.tag?.worker.state == "idle" && store.tag?.runtime.first == "claude-sonnet-5-5", "a row update reaches the tag of the selected tab")
 
         store.selectWorker(nil)
         expect(store.tag == nil, "back on All, the tag goes")
@@ -279,7 +244,6 @@ struct WorkerTagTests {
         lifecycle: String = "active",
         sessionClass: String = "wizard",
         since: Date? = nil,
-        seedMS: Int? = nil,
         model: String = "",
         effort: String = "",
         requestedModel: String = "",
@@ -288,7 +252,7 @@ struct WorkerTagTests {
     ) -> TrackerSession {
         TrackerSession(
             id: id, title: title, repoName: "Repo", sessionClass: sessionClass, agent: "claude", role: "worker", state: state,
-            lifecycle: lifecycle, parentID: "m", elapsedSince: since, elapsedSeedMS: seedMS, mode: mode, model: model, reasoningEffort: effort,
+            lifecycle: lifecycle, parentID: "m", elapsedSince: since, mode: mode, model: model, reasoningEffort: effort,
             requestedModel: requestedModel, requestedReasoningEffort: requestedEffort
         )
     }

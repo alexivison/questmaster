@@ -976,10 +976,12 @@ enum TrackerNameplateRole: Equatable {
         (CGFloat(time.count) * AppFonts.trackerTime.maximumAdvancement.width).rounded(.up)
     }
 
-    /// The title's box: the column's width, shortened to clear the time while there is one.
-    func titleWidth(time: String) -> CGFloat {
-        guard !time.isEmpty else { return textRightEdge - titleX }
-        return textRightEdge - Self.timeWidth(for: time) - Self.titleTimeGap - titleX
+    /// The title's box: the column's width, shortened to clear the time while there is one. `rightEdge` is the column's right edge, the plate's
+    /// own unless the plate is drawn at another width.
+    func titleWidth(time: String, rightEdge: CGFloat? = nil) -> CGFloat {
+        let edge = rightEdge ?? textRightEdge
+        guard !time.isEmpty else { return edge - titleX }
+        return edge - Self.timeWidth(for: time) - Self.titleTimeGap - titleX
     }
 
     /// Include the collapsed circles and the gap above them in the row height.
@@ -1220,10 +1222,12 @@ struct TrackerNameplateBackground<Text: View>: View {
     var showsAttachedDot = false
     /// The session's health score; nil (no score) draws no pips.
     var healthScore: Double? = nil
+    /// A plate of another width than the role's own (`TrackerPlateDesign.workerArtwork(plateWidth:)`): the Worker Log's tag.
+    var artworkOverride: TrackerPlateArtwork? = nil
     let text: Text
 
     var body: some View {
-        let artwork = role.artwork
+        let artwork = artworkOverride ?? role.artwork
         ZStack(alignment: .topLeading) {
             if let band = PlateBand.color(showsCursor: showsCursor, pointerOver: pointerOver, recoloring: isRecoloring) {
                 TrackerGlowView(path: artwork.glow, color: band.color)
@@ -1247,7 +1251,7 @@ struct TrackerNameplateBackground<Text: View>: View {
         }
         .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
         .offset(y: -TrackerPlateDesign.svgDiscInset)
-        .frame(width: role.canvasSize.width, height: role.canvasSize.height, alignment: .topLeading)
+        .frame(width: artwork.plateWidth, height: role.canvasSize.height, alignment: .topLeading)
     }
 }
 
@@ -1414,7 +1418,7 @@ private struct TrackerPlateText: View {
                 )
             }
             TrackerElapsedTime(session: session) { time in
-                titleRow(time: time)
+                TrackerPlateTitleRow(title: title, time: time, role: role, color: titleColor)
             }
             if !snippet.isEmpty {
                 TrackerPlateLine(
@@ -1430,16 +1434,28 @@ private struct TrackerPlateText: View {
         }
     }
 
-    /// The title, and the time right-aligned on its row while there is one. The time's column fits its string.
-    private func titleRow(time: String) -> some View {
+}
+
+/// The title on a plate's title strip, and the time right-aligned on its row while there is one. The time's column fits its string. Shared by the
+/// tracker's plates and the Worker Log's worker tag, which draws the worker plate at the log's width (`rightEdge`).
+struct TrackerPlateTitleRow: View {
+    let title: String
+    let time: String
+    let role: TrackerNameplateRole
+    let color: NSColor
+    /// The text column's right edge, where the time right-aligns.
+    var rightEdge: CGFloat?
+
+    var body: some View {
+        let edge = rightEdge ?? role.textRightEdge
         let timeWidth = TrackerNameplateRole.timeWidth(for: time)
         return ZStack(alignment: .topLeading) {
             TrackerPlateLine(
                 text: title,
                 font: AppFonts.trackerTitle,
-                color: titleColor,
+                color: color,
                 x: role.titleX,
-                width: role.titleWidth(time: time),
+                width: role.titleWidth(time: time, rightEdge: edge),
                 baseline: role.titleBaseline,
                 castsShadow: true
             )
@@ -1448,7 +1464,7 @@ private struct TrackerPlateText: View {
                     text: time,
                     font: AppFonts.trackerTime,
                     color: AppPalette.textMeta,
-                    x: role.textRightEdge - timeWidth,
+                    x: edge - timeWidth,
                     width: timeWidth,
                     baseline: role.timeBaseline,
                     alignment: .trailing

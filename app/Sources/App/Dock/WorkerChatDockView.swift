@@ -81,9 +81,17 @@ struct WorkerChatDockView: View {
     /// Whether the panel has the keys, which the selected tab follows.
     let areaFocused: Bool
 
-    @State private var stage = WorkerLogSpriteStage()
+    @State private var stage: WorkerLogSpriteStage
     @State private var positions = WorkerLogTabPositions()
     @Environment(\.displayScale) private var displayScale
+
+    /// `stage` is the sprites' stage; a test hands in one with its own clock.
+    @MainActor
+    init(store: WorkerChatStore, areaFocused: Bool, stage: WorkerLogSpriteStage? = nil) {
+        self.store = store
+        self.areaFocused = areaFocused
+        _stage = State(initialValue: stage ?? WorkerLogSpriteStage())
+    }
 
     var body: some View {
         // The ticks outlive the attached master, but a log with nothing attached is blank.
@@ -144,22 +152,41 @@ struct WorkerChatDockView: View {
         stage.familiars.first?.classID
     }
 
-    private var focusMetrics: WorkerLogFamiliarMetrics? {
-        familiarClassID.flatMap { WorkerLogFamiliarMetrics(classID: $0, size: .focus, displayScale: displayScale) }
+    private func familiarMetrics(_ size: WorkerLogSpriteSize) -> WorkerLogFamiliarMetrics? {
+        familiarClassID.flatMap { WorkerLogFamiliarMetrics(classID: $0, size: size, displayScale: displayScale) }
     }
 
-    /// The band over the pill row and beside nothing but the tag: as tall as the tallest figure at the focus size, or the tag.
-    private var bandHeight: CGFloat {
+    private var focusMetrics: WorkerLogFamiliarMetrics? { familiarMetrics(.focus) }
+
+    /// The band over the pill row: exactly as tall as the highest thing in it, so the feed's last line stands `WorkerChatMetrics.inset` (the feed's
+    /// own bottom padding, 20) above that thing's top. On a worker's tab (or for a lone worker) the plate's disc or the focus-size familiar beside
+    /// it; on All the resting familiars at the tab size, or the master's marker (`WorkerLogSprite.bandHeight`, Core).
+    private func bandHeight(showsTag: Bool) -> CGFloat {
         CGFloat(WorkerLogSprite.bandHeight(
+            showsTag: showsTag,
+            tagHeight: Double(WorkerTagMetrics.height),
             focusFigureHeight: focusMetrics.map { Double($0.height) },
-            tagHeight: store.tag == nil ? nil : Double(WorkerTagMetrics.height),
-            step: Double(WorkerLogTabMetrics.bandStep)
+            tabFigureHeight: familiarMetrics(.tab).map { Double($0.height) },
+            markerHeight: Double(WorkerLogTabMetrics.markerHeight)
         ))
     }
 
+    /// The band for the selection as it rests.
+    private var restingBand: CGFloat {
+        bandHeight(showsTag: store.tag != nil)
+    }
+
+    /// The band at `now`: while the All tab's familiar slides to a worker's tag it grows from the All tab's height to the worker tab's with the
+    /// slide's own progress (`Slide.bandHeight`), so the feed's bottom edge and the plate rise as the familiar does and nothing jumps when it lands.
+    private func band(at now: TimeInterval) -> CGFloat {
+        guard store.tag != nil, let slide = stage.motion.activeSlide(at: now) else {
+            return restingBand
+        }
+        return CGFloat(slide.bandHeight(allTab: Double(bandHeight(showsTag: false)), focused: Double(restingBand), at: now, displayScale: Double(displayScale)))
+    }
+
     /// The block's height without the inset under it.
-    private var blockHeight: CGFloat {
-        let band = bandHeight
+    private func blockHeight(band: CGFloat) -> CGFloat {
         guard store.showsTabs else {
             return band
         }
@@ -178,45 +205,50 @@ struct WorkerChatDockView: View {
         return (metrics.width / Space.row).rounded(.up) * Space.row
     }
 
-    /// Pinned under the feed, which ends above it.
+    /// Pinned under the feed, which ends above it. It redraws on every frame only while a familiar slides, which changes the band's height.
     @ViewBuilder
     private var bottomBlock: some View {
         if showsBottomBlock {
-            let band = bandHeight
-            ZStack(alignment: .topLeading) {
-                if store.showsTabs {
-                    WorkerLogTabRow(
-                        workers: store.workers,
-                        selectedID: store.filter.workerID,
-                        areaFocused: areaFocused,
-                        stage: stage,
-                        bandHeight: band,
-                        masterPortrait: stage.familiars.first.flatMap { SessionClass(id: $0.classID) }.map(SessionPortrait.familiar),
-                        positions: positions,
-                        onSelect: store.selectWorker
-                    )
-                    .padding(.horizontal, WorkerLogTabMetrics.sideInset)
+            // The timeline only triggers redraws. A paused one keeps the date of its last entry, so every decision in the block (the band, the
+            // plate's familiar, the moving one) reads the one live `stage.now` of this pass, never the timeline's date.
+            TimelineView(.animation(paused: !stage.isSliding)) { _ in
+                let now = stage.now
+                let band = band(at: now)
+                ZStack(alignment: .topLeading) {
+                    if store.showsTabs {
+                        WorkerLogTabRow(
+                            workers: store.workers,
+                            selectedID: store.filter.workerID,
+                            areaFocused: areaFocused,
+                            stage: stage,
+                            bandHeight: band,
+                            masterPortrait: stage.familiars.first.flatMap { SessionClass(id: $0.classID) }.map(SessionPortrait.familiar),
+                            positions: positions,
+                            onSelect: store.selectWorker
+                        )
+                        .padding(.horizontal, WorkerLogTabMetrics.sideInset)
+                    }
+                    focusLayer(band: band, at: now)
+                    movingFamiliar(band: band, at: now)
                 }
-                focusLayer(band: band)
-                movingFamiliar(band: band)
+                .coordinateSpace(name: WorkerLogTabMetrics.space)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: blockHeight(band: band), alignment: .top)
+                .padding(.bottom, bottomInset)
             }
-            .coordinateSpace(name: WorkerLogTabMetrics.space)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: blockHeight, alignment: .top)
-            .padding(.bottom, bottomInset)
         }
     }
 
     /// The worker tag with its familiar left of it, in the top of the band.
     @ViewBuilder
-    private func focusLayer(band: CGFloat) -> some View {
+    private func focusLayer(band: CGFloat, at now: TimeInterval) -> some View {
         if let tag = store.tag {
             HStack(alignment: .top, spacing: Space.item) {
                 if focusColumn > 0 {
                     Color.clear
                         .frame(width: focusColumn, height: band)
                         .overlay(alignment: .bottom) {
-                            if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }), stage.place(of: tag.worker.id) == .focus {
+                            if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }), stage.place(of: tag.worker.id, at: now) == .focus {
                                 WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale)
                             }
                         }
@@ -231,24 +263,20 @@ struct WorkerChatDockView: View {
         }
     }
 
-    /// The familiar on its way between its pill and the tag, drawn over the block. It leaves its pill where the pill stood when it was
-    /// selected and returns to where the pill stands now, and it steps through the designed sizes along the way (`Slide.artIndex`).
+    /// The familiar on its way from its pill to the tag, drawn over the block. It leaves its pill where the pill stood when the tab was
+    /// selected, and it steps through the designed sizes along the way (`Slide.artIndex`). Its feet stand on the band's bottom, which rises with it.
     @ViewBuilder
-    private func movingFamiliar(band: CGFloat) -> some View {
-        if stage.isSliding, let slide = stage.slide, let familiar = stage.familiars.first(where: { $0.id == slide.workerID }) {
+    private func movingFamiliar(band: CGFloat, at now: TimeInterval) -> some View {
+        if let slide = stage.motion.activeSlide(at: now), stage.place(of: slide.workerID, at: now) == .moving,
+           let familiar = stage.familiars.first(where: { $0.id == slide.workerID }) {
             let focusX = WorkerChatMetrics.inset + focusColumn / 2
-            let sizeCount = stage.sizeCount(of: familiar.classID)
-            TimelineView(.animation) { context in
-                let now = context.date.timeIntervalSince1970
-                let size = WorkerLogSpriteSize.step(slide.artIndex(sizeCount: sizeCount, at: now))
-                if let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: size, displayScale: displayScale) {
-                    let tabX = (slide.direction == .toFocus ? positions.resting[slide.workerID] : positions.live[slide.workerID]) ?? focusX
-                    let point = slide.position(
-                        tab: CGPoint(x: tabX, y: band), focus: CGPoint(x: focusX, y: band), at: now, displayScale: displayScale
-                    )
-                    WorkerLogFamiliarView(familiar: familiar, size: size, displayScale: displayScale)
-                        .offset(x: point.x - metrics.width / 2, y: point.y - metrics.height)
-                }
+            let size = WorkerLogSpriteSize.step(slide.artIndex(sizeCount: stage.sizeCount(of: familiar.classID), at: now))
+            if let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: size, displayScale: displayScale) {
+                let point = slide.position(
+                    tab: CGPoint(x: positions.resting[slide.workerID] ?? focusX, y: band), focus: CGPoint(x: focusX, y: band), at: now, displayScale: displayScale
+                )
+                WorkerLogFamiliarView(familiar: familiar, size: size, displayScale: displayScale)
+                    .offset(x: point.x - metrics.width / 2, y: point.y - metrics.height)
             }
         }
     }
@@ -259,7 +287,7 @@ struct WorkerChatDockView: View {
     private var filterMenu: some View {
         if store.menu.isOpen {
             GeometryReader { dock in
-                let bottomReserve = showsBottomBlock ? blockHeight + bottomInset : WorkerChatMetrics.inset
+                let bottomReserve = showsBottomBlock ? blockHeight(band: restingBand) + bottomInset : WorkerChatMetrics.inset
                 ZStack(alignment: .topTrailing) {
                     Color.clear
                         .contentShape(Rectangle())

@@ -14,8 +14,6 @@ enum WorkerLogTabMetrics {
     static let sideInset = ScoopedRectangle.radius + Space.item
     /// A pill's label stands this far in from each edge: clear of the scalloped ends.
     static let labelPadding = Space.item
-    /// The multiple a band's height rounds up to.
-    static let bandStep = Space.row
     /// The master's marker over the All pill: the count's chip and the master's familiar's portrait under it (the design's 20 x 15 chip and
     /// 20pt disc), a `Space.row` apart.
     static let markerWidth: CGFloat = 20
@@ -24,20 +22,20 @@ enum WorkerLogTabMetrics {
     static let chipStroke: CGFloat = 1
     static let chipGap = Space.row
     static let portraitDiameter: CGFloat = 20
+    /// The marker's height: the chip, `chipGap`, and the portrait under it.
+    static let markerHeight = chipHeight + chipGap + portraitDiameter
     /// The named space the block's geometry is read in.
     static let space = "workerLogBottom"
 }
 
 /// Where each pill's familiar stands on the row, in the bottom block's space, read as the row lays out and scrolls: the middle of its slot.
-/// A reference holder, not state: reading it never redraws anything. `resting` is kept only while the familiar stands on its pill, so it is
-/// where the pill was when the familiar left; `live` follows the slot always, so a familiar returning to All heads for where the pill is.
+/// A reference holder, not state: reading it never redraws anything. A position is kept only while the familiar stands on its pill, so it is
+/// where the pill was when the familiar left for the tag.
 @MainActor
 final class WorkerLogTabPositions {
     private(set) var resting: [String: CGFloat] = [:]
-    private(set) var live: [String: CGFloat] = [:]
 
     func report(_ id: String, centreX: CGFloat, resting isResting: Bool) {
-        live[id] = centreX
         if isResting {
             resting[id] = centreX
         }
@@ -169,7 +167,7 @@ struct WorkerLogTabRow: View {
         .frame(width: width, height: bandHeight, alignment: .bottom)
         .background {
             if let entry, !entry.isLeaving {
-                let resting = stage.place(of: entry.id) == .tab
+                let resting = stage.place(of: entry.id, at: now) == .tab
                 GeometryReader { proxy in
                     Color.clear
                         .onChange(of: proxy.frame(in: .named(WorkerLogTabMetrics.space)).midX, initial: true) { _, centreX in

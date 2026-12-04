@@ -26,7 +26,7 @@ final class WorkerLogSpriteStage {
     /// Every worker of the attached master, familiar or not, in the tracker's order: a lone worker stands beside its tag.
     private(set) var workerIDs: [String] = []
     private(set) var motion = WorkerLogSpriteMotion()
-    /// Whether a familiar is on its way between its pill and the tag: the views redraw when it begins and when it ends.
+    /// Whether a familiar is on its way from its pill to the tag: the views redraw when it begins and when it ends.
     private(set) var isSliding = false
     /// The attached master's tabs, with their names.
     private(set) var tabs: [WorkerLogWorker] = []
@@ -139,10 +139,11 @@ final class WorkerLogSpriteStage {
         TrackerAvatarLibrary.releaseWorkerLog()
     }
 
-    /// Where `id`'s familiar stands now.
-    func place(of id: String) -> WorkerLogSpritePlace {
+    /// Where `id`'s familiar stands at `now`. A view takes one `now` for everything it decides in a pass (`WorkerChatDockView.bottomBlock` reads
+    /// `stage.now` once), so the plate's familiar, the moving one and the band's height never disagree at the slide's end.
+    func place(of id: String, at now: TimeInterval) -> WorkerLogSpritePlace {
         _ = isSliding
-        return motion.place(of: id, workerIDs: workerIDs, at: clock())
+        return motion.place(of: id, workerIDs: workerIDs, at: now)
     }
 
     /// What `entry`'s pill shows for its familiar at `now`; Core decides.
@@ -154,12 +155,6 @@ final class WorkerLogSpriteStage {
     /// How many small sizes `classID`'s familiar has.
     func sizeCount(of classID: String) -> Int {
         TrackerAvatarLibrary.companions[classID]?.count ?? 0
-    }
-
-    /// The slide under way, if any.
-    var slide: WorkerLogSpriteMotion.Slide? {
-        _ = isSliding
-        return motion.activeSlide(at: clock())
     }
 
     private func hasFamiliar(_ worker: TrackerSession) -> Bool {
@@ -196,7 +191,7 @@ final class WorkerLogSpriteStage {
         if next != familiars {
             familiars = next
         }
-        // The familiar that slides rests in its place when the slide ends.
+        // The familiar that slides rests beside the tag when the slide ends.
         let slide = motion.activeSlide(at: now)
         if (slide != nil) != isSliding {
             isSliding = slide != nil
