@@ -133,13 +133,10 @@ enum TrackerPlateDesign {
     )
 }
 
-/// The health pips on a plate's narration row (`TrackerHealthPips`): the first pip is a short square, the one beside it
-/// the cast row's tool square beside its bar, then a wider gap, then nine equal pips with small gaps. The run starts at
-/// the disc's right edge and ends flush with the row's right edge; the nine take the widest whole-point width that
-/// fits and the first takes what is left, at least `firstMinWidth`.
+/// The health pips on a plate's narration row (`TrackerHealthPips`): ten equal pips with small gaps from the disc's right
+/// edge to the row's right edge, and before them a reserve pip behind the disc that stays lit at 0. The session banner
+/// draws the same ten pips across its project bar.
 enum TrackerHealthPipsMetrics {
-    static let firstMinWidth: CGFloat = 10
-    static let firstGap = Space.row
     static let gap = Token.Size.hairline
 }
 

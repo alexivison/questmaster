@@ -34,25 +34,23 @@ struct TrackerHealthPipsTests {
     }
 
     private static func fillsTheRunFromStartToEnd() {
-        // The master's row, 50...248: nine of 18 with 2 between them (178), a 5 gap, and the first takes the other 15.
-        let master = TrackerHealthPips.frames(start: 50, end: 248, minFirst: 10, firstGap: 5, gap: 2)
-        expect(master.count == 10, "ten pips expected")
-        expect(master[0].x == 50 && master[0].width == 15, "the first pip should open the run and take the remainder, got \(master[0])")
-        expect(master[1].x == 70 && master[1].width == 18, "the nine start a first-gap after it, got \(master[1])")
-        expect(master[9].x + master[9].width == 248, "the run should end flush at the end")
-        expect(master.dropFirst().allSatisfy { $0.width == 18 }, "the nine should be equal")
-        for index in 2..<10 {
-            expect(master[index].x - (master[index - 1].x + master[index - 1].width) == 2, "the nine should sit 2 apart")
-        }
-        // The worker's, 60...248: the nine take 17 (171), the first 14.
-        let worker = TrackerHealthPips.frames(start: 60, end: 248, minFirst: 10, firstGap: 5, gap: 2)
-        expect(worker[0].x == 60 && worker[0].width == 14, "the worker's first pip should take its remainder, got \(worker[0])")
-        expect(worker.dropFirst().allSatisfy { $0.width == 17 } && worker[9].x + worker[9].width == 248, "the worker's nine should be equal and flush")
-        for frames in [master, worker] {
+        // The master's row, 50...248: ten of 18 with 2 between them fill 198 exactly.
+        let master = TrackerHealthPips.frames(start: 50, end: 248, gap: 2)
+        // The worker's, 60...248: ten of 17 fill 188.
+        let worker = TrackerHealthPips.frames(start: 60, end: 248, gap: 2)
+        // The session banner's bar, 0...287: ten of 26 fill 278; the 9 left over stay before the run.
+        let banner = TrackerHealthPips.frames(start: 0, end: 287, gap: 2)
+        for (frames, start, end, width) in [(master, CGFloat(50), CGFloat(248), CGFloat(18)), (worker, 60, 248, 17), (banner, 9, 287, 26)] {
+            expect(frames.count == 10, "ten pips expected")
+            expect(frames.allSatisfy { $0.width == width }, "every pip should be \(width) wide, got \(frames.map(\.width))")
+            expect(frames[0].x == start, "the run should start at \(start), got \(frames[0].x)")
+            expect(frames[9].x + frames[9].width == end, "the run should end flush at \(end)")
+            for index in 1..<10 {
+                expect(frames[index].x - (frames[index - 1].x + frames[index - 1].width) == 2, "pips should sit 2 apart")
+            }
             expect(frames.allSatisfy { $0.x == $0.x.rounded() && $0.width == $0.width.rounded() }, "every edge should sit on a whole point")
-            expect(frames[0].width >= 10, "the first pip keeps its minimum")
         }
-        let tight = TrackerHealthPips.frames(start: 0, end: 20, minFirst: 10, firstGap: 5, gap: 2)
+        let tight = TrackerHealthPips.frames(start: 0, end: 20, gap: 2)
         expect(tight.allSatisfy { $0.width >= 1 }, "a pip is never narrower than a point")
     }
 
