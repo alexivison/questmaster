@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/sessionsize"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
@@ -20,6 +21,11 @@ type healthObservation struct {
 	automatic    bool
 	sampleUsage  bool
 	usage        state.ContextUsage
+	// transcript is the agent's transcript file, read for the conversation's
+	// size. sampleOnly leaves the conversation and its start untouched: the
+	// hook only measures a conversation Questmaster already observes.
+	transcript string
+	sampleOnly bool
 }
 
 // apply runs under the session state lock. A start or a hook from a newly
@@ -33,6 +39,9 @@ func (o healthObservation) apply(ss *state.SessionState) bool {
 	current := &ss.Health
 	previous := *current
 	if current.Agent != o.agent || current.ID != id {
+		if o.sampleOnly {
+			return false
+		}
 		newLaunch := !o.compacted && o.launchID != "" && o.launchID != current.LaunchID
 		if current.ID != "" && ((!o.started && !newLaunch) || overtaken(o.at, current.ObservedSince)) {
 			return false
@@ -46,7 +55,12 @@ func (o healthObservation) apply(ss *state.SessionState) bool {
 	if o.started && !overtaken(o.at, current.LastStartedAt) {
 		current.LastStartedAt = o.at
 	}
+	if o.transcript != "" {
+		sessionsize.Update(o.agent, o.transcript, current)
+	}
 	if o.compacted {
+		// The next request supplies the size of the compacted context.
+		current.Size.ContextTokens = 0
 		current.Compactions++
 		if !overtaken(o.at, current.LastCompactionAt) {
 			current.LastCompactionAt = o.at
@@ -77,19 +91,26 @@ func (o healthObservation) with(mutate func(*state.SessionState) bool) func(*sta
 	}
 }
 
-func nativeConversationObservation(opts hookOptions, source, id, subagentID string, at time.Time) healthObservation {
+func nativeConversationObservation(opts hookOptions, source, id, subagentID, transcript string, at time.Time) healthObservation {
 	started := opts.action == "starting" && !sessionStartIsCompaction(source)
-	if subagentID != "" || (!started && opts.action != "working") {
+	if subagentID != "" {
 		return healthObservation{}
 	}
-	return healthObservation{agent: opts.agent, conversation: id, launchID: opts.launchID, at: at, started: started}
+	if !started && opts.action != "working" {
+		if transcript == "" {
+			return healthObservation{}
+		}
+		return healthObservation{agent: opts.agent, conversation: id, at: at, transcript: transcript, sampleOnly: true}
+	}
+	return healthObservation{agent: opts.agent, conversation: id, launchID: opts.launchID, at: at, started: started, transcript: transcript}
 }
 
 func handlePostCompact(r *HookRunner, sessionID string, opts hookOptions, stderr io.Writer) {
 	var payload struct {
-		SessionID string `json:"session_id"`
-		AgentID   string `json:"agent_id"`
-		Trigger   string `json:"trigger"`
+		SessionID      string `json:"session_id"`
+		AgentID        string `json:"agent_id"`
+		Trigger        string `json:"trigger"`
+		TranscriptPath string `json:"transcript_path"`
 	}
 	if err := json.Unmarshal(opts.stdin, &payload); err != nil {
 		fmt.Fprintf(stderr, "questmaster hook %s: decode PostCompact: %v\n", opts.agent, err)
@@ -101,7 +122,7 @@ func handlePostCompact(r *HookRunner, sessionID string, opts hookOptions, stderr
 	now := r.Now().UTC()
 	observation := healthObservation{
 		agent: opts.agent, conversation: payload.SessionID, launchID: opts.launchID, at: now,
-		compacted: true, automatic: payload.Trigger == "auto",
+		compacted: true, automatic: payload.Trigger == "auto", transcript: payload.TranscriptPath,
 	}
 	event := &state.StateEvent{Ts: now, Agent: opts.agent, Role: "agent", Action: opts.action, Kind: "PostCompact"}
 	appendErr, updateErr := r.updateAndLog(opts.ctx, sessionID, event, observation.apply)
