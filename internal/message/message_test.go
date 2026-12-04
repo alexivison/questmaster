@@ -1154,6 +1154,57 @@ func TestRead_ModeEntriesShowForEveryHarness(t *testing.T) {
 	}
 }
 
+// Pi's own recent lines show a blocked call only as a failed one, so a read of a Pi
+// worker appends its newest guard blocks, and the other harnesses show them in the
+// feed they read.
+func TestRead_GuardBlocksShowForEveryHarness(t *testing.T) {
+	t.Parallel()
+	for _, agentName := range []string{"claude", "codex", "pi"} {
+		for _, withRecent := range []bool{false, true} {
+			if withRecent && agentName != "pi" {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s recent=%v", agentName, withRecent), func(t *testing.T) {
+				t.Parallel()
+				store := setupStore(t)
+				createManifest(t, store, "qm-master", "master", "master")
+				workerID := fmt.Sprintf("qm-guard-%s-%v", agentName, withRecent) // Pi's recent lines live in a shared state root
+				createWorkerManifest(t, store, workerID, "qm-master")
+				setAgent(t, store, workerID, agentName)
+				if withRecent {
+					writePiActivityState(t, workerID, piActivityFixture{State: "done", Recent: []string{"one", "two", "three"}})
+				}
+				recordFeed(t, store, workerID, [2]string{"say", "cleaning up"})
+				at := time.Now().Add(-30 * time.Second)
+				for i := 1; i <= maxReadGuardEntries+1; i++ {
+					command := fmt.Sprintf("rm -rf ~/example-%d", i)
+					event := state.StateEvent{Ts: at.Add(time.Duration(i) * time.Second), Agent: agentName, Role: "worker", Action: "guard_block", Fields: map[string]interface{}{"rule": "delete-outside-worktree", "command": command}}
+					if err := workerfeed.RecordGuardBlockAt(store.Root(), workerID, event, command, "delete-outside-worktree", fmt.Sprintf("g%d", i)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				output, err := newService(store, noPaneCaptureRunner(t)).ReadWithoutThinking(t.Context(), workerID, 50)
+				if err != nil {
+					t.Fatalf("read: %v", err)
+				}
+				last := maxReadGuardEntries + 1
+				want := fmt.Sprintf("Blocked by [Guard]: rm -rf ~/example-%d (delete-outside-worktree) — grant g%d", last, last)
+				if !strings.Contains(output, want) {
+					t.Errorf("output lacks %q:\n%s", want, output)
+				}
+				if withRecent {
+					if !strings.HasPrefix(output, "one\ntwo\nthree\n\n") {
+						t.Errorf("a Pi read lost its own lines:\n%s", output)
+					}
+					if strings.Contains(output, "example-1 ") {
+						t.Errorf("a Pi read shows more than its newest %d guard blocks:\n%s", maxReadGuardEntries, output)
+					}
+				}
+			})
+		}
+	}
+}
+
 // A read shows a worker's thinking for every harness, in time order among the rest, and leaves it
 // out when asked. Pi's own recent lines have none, so a Pi read appends its newest thinking entries,
 // at most maxReadThinkingEntries of them, after those lines.

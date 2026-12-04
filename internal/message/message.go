@@ -363,15 +363,17 @@ func (s *Service) readRecordedActivity(m state.Manifest, lines int, thinking boo
 }
 
 // What a read appends to a harness's own lines is bounded: the worker's newest mode
-// entries and, unless thinking is left out, its newest thinking entries.
+// entries, its newest guard blocks and, unless thinking is left out, its newest
+// thinking entries.
 const (
 	maxReadModeEntries     = 5
+	maxReadGuardEntries    = 5
 	maxReadThinkingEntries = 5
 )
 
-// recentSideEntries renders the worker's newest mode switches and, when thinking is
-// asked for, its newest thinking entries, in time order, each under its time. It is
-// "" when there are none or the session is not a worker.
+// recentSideEntries renders the worker's newest mode switches, its newest guard
+// blocks and, when thinking is asked for, its newest thinking entries, in time order,
+// each under its time. It is "" when there are none or the session is not a worker.
 func (s *Service) recentSideEntries(m state.Manifest, thinking bool) string {
 	parent := m.ExtraString("parent_session")
 	if parent == "" {
@@ -379,6 +381,8 @@ func (s *Service) recentSideEntries(m state.Manifest, thinking bool) string {
 	}
 	// Modes are looked for among the visible entries, so a long run of thinking cannot push one out of the page.
 	entries := s.newestOfKind(parent, m.SessionID, workerfeed.KindMode, maxReadModeEntries, workerfeed.ReadHistoryWithoutThinking)
+	// Pi's own lines show a blocked call as a failed one, so the block itself comes from the feed.
+	entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindGuard, maxReadGuardEntries, workerfeed.ReadHistoryWithoutThinking)...)
 	if thinking {
 		entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindThinking, maxReadThinkingEntries, workerfeed.ReadHistory)...)
 	}
