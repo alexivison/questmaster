@@ -18,6 +18,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// upgradeProbeTimeout bounds a candidate build's version probe, so a hung build cannot hold up a check.
+const upgradeProbeTimeout = 3 * time.Second
+
+func (c Config) probeTimeout() time.Duration {
+	if c.ProbeTimeout > 0 {
+		return c.ProbeTimeout
+	}
+	return upgradeProbeTimeout
+}
+
 // probeUpgrade is version-independent and runs only on an explicit nudge.
 func (s *server) probeUpgrade() string {
 	s.mu.Lock()
@@ -48,7 +58,7 @@ func (s *server) probeUpgrade() string {
 	if err != nil || build == currentBuild {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), s.config.probeTimeout())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "version", "--json")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

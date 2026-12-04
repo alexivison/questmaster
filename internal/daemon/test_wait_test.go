@@ -20,3 +20,21 @@ func receiveDaemonTestValue[T any](t *testing.T, ch <-chan T, description string
 		return zero
 	}
 }
+
+// waitForDaemonTestCondition polls ready until it reports true. A lock can stay held
+// after its daemon closed it, while a child that a parallel test forked still holds
+// the descriptor, so a test waits for the condition rather than asserting it at once.
+func waitForDaemonTestCondition(t *testing.T, description string, ready func() bool) {
+	t.Helper()
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	timer := time.NewTimer(daemonTestWaitTimeout)
+	defer timer.Stop()
+	for !ready() {
+		select {
+		case <-ticker.C:
+		case <-timer.C:
+			t.Fatalf("timed out after %s waiting for %s", daemonTestWaitTimeout, description)
+		}
+	}
+}

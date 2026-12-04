@@ -339,7 +339,7 @@ func TestOverloadUpgradeSurvivesOverlappingControlConnection(t *testing.T) {
 			t.Fatalf("open normal connection %d: %v", i, err)
 		}
 		clients = append(clients, conn)
-		_ = conn.SetDeadline(time.Now().Add(time.Second))
+		_ = conn.SetDeadline(time.Now().Add(daemonTestWaitTimeout))
 		var greeting hello
 		if err := json.NewDecoder(conn).Decode(&greeting); err != nil || !greeting.Accepting {
 			t.Fatalf("normal connection %d handshake: %+v %v", i, greeting, err)
@@ -351,7 +351,7 @@ func TestOverloadUpgradeSurvivesOverlappingControlConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	clients = append(clients, upgradeConn)
-	_ = upgradeConn.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = upgradeConn.SetDeadline(time.Now().Add(daemonTestWaitTimeout))
 	upgradeDecoder, upgradeEncoder := json.NewDecoder(upgradeConn), json.NewEncoder(upgradeConn)
 	var greeting hello
 	if err := upgradeDecoder.Decode(&greeting); err != nil || !greeting.Accepting {
@@ -368,7 +368,7 @@ func TestOverloadUpgradeSurvivesOverlappingControlConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	clients = append(clients, statusConn)
-	_ = statusConn.SetReadDeadline(time.Now().Add(time.Second))
+	_ = statusConn.SetReadDeadline(time.Now().Add(daemonTestWaitTimeout))
 	var statusGreeting hello
 	statusErr := json.NewDecoder(statusConn).Decode(&statusGreeting)
 	if !errors.Is(statusErr, io.EOF) {
@@ -408,7 +408,7 @@ func TestCheckUpgradeContinuesWhenReplyConnectionCloses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(daemonTestWaitTimeout))
 	decoder := json.NewDecoder(conn)
 	var greeting hello
 	if err := decoder.Decode(&greeting); err != nil || !greeting.Accepting {
@@ -458,7 +458,7 @@ func waitForDaemonTestFile(t *testing.T, path string) {
 	t.Helper()
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
-	timer := time.NewTimer(2 * time.Second)
+	timer := time.NewTimer(daemonTestWaitTimeout)
 	defer timer.Stop()
 	for {
 		if _, err := os.Stat(path); err == nil {
@@ -492,7 +492,10 @@ func newOverloadUpgradeServer(t *testing.T, root, candidate string) *server {
 		config: Config{
 			Root: root, Home: root, Executable: candidate,
 			ReadIdleTimeout: time.Hour, WriteTimeout: time.Second, PollInterval: time.Millisecond,
-			Exec: func(string, []string, []string) error { return io.EOF },
+			// The candidate holds its probe open until the test releases it, so the probe
+			// must outlast a loaded machine's waits; the default budget is for real builds.
+			ProbeTimeout: 30 * time.Second,
+			Exec:         func(string, []string, []string) error { return io.EOF },
 		},
 		id: "upgrade-test", socket: socket, dir: dir, lock: lock,
 		upgrade: make(chan string, 1),
