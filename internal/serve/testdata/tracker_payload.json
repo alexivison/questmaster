@@ -98,7 +98,19 @@
           "compactions": 2,
           "last_compaction_at": "2026-06-19T04:10:00Z",
           "automatic_compactions": 1,
-          "last_automatic_compaction_at": "2026-06-19T04:10:00Z"
+          "last_automatic_compaction_at": "2026-06-19T04:10:00Z",
+          "size": {
+            "requests": 42,
+            "context_tokens": 183000,
+            "context_window": 475000,
+            "totals": {
+              "input_tokens": 9000,
+              "output_tokens": 31000,
+              "cache_read_tokens": 6400000,
+              "cache_write_tokens": 280000
+            },
+            "observed_at": "2026-06-19T04:19:00Z"
+          }
         }
       }
     },

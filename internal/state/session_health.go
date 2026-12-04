@@ -19,6 +19,47 @@ type ConversationHealth struct {
 	AutomaticCompactions      uint64       `json:"automatic_compactions"`
 	LastAutomaticCompactionAt time.Time    `json:"last_automatic_compaction_at,omitzero"`
 	ContextUsage              ContextUsage `json:"context_usage,omitzero"`
+	Size                      SessionSize  `json:"size,omitzero"`
+}
+
+// SessionSize is the conversation's size as its agent's transcript records it
+// (Claude Code and Codex). Totals count the main conversation's own model
+// requests; sub-agent requests are not included.
+type SessionSize struct {
+	// Requests is the number of model requests seen since ObservedSince.
+	Requests int64 `json:"requests"`
+	// ContextTokens is the prompt size of the latest request: input plus cache
+	// reads and writes, output excluded. It is absent until a request is seen
+	// and after a compaction until the next one.
+	ContextTokens int64 `json:"context_tokens,omitempty"`
+	// ContextWindow is the model's window as the agent reports it. Claude Code
+	// does not report one.
+	ContextWindow int64      `json:"context_window,omitempty"`
+	Totals        TokenUsage `json:"totals"`
+	// ObservedAt is the time of the latest request.
+	ObservedAt time.Time `json:"observed_at"`
+}
+
+// TokenUsage counts tokens by kind. InputTokens excludes cached tokens.
+type TokenUsage struct {
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+}
+
+// TranscriptCursor remembers how far a transcript file has been read, so an
+// update parses only the new lines. It stays in state.json.
+type TranscriptCursor struct {
+	Path     string `json:"path"`
+	Offset   int64  `json:"offset"`
+	Skipping bool   `json:"skipping,omitempty"`
+	// LastKey and LastRequest let a repeated entry of one Claude request
+	// replace that request's usage instead of adding it again.
+	LastKey     string     `json:"last_key,omitempty"`
+	LastRequest TokenUsage `json:"last_request,omitzero"`
+	// LastTotal is the latest cumulative Codex token count, to count requests.
+	LastTotal int64 `json:"last_total,omitempty"`
 }
 
 // ContextUsage is the harness's latest estimate of the occupied context window.
@@ -35,6 +76,7 @@ type ConversationState struct {
 	ID       string `json:"id"`
 	LaunchID string `json:"launch_id,omitempty"`
 	ConversationHealth
+	Transcript TranscriptCursor `json:"transcript,omitzero"`
 }
 
 func SessionHealthFromState(agent, createdAt string, ss *SessionState) SessionHealth {

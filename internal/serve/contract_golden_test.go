@@ -164,6 +164,13 @@ func serveContractFixtures() []contractFixture {
 					LastCompactionAt:          observedAt.Add(-10 * time.Minute),
 					AutomaticCompactions:      1,
 					LastAutomaticCompactionAt: observedAt.Add(-10 * time.Minute),
+					Size: state.SessionSize{
+						Requests:      42,
+						ContextTokens: 183000,
+						ContextWindow: 475000,
+						Totals:        state.TokenUsage{InputTokens: 9000, OutputTokens: 31000, CacheReadTokens: 6400000, CacheWriteTokens: 280000},
+						ObservedAt:    observedAt.Add(-time.Minute),
+					},
 				},
 			},
 			ElapsedMS:       int64((2 * time.Minute).Milliseconds()),

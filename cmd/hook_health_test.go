@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -140,5 +142,150 @@ func TestPiBatchedSessionHealth(t *testing.T) {
 	})
 	if health := rec.lastState.Health; health.Compactions != 1 || health.ContextUsage.Tokens != 120 {
 		t.Fatalf("health after new context sample = %+v", health)
+	}
+}
+
+func TestSessionHealthSizeFollowsTranscript(t *testing.T) {
+	claudeLine := func(id string, context, output int64) string {
+		return `{"type":"assistant","requestId":"req-` + id + `","message":{"id":"msg-` + id + `","model":"claude-example","usage":{"input_tokens":2,"output_tokens":` +
+			strconv.FormatInt(output, 10) + `,"cache_read_input_tokens":` + strconv.FormatInt(context-2, 10) + `,"cache_creation_input_tokens":0}}}` + "\n"
+	}
+	codexLine := func(total, last int64) string {
+		return `{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":` + strconv.FormatInt(total, 10) +
+			`,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":10,"total_tokens":` + strconv.FormatInt(total+10, 10) +
+			`},"last_token_usage":{"input_tokens":` + strconv.FormatInt(last, 10) + `},"model_context_window":200000}}}` + "\n"
+	}
+	for _, tc := range []struct {
+		agent string
+		line  func(id string, context int64) string
+	}{
+		{"claude", func(id string, context int64) string { return claudeLine(id, context, 10) }},
+		{"codex", func(id string, context int64) string {
+			n, _ := strconv.ParseInt(id, 10, 64)
+			return codexLine(n*1000, context)
+		}},
+	} {
+		t.Run(tc.agent, func(t *testing.T) {
+			const id = "qm-size"
+			root := setTestStateRoot(t)
+			t.Setenv("CODEX_THREAD_ID", "")
+			store := state.OpenStore(root)
+			if err := store.Create(state.Manifest{
+				SessionID: id, Agents: []state.AgentManifest{{Name: tc.agent, Role: "agent"}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			runner := newHookRunner(store, &tmuxEnvStub{})
+			now := time.Now().UTC()
+			runner.Now = func() time.Time { return now }
+			fire := func(action string, payload map[string]interface{}) {
+				t.Helper()
+				now = now.Add(time.Second)
+				if stderr := runHookWithStdin(runner, tc.agent, action, id, payload); stderr != "" {
+					t.Fatalf("%s: %s", action, stderr)
+				}
+			}
+			size := func() state.SessionSize {
+				t.Helper()
+				ss, err := state.LoadSessionStateAt(root, id)
+				if err != nil || ss == nil {
+					t.Fatalf("load state: %v", err)
+				}
+				return ss.Health.Size
+			}
+			transcript := filepath.Join(t.TempDir(), "conversation.jsonl")
+			if err := os.WriteFile(transcript, []byte(tc.line("1", 5000)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			hook := func(conversation string) map[string]interface{} {
+				return map[string]interface{}{"session_id": conversation, "transcript_path": transcript}
+			}
+
+			// Before the conversation is observed, a tool hook measures nothing.
+			fire("tool_end", hook("first"))
+			if got := size(); got != (state.SessionSize{}) {
+				t.Fatalf("size before the conversation started = %+v", got)
+			}
+			fire("starting", map[string]interface{}{"source": "startup", "session_id": "first", "transcript_path": transcript})
+			if got := size(); got.Requests != 1 || got.ContextTokens != 5000 {
+				t.Fatalf("size after start = %+v", got)
+			}
+
+			appendTranscript := func(text string) {
+				t.Helper()
+				f, err := os.OpenFile(transcript, os.O_APPEND|os.O_WRONLY, 0o600)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				if _, err := f.WriteString(text); err != nil {
+					t.Fatal(err)
+				}
+			}
+			appendTranscript(tc.line("2", 7000))
+			fire("tool_end", hook("first"))
+			if got := size(); got.Requests != 2 || got.ContextTokens != 7000 {
+				t.Fatalf("size after a tool hook = %+v", got)
+			}
+			// A sub-agent's hook, or another conversation's, does not measure.
+			appendTranscript(tc.line("3", 9000))
+			subagent := hook("first")
+			subagent["agent_id"] = "child"
+			fire("tool_end", subagent)
+			fire("tool_end", hook("unrelated"))
+			if got := size(); got.Requests != 2 {
+				t.Fatalf("size after foreign hooks = %+v", got)
+			}
+			// A resume keeps the measurements and reads on from the offset.
+			fire("starting", map[string]interface{}{"source": "resume", "session_id": "first", "transcript_path": transcript})
+			if got := size(); got.Requests != 3 || got.ContextTokens != 9000 {
+				t.Fatalf("size after resume = %+v", got)
+			}
+			// Compaction clears the context size and keeps the totals.
+			fire("compacted", map[string]interface{}{"session_id": "first", "trigger": "auto", "transcript_path": transcript})
+			if got := size(); got.ContextTokens != 0 || got.Requests != 3 {
+				t.Fatalf("size after compaction = %+v", got)
+			}
+			appendTranscript(tc.line("4", 3000))
+			fire("tool_end", hook("first"))
+			if got := size(); got.Requests != 4 || got.ContextTokens != 3000 {
+				t.Fatalf("size after the next request = %+v", got)
+			}
+
+			// A handoff's fresh conversation starts new totals from its own file.
+			const launchID = "replacement-launch"
+			if err := store.Update(id, func(m *state.Manifest) { m.AgentLaunchID = launchID }); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv(state.AgentLaunchEnv, launchID)
+			fresh := filepath.Join(t.TempDir(), "fresh.jsonl")
+			if err := os.WriteFile(fresh, []byte(tc.line("1", 1200)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fire("starting", map[string]interface{}{"source": "startup", "session_id": "second", "transcript_path": fresh})
+			if got := size(); got.Requests != 1 || got.ContextTokens != 1200 {
+				t.Fatalf("size after handoff = %+v", got)
+			}
+		})
+	}
+}
+
+func TestSessionHealthSizeIgnoresMissingTranscript(t *testing.T) {
+	const id = "qm-size-missing"
+	root := setTestStateRoot(t)
+	store := state.OpenStore(root)
+	if err := store.Create(state.Manifest{SessionID: id, Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}}); err != nil {
+		t.Fatal(err)
+	}
+	runner := newHookRunner(store, &tmuxEnvStub{})
+	missing := filepath.Join(t.TempDir(), "missing.jsonl")
+	if stderr := runHookWithStdin(runner, "claude", "starting", id, map[string]interface{}{
+		"source": "startup", "session_id": "first", "transcript_path": missing,
+	}); stderr != "" {
+		t.Fatal(stderr)
+	}
+	ss, err := state.LoadSessionStateAt(root, id)
+	if err != nil || ss == nil || ss.Health.ID != "first" || ss.Health.Size != (state.SessionSize{}) {
+		t.Fatalf("state = %+v, err = %v", ss, err)
 	}
 }

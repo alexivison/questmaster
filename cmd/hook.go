@@ -852,7 +852,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		commandKey = toolCommandKey("claude", payload.ToolName, payload.ToolInput)
 	}
 	firstPrompt := false
-	health := nativeConversationObservation(opts, payload.Source, payload.SessionID, payload.AgentID, now)
+	health := nativeConversationObservation(opts, payload.Source, payload.SessionID, payload.AgentID, payload.TranscriptPath, now)
 	suppressFinalMessage := false
 	var completed *completedTool
 	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
@@ -2414,7 +2414,7 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 	if conversationID == "" {
 		conversationID = threadID
 	}
-	health := nativeConversationObservation(opts, payload.Source, conversationID, payload.AgentID, now)
+	health := nativeConversationObservation(opts, payload.Source, conversationID, payload.AgentID, payload.TranscriptPath, now)
 	commandKey := ""
 	if payload.AgentID == "" && opts.action == "tool_start" {
 		commandKey = toolCommandKey("codex", payload.ToolName, payload.ToolInput)
