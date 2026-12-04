@@ -134,6 +134,14 @@ enum RenderPreview {
         render(TrackerPRBadgeFixture.view(unwatched: true), size: TrackerPRBadgeFixtureMetrics.canvasSize, to: "\(outputDir)/tracker-pr-badges-unwatched.png")
         render(trackerListStatusView(), size: CGSize(width: 340, height: 780), to: "\(outputDir)/tracker-list-status.png")
         render(trackerHealthPipsView(), size: CGSize(width: 340, height: 520), to: "\(outputDir)/tracker-health-pips.png")
+        // The session banner's project bar as health pips, at the same scores as the plates, and with no score.
+        render(
+            VStack(spacing: Space.item) {
+                ForEach([1.0, 0.55, 0.08], id: \.self) { selectedSessionTagView(healthScore: $0) }
+                selectedSessionTagView()
+            },
+            size: CGSize(width: TrackerAvatarMetrics.slotWidth, height: 260), to: "\(outputDir)/selected-session-tag-health.png"
+        )
         render(trackerListGapsView(), size: CGSize(width: 340, height: 820), to: "\(outputDir)/tracker-list-gaps.png")
         // The status list at the shell's real tracker column width, on a wider canvas: past the column's edge shows
         // whether the plates' bands and shadows survive the list's clip.
@@ -2915,10 +2923,12 @@ enum RenderPreview {
     /// The same session banner that sits directly beneath the avatar in the tracker column.
     @MainActor
     private static func selectedSessionTagView(
-        title: String = "Trace Events", id: String = "qm-1789532989", projectName: String = "scry"
+        title: String = "Trace Events", id: String = "qm-1789532989", projectName: String = "scry", healthScore: Double? = nil
     ) -> some View {
         SelectedSessionTag(
-            content: SelectedSessionTagContent(title: title, id: id, projectName: projectName, projectColor: NSColor(hex: 0x7A7AF0)),
+            content: SelectedSessionTagContent(
+                title: title, id: id, projectName: projectName, projectColor: NSColor(hex: 0x7A7AF0), healthScore: healthScore
+            ),
             onCopyID: { _ in }
         )
         .frame(width: TrackerAvatarMetrics.slotWidth)

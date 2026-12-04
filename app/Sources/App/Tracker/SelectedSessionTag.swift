@@ -9,6 +9,8 @@ struct SelectedSessionTagContent {
     let id: String
     let projectName: String
     let projectColor: NSColor
+    /// The session's health score; nil draws the project's bar whole, with no pips.
+    var healthScore: Double? = nil
 
     static func make(currentTerminalSessionID: String?, tracker: TrackerRenderedTracker) -> SelectedSessionTagContent? {
         guard let id = TerminalSessionChipResolver.cleanSessionID(currentTerminalSessionID),
@@ -20,7 +22,8 @@ struct SelectedSessionTagContent {
             title: title.isEmpty ? match.rendered.session.id : title,
             id: match.rendered.session.id,
             projectName: match.repoName.isEmpty ? "ungrouped" : match.repoName,
-            projectColor: TrackerNameplateColor.barLightness(match.rendered.groupColor)
+            projectColor: TrackerNameplateColor.barLightness(match.rendered.groupColor),
+            healthScore: match.rendered.session.healthScore
         )
     }
 
@@ -59,7 +62,7 @@ enum SelectedSessionTagMetrics {
 }
 
 /// The attached session's banner beneath the avatar: its id on a tab, its title on a band and its project on a bar in
-/// the project's colour. It spans a master plate's width and truncates long titles. The frame casts the raised shadow.
+/// the project's colour. With a health score the bar is the plate's health pips, filled ones in the project's colour. It spans a master plate's width and truncates long titles. The frame casts the raised shadow.
 /// A click copies the id.
 struct SelectedSessionTag: View {
     let content: SelectedSessionTagContent
@@ -93,6 +96,22 @@ struct SelectedSessionTag: View {
             )
     }
 
+    /// The project's bar: whole in the project's colour, or the health pips across it with filled ones in that colour.
+    private var projectBar: some View {
+        Canvas { context, size in
+            let color = content.projectColor.swiftUI
+            guard let score = content.healthScore else {
+                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color))
+                return
+            }
+            let frames = TrackerHealthPips.frames(
+                start: 0, end: size.width.rounded(),
+                minFirst: TrackerHealthPipsMetrics.firstMinWidth, firstGap: TrackerHealthPipsMetrics.firstGap, gap: TrackerHealthPipsMetrics.gap
+            )
+            context.drawHealthPips(frames, filled: TrackerHealthPips.filled(score: score), color: color, rowY: 0, height: size.height)
+        }
+    }
+
     private func frame(width: CGFloat) -> some View {
         let radius = SelectedSessionTagMetrics.frameRadius
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
@@ -112,7 +131,7 @@ struct SelectedSessionTag: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .frame(height: SelectedSessionTagMetrics.barHeight)
-                .background(content.projectColor.swiftUI)
+                .background(projectBar)
         }
         .padding(SelectedSessionTagMetrics.borderWidth)
         .frame(width: width)

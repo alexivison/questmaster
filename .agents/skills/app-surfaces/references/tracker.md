@@ -73,7 +73,7 @@ list and the shell section each receive it only for their own rows, and a cursor
 (`PointerCursor`).
 
 The session banner (`SelectedSessionTag`) carries the attached session's id, title and project below its class sprite.
-Its id tab is inset `Space.row` on each side, its title truncates, and its project bar uses the project's colour.
+Its id tab is inset `Space.row` on each side, its title truncates, and its project bar uses the project's colour. With a health score the bar draws the plate's ten health pips across its width (same rounding, gaps and slits), filled pips in the project's colour; with none it stays whole.
 Every attached plate shows its own title, id and project, including a class without art; its avatar slot stays reserved
 when no sprite is available. The banner resolver (`SelectedSessionTagContent.make`) returns no content for shell rows,
 nothing attached or an unknown id, so neither banner nor avatar slot appears. A click copies the attached id. The sprite
@@ -104,8 +104,8 @@ clipped to the strip's shape. Each pip is worth 0.1, filled whole and rounded up
 with the row's right edge (`TrackerHealthPips.frames`): the first pip, a 5pt gap, then nine equal pips with 2pt gaps. The nine
 take the widest whole-point width that fits (18 on a master, 17 on a worker) and the first takes what is left, at least
 `TrackerHealthPipsMetrics.firstMinWidth` (15 and 14), so every edge sits on a whole point. The first pip is the last one lit as
-the score nears 0. At the strip's height the disc's curve ends left of that edge, so the disc covers no pip in practice. Filled pips are the `health` palette colour, empty ones
-the `well` colour with no outline, so the slits show across the whole row. A row with no score draws no pips. Hovering
+the score nears 0. At the strip's height the disc's curve ends left of that edge, so the disc covers no pip in practice. Filled pips are the `health` palette colour, empty ones the row's own `panel` colour, and the slits
+between all pips the darker `well`, with no outline, so the slits show across the whole row. A row with no score draws no pips. Hovering
 the plate shows `health.score_reason` in the plate's tooltip, above the switch shortcut.
 
 Only master plates show PR chips. The stack starts at the top of the plate's project tab (`TrackerPRBadgeMetrics.topInset`,

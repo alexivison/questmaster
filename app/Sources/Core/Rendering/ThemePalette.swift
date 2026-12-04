@@ -37,7 +37,7 @@ public enum StateColor: UInt32, CaseIterable, Sendable {
     case line = 0x474f59
     /// A highlighted or selected row's fill, and a raised action-bar button's fill (active or on).
     case item = 0x30363e
-    /// An inactive action-bar button's recessed fill, and an empty health pip's: the window colour, a step darker than the bar.
+    /// An inactive action-bar button's recessed fill, and the slits between health pips: the window colour, a step darker than the bar.
     case well = 0x1c2128
     /// A highlighted or selected outline, a focused field's border, and a raised action-bar button's border under the pointer.
     case controlBorder = 0x768390
@@ -56,6 +56,6 @@ public enum StateColor: UInt32, CaseIterable, Sendable {
     case brassActive = 0xa58961
     /// A warning: a missing file's icon, in every state.
     case warn = 0xd29922
-    /// A filled health pip on a tracker plate's narration row. Empty pips take `well`.
+    /// A filled health pip on a tracker plate's narration row. Empty pips take `panel`, the row's own colour, and the slits between pips take `well`.
     case health = 0x662a3f
 }
