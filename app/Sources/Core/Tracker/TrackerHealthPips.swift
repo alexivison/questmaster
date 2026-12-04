@@ -28,4 +28,18 @@ public enum TrackerHealthPips {
         let first = end - width * CGFloat(count) - gaps
         return (0..<count).map { (x: first + CGFloat($0) * (width + gap), width: width) }
     }
+
+    /// Ten equal pips filling `start...end` exactly, at least `minGap` apart: the points whole pips leave over (fewer than
+    /// ten) widen the slits by a point each, spread evenly, so neither end keeps a margin.
+    public static func flushFrames(start: CGFloat, end: CGFloat, minGap: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
+        let slits = count - 1
+        let width = max(1, ((end - start - minGap * CGFloat(slits)) / CGFloat(count)).rounded(.down))
+        let spare = max(0, Int((end - start - width * CGFloat(count) - minGap * CGFloat(slits)).rounded(.down)))
+        let widened = Set((0..<min(spare, slits)).map { ($0 * 2 + 1) * slits / (min(spare, slits) * 2) })
+        var x = start
+        return (0..<count).map { index in
+            defer { x += width + minGap + (widened.contains(index) ? 1 : 0) }
+            return (x: x, width: width)
+        }
+    }
 }
