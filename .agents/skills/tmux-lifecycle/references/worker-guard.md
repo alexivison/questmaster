@@ -17,8 +17,13 @@ grant file, and can set `QUESTMASTER_SESSION` to another session. Keep that word
   difference: the same hooks run in both.
 - It reads only the manifest, `guard.json` and the grants file (each size-bounded), runs
   no process and makes no network call. The shell lexer is `lex.go`; `eval.go` walks
-  commands. In-process cost on an Apple M4 Pro (`BenchmarkCheck`): an allowed call about
-  1.3-1.8 ms, a blocked one 5-19 ms (the grant, event and Worker Log writes). The process start
+  commands. Cost (`go test -run '^$' -bench BenchmarkCheck -benchmem -benchtime=1s -count=5
+  ./internal/guard`, median of five, under `nice -n 19`, Apple M4 Pro, 12 cores): an allowed call
+  1.3 ms, a nested `bash -c` 2.0 ms, a blocked one 32 ms (its grant, event and Worker Log writes);
+  298, 364 and 431 allocations per call, in the same order. That run had a load average of about 31 from Microsoft
+  Defender, Jamf and other agents, so these are upper bounds, not a quiet-machine figure. Across
+  two runs the unchanged tree measured 27 and 65 ms for a blocked call and the branch 19 and 32 ms,
+  so the spread between runs is wider than any difference between the trees. The process start
   dominates the rest: `guard check` was 14-16 ms wall against 9 ms for an empty Go binary,
   and 23-27 ms through the hook script, on a machine busy with other agents.
 
@@ -57,7 +62,7 @@ turn off.
 
 | ID | Blocks |
 |---|---|
-| `git-force-push` | `git push` with `--force`, `-f`, `--force-with-lease` or a `+refspec` to the default branch or any branch but the one checked out in the worker's worktree; a forced `--all` or `--mirror`. |
+| `git-force-push` | `git push` with `--force`, `-f`, `--force-with-lease` or a `+refspec` to the default branch or any branch but the one checked out in the repository it acts on: the worker's worktree, or the one a literal `GIT_DIR` or `--git-dir` names (`GIT_WORK_TREE` does not change it); a forced `--all` or `--mirror`. A forced push whose repository the guard cannot place (a `GIT_DIR` or `-C` from a variable, an exported `GIT_DIR`, or any `GIT_COMMON_DIR`) is blocked with "use a simple literal command", and so is any `git push` that `xargs` feeds, since xargs can add a `+refspec` or `--force` the guard cannot see. |
 | `git-hard-reset` | `git reset --hard` and `git clean -f` (not `-n`) in a repository's main worktree. Linked worktrees are fine. |
 | `git-branch-delete` | `git branch -D`, or `-d --force`. |
 | `git-rewrite-default` | `git rebase` of or onto the default branch, `git commit --amend` while it is checked out, `git filter-branch` of it or with `--all`, any `git filter-repo`. |
@@ -67,7 +72,10 @@ turn off.
 | `secret-read` | Reading `.env`, `.env.*` or anything under a `secrets/` directory, by a shell command, a redirect, `git show REV:path`, or the Read and Grep tools. Committed templates are exempt, by name ending in `.example`, `.sample`, `.template` or `.dist` in any directory (`.env.example`, `.env.local.example`); `cp .env.example .env` reads no secret, since `cp` writes its last operand. |
 
 - The default branches are `main`, `master` and whatever `refs/remotes/origin/HEAD` names. The
-  git rules read `.git`, `HEAD` and refs directly; no git process runs.
+  git rules read `.git`, `HEAD` and refs directly; no git process runs. The repository is the
+  cwd's (a `.git` directory or gitfile, or a bare repository at the cwd or above), or the one a
+  literal `GIT_DIR` or `--git-dir` names, read the same way (a gitfile or a linked worktree's gitdir
+  counts too).
 - **The zone** a delete may reach is the git worktree root found by walking up from the
   manifest's `cwd` (the call's `cwd` if the manifest has none); a stray `~/.git` or `/.git`
   does not count, and then the zone is the cwd. Temp directories (`/tmp`, `/var/tmp`,
@@ -80,8 +88,10 @@ turn off.
   system trees are not (`rm ~/x` and `rm /etc/y` are allowed). Such a delete with an
   unresolved path, or paths from stdin (`xargs`), is not blocked. A write into a protected
   path (`cp`, a redirect, `mv` into it) is not a delete and not covered.
-- The lexer handles quoting, env prefixes, `sudo`, `command`, `env`, `nice`, `timeout`,
-  absolute paths, `bash -c` and `eval` (to a depth limit), `git -C`, `xargs`, chains and
+- The lexer handles quoting, env prefixes (also after `env --`, `env -S`, `sudo`, `time`, `!`,
+  `if` and `{`), `sudo`, `command`, `env`, `nice`, `timeout`,
+  absolute paths, `bash -c` and `eval` (to a depth limit), `function NAME { ... }` bodies (checked
+  like a brace group), `git -C`, `xargs`, chains and
   heredocs. It **fails closed narrowly**: a command it cannot resolve (a variable path, a
   command past the size or nesting limit) is blocked only when it mentions something a rule
   covers, with "use a simple literal command". An unrelated command is never blocked for
