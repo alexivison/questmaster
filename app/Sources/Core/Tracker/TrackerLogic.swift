@@ -10,7 +10,7 @@ public enum TrackerStatusKind {
     case error
 }
 
-public struct TrackerStatusClassification {
+public struct TrackerStatusClassification: Equatable {
     public let kind: TrackerStatusKind
     public let label: String
 

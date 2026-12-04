@@ -15,6 +15,28 @@ public struct WorkerTag: Equatable {
         self.title = title
     }
 
+    /// Two tags are equal when they would draw the same. A change to a row field the tag does not draw (the snippet, the
+    /// activity, the timestamps) leaves the tag equal, so the store keeps the tag it has, and nothing observing it runs
+    /// again on the next tracker push.
+    public static func == (lhs: WorkerTag, rhs: WorkerTag) -> Bool {
+        lhs.drawn == rhs.drawn
+    }
+
+    /// What the tag draws, each field one of its views reads, so a change to one that can alter the screen is a change here.
+    /// The id is among them: the dock keys its view by the worker, so two workers never compare equal.
+    private var drawn: Drawn {
+        Drawn(
+            id: worker.id,
+            title: title,
+            agent: worker.agent,
+            status: TrackerStatusClassifier.classify(worker),
+            portrait: portrait,
+            runtime: runtime,
+            runsAsTUI: runsAsTUI,
+            clock: TurnClock(worker)
+        )
+    }
+
     /// The tag for what the log shows, or nil when it shows none: a selected tab names its worker, and with no tab
     /// selected only a master's single worker has a tag (with two or more, nil is the All tab). A worker with no row
     /// has none either.
@@ -67,5 +89,35 @@ public struct WorkerTag: Equatable {
         }
         let elapsed = worker.duration(at: now)
         return elapsed.isEmpty ? nil : TrackerSession.unitTime(elapsed)
+    }
+}
+
+/// The drawn fields of a tag, see `WorkerTag.drawn`.
+private struct Drawn: Equatable {
+    let id: String
+    let title: String
+    let agent: String
+    let status: TrackerStatusClassification
+    let portrait: SessionPortrait?
+    let runtime: [String]
+    let runsAsTUI: Bool
+    let clock: TurnClock
+}
+
+/// The source `TrackerSession.duration(at:)` reads the turn's time from. It takes the first one set, in this order, so
+/// only that one can change what the tag draws.
+private enum TurnClock: Equatable {
+    case since(Date)
+    case seed(Int)
+    case text(String)
+
+    init(_ worker: TrackerSession) {
+        if let since = worker.elapsedSince {
+            self = .since(since)
+        } else if let seed = worker.elapsedSeedMS {
+            self = .seed(seed)
+        } else {
+            self = .text(worker.duration)
+        }
     }
 }
