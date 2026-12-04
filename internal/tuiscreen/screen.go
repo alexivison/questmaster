@@ -59,19 +59,26 @@ var dialogHints = []string{
 // shape of a dialog's choices ("❯ 1. Yes", "› 2. No").
 var numberedChoice = regexp.MustCompile(`^\s*[❯›>]\s*\d+[.)]\s`)
 
-// ansiSGR matches a select-graphic-rendition escape. Other escape kinds are not in
-// a capture-pane -e of the visible screen.
+// ansiSGR matches a select-graphic-rendition escape: the colours and intensities that
+// capture-pane -e writes.
 var ansiSGR = regexp.MustCompile("\x1b\\[([0-9;:]*)m")
 
+// ansiOSC matches an operating-system command: ESC ] up to its terminator, BEL or ST
+// (ESC \), or to the end of the line when the line cuts it short. capture-pane -e
+// writes OSC 8 around a hyperlink's text. The text is what the screen shows, so the
+// command is dropped.
+var ansiOSC = regexp.MustCompile("\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\|$)")
+
 type screenLine struct {
-	raw   string // with escapes
-	plain string // without
+	raw   string // with SGR escapes; OSC commands are dropped
+	plain string // with neither
 }
 
 func screenLines(screen string) []screenLine {
 	raw := strings.Split(strings.ReplaceAll(screen, "\r\n", "\n"), "\n")
 	lines := make([]screenLine, len(raw))
 	for i, line := range raw {
+		line = ansiOSC.ReplaceAllString(line, "")
 		lines[i] = screenLine{raw: line, plain: strings.ReplaceAll(ansiSGR.ReplaceAllString(line, ""), " ", " ")}
 	}
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1].plain) == "" {
