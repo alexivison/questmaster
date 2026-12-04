@@ -29,6 +29,7 @@ type evaluator struct {
 	vars     map[string]*string // nil: assigned something unresolvable
 	cmds     int
 	pipeFrom string // base name of the previous command when it ended with a pipe
+	stdinFed bool   // the script being run is under xargs, so its arguments come from stdin
 }
 
 // CheckCommand inspects a shell command line that runs in cwd. It returns the
@@ -109,10 +110,10 @@ func (ev *evaluator) script(src string, st shellState, depth int) (*Violation, e
 
 // execCtx carries what a wrapped command inherits.
 type execCtx struct {
-	prefix    []string // names of the NAME=value assignments before the command
-	stdinArgs bool     // xargs appends arguments the guard cannot see
-	prevPipe  string   // base name of the command piped into this one
-	subs      []string // command substitutions in the command's words
+	prefix    []decoded // the NAME=value words that set the command's environment
+	stdinArgs bool      // xargs appends arguments the guard cannot see
+	prevPipe  string    // base name of the command piped into this one
+	subs      []string  // command substitutions in the command's words
 	here      []heredoc
 }
 
@@ -121,7 +122,7 @@ var stripKeywords = map[string]bool{
 	"while": true, "until": true, "{": true, "}": true, "!": true, "esac": true, "coproc": true,
 }
 
-var skipKeywords = map[string]bool{"for": true, "select": true, "case": true, "function": true}
+var skipKeywords = map[string]bool{"for": true, "select": true, "case": true}
 
 func (ev *evaluator) command(c *simpleCmd, st *shellState, depth int) (*Violation, error) {
 	prevPipe := ev.pipeFrom
@@ -152,21 +153,29 @@ func (ev *evaluator) command(c *simpleCmd, st *shellState, depth int) (*Violatio
 	}
 
 	i := 0
-	var prefix []string
+	var prefix []decoded
 	for i < len(words) && assignmentName(c.words[i]) != "" {
-		prefix = append(prefix, assignmentName(c.words[i]))
+		prefix = append(prefix, words[i])
 		i++
 	}
 	args := words[i:]
 	if len(args) == 0 {
-		for j := 0; j < i; j++ {
-			ev.assign(prefix[j], words[j])
+		for _, w := range prefix {
+			ev.assign(assignmentName(w.text), w)
 		}
 		return ev.checkInputs(inputs), nil
 	}
 	for len(args) > 0 {
 		if stripKeywords[args[0].text] && !args[0].dyn {
 			args = args[1:]
+			continue
+		}
+		if args[0].text == "function" && !args[0].dyn {
+			// function NAME { body }: drop the name; the body is checked like a brace group.
+			args = args[1:]
+			if len(args) > 0 {
+				args = args[1:]
+			}
 			continue
 		}
 		if skipKeywords[args[0].text] && !args[0].dyn {
@@ -201,28 +210,44 @@ func (ev *evaluator) command(c *simpleCmd, st *shellState, depth int) (*Violatio
 	return ev.exec(args, ctx, *st, depth)
 }
 
-// assignmentName returns NAME for a raw word NAME=value, or "".
+// assignmentName returns NAME for a word NAME=value or NAME+=value, or "".
 func assignmentName(raw string) string {
 	eq := strings.IndexByte(raw, '=')
 	if eq <= 0 {
 		return ""
 	}
-	for i := 0; i < eq; i++ {
-		if !(isNameChar(raw[i]) && (i > 0 || isNameStart(raw[i]))) {
+	name := strings.TrimSuffix(raw[:eq], "+")
+	if name == "" {
+		return ""
+	}
+	for i := 0; i < len(name); i++ {
+		if !(isNameChar(name[i]) && (i > 0 || isNameStart(name[i]))) {
 			return ""
 		}
 	}
-	return raw[:eq]
+	return name
+}
+
+// takeAssignments moves the NAME=value words that lead args into ctx.prefix.
+// They set the environment of the command after them, whether a keyword (if,
+// !, {), a wrapper (time, sudo) or env's -- or -S put them in front of it.
+func takeAssignments(args []decoded, ctx *execCtx) []decoded {
+	for len(args) > 0 && assignmentName(args[0].text) != "" {
+		ctx.prefix = append(ctx.prefix, args[0])
+		args = args[1:]
+	}
+	return args
 }
 
 // assign records a standalone NAME=value. A value the guard cannot resolve
-// leaves the name unresolved.
+// leaves the name unresolved, and so does an append (NAME+=value), which adds
+// to a value the guard may not know.
 func (ev *evaluator) assign(name string, w decoded) {
-	value := strings.TrimPrefix(w.text, name+"=")
-	if w.dyn || w.glob {
+	if w.dyn || w.glob || strings.HasPrefix(w.text, name+"+=") {
 		ev.vars[name] = nil
 		return
 	}
+	value := strings.TrimPrefix(w.text, name+"=")
 	ev.vars[name] = &value
 }
 
@@ -266,9 +291,10 @@ var shells = map[string]bool{"bash": true, "sh": true, "zsh": true, "dash": true
 
 // exec checks one command, after unwrapping the wrappers that run another one.
 func (ev *evaluator) exec(args []decoded, ctx execCtx, st shellState, depth int) (*Violation, error) {
-	for layer := 0; layer < 8 && len(args) > 0; layer++ {
-		if args[0].dyn {
-			return nil, nil
+	for layer := 0; ; layer++ {
+		args = takeAssignments(args, &ctx)
+		if len(args) == 0 || args[0].dyn || layer == 8 {
+			break
 		}
 		rest, ok := ev.unwrap(args, &ctx, &st)
 		if !ok {
@@ -301,7 +327,7 @@ func (ev *evaluator) exec(args []decoded, ctx execCtx, st shellState, depth int)
 	case shells[name]:
 		return ev.shell(args, ctx, st, depth)
 	case name == "eval":
-		return ev.eval(args, st, depth)
+		return ev.eval(args, ctx, st, depth)
 	}
 	if v != nil {
 		return v, nil
@@ -382,11 +408,7 @@ func (ev *evaluator) unwrap(args []decoded, ctx *execCtx, st *shellState) ([]dec
 	rest := args[1:]
 	switch name {
 	case "sudo", "doas", "exec", "nice", "ionice", "time", "stdbuf", "caffeinate", "nohup", "setsid", "builtin", "unbuffer", "chronic":
-		rest = skipOptions(rest, wrapperValueOpts[name])
-		for len(rest) > 0 && assignmentName(rest[0].text) != "" && (name == "sudo" || name == "doas") {
-			rest = rest[1:]
-		}
-		return rest, true
+		return skipOptions(rest, wrapperValueOpts[name]), true
 	case "timeout":
 		rest = skipOptions(rest, wrapperValueOpts[name])
 		if len(rest) > 0 {
@@ -449,7 +471,7 @@ func (ev *evaluator) unwrapEnv(rest []decoded, ctx *execCtx, st *shellState) []d
 		case strings.HasPrefix(t, "-") && len(t) > 1:
 			rest = rest[1:]
 		case assignmentName(t) != "":
-			ctx.prefix = append(ctx.prefix, assignmentName(t))
+			ctx.prefix = append(ctx.prefix, rest[0])
 			rest = rest[1:]
 		default:
 			return rest
@@ -493,7 +515,7 @@ func (ev *evaluator) shell(args []decoded, ctx execCtx, st shellState, depth int
 				rest = rest[1:]
 			}
 			if len(rest) > 0 && !rest[0].dyn {
-				return ev.script(rest[0].text, st, depth+1)
+				return ev.nested(rest[0].text, ctx.stdinArgs, st, depth+1)
 			}
 			return nil, nil
 		}
@@ -521,18 +543,38 @@ func (ev *evaluator) shell(args []decoded, ctx execCtx, st shellState, depth int
 	return nil, nil
 }
 
-func (ev *evaluator) eval(args []decoded, st shellState, depth int) (*Violation, error) {
+func (ev *evaluator) eval(args []decoded, ctx execCtx, st shellState, depth int) (*Violation, error) {
+	stdin := ctx.stdinArgs || ev.stdinFed
 	var parts []string
 	for _, a := range args[1:] {
 		if a.dyn {
-			return nil, nil
+			return ev.unknownEval(stdin), nil
 		}
 		parts = append(parts, a.text)
 	}
 	if len(parts) == 0 {
-		return nil, nil
+		return ev.unknownEval(stdin), nil
 	}
-	return ev.script(strings.Join(parts, " "), st, depth+1)
+	return ev.nested(strings.Join(parts, " "), stdin, st, depth+1)
+}
+
+// unknownEval is the violation for an eval whose code is missing or dynamic
+// while xargs supplies its arguments: they may name a push. Without xargs
+// there is no code to check, and nothing is blocked.
+func (ev *evaluator) unknownEval(stdinArgs bool) *Violation {
+	if !stdinArgs {
+		return nil
+	}
+	return ev.viol(RuleForcePush, "cannot tell what eval runs, because xargs adds arguments from its input: use a simple literal command")
+}
+
+// nested runs src, a script that a wrapper runs. Under xargs its arguments come
+// from stdin, so the git commands in it are treated as xargs-fed too.
+func (ev *evaluator) nested(src string, stdinArgs bool, st shellState, depth int) (*Violation, error) {
+	prev := ev.stdinFed
+	ev.stdinFed = prev || stdinArgs
+	defer func() { ev.stdinFed = prev }()
+	return ev.script(src, st, depth)
 }
 
 // rm blocks a recursive delete outside the worker's worktree, and any delete,

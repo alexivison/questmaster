@@ -33,11 +33,16 @@ func readSmall(path string, limit int64) string {
 }
 
 // findRepo returns the checkout that holds dir, or nil when dir is not in one.
+// As git finds it, each directory counts first as a checkout with a .git entry
+// and then as a bare repository, which is a git directory itself.
 func findRepo(dir string) *repoInfo {
 	for cur := realPath(dir); ; {
 		dot := filepath.Join(cur, ".git")
 		if info, err := os.Lstat(dot); err == nil {
 			return loadRepo(cur, dot, info.IsDir())
+		}
+		if isGitDirectory(cur) {
+			return newRepo(cur, cur, false)
 		}
 		parent := filepath.Dir(cur)
 		if parent == cur {
@@ -48,27 +53,71 @@ func findRepo(dir string) *repoInfo {
 }
 
 func loadRepo(root, dot string, isDir bool) *repoInfo {
-	r := &repoInfo{root: root, main: isDir}
 	if isDir {
-		r.gitDir, r.commonDir = dot, dot
-	} else {
-		line := readSmall(dot, maxGitFileBytes)
-		dir, ok := strings.CutPrefix(line, "gitdir:")
+		return newRepo(root, dot, true)
+	}
+	dir, ok := strings.CutPrefix(readSmall(dot, maxGitFileBytes), "gitdir:")
+	if !ok {
+		return nil
+	}
+	dir = strings.TrimSpace(dir)
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(root, dir)
+	}
+	return newRepo(root, filepath.Clean(dir), false)
+}
+
+// gitDirRepo reads the checkout whose git directory is path, as GIT_DIR names
+// it. path may be a gitfile ("gitdir: <dir>"), which git follows too. It returns
+// nil when path is not a git directory the guard can read.
+func gitDirRepo(path string) *repoInfo {
+	gitDir := path
+	if info, err := os.Lstat(path); err == nil && !info.IsDir() {
+		dir, ok := strings.CutPrefix(readSmall(path, maxGitFileBytes), "gitdir:")
 		if !ok {
 			return nil
 		}
 		dir = strings.TrimSpace(dir)
 		if !filepath.IsAbs(dir) {
-			dir = filepath.Join(root, dir)
+			dir = filepath.Join(filepath.Dir(path), dir)
 		}
-		r.gitDir = filepath.Clean(dir)
-		r.commonDir = r.gitDir
-		if common := readSmall(filepath.Join(r.gitDir, "commondir"), maxGitFileBytes); common != "" {
-			if !filepath.IsAbs(common) {
-				common = filepath.Join(r.gitDir, common)
-			}
-			r.commonDir = filepath.Clean(common)
+		gitDir = filepath.Clean(dir)
+	}
+	if !isGitDirectory(gitDir) {
+		return nil
+	}
+	return newRepo(path, gitDir, false)
+}
+
+// isGitDirectory reports whether dir is a git directory: it holds a HEAD, and
+// objects and refs in dir or in the common directory a commondir file names.
+func isGitDirectory(dir string) bool {
+	if info, err := os.Stat(filepath.Join(dir, "HEAD")); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	common := dir
+	if c := readSmall(filepath.Join(dir, "commondir"), maxGitFileBytes); c != "" {
+		if !filepath.IsAbs(c) {
+			c = filepath.Join(dir, c)
 		}
+		common = filepath.Clean(c)
+	}
+	for _, sub := range []string{"objects", "refs"} {
+		if info, err := os.Stat(filepath.Join(common, sub)); err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
+// newRepo reads the checkout whose git directory is gitDir.
+func newRepo(root, gitDir string, main bool) *repoInfo {
+	r := &repoInfo{root: root, main: main, gitDir: gitDir, commonDir: gitDir}
+	if common := readSmall(filepath.Join(gitDir, "commondir"), maxGitFileBytes); common != "" {
+		if !filepath.IsAbs(common) {
+			common = filepath.Join(gitDir, common)
+		}
+		r.commonDir = filepath.Clean(common)
 	}
 	if head, ok := strings.CutPrefix(readSmall(filepath.Join(r.gitDir, "HEAD"), maxGitFileBytes), "ref: refs/heads/"); ok {
 		r.branch = strings.TrimSpace(head)
@@ -139,23 +188,47 @@ func (r *repoInfo) branchExists(name string) bool {
 	return false
 }
 
-// gitCtx is the repository a git command acts on.
+// gitCtx is the repository a git command acts on, as far as its environment and
+// options name one.
 type gitCtx struct {
 	dir       shellState
-	uncertain bool // --git-dir, --work-tree or GIT_DIR point somewhere the guard cannot follow
+	gitDirs   []decoded // GIT_DIR and --git-dir values, one each; a dyn value is unresolved
+	common    bool      // GIT_COMMON_DIR is set: the guard does not follow it
+	worktree  bool      // --work-tree or GIT_WORK_TREE is set
+	stdinArgs bool      // xargs feeds arguments the guard cannot see
+}
+
+// env records an environment variable the git command sets.
+func (g *gitCtx) env(name string, value decoded) {
+	switch name {
+	case "GIT_DIR":
+		g.gitDirs = append(g.gitDirs, value)
+	case "GIT_WORK_TREE":
+		g.worktree = true
+	case "GIT_COMMON_DIR":
+		g.common = true
+	}
+}
+
+// assignedValue is the value of a NAME=value word. An append (NAME+=value) adds
+// to a value the guard may not know, so it is unresolved.
+func assignedValue(a decoded) decoded {
+	rest := a.text[len(assignmentName(a.text)):]
+	if strings.HasPrefix(rest, "+=") {
+		return decoded{word: word{dyn: true}}
+	}
+	return decoded{word: word{text: strings.TrimPrefix(rest, "="), dyn: a.dyn, glob: a.glob}}
 }
 
 // git checks one git command.
 func (ev *evaluator) git(args []decoded, ctx execCtx, st shellState) *Violation {
-	g := gitCtx{dir: st}
-	for _, name := range ctx.prefix {
-		if name == "GIT_DIR" || name == "GIT_WORK_TREE" || name == "GIT_COMMON_DIR" {
-			g.uncertain = true
-		}
+	g := gitCtx{dir: st, stdinArgs: ctx.stdinArgs || ev.stdinFed}
+	for _, a := range ctx.prefix {
+		g.env(assignmentName(a.text), assignedValue(a))
 	}
 	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"} {
 		if _, set := ev.vars[name]; set || ev.env.environ(name) != "" {
-			g.uncertain = true
+			g.env(name, decoded{word: word{dyn: true}})
 		}
 	}
 	i := 1
@@ -168,7 +241,7 @@ func (ev *evaluator) git(args []decoded, ctx execCtx, st shellState) *Violation 
 		switch {
 		case t == "-C":
 			if i+1 >= len(args) {
-				return nil
+				return ev.unknownGitCommand(g)
 			}
 			ev.gitChdir(&g, args[i+1])
 			i += 2
@@ -177,17 +250,28 @@ func (ev *evaluator) git(args []decoded, ctx execCtx, st shellState) *Violation 
 			i++
 		case t == "-c" || t == "--config-env" || t == "--namespace" || t == "--exec-path" || t == "--super-prefix":
 			i += 2
-		case t == "--git-dir" || t == "--work-tree":
-			g.uncertain = true
+		case t == "--git-dir":
+			if i+1 < len(args) {
+				g.gitDirs = append(g.gitDirs, args[i+1])
+			}
 			i += 2
-		case strings.HasPrefix(t, "--git-dir=") || strings.HasPrefix(t, "--work-tree="):
-			g.uncertain = true
+		case t == "--work-tree":
+			g.worktree = true
+			i += 2
+		case strings.HasPrefix(t, "--git-dir="):
+			g.gitDirs = append(g.gitDirs, decoded{word: word{text: strings.TrimPrefix(t, "--git-dir="), dyn: a.dyn, glob: a.glob}})
+			i++
+		case strings.HasPrefix(t, "--work-tree="):
+			g.worktree = true
 			i++
 		default:
 			i++
 		}
 	}
-	if i >= len(args) || args[i].dyn {
+	if i >= len(args) {
+		return ev.unknownGitCommand(g)
+	}
+	if args[i].dyn {
 		return nil
 	}
 	sub, rest := args[i].text, args[i+1:]
@@ -240,10 +324,48 @@ func (ev *evaluator) repo(g gitCtx, rule string) (*repoInfo, *Violation) {
 	if !ev.env.Rules.On(rule) {
 		return nil, nil
 	}
-	if g.uncertain || !g.dir.known {
+	if g.common || g.worktree || len(g.gitDirs) > 0 || !g.dir.known {
 		return nil, ev.uncertain(rule, "which repository this git command acts on")
 	}
 	return findRepo(g.dir.dir), nil
+}
+
+// pushRepo finds the checkout a push acts on. A push reads only the git
+// directory, so a GIT_DIR or --git-dir that the command names literally is the
+// repository, and the cwd's checkout is the one otherwise. The work tree does not
+// change which refs a push updates, so --work-tree and GIT_WORK_TREE do not block it.
+func (ev *evaluator) pushRepo(g gitCtx, rule string) (*repoInfo, *Violation) {
+	if !ev.env.Rules.On(rule) {
+		return nil, nil
+	}
+	if g.common || len(g.gitDirs) > 1 {
+		return nil, ev.uncertain(rule, "which repository this git command acts on")
+	}
+	if len(g.gitDirs) == 1 {
+		return ev.namedRepo(g, g.gitDirs[0], rule)
+	}
+	if !g.dir.known {
+		return nil, ev.uncertain(rule, "which repository this git command acts on")
+	}
+	return findRepo(g.dir.dir), nil
+}
+
+// namedRepo finds the checkout a GIT_DIR value names. A relative path is taken
+// from the directory the git command runs in, as git takes it. A ~ the guard
+// did not expand (in a NAME=value word) leaves the value unresolved.
+func (ev *evaluator) namedRepo(g gitCtx, d decoded, rule string) (*repoInfo, *Violation) {
+	if d.dyn || d.glob || d.text == "" || strings.HasPrefix(d.text, "~") {
+		return nil, ev.uncertain(rule, "which repository this git command acts on")
+	}
+	dir, ok := absPath(d.text, g.dir.dir, g.dir.known)
+	if !ok {
+		return nil, ev.uncertain(rule, "which repository this git command acts on")
+	}
+	repo := gitDirRepo(dir)
+	if repo == nil {
+		return nil, ev.viol(rule, "cannot tell which repository this git command acts on: GIT_DIR names %s, which is not a git directory the guard can read: use a simple literal command", dir)
+	}
+	return repo, nil
 }
 
 func hasFlag(args []decoded, flag string) bool {
@@ -379,7 +501,8 @@ func (ev *evaluator) gitRebase(args []decoded, g gitCtx) *Violation {
 var forcePushShort = regexp.MustCompile(`^-[A-Za-z0-9]*f`)
 
 // gitPush blocks a force push to the default branch or to any branch but the
-// one checked out in the worker's own worktree.
+// one checked out in the worker's own worktree. A push that xargs feeds is
+// blocked too: its refspecs come from stdin, which the guard cannot see.
 func (ev *evaluator) gitPush(args []decoded, g gitCtx) *Violation {
 	forced, all, end := false, false, false
 	var positional []decoded
@@ -423,12 +546,15 @@ func (ev *evaluator) gitPush(args []decoded, g gitCtx) *Violation {
 			anyPlus = true
 		}
 	}
-	if !forced && !anyPlus {
+	if !forced && !anyPlus && !g.stdinArgs {
 		return nil
 	}
-	repo, v := ev.repo(g, RuleForcePush)
+	repo, v := ev.pushRepo(g, RuleForcePush)
 	if v != nil || repo == nil {
 		return v
+	}
+	if g.stdinArgs {
+		return ev.viol(RuleForcePush, "cannot tell which refspec this git push sends, because xargs adds arguments from its input: use a simple literal command")
 	}
 	if all && forced {
 		return ev.viol(RuleForcePush, "a force push of every branch (--all or --mirror) overwrites branches that are not yours")
@@ -457,6 +583,16 @@ func (ev *evaluator) gitPush(args []decoded, g gitCtx) *Violation {
 		}
 	}
 	return nil
+}
+
+// unknownGitCommand is the violation for a git command whose subcommand, or an
+// option value, xargs supplies: the arguments it appends may name a push. Without
+// xargs the command is only incomplete, and nothing is blocked.
+func (ev *evaluator) unknownGitCommand(g gitCtx) *Violation {
+	if !g.stdinArgs {
+		return nil
+	}
+	return ev.viol(RuleForcePush, "cannot tell which git command this runs, because xargs adds arguments from its input: use a simple literal command")
 }
 
 func (ev *evaluator) checkForceTarget(repo *repoInfo, target, shown string) *Violation {

@@ -44,6 +44,7 @@ func newFixture(t testing.TB) *fixture {
 	f.linked = filepath.Join(f.home, "Code", "repo-feat")
 	mkdirs(t, f.zone, f.state, f.tmp, filepath.Join(f.home, ".claude"), filepath.Join(f.zone, "build"))
 	// A main worktree on main, with origin/HEAD naming main.
+	mkdirs(t, filepath.Join(f.repo, ".git", "objects"))
 	writeFile(t, filepath.Join(f.repo, ".git", "HEAD"), "ref: refs/heads/main\n")
 	writeFile(t, filepath.Join(f.repo, ".git", "refs", "remotes", "origin", "HEAD"), "ref: refs/remotes/origin/main\n")
 	writeFile(t, filepath.Join(f.repo, ".git", "refs", "heads", "main"), "0000\n")
@@ -136,6 +137,14 @@ func TestDeleteRule(t *testing.T) {
 		{"upper case name", "/bin/RM -rf ~/x", del},
 		{"env prefix", "FOO=1 rm -rf ~/x", del},
 		{"env wrapper", "env FOO=1 rm -rf ~/x", del},
+		{"env -- prefix", "env -- FOO=1 rm -rf ~/x", del},
+		{"env -S prefix", "env -S 'FOO=1 rm -rf @HOME/x'", del},
+		{"keyword prefix", "if FOO=1 rm -rf ~/x; then echo; fi", del},
+		{"function body", "function f { rm -rf ~/x; }; f", del},
+		{"brace prefix", "{ FOO=1 rm -rf ~/x; }", del},
+		{"negated prefix", "! FOO=1 rm -rf ~/x", del},
+		{"time prefix", "time FOO=1 rm -rf ~/x", del},
+		{"append prefix", "FOO+=1 rm -rf ~/x", del},
 		{"nice", "nice -n 5 rm -rf ~/x", del},
 		{"timeout", "timeout 5 rm -rf ~/x", del},
 		{"nohup", "nohup rm -rf ~/x &", del},
@@ -402,6 +411,10 @@ func TestSecretReadRule(t *testing.T) {
 		{"env-file option", "docker run --env-file=.env img", sec},
 		{"xargs", "echo .env | xargs cat .env", sec},
 		{"sudo", "sudo cat .env", sec},
+		{"env -- prefix", "env -- FOO=1 cat .env", sec},
+		{"keyword prefix", "if FOO=1 cat .env; then echo; fi", sec},
+		{"time prefix", "time FOO=1 cat .env", sec},
+		{"append prefix", "FOO+=1 cat .env", sec},
 		{"bash -c", "bash -c 'cat .env'", sec},
 		{"substitution", "export X=$(cat .env)", sec},
 		{"git show", "git show HEAD:.env", sec},
@@ -506,6 +519,77 @@ func TestGitRules(t *testing.T) {
 			{"force option value", "git push -o ci.skip -f origin other", RuleForcePush},
 			{"force two refspecs", "git push -f origin feat other", RuleForcePush},
 			{"force with git options", "git --no-pager -c x=y push -f origin main", RuleForcePush},
+			// The repository a push acts on is the one GIT_DIR or --git-dir names:
+			// blocked when the rule says so, from any cwd.
+			{"force named gitdir main", "GIT_DIR=@REPO/.git git push --force origin main", RuleForcePush},
+			{"force named gitdir other", "GIT_DIR=@REPO/.git git push -f origin feat", RuleForcePush},
+			{"force named gitdir plus", "GIT_DIR=@REPO/.git git push origin +feat", RuleForcePush},
+			{"force named git-dir option", "git --git-dir=@REPO/.git push --force origin feat", RuleForcePush},
+			{"force named git-dir separate", "git --git-dir @REPO/.git push -f origin feat", RuleForcePush},
+			{"force named gitdir relative to -C", "git -C @REPO --git-dir=.git push -f origin feat", RuleForcePush},
+			{"force named gitdir env", "env GIT_DIR=@REPO/.git git push --force origin feat", RuleForcePush},
+			{"force named gitdir env --", "env -- GIT_DIR=@REPO/.git git push --force origin feat", RuleForcePush},
+			{"force named gitdir env -S", "env -S 'GIT_DIR=@REPO/.git git push --force origin feat'", RuleForcePush},
+			{"force named gitdir sudo", "sudo GIT_DIR=@REPO/.git git push --force origin feat", RuleForcePush},
+			{"force named gitdir sudo env", "sudo env GIT_DIR=@REPO/.git git push --force origin feat", RuleForcePush},
+			{"force named gitdir time", "time GIT_DIR=@REPO/.git git push --force origin feat", RuleForcePush},
+			{"force named gitdir negated", "! GIT_DIR=@REPO/.git git push --force origin feat", RuleForcePush},
+			{"force named gitdir if", "if GIT_DIR=@REPO/.git git push --force origin feat; then echo ok; fi", RuleForcePush},
+			{"force named gitdir brace", "{ GIT_DIR=@REPO/.git git push --force origin feat; }", RuleForcePush},
+			{"force named gitdir bash -c", "bash -c 'GIT_DIR=@REPO/.git git push --force origin feat'", RuleForcePush},
+			{"force named gitdir linked gitfile", "git --git-dir=@LINKED/.git push -f origin main", RuleForcePush},
+			{"force named gitdir --all", "GIT_DIR=@REPO/.git/worktrees/repo-feat git push --force --all", RuleForcePush},
+			{"force named gitdir not a repo", "GIT_DIR=@ROOT/nosuch git push --force origin feat", RuleForcePush},
+			{"force named gitdir empty", "GIT_DIR= git push --force origin feat", RuleForcePush},
+			{"force named gitdir two", "GIT_DIR=@REPO/.git git --git-dir=@LINKED/.git push -f origin feat", RuleForcePush},
+			{"force named gitdir append", "GIT_DIR+=@REPO/.git git push --force origin feat", RuleForcePush},
+			{"force named gitdir tilde", "GIT_DIR=~/Code/repo/.git git push -f origin feat", RuleForcePush},
+			{"force unresolved gitdir", "GIT_DIR=$G git push --force origin feat", RuleForcePush},
+			{"force unresolved git-dir option", "git --git-dir=$G push -f origin feat", RuleForcePush},
+			{"force exported gitdir", "export GIT_DIR=@REPO/.git; git push --force origin feat", RuleForcePush},
+			{"force common dir", "GIT_COMMON_DIR=@REPO/.git git push --force origin feat", RuleForcePush},
+			{"force unresolved common dir", "GIT_COMMON_DIR=$G git push --force origin feat", RuleForcePush},
+			// A push that xargs feeds may get its refspec, or its whole command, from stdin.
+			{"force xargs refspec", "echo main | xargs git push --force origin", RuleForcePush},
+			{"force xargs plus refspec", "echo +main | xargs git push origin feat", RuleForcePush},
+			{"force xargs own branch", "echo feat | xargs git push origin feat", RuleForcePush},
+			{"force xargs replaced argument", "echo +main | xargs -I{} git push origin {}", RuleForcePush},
+			{"force xargs subcommand", "echo 'push --force origin main' | xargs git", RuleForcePush},
+			{"force xargs -C value", "echo '/x push --force origin main' | xargs git -C", RuleForcePush},
+			{"force xargs shell", "echo main | xargs sh -c 'git push --force origin \"$0\"'", RuleForcePush},
+			{"force xargs shell plus", "echo +main | xargs sh -c 'git push origin \"$0\"'", RuleForcePush},
+			{"force xargs eval", "echo main | xargs eval 'git push --force origin \"$0\"'", RuleForcePush},
+			{"force xargs eval plus", "echo +main | xargs eval 'git push origin \"$0\"'", RuleForcePush},
+			{"force xargs eval from stdin", "echo 'git push --force origin main' | xargs eval", RuleForcePush},
+			{"force xargs eval dynamic", "echo x | xargs eval \"$X\"", RuleForcePush},
+			{"force xargs named gitdir", "echo x | xargs env GIT_DIR=@REPO/.git git push origin feat", RuleForcePush},
+			// A function body is checked like a brace group.
+			{"force function body", "function f { git push --force origin main; }; f", RuleForcePush},
+			{"force function body parens", "function f () { git push --force origin main; }; f", RuleForcePush},
+			{"force function body named gitdir", "function f { GIT_DIR=@REPO/.git git push --force origin feat; }; f", RuleForcePush},
+			// The linked worktree's own git directory, and its gitfile, name its own branch.
+			{"force own named gitdir", "GIT_DIR=@REPO/.git/worktrees/repo-feat git push --force origin feat", ""},
+			{"force own named gitfile", "GIT_DIR=@LINKED/.git git push --force origin feat", ""},
+			{"force own git-dir option", "git --git-dir=@LINKED/.git push -f origin feat", ""},
+			{"force own env --", "env -- GIT_DIR=@REPO/.git/worktrees/repo-feat git push -f origin feat", ""},
+			{"force own named gitdir with work tree", "GIT_WORK_TREE=@REPO GIT_DIR=@REPO/.git/worktrees/repo-feat git push --force origin feat", ""},
+			{"force work tree env", "GIT_WORK_TREE=@REPO git push --force origin feat", ""},
+			{"force work tree unresolved", "GIT_WORK_TREE=$W git push -f origin feat", ""},
+			{"force work tree option", "git --work-tree=@REPO push --force origin feat", ""},
+			{"force from a non repo", "cd @ROOT && git push --force origin main", ""},
+			{"force named gitdir plain push", "GIT_DIR=@REPO/.git git push origin main", ""},
+			{"force named gitdir if plain push", "if GIT_DIR=@REPO/.git git push origin main; then echo ok; fi", ""},
+			{"force unresolved gitdir plain push", "GIT_DIR=$G git push origin feat", ""},
+			{"force unresolved gitdir status", "GIT_DIR=$G git status", ""},
+			{"force named gitdir status", "GIT_DIR=@REPO/.git git status", ""},
+			{"force xargs status", "echo x | xargs git status", ""},
+			{"force xargs -C status", "echo x | xargs git -C @REPO status", ""},
+			{"force xargs shell status", "echo x | xargs sh -c 'git status'", ""},
+			{"force xargs echo", "echo git push --force origin main | xargs echo", ""},
+			{"force xargs wc", "echo main | xargs wc -l", ""},
+			{"force eval plain push", "eval 'git push origin feat'", ""},
+			{"force function body own branch", "function f { git push --force origin feat; }; f", ""},
+			{"force function without body", "function f", ""},
 			{"hard reset linked", "git reset --hard", ""},
 			{"hard reset to ref", "git reset --hard origin/main", ""},
 			{"clean linked", "git clean -fdx", ""},
@@ -633,6 +717,39 @@ func TestGitDetachedHead(t *testing.T) {
 	}
 	if got := f.check(t, "git commit --amend", f.linked); got != "" {
 		t.Fatalf("amend on a detached HEAD: rule %q", got)
+	}
+}
+
+// TestGitForcePushBareRepository covers a push whose repository is a bare
+// repository (as the cwd, or as GIT_DIR names it), and a GIT_DIR that is not a
+// git directory, which git also refuses.
+func TestGitForcePushBareRepository(t *testing.T) {
+	f := newFixture(t)
+	bareMain := filepath.Join(f.root, "bare-main.git")
+	bareFeat := filepath.Join(f.root, "bare-feat.git")
+	writeFile(t, filepath.Join(bareMain, "HEAD"), "ref: refs/heads/main\n")
+	mkdirs(t, filepath.Join(bareMain, "objects"), filepath.Join(bareMain, "refs", "heads"))
+	writeFile(t, filepath.Join(bareFeat, "HEAD"), "ref: refs/heads/feat\n")
+	mkdirs(t, filepath.Join(bareFeat, "objects"), filepath.Join(bareFeat, "refs", "heads"))
+	for _, tc := range []struct{ name, cwd, command, want string }{
+		{"cwd bare other branch", bareMain, "git push --force origin main", RuleForcePush},
+		{"cwd bare checked out branch", bareFeat, "git push --force origin feat", ""},
+		{"cwd bare other branch short", bareFeat, "git push -f origin main", RuleForcePush},
+		{"cwd below bare", filepath.Join(bareMain, "refs", "heads"), "git push --force origin feat", RuleForcePush},
+		{"cwd bare plain push", bareMain, "git push origin main", ""},
+		{"named bare default", f.tmp, "GIT_DIR=" + bareMain + " git push --force origin main", RuleForcePush},
+		{"named bare own branch", f.tmp, "GIT_DIR=" + bareFeat + " git push --force origin feat", ""},
+		{"named bare git-dir option", f.tmp, "git --git-dir=" + bareFeat + " push -f origin main", RuleForcePush},
+		{"named bare from a checkout", f.linked, "GIT_DIR=" + bareMain + " git push --force origin feat", RuleForcePush},
+		{"named path that is not a git directory", f.tmp, "GIT_DIR=" + f.tmp + " git push --force origin main", RuleForcePush},
+		{"cwd not a repo", f.tmp, "git push --force origin main", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := f.check(t, tc.command, tc.cwd); got != tc.want {
+				t.Errorf("%s from %s\n got rule %q, want %q", tc.command, tc.cwd, got, tc.want)
+			}
+		})
 	}
 }
 
