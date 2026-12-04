@@ -361,15 +361,7 @@ resolved socket's private parent/ownership are validated before connecting.
 The supervisor locks the runtime directory from startup through shutdown. After
 an unclean exit it removes a stale runtime socket entry only when the target is
 missing or a validated socket refuses a connection. Codex owns the physical
-socket behind an alias.
-A launcher that dies without stopping its app-server (a SIGKILL, say) leaves that
-process holding the socket. Once the socket answers, the launcher records the
-app-server in `codex-app-server.json`: its PID, and a SHA-256 of the `ps` start time
-and command. The next launcher to take the lock stops that PID with SIGTERM, then
-SIGKILL after 2 s, only when the identity still matches, and never signals the process
-group. A record that names an exited or replaced process is removed unsignalled. One
-whose identity `ps` cannot read is kept and signals nothing, so Run refuses a live
-socket as before. A clean stop removes the record.
+socket behind an alias. A dead launcher's app-server is reclaimed by exact PID; read `references/codex-app-server.md` before changing it.
 Session close/delete/prune owns runtime-directory removal.
 Native sends rejoin only the recorded, already-loaded thread on that socket,
 use `turn/start`, which atomically steers an active turn or starts an idle one
