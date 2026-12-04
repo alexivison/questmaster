@@ -361,7 +361,7 @@ resolved socket's private parent/ownership are validated before connecting.
 The supervisor locks the runtime directory from startup through shutdown. After
 an unclean exit it removes a stale runtime socket entry only when the target is
 missing or a validated socket refuses a connection. Codex owns the physical
-socket behind an alias.
+socket behind an alias. A dead launcher's app-server is reclaimed by exact PID; read `references/codex-app-server.md` before changing it.
 Session close/delete/prune owns runtime-directory removal.
 Native sends rejoin only the recorded, already-loaded thread on that socket,
 use `turn/start`, which atomically steers an active turn or starts an idle one
