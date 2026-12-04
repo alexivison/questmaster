@@ -85,12 +85,26 @@ var sendRule = strings.Repeat("─", 40)
 // sendPromptScreen is an ordinary Claude pane at its prompt: an empty input box between two rules.
 var sendPromptScreen = "● Done.\n\n" + sendRule + "\n❯ \n" + sendRule + "\n  ? for shortcuts"
 
-// sendTrustDialog is Claude's workspace-trust prompt for a folder it has not trusted.
-// The screen is invented, as in the message package's dialog test.
-var sendTrustDialog = "Accessing workspace:\n\n/tmp/untrusted-folder\n\n" +
-	"Quick safety check: Is this a project you created or one you trust?\n\n" +
-	"❯ 1. No, exit\n  2. Yes, I trust this folder\n\n" +
-	"Enter to confirm · Esc to cancel"
+// sendTrustDialog is Claude 2.1.336's workspace-trust prompt for a fresh folder: the
+// plain text of a live capture of the pane, with the folder path replaced, as in the
+// message package's dialog test.
+var sendTrustDialog = sendRule + "\n" +
+	" Accessing workspace:\n" +
+	"\n" +
+	" /tmp/untrusted-folder\n" +
+	"\n" +
+	" Quick safety check: Is this a project you created or one you trust? (Like your\n" +
+	" own code, a well-known open source project, or work from your team). If not,\n" +
+	" take a moment to review what's in this folder first.\n" +
+	"\n" +
+	" Claude Code'll be able to read, edit, and execute files here.\n" +
+	"\n" +
+	" Security guide\n" +
+	"\n" +
+	" ❯ No, exit\n" +
+	"   Yes, I trust this folder\n" +
+	"\n" +
+	" Enter to confirm · Esc to cancel"
 
 type sendCaptureRunner struct {
 	live  map[string]bool

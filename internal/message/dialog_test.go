@@ -17,16 +17,26 @@ import (
 	"github.com/alexivison/questmaster/internal/workerfeed"
 )
 
-// trustDialog is Claude's workspace-trust prompt for a folder it has not trusted,
-// with "No, exit" selected. The screen is invented from the layout the quest
-// describes; no live pane was captured.
-var trustDialog = "Accessing workspace:\n\n" +
-	"/tmp/untrusted-folder\n\n" +
-	"Quick safety check: Is this a project you created or one you trust?\n\n" +
-	"Claude Code'll be able to read, edit, and execute files here.\n\n" +
-	"❯ 1. No, exit\n" +
-	"  2. Yes, I trust this folder\n\n" +
-	"Enter to confirm · Esc to cancel"
+// trustDialog is Claude 2.1.336's workspace-trust prompt for a fresh folder, with
+// "No, exit" selected: the plain text of a live capture of the pane, with the folder
+// path replaced.
+var trustDialog = promptRule + "\n" +
+	" Accessing workspace:\n" +
+	"\n" +
+	" /tmp/untrusted-folder\n" +
+	"\n" +
+	" Quick safety check: Is this a project you created or one you trust? (Like your\n" +
+	" own code, a well-known open source project, or work from your team). If not,\n" +
+	" take a moment to review what's in this folder first.\n" +
+	"\n" +
+	" Claude Code'll be able to read, edit, and execute files here.\n" +
+	"\n" +
+	" Security guide\n" +
+	"\n" +
+	" ❯ No, exit\n" +
+	"   Yes, I trust this folder\n" +
+	"\n" +
+	" Enter to confirm · Esc to cancel"
 
 // claudePane is one Claude pane with no session record, as a TUI in a dialog is: it
 // has no native inbox, so a send takes the keystroke fallback. capture-pane shows
