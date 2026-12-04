@@ -65,3 +65,26 @@ func TestRecordingThinkingKeepsANewerSayOnThePlate(t *testing.T) {
 		t.Fatalf("the older thought took the plate: %+v", pane)
 	}
 }
+
+// The writer can record a thought after a later entry; the thought must not move the
+// chat time back behind the report.
+func TestRecordingALateThoughtKeepsTheChatTime(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const sessionID = "qm-thinking-late"
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	reported := at.Add(2 * time.Minute)
+	if err := RecordChatEntryAt(root, sessionID, "report", "Done.", reported); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordChatEntryAt(root, sessionID, KindThinking, "an older thought", at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := state.LoadSessionStateAt(root, sessionID)
+	if err != nil || ss == nil {
+		t.Fatalf("load state = %v, %v", ss, err)
+	}
+	if pane := ss.Panes["agent"]; !pane.LastChatAt.Equal(reported) {
+		t.Fatalf("the late thought moved the chat time back to %v, want %v", pane.LastChatAt, reported)
+	}
+}

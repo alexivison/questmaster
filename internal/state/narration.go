@@ -19,15 +19,18 @@ func CapNarration(text string) string {
 }
 
 // NoteThinking records a thinking block on the agent pane as a Claude thinking
-// block does: ts moves the pane's chat time, and the block becomes the latest line
-// unless a line written after the block (a say, at a later time than at) still
-// holds the plate. The caller redacts text.
+// block does: the block becomes the latest line unless a line written after it (a
+// say, at a later time than at) still holds the plate, and ts moves the chat time
+// forward. The writer can record a block after a later entry, so neither moves back.
+// The caller redacts text.
 func NoteThinking(ss *SessionState, text string, ts, at time.Time) {
 	pane, ok := ss.Panes["agent"]
 	if !ok {
 		pane = PaneState{Role: "agent"}
 	}
-	pane.LastChatAt = ts
+	if ts.After(pane.LastChatAt) {
+		pane.LastChatAt = ts
+	}
 	if at.After(pane.NarrationAt) {
 		pane.Narration, pane.NarrationAt = CapNarration(text), at
 	}
