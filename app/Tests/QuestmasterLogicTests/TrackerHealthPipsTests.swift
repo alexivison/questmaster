@@ -6,7 +6,7 @@ struct TrackerHealthPipsTests {
         roundsUpToWholePips()
         clampsOutOfRangeScores()
         decodesHealthScoreAndReason()
-        laysPipsOutFlushToTheEnd()
+        fillsTheRunFromStartToEnd()
         print("TrackerHealthPipsTests: all tests passed")
     }
 
@@ -33,22 +33,26 @@ struct TrackerHealthPipsTests {
         expect(TrackerHealthPips.filled(score: .infinity) == 0, "an infinite score should fill none")
     }
 
-    private static func laysPipsOutFlushToTheEnd() {
-        // 55...248: the first pip 10, a 5 gap, then nine of 18 with 2 between them.
-        let master = TrackerHealthPips.frames(start: 55, end: 248, first: 10, firstGap: 5, gap: 2)
+    private static func fillsTheRunFromStartToEnd() {
+        // The master's row, 50...248: nine of 18 with 2 between them (178), a 5 gap, and the first takes the other 15.
+        let master = TrackerHealthPips.frames(start: 50, end: 248, minFirst: 10, firstGap: 5, gap: 2)
         expect(master.count == 10, "ten pips expected")
-        expect(master[0].x == 55 && master[0].width == 10, "the first pip should open the run at its width")
+        expect(master[0].x == 50 && master[0].width == 15, "the first pip should open the run and take the remainder, got \(master[0])")
         expect(master[1].x == 70 && master[1].width == 18, "the nine start a first-gap after it, got \(master[1])")
         expect(master[9].x + master[9].width == 248, "the run should end flush at the end")
         expect(master.dropFirst().allSatisfy { $0.width == 18 }, "the nine should be equal")
         for index in 2..<10 {
             expect(master[index].x - (master[index - 1].x + master[index - 1].width) == 2, "the nine should sit 2 apart")
         }
-        // 65...248: 183 leaves 16.8 per pip, so the nine take 16 and the run keeps its end.
-        let worker = TrackerHealthPips.frames(start: 65, end: 248, first: 10, firstGap: 5, gap: 2)
-        expect(worker[9].x + worker[9].width == 248 && worker.dropFirst().allSatisfy { $0.width == 16 }, "a fractional width should round down and stay flush")
-        expect(worker[0].x >= 65, "no pip may start before the run's start")
-        let tight = TrackerHealthPips.frames(start: 0, end: 20, first: 10, firstGap: 5, gap: 2)
+        // The worker's, 60...248: the nine take 17 (171), the first 14.
+        let worker = TrackerHealthPips.frames(start: 60, end: 248, minFirst: 10, firstGap: 5, gap: 2)
+        expect(worker[0].x == 60 && worker[0].width == 14, "the worker's first pip should take its remainder, got \(worker[0])")
+        expect(worker.dropFirst().allSatisfy { $0.width == 17 } && worker[9].x + worker[9].width == 248, "the worker's nine should be equal and flush")
+        for frames in [master, worker] {
+            expect(frames.allSatisfy { $0.x == $0.x.rounded() && $0.width == $0.width.rounded() }, "every edge should sit on a whole point")
+            expect(frames[0].width >= 10, "the first pip keeps its minimum")
+        }
+        let tight = TrackerHealthPips.frames(start: 0, end: 20, minFirst: 10, firstGap: 5, gap: 2)
         expect(tight.allSatisfy { $0.width >= 1 }, "a pip is never narrower than a point")
     }
 

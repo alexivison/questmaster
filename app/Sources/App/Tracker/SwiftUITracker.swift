@@ -1115,7 +1115,7 @@ private struct TrackerPlateArt: View {
     }
 }
 
-/// The health pips a plate draws: how many are filled, and where the run starts on the narration row.
+/// The health pips a plate draws: how many are filled, and where the run starts on the narration row (the disc's right edge).
 struct TrackerHealthPipsDraw: Equatable {
     let filled: Int
     let startX: CGFloat
@@ -1128,8 +1128,8 @@ private extension GraphicsContext {
         guard let pips else { return }
         let row = strip.boundingRect
         let frames = TrackerHealthPips.frames(
-            start: pips.startX, end: row.maxX,
-            first: TrackerHealthPipsMetrics.firstWidth, firstGap: TrackerHealthPipsMetrics.firstGap, gap: TrackerHealthPipsMetrics.gap
+            start: pips.startX, end: row.maxX.rounded(),
+            minFirst: TrackerHealthPipsMetrics.firstMinWidth, firstGap: TrackerHealthPipsMetrics.firstGap, gap: TrackerHealthPipsMetrics.gap
         )
         drawLayer { clipped in
             clipped.clip(to: strip)
@@ -1222,7 +1222,7 @@ struct TrackerNameplateBackground<Text: View>: View {
             }
             TrackerPlateArt(
                 artwork: artwork,
-                healthPips: healthScore.map { TrackerHealthPipsDraw(filled: TrackerHealthPips.filled(score: $0), startX: role.snippetX) }
+                healthPips: healthScore.map { TrackerHealthPipsDraw(filled: TrackerHealthPips.filled(score: $0), startX: artwork.discEdge.boundingRect.maxX) }
             )
             TrackerPortraitDisc(artwork: artwork, portrait: portrait)
             if let statusColor {

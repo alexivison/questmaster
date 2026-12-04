@@ -18,17 +18,18 @@ public enum TrackerHealthPips {
         return "Health: \(session.healthScoreReason)"
     }
 
-    /// Where the pips sit between `start` and `end`: the first one `first` wide, then `firstGap`, then the other nine
-    /// equal pips `gap` apart. The nine are as wide as whole points allow, and the run ends flush at `end`, so a row too
-    /// narrow for the sizes shrinks only the nine, never below 1pt.
-    public static func frames(start: CGFloat, end: CGFloat, first: CGFloat, firstGap: CGFloat, gap: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
+    /// Where the pips sit from `start` to `end`: the first one, `firstGap`, then the other nine equal pips `gap`
+    /// apart. The nine are as wide as whole points allow with the first at least `minFirst` wide, and the first takes
+    /// what is left, so the run fills `start...end` exactly and every edge stays on a whole point when the inputs are.
+    /// A run too short for the minimums shrinks the nine, never below 1pt.
+    public static func frames(start: CGFloat, end: CGFloat, minFirst: CGFloat, firstGap: CGFloat, gap: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
         let rest = count - 1
-        let room = end - start - first - firstGap - gap * CGFloat(rest - 1)
-        let width = max(1, (room / CGFloat(rest)).rounded(.down))
-        let restStart = end - width * CGFloat(rest) - gap * CGFloat(rest - 1)
-        var result = [(x: restStart - firstGap - first, width: first)]
+        let gaps = gap * CGFloat(rest - 1)
+        let width = max(1, ((end - start - minFirst - firstGap - gaps) / CGFloat(rest)).rounded(.down))
+        let first = max(1, end - start - firstGap - gaps - width * CGFloat(rest))
+        var result = [(x: start, width: first)]
         for index in 0..<rest {
-            result.append((x: restStart + CGFloat(index) * (width + gap), width: width))
+            result.append((x: start + first + firstGap + CGFloat(index) * (width + gap), width: width))
         }
         return result
     }

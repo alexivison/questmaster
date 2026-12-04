@@ -100,9 +100,11 @@ clears it, and the plate falls back to its usual narration or activity. The head
 Health pips: a row with a `health.score` (0 hand off, 1 fresh) draws ten pips on its plate's narration row (the master's
 bar, the worker's snippet strip), under the narration text and the disc, over the strip's fill and under its inner shadow,
 clipped to the strip's shape. Each pip is worth 0.1, filled whole and rounded up (`TrackerHealthPips.filled`: any score above
-0 fills one, 0 none, out-of-range scores clamp). The first pip is a short square (`TrackerHealthPipsMetrics.firstWidth`), then a
-wider gap, then nine equal pips with 2pt gaps (`TrackerHealthPips.frames`); the run starts at the plate's text column, so
-the disc never hides a pip, and ends flush with the row's right edge. Filled pips are the `health` palette colour, empty ones
+0 fills one, 0 none, out-of-range scores clamp). The run starts at the disc's right edge (50 on a master, 60 on a worker) and ends flush
+with the row's right edge (`TrackerHealthPips.frames`): the first pip, a 5pt gap, then nine equal pips with 2pt gaps. The nine
+take the widest whole-point width that fits (18 on a master, 17 on a worker) and the first takes what is left, at least
+`TrackerHealthPipsMetrics.firstMinWidth` (15 and 14), so every edge sits on a whole point. The first pip is the last one lit as
+the score nears 0. At the strip's height the disc's curve ends left of that edge, so the disc covers no pip in practice. Filled pips are the `health` palette colour, empty ones
 the `well` colour with no outline, so the slits show across the whole row. A row with no score draws no pips. Hovering
 the plate shows `health.score_reason` in the plate's tooltip, above the switch shortcut.
 
