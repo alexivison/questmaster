@@ -8,7 +8,8 @@ import SwiftUI
 /// the same baseline. It draws its `OutlineLook`: the pill in its fill (`item` at rest, `line` while highlighted or
 /// selected), the outline and disc ring in its border colour, the label in its label colour, and a highlighted or
 /// selected tab's disc recessed to the panel colour. It is one accessibility
-/// element: its label, "Selected" as the value while selected, and its help.
+/// element: its label, "Selected" as the value while selected, and its help. A tab without an icon fills the width it is given, or
+/// takes `width` when the row sizes its tabs to their labels (the Worker Log's).
 struct PillTab: View {
     let title: String
     let icon: NSImage?
@@ -16,6 +17,7 @@ struct PillTab: View {
     let selected: Bool
     let help: String
     let accessibilityLabel: String
+    var width: CGFloat?
 
     var body: some View {
         tab
@@ -34,7 +36,8 @@ struct PillTab: View {
                     BaselineText(title, font: AppFonts.pillTab, color: labelColor, baseline: PillTabMetrics.labelBaseline)
                         .lineLimit(1)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: width == nil ? .infinity : nil)
+                .frame(width: width)
                 .contentShape(PillTabShape())
         } else {
             withDisc

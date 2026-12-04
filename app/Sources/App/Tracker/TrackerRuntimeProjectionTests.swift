@@ -255,7 +255,6 @@ enum TrackerRuntimeProjectionBenchmark {
         var snapshot = store.snapshot
         var commandState = TrackerCommandState()
         let avatar = TrackerAvatarStage()
-        let company = TrackerCompanyStage()
         var currentIsSessionUpdate = false
         var questProjectionCount = 0
         var sessionProjectionCount = 0
@@ -266,7 +265,6 @@ enum TrackerRuntimeProjectionBenchmark {
             TrackerAvatarLibrary.prefetch(for: sessions)
             let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
             avatar.observe(sessions: sessions, attachedID: attachedID)
-            company.observe(sessions: sessions, attachedID: attachedID)
             let rows = selectableRows(from: TrackerRenderer.tracker(snapshot))
             commandState.recoverStaleSelection(previousRows: previousRows, rows: rows, currentTerminalSessionID: store.currentTerminalSessionID)
             if currentIsSessionUpdate {
@@ -307,7 +305,6 @@ enum TrackerRuntimeProjectionBenchmark {
         var projection = TrackerRenderProjection(snapshot: snapshot, expandedMasterIDs: [])
         var commandState = TrackerCommandState()
         let avatar = TrackerAvatarStage()
-        let company = TrackerCompanyStage()
         var currentIsSessionUpdate = false
         var questProjectionCount = 0
         var sessionProjectionCount = 0
@@ -326,7 +323,6 @@ enum TrackerRuntimeProjectionBenchmark {
             TrackerAvatarLibrary.prefetch(for: sessions)
             let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
             avatar.observe(sessions: sessions, attachedID: attachedID)
-            company.observe(sessions: sessions, attachedID: attachedID)
             let rows = projection.selectableRows
             commandState.recoverStaleSelection(previousRows: previousRows, rows: rows, currentTerminalSessionID: store.currentTerminalSessionID)
         }

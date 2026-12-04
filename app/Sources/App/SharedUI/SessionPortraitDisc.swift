@@ -49,7 +49,7 @@ enum SessionPortraitMetrics {
 /// `line` border.
 struct SessionPortraitDisc: View {
     let portrait: SessionPortrait
-    /// The disc's diameter. The sheets' size by default; the master's company marker draws a smaller one.
+    /// The disc's diameter. The sheets' size by default; the Worker Log's All marker draws a smaller one.
     var diameter: CGFloat = SessionPortraitMetrics.sheetDiameter
 
     var body: some View {

@@ -72,33 +72,25 @@ enum WorkerChatMetrics {
     }
 }
 
-/// The worker log dock: the filter's chip, the worker tag (with a worker's tab selected, or a master's only worker), then a
-/// chronological feed, newest at the bottom, then the worker tabs. The
-/// filter's dropdown hangs `Space.row` under the top bar at the right, over the chip and the feed; a click on either
-/// closes it.
+/// The worker log dock: the filter's chip, a chronological feed, newest at the bottom, then the bottom block: the worker tag with its
+/// familiar beside it (with a worker's tab selected, or a master's only worker) and the pill tabs, each worker's familiar standing on its
+/// pill on the All tab. The filter's dropdown hangs `Space.row` under the top bar at the right, over the chip and the feed; a click on
+/// either closes it.
 struct WorkerChatDockView: View {
     let store: WorkerChatStore
     /// Whether the panel has the keys, which the selected tab follows.
     let areaFocused: Bool
 
+    @State private var stage = WorkerLogSpriteStage()
+    @State private var positions = WorkerLogTabPositions()
+    @Environment(\.displayScale) private var displayScale
+
     var body: some View {
         // The ticks outlive the attached master, but a log with nothing attached is blank.
         let chipSummary = store.isAttached ? store.filter.actionSummary : nil
-        let tag = store.isAttached ? store.tag : nil
         VStack(alignment: .leading, spacing: 0) {
             if let chipSummary {
                 WorkerLogChipRow(summary: chipSummary, onClear: store.clearActions)
-            }
-            // The worker tag is pinned under the chip, or under the bar with no chip, and over the feed, so its shadow
-            // falls on the feed's faded top.
-            if let tag {
-                // One view per worker: switching workers shows the new worker's ring as it is, with no exit or crossfade
-                // carried over from the worker shown before, as switching tabs does.
-                WorkerTagView(tag: tag)
-                    .id(tag.worker.id)
-                    .padding(.horizontal, WorkerChatMetrics.inset)
-                    .padding(.top, chipSummary == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap)
-                    .zIndex(1)
             }
             // Greedy, so the chip stays under the top bar when nothing under it is (a first read still pending or
             // failed): a lone notice sits in the middle of what is left, as it does with no chip.
@@ -106,14 +98,13 @@ struct WorkerChatDockView: View {
                 if store.isKnownEmpty {
                     EmptyState(reason: store.emptyReason)
                 } else if !store.lines.isEmpty {
-                    // The first line sits `contentGap` under the tag or the chip, or under the bar when there is neither
-                    // (`bodyTopInset`).
+                    // The first line sits `contentGap` under the chip, or under the bar when there is none (`bodyTopInset`).
                     WorkerChatFeedView(
                         lines: store.lines,
                         revision: store.revision,
                         trimCount: store.trimCount,
                         appended: store.lastUpdateAppended,
-                        topInset: chipSummary == nil && tag == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap,
+                        topInset: chipSummary == nil ? PanelHeaderMetrics.bodyTopInset : PanelHeaderMetrics.contentGap,
                         fullTranscript: store.isFullTranscript,
                         openedLineIDs: store.openedLineIDs,
                         onToggleLine: store.toggleLineOpen
@@ -122,18 +113,153 @@ struct WorkerChatDockView: View {
                 readNotice
             }
             .frame(maxHeight: .infinity)
-            tabRow
+            bottomBlock
         }
         .overlay { filterMenu }
+        .onAppear(perform: feedSprites)
+        .onDisappear { stage.stop() }
+        .onChange(of: store.workerRows) { feedSprites() }
+        .onChange(of: store.workers) { feedSprites() }
+        .onChange(of: store.filter.workerID) { feedSprites() }
+    }
+
+    private func feedSprites() {
+        stage.observe(
+            master: store.attachedMasterID,
+            workers: store.isAttached ? store.workerRows : [],
+            tabs: store.isAttached ? store.workers : [],
+            selectedID: store.filter.workerID
+        )
+    }
+
+    // MARK: Bottom block
+
+    /// Whether the block shows: the tabs, or a lone worker's tag.
+    private var showsBottomBlock: Bool {
+        store.isAttached && (store.showsTabs || store.tag != nil)
+    }
+
+    /// The class whose familiars stand in the log: every worker of a master has its master's class.
+    private var familiarClassID: String? {
+        stage.familiars.first?.classID
+    }
+
+    private var focusMetrics: WorkerLogFamiliarMetrics? {
+        familiarClassID.flatMap { WorkerLogFamiliarMetrics(classID: $0, size: .focus, displayScale: displayScale) }
+    }
+
+    /// The band over the pill row and beside nothing but the tag: as tall as the tallest figure at the focus size, or the tag.
+    private var bandHeight: CGFloat {
+        CGFloat(WorkerLogSprite.bandHeight(
+            focusFigureHeight: focusMetrics.map { Double($0.height) },
+            tagHeight: store.tag == nil ? nil : Double(WorkerTagMetrics.height),
+            step: Double(WorkerLogTabMetrics.bandStep)
+        ))
+    }
+
+    /// The block's height without the inset under it.
+    private var blockHeight: CGFloat {
+        let band = bandHeight
+        guard store.showsTabs else {
+            return band
+        }
+        return band + (band > 0 ? WorkerLogTabMetrics.bandGap : 0) + PillTabMetrics.height
+    }
+
+    private var bottomInset: CGFloat {
+        store.showsTabs ? WorkerLogTabMetrics.bottomInset : WorkerChatMetrics.inset
+    }
+
+    /// The column left of the tag that its familiar stands in: the figure's width at the focus size, on the 5pt rhythm.
+    private var focusColumn: CGFloat {
+        guard let metrics = focusMetrics else {
+            return 0
+        }
+        return (metrics.width / Space.row).rounded(.up) * Space.row
+    }
+
+    /// Pinned under the feed, which ends above it.
+    @ViewBuilder
+    private var bottomBlock: some View {
+        if showsBottomBlock {
+            let band = bandHeight
+            ZStack(alignment: .topLeading) {
+                if store.showsTabs {
+                    WorkerLogTabRow(
+                        workers: store.workers,
+                        selectedID: store.filter.workerID,
+                        areaFocused: areaFocused,
+                        stage: stage,
+                        bandHeight: band,
+                        masterPortrait: stage.familiars.first.flatMap { SessionClass(id: $0.classID) }.map(SessionPortrait.familiar),
+                        positions: positions,
+                        onSelect: store.selectWorker
+                    )
+                    .padding(.horizontal, WorkerLogTabMetrics.sideInset)
+                }
+                focusLayer(band: band)
+                movingFamiliar(band: band)
+            }
+            .coordinateSpace(name: WorkerLogTabMetrics.space)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: blockHeight, alignment: .top)
+            .padding(.bottom, bottomInset)
+        }
+    }
+
+    /// The worker tag with its familiar left of it, in the top of the band.
+    @ViewBuilder
+    private func focusLayer(band: CGFloat) -> some View {
+        if let tag = store.tag {
+            HStack(alignment: .top, spacing: Space.item) {
+                if focusColumn > 0 {
+                    Color.clear
+                        .frame(width: focusColumn, height: band)
+                        .overlay(alignment: .bottom) {
+                            if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }), stage.place(of: tag.worker.id) == .focus {
+                                WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale)
+                            }
+                        }
+                }
+                // One view per worker: switching workers shows the new worker's ring as it is, with no exit or crossfade
+                // carried over from the worker shown before, as switching tabs does.
+                WorkerTagView(tag: tag)
+                    .id(tag.worker.id)
+            }
+            .padding(.horizontal, WorkerChatMetrics.inset)
+            .frame(height: band, alignment: .top)
+        }
+    }
+
+    /// The familiar on its way between its pill and the tag, drawn over the block. It leaves its pill where the pill stood when it was
+    /// selected and returns to where the pill stands now, and it steps through the designed sizes along the way (`Slide.artIndex`).
+    @ViewBuilder
+    private func movingFamiliar(band: CGFloat) -> some View {
+        if stage.isSliding, let slide = stage.slide, let familiar = stage.familiars.first(where: { $0.id == slide.workerID }) {
+            let focusX = WorkerChatMetrics.inset + focusColumn / 2
+            let sizeCount = stage.sizeCount(of: familiar.classID)
+            TimelineView(.animation) { context in
+                let now = context.date.timeIntervalSince1970
+                let size = WorkerLogSpriteSize.step(slide.artIndex(sizeCount: sizeCount, at: now))
+                if let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: size, displayScale: displayScale) {
+                    let tabX = (slide.direction == .toFocus ? positions.resting[slide.workerID] : positions.live[slide.workerID]) ?? focusX
+                    let point = slide.position(
+                        tab: CGPoint(x: tabX, y: band), focus: CGPoint(x: focusX, y: band), at: now, displayScale: displayScale
+                    )
+                    WorkerLogFamiliarView(familiar: familiar, size: size, displayScale: displayScale)
+                        .offset(x: point.x - metrics.width / 2, y: point.y - metrics.height)
+                }
+            }
+        }
     }
 
     /// The dropdown can be as tall as the dock leaves it: below its `Space.row` under the bar, and above the dock's
-    /// bottom inset, or above the tab row when there is one. Past that its rows scroll.
+    /// bottom inset, or above the bottom block when there is one. Past that its rows scroll.
     @ViewBuilder
     private var filterMenu: some View {
         if store.menu.isOpen {
             GeometryReader { dock in
-                let bottomReserve = store.showsTabs ? WorkerLogTabMetrics.reserved : WorkerChatMetrics.inset
+                let bottomReserve = showsBottomBlock ? blockHeight + bottomInset : WorkerChatMetrics.inset
                 ZStack(alignment: .topTrailing) {
                     Color.clear
                         .contentShape(Rectangle())
@@ -149,16 +275,6 @@ struct WorkerChatDockView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
-        }
-    }
-
-    /// Pinned under the feed, which ends above it. Fewer than two workers have no tabs worth showing.
-    @ViewBuilder
-    private var tabRow: some View {
-        if store.showsTabs {
-            WorkerLogTabRow(workers: store.workers, selectedID: store.filter.workerID, areaFocused: areaFocused, onSelect: store.selectWorker)
-                .padding(.horizontal, WorkerLogTabMetrics.sideInset)
-                .padding(.bottom, WorkerLogTabMetrics.bottomInset)
         }
     }
 

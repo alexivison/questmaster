@@ -6,14 +6,11 @@ import Foundation
 public enum MotionStep: Equatable, Sendable {
     case fast
     case standard
-    /// A familiar's row sliding to its new places in a master's company when a worker joins: a little slower than a layout move, and it eases out.
-    case slide
 
     public var seconds: TimeInterval {
         switch self {
         case .fast: 0.12
         case .standard: 0.18
-        case .slide: 0.3
         }
     }
 

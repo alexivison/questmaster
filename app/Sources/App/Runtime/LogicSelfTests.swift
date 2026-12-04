@@ -164,23 +164,15 @@ enum LogicSelfTests {
         ("testCompanyPrefetchReordersQueuedPosesOnAttach", testCompanyPrefetchReordersQueuedPosesOnAttach),
         ("testSharedCompanyPosesKeepTheirQueuePriorities", testSharedCompanyPosesKeepTheirQueuePriorities),
         ("testActiveCompanyGroupYieldsToDirectArt", testActiveCompanyGroupYieldsToDirectArt),
+        ("testSmallSizeEntrancesMatchTheOriginalCanvas", testSmallSizeEntrancesMatchTheOriginalCanvas),
+        ("testSmallSizeEntranceReusesAFullCanvasPoseFrame", testSmallSizeEntranceReusesAFullCanvasPoseFrame),
         ("testAttachedCompanyDoesNotDisplaceDirectPoses", testAttachedCompanyDoesNotDisplaceDirectPoses),
         ("testAttachedCompanyPrefetchUsesTheShownPose", testAttachedCompanyPrefetchUsesTheShownPose),
         ("testAttachedCompanyRetriesAnEvictedPose", testAttachedCompanyRetriesAnEvictedPose),
         ("testCroppedCompanyPosesMatchTheOriginalCanvas", testCroppedCompanyPosesMatchTheOriginalCanvas),
-        ("testCompanyEntrancesMatchTheOriginalCanvas", testCompanyEntrancesMatchTheOriginalCanvas),
-        ("testCompanyEntranceReusesAFullCanvasPoseFrame", testCompanyEntranceReusesAFullCanvasPoseFrame),
         ("testLargeCompanyPosePrefetches", testLargeCompanyPosePrefetches),
         ("testOversubscribedAvatarDemandQuiescesAndKeepsWarmSwitches", testOversubscribedAvatarDemandQuiescesAndKeepsWarmSwitches),
-        ("testTheMastersCompanyFitsItsSlot", testTheMastersCompanyFitsItsSlot),
-        ("testOneWorkerStandsSoloOffsetRightOfTheMastersBody", testOneWorkerStandsSoloOffsetRightOfTheMastersBody),
-        ("testWorkerNamesTagTheCompany", testWorkerNamesTagTheCompany),
-        ("testPointingAtAFamiliarShowsItsName", testPointingAtAFamiliarShowsItsName),
-        ("testAHoveredNameAlwaysShowsInEveryClassAndCount", testAHoveredNameAlwaysShowsInEveryClassAndCount),
-        ("testEveryClassHasAHeadBoxInItsArt", testEveryClassHasAHeadBoxInItsArt),
         ("testEveryCompanyFrameIsPresentAtItsDeviceSize", testEveryCompanyFrameIsPresentAtItsDeviceSize),
-        ("testTheCompanySizeFollowsTheCount", testTheCompanySizeFollowsTheCount),
-        ("testCompanySpriteSizesFollowTheBackingGridAndFit", testCompanySpriteSizesFollowTheBackingGridAndFit),
         ("testAvatarAnchorAlignsToWindowPixels", testAvatarAnchorAlignsToWindowPixels),
         ("testCompanyFramesCarryAOnePixelOutlineAndTheWorkerSlotDoesNot", testCompanyFramesCarryAOnePixelOutlineAndTheWorkerSlotDoesNot),
         ("testTheWarHoundDrawsAtItsScaleOnTheBaseline", testTheWarHoundDrawsAtItsScaleOnTheBaseline),
@@ -372,9 +364,8 @@ enum LogicSelfTests {
         ("testWorkerLogChipShowsOnlyWhileAMasterIsAttached", testWorkerLogChipShowsOnlyWhileAMasterIsAttached),
         ("testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours", testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours),
         ("testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt),
-        ("testWorkerTagSitsUnderTheChipAndOverTheFeed", testWorkerTagSitsUnderTheChipAndOverTheFeed),
+        ("testWorkerTagSitsUnderTheFeed", testWorkerTagSitsUnderTheFeed),
         ("testWorkerTagTimeReadsAsTheTrackerPlateDoes", testWorkerTagTimeReadsAsTheTrackerPlateDoes),
-        ("testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond", testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond),
         ("testWorkerLogTabsScrollToTheSelection", testWorkerLogTabsScrollToTheSelection),
         ("testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs", testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs),
         ("testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers", testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers),
@@ -2941,9 +2932,6 @@ enum LogicSelfTests {
         try expect(classArt.animation.animation(for: .studying) != nil, "a paladin master should draw the paladin's class art")
     }
 
-    /// A master's company stands in its slot: seven Fire Elementals show of eight (the design's full row), the marker counts one above the
-    /// master's familiar's disc, each familiar's rest stays inside the row's first place and the marker's left edge, each drops below the
-    /// feet, and the master stays at the slot's centre.
     /// The tracker prefetches a session's pose on its update, before the attach that shows it, so the switch finds the frames decoded: the
     /// decode runs off the main thread, and the frame the switch draws is then a cache hit. A pose asked for again decodes nothing.
     @MainActor
@@ -2984,12 +2972,13 @@ enum LogicSelfTests {
             ])
         }
         TrackerAvatarLibrary.prefetch(for: [master] + workers)
-        try waitForMainQueue("the current and adjacent company sizes", until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        TrackerAvatarLibrary.prefetchWorkerLog(workers: workers, shown: [:], focusedID: nil)
+        try waitForMainQueue("the pill, slide and tag sizes", until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
 
         let after = sizes.map(\.cachedFrameCount)
-        try expect(after[0] > before[0], "the active 1.5x company size should be warm")
-        try expect(after[2] > before[2], "the size reached by adding one worker should be warm")
-        try expect(after[1] <= before[1], "the unused 1.25x size should not be prefetched")
+        try expect(after[2] > before[2], "the 1x size the pills draw should be warm")
+        try expect(after[0] > before[0], "the 1.5x size beside the tag should be warm, so a selected tab opens on decoded frames")
+        try expect(after[1] > before[1], "the 1.25x size the slide steps through should be warm too")
         try expect(
             TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes,
             "retained decoded avatar frames should stay within the shared cache limit"
@@ -3120,6 +3109,93 @@ enum LogicSelfTests {
     }
 
     @MainActor
+    private static func testSmallSizeEntrancesMatchTheOriginalCanvas() throws {
+        guard let resources = AppSymbolStyle.resourceBundle().resourceURL else { throw TestFailure("missing bundled resources") }
+        for (classID, index, size) in [("fighter", 0, "1.5x"), ("ranger", 1, "1.25x"), ("rogue", 2, "1x")] {
+            let folder = resources.appendingPathComponent("Familiars/\(classID)/company/\(size)", isDirectory: true)
+            guard let current = TrackerAvatarLibrary.companions[classID]?[index], let entrance = current.animation.entrance,
+                  let original = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
+                                                      outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)),
+                  let oldRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: original),
+                  let newRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: current) else {
+                throw TestFailure("\(classID) \(size) entrance should load")
+            }
+            let slot = CGRect(x: 140, y: 80, width: 320, height: 160)
+            oldRig.place(in: slot, scale: 0.5)
+            newRig.place(in: slot, scale: 0.5)
+            oldRig.show()
+            newRig.show()
+            var visibleTicks = 0
+            for tick in 0..<entrance.steps {
+                let elapsed = Double(tick) * entrance.tickSeconds
+                oldRig.show(elapsed: elapsed)
+                newRig.show(elapsed: elapsed)
+                let before = try renderCompanyRig(oldRig)
+                let after = try renderCompanyRig(newRig)
+                if before.contains(where: { $0 != 0 }) { visibleTicks += 1 }
+                try expect(before == after,
+                           "\(classID) entrance tick \(tick) must preserve its windows, offsets and effects")
+            }
+            try expect(visibleTicks > 0, "\(classID) entrance should draw at least one visible tick")
+        }
+    }
+
+    @MainActor
+    private static func testSmallSizeEntranceReusesAFullCanvasPoseFrame() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        guard let resources = AppSymbolStyle.resourceBundle().resourceURL,
+              let company = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first,
+              let original = TrackerAvatarSprites(
+                  classID: "fighter", folder: resources.appendingPathComponent("Familiars/fighter/company/1.5x", isDirectory: true),
+                  kind: .familiar, outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)
+              ), let crop = company.crop(for: .working) else { throw TestFailure("Fighter company art should load") }
+        defer { company.prefetch([]) }
+        company.prefetch([.working], priority: .attachedCompany)
+        try waitForMainQueue("fighter working prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        try expect(company.hasPreparedPose(.working), "the reused pose should be prefetched")
+        let file = "03-working-f1.png"
+        guard let beforeEntrance = company.frame(.working, .character, 1), let full = company.entranceImage(file),
+              let originalFull = original.entranceImage(file) else { throw TestFailure("the reused pose frame should load") }
+        try expect(beforeEntrance.width == crop.rect[2] && beforeEntrance.height == crop.rect[3], "the pose should use its crop")
+        try expect(full.width == crop.canvas[0] && full.height == crop.canvas[1] && (try rgbaBytes(full) == rgbaBytes(originalFull)),
+                   "an entrance should read the full outlined pose canvas even after prefetch")
+
+        let window = TrackerAvatarEntrance.Window(x0: 200, y0: 220, x1: 420, y1: 440)
+        let entrance = try TrackerAvatarEntrance(
+            tick: MotionTick.seconds, origin: .init(x: 0, y: 0),
+            parts: [.init(name: "figure", steps: [
+                .init(image: file, dx: 0, dy: 0, window: nil),
+                .init(image: file, dx: 0, dy: 0, window: window),
+                .init(image: nil, dx: 0, dy: 0, window: nil),
+            ])],
+            behind: ["03-working-behind-f1.png", nil, nil],
+            front: ["03-working-front-f1.png", nil, nil]
+        )
+        guard let oldRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: original),
+              let newRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: company) else {
+            throw TestFailure("the reused-frame entrance should load")
+        }
+        let slot = CGRect(x: 140, y: 80, width: 320, height: 160)
+        oldRig.place(in: slot, scale: 0.5)
+        newRig.place(in: slot, scale: 0.5)
+        oldRig.show()
+        newRig.show()
+        for tick in 0..<entrance.steps {
+            let elapsed = Double(tick) * entrance.tickSeconds
+            oldRig.show(elapsed: elapsed)
+            newRig.show(elapsed: elapsed)
+            let before = try renderCompanyRig(oldRig)
+            let after = try renderCompanyRig(newRig)
+            try expect(before.contains(where: { $0 != 0 }), "reused-frame entrance tick \(tick) must draw visible pixels")
+            try expect(before == after, "reused-frame entrance tick \(tick) must retain full-canvas windows and effects")
+        }
+        guard let afterEntrance = company.frame(.working, .character, 1) else { throw TestFailure("the cropped pose should remain cached") }
+        try expect(afterEntrance.width == crop.rect[2] && afterEntrance.height == crop.rect[3],
+                   "a full-canvas entrance read must not replace the cropped pose cache entry")
+        try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
+    }
+
+    @MainActor
     private static func testAttachedCompanyDoesNotDisplaceDirectPoses() throws {
         try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         var sessions: [TrackerSession] = []
@@ -3141,11 +3217,13 @@ enum LogicSelfTests {
             "cast": ["tool": "Edit", "started_at": "2026-01-01T00:00:00Z", "typical_ms": 0],
         ]))
         try expect(sessions.count == 23, "the oversubscribed fixture should contain 23 sessions")
-        guard let company = TrackerAvatarLibrary.companions["cleric"]?.first else { throw TestFailure("the Cleric company should load") }
+        guard let company = TrackerAvatarLibrary.companions["cleric"]?.last else { throw TestFailure("the Cleric's small art should load") }
         TrackerAvatarLibrary.prefetch(for: [])
         defer { TrackerAvatarLibrary.prefetch(for: []) }
-        TrackerAvatarLibrary.prefetch(for: sessions, attachedID: "qm-priority-cleric",
-                                      visibleCompanyPoses: ["qm-priority-cleric-worker": .idle])
+        TrackerAvatarLibrary.prefetch(for: sessions, attachedID: "qm-priority-cleric")
+        TrackerAvatarLibrary.prefetchWorkerLog(
+            workers: sessions.filter { $0.parentID == "qm-priority-cleric" }, shown: ["qm-priority-cleric-worker": .idle], focusedID: nil
+        )
         try waitForMainQueue("shared company demand", timeout: 90, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         let direct = sessions.compactMap { session -> (TrackerAvatarSprites, TrackerAvatarPose)? in
             guard let key = TrackerAvatarLibrary.catalog.art(for: session), let sprites = TrackerAvatarLibrary.sprites[key],
@@ -3156,8 +3234,8 @@ enum LogicSelfTests {
         try expect(direct.count == sessions.count, "every fixture session should have direct art")
         try expect(company.hasPreparedPose(.idle), "the visible Cleric idle company should stay prepared")
         try expect(direct.allSatisfy { $0.0.hasPreparedPose($0.1) },
-                   "another master's company pose must not evict directly selectable poses that fit with the visible company")
-        try expect(!company.hasPreparedPose(.working), "the unrelated working company pose should yield its cache space first")
+                   "the Worker Log's small art must not evict directly selectable poses that fit with it")
+        try expect(!company.hasPreparedPose(.working), "a pose no worker of the attached master shows is not prepared")
         try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
     }
 
@@ -3168,10 +3246,10 @@ enum LogicSelfTests {
             "id": "qm-prefetch-worker", "title": "Sample Worker", "class": "fighter", "state": "working",
             "parent_id": master.id,
         ])
-        guard let company = TrackerAvatarLibrary.companions["fighter"]?.first else { throw TestFailure("missing Fighter company") }
+        guard let company = TrackerAvatarLibrary.companions["fighter"]?.last else { throw TestFailure("missing Fighter small art") }
         TrackerAvatarLibrary.prefetch(for: [])
         defer { TrackerAvatarLibrary.prefetch(for: []) }
-        TrackerAvatarLibrary.prefetch(for: [master, worker], attachedID: master.id, visibleCompanyPoses: [worker.id: .working])
+        TrackerAvatarLibrary.prefetchWorkerLog(workers: [worker], shown: [worker.id: .working], focusedID: nil)
         try waitForMainQueue("attached company prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         try expect(company.hasPreparedPose(.working), "the director's shown pose should prefetch even if the payload alone predicts pondering")
     }
@@ -3316,93 +3394,6 @@ enum LogicSelfTests {
     }
 
     @MainActor
-    private static func testCompanyEntrancesMatchTheOriginalCanvas() throws {
-        guard let resources = AppSymbolStyle.resourceBundle().resourceURL else { throw TestFailure("missing bundled resources") }
-        for (classID, index, size) in [("fighter", 0, "1.5x"), ("ranger", 1, "1.25x"), ("rogue", 2, "1x")] {
-            let folder = resources.appendingPathComponent("Familiars/\(classID)/company/\(size)", isDirectory: true)
-            guard let current = TrackerAvatarLibrary.companions[classID]?[index], let entrance = current.animation.entrance,
-                  let original = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
-                                                      outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)),
-                  let oldRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: original),
-                  let newRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: current) else {
-                throw TestFailure("\(classID) \(size) entrance should load")
-            }
-            let slot = CGRect(x: 140, y: 80, width: 320, height: 160)
-            oldRig.place(in: slot, scale: 0.5)
-            newRig.place(in: slot, scale: 0.5)
-            oldRig.show()
-            newRig.show()
-            var visibleTicks = 0
-            for tick in 0..<entrance.steps {
-                let elapsed = Double(tick) * entrance.tickSeconds
-                oldRig.show(elapsed: elapsed)
-                newRig.show(elapsed: elapsed)
-                let before = try renderCompanyRig(oldRig)
-                let after = try renderCompanyRig(newRig)
-                if before.contains(where: { $0 != 0 }) { visibleTicks += 1 }
-                try expect(before == after,
-                           "\(classID) entrance tick \(tick) must preserve its windows, offsets and effects")
-            }
-            try expect(visibleTicks > 0, "\(classID) entrance should draw at least one visible tick")
-        }
-    }
-
-    @MainActor
-    private static func testCompanyEntranceReusesAFullCanvasPoseFrame() throws {
-        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
-        guard let resources = AppSymbolStyle.resourceBundle().resourceURL,
-              let company = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first,
-              let original = TrackerAvatarSprites(
-                  classID: "fighter", folder: resources.appendingPathComponent("Familiars/fighter/company/1.5x", isDirectory: true),
-                  kind: .familiar, outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)
-              ), let crop = company.crop(for: .working) else { throw TestFailure("Fighter company art should load") }
-        defer { company.prefetch([]) }
-        company.prefetch([.working], priority: .attachedCompany)
-        try waitForMainQueue("fighter working prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
-        try expect(company.hasPreparedPose(.working), "the reused pose should be prefetched")
-        let file = "03-working-f1.png"
-        guard let beforeEntrance = company.frame(.working, .character, 1), let full = company.entranceImage(file),
-              let originalFull = original.entranceImage(file) else { throw TestFailure("the reused pose frame should load") }
-        try expect(beforeEntrance.width == crop.rect[2] && beforeEntrance.height == crop.rect[3], "the pose should use its crop")
-        try expect(full.width == crop.canvas[0] && full.height == crop.canvas[1] && (try rgbaBytes(full) == rgbaBytes(originalFull)),
-                   "an entrance should read the full outlined pose canvas even after prefetch")
-
-        let window = TrackerAvatarEntrance.Window(x0: 200, y0: 220, x1: 420, y1: 440)
-        let entrance = try TrackerAvatarEntrance(
-            tick: MotionTick.seconds, origin: .init(x: 0, y: 0),
-            parts: [.init(name: "figure", steps: [
-                .init(image: file, dx: 0, dy: 0, window: nil),
-                .init(image: file, dx: 0, dy: 0, window: window),
-                .init(image: nil, dx: 0, dy: 0, window: nil),
-            ])],
-            behind: ["03-working-behind-f1.png", nil, nil],
-            front: ["03-working-front-f1.png", nil, nil]
-        )
-        guard let oldRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: original),
-              let newRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: company) else {
-            throw TestFailure("the reused-frame entrance should load")
-        }
-        let slot = CGRect(x: 140, y: 80, width: 320, height: 160)
-        oldRig.place(in: slot, scale: 0.5)
-        newRig.place(in: slot, scale: 0.5)
-        oldRig.show()
-        newRig.show()
-        for tick in 0..<entrance.steps {
-            let elapsed = Double(tick) * entrance.tickSeconds
-            oldRig.show(elapsed: elapsed)
-            newRig.show(elapsed: elapsed)
-            let before = try renderCompanyRig(oldRig)
-            let after = try renderCompanyRig(newRig)
-            try expect(before.contains(where: { $0 != 0 }), "reused-frame entrance tick \(tick) must draw visible pixels")
-            try expect(before == after, "reused-frame entrance tick \(tick) must retain full-canvas windows and effects")
-        }
-        guard let afterEntrance = company.frame(.working, .character, 1) else { throw TestFailure("the cropped pose should remain cached") }
-        try expect(afterEntrance.width == crop.rect[2] && afterEntrance.height == crop.rect[3],
-                   "a full-canvas entrance read must not replace the cropped pose cache entry")
-        try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
-    }
-
-    @MainActor
     private static func testLargeCompanyPosePrefetches() throws {
         try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         guard let fighter = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first else {
@@ -3434,9 +3425,10 @@ enum LogicSelfTests {
             ])
             sessions.append(contentsOf: [master, worker])
 
-            guard let sizes = TrackerAvatarLibrary.companions[classID],
-                  TrackerCompanyLayout.sizeIndex(count: 1, rows: sizes.compactMap { $0.animation.companyRow }) == 0 else {
-                throw TestFailure("one worker in the \(classID) company should use its 1.5x size")
+            guard let sizes = TrackerAvatarLibrary.companions[classID], sizes.count == 3,
+                  TrackerAvatarLibrary.workerLogSprites(for: classID, size: .tab) === sizes[2],
+                  TrackerAvatarLibrary.workerLogSprites(for: classID, size: .focus) === sizes[0] else {
+                throw TestFailure("the \(classID) familiar should draw its 1x art on a pill and its 1.5x art beside the tag")
             }
         }
 
@@ -3493,216 +3485,6 @@ enum LogicSelfTests {
             "all 22 direct idle switches should avoid synchronous decodes after unchanged snapshots"
         )
         #endif
-    }
-
-    @MainActor
-    private static func testTheMastersCompanyFitsItsSlot() throws {
-        final class Clock {
-            var now: TimeInterval = 0
-        }
-        let clock = Clock()
-        let stage = TrackerCompanyStage(clock: { clock.now })
-        let master = try testRow(["id": "qm-m", "title": "Wizard", "session_type": "master", "class": "wizard"])
-        let workers = try (0..<8).map { index in
-            try testRow(["id": "qm-w\(index)", "title": "Ember", "session_type": "worker", "parent_id": "qm-m", "class": "wizard"])
-        }
-        stage.observe(sessions: [master] + workers, attachedID: "qm-m")
-        try expect(stage.companions.count == 7 && stage.overflow == 1, "eight Fire workers should show seven and count one, got \(stage.companions.count) and \(stage.overflow)")
-        try expect(stage.overflowPortrait == .familiar(.wizard), "the marker should sit above the wizard's familiar disc")
-        try expect(stage.companions.map(\.id) == (0..<7).map { "qm-w\($0)" }, "the row should keep spawn order, got \(stage.companions.map(\.id))")
-        let markerLeft = TrackerAvatarMetrics.slotWidth - Space.row - TrackerCompanyMetrics.discSize
-        for companion in stage.companions {
-            guard let columns = companion.sprites.restColumns, let body = companion.sprites.animation.animation(for: .idle)?.bodyColumn else {
-                throw TestFailure("a companion should carry its rest art")
-            }
-            let restLeft = companion.bodyX + CGFloat(columns.lowerBound - body) * companion.pixel
-            let restRight = companion.bodyX + CGFloat(columns.upperBound + 1 - body) * companion.pixel
-            try expect(restLeft >= 10 - 0.5 && restRight <= markerLeft + 0.5,
-                       "a Fire companion should rest from the designed first place to the marker, got \(restLeft)..<\(restRight)")
-            try expect(companion.drop >= 5 - 0.01, "a Fire familiar should drop below the feet, got \(companion.drop)")
-        }
-        try expect(stage.companions.allSatisfy { $0.pixel == 0.5 }, "a Fire familiar's company frames should draw a half point a pixel")
-
-        // A worker attached shows its own familiar in the slot, not a company; a master with no workers shows none.
-        stage.observe(sessions: [master] + workers, attachedID: "qm-w0")
-        try expect(stage.companions.isEmpty && stage.overflow == 0, "an attached worker should show no company")
-        stage.observe(sessions: [master], attachedID: "qm-m")
-        try expect(stage.companions.isEmpty && stage.overflow == 0, "a master with no workers should show no company")
-    }
-
-    /// Every class's one worker stands `TrackerCompanyLayout.soloOffset` right of its master's body column when it is alone: the middle of its
-    /// visible figure (its rest's left edge plus half its width, both read back from its placement) sits there, to within the half point the
-    /// placement snaps to.
-    @MainActor
-    private static func testOneWorkerStandsSoloOffsetRightOfTheMastersBody() throws {
-        final class Clock {
-            var now: TimeInterval = 0
-        }
-        let centre = TrackerAvatarMetrics.slotWidth / 2 + CGFloat(TrackerCompanyLayout.soloOffset)
-        for sessionClass in SessionClass.allCases {
-            let clock = Clock()
-            let stage = TrackerCompanyStage(clock: { clock.now })
-            let classID = sessionClass.rawValue
-            let master = try testRow(["id": "qm-m", "title": classID, "session_type": "master", "class": classID])
-            let worker = try testRow(["id": "qm-w0", "title": "Worker", "session_type": "worker", "parent_id": "qm-m", "class": classID])
-            stage.observe(sessions: [master, worker], attachedID: "qm-m")
-            guard let companion = stage.companions.first, let columns = companion.sprites.restColumns,
-                  let body = companion.sprites.animation.animation(for: .idle)?.bodyColumn else {
-                throw TestFailure("the \(classID)'s first familiar should show with its rest art")
-            }
-            let left = companion.bodyX + CGFloat(columns.lowerBound - body) * companion.pixel
-            let width = CGFloat(columns.count) * companion.pixel
-            try expect(abs(left + width / 2 - centre) <= 0.5,
-                       "the \(classID)'s one worker should stand 20 pt right of the master's body (\(centre)), got \(left + width / 2)")
-        }
-    }
-
-    /// Every class's head box is in its `animation.json` and lies inside its idle art: the names over the master avoid its face, so a class
-    /// without one, or with a box off its art, fails here.
-    @MainActor
-    private static func testEveryClassHasAHeadBoxInItsArt() throws {
-        for sessionClass in SessionClass.allCases {
-            let classID = sessionClass.rawValue
-            guard let sprites = TrackerAvatarLibrary.sprites[TrackerAvatarArtKey(kind: .master, classID: classID)],
-                  let box = sprites.animation.headBox, let frame = sprites.idleFrame(1) else {
-                throw TestFailure("the \(classID) should have a head box and its idle art")
-            }
-            try expect(box.x + box.width <= frame.width && box.y + box.height <= frame.height,
-                       "the \(classID)'s head box \(box) should lie inside its \(frame.width) by \(frame.height) idle art")
-        }
-    }
-
-    /// A master's worker names tag its company: each shown familiar gets a name in spawn order, the first name keeps its full text on the lowest
-    /// tier, every cut name ends in an ellipsis and stays inside the slot, the "+n" workers get no tag, and an attached worker shows none. The
-    /// measured cut fits its room.
-    @MainActor
-    private static func testWorkerNamesTagTheCompany() throws {
-        final class Clock {
-            var now: TimeInterval = 0
-        }
-        let clock = Clock()
-        let stage = TrackerCompanyStage(clock: { clock.now })
-        let master = try testRow(["id": "qm-m", "title": "Necromancer", "session_type": "master", "class": "necromancer"])
-        let titles = ["Ember", "Ledger sync", "Tray icon polish"]
-        // Only a working worker's name shows: the middle worker is idle here, so it gets no tag.
-        func rows(middleState: String) throws -> [TrackerSession] {
-            try titles.enumerated().map { index, title in
-                try testRow(["id": "qm-w\(index)", "title": title, "session_type": "worker", "parent_id": "qm-m", "class": "necromancer",
-                             "state": index == 1 ? middleState : "working"])
-            }
-        }
-        let workers = try rows(middleState: "idle")
-        stage.observe(sessions: [master] + workers, attachedID: "qm-m")
-        let ids = stage.nameTags.map(\.id)
-        try expect(ids.first == "qm-w0" && ids == ids.sorted() && !ids.contains("qm-w1"),
-                   "the working familiars should get name tags in spawn order, and the idle one none, got \(ids)")
-        // A tag comes and goes with the status: the idle worker's name shows once it works, and goes when it is idle again.
-        stage.observe(sessions: [master] + (try rows(middleState: "working")), attachedID: "qm-m")
-        try expect(stage.nameTags.contains { $0.id == "qm-w1" }, "a worker's name should show once it is working, got \(stage.nameTags.map(\.id))")
-        stage.observe(sessions: [master] + workers, attachedID: "qm-m")
-        try expect(!stage.nameTags.contains { $0.id == "qm-w1" }, "a worker's name should go when it stops working, got \(stage.nameTags.map(\.id))")
-        try expect(stage.nameTags.first?.text == "Ember", "the first name should keep its full text, got \(stage.nameTags.first?.text ?? "none")")
-        for tag in stage.nameTags {
-            try expect(tag.text == titles[tag.id == "qm-w0" ? 0 : tag.id == "qm-w1" ? 1 : 2] || tag.text.hasSuffix("…"),
-                       "a name should show whole or cut with an ellipsis, got \(tag.text)")
-            try expect(tag.left >= 0 && tag.left + tag.width <= TrackerAvatarMetrics.slotWidth, "a name tag should stay inside the slot, got \(tag.left) to \(tag.left + tag.width)")
-        }
-        let many = try (0..<8).map { index in
-            try testRow(["id": "qm-w\(index)", "title": "Worker \(index)", "session_type": "worker", "parent_id": "qm-m", "class": "necromancer"])
-        }
-        stage.observe(sessions: [master] + many, attachedID: "qm-m")
-        let markerTagged = stage.nameTags.contains(where: { $0.id == "qm-w7" })
-        try expect(stage.overflow == 1 && !markerTagged, "the marker's worker should get no name tag")
-        stage.observe(sessions: [master] + workers, attachedID: "qm-w0")
-        try expect(stage.nameTags.isEmpty, "an attached worker should show no name tags")
-        guard let cut = TrackerCompanyStage.cutName("Tray icon polish", maxTextWidth: 40) else {
-            throw TestFailure("a long name should cut to a 40 pt room with four letters and an ellipsis")
-        }
-        try expect(cut.text.hasSuffix("…") && cut.width <= 40, "a cut name should end in an ellipsis and fit its room, got \(cut.text) at \(cut.width)")
-    }
-
-    /// Pointing at a familiar shows its name whatever its status. The idle middle worker's name shows while the pointer is over its familiar and
-    /// goes when it leaves; the working names keep theirs throughout. Each familiar on the row has a resting box to hover, and the "+n"
-    /// workers have none.
-    private static func testPointingAtAFamiliarShowsItsName() throws {
-        final class Clock {
-            var now: TimeInterval = 0
-        }
-        let clock = Clock()
-        let stage = TrackerCompanyStage(clock: { clock.now })
-        let master = try testRow(["id": "qm-m", "title": "Necromancer", "session_type": "master", "class": "necromancer"])
-        let titles = ["Ember", "Ledger sync", "Tray icon polish"]
-        let workers = try titles.enumerated().map { index, title in
-            try testRow(["id": "qm-w\(index)", "title": title, "session_type": "worker", "parent_id": "qm-m", "class": "necromancer",
-                         "state": index == 1 ? "idle" : "working"])
-        }
-        stage.observe(sessions: [master] + workers, attachedID: "qm-m")
-        try expect(!stage.nameTags.contains { $0.id == "qm-w1" }, "an idle familiar should show no name at rest, got \(stage.nameTags.map(\.id))")
-        try expect(stage.hoverAreas.map(\.id) == ["qm-w0", "qm-w1", "qm-w2"], "every familiar should have a resting box, in spawn order, got \(stage.hoverAreas.map(\.id))")
-        try expect(stage.hoverAreas.allSatisfy { abs($0.bottom + CGFloat(TrackerCompanyLayout.belowFeet)) < 1e-9 && $0.width > 0 && $0.height > 0 },
-                   "each resting box should stand from the visible bottom, under the feet, with a size")
-
-        stage.setPointer(over: "qm-w1", inside: true)
-        // A hovered name goes first, so the pointed-at idle second worker's name shows, and the working names give way to it.
-        try expect(stage.hoveredID == "qm-w1" && stage.nameTags.contains { $0.id == "qm-w1" },
-                   "pointing at an idle familiar should show its name, got \(stage.nameTags.map(\.id))")
-
-        // The pointer leaves the idle familiar onto a working one: the enter comes first, so the exit clears nothing it did not set.
-        stage.setPointer(over: "qm-w0", inside: true)
-        stage.setPointer(over: "qm-w1", inside: false)
-        try expect(stage.hoveredID == "qm-w0", "moving onto a neighbour should leave the hover on it, got \(stage.hoveredID ?? "none")")
-        try expect(!stage.nameTags.contains { $0.id == "qm-w1" }, "an idle familiar's name should go when the pointer leaves it")
-
-        stage.setPointer(over: "qm-w0", inside: false)
-        try expect(stage.hoveredID == nil && stage.nameTags.contains { $0.id == "qm-w0" },
-                   "leaving a working familiar should keep its working name and clear the hover")
-
-        // A hovered familiar that leaves the row is not shown as hovered when it comes back.
-        stage.setPointer(over: "qm-w1", inside: true)
-        stage.observe(sessions: [master, workers[0], workers[2]], attachedID: "qm-m")
-        try expect(stage.hoveredID == nil, "a hovered familiar that leaves the row should clear the hover")
-        stage.observe(sessions: [master] + workers, attachedID: "qm-m")
-        try expect(!stage.nameTags.contains { $0.id == "qm-w1" }, "a familiar that comes back should not show as hovered")
-
-        // The "+n" workers have no resting box: eight workers show seven familiars and one in the marker.
-        let many = try (0..<8).map { index in
-            try testRow(["id": "qm-w\(index)", "title": "Worker \(index)", "session_type": "worker", "parent_id": "qm-m", "class": "necromancer"])
-        }
-        stage.observe(sessions: [master] + many, attachedID: "qm-m")
-        try expect(stage.overflow == 1 && stage.hoverAreas.count == stage.companions.count && !stage.hoverAreas.contains { $0.id == "qm-w7" },
-                   "the marker's worker should have no resting box, got \(stage.hoverAreas.map(\.id))")
-    }
-
-    /// A hovered name always shows: for every class, at every count from one to its full row, pointing at each familiar on the row shows its
-    /// name, with every other worker working, so the names around it are as crowded as they get. The titles are the longest the tracker
-    /// shows, up to 16 characters.
-    @MainActor
-    private static func testAHoveredNameAlwaysShowsInEveryClassAndCount() throws {
-        final class Clock {
-            var now: TimeInterval = 0
-        }
-        let titles = ["Tray icon polish", "Familiar app", "Avatar switch", "Ledger sync", "Search index", "Docs pass 2", "Elemental FX", "Nightly build"]
-        for sessionClass in SessionClass.allCases {
-            let classID = sessionClass.rawValue
-            guard let capacity = TrackerAvatarSprites.bundledFamiliars()[classID]?.animation.companyRow?.capacity else {
-                throw TestFailure("the \(classID)'s familiar should have a company row")
-            }
-            for count in 1...capacity {
-                let clock = Clock()
-                let stage = TrackerCompanyStage(clock: { clock.now })
-                let master = try testRow(["id": "qm-m", "title": classID, "session_type": "master", "class": classID])
-                let workers = try (0..<count).map { index in
-                    try testRow(["id": "qm-w\(index)", "title": titles[index % titles.count], "session_type": "worker", "parent_id": "qm-m", "class": classID])
-                }
-                stage.observe(sessions: [master] + workers, attachedID: "qm-m")
-                for companion in stage.companions {
-                    stage.setPointer(over: companion.id, inside: true)
-                    try expect(stage.nameTags.contains { $0.id == companion.id },
-                               "the \(classID)'s hovered familiar \(companion.id) should show its name at \(count) workers, got \(stage.nameTags.map(\.id))")
-                    stage.setPointer(over: companion.id, inside: false)
-                }
-            }
-        }
     }
 
     /// Every designed familiar's company frames are on the 2x device grid at its scale: each full frame has a company frame of the same
@@ -3787,8 +3569,8 @@ enum LogicSelfTests {
             throw TestFailure("the resource bundle should be readable")
         }
         let companions = TrackerAvatarSprites.bundledCompanions()
-        let designed = TrackerAvatarSprites.bundledFamiliars().filter { $0.value.animation.companyRow != nil }
-        try expect(designed.count == 11, "eleven familiars should carry a company row, got \(designed.count)")
+        let designed = TrackerAvatarSprites.bundledFamiliars()
+        try expect(designed.count == 11, "eleven familiars should load, got \(designed.count)")
         // The company sizes, largest first, each in its folder under `company/`.
         let sizeFolders: [(name: String, multiplier: Double)] = [("1.5x", 1.5), ("1.25x", 1.25), ("1x", 1.0)]
         for (classID, sprites) in designed.sorted(by: { $0.key < $1.key }) {
@@ -3820,76 +3602,6 @@ enum LogicSelfTests {
                 try expect(footRow >= 0 && footRow < idle.height,
                            "\(classID)'s \(expected.name) company feet row should stay on its canvas, got \(footRow) of \(idle.height)")
             }
-        }
-    }
-
-    /// A company draws at the largest of a class's sizes whose full row holds every worker. For every class, one worker, the 1.5x full row, one
-    /// more, the 1.25x full row plus one and the 1x full row plus one draw at the size `TrackerCompanyLayout.sizeIndex` names, with the "+n"
-    /// marker counting what the 1x row can't hold.
-    @MainActor
-    private static func testTheCompanySizeFollowsTheCount() throws {
-        final class Clock {
-            var now: TimeInterval = 0
-        }
-        for sessionClass in SessionClass.allCases {
-            let classID = sessionClass.rawValue
-            let sizes = TrackerAvatarLibrary.companions[classID] ?? []
-            let rows = sizes.compactMap { $0.animation.companyRow }
-            guard rows.count == 3 else {
-                throw TestFailure("the \(classID) should have three company sizes with rows, got \(rows.count)")
-            }
-            let counts = [1, rows[0].capacity, rows[0].capacity + 1, rows[1].capacity + 1, rows[2].capacity + 1]
-            for count in counts {
-                let clock = Clock()
-                let stage = TrackerCompanyStage(clock: { clock.now })
-                let master = try testRow(["id": "qm-m", "title": classID, "session_type": "master", "class": classID])
-                let workers = try (0..<count).map { index in
-                    try testRow(["id": "qm-w\(index)", "title": "Worker \(index)", "session_type": "worker", "parent_id": "qm-m", "class": classID])
-                }
-                stage.observe(sessions: [master] + workers, attachedID: "qm-m")
-                guard let index = TrackerCompanyLayout.sizeIndex(count: count, rows: rows) else {
-                    throw TestFailure("the \(classID) should name a company size")
-                }
-                let drawn = stage.companions.map { $0.sprites.animation.scalePercent }
-                try expect(!drawn.isEmpty && drawn.allSatisfy { $0 == sizes[index].animation.scalePercent },
-                           "the \(classID)'s \(count) workers should draw at \(sizes[index].animation.scalePercent)%, got \(drawn)")
-                try expect(stage.overflow == max(0, count - rows[index].capacity),
-                           "the \(classID)'s \(count) workers should count \(max(0, count - rows[index].capacity)) in the marker, got \(stage.overflow)")
-            }
-        }
-    }
-
-    private static func testCompanySpriteSizesFollowTheBackingGridAndFit() throws {
-        let stage = TrackerCompanyStage(clock: { 0 })
-        let master = try testRow(["id": "qm-master", "session_type": "master", "class": "wizard"])
-        let workers = try (0..<8).map { index in
-            try testRow(["id": "qm-w\(index)", "session_type": "worker", "parent_id": master.id, "class": "wizard"])
-        }
-        for displayScale: CGFloat in [1, 2] {
-            var widths: [CGFloat] = []
-            for size in TrackerSpriteSize.allCases {
-                stage.setSizing(TrackerAvatarMetrics.sizing(
-                    attached: .small, company: size,
-                    displayScale: displayScale, height: 720, shellCount: 0
-                ))
-                stage.observe(sessions: [master, workers[0]], attachedID: master.id)
-                guard let solo = stage.companions.first else { throw TestFailure("a lone worker should draw at every size") }
-                widths.append(solo.sprites.restWidth(pixel: solo.pixel))
-
-                stage.observe(sessions: [master] + workers, attachedID: master.id)
-                try expect(!stage.companions.isEmpty && stage.companions.count + stage.overflow == workers.count,
-                           "every worker should be drawn or counted at \(size) on a \(displayScale)x display")
-                let markerLeft = TrackerAvatarMetrics.slotWidth - Space.row - TrackerCompanyMetrics.discSize
-                try expect(stage.hoverAreas.allSatisfy { $0.left >= 0 && $0.left + $0.width <= markerLeft },
-                           "a full company should fit before the overflow marker")
-                try expect(([solo] + stage.companions).allSatisfy { companion in
-                    [companion.pixel, companion.bodyX, companion.drop].allSatisfy { point in
-                        (point * displayScale).rounded() == point * displayScale
-                    }
-                }, "each familiar and its placement should land on the backing grid")
-            }
-            try expect(widths == widths.sorted() && Set(widths).count == widths.count,
-                       "a lone worker beside a master should grow at each company setting, got \(widths)")
         }
     }
 
@@ -10997,10 +10709,8 @@ enum LogicSelfTests {
         let down = try keyEvent("j", keyCode: 38)
         try expect(model.displayStop == .sprite(.attached) && !model.reviewerEditing,
                    "Display should open on the attached sprite size, not typing")
-        try expect(model.handle(down) && model.displayStop == .sprite(.company),
-                   "j should move the highlight from the attached size to the workers beside master")
         try expect(model.handle(down) && model.displayStop == .reviewer && !model.reviewerEditing,
-                   "j should move the highlight to the reviewer command, not typing")
+                   "j should move the highlight from the attached size to the reviewer command, not typing")
         try expect(model.handle(tab) && model.reviewerFocusNonce == 0 && !model.reviewerEditing, "Tab should take nothing on Display")
         try expect(model.handle(enter) && model.reviewerFocusNonce == 1 && model.reviewerEditing, "Return should start typing in the command field")
 
@@ -11182,7 +10892,7 @@ enum LogicSelfTests {
         )
         let model = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
         model.selectSection(.display)
-        try expect(model.spriteSize(for: .attached) == .large && model.spriteSize(for: .company) == .standard,
+        try expect(model.spriteSize(for: .attached) == .large,
                    "the saved worker preset should supply the attached size when no master preset was saved")
 
         let view = NSHostingView(rootView: TrackerRootView(
@@ -11203,16 +10913,11 @@ enum LogicSelfTests {
         let previousSize = try keyEvent("h", keyCode: 4)
         try expect(model.handle(previousSize) && model.handle(previousSize), "h should decrease the attached size to Small")
         try expect(waitUntil { shows(.master, at: 1) }, "the attached master should resize without another snapshot")
-        try expect(model.handle(try keyEvent("j", keyCode: 38)) && model.displayStop == .sprite(.company),
-                   "j should move from the shared attached size to the company size")
-        try expect(model.handle(try keyEvent("l", keyCode: 37)), "l should increase the company size")
-        try expect(waitUntil { shows(.familiar, at: 1) }, "a worker beside its master should grow while the attached preset is Small")
         store.setCurrentTerminalSessionID(worker.id)
         try expect(waitUntil { shows(.familiar, at: 0.5) }, "the attached worker should use the same Small preset as the attached master")
 
         let reopened = SettingsSheetModel(presentation: presentation, defaults: defaults, dismiss: {})
-        try expect(reopened.spriteSize(for: .attached) == .small && reopened.spriteSize(for: .company) == .large,
-                   "Settings should remember the shared attached preset and the company preset independently")
+        try expect(reopened.spriteSize(for: .attached) == .small, "Settings should remember the shared attached preset")
     }
 
     private static func testSettingsCyclingAFieldSendsItsRoleDefaultImmediately() throws {
@@ -12528,9 +12233,9 @@ enum LogicSelfTests {
         }
     }
 
-    /// The tag sits `contentGap` under the chip, or `bodyTopInset` under the top with no chip, and the feed starts where the
-    /// tag ends, so its lines never run under the plate.
-    private static func testWorkerTagSitsUnderTheChipAndOverTheFeed() throws {
+    /// The tag stands in the bottom block, `inset` over the panel's bottom, and the feed ends where the block begins, so its lines never run
+    /// under the plate. The feed starts under the chip, or at the top with no chip: no tag stands above it.
+    private static func testWorkerTagSitsUnderTheFeed() throws {
         func host(chip: Bool) throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize) {
             let chat = WorkerChatStore()
             let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
@@ -12554,45 +12259,35 @@ enum LogicSelfTests {
             hosting.layoutSubtreeIfNeeded()
             return (window, hosting, size)
         }
-        /// Where the plate's top border is, in points from the top, in the column `x` past the chip's right edge.
-        func plateTop(_ view: (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize), x: Int, above limit: CGFloat) throws -> CGFloat? {
-            let bitmap = try snapshot(view.hosting, size: view.size, scale: 2)
-            return inkEdges(bitmap, scale: 2, columns: x..<x + 1, rows: 0..<Int(limit), over: AppPalette.panel)?.top
-        }
-        func feedTop(_ view: (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize)) -> CGFloat? {
+        /// The feed's scroll view, as its top and its bottom's distance from the panel's bottom.
+        func feedEdges(_ view: (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize)) -> (top: CGFloat, fromBottom: CGFloat)? {
             func scrollViews(in root: NSView) -> [NSScrollView] {
                 (root as? NSScrollView).map { [$0] } ?? root.subviews.flatMap { scrollViews(in: $0) }
             }
-            let tops = scrollViews(in: view.hosting).map { scrollView -> CGFloat in
+            let edges = scrollViews(in: view.hosting).map { scrollView -> (top: CGFloat, fromBottom: CGFloat) in
                 let rect = scrollView.convert(scrollView.bounds, to: view.hosting)
-                return view.hosting.isFlipped ? rect.minY : view.hosting.bounds.height - rect.maxY
+                return view.hosting.isFlipped
+                    ? (rect.minY, view.hosting.bounds.height - rect.maxY)
+                    : (view.hosting.bounds.height - rect.maxY, rect.minY)
             }
-            return tops.min()
+            return edges.min { $0.top < $1.top }
         }
         let chipHeight = try fittingSize(of: WorkerLogChipRow(summary: "Message", onClear: {}).fixedSize(horizontal: true, vertical: false)).height
 
-        // The chip is the first thing in the dock, so the tag stands `contentGap` under its row.
         let chipped = try host(chip: true)
         defer { chipped.window.close() }
-        let expectedChipped = chipHeight + PanelHeaderMetrics.contentGap
-        let chippedFeed = feedTop(chipped)
-        try expect(chippedFeed.map { abs($0 - (expectedChipped + WorkerTagMetrics.height)) <= 0.5 } == true,
-                   "the feed should start where the tag ends, \(expectedChipped + WorkerTagMetrics.height) down, got \(String(describing: chippedFeed))")
-        // The plate's border is one point of `line` and its fill all but the panel's, so the first ink in a column past the chip is its top.
-        let chippedPlate = try plateTop(chipped, x: 300, above: expectedChipped + WorkerTagMetrics.height)
-        try expect(chippedPlate.map { abs($0 - expectedChipped) <= 0.5 } == true,
-                   "the tag should sit \(PanelHeaderMetrics.contentGap) under the chip row (\(expectedChipped) down), got \(String(describing: chippedPlate))")
+        let chippedFeed = feedEdges(chipped)
+        try expect(chippedFeed.map { abs($0.top - chipHeight) <= 0.5 } == true,
+                   "the feed should start under the chip row (\(chipHeight) down), got \(String(describing: chippedFeed))")
+        // The band is as tall as the tag or the focused familiar, whichever is taller, and the feed ends over it.
+        try expect(chippedFeed.map { $0.fromBottom >= WorkerTagMetrics.height + WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset - 0.5 } == true,
+                   "the feed should end over the tag and the pill row, got \(String(describing: chippedFeed))")
 
-        // With no chip the tag takes the chip's place, `bodyTopInset` under the top.
         let bare = try host(chip: false)
         defer { bare.window.close() }
-        let expectedBare = PanelHeaderMetrics.bodyTopInset
-        let bareFeed = feedTop(bare)
-        try expect(bareFeed.map { abs($0 - (expectedBare + WorkerTagMetrics.height)) <= 0.5 } == true,
-                   "with no chip the feed should start \(expectedBare + WorkerTagMetrics.height) down, got \(String(describing: bareFeed))")
-        let barePlate = try plateTop(bare, x: 300, above: expectedBare + WorkerTagMetrics.height)
-        try expect(barePlate.map { abs($0 - expectedBare) <= 0.5 } == true,
-                   "with no chip the tag should sit \(expectedBare) under the top, got \(String(describing: barePlate))")
+        let bareFeed = feedEdges(bare)
+        try expect(bareFeed.map { abs($0.top) <= 0.5 } == true,
+                   "with no chip the feed should start at the top, got \(String(describing: bareFeed))")
     }
 
     /// The tag's time is the plate's: the same elapsed instant, the same units, and the same rule that only a working
@@ -12611,9 +12306,9 @@ enum LogicSelfTests {
         }
     }
 
-    /// The tab row alone at the panel's width, over the panel fill, selecting `selected`. Assign `rootView` to change it.
+    /// The pill row alone (no band over it) at the panel's width, over the panel fill, selecting `selected`. Assign `rootView` to change it.
     private static func tabRowHost(workers: [WorkerLogWorker], selected: String?) throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize) {
-        let size = CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height)
+        let size = CGSize(width: DockWidthPreference.panelWidth, height: PillTabMetrics.height)
         let hosting = NSHostingView(rootView: tabRow(workers: workers, selected: selected))
         hosting.frame = NSRect(origin: .zero, size: size)
         let window = HeadlessWindow(size: size)
@@ -12624,61 +12319,16 @@ enum LogicSelfTests {
         return (window, hosting, size)
     }
 
+    @MainActor
     private static func tabRow(workers: [WorkerLogWorker], selected: String?) -> AnyView {
-        AnyView(WorkerLogTabRow(workers: workers, selectedID: selected, areaFocused: true, onSelect: { _ in }).background(AppPalette.panel.swiftUI))
-    }
-
-    /// The tabs are set in the feed's 12pt chat font, the row holds a line of it, and a tab sits 5 from its diamond on each
-    /// side. Solid blocks as the names fill their advance cell, so their ink ends where the text does.
-    private static func testWorkerLogTabsUseTheChatFontAndFiveAroundEachDiamond() throws {
-        try expect(AppFonts.workerTab.pointSize == 12 && AppFonts.workerTabSelected.pointSize == 12, "the tabs should be 12pt, got \(AppFonts.workerTab.pointSize)")
-        let font = AppFonts.workerTab
-        let line = (font.ascender - font.descender + font.leading).rounded(.up)
-        try expect(TextTabMetrics.height >= line, "the row should hold a line of its text (\(line)), got \(TextTabMetrics.height) high")
-        try expect(TextTabMetrics.labelBaseline - font.ascender >= 0 && TextTabMetrics.labelBaseline - font.descender <= TextTabMetrics.height, "and the baseline should keep the whole line inside it")
-        try expect(TextTabMetrics.separatorGap == Space.item, "a tab should sit a `Space.item` from its diamond")
-
-        // The ink measurements need the design font: a fallback's advance is fractional (the system monospaced face's is
-        // 7.418), so the text's edges land between pixels and the ink gaps read up to a point short (CI has no JetBrains Mono).
-        // Matched by prefix, since the same face patched is "JetBrainsMono Nerd Font".
-        guard font.familyName?.hasPrefix("JetBrains") == true else {
-            return
-        }
-        let blocks = String(repeating: "\u{2588}", count: 6)
-        let workers = (1...2).map { WorkerLogWorker(id: "w\($0)", name: blocks) }
-        let host = try tabRowHost(workers: workers, selected: nil)
-        defer { host.window.close() }
-        try pumpOneMainRunLoopTurn()
-        let scale: CGFloat = 2
-        let bitmap = try snapshot(host.hosting, size: host.size, scale: scale)
-        guard let base = AppPalette.panel.usingColorSpace(.deviceRGB) else {
-            throw TestFailure("the panel colour should convert")
-        }
-        // The row of pixels through the diamonds' centres: the blocks and the diamonds are the ink on it, and the text of All.
-        let row = Int((TextTabMetrics.labelBaseline - TextTabMetrics.svgDiamondRaise) * scale)
-        var runs: [(start: CGFloat, end: CGFloat)] = []
-        var start: Int?
-        for column in 0..<Int(host.size.width * scale) {
-            let color = bitmap.colorAt(x: column, y: row)?.usingColorSpace(.deviceRGB)
-            let distance = color.map { abs($0.redComponent - base.redComponent) + abs($0.greenComponent - base.greenComponent) + abs($0.blueComponent - base.blueComponent) } ?? 0
-            if distance > 0.1, start == nil {
-                start = column
-            } else if distance <= 0.1, let from = start {
-                runs.append((CGFloat(from) / scale, CGFloat(column) / scale))
-                start = nil
-            }
-        }
-        try expect(runs.count >= 4, "the diamonds and blocks should draw four runs at the end of the row, got \(runs)")
-        let (firstDiamond, firstBlock, secondDiamond, secondBlock) = (runs[runs.count - 4], runs[runs.count - 3], runs[runs.count - 2], runs[runs.count - 1])
-        let gap = TextTabMetrics.separatorGap
-        for (label, measured) in [("tab to its diamond", firstBlock.start - firstDiamond.end), ("first tab to the next diamond", secondDiamond.start - firstBlock.end), ("diamond to the next tab", secondBlock.start - secondDiamond.end)] {
-            try expect(abs(measured - gap) <= 0.75, "\(label) should be \(gap) apart, got \(measured)")
-        }
-        let diamondWidth = secondDiamond.end - secondDiamond.start
-        try expect(abs(diamondWidth - TextTabMetrics.svgDiamondDiagonal) <= 0.75, "the diamond should be \(TextTabMetrics.svgDiamondDiagonal) across, got \(diamondWidth)")
-        let blockWidth = firstBlock.end - firstBlock.start
-        let advance = ("\u{2588}" as NSString).size(withAttributes: [.font: font]).width
-        try expect(abs(blockWidth - 6 * advance) <= 1.25, "six blocks should be six 12pt advances (\(6 * advance)) wide, got \(blockWidth)")
+        let stage = WorkerLogSpriteStage()
+        stage.observe(master: "m", workers: [], tabs: workers, selectedID: selected)
+        return AnyView(
+            WorkerLogTabRow(
+                workers: workers, selectedID: selected, areaFocused: true, stage: stage, bandHeight: 0,
+                masterPortrait: nil, positions: WorkerLogTabPositions(), onSelect: { _ in }
+            ).background(AppPalette.panel.swiftUI)
+        )
     }
 
     /// A row too wide for the panel scrolls sideways, and the selection comes to the middle when it changes: the first tab
@@ -12777,15 +12427,6 @@ enum LogicSelfTests {
         let overflowing = try questLogTabInk(projectNames: (1...8).map { "a-long-project-name-\($0)" })
         try expect(overflowing.scrolls, "eight long projects should overflow the column and scroll")
         try expect(overflowing.left < 1, "overflowing tabs should start at the leading edge, got \(overflowing.left) on the left")
-
-        // The Worker Log's row was always centred; the Quest Log's change must not move it.
-        let worker = try tabRowHost(workers: (1...2).map { WorkerLogWorker(id: "w\($0)", name: "Worker \($0)") }, selected: nil)
-        defer { worker.window.close() }
-        guard let workerTabs = descendant(NSScrollView.self, in: worker.hosting) else {
-            throw TestFailure("the Worker Log's tab row should scroll")
-        }
-        let workerInk = try tabInkGaps(in: worker.hosting, size: worker.size, tabs: workerTabs)
-        try expect(abs(workerInk.left - workerInk.right) <= 1 && workerInk.left > 20, "the Worker Log's tabs should stay centred, got \(workerInk.left) and \(workerInk.right)")
     }
 
     /// The Quest Log hosted at its sheet size, with one project tab per name, and the ink gaps of its tab row.
@@ -12887,7 +12528,9 @@ enum LogicSelfTests {
         if let feed = singleScrolls.first {
             let rect = feed.convert(feed.bounds, to: single.hosting)
             let fromBottom = single.hosting.isFlipped ? single.hosting.bounds.height - rect.maxY : rect.minY
-            try expect(abs(fromBottom) < 0.5, "and the feed should fill the panel to its bottom edge, got \(fromBottom) above it")
+            // No tabs, but the worker's tag stands under the feed, `inset` above the panel's bottom.
+            let expected = WorkerTagMetrics.height + WorkerChatMetrics.inset
+            try expect(abs(fromBottom - expected) < 0.5, "and the feed should end over the lone worker's tag, \(expected) above the panel's bottom, got \(fromBottom)")
         }
 
         let tabs = try host(workers: 2)
@@ -12901,7 +12544,7 @@ enum LogicSelfTests {
         }
         let frames = all.map(frame).sorted { $0.minY < $1.minY }
         let (row, feed) = (frames[0], frames[1])
-        try expect(row.height == TextTabMetrics.height, "the tab row should be \(TextTabMetrics.height) high, got \(row.height)")
+        try expect(row.height == PillTabMetrics.height, "the tab row should be \(PillTabMetrics.height) high with no familiars over it, got \(row.height)")
         try expect(abs(row.minY - WorkerLogTabMetrics.bottomInset) < 0.5, "the row should end \(WorkerLogTabMetrics.bottomInset) above the panel's bottom, got \(row.minY)")
         try expect(abs(feed.minY - row.maxY) < 0.5, "the feed should end where the row begins, got its bottom at \(feed.minY) over the row's top at \(row.maxY)")
         try expect(feed.width == DockWidthPreference.panelWidth, "the feed should span the panel, got \(feed.width)")

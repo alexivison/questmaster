@@ -3,13 +3,11 @@ import Foundation
 public enum TrackerSpriteRole {
     case master
     case worker
-    case company
 }
 
 public enum TrackerSpriteSetting: String, CaseIterable {
     /// Reuse the saved master preset for the attached sprite.
     case attached = "master"
-    case company
 
     public static let legacyWorkerKey = "Questmaster.TrackerSpriteSize.worker"
 
@@ -51,9 +49,6 @@ public enum TrackerSpriteSize: String, CaseIterable {
             let preferred = standard + CGFloat((Self.allCases.firstIndex(of: self) ?? 1) - 1) * 0.5
             // Round Standard down on 1x displays so the default never uses more room than before.
             devicePixels = (preferred * displayScale).rounded(self == .standard ? .down : .toNearestOrAwayFromZero)
-        case .company:
-            // Small and Standard use different authored artwork at the same pixel size.
-            devicePixels = self == .large ? 2 : 1
         }
         let availablePixels = (maximum * displayScale).rounded(.down)
         return max(1, min(devicePixels, availablePixels)) / displayScale

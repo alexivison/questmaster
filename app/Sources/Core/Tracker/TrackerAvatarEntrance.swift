@@ -1,12 +1,12 @@
 import Foundation
 
-/// A familiar's entrance: the animation it plays when a worker joins its master's company, read from the `entrance` object of a company
+/// A familiar's entrance: the animation it plays when a worker joins the Worker Log, read from the `entrance` object of a small
 /// size's `animation.json`. The art is authored on the 0.05 s `MotionTick`, and plays at `TrackerAvatarAnimation.playbackSpeed` like every other
 /// avatar animation: each tick is the authored one divided by that speed (`tickSeconds`). Each part is one image drawn on the figure's canvas, moved by
 /// whole device pixels and cropped to a window, so the offsets, clips and copies are data the App places; the effect layers behind and in
 /// front are images placed at `origin`. The entrance ends on the figure's rest, so the familiar's idle takes over where it stops.
 public struct TrackerAvatarEntrance: Equatable, Sendable {
-    /// The image a part draws when its step names none: the company's still frame.
+    /// The image a part draws when its step names none: the small size's still frame.
     public static let stillFile = "01-idle-f1.png"
 
     /// A point on the figure's canvas, in device pixels from its top left.
@@ -35,7 +35,7 @@ public struct TrackerAvatarEntrance: Equatable, Sendable {
         }
     }
 
-    /// One part's state on one tick: the image it draws (nil for the company still), where the image's top left sits on the canvas, in
+    /// One part's state on one tick: the image it draws (nil for the small size's still), where the image's top left sits on the canvas, in
     /// device pixels, and the window of the image it draws (nil for all of it).
     public struct Step: Equatable, Sendable {
         public let image: String?

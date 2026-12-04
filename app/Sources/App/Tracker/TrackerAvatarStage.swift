@@ -117,42 +117,16 @@ enum TrackerAvatarLibrary {
         return art
     }()
 
-    /// A designed familiar's company sizes, by class id, largest first: what the master's company draws in place of its full frames.
+    /// A designed familiar's small sizes, by class id, largest first (`company/1.5x`, `1.25x`, `1x`): what the Worker Log draws in place
+    /// of the familiar's full frames, on the 2x device grid.
     static let companions: [String: [TrackerAvatarSprites]] = TrackerAvatarSprites.bundledCompanions()
 
-    struct CompanySize {
-        let artIndex: Int
-        let sprites: TrackerAvatarSprites
-        let row: TrackerCompanyRow
-        let pixel: CGFloat
-    }
-
-    /// Use the authored sizes at one backing pixel per art pixel. Large can first try the smallest
-    /// artwork at two backing pixels, then fall back through the authored sizes as the row fills.
-    static func companySizes(for classID: String, sizing: TrackerAvatarSizing) -> [CompanySize] {
-        guard let sprites = companions[classID], let smallest = sprites.indices.last else { return [] }
-        let pixel = 1 / sizing.displayScale
-        let availableWidth = Double(TrackerAvatarMetrics.slotWidth - Space.row - TrackerCompanyMetrics.discSize) - TrackerCompanyLayout.designInset
-
-        func size(at index: Int, pixel: CGFloat) -> CompanySize? {
-            let art = sprites[index]
-            guard let row = art.animation.companyRow else { return nil }
-            let factor = Double(pixel) / TrackerCompanyLayout.companyPixelPoints
-            let fitted = factor == 1 ? row : TrackerCompanyLayout.scaledRow(
-                row, by: factor, restWidth: Double(art.restWidth(pixel: pixel)), availableWidth: availableWidth
-            )
-            return fitted.map { CompanySize(artIndex: index, sprites: art, row: $0, pixel: pixel) }
+    /// The small art `classID`'s familiar draws at `size` in the Worker Log: the smallest size on a pill, the largest beside the tag.
+    static func workerLogSprites(for classID: String, size: WorkerLogSpriteSize) -> TrackerAvatarSprites? {
+        guard let sizes = companions[classID], let index = size.artIndex(sizeCount: sizes.count) else {
+            return nil
         }
-
-        if sizing.companySize == .small {
-            return [size(at: smallest, pixel: pixel)].compactMap { $0 }
-        }
-        let authored = sprites.indices.compactMap { size(at: $0, pixel: pixel) }
-        if let largerPixel = sizing.enlargedCompanyPixel,
-           let large = size(at: smallest, pixel: largerPixel) {
-            return [large] + authored
-        }
-        return authored
+        return sizes[index]
     }
 
     static let catalog: TrackerAvatarCatalog = {
@@ -177,14 +151,11 @@ enum TrackerAvatarLibrary {
         TrackerAvatarFrameCache.shared.cachedByteCount
     }
 
-    /// Decodes, ahead of any switch, the art the tracker's sessions show when switched to: each session's pose on its own art, and a
-    /// designed familiar's pose at the company's current size and the nearest size boundary. The tracker calls it on every update, so a
-    /// session's frames decode before the attach that shows them. Each pose is prefetched once while it remains demanded; unchanged
-    /// snapshots do not restart work after eviction; an evicted pose may be retried when demand returns or it becomes attached.
-    static func prefetch(
-        for sessions: [TrackerSession], sizing: TrackerAvatarSizing = TrackerAvatarSizing(), attachedID: String? = nil,
-        attachedPose: TrackerAvatarPose? = nil, visibleCompanyPoses: [String: TrackerAvatarPose] = [:]
-    ) {
+    /// Decodes, ahead of any switch, the art the tracker's sessions show when switched to: each session's pose on its own art. The tracker
+    /// calls it on every update, so a session's frames decode before the attach that shows them. Each pose is prefetched once while it
+    /// remains demanded; unchanged snapshots do not restart work after eviction; an evicted pose may be retried when demand returns or it
+    /// becomes attached.
+    static func prefetch(for sessions: [TrackerSession], attachedID: String? = nil, attachedPose: TrackerAvatarPose? = nil) {
         var posesByArt: [TrackerAvatarArtKey: Set<TrackerAvatarPose>] = [:]
         var artOrder: [TrackerAvatarArtKey] = []
         var seenArt: Set<TrackerAvatarArtKey> = []
@@ -203,53 +174,6 @@ enum TrackerAvatarLibrary {
             posesBySession[session.id] = pose
         }
 
-        var liveWorkersByMaster: [String: [TrackerSession]] = [:]
-        for session in sessions where !session.parentID.isEmpty && session.lifecycle != "stopped" {
-            liveWorkersByMaster[session.parentID, default: []].append(session)
-        }
-
-        var currentCompanyPoses: [String: [Int: Set<TrackerAvatarPose>]] = [:]
-        var neighboringCompanyPoses: [String: [Int: Set<TrackerAvatarPose>]] = [:]
-        var attachedCompany: (classID: String, index: Int, poses: Set<TrackerAvatarPose>)?
-        for master in sessions where master.parentID.isEmpty {
-            let workers = (liveWorkersByMaster[master.id] ?? []).filter { worker in
-                guard let key = catalog.art(for: worker), key.kind == .familiar else { return false }
-                return sprites[key] != nil && companions[key.classID] != nil
-            }
-            guard let classID = workers.first.flatMap({ catalog.art(for: $0)?.classID }), !workers.isEmpty else {
-                continue
-            }
-            let sizes = companySizes(for: classID, sizing: sizing)
-            let rows = sizes.map(\.row)
-            let count = workers.count
-            guard let current = TrackerCompanyLayout.sizeIndex(count: count, rows: rows) else {
-                continue
-            }
-            let currentIndex = sizes[current].artIndex
-            let workerPoses = workers.compactMap { posesBySession[$0.id] }
-            guard !workerPoses.isEmpty else { continue }
-            if master.id == attachedID {
-                let visible = workers.prefix(rows[current].capacity).compactMap { visibleCompanyPoses[$0.id] ?? posesBySession[$0.id] }
-                attachedCompany = (classID, currentIndex, Set(visible))
-                for pose in visible { currentCompanyPoses[classID, default: [:]][currentIndex, default: []].insert(pose) }
-            }
-
-            for pose in workerPoses {
-                currentCompanyPoses[classID, default: [:]][currentIndex, default: []].insert(pose)
-            }
-
-            let adjacentCounts = [max(1, count - 1), count + 1]
-            let adjacentIndices = Set(adjacentCounts.compactMap { TrackerCompanyLayout.sizeIndex(count: $0, rows: rows) })
-                .map { sizes[$0].artIndex }
-                .filter { $0 != currentIndex }
-                .sorted()
-            for index in adjacentIndices {
-                for pose in workerPoses {
-                    neighboringCompanyPoses[classID, default: [:]][index, default: []].insert(pose)
-                }
-            }
-        }
-
         let attached = attachedID.flatMap { id in sessions.first { $0.id == id } }
         let preferredPose = attachedPose ?? attachedID.flatMap { posesBySession[$0] }
         let attachedArt = preferredPose == nil ? nil : catalog.art(for: attached)
@@ -258,20 +182,56 @@ enum TrackerAvatarLibrary {
             sprites[attachedArt]?.prefetch(orderedPoses(poses, first: [pose]), priority: .directlySelectable,
                                            overrides: [pose: .attachedAvatar])
         }
-        // Schedule the attached company's visible poses before other selectable art, then retain the usual fallback order.
-        if let company = attachedCompany, let sizes = companions[company.classID], sizes.indices.contains(company.index) {
-            requestCompany(sizes[company.index], current: currentCompanyPoses[company.classID]?[company.index] ?? [],
-                           neighboring: neighboringCompanyPoses[company.classID]?[company.index] ?? [], visible: company.poses)
-        }
         for key in artOrder where key != attachedArt {
             sprites[key]?.prefetch(orderedPoses(posesByArt[key] ?? []), priority: .directlySelectable)
         }
         for key in sprites.keys where !seenArt.contains(key) {
             sprites[key]?.prefetch([])
         }
+    }
 
-        // Adjacent sizes warm familiar adds and removes that cross a capacity boundary. Other sizes load on demand.
-        prefetchCompanyPoses(currentCompanyPoses, neighboring: neighboringCompanyPoses, attached: attachedCompany)
+    /// Decodes, ahead of the draw, the small art the Worker Log shows. `shown` are the poses on screen, by worker: each worker's familiar at its
+    /// place's size, at the top of the queue. Every worker's own shown pose also decodes at the other sizes (the slide steps through them), so a
+    /// tab selected next opens on warm frames. The `focused` worker's pose decodes at the focus size first.
+    static func prefetchWorkerLog(workers: [TrackerSession], shown: [String: TrackerAvatarPose], focusedID: String?) {
+        var current: [String: [Int: Set<TrackerAvatarPose>]] = [:]
+        var neighbouring: [String: [Int: Set<TrackerAvatarPose>]] = [:]
+        var visible: [String: [Int: Set<TrackerAvatarPose>]] = [:]
+        for worker in workers {
+            guard let key = catalog.art(for: worker), key.kind == .familiar, let sizes = companions[key.classID],
+                  let pose = shown[worker.id] ?? TrackerAvatarPose.pose(
+                      for: worker, catalog: catalog, turnUsedTool: TrackerAvatarDirector.turnUsedToolWhenSwitched(to: worker)
+                  ),
+                  let tab = WorkerLogSpriteSize.tab.artIndex(sizeCount: sizes.count),
+                  let focus = WorkerLogSpriteSize.focus.artIndex(sizeCount: sizes.count) else {
+                continue
+            }
+            let place = worker.id == focusedID ? focus : tab
+            current[key.classID, default: [:]][place, default: []].insert(pose)
+            visible[key.classID, default: [:]][place, default: []].insert(pose)
+            for other in sizes.indices where other != place {
+                neighbouring[key.classID, default: [:]][other, default: []].insert(pose)
+            }
+        }
+        for classID in companions.keys.sorted() {
+            guard let sizes = companions[classID] else { continue }
+            for (index, art) in sizes.enumerated() {
+                let now = current[classID]?[index] ?? []
+                let next = neighbouring[classID]?[index] ?? []
+                if now.isEmpty && next.isEmpty {
+                    art.prefetch([])
+                } else {
+                    requestCompany(art, current: now, neighboring: next, visible: visible[classID]?[index] ?? [])
+                }
+            }
+        }
+    }
+
+    /// Lets the cache reclaim the small art when the Worker Log has nothing on screen.
+    static func releaseWorkerLog() {
+        for sizes in companions.values {
+            sizes.forEach { $0.prefetch([]) }
+        }
     }
 
     private static func orderedPoses(_ poses: Set<TrackerAvatarPose>, first: Set<TrackerAvatarPose> = []) -> [TrackerAvatarPose] {
@@ -286,37 +246,5 @@ enum TrackerAvatarLibrary {
         var overrides = Dictionary(uniqueKeysWithValues: current.map { ($0, TrackerAvatarCachePriority.activeCompany) })
         for pose in visible { overrides[pose] = .attachedCompany }
         sprites.prefetch(orderedPoses(current.union(neighboring), first: visible), priority: .speculativeCompany, overrides: overrides)
-    }
-
-    private static func prefetchCompanyPoses(
-        _ current: [String: [Int: Set<TrackerAvatarPose>]],
-        neighboring: [String: [Int: Set<TrackerAvatarPose>]],
-        attached: (classID: String, index: Int, poses: Set<TrackerAvatarPose>)?
-    ) {
-        var requestedSizes: [String: Set<Int>] = [:]
-        if let attached { requestedSizes[attached.classID, default: []].insert(attached.index) }
-        for classID in current.keys.sorted() {
-            guard let sizes = companions[classID], let currentBySize = current[classID] else { continue }
-            for index in currentBySize.keys.sorted() where sizes.indices.contains(index) {
-                guard !(requestedSizes[classID]?.contains(index) ?? false) else { continue }
-                requestCompany(sizes[index], current: currentBySize[index, default: []],
-                               neighboring: neighboring[classID]?[index] ?? [])
-                requestedSizes[classID, default: []].insert(index)
-            }
-        }
-        for classID in neighboring.keys.sorted() {
-            guard let sizes = companions[classID], let neighboringBySize = neighboring[classID] else { continue }
-            for index in neighboringBySize.keys.sorted() where sizes.indices.contains(index) {
-                guard !(requestedSizes[classID]?.contains(index) ?? false) else { continue }
-                sizes[index].prefetch(orderedPoses(neighboringBySize[index] ?? []), priority: .speculativeCompany)
-                requestedSizes[classID, default: []].insert(index)
-            }
-        }
-        for classID in companions.keys.sorted() {
-            guard let sizes = companions[classID] else { continue }
-            for (index, sprites) in sizes.enumerated() where !(requestedSizes[classID]?.contains(index) ?? false) {
-                sprites.prefetch([])
-            }
-        }
     }
 }

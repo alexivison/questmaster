@@ -61,8 +61,7 @@ the silhouette margin is only in its layers. Under the list,
 `TrackerListMetrics.avatarClearance` (`Space.group`) precedes the avatar slot. Its sole stands
 `TrackerListMetrics.avatarBannerGap` (`Space.item`, 10) above the session banner's id tab: the gap sits below the slot, so
 the slot keeps its size, every pose moves up with it, and the plate list gives up the room. The slot and banner are 290pt wide (the plates and the PR badge column, `TrackerListMetrics.columnWidth`), left-aligned with the master plates at
-`TrackerListMetrics.sidePadding`. Settings → Display saves one **Attached sprite size** preset for the attached master or worker and
-a separate preset for **Workers beside master**. Both apply app-wide as they change.
+`TrackerListMetrics.sidePadding`. Settings → Display saves one **Attached sprite size** preset for the attached master or worker; it applies app-wide as it changes.
 The slot reserves the tallest idle figure at those sizes so attaching to another class or worker keeps the banner in place.
 See [class-avatar behavior](../../class-avatar/references/behaviour.md) for size fitting and effects beyond the slot. `Space.section` separates the banner's bottom from the shells. With no
 shells, the banner ends on the column's bottom edge, which the shell's `sideCardInset` already holds 20pt above the window's
@@ -79,12 +78,8 @@ when no sprite is available. The banner resolver (`SelectedSessionTagContent.mak
 nothing attached or an unknown id, so neither banner nor avatar slot appears. A click copies the attached id. The sprite
 draws over the list; the banner draws in front of the sprite, keeping its raised shadow; art hanging below the sole shows in the gap.
 `SelectedSessionPanel` remains for its standalone previews and self-tests. An attached worker's slot draws its master's class's familiar
-in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`). An
-attached master's slot also holds its live workers' familiars, small, in one row: its workers stand at their pitch, in spawn
-order, centred on a point that starts 20 pt right of the master's body column for one worker and moves toward the full row's centre as
-workers are added (the newest is the right-most). Each familiar in the company has a one-pixel black outline, painted into its company frames. A `+n`
-chip sits above the master's familiar's disc once the row is full (`TrackerCompanySlot`, `TrackerCompanyStage`). A familiar whose worker is working (with two or more familiars in the company), or that the pointer is over, also carries its name in a 15 pt chip on a 5 pt stem, in up to three tiers 20 pt apart, placed by `TrackerCompanyNameTags` (Core): a name over the master's face goes up a tier, and a name with no room is cut with an ellipsis. Other names show nowhere. A name appears and goes with the status or the pointer, and while the pointer is over a familiar its name always shows, with the working names giving way to it. The master never moves,
-standing at the slot's centre; the slot, banner and plate list stay put.
+in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`). A master's workers' familiars no longer
+stand beside it here: they stand on the Worker Log's pill tabs ([worker-log](worker-log.md)). The slot, banner and plate list stay put.
 
 Master plates are `TrackerPlateDesign.plateWidth` (250pt). Worker discs keep their 20-60pt column and their plates
 and cast bars end flush with the masters at x250. The straight SVG runs set the width and preserve the shapes of

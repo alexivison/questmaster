@@ -465,12 +465,6 @@
    ]
   }
  },
- "head": {
-  "x": 47,
-  "y": 8,
-  "width": 36,
-  "height": 33
- },
  "poses": {
   "01-idle": {
    "foot_row": 162,

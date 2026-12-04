@@ -23,7 +23,7 @@ enum TextTabMetrics {
 
 /// A row of text tabs with a diamond between each pair. A row wider than its frame scrolls sideways with no scroller,
 /// and a side with hidden tabs fades out. The selection scrolls to the middle when it changes, so the selected tab is
-/// never left under a fade. The Worker Log and the Quest Log both use it.
+/// never left under a fade. The Quest Log and the Artifacts use it.
 struct TextTabRow: View {
     let titles: [String]
     /// The selected tab's index in `titles`.
@@ -34,45 +34,53 @@ struct TextTabRow: View {
     var previewHoveredIndex: Int?
     let onSelect: (Int) -> Void
 
+    var body: some View {
+        TabStripScroll(selectedIndex: selectedIndex, height: TextTabMetrics.height) {
+            HStack(spacing: 0) {
+                ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
+                    if index > 0 {
+                        TextTabSeparator()
+                    }
+                    TextTab(
+                        title: title,
+                        selected: index == selectedIndex,
+                        areaFocused: areaFocused,
+                        previewHovered: index == previewHoveredIndex,
+                        onSelect: { onSelect(index) }
+                    )
+                    .id(index)
+                }
+            }
+        }
+    }
+}
+
+/// A strip of tabs that scrolls sideways with no scroller when it is wider than its frame, and fades out each side that has tabs hidden
+/// past it. Each tab carries `.id(index)`; a change of `selectedIndex` scrolls that tab to the middle, so the selected tab is never left
+/// under a fade. The text tabs and the Worker Log's pill tabs use it.
+struct TabStripScroll<Content: View>: View {
+    let selectedIndex: Int
+    let height: CGFloat
+    @ViewBuilder let content: Content
+
     @State private var overflow = ScrollOverflow()
 
     var body: some View {
         GeometryReader { viewport in
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
-                    HStack(spacing: 0) {
-                        ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
-                            if index > 0 {
-                                TextTabSeparator()
-                            }
-                            TextTab(
-                                title: title,
-                                selected: index == selectedIndex,
-                                areaFocused: areaFocused,
-                                previewHovered: index == previewHoveredIndex,
-                                onSelect: { onSelect(index) }
-                            )
-                            .id(index)
-                        }
-                    }
-                    .frame(minWidth: viewport.size.width)
-                    .background(ScrollerHider())
-                    .background(ScrollOverflowObserver(axis: .horizontal) { overflow = $0 })
+                    content
+                        .frame(minWidth: viewport.size.width)
+                        .background(ScrollerHider())
+                        .background(ScrollOverflowObserver(axis: .horizontal) { overflow = $0 })
                 }
                 .scrollIndicators(.hidden)
-                .onAppear { reveal(with: proxy) }
-                .onChange(of: selectedIndex) { reveal(with: proxy) }
+                .onAppear { proxy.scrollTo(selectedIndex, anchor: .center) }
+                .onChange(of: selectedIndex) { proxy.scrollTo(selectedIndex, anchor: .center) }
                 .mask { edgeFades }
             }
         }
-        .frame(height: TextTabMetrics.height)
-    }
-
-    private func reveal(with proxy: ScrollViewProxy) {
-        guard titles.indices.contains(selectedIndex) else {
-            return
-        }
-        proxy.scrollTo(selectedIndex, anchor: .center)
+        .frame(height: height)
     }
 
     /// Opaque, with a fade at each end that has tabs hidden past it.

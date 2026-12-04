@@ -33,6 +33,7 @@ public struct WorkerTag: Equatable {
             portrait: portrait,
             runtime: runtime,
             runsAsTUI: runsAsTUI,
+            healthScore: healthScore,
             clock: TurnClock(worker)
         )
     }
@@ -69,6 +70,11 @@ public struct WorkerTag: Equatable {
         }
     }
 
+    /// The worker's health score (0 hand off, 1 fresh), which fills the pips under the title; nil draws none.
+    public var healthScore: Double? {
+        worker.healthScore
+    }
+
     /// Whether the worker runs as a TUI: only then does the tag carry the TUI badge. A headless worker and a row that
     /// reports no mode show none.
     public var runsAsTUI: Bool {
@@ -101,6 +107,7 @@ private struct Drawn: Equatable {
     let portrait: SessionPortrait?
     let runtime: [String]
     let runsAsTUI: Bool
+    let healthScore: Double?
     let clock: TurnClock
 }
 

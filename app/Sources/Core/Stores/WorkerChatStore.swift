@@ -74,6 +74,9 @@ public final class WorkerChatStore {
     public private(set) var menu = WorkerLogMenu()
     /// The attached master's workers, in the order the tracker shows them: the tab row's tabs after All.
     public private(set) var workers: [WorkerLogWorker] = []
+    /// The attached master's worker rows as the last sync saw them, in the tracker's order: the tag and the familiars draw from them. Kept
+    /// only when a row changed, so a sync that changes nothing invalidates nothing.
+    public private(set) var workerRows: [TrackerSession] = []
     /// Whether the tab row shows: from two workers on. The view, the dropdown's room and the tab keys all follow this.
     public var showsTabs: Bool { WorkerLogFilter.showsTabs(for: workers) }
     /// The worker tag under the Action chip: the selected tab's worker, or a master's only worker. Nil on the All tab, and
@@ -99,6 +102,8 @@ public final class WorkerChatStore {
     @ObservationIgnored private let homeDirectory: String
     @ObservationIgnored private let saveFullTranscript: (Bool) -> Void
     @ObservationIgnored private var masterID: String?
+    /// The attached master whose workers the log shows, nil with none.
+    public var attachedMasterID: String? { isAttached ? masterID : nil }
     @ObservationIgnored private var selectedSessionID: String?
     @ObservationIgnored private var readErrorWorkerIDs: [String] = []
     @ObservationIgnored private var generation = 0
@@ -116,8 +121,6 @@ public final class WorkerChatStore {
     /// Each master's selected worker tab, by master id; a master on the All tab has no entry.
     @ObservationIgnored private var savedWorkerTabs: [String: String] = [:]
     @ObservationIgnored private var workerOrder: [String] = []
-    /// The attached master's worker rows as the last sync saw them, which the tag draws from.
-    @ObservationIgnored private var workerRows: [TrackerSession] = []
     @ObservationIgnored private var nextSequence = 0
     @ObservationIgnored private var trackerNames: [String: String] = [:]
     @ObservationIgnored private var feedNames: [String: String] = [:]
@@ -288,7 +291,9 @@ public final class WorkerChatStore {
             fingerprint = nextFingerprint
             pullWanted = masterID != nil
         }
-        workerRows = group
+        if group != workerRows {
+            workerRows = group
+        }
         updateWorkerInfo(group)
         refreshTag()
         return nextRequest()

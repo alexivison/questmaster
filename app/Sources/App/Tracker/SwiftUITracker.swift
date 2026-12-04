@@ -234,7 +234,6 @@ struct TrackerRootView: View {
     @ObservedObject private var destructiveConfirmationPresenter: DestructiveConfirmationPresenter
     @AppStorage(TrackerSpriteSetting.attached.preferenceKey) private var attachedSpriteSize: TrackerSpriteSize?
     @AppStorage(TrackerSpriteSetting.legacyWorkerKey) private var legacyWorkerSpriteSize: TrackerSpriteSize?
-    @AppStorage(TrackerSpriteSetting.company.preferenceKey) private var companySpriteSize = TrackerSpriteSize.standard
     @Environment(\.displayScale) private var displayScale
 
     @State private var commandState = TrackerCommandState()
@@ -247,7 +246,6 @@ struct TrackerRootView: View {
     @State private var currentTerminalSessionID: String?
     @State private var runtimeObservation: RuntimeStoreObservation?
     @State private var avatarStage = TrackerAvatarStage()
-    @State private var companyStage = TrackerCompanyStage()
 
     init(
         store: RuntimeStore,
@@ -275,20 +273,10 @@ struct TrackerRootView: View {
         GeometryReader { geometry in
             let sizing = TrackerAvatarMetrics.sizing(
                 attached: attachedSpriteSize ?? legacyWorkerSpriteSize ?? .standard,
-                company: companySpriteSize, displayScale: displayScale,
+                displayScale: displayScale,
                 height: geometry.size.height, shellCount: trackerProjection.tracker.shells.count
             )
             trackerContent(sizing: sizing)
-                .onChange(of: sizing, initial: true) { _, sizing in
-                    if companyStage.sizing != sizing {
-                        companyStage.setSizing(sizing)
-                        TrackerAvatarLibrary.prefetch(
-                            for: trackerProjection.sessions, sizing: sizing,
-                            attachedID: TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID),
-                            attachedPose: avatarStage.pose, visibleCompanyPoses: visibleCompanyPoses
-                        )
-                    }
-                }
         }
         // Under the full-size-content titlebar, the safe area would lower the Tracker relative to the action bar.
         .ignoresSafeArea()
@@ -429,7 +417,16 @@ struct TrackerRootView: View {
 
     /// The avatar's sole stands `avatarBannerGap` above the banner, above the pinned shell section.
     private func avatarBlock(sizing: TrackerAvatarSizing) -> some View {
-        TrackerCompanySlot(avatar: avatarStage, company: companyStage, sizing: sizing)
+        TrackerAvatarSlot(
+            pose: avatarStage.pose,
+            sprites: avatarStage.sprites,
+            fidget: avatarStage.fidget,
+            beat: avatarStage.beat,
+            finish: avatarStage.finish,
+            enter: avatarStage.enter,
+            scale: avatarStage.sprites?.kind == .familiar ? sizing.workerPixel : sizing.masterPixel,
+            slotHeight: TrackerAvatarMetrics.slotHeight(for: sizing)
+        )
         .padding(.leading, TrackerListMetrics.sidePadding)
         .padding(.bottom, TrackerListMetrics.avatarBannerGap)
         // Tall poses reach over the scrolling plates; the banner above this layer covers art below the sole.
@@ -468,23 +465,13 @@ struct TrackerRootView: View {
             .contains(where: { $0.parentID == sessionID })
     }
 
-    /// Feeds the class avatar and the master's company the tracker's sessions and the avatar's session: the switch in flight, which the
-    /// slot follows at once, else the attached session.
+    /// Feeds the class avatar the tracker's sessions and the avatar's session: the switch in flight, which the slot follows at once, else
+    /// the attached session.
     private func feedAvatar() {
         let sessions = trackerProjection.sessions
         let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
         avatarStage.observe(sessions: sessions, attachedID: attachedID)
-        companyStage.observe(sessions: sessions, attachedID: attachedID)
-        TrackerAvatarLibrary.prefetch(
-            for: sessions, sizing: companyStage.sizing, attachedID: attachedID,
-            attachedPose: avatarStage.pose, visibleCompanyPoses: visibleCompanyPoses
-        )
-    }
-
-    private var visibleCompanyPoses: [String: TrackerAvatarPose] {
-        Dictionary(companyStage.companions.compactMap { companion in
-            companion.pose.map { (companion.id, $0) }
-        }, uniquingKeysWith: { _, latest in latest })
+        TrackerAvatarLibrary.prefetch(for: sessions, attachedID: attachedID, attachedPose: avatarStage.pose)
     }
 
     private func installRuntimeObservation() {

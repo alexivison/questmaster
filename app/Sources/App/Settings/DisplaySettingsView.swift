@@ -1,8 +1,7 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The Display page's focus stops, top to bottom: the attached sprite's size, the workers beside master's size, then the
-/// reviewer command. j and k move between them, wrapping, and exactly one stop is highlighted.
+/// The Display page's focus stops, top to bottom: the attached sprite's size, then the reviewer command. j and k move between them, wrapping, and exactly one stop is highlighted.
 enum DisplayStop: Equatable {
     case sprite(TrackerSpriteSetting)
     case reviewer
@@ -10,8 +9,8 @@ enum DisplayStop: Equatable {
     static let all: [DisplayStop] = TrackerSpriteSetting.allCases.map(DisplayStop.sprite) + [.reviewer]
 }
 
-/// The Display page: the tracker's two sprite sizes, and the Watcher's reviewer command. Each section is a title over a rule,
-/// and the page's stops run through the sizes to the command (`DisplayStop`).
+/// The Display page: the tracker's sprite size, and the Watcher's reviewer command. Each section is a title over a rule,
+/// and the page's stops run through the size to the command (`DisplayStop`).
 struct DisplaySettingsView: View {
     @ObservedObject var model: SettingsSheetModel
 
@@ -20,22 +19,17 @@ struct DisplaySettingsView: View {
             VStack(alignment: .leading, spacing: Space.section) {
                 SettingsPageHeading(
                     title: "Display",
-                    subtitle: "Sprite sizes in the tracker, and the reviewer command for the Watcher."
+                    subtitle: "Sprite size in the tracker, and the reviewer command for the Watcher."
                 )
                 VStack(alignment: .leading, spacing: Space.section) {
                     SettingsSectionHeading(
                         title: "Tracker",
-                        subtitle: "Sizes use whole display pixels and may step down to fit the Tracker."
+                        subtitle: "The size uses whole display pixels and may step down to fit the Tracker."
                     )
                     sizeRow(
                         .attached,
                         title: "Attached sprite size",
                         description: "The sprite above the banner, for the attached master or worker."
-                    )
-                    sizeRow(
-                        .company,
-                        title: "Workers beside master",
-                        description: "Small sprites for the attached master's live workers, in one row."
                     )
                 }
             }

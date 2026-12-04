@@ -1,6 +1,6 @@
 import Foundation
 
-/// The one-pixel outline a familiar draws in the master's company. It is the ring of pixels just outside a familiar's art: each transparent
+/// The one-pixel outline a familiar draws in the Worker Log. It is the ring of pixels just outside a familiar's art: each transparent
 /// pixel with an opaque pixel among its eight neighbours, so a diagonal corner fills too. The ring is one company pixel wide, which is one
 /// device pixel at 2x, so it lands on the device grid with no offset. Pure: the App draws the ring over each company frame.
 public enum TrackerCompanyOutline {
