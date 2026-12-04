@@ -81,9 +81,17 @@ struct WorkerChatDockView: View {
     /// Whether the panel has the keys, which the selected tab follows.
     let areaFocused: Bool
 
-    @State private var stage = WorkerLogSpriteStage()
+    @State private var stage: WorkerLogSpriteStage
     @State private var positions = WorkerLogTabPositions()
     @Environment(\.displayScale) private var displayScale
+
+    /// `stage` is the sprites' stage; a test hands in one with its own clock.
+    @MainActor
+    init(store: WorkerChatStore, areaFocused: Bool, stage: WorkerLogSpriteStage? = nil) {
+        self.store = store
+        self.areaFocused = areaFocused
+        _stage = State(initialValue: stage ?? WorkerLogSpriteStage())
+    }
 
     var body: some View {
         // The ticks outlive the attached master, but a log with nothing attached is blank.
@@ -201,8 +209,10 @@ struct WorkerChatDockView: View {
     @ViewBuilder
     private var bottomBlock: some View {
         if showsBottomBlock {
-            TimelineView(.animation(paused: !stage.isSliding)) { context in
-                let now = context.date.timeIntervalSince1970
+            // The timeline only triggers redraws. A paused one keeps the date of its last entry, so every decision in the block (the band, the
+            // plate's familiar, the moving one) reads the one live `stage.now` of this pass, never the timeline's date.
+            TimelineView(.animation(paused: !stage.isSliding)) { _ in
+                let now = stage.now
                 let band = band(at: now)
                 ZStack(alignment: .topLeading) {
                     if store.showsTabs {
@@ -218,7 +228,7 @@ struct WorkerChatDockView: View {
                         )
                         .padding(.horizontal, WorkerLogTabMetrics.sideInset)
                     }
-                    focusLayer(band: band)
+                    focusLayer(band: band, at: now)
                     movingFamiliar(band: band, at: now)
                 }
                 .coordinateSpace(name: WorkerLogTabMetrics.space)
@@ -231,14 +241,14 @@ struct WorkerChatDockView: View {
 
     /// The worker tag with its familiar left of it, in the top of the band.
     @ViewBuilder
-    private func focusLayer(band: CGFloat) -> some View {
+    private func focusLayer(band: CGFloat, at now: TimeInterval) -> some View {
         if let tag = store.tag {
             HStack(alignment: .top, spacing: Space.item) {
                 if focusColumn > 0 {
                     Color.clear
                         .frame(width: focusColumn, height: band)
                         .overlay(alignment: .bottom) {
-                            if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }), stage.place(of: tag.worker.id) == .focus {
+                            if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }), stage.place(of: tag.worker.id, at: now) == .focus {
                                 WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale)
                             }
                         }
@@ -257,7 +267,8 @@ struct WorkerChatDockView: View {
     /// selected, and it steps through the designed sizes along the way (`Slide.artIndex`). Its feet stand on the band's bottom, which rises with it.
     @ViewBuilder
     private func movingFamiliar(band: CGFloat, at now: TimeInterval) -> some View {
-        if let slide = stage.motion.activeSlide(at: now), let familiar = stage.familiars.first(where: { $0.id == slide.workerID }) {
+        if let slide = stage.motion.activeSlide(at: now), stage.place(of: slide.workerID, at: now) == .moving,
+           let familiar = stage.familiars.first(where: { $0.id == slide.workerID }) {
             let focusX = WorkerChatMetrics.inset + focusColumn / 2
             let size = WorkerLogSpriteSize.step(slide.artIndex(sizeCount: stage.sizeCount(of: familiar.classID), at: now))
             if let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: size, displayScale: displayScale) {

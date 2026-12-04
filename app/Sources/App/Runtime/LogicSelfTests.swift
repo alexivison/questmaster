@@ -366,6 +366,7 @@ enum LogicSelfTests {
         ("testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours", testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours),
         ("testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt),
         ("testWorkerTagSitsUnderTheFeed", testWorkerTagSitsUnderTheFeed),
+        ("testWorkerLogBlockAtTheSlidesEndIsTheFinalOne", testWorkerLogBlockAtTheSlidesEndIsTheFinalOne),
         ("testWorkerLogTabsScrollToTheSelection", testWorkerLogTabsScrollToTheSelection),
         ("testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs", testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs),
         ("testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers", testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers),
@@ -12337,6 +12338,65 @@ enum LogicSelfTests {
         let allBand = max(height(.tab), WorkerLogTabMetrics.markerHeight)
         try expect(height(.tab) > 0 && allFeed.map { abs($0.fromBottom - (allBand + rest)) <= 0.5 } == true,
                    "on All the feed should end \(allBand + rest) above the panel's bottom, over the resting familiars, got \(String(describing: allFeed))")
+    }
+
+    /// The block's decisions all read one live clock, never the timeline's date, which a paused `TimelineView` keeps from its last entry: with the
+    /// slide's clock run past its end and the stage woken, the block draws the worker tab's final band (the feed ends exactly over it) with the
+    /// familiar beside the plate and none in flight. The test clock is the stage's own, so no timeline date can stand in for it.
+    private static func testWorkerLogBlockAtTheSlidesEndIsTheFinalOne() throws {
+        final class Clock { var now: TimeInterval = 1_000 }
+        let clock = Clock()
+        let stage = WorkerLogSpriteStage(clock: { clock.now })
+        let chat = WorkerChatStore()
+        let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+            + (1...2).map { TrackerSession(id: "w\($0)", title: "Worker \($0)", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: "idle", parentID: "m") }
+        guard let request = chat.sync(selectedSessionID: "m", sessions: sessions, isVisible: true) else {
+            throw TestFailure("opening the dock should have produced a request")
+        }
+        let entries = (0..<30).map { WorkerFeedEntry(timestamp: String(format: "2026-10-07T08:%02d:00.000Z", $0), workerID: "w1", workerTitle: "Worker 1", kind: "say", text: "line \($0)") }
+        _ = chat.receive(WorkerFeedPayload(entries: entries), for: request)
+        let size = CGSize(width: DockWidthPreference.panelWidth, height: 400)
+        let hosting = NSHostingView(rootView: AnyView(WorkerChatDockView(store: chat, areaFocused: true, stage: stage).background(AppPalette.panel.swiftUI)))
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let window = HeadlessWindow(size: size)
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        func pump(_ seconds: TimeInterval) {
+            RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+            hosting.layoutSubtreeIfNeeded()
+        }
+        func feedFromBottom() -> CGFloat? {
+            func scrollViews(in root: NSView) -> [NSScrollView] {
+                (root as? NSScrollView).map { [$0] } ?? root.subviews.flatMap { scrollViews(in: $0) }
+            }
+            return scrollViews(in: hosting).map { scrollView -> CGFloat in
+                let rect = scrollView.convert(scrollView.bounds, to: hosting)
+                return hosting.isFlipped ? hosting.bounds.height - rect.maxY : rect.minY
+            }.min { $0 > $1 }
+        }
+        pump(0.3)
+        let scale = window.backingScaleFactor
+        func height(_ size: WorkerLogSpriteSize) -> CGFloat {
+            WorkerLogFamiliarMetrics(classID: "wizard", size: size, displayScale: scale)?.height ?? 0
+        }
+        let rest = WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset
+        let allBand = max(height(.tab), WorkerLogTabMetrics.markerHeight)
+        let focusBand = max(WorkerTagMetrics.height, height(.focus))
+        try expect(focusBand > allBand, "the worker tab's band should be taller than All's here, or the test sees nothing")
+        try expect(feedFromBottom().map { abs($0 - (allBand + rest)) <= 0.5 } == true, "on All the feed should end over the All band, got \(String(describing: feedFromBottom()))")
+
+        chat.selectWorker("w1")
+        pump(0.3)
+        try expect(stage.isSliding && stage.motion.activeSlide(at: clock.now) != nil, "selecting the tab should start a slide on the stage's clock")
+        try expect(feedFromBottom().map { abs($0 - (allBand + rest)) <= 0.5 } == true, "at the slide's start the band is still All's, got \(String(describing: feedFromBottom()))")
+
+        clock.now += WorkerLogSpriteMotion.Slide.step.seconds + 0.001
+        pump(0.6)
+        try expect(!stage.isSliding && stage.motion.activeSlide(at: clock.now) == nil, "the stage should wake and end the slide")
+        try expect(stage.place(of: "w1", at: clock.now) == .focus, "the familiar should stand beside the plate once the slide is over")
+        try expect(feedFromBottom().map { abs($0 - (focusBand + rest)) <= 0.5 } == true,
+                   "after the slide the feed should end exactly over the worker tab's band \(focusBand + rest), got \(String(describing: feedFromBottom()))")
     }
 
     /// The pill row alone (no band over it) at the panel's width, over the panel fill, selecting `selected`. Assign `rootView` to change it.

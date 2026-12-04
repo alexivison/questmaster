@@ -149,7 +149,7 @@
   focus ends a slide in flight. `WorkerLogTabPositions` holds where each pill stood, read as the row lays out and scrolls and kept while the
   familiar stands on its pill, so the slide starts where the pill was.
   The band's height changes with the slide: it grows from the All tab's height to the worker tab's with the slide's own eased progress
-  (`Slide.bandHeight`, snapped to the device grid; the bottom block redraws on every frame only while a slide runs), so the feed's bottom
+  (`Slide.bandHeight`, snapped to the device grid; the bottom block's `TimelineView` redraws it on every frame only while a slide runs, and only triggers: a paused one keeps the date of its last entry, so every decision in a pass (the band, the plate's familiar, the moving one) reads the one live `stage.now`, and the moving and beside-the-plate familiars come from the same `place`, so two never draw and the band is never a hair short at the end), so the feed's bottom
   edge and the plate rise as the familiar does, the familiar's feet stay on the band's bottom, and nothing jumps when it lands (an end-of-slide
   change would pop the plate and the feed at the landing). Back on All the band shrinks at once, as the familiar is simply on its pill.
 - **Who draws where** is Core's (`WorkerLogSpriteMotion.place`, `pillFamiliar`, `showsAllMarker`) and total: on the All tab every familiar is on

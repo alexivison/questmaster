@@ -167,7 +167,7 @@ struct WorkerLogTabRow: View {
         .frame(width: width, height: bandHeight, alignment: .bottom)
         .background {
             if let entry, !entry.isLeaving {
-                let resting = stage.place(of: entry.id) == .tab
+                let resting = stage.place(of: entry.id, at: now) == .tab
                 GeometryReader { proxy in
                     Color.clear
                         .onChange(of: proxy.frame(in: .named(WorkerLogTabMetrics.space)).midX, initial: true) { _, centreX in

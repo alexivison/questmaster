@@ -139,10 +139,11 @@ final class WorkerLogSpriteStage {
         TrackerAvatarLibrary.releaseWorkerLog()
     }
 
-    /// Where `id`'s familiar stands now.
-    func place(of id: String) -> WorkerLogSpritePlace {
+    /// Where `id`'s familiar stands at `now`. A view takes one `now` for everything it decides in a pass (`WorkerChatDockView.bottomBlock` reads
+    /// `stage.now` once), so the plate's familiar, the moving one and the band's height never disagree at the slide's end.
+    func place(of id: String, at now: TimeInterval) -> WorkerLogSpritePlace {
         _ = isSliding
-        return motion.place(of: id, workerIDs: workerIDs, at: clock())
+        return motion.place(of: id, workerIDs: workerIDs, at: now)
     }
 
     /// What `entry`'s pill shows for its familiar at `now`; Core decides.
