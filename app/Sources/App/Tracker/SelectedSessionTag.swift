@@ -104,11 +104,8 @@ struct SelectedSessionTag: View {
                 context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color))
                 return
             }
-            // Ten equal pips, centred: the points left over split into slit-coloured margins at both ends.
-            let gap = TrackerHealthPipsMetrics.gap
-            let run = TrackerHealthPips.frames(start: 0, end: size.width.rounded(.down), gap: gap)
-            let inset = ((run.first?.x ?? 0) / 2).rounded(.down)
-            let frames = run.map { (x: $0.x - inset, width: $0.width) }
+            // Ten equal pips from edge to edge: the points left over widen the slits.
+            let frames = TrackerHealthPips.flushFrames(start: 0, end: size.width.rounded(.down), minGap: TrackerHealthPipsMetrics.gap)
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(AppPalette.well.swiftUI))
             context.drawHealthPips(frames, filled: TrackerHealthPips.filled(score: score), color: color, rowY: 0, height: size.height)
         }
