@@ -214,6 +214,8 @@ enum RenderPreview {
         renderView(workerLogDockView(menuOpen: false, workers: 4, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-4.png")
         renderView(workerLogDockView(menuOpen: false, workers: 9, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-9.png")
         renderView(workerLogDockView(menuOpen: false, workers: 2, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-2.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 1, familiars: true, health: 0.55), size: logDock, to: "\(outputDir)/worker-log-sprites-lone.png")
+        render(trackerWorkerPlateView(), size: CGSize(width: TrackerPlateDesign.plateWidth + 2 * Space.item, height: 60), to: "\(outputDir)/tracker-worker-plate.png")
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health.png")
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55, tui: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health-tui.png")
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-no-health.png")
@@ -1469,6 +1471,32 @@ enum RenderPreview {
             lifecycle: lifecycle, parentID: "m", elapsedSince: Date().addingTimeInterval(-775), elapsedSeedMS: 775_000,
             mode: mode, model: model, reasoningEffort: effort, requestedModel: requestedModel, requestedReasoningEffort: requestedEffort
         )
+    }
+
+    /// The tracker's own worker plate for a working worker with a health score, as the Worker Log's tag is drawn from it.
+    @MainActor
+    private static func trackerWorkerPlateView() -> some View {
+        let row = TrackerSession(
+            id: "w1", title: "Implement ABC-123", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: "working",
+            parentID: "m", elapsedSince: Date().addingTimeInterval(-775), healthScore: 0.55
+        )
+        let rendered = TrackerRenderer.status(for: row)
+        return TrackerNameplateBackground(
+            role: .worker, color: AppPalette.line, showsCursor: false, isRecoloring: false, statusColor: rendered.color,
+            ring: .ring(status: rendered.kind, cast: nil), finishColor: rendered.finishColor, portrait: SessionPortrait(session: row), healthScore: 0.55,
+            text: ZStack(alignment: .topLeading) {
+                TrackerElapsedTime(session: row) { time in
+                    TrackerPlateTitleRow(title: row.title, time: time, role: .worker, color: AppPalette.textBody)
+                }
+                TrackerPlateLine(
+                    text: "claude-haiku-5-5 \u{00B7} max", font: AppFonts.trackerSummary, color: AppPalette.textMeta, x: TrackerNameplateRole.workerTextX,
+                    width: TrackerNameplateRole.workerTextRightEdge - TrackerNameplateRole.workerTextX, baseline: TrackerPlateDesign.workerSnippetBaseline, castsShadow: true
+                )
+            }
+        )
+        .padding(Space.item)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(AppPalette.panel.swiftUI)
     }
 
     /// The tag alone on the dock's fill, 4 clear of the plate at each side and 2 above it, as the PNG is.

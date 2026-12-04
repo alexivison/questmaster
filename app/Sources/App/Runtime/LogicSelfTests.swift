@@ -362,10 +362,10 @@ enum LogicSelfTests {
         ("testWorkerLogChipNamesTheTicksInTheDesignsColoursAndGrowsWithThem", testWorkerLogChipNamesTheTicksInTheDesignsColoursAndGrowsWithThem),
         ("testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody", testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody),
         ("testWorkerLogChipShowsOnlyWhileAMasterIsAttached", testWorkerLogChipShowsOnlyWhileAMasterIsAttached),
-        ("testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours", testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours),
-        ("testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt),
+        ("testWorkerTagIsThePixelsOfTheTrackersWorkerPlate", testWorkerTagIsThePixelsOfTheTrackersWorkerPlate),
+        ("testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours", testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours),
+        ("testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt),
         ("testWorkerTagSitsUnderTheFeed", testWorkerTagSitsUnderTheFeed),
-        ("testWorkerTagTimeReadsAsTheTrackerPlateDoes", testWorkerTagTimeReadsAsTheTrackerPlateDoes),
         ("testWorkerLogTabsScrollToTheSelection", testWorkerLogTabsScrollToTheSelection),
         ("testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs", testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs),
         ("testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers", testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers),
@@ -12126,117 +12126,148 @@ enum LogicSelfTests {
         try expect(try ink() != nil, "the chip should come back with the master")
     }
 
-    private static func workerTagRow(state: String = "working", lifecycle: String = "active", since: Date? = nil, mode: String = "", model: String = "", effort: String = "") -> TrackerSession {
+    private static func workerTagRow(
+        state: String = "working", lifecycle: String = "active", since: Date? = nil, mode: String = "", model: String = "", effort: String = "", health: Double? = nil
+    ) -> TrackerSession {
         TrackerSession(
             id: "w1", title: "Worker 1", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: state,
-            lifecycle: lifecycle, parentID: "m", elapsedSince: since, mode: mode, model: model, reasoningEffort: effort
+            lifecycle: lifecycle, parentID: "m", elapsedSince: since, healthScore: health, mode: mode, model: model, reasoningEffort: effort
         )
     }
 
-    /// A TUI worker's tag carries the terminal glyph and "TUI" in the Possession teal, right-aligned on the detail line's
-    /// baseline under the time. A headless worker or one with no mode shows none, and the model line ends `textGap` short of
-    /// the badge instead of running under it.
-    private static func testWorkerTagShowsTheTUIBadgeOnTheDetailLineAndTheModelLineStopsShortOfIt() throws {
+    /// The tag's geometry in its own coordinates (the disc's top-left is the origin): the tracker's worker row starts `discColumn` left of the
+    /// disc, and its canvas starts `svgDiscInset` above the row, so every canvas baseline is that much higher in the tag.
+    private enum TagGeometry {
+        static let textX = TrackerNameplateRole.workerTextX - WorkerTagMetrics.discColumn
+        static let titleBaseline = TrackerPlateDesign.workerTitleBaseline - TrackerPlateDesign.svgDiscInset
+        static let timeBaseline = TrackerPlateDesign.workerTimeBaseline - TrackerPlateDesign.svgDiscInset
+        static let narrationBaseline = TrackerPlateDesign.workerSnippetBaseline - TrackerPlateDesign.svgDiscInset
+        /// The text column's right edge: `Space.item` inside the plate's.
+        static func rightEdge(width: CGFloat) -> CGFloat { width - Space.item }
+        /// The rows the narration's ink reads in: from above its capitals to just above the plate's border under the strip, which is ink too.
+        static var narrationRows: Range<Int> { Int(narrationBaseline) - 8..<Int(narrationBaseline) + 1 }
+    }
+
+    /// The tag is the tracker's worker plate: drawn at the width of the tracker's less the disc's column, it is the tracker's own pixels from the
+    /// disc rightwards, with the strip bare and with the health pips on it. The same parts draw both, so a change to the plate changes the tag.
+    private static func testWorkerTagIsThePixelsOfTheTrackersWorkerPlate() throws {
+        let scale: CGFloat = 2
+        let trackerWidth = TrackerPlateDesign.plateWidth
+        let width = trackerWidth - WorkerTagMetrics.discColumn
+        let height = WorkerTagMetrics.height
+        let fitting = try fittingSize(of: WorkerTagView(tag: WorkerTag(worker: workerTagRow(), title: "Worker 1")).frame(width: width))
+        try expect(fitting.height == height && height == TrackerPlateDesign.workerSize.height, "the tag should be the plate's row high (\(height)), got \(fitting.height)")
+        for health in [nil, 0.55] as [Double?] {
+            let row = workerTagRow(state: "idle", health: health)
+            let status = TrackerRenderer.status(for: row)
+            let tracker = try drawnBitmap(
+                TrackerNameplateBackground(
+                    role: .worker, color: AppPalette.line, showsCursor: false, isRecoloring: false, statusColor: status.color,
+                    ring: .ring(status: status.kind, cast: nil), finishColor: status.finishColor, portrait: SessionPortrait(session: row), healthScore: health,
+                    text: EmptyView()
+                ),
+                size: CGSize(width: trackerWidth, height: height), scale: scale
+            )
+            let tag = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: row, title: "")), size: CGSize(width: width, height: height), scale: scale)
+            let shift = Int(WorkerTagMetrics.discColumn * scale)
+            var differing = 0
+            for y in 0..<Int(height * scale) {
+                for x in 0..<Int(width * scale) {
+                    guard let a = tag.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), let b = tracker.colorAt(x: x + shift, y: y)?.usingColorSpace(.deviceRGB) else {
+                        continue
+                    }
+                    if abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent) > 0.02 {
+                        differing += 1
+                    }
+                }
+            }
+            try expect(differing == 0, "the tag (health \(String(describing: health))) should be the tracker's worker plate pixel for pixel, \(differing) pixels differ")
+        }
+    }
+
+    /// Lines: the title and the live time on the title strip, `model · effort` as the narration on the strip under it. Each stands on the plate's
+    /// own baseline, the title and the narration in the tracker's colours (body and meta); an idle worker shows no time.
+    private static func testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours() throws {
+        let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
+        let size = CGSize(width: width, height: WorkerTagMetrics.height)
+        let scale: CGFloat = 2
+        let textColumns = Int(TagGeometry.textX)..<Int(TagGeometry.textX) + 90
+        let timeWidth = TrackerNameplateRole.timeWidth(for: "12m56s")
+        let timeColumns = Int(TagGeometry.rightEdge(width: width) - timeWidth) - 2..<Int(TagGeometry.rightEdge(width: width)) + 2
+        // A line's lowest ink is its baseline plus the round glyphs' overshoot and a half point of antialiasing, which the runner's font makes
+        // larger than the developer's, so it is read with a point of slack, as the panel titles are.
+        let slack: CGFloat = 1
+        func bottom(_ bitmap: NSBitmapImageRep, columns: Range<Int>, rows: Range<Int>) -> CGFloat? {
+            inkEdges(bitmap, scale: scale, columns: columns, rows: rows, over: AppPalette.panel)?.bottom
+        }
+        let titleRows = 8..<Int(TagGeometry.titleBaseline) + 4
+        let narrationRows = TagGeometry.narrationRows
+
+        let titled = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle"), title: "worker-title")), size: size, scale: scale)
+        try expect(abs((bottom(titled, columns: textColumns, rows: titleRows) ?? -1) - TagGeometry.titleBaseline) <= slack,
+                   "the title should end on the plate's baseline \(TagGeometry.titleBaseline), got \(String(describing: bottom(titled, columns: textColumns, rows: titleRows)))")
+        try expectInkColor(brightestInk(titled, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the title")
+        try expect(bottom(titled, columns: timeColumns, rows: titleRows) == nil, "an idle worker should show no time")
+
+        let model = try drawnBitmap(
+            WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", model: "claude-haiku-5-5", effort: "max"), title: "")), size: size, scale: scale
+        )
+        try expect(abs((bottom(model, columns: textColumns, rows: narrationRows) ?? -1) - TagGeometry.narrationBaseline) <= slack,
+                   "the model line should end on the narration's baseline \(TagGeometry.narrationBaseline), got \(String(describing: bottom(model, columns: textColumns, rows: narrationRows)))")
+        try expectInkColor(brightestInk(model, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the model line")
+        let bare = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle"), title: "")), size: size, scale: scale)
+        try expect(bottom(bare, columns: textColumns, rows: narrationRows) == nil, "a worker with no model or effort known leaves the narration strip bare")
+
+        let working = try drawnBitmap(
+            WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776)), title: "")), size: size, scale: scale
+        )
+        try expect(abs((bottom(working, columns: timeColumns, rows: titleRows) ?? -1) - TagGeometry.timeBaseline) <= slack,
+                   "the time should end on the plate's time baseline \(TagGeometry.timeBaseline), got \(String(describing: bottom(working, columns: timeColumns, rows: titleRows)))")
+        try expectInkColor(brightestInk(working, scale: scale, columns: CGFloat(timeColumns.lowerBound)..<CGFloat(timeColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the time")
+    }
+
+    /// A TUI worker's tag carries the terminal glyph and "TUI" in the Possession teal at the narration strip's right end, the label on the
+    /// narration's baseline. A headless worker or one with no mode shows none, and the model line ends `textGap` short of the badge instead of
+    /// running under it.
+    private static func testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt() throws {
         let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
         let size = CGSize(width: width, height: WorkerTagMetrics.height)
         let scale: CGFloat = 2
         let slack: CGFloat = 1
-        let badgeStart = Int(width - WorkerTagMetrics.inset - WorkerTagMetrics.modeWidth)
-        let badge = badgeStart - 1..<Int(width - WorkerTagMetrics.inset) + 1
-        let labelStart = Int(width - WorkerTagMetrics.inset - (CGFloat(WorkerTagMetrics.modeLabel.count) * WorkerTagMetrics.advance).rounded(.up))
-        let rows = 28..<46
+        let rightEdge = TagGeometry.rightEdge(width: width)
+        let badgeStart = Int(rightEdge - WorkerTagMetrics.modeWidth)
+        let badge = badgeStart - 1..<Int(rightEdge) + 1
+        let labelStart = Int(rightEdge - WorkerTagMetrics.modeLabelWidth)
+        let rows = TagGeometry.narrationRows
 
         func tag(mode: String, model: String = "claude-haiku-5-5") throws -> NSBitmapImageRep {
             try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", mode: mode, model: model, effort: "max"), title: "")), size: size, scale: scale)
         }
 
         let tui = try tag(mode: "tui")
-        try expect(inkEdges(tui, scale: scale, columns: badgeStart..<badgeStart + Int(WorkerTagMetrics.modeGlyphSide), rows: rows, over: AppPalette.item) != nil, "a TUI worker's tag should draw the terminal glyph")
-        let label = inkEdges(tui, scale: scale, columns: labelStart..<Int(width - WorkerTagMetrics.inset) + 1, rows: rows, over: AppPalette.item)
-        try expect(abs((label?.bottom ?? -1) - WorkerTagMetrics.detailBaseline) <= slack, "the badge's label should end on the detail line's baseline \(WorkerTagMetrics.detailBaseline), got \(String(describing: label?.bottom))")
+        try expect(inkEdges(tui, scale: scale, columns: badgeStart..<badgeStart + Int(WorkerTagMetrics.modeGlyphSide), rows: rows, over: AppPalette.panel) != nil, "a TUI worker's tag should draw the terminal glyph")
+        let label = inkEdges(tui, scale: scale, columns: labelStart..<Int(rightEdge) + 1, rows: rows, over: AppPalette.panel)
+        try expect(abs((label?.bottom ?? -1) - TagGeometry.narrationBaseline) <= slack, "the badge's label should end on the narration's baseline \(TagGeometry.narrationBaseline), got \(String(describing: label?.bottom))")
         try expectInkColor(
             brightestInk(tui, scale: scale, columns: CGFloat(badge.lowerBound)..<CGFloat(badge.upperBound)),
             AppPalette.chatPossession, notLike: AppPalette.trackerWorking, "the TUI badge"
         )
-        // The time is on the title's line in every mode, so it stays put when a worker switches between headless and a TUI.
-        let timeColumns = Int(width - WorkerTagMetrics.inset - WorkerTagMetrics.timeWidth) - 2..<Int(width - WorkerTagMetrics.inset) + 2
-        func timeBottom(mode: String, rows: Range<Int>) throws -> CGFloat? {
-            let bitmap = try drawnBitmap(
-                WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776), mode: mode, model: "claude-haiku-5-5", effort: "max"), title: "")),
-                size: size, scale: scale
-            )
-            return inkEdges(bitmap, scale: scale, columns: timeColumns, rows: rows, over: AppPalette.item)?.bottom
-        }
-        for mode in ["tui", "headless", ""] {
-            let bottom = try timeBottom(mode: mode, rows: 5..<27)
-            try expect(abs((bottom ?? -1) - WorkerTagMetrics.titleBaseline) <= slack, "a worker in mode \"\(mode)\" should show its time on the title's baseline \(WorkerTagMetrics.titleBaseline), got \(String(describing: bottom))")
-        }
         for mode in ["headless", "", "future"] {
             let bare = try tag(mode: mode)
-            try expect(inkEdges(bare, scale: scale, columns: badge, rows: rows, over: AppPalette.item) == nil, "a worker in mode \"\(mode)\" should show no badge")
+            try expect(inkEdges(bare, scale: scale, columns: badge, rows: rows, over: AppPalette.panel) == nil, "a worker in mode \"\(mode)\" should show no badge")
         }
 
         let long = try tag(mode: "tui", model: String(repeating: "m", count: 80))
         let gap = badgeStart - Int(WorkerTagMetrics.textGap) + 2..<badgeStart
-        try expect(inkEdges(long, scale: scale, columns: gap, rows: rows, over: AppPalette.item) == nil, "the model line should stop \(WorkerTagMetrics.textGap) short of the badge")
+        try expect(inkEdges(long, scale: scale, columns: gap, rows: rows, over: AppPalette.panel) == nil, "the model line should stop \(WorkerTagMetrics.textGap) short of the badge")
         let bareLong = try tag(mode: "headless", model: String(repeating: "m", count: 80))
-        try expect(inkEdges(bareLong, scale: scale, columns: gap, rows: rows, over: AppPalette.item) != nil, "with no badge the model line should run on into that gap")
-    }
-
-    /// The tag is the design's plate: 50 high, its title and its time on the 21st line from the plate's top (the TUI mock's
-    /// layout, with no mode moving it) and its model line on the 38th, the title and the time in the body colour and the
-    /// model line in the meta colour. A worker that is
-    /// not working shows no time, and the outline's corners are cut.
-    private static func testWorkerTagSetsItsLinesOnTheDesignsBaselinesAndColours() throws {
-        let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
-        let height = WorkerTagMetrics.height
-        let size = CGSize(width: width, height: height)
-        let scale: CGFloat = 2
-        let textColumns = Int(WorkerTagMetrics.textX)..<Int(WorkerTagMetrics.textX) + 90
-        let timeStart = width - WorkerTagMetrics.inset - WorkerTagMetrics.timeWidth
-        let timeColumns = Int(timeStart) - 2..<Int(width - WorkerTagMetrics.inset) + 2
-
-        let sized = try fittingSize(of: WorkerTagView(tag: WorkerTag(worker: workerTagRow(), title: "Worker 1")).frame(width: width))
-        try expect(sized.height == height, "the tag should be \(height) high, got \(sized.height)")
-
-        // A line's lowest ink is its baseline plus the round glyphs' overshoot and a half point of antialiasing, which the
-        // runner's font makes larger than the developer's, so it is read with a point of slack, as the panel titles are.
-        let slack: CGFloat = 1
-        func baselineBottom(_ bitmap: NSBitmapImageRep, columns: Range<Int>, rows: Range<Int>) -> CGFloat? {
-            inkEdges(bitmap, scale: scale, columns: columns, rows: rows, over: AppPalette.item)?.bottom
-        }
-        let titled = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle"), title: "worker-title")), size: size, scale: scale)
-        try expect(abs((baselineBottom(titled, columns: textColumns, rows: 5..<30) ?? -1) - WorkerTagMetrics.titleBaseline) <= slack,
-                   "the title should end on its baseline \(WorkerTagMetrics.titleBaseline), got \(String(describing: baselineBottom(titled, columns: textColumns, rows: 5..<30)))")
-        try expectInkColor(brightestInk(titled, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the title")
-        try expect(baselineBottom(titled, columns: timeColumns, rows: 15..<35) == nil, "an idle worker should show no time")
-
-        let model = try drawnBitmap(
-            WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", model: "claude-haiku-5-5", effort: "max"), title: "")), size: size, scale: scale
-        )
-        try expect(abs((baselineBottom(model, columns: textColumns, rows: 28..<46) ?? -1) - WorkerTagMetrics.detailBaseline) <= slack,
-                   "the model line should end on its baseline \(WorkerTagMetrics.detailBaseline), got \(String(describing: baselineBottom(model, columns: textColumns, rows: 28..<46)))")
-        try expectInkColor(brightestInk(model, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the model line")
-
-        let working = try drawnBitmap(
-            WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776)), title: "")), size: size, scale: scale
-        )
-        try expect(abs((baselineBottom(working, columns: timeColumns, rows: 15..<35) ?? -1) - WorkerTagMetrics.timeBaseline) <= slack,
-                   "the time should end on its baseline \(WorkerTagMetrics.timeBaseline), got \(String(describing: baselineBottom(working, columns: timeColumns, rows: 15..<35)))")
-        try expectInkColor(brightestInk(working, scale: scale, columns: CGFloat(timeColumns.lowerBound)..<CGFloat(timeColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the time")
-
-        let outline = WorkerTagPlateShape().path(in: CGRect(origin: .zero, size: size))
-        try expect(outline.boundingRect == CGRect(origin: .zero, size: size), "the outline should fill the tag, got \(outline.boundingRect)")
-        try expect(outline.contains(CGPoint(x: width / 2, y: height / 2)) && outline.contains(CGPoint(x: 1, y: height / 2)) && outline.contains(CGPoint(x: width / 2, y: 1)), "the plate should be solid along its edges")
-        for corner in [CGPoint(x: 1, y: 1), CGPoint(x: width - 1, y: 1), CGPoint(x: 1, y: height - 1), CGPoint(x: width - 1, y: height - 1)] {
-            try expect(!outline.contains(corner), "the corner at \(corner) should be cut")
-        }
+        try expect(inkEdges(bareLong, scale: scale, columns: gap, rows: rows, over: AppPalette.panel) != nil, "with no badge the model line should run on into that gap")
     }
 
     /// The tag stands in the bottom block, `inset` over the panel's bottom, and the feed ends where the block begins, so its lines never run
     /// under the plate. The feed starts under the chip, or at the top with no chip: no tag stands above it.
     private static func testWorkerTagSitsUnderTheFeed() throws {
-        func host(chip: Bool) throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize) {
+        func host(chip: Bool, selected: String? = "w1") throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize) {
             let chat = WorkerChatStore()
             let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
                 + (1...2).map { TrackerSession(id: "w\($0)", title: "Worker \($0)", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: "working", parentID: "m", elapsedSince: Date().addingTimeInterval(-60)) }
@@ -12248,7 +12279,7 @@ enum LogicSelfTests {
             if chip {
                 chat.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .message) ?? 0)
             }
-            chat.selectWorker("w1")
+            chat.selectWorker(selected)
             let size = CGSize(width: DockWidthPreference.panelWidth, height: 400)
             let hosting = NSHostingView(rootView: AnyView(WorkerChatDockView(store: chat, areaFocused: true).background(AppPalette.panel.swiftUI)))
             hosting.frame = NSRect(origin: .zero, size: size)
@@ -12288,22 +12319,24 @@ enum LogicSelfTests {
         let bareFeed = feedEdges(bare)
         try expect(bareFeed.map { abs($0.top) <= 0.5 } == true,
                    "with no chip the feed should start at the top, got \(String(describing: bareFeed))")
-    }
 
-    /// The tag's time is the plate's: the same elapsed instant, the same units, and the same rule that only a working
-    /// worker has one.
-    private static func testWorkerTagTimeReadsAsTheTrackerPlateDoes() throws {
-        let since = Date().addingTimeInterval(-776)
-        for (state, lifecycle) in [("working", "active"), ("idle", "active"), ("blocked", "active"), ("done", "active"), ("needs-input", "active"), ("working", "stopped")] {
-            let row = workerTagRow(state: state, lifecycle: lifecycle, since: since)
-            for offset in [776.0, 777, 835, 3_599, 3_600, 5_400, 90_000] {
-                let now = since.addingTimeInterval(offset)
-                let plate = TrackerRenderer.durationLabel(for: row, now: now)
-                let expected = plate.isEmpty ? nil : TrackerSession.unitTime(plate)
-                let shown = WorkerTag(worker: row, title: "Worker 1").turnTime(at: now)
-                try expect(shown == expected, "a \(state) (\(lifecycle)) worker \(Int(offset)) s into its turn should read \(String(describing: expected)) as on its plate, got \(String(describing: shown))")
-            }
+        // The band is exactly as tall as the highest thing in it, and the feed's last line stands the feed's own bottom padding (20) above that.
+        // A worker's tab: the plate's disc or the familiar beside it. The All tab: the resting familiars at the tab size, or the master's marker.
+        try expect(WorkerChatMetrics.inset == Space.section, "the feed's bottom padding is the 20 the band's top stands from the last line")
+        let scale = chipped.window.backingScaleFactor
+        func height(_ size: WorkerLogSpriteSize) -> CGFloat {
+            WorkerLogFamiliarMetrics(classID: "wizard", size: size, displayScale: scale)?.height ?? 0
         }
+        let rest = WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset
+        let focusBand = max(WorkerTagMetrics.height, height(.focus))
+        try expect(chippedFeed.map { abs($0.fromBottom - (focusBand + rest)) <= 0.5 } == true,
+                   "on a worker's tab the feed should end \(focusBand + rest) above the panel's bottom, exactly over the plate or the familiar, got \(String(describing: chippedFeed))")
+        let onAll = try host(chip: true, selected: nil)
+        defer { onAll.window.close() }
+        let allFeed = feedEdges(onAll)
+        let allBand = max(height(.tab), WorkerLogTabMetrics.markerHeight)
+        try expect(height(.tab) > 0 && allFeed.map { abs($0.fromBottom - (allBand + rest)) <= 0.5 } == true,
+                   "on All the feed should end \(allBand + rest) above the panel's bottom, over the resting familiars, got \(String(describing: allFeed))")
     }
 
     /// The pill row alone (no band over it) at the panel's width, over the panel fill, selecting `selected`. Assign `rootView` to change it.

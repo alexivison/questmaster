@@ -39,7 +39,6 @@ enum TrackerPlateDesign {
     static let workerArtSize = CGSize(width: plateWidth + Space.row, height: 45)
     /// The raw paths retain their previous right edges; moving their caps preserves the discs and corner curves.
     static let masterBodyShortening: CGFloat = 260 - plateWidth
-    static let workerBodyShortening: CGFloat = 232 + workerShift - svgDiscInset - plateWidth
 
     /// Room around a canvas for the plate band, the art past its edges (the master's side diamond reaches 2 past
     /// x = 0) and the body's and disc's raised shadow (`Elevation.raised.bleed`, 7.5), so no layer clips them. Only the
@@ -119,18 +118,24 @@ enum TrackerPlateDesign {
         ornaments: TrackerPlateShapes.masterOrnaments,
         offset: CGSize(width: -svgSlip - svgDiscInset, height: -svgSlip)
     )
-    static let worker = TrackerPlateArtwork(
-        size: workerArtSize,
-        shorteningBy: workerBodyShortening,
-        tab: nil,
-        body: TrackerPlateShapes.workerBody,
-        titleStrip: TrackerPlateShapes.workerTitleStrip,
-        bar: nil,
-        snippetStrip: TrackerPlateShapes.workerSnippetStrip,
-        disc: TrackerPlateDisc(center: CGPoint(x: 22, y: 22), radius: 19, stroke: 2),
-        ornaments: [],
-        offset: CGSize(width: workerShift - svgDiscInset, height: 0)
-    )
+    static let worker = workerArtwork(plateWidth: plateWidth)
+
+    /// The worker's plate with its right edge `plateWidth` from the row's left edge (the tracker's is `plateWidth`, 250): only the straight runs
+    /// shorten or lengthen, so the disc, the corners and the strips' ends are the SVG's own. The Worker Log's tag draws it at the log's width.
+    static func workerArtwork(plateWidth: CGFloat) -> TrackerPlateArtwork {
+        TrackerPlateArtwork(
+            size: CGSize(width: plateWidth + Space.row, height: workerArtSize.height),
+            shorteningBy: 232 + workerShift - svgDiscInset - plateWidth,
+            tab: nil,
+            body: TrackerPlateShapes.workerBody,
+            titleStrip: TrackerPlateShapes.workerTitleStrip,
+            bar: nil,
+            snippetStrip: TrackerPlateShapes.workerSnippetStrip,
+            disc: TrackerPlateDisc(center: CGPoint(x: 22, y: 22), radius: 19, stroke: 2),
+            ornaments: [],
+            offset: CGSize(width: workerShift - svgDiscInset, height: 0)
+        )
+    }
 }
 
 /// The health pips on a plate's narration row (`TrackerHealthPips`): ten equal pips with small gaps from the disc's right
@@ -207,6 +212,8 @@ extension GraphicsContext {
 /// master's project bar or the worker's snippet strip), then the disc and the ornaments.
 struct TrackerPlateArtwork {
     let size: CGSize
+    /// The plate's right edge from the row's left edge: the canvas keeps `Space.row` of art past it.
+    var plateWidth: CGFloat { size.width - Space.row }
     let tab: Path?
     let body: Path
     let titleStrip: Path

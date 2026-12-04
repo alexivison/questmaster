@@ -1,7 +1,7 @@
 import Foundation
 
-/// The worker tag pinned at the top of the Worker Log, under the Action chip: one worker's portrait, its title, the
-/// model and effort it runs on, and how long its current turn has run. It names the worker whose tab is selected, or a
+/// The worker tag in the Worker Log's bottom block: one worker's plate, with its portrait, its title, the
+/// model and effort it runs on, and its health. It names the worker whose tab is selected, or a
 /// master's only worker, whose tabs are hidden. The All tab never shows it.
 public struct WorkerTag: Equatable {
     /// The worker's row: the app draws its ring and portrait from it.
@@ -79,22 +79,6 @@ public struct WorkerTag: Equatable {
     /// reports no mode show none.
     public var runsAsTUI: Bool {
         HeadlessJump.runsAsTUI(worker)
-    }
-
-    /// Whether the worker is working: only then does the tag carry a turn time, and the app counts it each second.
-    public var isWorking: Bool {
-        TrackerStatusClassifier.classify(worker).kind == .working
-    }
-
-    /// How long the worker's current turn has run at `now`, as the plates draw it ("12m56s", "01h30m" from an hour), or
-    /// nil while the worker is not working: the time belongs to a turn in flight, so an idle, stopped, blocked or done
-    /// worker shows none. It counts from the instant the turn began (`elapsedSince`), so the app can redraw it each second.
-    public func turnTime(at now: Date) -> String? {
-        guard isWorking else {
-            return nil
-        }
-        let elapsed = worker.duration(at: now)
-        return elapsed.isEmpty ? nil : TrackerSession.unitTime(elapsed)
     }
 }
 

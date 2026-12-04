@@ -24,31 +24,28 @@
   it are never cut hard. A feed's first line sits `PanelHeaderMetrics.contentGap` (20) under the chip, or
   `PanelHeaderMetrics.bodyTopInset` (10) under the bar without one, and the fade covers that band. The feed and the
   scrolling Action dropdown also use the shared bottom fade while more rows lie below.
-- The worker tag (`WorkerTagView`, from `Chat Worker Tag.png`) stands in the bottom block, over the pill tabs, at the top of the
-  band (below). It names the worker whose tab is selected, or a master's only worker, whose tabs are hidden; the All tab never
-  shows it (`WorkerTag.resolve`, held in `WorkerChatStore.tag`). The feed ends where the block begins, so its lines never run
-  under the plate. Switching workers swaps the tag at once: it is one view per worker, so its ring never plays
-  the previous worker's exit or crossfade. The plate is 50 high and as wide as the log's content: `item` fill, a 1pt `line` border, a notch
-  cut from each corner, the raised shadow. On it the tracker's worker disc and status ring (a worker with no known class
-  shows its agent's logo), then the worker's whole title, not the capped name the tabs and lines draw, over
-  `model · effort` in `textMeta` with a `line` dot between, each on its design baseline (`WorkerTagMetrics`). Model and effort are
-  what the harness reported (`model`, `reasoning_effort`), else what the worker was launched with (`requested_model`,
-  `requested_reasoning_effort`), each on its own; with neither known the line is left out. On the right is the current
-  turn's time (`elapsed_since`, in the plates' units), counting each second on the tracker's duration clock and shown only
-  while the worker works, so an idle, stopped, blocked or done worker has none. The time sits on the title's baseline in
-  every mode (`WorkerTagMetrics.timeBaseline` is `titleBaseline`, as the TUI mock draws it), so nothing moves when a worker
-  switches between headless and a TUI. The model line runs on under the time's column; the title stops short of it.
-  When the worker reports a health score (`WorkerTag.healthScore`, the tracker row's `health`), the detail row sits on a recessed strip
-  (`pipsTop` 25 down to `pipsBottomInset` 5 above the bottom, so the model line and the TUI badge sit wholly inside it, `panel` fill and the `strip` inner shadow, as the tracker plate's narration
-  strip) from the disc's right edge to the plate's right edge, with ten pips on it (`TrackerHealthPips` frames, `drawHealthPips`,
-  `AppPalette.health`). The `model · effort` line and the TUI badge draw over the pips, and the time stays on the title's baseline; with no
-  score the plate is as before.
-  A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a
-  TUI badge, right-aligned on the detail line's baseline under the time (from the user's `chat-worker-tag-tui.png`): the
-  `disc-shell-terminal` line icon through `AppIcon`, `WorkerTagMetrics.modeGap` (5), then "TUI" in the chat font, the
-  glyph and the text both in `AppPalette.chatPossession`, the Possession teal (`#2bb8a3`, its own token and used for nothing
-  else but the mode line's tag below). The badge shows whatever the worker is doing, working or not. The `model · effort`
-  line ends `textGap` short of it and truncates there.
+- The worker tag (`WorkerTagView`) stands in the bottom block, over the pill tabs, at the top of the band (below). It names the worker whose
+  tab is selected, or a master's only worker, whose tabs are hidden; the All tab never shows it (`WorkerTag.resolve`, held in
+  `WorkerChatStore.tag`). The feed ends where the block begins, so its lines never run under the plate. Switching workers swaps the tag at
+  once: it is one view per worker, so its ring never plays the previous worker's exit or crossfade. **The tag is the tracker's worker
+  plate** (2026-12-05, replacing the earlier 50-high design): `TrackerNameplateBackground` draws it from `TrackerPlateDesign.workerArtwork(plateWidth:)`,
+  the plate's artwork at the log's width (only the straight runs lengthen, so the disc, corners and strips are the SVG's own), and
+  `TrackerPlateTitleRow` and `TrackerPlateLine` set its text, so the two look the same
+  (`testWorkerTagIsThePixelsOfTheTrackersWorkerPlate` compares them pixel for pixel). It is `WorkerTagMetrics.height` (40, the disc's diameter)
+  high: the slim plate with its raised shadow, the worker's disc overlapping its left end with the status ring (a worker with no known class
+  shows its agent's logo on it; no agent badge), the title strip and the narration strip. The title is the worker's whole title, not the capped
+  name the tabs and lines draw, on the title strip, with the current turn's time right-aligned on its row: the tracker's live time
+  (`TrackerElapsedTime`, counting each second on the duration clock), shown only while the worker works, so an idle, stopped, blocked or done
+  worker has none. The narration strip says `model · effort` in the tracker's narration font (`textMeta`, italic) over the health pips: model and
+  effort are what the harness reported (`model`, `reasoning_effort`), else what the worker was launched with (`requested_model`,
+  `requested_reasoning_effort`), each on its own; with neither known the strip is bare. With a health score (`WorkerTag.healthScore`, the
+  tracker row's `health`) the strip carries the plate's ten pips with the reserve pip behind the disc, as the tracker's worker strip draws them
+  (`TrackerHealthPips`, `AppPalette.health`); with none it is the strip alone. Sub-agent chips are not drawn.
+  A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a TUI badge at the narration
+  strip's right end: the `disc-shell-terminal` line icon through `AppIcon` (`WorkerTagMetrics.modeGlyphSide`, 10, the strip's height), `modeGap` (5),
+  then "TUI" in the tracker's time font, the glyph and the text both in `AppPalette.chatPossession`, the Possession teal (`#2bb8a3`, its own
+  token and used for nothing else but the mode line's tag below), the label on the narration's baseline. The badge shows whatever the worker is
+  doing, working or not. The `model · effort` line ends `textGap` short of it and truncates there.
 - A worker's switch between headless and a TUI is a feed entry of kind `mode`: its text is exactly `tui` or `headless`, and
   an optional `reason` is `jump`, `manual` or `idle` (`WorkerFeedEntry.reason`). The line is drawn like the summon and
   dismiss lines, a muted verb and a bracketed coloured tag: "Possessed by [Summoner's Will]" for a switch to the TUI and
@@ -132,19 +129,37 @@
   (`WorkerLogSpriteSize`), drawn one backing pixel to an art pixel (`WorkerLogSprite.pixelPoints`) so it stays crisp. Each familiar plays its
   worker's pose through its own `TrackerAvatarDirector`, fed by `WorkerLogSpriteStage` (App) with the rules a worker's familiar in the
   tracker's avatar slot has; a done worker's familiar is drawn at `Token.Opacity.resting` (0.45, dimmer than `dimmed`, which barely reads on the dark panel at the art's size; `WorkerLogSprite.isDimmed`, done only).
-  With a worker's tab selected the pills show no familiars: that worker's stands left of the tag, at the top-left of the band. The band's height
-  is the tallest figure at the focus size, rounded up to `bandStep` (5), or the tag, whichever is taller (`WorkerLogSprite.bandHeight`), so
-  the bottom row keeps its height between All and a worker's tab; a master with a lone worker has the band and the tag but no pills.
-- **The slide.** Selecting a tab slides that worker's familiar from its pill to its place beside the tag over `MotionStep.standard`,
-  easing out, snapped to the device grid; returning to All slides it back to its pill. It steps through the designed sizes along the way
-  (1x, 1.25x, 1.5x in equal shares of the slide's progress, and back down on the return: `Slide.artIndex`), so no size pops in.
-  A slide plays only when the worker whose tag shows changes (`WorkerLogSpriteMotion.observe`, Core). Nothing slides on the log's first
-  sight, on a master switch (the restored tab is a baseline, and a slide in flight is dropped), under Reduce Motion, or when the same worker
-  stays focused: a worker deleted from the row, a worker joining, or a selection that falls back to All because its worker went away.
-  `WorkerLogTabPositions` holds where each pill stood, read as the row lays out and scrolls.
-- **Who draws where** is Core's (`WorkerLogSpriteMotion.pillFamiliar`, `showsAllMarker`): a pill shows its familiar on the All tab only,
-  never on a worker's tab (a fading leaver's included), never while it is on its way to or from the tag, and not while a joined familiar
-  waits for its pill; the count and portrait stand over All on the All tab only. The App views render those answers.
+  With a worker's tab selected the pills show no familiars: that worker's stands left of the tag, at the top-left of the band. **The band's
+  height follows the selection** and is exactly as tall as the highest thing in it (`WorkerLogSprite.bandHeight`, Core, no rounding): on a
+  worker's tab (or for a lone worker) the plate's disc (40) or the focus-size familiar beside it, whichever is higher; on All the highest
+  resting familiar at the tab size (its resting box; a bubble and idle effects draw past it and do not count), or the master's marker
+  (`WorkerLogTabMetrics.markerHeight`, 40) when that is higher; on All with no art no band. The feed's last line stands
+  `WorkerChatMetrics.inset` (20, the feed's own bottom padding) above the feed's bottom edge, so with the band as tall as its highest thing it is
+  exactly 20 from that line's bottom to that thing's top (measured in the renders, and `testWorkerTagSitsUnderTheFeed`). The pill row stays
+  where it is, so the feed's bottom edge moves when the selection moves between All and a worker; the filter dropdown's room
+  (`blockHeight(band:)`) and the feed's bottom fade follow it, and a master with a lone worker has the band and the tag but no pills.
+- **The slide.** Going from the All tab to a worker's tab slides that worker's familiar from its pill to its place beside the tag over
+  `MotionStep.standard`, easing out, snapped to the device grid. It steps through the designed sizes along the way (1x, 1.25x, 1.5x in equal
+  shares of the slide's progress: `Slide.artIndex`), so no size pops in. **Nothing slides the other way:** returning to All puts every
+  familiar, the one that stood beside the tag included, on its pill at once, and a move from one worker's tab to another's stands the new
+  worker's familiar beside the tag at once. A slide plays only when nothing was focused and a worker's tag now shows
+  (`WorkerLogSpriteMotion.observe`, Core), also for the remaining worker when the row shrinks to a lone one. Nothing slides on the log's
+  first sight, on a master switch (the restored tab is a baseline, and a slide in flight is dropped), under Reduce Motion, or when the same
+  worker stays focused (a worker joining or leaving the row, or a selection that falls back to All because its worker went away). Any change of
+  focus ends a slide in flight. `WorkerLogTabPositions` holds where each pill stood, read as the row lays out and scrolls and kept while the
+  familiar stands on its pill, so the slide starts where the pill was.
+  The band's height changes with the slide: it grows from the All tab's height to the worker tab's with the slide's own eased progress
+  (`Slide.bandHeight`, snapped to the device grid; the bottom block redraws on every frame only while a slide runs), so the feed's bottom
+  edge and the plate rise as the familiar does, the familiar's feet stay on the band's bottom, and nothing jumps when it lands (an end-of-slide
+  change would pop the plate and the feed at the landing). Back on All the band shrinks at once, as the familiar is simply on its pill.
+- **Who draws where** is Core's (`WorkerLogSpriteMotion.place`, `pillFamiliar`, `showsAllMarker`) and total: on the All tab every familiar is on
+  its pill at every time, whatever slide came before and whatever clock a view reads (`onAllEveryFamiliarIsOnItsPillAtEveryTime`); on a
+  worker's tab that worker's is beside the tag (moving only while its slide runs, and never after it is over) and the others are gone; a
+  lone worker's is beside its tag. A pill shows its familiar on All only, never on a worker's tab (a fading leaver's included), and not while a
+  joined familiar waits for its pill; the count and portrait stand over All on the All tab only. The App views render those answers.
+  (History: until 2026-12-05 a familiar could vanish from its pill after a worker's tab, back on All: the pill read its place at the row's `now`
+  captured when the row last drew, still inside the slide back, so the pill hid it as moving, and the slide's end redrew the pill with that same
+  stale `now` while the moving layer had gone with the slide. The slide back is gone, and the decision on All no longer reads a clock.)
 - **Joins and leaves.** A worker that joins the attached master's row fades its pill in while the row opens room for it (the pills after it
   slide over), over `MotionStep.standard`; then its familiar's entrance plays on the landed pill (`TrackerAvatarEntranceRig`, the
   entrance of the 1x art's `animation.json`, `TrackerAvatarEntrance` in Core), and the familiar stands on its pose where it ends. A familiar

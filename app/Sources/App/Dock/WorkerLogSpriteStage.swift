@@ -26,7 +26,7 @@ final class WorkerLogSpriteStage {
     /// Every worker of the attached master, familiar or not, in the tracker's order: a lone worker stands beside its tag.
     private(set) var workerIDs: [String] = []
     private(set) var motion = WorkerLogSpriteMotion()
-    /// Whether a familiar is on its way between its pill and the tag: the views redraw when it begins and when it ends.
+    /// Whether a familiar is on its way from its pill to the tag: the views redraw when it begins and when it ends.
     private(set) var isSliding = false
     /// The attached master's tabs, with their names.
     private(set) var tabs: [WorkerLogWorker] = []
@@ -156,12 +156,6 @@ final class WorkerLogSpriteStage {
         TrackerAvatarLibrary.companions[classID]?.count ?? 0
     }
 
-    /// The slide under way, if any.
-    var slide: WorkerLogSpriteMotion.Slide? {
-        _ = isSliding
-        return motion.activeSlide(at: clock())
-    }
-
     private func hasFamiliar(_ worker: TrackerSession) -> Bool {
         guard let key = catalog.art(for: worker), key.kind == .familiar else {
             return false
@@ -196,7 +190,7 @@ final class WorkerLogSpriteStage {
         if next != familiars {
             familiars = next
         }
-        // The familiar that slides rests in its place when the slide ends.
+        // The familiar that slides rests beside the tag when the slide ends.
         let slide = motion.activeSlide(at: now)
         if (slide != nil) != isSliding {
             isSliding = slide != nil

@@ -23,12 +23,12 @@ Which pose shows when, how cues play, and where the avatar sits.
   `TrackerAvatarDirector` (`WorkerLogSpriteStage`, App), fed its own row, so each plays its worker's pose by the familiar rules, bubble
   included, and a done worker's is drawn at `Token.Opacity.resting`. A familiar's small art comes in three sizes, 1.5x, 1.25x and 1x of its designed scale
   (`company/1.5x`, `company/1.25x`, `company/1x`; the folder keeps its old name). The Worker Log draws 1x on a pill and 1.5x beside the
-  worker tag (`WorkerLogSpriteSize`, Core); a familiar sliding between them steps through 1.25x too. All are drawn one backing pixel per art pixel (`WorkerLogSprite.pixelPoints`; 0.5 pt on a 2x display, where the
+  worker tag (`WorkerLogSpriteSize`, Core); a familiar sliding from its pill to the tag (only from the All tab to a worker's tab) steps through 1.25x too. All are drawn one backing pixel per art pixel (`WorkerLogSprite.pixelPoints`; 0.5 pt on a 2x display, where the
   art is authored). Each figure has a one-pixel outline in `AppPalette.familiarOutline` (black): the ring of transparent pixels round it, eight
   neighbours counted, painted into each figure frame when it decodes (`TrackerAvatarSprites.outlined`, `TrackerCompanyOutline.ring` in Core), so
   the figure separates from what stands behind it. A familiar's effect layers (`-front-` and `-behind-` frames) stay bare. The figure's
   resting box (`restWidth`, `restHeight`, `restCentreOffset`, `restDrop` on `TrackerAvatarSprites`) is what the Worker Log sizes a pill and a
-  band from: a pill is never narrower than the figure on it, and the figure stands centred, on the band's bottom edge. A worker whose
+  band from: a pill is never narrower than the figure on it, and the figure stands centred, on the band's bottom edge; the band is as tall as its highest figure or plate, per selection (`WorkerLogSprite.bandHeight`). A worker whose
   familiar has no art has none on its pill. A worker attached (not its master) shows its own familiar alone in the tracker's slot, as before.
 - **Entrance:** a worker that joins the attached master's row in the Worker Log plays its familiar's entrance on its pill, once the
   pill has faded in and landed (`WorkerLogTabsMotion`, Core: the pill takes `MotionStep.standard`, the entrance starts at its end). The
