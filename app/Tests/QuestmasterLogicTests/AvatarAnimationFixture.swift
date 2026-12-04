@@ -23,8 +23,8 @@ enum AvatarAnimationFixture {
         return json(at: url, named: "\(classID)'s familiar animation.json")
     }
 
-    /// A familiar's bundled company size as a JSON object, from `Resources/Familiars/<class>/company/<size>/`: the same art drawn at that size's
-    /// scale, with its own company row.
+    /// A familiar's bundled small size as a JSON object, from `Resources/Familiars/<class>/company/<size>/`: the same art drawn at that size's
+    /// scale.
     static func companySizeJSON(_ classID: String, _ size: String) -> [String: Any] {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

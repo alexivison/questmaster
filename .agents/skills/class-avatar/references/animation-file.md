@@ -19,13 +19,13 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   folder. The converter (`~/Code/questmaster-sprites/tools/familiar-ship/`, outside the repo) writes the folders from the frozen tracks
   and the effects export, copying each PNG byte for byte under the app's frame names. Fire and Lightning Elementals ship without effect
   layers until their export arrives. Its top-level `scale` is its size in percent of one art pixel per point, decimals allowed (50 when absent; the designed familiars
-  are 46.5 to 82, the War Hound 82). It may also carry a `company` object, `{"pitch": points, "capacity": workers}`: the pitch between
-  neighbours in the master's company and the most workers its full row holds before the `+n` marker (`TrackerCompanyRow`). Every familiar
-  has one: a familiar's file without a `company` object does not read. Each familiar also has a `company/` folder with one subfolder per
-  company size, `1.5x`, `1.25x` and `1x` (the designed size). Each subfolder holds the same frame names on the 2x device grid at that size's
+  are 46.5 to 82, the War Hound 82). The converter still writes a `company` object
+  (`{"pitch", "capacity"}`) and a class's `head` box; the app no longer reads either (the Worker Log sizes a pill from the figure's own
+  resting box), so they may be dropped from the converter. Each familiar has a `company/` folder with one subfolder per
+  small size, `1.5x`, `1.25x` and `1x` (the designed size), which the Worker Log draws (the folder keeps its old name). Each subfolder holds the same frame names on the 2x device grid at that size's
   scale (each frame `round(260 x 2 x scale)` by `round(188 x 2 x scale)` pixels, palette-snapped) and its own `animation.json`, whose
-  `scale` and `company` row are that size's and whose pixel coordinates are on that grid. A size's `scale` may go up to 150 (the parser's
-  cap; the War Hound's 1.5x is 123). The converter writes all of it from its tables, and a size's full row is measured from its frames.
+  `scale` is that size's and whose pixel coordinates are on that grid. A size's `scale` may go up to 150 (the parser's
+  cap; the War Hound's 1.5x is 123). The converter writes all of it from its tables.
   After copying changed familiar art into this repo, run `swift -O app/Scripts/generate-company-crops.swift` and commit the resulting
   `app/Sources/App/Resources/Familiars/company-crops.json` and `company-outlines.bin`. They record a common rectangle for each non-idle company pose, enclosing the figure and all
   effects plus the one-pixel outline and a transparent pixel for sampling, and compressed figure-only outline masks. It is derived solely
@@ -33,21 +33,19 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   rectangle and masks, and falls back to the original canvas if the PNGs or their canvas dimensions do not match. Each compressed mask is checked against its stored digest; a missing or
   unreadable mask uses the normal outline calculation. Idle frames and
   entrance images retain their authored canvases and entrance windows, including when an entrance reuses a cropped pose PNG.
-  The master's company draws those frames with nearest-neighbour filtering at the chosen whole backing pixel size. It paints a
+  The Worker Log draws those frames with nearest-neighbour filtering at one backing pixel per art pixel. It paints a
   one-pixel outline on decoded figure frames (`TrackerAvatarSprites.outlined`, `AppPalette.familiarOutline`), using those masks for non-idle
   poses. Effect layers and the
-  attached worker use their original frames. A class's file omits `scale` and gives its `head` box,
-  `{"x", "y", "width", "height"}` in art pixels from the top left of its idle frame, so worker names can avoid its face.
-  The box is measured from the idle art and checked against an overlay. It must have positive width and height and fit inside the art.
-- **Entrance:** a familiar's company size (`company/<size>/animation.json`) may carry `entrance`, the animation it plays when a worker
-  joins its master's company (`TrackerAvatarEntrance`, Core). `tick` is the authored 0.05 s; the app divides it by `playbackSpeed` (1.15) as it reads the file, as it divides every step's seconds, so a
+  attached worker use their original frames. A class's file omits `scale`.
+- **Entrance:** a familiar's small size (`company/<size>/animation.json`) may carry `entrance`, the animation it plays when a worker
+  joins the Worker Log (`TrackerAvatarEntrance`, Core; the log plays the 1x size's). `tick` is the authored 0.05 s; the app divides it by `playbackSpeed` (1.15) as it reads the file, as it divides every step's seconds, so a
   tick plays at about 0.043 s. `parts` names the figure's drawn parts, each a track of
   one step per tick: `null` hides the part that tick, or an object with `image` (a PNG in the size's folder, `01-idle-f1.png` when absent), `dx`
   and `dy` (the image's top left on the canvas in device pixels, even so the moves stay on the 1 pt grid) and `rect` (`[x0, y0, x1, y1]`, the
   part of the image drawn). The parts draw in name order (`figure`, `stump`, `bird`, `piece-0`, ...). `behind` and `front` have one entry per tick,
   each a PNG drawn at `origin` (the canvas's top-left offset for the effects, device pixels), or `null`. Every track has the same length. The
   last tick must end on the figure at rest with nothing on the effects, so the idle takes over where the entrance stops. The shape is checked on
-  read (`invalidEntrance`). The converter writes it (`tools/familiar-ship/`), with `entrance-*.png` files beside the company frames.
+  read (`invalidEntrance`). The converter writes it (`tools/familiar-ship/`), with `entrance-*.png` files beside the frames.
 - **Bubble:** calling out may show one shared `!` bubble for every class, `Resources/Sprites/shared/bubble.png`, drawn at its owner's
   current sprite pixel size. Its bottom centre sits on the pose's `bubble` anchor (`{"x", "y"}`, in `11-calling-out`'s canvas
   pixels, read as `TrackerAvatarPoseAnimation.bubble`; an optional `"tail"`, `"left"` or `"right"`, read as `bubbleTail`,

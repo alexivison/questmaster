@@ -76,10 +76,8 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("TrackerAvatarPoseTests") { TrackerAvatarPoseTests.run() }
         timed("TrackerAvatarFamiliarTests") { TrackerAvatarFamiliarTests.run() }
         timed("TrackerSpriteSizeTests") { TrackerSpriteSizeTests.run() }
-        timed("TrackerCompanyLayoutTests") { TrackerCompanyLayoutTests.run() }
-        timed("TrackerCompanyNameTagsTests") { TrackerCompanyNameTagsTests.run() }
-        timed("TrackerCompanyEntranceTests") { TrackerCompanyEntranceTests.run() }
         timed("TrackerAvatarEntranceTests") { TrackerAvatarEntranceTests.run() }
+        timed("WorkerLogSpritesTests") { WorkerLogSpritesTests.run() }
         timed("TrackerAvatarDirectorTests") { TrackerAvatarDirectorTests.run() }
         timed("TrackerAvatarEventsTests") { TrackerAvatarEventsTests.run() }
         timed("TrackerShellCommandTests") { TrackerShellCommandTests.run() }

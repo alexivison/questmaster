@@ -24,6 +24,11 @@ enum WorkerTagMetrics {
     /// The baselines, down from the plate's top.
     static let titleBaseline: CGFloat = 21
     static let detailBaseline: CGFloat = 38
+    /// The health pips' strip: from the disc's right edge to the plate's right edge, under the title's row down to the plate's bottom,
+    /// which the model line sits in. The plate's border and notches draw over it.
+    static let pipsTop: CGFloat = 25
+    static let pipsStart = discOrigin.x + discDiameter
+
     /// The time shares the title's line in every mode, as the TUI mock draws it, so nothing moves when a worker switches
     /// between headless and a TUI: the TUI badge sits under it on the detail line.
     static let timeBaseline = titleBaseline
@@ -91,7 +96,7 @@ struct WorkerTagView: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
-                plate
+                plate(width: proxy.size.width)
                     .frame(width: proxy.size.width, height: WorkerTagMetrics.height)
                 portrait
                 texts(width: proxy.size.width)
@@ -102,9 +107,15 @@ struct WorkerTagView: View {
         .accessibilityLabel(([tag.title] + tag.runtime + (tag.runsAsTUI ? [WorkerTagMetrics.modeLabel] : [])).joined(separator: ", "))
     }
 
-    private var plate: some View {
+    private func plate(width: CGFloat) -> some View {
         WorkerTagPlateShape()
             .fill(AppPalette.item.swiftUI)
+            .overlay {
+                if let score = tag.healthScore {
+                    WorkerTagHealthPips(score: score, width: width)
+                        .clipShape(WorkerTagPlateShape())
+                }
+            }
             .overlay(
                 // Half of a stroke twice as wide lands inside the plate.
                 WorkerTagPlateShape()
@@ -175,6 +186,25 @@ struct WorkerTagView: View {
                 .frame(width: WorkerTagMetrics.timeWidth, alignment: .trailing)
                 .offset(x: width - WorkerTagMetrics.inset - WorkerTagMetrics.timeWidth)
         }
+    }
+}
+
+/// The worker's health pips (`TrackerHealthPips`, drawn as the tracker's plates and session banner draw them): ten equal pips from the disc's right
+/// edge to the plate's right edge, behind the model line, filled in the health colour as far as the score reaches.
+private struct WorkerTagHealthPips: View {
+    let score: Double
+    let width: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            let frames = TrackerHealthPips.frames(start: WorkerTagMetrics.pipsStart, end: size.width.rounded(), gap: TrackerHealthPipsMetrics.gap)
+            context.drawHealthPips(
+                frames, filled: TrackerHealthPips.filled(score: score), color: AppPalette.health.swiftUI,
+                rowY: WorkerTagMetrics.pipsTop, height: size.height - WorkerTagMetrics.pipsTop
+            )
+        }
+        .frame(width: width, height: WorkerTagMetrics.height)
+        .allowsHitTesting(false)
     }
 }
 

@@ -1,8 +1,8 @@
 import AppKit
 import QuestmasterCore
 
-/// A familiar's entrance in its company: the parts and effects Core's `TrackerAvatarEntrance` names, placed on the figure's canvas for the
-/// tick `elapsed` seconds into it. The company calls `show(elapsed:)` each tick while the entrance plays, so no layer animates on its own:
+/// A familiar's entrance in the Worker Log: the parts and effects Core's `TrackerAvatarEntrance` names, placed on the figure's canvas for the
+/// tick `elapsed` seconds into it. The Worker Log calls `show(elapsed:)` each tick while the entrance plays, so no layer animates on its own:
 /// each tick sets every part to its step. A part draws its image, cropped to its window and moved by its offset, in device pixels; the
 /// effects draw at the entrance's origin. Nothing shows before the entrance starts or after it ends.
 @MainActor
@@ -14,7 +14,7 @@ final class TrackerAvatarEntranceRig: TrackerAvatarPoseRig {
     private let sprites: TrackerAvatarSprites
     /// The company still's anchor: the entrance stands on the familiar's idle feet and body column.
     private let placement: TrackerAvatarPoseAnimation
-    /// The canvas the entrance is drawn on: the company still's size, in device pixels.
+    /// The canvas the entrance is drawn on: the small size's still's size, in device pixels.
     private let canvas: CGSize
     private let behind = CALayer()
     private let front = CALayer()
@@ -22,13 +22,13 @@ final class TrackerAvatarEntranceRig: TrackerAvatarPoseRig {
     private var partLayers: [CALayer] = []
     /// The windows already cut from the part images, by file and window.
     private var crops: [String: CGImage] = [:]
-    /// The points one canvas pixel draws at: a company familiar's device pixel, the company's own pixel size until `place` says otherwise.
-    private var scale = CGFloat(TrackerCompanyLayout.companyPixelPoints)
+    /// The points one canvas pixel draws at: one backing pixel, until `place` says otherwise.
+    private var scale = CGFloat(WorkerLogSprite.pixelPoints(displayScale: 2))
     private var bounds = CGRect.zero
     /// The tick on screen, nil before the entrance starts and after it ends.
     private var index: Int?
 
-    /// Nil when the company still is missing, so there is no canvas to draw on.
+    /// Nil when the small size's still is missing, so there is no canvas to draw on.
     init?(entrance: TrackerAvatarEntrance, sprites: TrackerAvatarSprites) {
         guard let placement = sprites.animation.animation(for: .idle), let still = sprites.idleFrame(1) else {
             return nil
@@ -135,7 +135,7 @@ final class TrackerAvatarEntranceRig: TrackerAvatarPoseRig {
         apply()
     }
 
-    /// Nothing moves on its own: the company sets each tick.
+    /// Nothing moves on its own: the Worker Log sets each tick.
     func startMotion() {}
 
     func stopMotion() {}

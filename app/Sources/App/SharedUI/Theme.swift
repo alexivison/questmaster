@@ -74,7 +74,7 @@ enum AppPalette {
     static let light = NSColor.white
     /// The opaque colour of a mask layer or view: only its alpha counts.
     static let mask = NSColor.black
-    /// The one-pixel outline a worker's familiar draws in the master's company (`TrackerAvatarSprites`): the darkest tone, so it separates
+    /// The one-pixel outline a worker's familiar draws in the Worker Log (`TrackerAvatarSprites`): the darkest tone, so it separates
     /// a familiar from a light master's robe and from a dark master's armour.
     static let familiarOutline = NSColor.black
 

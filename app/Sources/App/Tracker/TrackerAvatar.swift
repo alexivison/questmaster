@@ -9,9 +9,6 @@ enum TrackerAvatarMetrics {
     /// The tallest idle figures, in sprite pixels above their soles.
     @MainActor static let tallestFigureHeight = tallestFigure(.master)
     @MainActor static let tallestFamiliarHeight = tallestFigure(.familiar)
-    /// Large companies first try an enlargement of the smallest authored variant.
-    @MainActor private static let tallestCompanyHeight =
-        TrackerAvatarLibrary.companions.values.compactMap { $0.last?.idleFigureHeight }.max() ?? 0
     @MainActor static let slotHeight = slotHeight(for: TrackerAvatarSizing())
 
     @MainActor private static func tallestFigure(_ kind: TrackerAvatarArtKind) -> Int {
@@ -20,14 +17,12 @@ enum TrackerAvatarMetrics {
 
     /// Keep one height across class and session switches at the current sizes.
     @MainActor static func slotHeight(for sizing: TrackerAvatarSizing) -> CGFloat {
-        let companyHeight = sizing.enlargedCompanyPixel.map { CGFloat(tallestCompanyHeight) * $0 } ?? 0
-        let height = max(CGFloat(tallestFigureHeight) * sizing.masterPixel,
-                         CGFloat(tallestFamiliarHeight) * sizing.workerPixel, companyHeight)
+        let height = max(CGFloat(tallestFigureHeight) * sizing.masterPixel, CGFloat(tallestFamiliarHeight) * sizing.workerPixel)
         return CGFloat(TrackerTagLayout.reservedHeight(tallestFigure: Int(height.rounded(.up)), step: Int(Space.row)))
     }
 
     @MainActor static func sizing(
-        attached: TrackerSpriteSize, company: TrackerSpriteSize,
+        attached: TrackerSpriteSize,
         displayScale: CGFloat, height: CGFloat, shellCount: Int
     ) -> TrackerAvatarSizing {
         let shells = shellCount == 0 ? 0 : TrackerShellMetrics.height(for: shellCount) + Space.section + TrackerListMetrics.verticalPadding
@@ -36,11 +31,9 @@ enum TrackerAvatarMetrics {
             + TrackerListMetrics.avatarBannerGap + SelectedSessionTagMetrics.height + shells
         // Keep larger sizes from taking any more room from the list than the original slot did in a short window.
         let maximumHeight = max(slotHeight, ((height - used) / Space.row).rounded(.down) * Space.row)
-        let companyPixel = company.pixelPoints(for: .company, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestCompanyHeight)))
         return TrackerAvatarSizing(
             masterPixel: attached.pixelPoints(for: .master, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestFigureHeight))),
             workerPixel: attached.pixelPoints(for: .worker, displayScale: displayScale, maximum: maximumHeight / CGFloat(max(1, tallestFamiliarHeight))),
-            companySize: company, enlargedCompanyPixel: companyPixel > 1 / displayScale ? companyPixel : nil,
             displayScale: displayScale
         )
     }
@@ -49,13 +42,7 @@ enum TrackerAvatarMetrics {
 struct TrackerAvatarSizing: Equatable {
     var masterPixel = TrackerAvatarDesign.pixelPoints
     var workerPixel = TrackerAvatarDesign.familiarPixelPoints
-    var companySize = TrackerSpriteSize.standard
-    var enlargedCompanyPixel: CGFloat?
     var displayScale: CGFloat = 2
-
-    func snapToPixel(_ points: Double) -> CGFloat {
-        (CGFloat(points) * displayScale).rounded() / displayScale
-    }
 }
 
 /// The defaults used by the standard 2x Tracker and the standalone avatar previews.
@@ -477,8 +464,8 @@ final class TrackerAvatarSprites {
         return sprites.compactMapValues { $0 }
     }
 
-    /// The designed familiars' company sizes, by class id, largest first: each class's `company/<size>` folders, the same art on the 2x device
-    /// grid at that size's scale, drawn at `TrackerCompanyLayout.companyPixelPoints` a pixel. A class with no such folder has none.
+    /// The designed familiars' small sizes, by class id, largest first: each class's `company/<size>` folders, the same art on the 2x device
+    /// grid at that size's scale, one backing pixel to an art pixel (`WorkerLogSprite.pixelPoints`). A class with no such folder has none.
     static func bundledCompanions() -> [String: [TrackerAvatarSprites]] {
         guard let resources = AppSymbolStyle.resourceBundle().resourceURL else {
             return [:]
@@ -545,7 +532,7 @@ final class TrackerAvatarSprites {
         layer == .character ? nil : image(named: "01-idle-fidget-\(fidget)-\(layer.rawValue)-f\(number)")
     }
 
-    /// A company size's entrance PNG in its folder, named as the file names it; nil while it is missing. Its figure parts carry the outline,
+    /// A small size's entrance PNG in its folder, named as the file names it; nil while it is missing. Its figure parts carry the outline,
     /// and its effect layers stand bare, as the frames do.
     func entranceImage(_ file: String) -> CGImage? {
         let name = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
@@ -690,7 +677,7 @@ final class TrackerAvatarSprites {
 
     /// The PNG `name` in `directory` (this class's folder by default), decoded on a cache miss; nil when it is missing.
     private func image(named name: String, in directory: URL? = nil, fullCanvas: Bool = false) -> CGImage? {
-        // NUL cannot occur in a filename. The full entrance image and its cropped pose image must not share a cache entry.
+        // NUL cannot occur in a filename. A full-canvas image and the cropped pose image of the same name must not share a cache entry.
         let cacheName = fullCanvas ? "\0full-canvas:\(name)" : name
         if let cached = TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: cacheName) {
             return cached
@@ -1084,7 +1071,7 @@ struct TrackerAvatarSlot: View {
     var beat = 0
     var finish: TimeInterval?
     var enter: TimeInterval?
-    /// How far into a familiar's entrance in its company it is, while it plays. The entrance draws in place of the pose.
+    /// How far into a familiar's entrance in the Worker Log it is, while it plays. The entrance draws in place of the pose.
     var entrance: TimeInterval?
     /// Points a sprite pixel draws at, or nil for the sprites' own (a class's pixel, or a familiar's in the attached slot).
     var scale: CGFloat?
@@ -1620,7 +1607,7 @@ final class TrackerAvatarView: NSView {
     private enum RigKey: Hashable {
         case pose(TrackerAvatarPose)
         case fidget
-        /// A familiar's entrance in its company, drawn in place of its pose while it plays.
+        /// A familiar's entrance in the Worker Log, drawn in place of its pose while it plays.
         case entrance
     }
 

@@ -356,15 +356,9 @@ public enum TrackerAvatarAnimationError: Error, Equatable {
     case invalidLidColour
     /// A familiar's `scale` is a percentage above 0 and at most 150; it may have a decimal part.
     case invalidScale(Double)
-    /// A familiar's file needs a `company` object: its pitch and full row, which place it in the master's company.
-    case missingCompany
-    /// A familiar's `company` needs a pitch above 0 and a capacity of at least one.
-    case invalidCompany
-    /// A `head` box needs a position at or after the art's top left and a width and height above 0.
-    case invalidHead
     /// The playback speed is a finite number above 0.
     case invalidSpeed(Double)
-    /// A company size's `entrance` doesn't fit how the entrance plays: see `TrackerAvatarEntrance`.
+    /// A small size's `entrance` doesn't fit how the entrance plays: see `TrackerAvatarEntrance`.
     case invalidEntrance(String)
 }
 
@@ -384,22 +378,6 @@ public enum TrackerAvatarArtKind: Hashable, Sendable {
     }
 }
 
-/// A class's head box: the rectangle of its idle art, in art pixels from the top left, that covers its face (eyes, nose, mouth, hood or helm
-/// front). A worker's name over the master must not cover it.
-public struct TrackerAvatarHeadBox: Equatable, Sendable {
-    public let x: Int
-    public let y: Int
-    public let width: Int
-    public let height: Int
-
-    public init(x: Int, y: Int, width: Int, height: Int) {
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
-    }
-}
-
 public struct TrackerAvatarAnimation: Equatable, Sendable {
     /// The only `version` this build reads.
     public static let supportedVersion = 1
@@ -412,14 +390,9 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
     /// The fidgets an idle figure may play, by name. None when `01-idle` has a loop, which plays no fidgets.
     public let fidgets: [TrackerAvatarIdleFidget]
     /// The size the art draws at, in percent of one art pixel per point: a class always draws at 100; a familiar's file gives its own
-    /// `scale` (50 when it has none), and each company size's folder gives the scale it draws at in the master's company.
+    /// `scale` (50 when it has none), and each small size's folder under `company/` gives the scale it draws at in the Worker Log.
     public let scalePercent: Double
-    /// A familiar's place in the master's company: its pitch and full row, which every familiar's file gives. Nil for a class.
-    public let companyRow: TrackerCompanyRow?
-    /// A class's head box, which covers its face: the rectangle of its idle art that the worker names over the master must not cover. Nil
-    /// when the file gives none.
-    public let headBox: TrackerAvatarHeadBox?
-    /// A company size's entrance: the animation a familiar plays when a worker joins its master's company. Nil for a file with none, which
+    /// A small size's entrance: the animation a familiar plays when a worker joins the Worker Log. Nil for a file with none, which
     /// is every class and a familiar's own folder.
     public let entrance: TrackerAvatarEntrance?
     private let poses: [TrackerAvatarPose: TrackerAvatarPoseAnimation]
@@ -448,8 +421,6 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         }
         self.poses = poses
         scalePercent = try Self.scalePercent(file.scale, kind: kind)
-        companyRow = try Self.readCompanyRow(file.company, kind: kind)
-        headBox = try Self.readHeadBox(file.head)
         entrance = try Self.readEntrance(file.entrance, speed: speed)
         // Barbarian's authored idle loop keeps its existing frame-loop behavior and does not read layered-idle metadata.
         if poses[.idle]?.loop != nil {
@@ -692,22 +663,7 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         }
     }
 
-    /// A familiar's company row, which its file must give. A class has none.
-    private static func readCompanyRow(_ company: File.Company?, kind: TrackerAvatarArtKind) throws -> TrackerCompanyRow? {
-        guard kind == .familiar else {
-            return nil
-        }
-        guard let company else {
-            throw TrackerAvatarAnimationError.missingCompany
-        }
-        guard company.pitch > 0, company.capacity >= 1 else {
-            throw TrackerAvatarAnimationError.invalidCompany
-        }
-        return TrackerCompanyRow(pitch: company.pitch, capacity: company.capacity)
-    }
-
-    /// A file's head box, when it gives one: a position at or after the top left, with a width and height above 0.
-    /// A company size's entrance, read in the file's own shape. Its parts are named, and drawn in name order.
+    /// A small size's entrance, read in the file's own shape. Its parts are named, and drawn in name order.
     private static func readEntrance(_ file: File.Entrance?, speed: Double) throws -> TrackerAvatarEntrance? {
         guard let file else {
             return nil
@@ -737,21 +693,9 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         return TrackerAvatarEntrance.Step(image: step.image, dx: step.dx ?? 0, dy: step.dy ?? 0, window: window)
     }
 
-    private static func readHeadBox(_ head: File.Head?) throws -> TrackerAvatarHeadBox? {
-        guard let head else {
-            return nil
-        }
-        guard head.x >= 0, head.y >= 0, head.width > 0, head.height > 0 else {
-            throw TrackerAvatarAnimationError.invalidHead
-        }
-        return TrackerAvatarHeadBox(x: head.x, y: head.y, width: head.width, height: head.height)
-    }
-
     private struct File: Decodable {
         let version: Int
         let scale: Double?
-        let company: Company?
-        let head: Head?
         let entrance: Entrance?
         let idle: Idle?
         let fidgets: [String: Fidget]?
@@ -781,11 +725,6 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
             }
         }
 
-        struct Company: Decodable {
-            let pitch: Double
-            let capacity: Int
-        }
-
         struct Entrance: Decodable {
             let tick: Double
             let origin: [Int]?
@@ -799,13 +738,6 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
                 let dy: Int?
                 let rect: [Int]?
             }
-        }
-
-        struct Head: Decodable {
-            let x: Int
-            let y: Int
-            let width: Int
-            let height: Int
         }
 
         struct Idle: Decodable {

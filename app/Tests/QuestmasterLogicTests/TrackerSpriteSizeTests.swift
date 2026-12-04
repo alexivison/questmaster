@@ -6,10 +6,8 @@ struct TrackerSpriteSizeTests {
         let cases: [(role: TrackerSpriteRole, displayScale: CGFloat, pixels: [CGFloat])] = [
             (.master, 2, [2, 3, 4]),
             (.worker, 2, [1, 2, 3]),
-            (.company, 2, [1, 1, 2]),
             (.master, 1, [1, 1, 2]),
             (.worker, 1, [1, 1, 2]),
-            (.company, 1, [1, 1, 2]),
         ]
         for (role, displayScale, expected) in cases {
             let actual = TrackerSpriteSize.allCases.map {

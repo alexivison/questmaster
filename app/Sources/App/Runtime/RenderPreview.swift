@@ -117,7 +117,6 @@ enum RenderPreview {
         renderView(shellView(size: CGSize(width: 1100, height: 700)), size: CGSize(width: 1100, height: 700), to: "\(outputDir)/shell.png")
         masterScaleSheet(outputDir)
         familiarEffectsSheet(outputDir)
-        familiarEntranceSheet(outputDir)
         render(breathingListView(), size: CGSize(width: 300, height: 720), to: "\(outputDir)/breathing-list.png")
         render(skeletonView(), size: CGSize(width: 340, height: 330), to: "\(outputDir)/tracker-skeleton.png")
         render(trackerEmptyView(), size: CGSize(width: 340, height: 330), to: "\(outputDir)/tracker-empty.png")
@@ -210,15 +209,16 @@ enum RenderPreview {
         // The pointer over "Summon" (row 2) while the cursor is on the first row, on the dock's own fill.
         render(workerLogPanelDesignView(hovering: 2).background(AppPalette.panel.swiftUI), size: CGSize(width: 172, height: 250), to: "\(outputDir)/worker-log-filter-hover.png")
         render(workerLogChipsDesignView(), size: CGSize(width: 420, height: 72), to: "\(outputDir)/worker-log-filter-chips.png")
-        // The worker tabs (Tabs (Simple).svg at the user's 12pt and 5pt gaps): few tabs that fit, the selected one bold and
-        // lit while the panel has the keys and a step dimmer without them, the pointer lighting an unselected one, and tabs
-        // too many for the panel scrolling with a fade on each side that has some hidden.
-        render(workerLogTabsView(workers: 4, selected: nil), size: CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height), to: "\(outputDir)/worker-log-tabs-few.png")
-        render(workerLogTabsView(workers: 4, selected: "w2", focused: false), size: CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height), to: "\(outputDir)/worker-log-tabs-unfocused.png")
-        render(workerLogTabsView(workers: 4, selected: nil, hovered: 3), size: CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height), to: "\(outputDir)/worker-log-tabs-hover.png")
-        render(workerLogTabsView(workers: 9, selected: "w5"), size: CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height), to: "\(outputDir)/worker-log-tabs-overflow-middle.png")
-        render(workerLogTabsView(workers: 9, selected: nil), size: CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height), to: "\(outputDir)/worker-log-tabs-overflow-start.png")
-        render(workerLogTabsView(workers: 9, selected: "w9"), size: CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height), to: "\(outputDir)/worker-log-tabs-overflow-end.png")
+        // The Worker Log's bottom block with familiars (wizards in different states; the done one is dimmed): All with four workers, with
+        // nine (some scrolled off, with the side fades), with two, a worker's tab with and without a health score, and with no familiars.
+        renderView(workerLogDockView(menuOpen: false, workers: 4, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-4.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 9, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-9.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 2, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-2.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w2", familiars: true, health: 0.55), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w2", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-no-health.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 9, selected: "w5", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-9.png")
+        // A joined familiar's entrance on its landed pill, at ticks from the landing: the pedestal first, then the entrance plays.
+        render(workerLogEntranceView(), size: CGSize(width: 780, height: 180), to: "\(outputDir)/worker-log-sprites-entrance.png")
         renderView(workerLogDockView(menuOpen: false, selected: "w2"), size: logDock, to: "\(outputDir)/worker-log-tabs-dock.png")
         renderView(workerLogDockView(menuOpen: false, workers: 9, selected: "w5"), size: logDock, to: "\(outputDir)/worker-log-tabs-dock-overflow.png")
         // The worker tag: alone at the size of `Chat Worker Tag.png`, in the Worker Log as `Worker Chat (Worker Focus).png` draws
@@ -247,19 +247,7 @@ enum RenderPreview {
         render(selectedSessionPanelView(portrait: .familiar(.wizard)), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-familiar.png")
         render(selectedSessionPanelView(isShell: true), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-shell.png")
         render(familiarSlotsView(), size: CGSize(width: 1290, height: 1925), to: "\(outputDir)/familiar-slots.png")
-        render(masterCompanyView(), size: CGSize(width: 1210, height: 2035), to: "\(outputDir)/master-company.png")
-        // The worker-count sequences: each class's company from none to its full row plus one, in the slot, for the fewer-workers rule.
-        for (classID, full) in [("barbarian", 5), ("necromancer", 7), ("wizard", 7), ("fighter", 6), ("ranger", 8), ("rogue", 6)] {
-            render(companySequenceView(classID: classID, full: full), size: CGSize(width: 360, height: 1), autoHeight: true,
-                   to: "\(outputDir)/company-sequence-\(classID).png")
-        }
-        // The company's sizes: one worker, the 1.5x full row, one more, the 1.25x full row plus one, and the 1x full row plus one ("+n").
-        render(familiarCompanyTiersView(), size: CGSize(width: 1400, height: 1), autoHeight: true, to: "\(outputDir)/familiar-company-tiers.png")
-        // Every class's one worker, in one image: each stands centred on the master's body column.
-        render(companyFirstWorkerView(), size: CGSize(width: 1200, height: 1), autoHeight: true, to: "\(outputDir)/company-first-worker.png")
         render(elementalEffectsView(), size: CGSize(width: 1300, height: 1), autoHeight: true, to: "\(outputDir)/elemental-effects.png")
-        render(companyOutlineView(), size: CGSize(width: 1200, height: 1), autoHeight: true, to: "\(outputDir)/company-outline.png")
-        render(companyNameTagsView(), size: CGSize(width: 1200, height: 1), autoHeight: true, to: "\(outputDir)/name-tags.png")
         render(portraitNumbersView(), size: CGSize(width: 140, height: 60), to: "\(outputDir)/portrait-numbers.png")
         render(plateBandsView(), size: CGSize(width: 320, height: 800), to: "\(outputDir)/plate-bands.png")
         render(trackerCursorView(), size: CGSize(width: 320, height: 260), to: "\(outputDir)/tracker-cursor.png")
@@ -417,21 +405,6 @@ enum RenderPreview {
             cells.append(("\(classID) · \(shot.pose)", shot.image, shot.guides))
             masterSheetWritePNG(shot.image, to: "\(outputDir)/master-scale-\(classID).png")
         }
-        let titles = ["Ledger sync", "Search index", "Tray icon polish", "Docs pass 2", "Nightly build", "Familiar app", "Avatar switch"]
-        let working = [true, false, false, false, true, false, false]
-        for (classID, count) in [("barbarian", 5), ("necromancer", 7)] {
-            guard let shell = masterSheetShell(store: masterCompanyStore(classID: classID, titles: Array(titles.prefix(count)), working: Array(working.prefix(count)))) else {
-                continue
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-            if let column = shell.split.subviews.compactMap({ $0 as? TrackerShellView }).first,
-               let image = masterSheetCapture(shell.split),
-               let cropped = masterSheetCrop(image, avatar: shell.avatar, in: shell.split, column: column) {
-                cells.append(("\(classID) · full company (\(count))", cropped.image, cropped.guides))
-                masterSheetWritePNG(cropped.image, to: "\(outputDir)/master-scale-\(classID)-company.png")
-            }
-            shell.window.orderOut(nil)
-        }
         masterSheetWriteSheet(cells, columns: 4, to: "\(outputDir)/master-scale-sheet.png", legend: "Dashed white: the tracker column's right edge. Dotted teal: the slot's sides. Art past the dotted lines is outside the slot; past the dashed line, it is over the terminal.")
     }
 
@@ -456,18 +429,6 @@ enum RenderPreview {
     @MainActor
     private static func masterSheetViews(_ view: NSView) -> [NSView] {
         [view] + view.subviews.flatMap { masterSheetViews($0) }
-    }
-
-    /// One master of `classID` with a worker per title beneath it, the workers in `working` working: a company in the shell.
-    @MainActor
-    private static func masterCompanyStore(classID: String, titles: [String], working: [Bool]) -> RuntimeStore {
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "master-0", expandedMasterIDs: [])
-        let master = TrackerSession(id: "master-0", title: "Master", repoName: "Repo", repoColor: "indigo", sessionClass: classID, agent: "claude", role: "master", state: "working", parentID: "")
-        let workers = titles.enumerated().map { index, title in
-            TrackerSession(id: "worker-\(index)", title: title, repoName: "Repo", repoColor: "indigo", sessionClass: classID, agent: "claude", role: "worker", state: working[index] ? "working" : "idle", parentID: "master-0")
-        }
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", color: "indigo", sessions: [master] + workers)])))
-        return store
     }
 
     /// The master's widest frame: over every pose it plays, the sample at which its visible art spans widest, cropped as the shot.
@@ -656,8 +617,8 @@ enum RenderPreview {
     ]
     private static let familiarSheetMargin: CGFloat = 40
 
-    /// Each changed familiar pose alone in the worker slot, at the frame where its art covers the most area, and a seven-worker Fire Elemental
-    /// company with four working. Named by RENDER_ONLY=familiar-effects-sheet; writes `familiar-effects-sheet.png` and the company's PNG.
+    /// Each changed familiar pose alone in the worker slot, at the frame where its art covers the most area. Named by
+    /// RENDER_ONLY=familiar-effects-sheet; writes `familiar-effects-sheet.png`.
     @MainActor
     private static func familiarEffectsSheet(_ outputDir: String) {
         guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("familiar-effects-sheet") == true else {
@@ -675,99 +636,7 @@ enum RenderPreview {
                 cells.append(("\(pick.classID) · \(pick.familiar) · \(pose.resourceName)", image, []))
             }
         }
-        if let company = familiarCompanyShot() {
-            cells.append(("wizard · Fire Elemental · company, 7 workers", company, []))
-            masterSheetWritePNG(company, to: "\(outputDir)/familiar-company-wizard.png")
-        }
-        masterSheetWriteSheet(cells, columns: 4, to: "\(outputDir)/familiar-effects-sheet.png", legend: "Each cell: a round-2 familiar alone in the worker slot at the frame where its art covers the most area. The last cell is a Fire Elemental company.")
-    }
-
-    /// Each familiar's entrance in its company, as a strip of key ticks: a company of three, then the fourth worker joins, the row slides to
-    /// its new places as the gap opens and the newcomer's entrance plays. The Necromancer's row adds a fifth worker, which moves its company
-    /// from 1.5x to 1.25x. Named by RENDER_ONLY=familiar-entrance-sheet; writes `familiar-entrance-sheet.png`, and with it every tick of each
-    /// class's join (0.05 s apart, from the join to 2 s) as `entrance-frames/<class>/NNN.png` for the light review page.
-    @MainActor
-    private static func familiarEntranceSheet(_ outputDir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("familiar-entrance-sheet") == true else {
-            return
-        }
-        warmUpFirstWindow()
-        let ticks: [TimeInterval] = [0, 0.1, 0.2, 0.3, 0.45, 0.7, 1.0, 2.0]
-        var rows: [(classID: String, before: Int, after: Int)] = familiarEntranceClasses.map { (classID: $0, before: 3, after: 4) }
-        rows.append((classID: "necromancer", before: 4, after: 5))
-        var cells: [(label: String, image: CGImage, guides: [CGFloat])] = []
-        for row in rows {
-            for tick in ticks {
-                guard let shot = familiarEntranceShot(classID: row.classID, before: row.before, after: row.after, at: tick) else {
-                    print("FAMILIAR-ENTRANCE \(row.classID) \(row.before)->\(row.after) +\(tick): no shot")
-                    continue
-                }
-                cells.append(("\(row.classID) \(row.before)→\(row.after) · +\(tick)s", shot, []))
-            }
-        }
-        for classID in familiarEntranceClasses {
-            let folder = "\(outputDir)/entrance-frames/\(classID)"
-            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-            for frame in 0...40 {
-                guard let shot = familiarEntranceShot(classID: classID, before: 3, after: 4, at: TimeInterval(frame) * TrackerAvatarEntrance.playbackTickSeconds) else {
-                    continue
-                }
-                masterSheetWritePNG(shot, to: "\(folder)/\(String(format: "%03d", frame)).png")
-            }
-        }
-        masterSheetWriteSheet(cells, columns: ticks.count, to: "\(outputDir)/familiar-entrance-sheet.png",
-                              legend: "Each row: a company of three, then the fourth worker joins at +0 s (the row slides as the gap opens, and the newcomer's entrance starts at +0.1 s). The Necromancer's row adds a fifth worker, which moves its company from 1.5x to 1.25x.")
-    }
-
-    /// The classes whose familiars have entrances, in the order the strip lists them.
-    private static let familiarEntranceClasses = ["barbarian", "bard", "cleric", "druid", "fighter", "necromancer", "paladin", "ranger", "rogue", "sorcerer", "wizard"]
-
-    /// One master's company `tick` seconds after its newest worker joins: `before` workers, then `after` (the newest joining at time zero of the
-    /// strip). The companies' clock is set by hand, so each cell shows the state at its tick. Cropped to the familiars' band at 2x.
-    @MainActor
-    private static func familiarEntranceShot(classID: String, before: Int, after: Int, at tick: TimeInterval) -> CGImage? {
-        var now: TimeInterval = 0
-        let clock: () -> TimeInterval = { now }
-        let master = try! testFixtureRow(["id": "qm-m", "title": classID, "session_type": "master", "class": classID, "state": "idle"])
-        let workers = { (count: Int) in
-            (0..<count).map { index -> TrackerSession in
-                try! testFixtureRow(["id": "qm-w\(index)", "title": "Worker \(index)", "session_type": "worker", "parent_id": "qm-m",
-                                     "class": classID, "state": "idle"])
-            }
-        }
-        let avatar = TrackerAvatarStage(clock: clock)
-        let company = TrackerCompanyStage(clock: clock)
-        let previous = [master] + workers(before)
-        let current = [master] + workers(after)
-        avatar.observe(sessions: previous, attachedID: "qm-m")
-        company.observe(sessions: previous, attachedID: "qm-m")
-        now = 10
-        avatar.observe(sessions: current, attachedID: "qm-m")
-        company.observe(sessions: current, attachedID: "qm-m")
-        now = 10 + tick
-        company.observe(sessions: current, attachedID: "qm-m")
-
-        let slot = CGSize(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-        let margin = familiarSheetMargin
-        let host = NSHostingView(rootView: TrackerCompanySlot(avatar: avatar, company: company))
-        host.frame = NSRect(x: margin, y: margin, width: slot.width, height: slot.height)
-        let container = NSView(frame: NSRect(origin: .zero, size: CGSize(width: slot.width + 2 * margin, height: slot.height + 2 * margin)))
-        container.wantsLayer = true
-        container.layer?.backgroundColor = AppPalette.window.cgColor
-        container.addSubview(host)
-        let window = HeadlessWindow(size: container.frame.size, scale: 2)
-        window.contentView = container
-        window.show()
-        defer { window.orderOut(nil) }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        guard let whole = masterSheetCapture(container) else {
-            return nil
-        }
-        // The familiars stand in the slot's bottom band: crop to it, from the slot's left edge, at the capture's scale.
-        let scale = CGFloat(whole.width) / container.frame.width
-        let band = CGRect(x: margin * scale, y: (container.frame.height - margin - familiarBandHeight) * scale,
-                          width: slot.width * scale, height: familiarBandHeight * scale)
-        return whole.cropping(to: band)
+        masterSheetWriteSheet(cells, columns: 4, to: "\(outputDir)/familiar-effects-sheet.png", legend: "Each cell: a round-2 familiar alone in the worker slot at the frame where its art covers the most area.")
     }
 
     /// The part of the slot the familiars stand in, from its baseline up, in points: a familiar's figure is well under it.
@@ -809,27 +678,6 @@ enum RenderPreview {
             best = (image, area)
         }
         return best?.image
-    }
-
-    /// A seven-worker Fire Elemental company, four working, in a wizard's shell, shown and captured after its effects have started.
-    @MainActor
-    private static func familiarCompanyShot() -> CGImage? {
-        let titles = ["Ledger sync", "Search index", "Tray icon polish", "Docs pass 2", "Nightly build", "Familiar app", "Avatar switch"]
-        let working = [true, false, true, false, true, false, true]
-        let slot = CGSize(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-        let margin = familiarSheetMargin
-        let host = NSHostingView(rootView: companyCell(classID: "wizard", workers: titles.count, titles: titles, working: working))
-        host.frame = NSRect(x: margin, y: margin, width: slot.width, height: slot.height)
-        let container = NSView(frame: NSRect(origin: .zero, size: CGSize(width: slot.width + 2 * margin, height: slot.height + 2 * margin)))
-        container.wantsLayer = true
-        container.layer?.backgroundColor = AppPalette.window.cgColor
-        container.addSubview(host)
-        let window = HeadlessWindow(size: container.frame.size, scale: 2)
-        window.contentView = container
-        window.show()
-        defer { window.orderOut(nil) }
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-        return masterSheetCapture(container)
     }
 
     /// Artifact rows at rest, under the pointer, on the keyboard cursor, and a missing file under the pointer. The
@@ -1490,13 +1338,19 @@ enum RenderPreview {
     /// The worker log as `Worker Chat.png` draws it: four workers under one master, the Action filter on Message,
     /// Status and Summon, and the All tab selected. With more `workers` the extra ones are named "Worker 06" on.
     @MainActor
-    private static func workerLogStore(workers: Int = 4, filtered: Bool = true) -> WorkerChatStore {
+    private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil) -> WorkerChatStore {
         let store = WorkerChatStore()
         let named = [("Fix UI Bug", "claude"), ("Implement-ABC-123", "codex"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "codex")]
         let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
             + (1...workers).map { index in
                 let (title, agent) = index <= named.count ? named[index - 1] : (String(format: "Worker %02d", index), index.isMultiple(of: 2) ? "claude" : "codex")
-                return TrackerSession(id: "w\(index)", title: title, repoName: "Repo", agent: agent, role: "worker", parentID: "m")
+                // With familiars the workers are wizards in different states, so the sprites play their poses; the done one is dimmed.
+                let states = ["working", "idle", "done", "blocked", "working"]
+                return TrackerSession(
+                    id: "w\(index)", title: title, repoName: "Repo", sessionClass: familiars ? "wizard" : "", agent: agent, role: "worker",
+                    state: familiars ? states[(index - 1) % states.count] : "idle", parentID: "m",
+                    elapsedSince: familiars ? Date().addingTimeInterval(-60) : nil, healthScore: health
+                )
             }
         guard let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) else {
             return store
@@ -1535,8 +1389,8 @@ enum RenderPreview {
     /// The dock under its top bar; `menuOpen` adds the dropdown with its cursor on row `cursor`, and `selected` picks a
     /// worker's tab.
     @MainActor
-    private static func workerLogDockView(menuOpen: Bool, workers: Int = 4, cursor: Int = 0, filtered: Bool = true, selected: String? = nil, fullTranscript: Bool = false) -> DockShellView {
-        let store = workerLogStore(workers: workers, filtered: filtered)
+    private static func workerLogDockView(menuOpen: Bool, workers: Int = 4, cursor: Int = 0, filtered: Bool = true, selected: String? = nil, fullTranscript: Bool = false, familiars: Bool = false, health: Double? = nil) -> DockShellView {
+        let store = workerLogStore(workers: workers, filtered: filtered, familiars: familiars, health: health)
         store.selectWorker(selected)
         if fullTranscript {
             store.toggleFullTranscript()
@@ -1710,15 +1564,26 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// The tab row alone on the dock's fill: `workers` tabs after All, `selected` (a worker id, or nil for All) bold, and
-    /// `hovered` (a tab's index) under the pointer.
+    /// One wizard's familiar entering on its pill, at `ticks` playback ticks from the pill landing, left to right: the same figure and pill in each.
     @MainActor
-    private static func workerLogTabsView(workers: Int, selected: String?, focused: Bool = true, hovered: Int? = nil) -> some View {
-        let names = ["Implement ABC-123", "Fix UI Bug", "Review API", "Add Tests", "Update Docs", "Audit Security", "Write Changelog", "Check Migrations", "Triage Reports"]
-        let list = (1...workers).map { WorkerLogWorker(id: "w\($0)", name: names[($0 - 1) % names.count]) }
-        return WorkerLogTabRow(workers: list, selectedID: selected, areaFocused: focused, previewHoveredIndex: hovered, onSelect: { _ in })
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(AppPalette.panel.swiftUI)
+    private static func workerLogEntranceView() -> some View {
+        let familiar = WorkerLogSpriteStage.Familiar(id: "w1", classID: "wizard", dimmed: false, pose: .idle, beat: 0, finish: nil, enter: nil)
+        let tick = TrackerAvatarEntrance.playbackTickSeconds
+        let ticks = [0, 2, 4, 6, 8, 10, 14]
+        return HStack(alignment: .bottom, spacing: Space.item) {
+            ForEach(ticks, id: \.self) { count in
+                VStack(spacing: WorkerLogTabMetrics.bandGap) {
+                    ZStack(alignment: .bottom) {
+                        WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: 2, entrance: Double(count) * tick)
+                    }
+                    .frame(width: 80, height: 100, alignment: .bottom)
+                    PillTab(title: "tick \(count)", icon: nil, look: .tab(selected: false, areaFocused: true), selected: false, help: "", accessibilityLabel: "", width: 80)
+                }
+            }
+        }
+        .padding(Space.item)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .background(AppPalette.panel.swiftUI)
     }
 
     /// The chat feed's rows (static, so the off-screen renderer sees them all) over the dock's panel fill.
@@ -2207,237 +2072,24 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// A master with one, six and nine workers, for four classes, in the tracker's own slot: the Wizard with Fire Elementals, the Ranger with
-    /// Hawks, the Fighter with War Hounds at 75%, and the Barbarian with Bears. Each row feeds its own stages, as the tracker does.
-    /// Named by RENDER_ONLY=master-company.
-    /// Every class's company at one worker, three workers, its full row (the user's spacing designs' capacity) and two past it (the "+n"
-    /// marker), each in its slot.
-    @MainActor
-    private static func masterCompanyView() -> some View {
-        let rows: [(classID: String, full: Int)] = [
-            ("barbarian", 5), ("bard", 7), ("cleric", 7), ("druid", 6), ("fighter", 6), ("necromancer", 7),
-            ("paladin", 6), ("ranger", 8), ("rogue", 6), ("sorcerer", 6), ("wizard", 7),
-        ]
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(rows, id: \.classID) { row in
-                HStack(spacing: 0) {
-                    Text(row.classID).font(Font(AppFonts.monoSmall)).frame(width: 90, alignment: .leading)
-                    ForEach([1, 3, row.full, row.full + 2], id: \.self) { count in
-                        // The room under the slot holds the familiars' drop below the feet, as the banner gap does in the tracker.
-                        companyCell(classID: row.classID, workers: count)
-                            .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-                            .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-                    }
-                }
-            }
-        }
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The Necromancer, the Barbarian and the Ranger, one column each: one worker, the 1.5x full row, one more, the 1.25x full row plus one, and
-    /// the 1x full row plus one, which the "+n" marker counts. Each row is labelled with the size the company drew it at. Named by
-    /// RENDER_ONLY=familiar-company-tiers.
-    @MainActor
-    private static func familiarCompanyTiersView() -> some View {
-        HStack(alignment: .top, spacing: Space.item) {
-            ForEach(["necromancer", "barbarian", "ranger"], id: \.self) { classID in
-                familiarCompanyTiersColumn(classID: classID)
-            }
-        }
-        .padding(Space.item)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// One class's column of the company sizes, from its shipped sizes (largest first): the counts are one worker, each size's full row and one
-    /// more than the 1.5x and 1.25x rows and the 1x row.
-    @MainActor
-    private static func familiarCompanyTiersColumn(classID: String) -> some View {
-        let sizes = TrackerAvatarLibrary.companions[classID] ?? []
-        let rows = sizes.compactMap { $0.animation.companyRow }
-        let base = sizes.last?.animation.scalePercent ?? 100
-        // A count that repeats (the Werebear's 1.25x row is its 1.5x row, so its one-more count is the 1x row's) shows once.
-        let steps = rows.count == 3 ? [1, rows[0].capacity, rows[0].capacity + 1, rows[1].capacity + 1, rows[2].capacity + 1] : [1]
-        let counts = steps.reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
-        return VStack(alignment: .leading, spacing: 0) {
-            Text("\(classID) · \(SessionClass(rawValue: classID)?.familiarName ?? classID)")
-                .font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
-                .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-            ForEach(Array(counts.enumerated()), id: \.offset) { _, count in
-                let index = TrackerCompanyLayout.sizeIndex(count: count, rows: rows) ?? 0
-                let overflow = max(0, count - rows[index].capacity)
-                let size = String(format: "%g", sizes[index].animation.scalePercent / base) + "x"
-                HStack(spacing: 0) {
-                    Text("\(count) \(count == 1 ? "worker" : "workers")  \(size)\(overflow > 0 ? " +\(overflow)" : "")")
-                        .font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
-                        .frame(width: 150, alignment: .leading)
-                    companyCell(classID: classID, workers: count)
-                        .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-                }
-                .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-            }
-        }
-    }
-
-    /// One class's company as the worker count grows, from none to its full row plus one, each row in the tracker's own slot and labelled with
-    /// its count. A thin guide marks the slot's middle. Named by RENDER_ONLY=company-sequence-<class>.
-    @MainActor
-    private static func companySequenceView(classID: String, full: Int) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(0...(full + 1), id: \.self) { count in
-                HStack(spacing: 0) {
-                    Text("\(count) \(count == 1 ? "worker" : "workers")").font(Font(AppFonts.monoSmall))
-                        .foregroundStyle(AppPalette.text.swiftUI).frame(width: 70, alignment: .leading)
-                    companyCell(classID: classID, workers: count)
-                        .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-                        .overlay(alignment: .leading) {
-                            Rectangle().fill(AppPalette.line.swiftUI.opacity(0.5))
-                                .frame(width: 1, height: TrackerAvatarMetrics.slotHeight)
-                                .offset(x: TrackerAvatarMetrics.slotWidth / 2)
-                        }
-                }
-                .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-            }
-        }
-        .padding(.leading, Space.item)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The Necromancer and the Barbarian with worker names over their working familiars, at one, three, a full row and a full row plus one.
-    /// The workers are a mix of working and idle, so only the working ones have names; a second row points at the idle second worker of a
-    /// full row, whose name shows. The titles are invented, of mixed lengths up to 16 characters. Named by RENDER_ONLY=name-tags.
-    @MainActor
-    private static func companyNameTagsView() -> some View {
-        let titles = ["Familiar app", "Avatar switch", "Elemental FX", "Ledger sync", "Nightly build", "Search index", "Tray icon polish", "Docs pass 2"]
-        let busy = [true, false, true, true, false, true, true, false]
-        let rows: [(classID: String, full: Int)] = [("necromancer", 7), ("barbarian", 5)]
-        return VStack(alignment: .leading, spacing: Space.item) {
-            ForEach(rows, id: \.classID) { row in
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach([1, 3, row.full, row.full + 1], id: \.self) { count in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("\(row.classID) \(count)").font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
-                            companyCell(classID: row.classID, workers: count, titles: titles, working: busy)
-                                .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-                                .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-                        }
-                    }
-                }
-            }
-            // A full row with the pointer over its idle second worker: that familiar's name shows, the others are as above.
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(rows, id: \.classID) { row in
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("\(row.classID) \(row.full), hovered").font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
-                        companyCell(classID: row.classID, workers: row.full, titles: titles, working: busy, hovered: "qm-w1")
-                            .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-                            .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-                    }
-                }
-            }
-        }
-        .padding(Space.item)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The Paladin (a dark master) and the Cleric (a light one) with one, two, three workers and a full row, their workers idle so no name
-    /// covers a figure. Named by RENDER_ONLY=company-outline.
-    @MainActor
-    private static func companyOutlineView() -> some View {
-        let rows: [(classID: String, full: Int)] = [("paladin", 6), ("cleric", 7)]
-        let idle: [Bool] = [false]
-        return VStack(alignment: .leading, spacing: Space.item) {
-            ForEach(rows, id: \.classID) { row in
-                let counts = [1, 2, 3, row.full]
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(counts, id: \.self) { count in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("\(row.classID) \(count)").font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
-                            companyCell(classID: row.classID, workers: count, working: idle)
-                                .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-                                .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(Space.item)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// Each elemental's five poses in the worker slot, then its company at its full row. Named by RENDER_ONLY=elemental-effects.
+    /// Each elemental's five poses in the worker slot. Named by RENDER_ONLY=elemental-effects.
     @MainActor
     private static func elementalEffectsView() -> some View {
         let familiars = TrackerAvatarSprites.bundledFamiliars()
-        let rows: [(classID: String, full: Int)] = [("sorcerer", 6), ("wizard", 7)]
+        let rows = ["sorcerer", "wizard"]
         return VStack(alignment: .leading, spacing: Space.item) {
-            ForEach(rows, id: \.classID) { row in
+            ForEach(rows, id: \.self) { classID in
                 HStack(spacing: 0) {
-                    Text(row.classID).font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
+                    Text(classID).font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
                         .frame(width: 90, alignment: .leading)
                     ForEach(TrackerAvatarPose.familiarPoses, id: \.self) { pose in
-                        TrackerAvatarSlot(pose: pose, sprites: familiars[row.classID])
+                        TrackerAvatarSlot(pose: pose, sprites: familiars[classID])
                             .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
                     }
                 }
-                HStack(spacing: 0) {
-                    Text("company \(row.full)").font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
-                        .frame(width: 90, alignment: .leading)
-                    companyCell(classID: row.classID, workers: row.full)
-                        .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-                        .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-                }
             }
         }
         .background(AppPalette.window.swiftUI)
-    }
-
-    /// Every class's company with one worker, four to a row: each in its slot and labelled with its class. A thin guide marks the slot's middle,
-    /// the master's body column, where one worker's row stands centred. Named by RENDER_ONLY=company-first-worker.
-    @MainActor
-    private static func companyFirstWorkerView() -> some View {
-        let classes = SessionClass.allCases.map(\.rawValue)
-        return VStack(alignment: .leading, spacing: Space.item) {
-            ForEach(Array(stride(from: 0, to: classes.count, by: 4)), id: \.self) { start in
-                HStack(alignment: .top, spacing: Space.item) {
-                    ForEach(Array(classes[start..<min(start + 4, classes.count)]), id: \.self) { classID in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(classID).font(Font(AppFonts.monoSmall)).foregroundStyle(AppPalette.text.swiftUI)
-                            companyCell(classID: classID, workers: 1)
-                                .frame(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-                                .overlay(alignment: .leading) {
-                                    Rectangle().fill(AppPalette.line.swiftUI.opacity(0.5))
-                                        .frame(width: 1, height: TrackerAvatarMetrics.slotHeight)
-                                        .offset(x: TrackerAvatarMetrics.slotWidth / 2)
-                                }
-                                .padding(.bottom, TrackerListMetrics.avatarBannerGap)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(Space.item)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// One master's company: its stages fed with the master and its workers, drawn as the tracker draws them. `working`, when given, says
-    /// which workers are busy, by index cycling through it; the others are idle.
-    @MainActor
-    private static func companyCell(classID: String, workers count: Int, titles: [String]? = nil, working: [Bool]? = nil,
-                                    hovered: String? = nil) -> some View {
-        let master = try! testFixtureRow(["id": "qm-m", "title": classID, "session_type": "master", "class": classID, "state": "working"])
-        let workers = (0..<count).map { index -> TrackerSession in
-            let title = titles.map { $0[index % $0.count] } ?? "Worker \(index)"
-            let busy = working.map { $0[index % $0.count] } ?? true
-            return try! testFixtureRow(["id": "qm-w\(index)", "title": title, "session_type": "worker", "parent_id": "qm-m", "class": classID, "state": busy ? "working" : "idle"])
-        }
-        let avatar = TrackerAvatarStage(clock: { 0 })
-        let company = TrackerCompanyStage(clock: { 0 })
-        avatar.observe(sessions: [master] + workers, attachedID: "qm-m")
-        company.observe(sessions: [master] + workers, attachedID: "qm-m")
-        if let hovered {
-            company.setPointer(over: hovered, inside: true)
-        }
-        return TrackerCompanySlot(avatar: avatar, company: company)
     }
 
     /// A session row from a JSON object, as the tracker decodes its sessions. For the render fixtures.

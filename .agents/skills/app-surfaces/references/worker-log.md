@@ -21,13 +21,13 @@
   blank, chip included. It sits on the top bar's bottom edge, `Space.item` under the title (`PanelHeaderMetrics`), and
   stays there whatever the feed is doing (first read pending or failed, empty, lines). The feed fades in under its header,
   the bar and the chip when there is one, over its `topInset` (the Quest Log's overflow mask), so lines scrolled up under
-  it are never cut hard. A feed's first line sits `PanelHeaderMetrics.contentGap` (20) under the worker tag or the chip, or
-  `PanelHeaderMetrics.bodyTopInset` (10) under the bar with neither, and the fade covers that band. The feed and the
+  it are never cut hard. A feed's first line sits `PanelHeaderMetrics.contentGap` (20) under the chip, or
+  `PanelHeaderMetrics.bodyTopInset` (10) under the bar without one, and the fade covers that band. The feed and the
   scrolling Action dropdown also use the shared bottom fade while more rows lie below.
-- The worker tag (`WorkerTagView`, from `Chat Worker Tag.png`) is pinned under the chip, `contentGap` (20) under it, or
-  `bodyTopInset` (10) under the bar with no chip, and over the feed. It names the worker whose tab is selected, or a
-  master's only worker, whose tabs are hidden; the All tab never shows it (`WorkerTag.resolve`, held in
-  `WorkerChatStore.tag`). Switching workers swaps the tag at once: it is one view per worker, so its ring never plays
+- The worker tag (`WorkerTagView`, from `Chat Worker Tag.png`) stands in the bottom block, over the pill tabs, at the top of the
+  band (below). It names the worker whose tab is selected, or a master's only worker, whose tabs are hidden; the All tab never
+  shows it (`WorkerTag.resolve`, held in `WorkerChatStore.tag`). The feed ends where the block begins, so its lines never run
+  under the plate. Switching workers swaps the tag at once: it is one view per worker, so its ring never plays
   the previous worker's exit or crossfade. The plate is 50 high and as wide as the log's content: `item` fill, a 1pt `line` border, a notch
   cut from each corner, the raised shadow. On it the tracker's worker disc and status ring (a worker with no known class
   shows its agent's logo), then the worker's whole title, not the capped name the tabs and lines draw, over
@@ -38,6 +38,9 @@
   while the worker works, so an idle, stopped, blocked or done worker has none. The time sits on the title's baseline in
   every mode (`WorkerTagMetrics.timeBaseline` is `titleBaseline`, as the TUI mock draws it), so nothing moves when a worker
   switches between headless and a TUI. The model line runs on under the time's column; the title stops short of it.
+  When the worker reports a health score (`WorkerTag.healthScore`, the tracker row's `health`), ten pips run along the plate's lower
+  edge as on the tracker plates (`TrackerHealthPips` frames, `drawHealthPips`, `AppPalette.health`, clipped to the plate, drawn
+  under the border); with no score the plate is as before.
   A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a
   TUI badge, right-aligned on the detail line's baseline under the time (from the user's `chat-worker-tag-tui.png`): the
   `disc-shell-terminal` line icon through `AppIcon`, `WorkerTagMetrics.modeGap` (5), then "TUI" in the chat font, the
@@ -98,9 +101,10 @@
   colour: `working`, `done`, `blocked`), "Received [Scroll of Orders]", "Used [Debriefing Stone]: text", "Cast [Bash] [Read](x3)",
   "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)", "Blocked by [Guard]: pkill node (process-kill)". A new
   kind of line takes a verb and a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
-- The Worker Log's worker tabs (`WorkerLogTabRow`, from `Tabs (Simple).svg`) are pinned to the bottom of the panel: All, then
-  one text tab per worker of the attached master in tracker order (`WorkerChatStore.workers`), the feed's chat
-  font (`AppFonts.workerTab`), a diamond (the `line` colour) between them (`TextTabMetrics.separatorGap` on each side). They take a `TextTabLook`. One tab is
+- The Worker Log's worker tabs (`WorkerLogTabRow`) are the shared pill tabs (`PillTab`, `PillTabs.swift`), pinned to the bottom of the
+  panel: All, then one pill per worker of the attached master in tracker order (`WorkerChatStore.workers`). The selected tab is the
+  filled pill (`OutlineLook.tab`), the same for All and for a worker. A pill is as wide as its label plus `WorkerLogTabMetrics.labelPadding`
+  each side, and never narrower than the familiar standing on it (`WorkerLogTabLayout`, Core). One tab is
   selected (`WorkerLogFilter.workerID`, nil for All): All shows every worker's lines, a worker's tab only that worker's,
   and it ANDs with the Action ticks. The tab is kept per master (it names that master's workers; in memory only), unlike
   the Action ticks, and falls back to All when its worker goes away. Hidden while the master has fewer than two workers (All plus one tab adds nothing;
@@ -113,13 +117,33 @@
   defaults bind them to previous_tab and next_tab. They change the attached master's tab through `WorkerChatStore.moveTab(by:)`,
   the state a click or `[` changes. A press takes its step only when `WorkerChatStore.windowTabStep` gives one: the Worker Log
   is on screen (its bottom panel holds it and Zen Mode is off) and the row shows. With the log hidden, or fewer than two
-  workers, the chords do nothing: the press passes on and the menu item is disabled. They show no feedback. The feed ends where
-  the row begins; the row's height, baseline and bottom inset are `TextTabMetrics` and `WorkerLogTabMetrics` (`reserved`,
-  `bottomInset`). Tabs too many for the
-  panel scroll sideways with no scroller, in a view inset by `WorkerLogTabMetrics.sideInset` (the bottom corners' scoop
-  radius plus `Space.item`, 35, a scoop exception to `PanelMetrics.contentInset`): the scoop reaches about 25 in along the
-  row's bottom edge, so every tab, clipped or not, stays 10 clear of it; a side
-  with hidden tabs fades out over `TextTabMetrics.fadeWidth`, as the feed's top does. A change of selection scrolls it to the middle. The empty state stays centred in the room above the row.
+  workers, the chords do nothing: the press passes on and the menu item is disabled. They show no feedback.
+  Tabs too many for the panel scroll sideways with no scroller (`TabStripScroll`, shared with the text tabs), in a view inset by
+  `WorkerLogTabMetrics.sideInset` (the bottom corners' scoop radius plus `Space.item`, 35, a scoop exception to
+  `PanelMetrics.contentInset`): the scoop reaches about 25 in along the row's bottom edge, so every tab, clipped or not, stays 10
+  clear of it; a side with hidden tabs fades out over `TextTabMetrics.fadeWidth`, as the feed's top does, and covers the familiars
+  standing on the pills. A change of selection scrolls it to the middle. The empty state stays centred in the room above the row.
+- **Familiars on the tabs.** The bottom block is a band over the pill row (`WorkerLogTabMetrics.bandGap`, 10, apart). Each worker whose
+  class has a familiar stands in its band, centred over its own pill and scrolling with it, on the All tab; over All stand the master's
+  worker count in a chip and the small portrait of its familiar (`WorkerLogAllMarker`, the old "+n" marker's look). Only the All tab
+  shows the marker. The art is the familiar's small art (`Resources/Familiars/<class>/company/<size>`): 1x on a pill, 1.5x beside the tag
+  (`WorkerLogSpriteSize`), drawn one backing pixel to an art pixel (`WorkerLogSprite.pixelPoints`) so it stays crisp. Each familiar plays its
+  worker's pose through its own `TrackerAvatarDirector`, fed by `WorkerLogSpriteStage` (App) with the rules a worker's familiar in the
+  tracker's avatar slot has; a done worker's familiar is dimmed with `Token.Opacity.dimmed` (`WorkerLogSprite.isDimmed`, done only).
+  With a worker's tab selected the pills show no familiars: that worker's stands left of the tag, at the top-left of the band. The band's height
+  is the tallest figure at the focus size, rounded up to `bandStep` (5), or the tag, whichever is taller (`WorkerLogSprite.bandHeight`), so
+  the bottom row keeps its height between All and a worker's tab; a master with a lone worker has the band and the tag but no pills.
+- **The slide.** Selecting a tab slides that worker's familiar from its pill to its place beside the tag over `MotionStep.standard`,
+  easing out, snapped to the device grid; returning to All slides it back to its pill. It draws at the size it is heading for (the size
+  pops at the start, there is no art between). Reduce Motion and the log's first sight skip it (`WorkerLogSpriteMotion`, Core, keeps the
+  baseline). `WorkerLogTabPositions` holds where each pill stood, read as the row lays out and scrolls.
+- **Joins and leaves.** A worker that joins the attached master's row fades its pill in while the row opens room for it (the pills after it
+  slide over), over `MotionStep.standard`; then its familiar's entrance plays on the landed pill (`TrackerAvatarEntranceRig`, the
+  entrance of the 1x art's `animation.json`, `TrackerAvatarEntrance` in Core), and the familiar stands on its pose where it ends. A familiar
+  with no entrance art appears on the landed pill. A worker that leaves fades its pill and familiar out while the row closes the gap.
+  Nothing plays when the log is first seen, when the attached master changes, when the master had no worker before, or under Reduce Motion
+  (`WorkerLogTabsMotion`, Core, decides the timing; `WorkerLogSpriteStage.entries` merges the leavers back into the row). The
+  tab row redraws on every frame only while one is playing.
 - With the Worker Log focused and its Action dropdown closed, Return or keypad Enter attaches the only worker or the
   selected worker tab's session and focuses the terminal, using the tracker's activation path (including continue for a
   stopped session, and the switch of a headless worker to its TUI under the attach veil). The All tab has no attachment target. With the dropdown open, Return ticks its Action row.

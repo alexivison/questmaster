@@ -15,6 +15,7 @@ struct WorkerTagTests {
         theTimeStaysInTheTrackersUnits()
         onlyATUIWorkerCarriesTheBadge()
         theTagTakesItsPortraitFromTheWorkersClass()
+        theTagCarriesTheWorkersHealthScore()
         theStoreFollowsTabsAndRows()
         theStoreHasNoTagUnattachedOrWithoutWorkers()
         theTagIsEqualUntilWhatItDrawsChanges()
@@ -176,6 +177,22 @@ struct WorkerTagTests {
 
     /// Equal tags draw the same, and a tag differs as soon as one drawn field differs. A snippet, a repo path, or an
     /// elapsed text that a known turn start makes unread, leaves the tag equal.
+    /// The pips under the title follow the worker's health score: a row with none has none, and a new score is a change the tag draws.
+    private static func theTagCarriesTheWorkersHealthScore() {
+        let base = row("w1", state: "working", since: now)
+        expect(tag(base).healthScore == nil, "a worker with no health score has none on its tag")
+        var scored = base
+        scored.healthScore = 0.62
+        expect(tag(scored).healthScore == 0.62, "the tag carries the worker's score")
+        expect(tag(base) != tag(scored), "a new score should make the tag differ, so its pips redraw")
+        var other = scored
+        other.healthScore = 0.2
+        expect(tag(scored) != tag(other), "a changed score should make the tag differ")
+        var reason = scored
+        reason.healthScoreReason = "context is filling"
+        expect(tag(scored) == tag(reason), "a reason the tag does not draw leaves it equal")
+    }
+
     private static func theTagIsEqualUntilWhatItDrawsChanges() {
         let base = row("w1", title: "Worker", state: "working", since: now, model: "claude-haiku-5-5", effort: "max", mode: "headless")
         let tag = WorkerTag(worker: base, title: "Worker")

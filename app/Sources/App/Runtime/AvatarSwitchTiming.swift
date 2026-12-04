@@ -11,7 +11,7 @@ import SwiftUI
 /// - Prefetch: the tracker's prefetch settles first (`AVATAR_SWITCH_NOWAIT=1` skips the wait, to time a switch right after a payload).
 /// - Switch: the tracker, hosted headless as the app hosts it, is switched with `setCurrentTerminalSessionID`, the call an attach makes.
 ///   `notify` runs the observer that feeds the avatar; `shown` runs until a slot view has the attached art and pose.
-/// - Repeat: the same payload observed again, what each tracker update and company wake costs on the main thread.
+/// - Repeat: the same payload observed again, what each tracker update costs on the main thread.
 @MainActor
 enum AvatarSwitchTiming {
     static func runIfRequested(to dir: String) {
@@ -369,23 +369,18 @@ enum AvatarSwitchTiming {
         ))
     }
 
-    /// One master's company observed again with nothing changed: the main-thread cost each tracker update and company wake pays.
+    /// One master's avatar observed again with nothing changed: the main-thread cost each tracker update pays.
     private static func stageRepeatReport(_ log: (String) -> Void) {
         let sessions = sampleSessions()
         let avatar = TrackerAvatarStage()
-        let company = TrackerCompanyStage()
         avatar.observe(sessions: sessions, attachedID: "qm-a")
-        company.observe(sessions: sessions, attachedID: "qm-a")
         var repeats: [String] = []
         for _ in 0..<5 {
             let start = now()
             avatar.observe(sessions: sessions, attachedID: "qm-a")
-            let avatarMs = ms(since: start)
-            let companyStart = now()
-            company.observe(sessions: sessions, attachedID: "qm-a")
-            repeats.append(String(format: "%.2f+%.2f", avatarMs, ms(since: companyStart)))
+            repeats.append(String(format: "%.2f", ms(since: start)))
         }
-        log("same payload, attached qm-a, observed again (ms, avatar+company): " + repeats.joined(separator: "  "))
+        log("same payload, attached qm-a, observed again (ms, avatar): " + repeats.joined(separator: "  "))
     }
 
     /// Runs the run loop until a slot view shows `sprites` at `pose`, returning the seconds that took; nil on timeout.
