@@ -29,7 +29,7 @@ struct WorkerChatTests {
         modeLinesIgnoreWhatTheyDoNotKnow()
         modeEntriesDecodeWithAndWithoutAReason()
         guardBlocksNameTheRuleAndKeepTheirOwnLine()
-        guardBlocksNeitherFoldNorBreakTheirWorkersFolds()
+        guardBlocksEndFoldsLikeAStatus()
         actionRunCollapsesWithCountsAndNoCommas()
         actionRunSplitsAtCalendarMinute()
         timestampsKeepFormatterOrderingAndStableTies()
@@ -403,10 +403,9 @@ struct WorkerChatTests {
         expect(store.lines.allSatisfy { $0.action == .status && $0.kind == .uncut }, "blocked calls should file under Status and never be cut, got \(store.lines.map { ($0.action, $0.kind) })")
     }
 
-    /// A blocked call between a worker's orders and its Working, or between two of its calls, neither joins the fold nor
-    /// closes it: the fold keeps its first line's place and the blocked call follows it. Another worker's blocked call does
-    /// not cut a Cast run either.
-    private static func guardBlocksNeitherFoldNorBreakTheirWorkersFolds() {
+    /// A blocked call ends a worker's open orders fold and Cast run, and cuts another worker's run on the All tab, as a
+    /// status line does. Its place in time stays true, so the calls either side of it read as two runs.
+    private static func guardBlocksEndFoldsLikeAStatus() {
         let orders = makeStore()
         feed(orders, [
             entry(0, "w1", "instructions", "Write the migration first."),
@@ -415,10 +414,10 @@ struct WorkerChatTests {
         ])
         let orderTails = orders.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
-            orderTails == [" Received [Scroll of Orders]", " Blocked by [Guard]: pkill node (process-kill)"],
-            "the Working should still fold into the orders across a blocked call, got \(orderTails)"
+            orderTails == [" Received [Scroll of Orders]", " Blocked by [Guard]: pkill node (process-kill)", " Started [Working]"],
+            "a blocked call should close the orders fold, so the Working reads as its own line, got \(orderTails)"
         )
-        expect(orders.lines.first?.id == "e0", "the folded orders line keeps its own id, got \(orders.lines.first?.id ?? "none")")
+        expect(orders.lines.first?.id == "e0", "the orders line keeps its own id, got \(orders.lines.first?.id ?? "none")")
 
         let runs = makeStore()
         feed(runs, [
@@ -428,8 +427,8 @@ struct WorkerChatTests {
         ])
         let runTails = runs.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
-            runTails == [" Cast [Bash](x2)", " Blocked by [Guard]: pkill node (process-kill)"],
-            "a Cast run should fold across a blocked call, got \(runTails)"
+            runTails == [" Cast [Bash]", " Blocked by [Guard]: pkill node (process-kill)", " Cast [Bash]"],
+            "a blocked call should end a Cast run, so the calls either side read as two runs, got \(runTails)"
         )
 
         let others = makeStore()
@@ -440,9 +439,17 @@ struct WorkerChatTests {
         ])
         let otherTails = others.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
-            otherTails == [" Cast [Bash](x2)", " Blocked by [Guard]: pkill node (process-kill)"],
-            "another worker's blocked call should not cut Worker One's run, got \(otherTails)"
+            otherTails == [" Cast [Bash]", " Blocked by [Guard]: pkill node (process-kill)", " Cast [Bash]"],
+            "another worker's blocked call should cut Worker One's run, got \(otherTails)"
         )
+
+        let statusOthers = makeStore()
+        feed(statusOthers, [
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w2", "status", "done"),
+            entry(2, "w1", "action", "Bash"),
+        ])
+        expect(statusOthers.lines.count == others.lines.count, "another worker's status should cut a run the same way as its blocked call, got \(statusOthers.lines.count) lines")
     }
 
     /// Text is exactly `tui` or `headless`; any other mode text is skipped, and a reason is only read on a return. A mode

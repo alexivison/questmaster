@@ -119,7 +119,8 @@ struct WorkerChatRecord: Equatable {
         /// the user had left the TUI idle.
         case mode(toTUI: Bool, idle: Bool)
         /// A call the guard blocked: `text` is the command, `rule` the guard rule it broke ("" when the entry names none).
-        /// It is a line of its own on every tab and never folds into a Cast run or an orders line, nor breaks one.
+        /// It is a line of its own on every tab. Like a status line, it ends the worker's open Cast run and orders fold, and
+        /// on the All tab it cuts another worker's run.
         case guardBlock(rule: String)
     }
 
@@ -188,22 +189,14 @@ public enum WorkerChatLineBuilder {
             case .record(let record): record.kind.lineKind
             }
         }
-
-        /// A blocked call, which no fold reads past (see `build`).
-        var isGuardBlock: Bool {
-            if case .record(let record) = body, case .guardBlock = record.kind {
-                return true
-            }
-            return false
-        }
     }
 
     /// `records` must already be in chronological order. Same-worker actions in one minute fold
     /// unless a same-worker non-action or earlier-arriving other-worker line follows the run. An `instructions`
     /// record absorbs the same worker's next record when that is a `working` status (the turn the orders started), so
     /// the two show as one line; other workers' lines in between leave the fold open, and any other record of the
-    /// worker, a status other than working included, closes it. A blocked call (`guardBlock`) is the exception on both
-    /// counts: it is a line of its own, and it neither closes a fold nor counts as another worker's line that breaks one.
+    /// worker, a status other than working included, closes it. A blocked call (`guardBlock`) is an ordinary non-action
+    /// line: it closes the worker's fold and breaks another worker's run, as a status line does.
     /// `home` is the folder every line shows as `~`.
     static func build(
         from records: [WorkerChatRecord],
@@ -216,10 +209,6 @@ public enum WorkerChatLineBuilder {
         var openRuns: [String: Int] = [:]
         var openOrders: [String: Int] = [:]
         for record in records {
-            if case .guardBlock = record.kind {
-                drafts.append(recordDraft(record))
-                continue
-            }
             if let index = openOrders.removeValue(forKey: record.workerID), case .status(.working) = record.kind {
                 drafts[index].sources.append(record.sequence)
                 continue
@@ -235,7 +224,7 @@ public enum WorkerChatLineBuilder {
             if let index = openRuns[record.workerID],
                case .run(var tools) = drafts[index].body,
                calendar.isDate(record.timestamp, equalTo: drafts[index].timestamp, toGranularity: .minute),
-               !drafts.dropFirst(index + 1).contains(where: { $0.workerID != record.workerID && $0.sequence < record.sequence && !$0.isGuardBlock }) {
+               !drafts.dropFirst(index + 1).contains(where: { $0.workerID != record.workerID && $0.sequence < record.sequence }) {
                 if let toolIndex = tools.firstIndex(where: { $0.name == tool }) {
                     tools[toolIndex].count += 1
                 } else {
