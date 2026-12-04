@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import QuestmasterCore
 
 struct WorkerTagTests {
@@ -16,6 +17,8 @@ struct WorkerTagTests {
         theTagTakesItsPortraitFromTheWorkersClass()
         theStoreFollowsTabsAndRows()
         theStoreHasNoTagUnattachedOrWithoutWorkers()
+        theTagIsEqualUntilWhatItDrawsChanges()
+        aPushThatChangesOnlyUndrawnFieldsDoesNotNotifyTheTag()
         print("WorkerTagTests: all tests passed")
     }
 
@@ -167,6 +170,79 @@ struct WorkerTagTests {
         expect(store.tag != nil, "the tag returns with the worker")
         _ = store.sync(selectedSessionID: nil, sessions: [master, row("w1", title: "Only worker")], isVisible: true)
         expect(store.tag == nil, "nothing attached, nothing to tag")
+    }
+
+    // MARK: - Equality
+
+    /// Equal tags draw the same, and a tag differs as soon as one drawn field differs. A snippet, a repo path, or an
+    /// elapsed text that a known turn start makes unread, leaves the tag equal.
+    private static func theTagIsEqualUntilWhatItDrawsChanges() {
+        let base = row("w1", title: "Worker", state: "working", since: now, model: "claude-haiku-5-5", effort: "max", mode: "headless")
+        let tag = WorkerTag(worker: base, title: "Worker")
+        var unseen = base
+        unseen.snippet = "A line the tag never draws"
+        unseen.repoPath = "/elsewhere"
+        unseen.duration = "9h"
+        expect(tag == WorkerTag(worker: unseen, title: "Worker"), "a change to fields the tag does not draw should leave it equal")
+        expect(tag != WorkerTag(worker: base, title: "Renamed"), "a new title should make the tag differ")
+        func differs(_ changed: TrackerSession, _ what: String) {
+            expect(tag != WorkerTag(worker: changed, title: "Worker"), "a change to \(what) should make the tag differ")
+        }
+        var other = base
+        other.id = "w2"
+        differs(other, "the worker")
+        var blocked = base
+        blocked.state = "blocked"
+        differs(blocked, "the status")
+        var agent = base
+        agent.agent = "codex"
+        differs(agent, "the agent")
+        var druid = base
+        druid.sessionClass = "druid"
+        differs(druid, "the class")
+        var model = base
+        model.model = "other-model"
+        differs(model, "the model")
+        var tui = base
+        tui.mode = "tui"
+        differs(tui, "the TUI badge")
+        var started = base
+        started.elapsedSince = now.addingTimeInterval(-60)
+        differs(started, "the turn start")
+        var idle = row("w3", state: "working")
+        idle.duration = "1m"
+        var later = idle
+        later.duration = "2m"
+        expect(WorkerTag(worker: idle, title: "Worker") != WorkerTag(worker: later, title: "Worker"), "with no turn start, a new elapsed text should make the tag differ")
+    }
+
+    /// A flag an observation callback can set. The callback is @Sendable, so it cannot mutate a captured local.
+    private final class Notified: @unchecked Sendable {
+        var raised = false
+    }
+
+    /// The store replaces the tag only when it would draw something else. A push that changes only fields the tag does
+    /// not draw notifies nothing observing the tag, and a push that changes a drawn field does.
+    private static func aPushThatChangesOnlyUndrawnFieldsDoesNotNotifyTheTag() {
+        let store = WorkerChatStore()
+        let first = row("w1", title: "Only worker", state: "working", since: now)
+        _ = store.sync(selectedSessionID: "m", sessions: [master, first], isVisible: true)
+        expect(store.tag?.worker.id == "w1", "the tag should be set before the push")
+        let notified = Notified()
+        withObservationTracking {
+            _ = store.tag
+        } onChange: {
+            notified.raised = true
+        }
+        var snippet = first
+        snippet.snippet = "The next line of activity"
+        _ = store.sync(selectedSessionID: "m", sessions: [master, snippet], isVisible: true)
+        expect(!notified.raised, "a push that changes only the snippet should not notify the tag's observers")
+        var retitled = first
+        retitled.title = "Renamed worker"
+        _ = store.sync(selectedSessionID: "m", sessions: [master, retitled], isVisible: true)
+        expect(notified.raised, "a push that changes the title should notify the tag's observers")
+        expect(store.tag?.title == "Renamed worker", "the tag should show the new title")
     }
 
     // MARK: - Fixtures
