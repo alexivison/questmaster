@@ -36,6 +36,7 @@ struct WorkerLogFilterTests {
         menuCursorMovesAndClamps()
         keysDriveTheMenu()
         tabKeysSwitchTabsWithTheMenuOpenOrClosed()
+        windowTabChordStepsOnlyWhileTheLogShowsItsRow()
         filterKeysResolveOnlyWhatTheMenuStateAllows()
         returnAttachesTheOnlyOrSelectedWorkerOutsideTheMenu()
         returningToTheMasterRestoresItsWorkerTab()
@@ -764,6 +765,35 @@ struct WorkerLogFilterTests {
         _ = pendingTab.sync(selectedSessionID: "m", sessions: tracker(workers: 2), isVisible: true)
         pendingTab.selectWorker("w2")
         expect(narrows(pendingTab.filter) && !pendingTab.isKnownEmpty, "so is a tab picked while the first read is pending")
+    }
+
+    /// ⇧⌘[ and ⇧⌘] work from anywhere, so the store decides whether they act: only while the Worker Log is on screen and the
+    /// attached master has a tab row. A step is the log's own `[` or `]`, and it wraps the same way.
+    private static func windowTabChordStepsOnlyWhileTheLogShowsItsRow() {
+        let (store, _) = openStore(entries: sampleEntries)
+        expect(store.windowTabStep(for: .next, logShown: true) == 1, "⇧⌘] should step forward with the log on screen")
+        expect(store.windowTabStep(for: .previous, logShown: true) == -1, "⇧⌘[ should step back with the log on screen")
+        expect(
+            store.windowTabStep(for: .next, logShown: false) == nil && store.windowTabStep(for: .previous, logShown: false) == nil,
+            "with the Worker Log hidden, neither chord does anything"
+        )
+
+        // All, then w1, w2 and All again; back from All wraps to w2.
+        let walk: [(WorkerLogTabChord, String?)] = [(.next, "w1"), (.next, "w2"), (.next, nil), (.previous, "w2")]
+        for (chord, workerID) in walk {
+            guard let step = store.windowTabStep(for: chord, logShown: true) else {
+                fail("the chord should step with two workers, at \(String(describing: store.filter.workerID))")
+            }
+            store.moveTab(by: step)
+            expect(store.filter.workerID == workerID, "\(chord) should select \(workerID ?? "All"), got \(String(describing: store.filter.workerID))")
+        }
+
+        let (one, _) = openStore(entries: sampleEntries, workers: 1)
+        expect(one.windowTabStep(for: .next, logShown: true) == nil, "a master with one worker has no tab row to step")
+        let alone = makeStore()
+        _ = alone.sync(selectedSessionID: "m", sessions: [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")], isVisible: true)
+        expect(alone.windowTabStep(for: .previous, logShown: true) == nil, "nor has a master with no workers")
+        expect(makeStore().windowTabStep(for: .next, logShown: true) == nil, "nor does a log with no master attached")
     }
 
     // MARK: - Helpers

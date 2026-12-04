@@ -208,6 +208,16 @@ public final class WorkerChatStore {
         refilter()
     }
 
+    /// The step a window-wide tab chord takes, or nil when it does nothing. The chords work from anywhere, so they step only
+    /// while the Worker Log is on screen (`logShown`: its panel is open and Zen Mode is off) and the attached master has a tab
+    /// row. Otherwise the press passes on untouched.
+    public func windowTabStep(for chord: WorkerLogTabChord, logShown: Bool) -> Int? {
+        guard logShown, isAttached, showsTabs else {
+            return nil
+        }
+        return chord.delta
+    }
+
     /// Return opens the only worker or the selected worker. The Action dropdown uses Return to tick its rows.
     public func workerSessionIDToAttach(for command: ListCommand?) -> String? {
         guard command == .open, isAttached, !menu.isOpen else {

@@ -6,6 +6,7 @@ struct KeymapTests {
         commandChordsAreUnique()
         editModalCommandsFollowDeleteShortcutPattern()
         regionToggleCommandsUseRedesignChords()
+        workerTabChordsAreShiftCommandBrackets()
         trackerSessionSelectBindingsUsePlainCommandDigits()
         displayGlyphOrdersModifiersAndUppercasesTheKey()
         chordMatchesTheKeyAndTheExactModifiers()
@@ -257,6 +258,30 @@ controlPageAndHalfPageChords()
         )
     }
 
+    /// ⇧⌘[ and ⇧⌘] are the braces Shift types, which is the character the key monitor reads. They are not the Worker Log's plain
+    /// `[` and `]` (`Keymap.Action.previousTab` and `nextTab`), which take no modifier, so neither chord takes the other's keys.
+    private static func workerTabChordsAreShiftCommandBrackets() {
+        expect(
+            Keymap.Command.previousWorkerTab.keyEquivalent == "{" && Keymap.Command.previousWorkerTab.modifiers == [.command, .shift],
+            "previous worker tab should be ⇧⌘{, was \(Keymap.Command.previousWorkerTab.displayGlyph)"
+        )
+        expect(
+            Keymap.Command.nextWorkerTab.keyEquivalent == "}" && Keymap.Command.nextWorkerTab.modifiers == [.command, .shift],
+            "next worker tab should be ⇧⌘}, was \(Keymap.Command.nextWorkerTab.displayGlyph)"
+        )
+        expect(
+            Keymap.Command.previousWorkerTab.displayGlyph == "⇧⌘{" && Keymap.Command.nextWorkerTab.displayGlyph == "⇧⌘}",
+            "the tab chords should read ⇧⌘{ and ⇧⌘}, were \(Keymap.Command.previousWorkerTab.displayGlyph) and \(Keymap.Command.nextWorkerTab.displayGlyph)"
+        )
+        // Shift is part of the braces, so the press keeps only ⌘.
+        let previous = press("{", [.command, .shift], keyCode: 33)
+        let next = press("}", [.command, .shift], keyCode: 30)
+        expect(!matches(previous, .previousTab) && !matches(previous, .nextTab), "⇧⌘[ must not be the log's plain [ or ]")
+        expect(!matches(next, .previousTab) && !matches(next, .nextTab), "⇧⌘] must not be the log's plain [ or ]")
+        expect(!matches(press("[", [.command], keyCode: 33), .previousTab), "⌘[ must not be the log's plain [ either")
+        expect(matches(press("[", keyCode: 33), .previousTab) && matches(press("]", keyCode: 30), .nextTab), "plain [ and ] should stay the log's tab keys")
+    }
+
     private static func trackerSessionSelectBindingsUsePlainCommandDigits() {
         expect(Keymap.Command.selectSession.count == 9, "expected nine session-select bindings, got \(Keymap.Command.selectSession.count)")
         for (index, binding) in Keymap.Command.selectSession.enumerated() {
@@ -343,6 +368,8 @@ controlPageAndHalfPageChords()
             Keymap.Command.toggleDock,
             Keymap.Command.toggleQuestLog,
             Keymap.Command.toggleWorkerChatDock,
+            Keymap.Command.previousWorkerTab,
+            Keymap.Command.nextWorkerTab,
             Keymap.Command.toggleWatcherDock,
             Keymap.Command.widenDock,
             Keymap.Command.narrowDock,

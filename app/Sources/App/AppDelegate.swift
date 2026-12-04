@@ -182,6 +182,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 toggleDock: #selector(toggleDock),
                 toggleQuestLog: #selector(toggleQuestLog),
                 toggleWorkerChatDock: #selector(toggleWorkerChatDock),
+                previousWorkerTab: #selector(previousWorkerTab),
+                nextWorkerTab: #selector(nextWorkerTab),
                 toggleWatcherDock: #selector(toggleWatcherDock),
                 focusDockTop: #selector(focusDockTopPanel),
                 focusDockBottom: #selector(focusDockBottomPanel),
@@ -207,7 +209,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             focusDockBottom: dockPanelKeyAction(.bottom),
             toggleZenMode: .anywhere { [weak self] in self?.toggleZenMode() },
             toggleWatcherDock: .anywhere { [weak self] in self?.toggleWatcherDock() },
-            returnToMaster: .anywhere { [weak self] in self?.returnToMaster() }
+            returnToMaster: .anywhere { [weak self] in self?.returnToMaster() },
+            previousWorkerTab: workerTabAction(.previous),
+            nextWorkerTab: workerTabAction(.next)
         ))
         let serveMutationClient = UnixSocketMutationClient(connection: daemonConnection)
         terminalSessionController.setRouteClient(serveMutationClient)
@@ -487,12 +491,16 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func syncWorkerChat() {
         let sessionID = runtimeStore.currentTerminalSessionID
-        let isChatDockOpen = dockPanels.bottom && dockCoordinator.state.dockContent == .workerChat
         workerChatController.sync(
             selectedSessionID: sessionID,
             sessions: isChatDockOpen ? runtimeStore.snapshot.tracker.repos.flatMap(\.sessions) : [],
             isVisible: isChatDockOpen
         )
+    }
+
+    /// Whether the bottom panel holds the Worker Log.
+    private var isChatDockOpen: Bool {
+        dockPanels.bottom && dockCoordinator.state.dockContent == .workerChat
     }
 
     /// Startup keeps the default panels in the first layout while the attached session is resolved.
@@ -852,6 +860,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         showDockContent(.workerChat)
     }
 
+    @objc private func previousWorkerTab() {
+        stepWorkerTab(.previous)
+    }
+
+    @objc private func nextWorkerTab() {
+        stepWorkerTab(.next)
+    }
+
     /// Shows or hides the top panel without touching the bottom one. Showing it takes the keys.
     @objc private func toggleWatcherDock() {
         // Also reached from MenuController's key monitor, which runs before menu validation.
@@ -900,6 +916,26 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             run: { [weak self] in self?.focusDockPanel(panel) }
         )
+    }
+
+    /// The key monitor's entry for a window-wide tab chord: it takes the press only when it steps the Worker Log's tab.
+    private func workerTabAction(_ chord: WorkerLogTabChord) -> CommandKeyAction {
+        CommandKeyAction(
+            handles: { [weak self] in self?.workerTabStep(chord) != nil },
+            run: { [weak self] in self?.stepWorkerTab(chord) }
+        )
+    }
+
+    private func stepWorkerTab(_ chord: WorkerLogTabChord) {
+        guard let step = workerTabStep(chord) else {
+            return
+        }
+        workerChatController.moveTab(by: step)
+    }
+
+    /// The step a window-wide tab chord takes now, or nil. Zen Mode hides the dock, so the Worker Log is not on screen then.
+    private func workerTabStep(_ chord: WorkerLogTabChord) -> Int? {
+        workerChatController.windowTabStep(for: chord, logShown: isChatDockOpen && !navigation.isZenMode)
     }
 
     /// Moves the keys to `panel`, when the press is the dock's (`NavigationStore.dockPanelKeyRoute`).
@@ -1382,6 +1418,13 @@ extension AppDelegate: NSMenuItemValidation {
             }
             return true
         }
+        // The tab chords work only while the Worker Log shows its row, as in the key monitor.
+        if action == #selector(previousWorkerTab) {
+            return workerTabStep(.previous) != nil
+        }
+        if action == #selector(nextWorkerTab) {
+            return workerTabStep(.next) != nil
+        }
         if action == #selector(focusRegionLeft) {
             return commandChordRoute(.left) == .shell
         }
@@ -1403,6 +1446,7 @@ extension AppDelegate: NSMenuItemValidation {
         }
         switch action {
         case #selector(toggleTracker), #selector(toggleDock), #selector(toggleWorkerChatDock),
+             #selector(previousWorkerTab), #selector(nextWorkerTab),
              #selector(toggleWatcherDock), #selector(widenDock), #selector(narrowDock),
              #selector(toggleAllWorkersCollapsed):
             return .shellChrome
