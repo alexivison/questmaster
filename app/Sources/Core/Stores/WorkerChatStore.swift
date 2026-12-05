@@ -223,7 +223,24 @@ public final class WorkerChatStore {
 
     /// Return opens the only worker or the selected worker. The Action dropdown uses Return to tick its rows.
     public func workerSessionIDToAttach(for command: ListCommand?) -> String? {
-        guard command == .open, isAttached, !menu.isOpen else {
+        guard command == .open else {
+            return nil
+        }
+        return selectedWorkerID
+    }
+
+    /// The session action a key asks for, and the worker it acts on: the only worker, or the selected tab's. The All tab of
+    /// several workers has none, so the press passes on, and so does any press while the dropdown is open.
+    public func sessionAction(for command: ListCommand?) -> (action: WorkerLogSessionAction, sessionID: String)? {
+        guard let action = WorkerLogSessionAction(command), let sessionID = selectedWorkerID else {
+            return nil
+        }
+        return (action, sessionID)
+    }
+
+    /// The worker the log's keys act on: a master's only worker (its tabs are hidden), else the selected tab's worker.
+    private var selectedWorkerID: String? {
+        guard isAttached, !menu.isOpen else {
             return nil
         }
         return workers.count == 1 ? workers.first?.id : filter.workerID

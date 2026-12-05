@@ -463,8 +463,7 @@ public final class QuestLogStore {
             return focusedAttachment.map(QuestLogEffect.openAttachment)
         case .copyID:
             return targets.isEmpty ? nil : .copy(targets)
-        case .copyURL, .copyPath, .jumpToTopPrefix, .openDiff, .refresh, .editRepo,
-             .toggleWorkersCollapsed, .toggleAllWorkersCollapsed:
+        case .copyURL, .copyPath, .jumpToTopPrefix, .openDiff, .refresh, .editRepo:
             return nil
         }
     }

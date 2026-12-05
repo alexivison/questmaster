@@ -7,31 +7,28 @@ enum TrackerRuntimeProjectionTests {
     static func run() throws {
         try questOnlyUpdatesReuseTrackerAndRows()
         try sessionUpdatesDeriveTrackerAndRowsOnce()
-        try expansionAndSelectionRecoveryUseCachedProjection()
+        try workersStayOutOfSelectableRowsAndSelectionRecoveryUseCachedProjection()
     }
 
     private static func questOnlyUpdatesReuseTrackerAndRows() throws {
         let initial = snapshot(sessions: [master(), worker()], quests: [QuestItem(id: "quest", content: "before")])
-        var projection = TrackerRenderProjection(snapshot: initial, expandedMasterIDs: ["master"])
+        var projection = TrackerRenderProjection(snapshot: initial)
         let initialTrackerCount = projection.trackerProjectionCount
-        let initialRowsCount = projection.selectableRowsProjectionCount
         let initialRows = projection.selectableRows
 
         var questUpdate = initial
         questUpdate.tracker.quests[0].content = "after"
-        let changes = projection.update(snapshot: questUpdate, expandedMasterIDs: ["master"])
+        let changed = projection.update(snapshot: questUpdate)
 
-        try expect(!changes.tracker && !changes.selectableRows, "a quest-only update should skip tracker and row projections")
+        try expect(!changed, "a quest-only update should skip the tracker and row projections")
         try expect(projection.trackerProjectionCount == initialTrackerCount, "a quest-only update rendered tracker rows")
-        try expect(projection.selectableRowsProjectionCount == initialRowsCount, "a quest-only update rebuilt selectable rows")
         try expect(projection.selectableRows == initialRows, "a quest-only update changed the selectable rows")
     }
 
     private static func sessionUpdatesDeriveTrackerAndRowsOnce() throws {
         let initial = snapshot(sessions: [master(), worker()])
-        var projection = TrackerRenderProjection(snapshot: initial, expandedMasterIDs: ["master"])
+        var projection = TrackerRenderProjection(snapshot: initial)
         let initialTrackerCount = projection.trackerProjectionCount
-        let initialRowsCount = projection.selectableRowsProjectionCount
 
         var sessionUpdate = initial
         sessionUpdate.tracker.repos[0].sessions[1].state = "working"
@@ -39,34 +36,25 @@ enum TrackerRuntimeProjectionTests {
             kind: "report",
             at: Date(timeIntervalSince1970: 1_794_880_000)
         )
-        let changes = projection.update(snapshot: sessionUpdate, expandedMasterIDs: ["master"])
+        let changed = projection.update(snapshot: sessionUpdate)
 
-        try expect(changes.tracker && changes.selectableRows, "a session update should refresh tracker and selectable rows")
+        try expect(changed, "a session update should refresh the tracker and its rows")
         try expect(projection.trackerProjectionCount == initialTrackerCount + 1, "a session update should render tracker rows once")
-        try expect(projection.selectableRowsProjectionCount == initialRowsCount + 1, "a session update should rebuild selectable rows once")
         try expect(projection.sessions[1].state == "working", "the avatar input kept the stale worker state")
         try expect(projection.sessions[1].lastExchange?.kind == "report", "the avatar input lost the worker report cue")
     }
 
-    private static func expansionAndSelectionRecoveryUseCachedProjection() throws {
+    private static func workersStayOutOfSelectableRowsAndSelectionRecoveryUseCachedProjection() throws {
         let initial = snapshot(sessions: [master(), worker()])
-        var projection = TrackerRenderProjection(snapshot: initial, expandedMasterIDs: [])
+        var projection = TrackerRenderProjection(snapshot: initial)
         var commandState = TrackerCommandState(selectedID: "worker")
-        let collapsedRows = projection.selectableRows
-        try expect(collapsedRows.map(\.id) == ["master"], "a collapsed worker should stay out of selectable rows")
-
-        let trackerProjectionCount = projection.trackerProjectionCount
-        let rowProjectionCount = projection.selectableRowsProjectionCount
-        let expanded = projection.update(snapshot: initial, expandedMasterIDs: ["master"])
-        try expect(!expanded.tracker && expanded.selectableRows, "expansion should reuse tracker rows and refresh visibility")
-        try expect(projection.trackerProjectionCount == trackerProjectionCount, "expansion unnecessarily rendered tracker rows")
-        try expect(projection.selectableRowsProjectionCount == rowProjectionCount + 1, "expansion should rebuild selectable rows once")
-        try expect(projection.selectableRows.map(\.id) == ["master", "worker"], "expanded workers should be selectable")
+        try expect(projection.sessions.map(\.id) == ["master", "worker"], "the avatar's session list should keep the worker")
+        try expect(projection.selectableRows.map(\.id) == ["master"], "a worker shown as a circle should stay out of selectable rows")
 
         let previousRows = projection.selectableRows
         var workerRemoved = initial
         workerRemoved.tracker.repos[0].sessions.removeAll { $0.id == "worker" }
-        _ = projection.update(snapshot: workerRemoved, expandedMasterIDs: ["master"])
+        _ = projection.update(snapshot: workerRemoved)
         commandState.recoverStaleSelection(previousRows: previousRows, rows: projection.selectableRows, currentTerminalSessionID: nil)
         try expect(commandState.selectedID == "master", "selection recovery should use the prior cached row order")
     }
@@ -302,7 +290,7 @@ enum TrackerRuntimeProjectionBenchmark {
         }
         store.apply(initial)
         var snapshot = store.snapshot
-        var projection = TrackerRenderProjection(snapshot: snapshot, expandedMasterIDs: [])
+        var projection = TrackerRenderProjection(snapshot: snapshot)
         var commandState = TrackerCommandState()
         let avatar = TrackerAvatarStage()
         var currentIsSessionUpdate = false
@@ -312,7 +300,7 @@ enum TrackerRuntimeProjectionBenchmark {
             let previousRows = projection.selectableRows
             snapshot = store.snapshot
             let countBeforeUpdate = projection.trackerProjectionCount
-            _ = projection.update(snapshot: snapshot, expandedMasterIDs: [])
+            _ = projection.update(snapshot: snapshot)
             let derivedCount = projection.trackerProjectionCount - countBeforeUpdate
             if currentIsSessionUpdate {
                 sessionProjectionCount += derivedCount
@@ -349,7 +337,7 @@ enum TrackerRuntimeProjectionBenchmark {
     }
 
     private static func selectableRows(from tracker: TrackerRenderedTracker) -> [TrackerSession] {
-        TrackerSessionShortcuts.selectableSessions(TrackerRenderer.flatSessions(in: tracker), expandedMasterIDs: [])
+        TrackerSessionShortcuts.selectableSessions(TrackerRenderer.flatSessions(in: tracker))
     }
 
     private static func percentile(_ values: [Double], _ percentile: Double) -> Double {

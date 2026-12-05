@@ -6,7 +6,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Dev-only: renders the portrait ring's animated states (filling, the overrun pulse, the spinner and the finish flash)
-/// on every portrait size, and a GIF of a master with collapsed workers casting. It captures Core Animation's
+/// on every portrait size, and a GIF of a master with its workers casting. It captures Core Animation's
 /// presentation layers, which the plain offscreen snapshot cannot see. `--render-ring-preview <dir>`.
 @MainActor
 enum RingPreview {
@@ -23,7 +23,7 @@ enum RingPreview {
             still(.spinning, scale: scale, to: "\(dir)/ring-spinning-\(Int(scale))x.png")
             still(.flash, scale: scale, to: "\(dir)/ring-flash-\(Int(scale))x.png")
         }
-        gif(to: "\(dir)/ring-master-collapsed-2x.gif")
+        gif(to: "\(dir)/ring-master-workers-2x.gif")
         let exitMoments: [(name: String, time: TimeInterval)] = [
             ("working", 1.0), ("exit-sweep", 1.5 + 0.12), ("exit-flash", 1.5 + 0.35), ("exit-fade", 1.5 + 0.75), ("after", 3.2),
         ]
@@ -49,18 +49,18 @@ enum RingPreview {
         )
     }
 
-    /// A master with its four workers collapsed and a master with its worker expanded, every one in `cast`'s state:
-    /// the master disc, the worker disc and the collapsed circle side by side.
+    /// A master with four workers and a master with one, every one in `cast`'s state: the master disc and the
+    /// workers' circles.
     private static func sessions(cast: (String) -> TrackerCast?) -> [TrackerSession] {
-        let collapsed = (0..<4).map { session("qm-1-w\($0)", role: "worker", title: "worker-title", parent: "qm-1", cast: cast("qm-1-w\($0)")) }
-        return [session("qm-1", role: "master", title: "Review PRs", cast: cast("qm-1"))] + collapsed + [
+        let workers = (0..<4).map { session("qm-1-w\($0)", role: "worker", title: "worker-title", parent: "qm-1", cast: cast("qm-1-w\($0)")) }
+        return [session("qm-1", role: "master", title: "Review PRs", cast: cast("qm-1"))] + workers + [
             session("qm-2", role: "master", title: "Plan release", cast: cast("qm-2")),
             session("qm-2-w", role: "worker", title: "worker-title", parent: "qm-2", cast: cast("qm-2-w")),
         ]
     }
 
     private static func store(_ sessions: [TrackerSession]) -> RuntimeStore {
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none", expandedMasterIDs: ["qm-2"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
         apply(sessions, to: store)
         return store
     }
@@ -123,7 +123,7 @@ enum RingPreview {
         }
     }
 
-    /// A master with collapsed workers through a few casts: the master fills Bash over 3s and runs past it, finishes,
+    /// A master with its workers through a few casts: the master fills Bash over 3s and runs past it, finishes,
     /// spins, then fills a quick Read; one worker fills Edit and finishes, one spins with no tool, one runs an MCP tool
     /// with no learned duration, one is blocked.
     private static func gif(to path: String) {
@@ -171,7 +171,7 @@ enum RingPreview {
         print("RingPreview: wrote \(path) (\(frames.count) frames)")
     }
 
-    /// A master and its collapsed workers stop working 1.5s in: the master is done (its ring completes in the done
+    /// A master and its workers stop working 1.5s in: the master is done (its ring completes in the done
     /// colour), one worker filling a cast goes idle (amber), one spinning stops, one working turns blocked (a crossfade
     /// to its steady ring), one on a tool with no learned duration is done. Captured at `times`, in the master and
     /// circles' band.

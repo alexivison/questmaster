@@ -263,7 +263,7 @@ struct TrackerRootView: View {
         _destructiveConfirmationPresenter = ObservedObject(wrappedValue: destructiveConfirmationPresenter)
         let snapshot = store.snapshot
         _connection = State(initialValue: snapshot.connection)
-        _trackerProjection = State(initialValue: TrackerRenderProjection(snapshot: snapshot, expandedMasterIDs: store.expandedMasterIDs))
+        _trackerProjection = State(initialValue: TrackerRenderProjection(snapshot: snapshot))
         _currentTerminalSessionID = State(initialValue: store.currentTerminalSessionID)
     }
 
@@ -360,11 +360,9 @@ struct TrackerRootView: View {
                                 areaFocused: areaFocused,
                                 shortcutNumbers: shortcutNumbers,
                                 commandLongPressIsActive: commandLongPressIsActive,
-                                expandedMasterIDs: store.expandedMasterIDs,
                                 onSelect: select(_:),
                                 onActivate: activate(_:),
-                                onEditSession: presentEditSession(_:),
-                                onToggleWorkersCollapsed: toggleWorkersCollapsed(for:)
+                                onEditSession: presentEditSession(_:)
                             )
                             .padding(.leading, TrackerListMetrics.sidePadding)
                             .padding(.top, index == 0 ? TrackerListMetrics.firstSectionTopInset : TrackerListMetrics.spacing)
@@ -446,25 +444,6 @@ struct TrackerRootView: View {
         commandState.select(id)
     }
 
-    private func toggleWorkersCollapsed(for sessionID: String) {
-        withAnimation(Motion.animation(.standard)) {
-            store.toggleWorkersCollapsed(for: sessionID)
-        }
-    }
-
-    private func toggleAllWorkersCollapsed() {
-        let masterIDs = trackerProjection.sessions
-            .compactMap { $0.parentID.isEmpty ? nil : $0.parentID }
-        withAnimation(Motion.animation(.standard)) {
-            store.toggleAllWorkersCollapsed(masterIDs: masterIDs)
-        }
-    }
-
-    private func hasWorkers(_ sessionID: String) -> Bool {
-        trackerProjection.sessions
-            .contains(where: { $0.parentID == sessionID })
-    }
-
     /// Feeds the class avatar the tracker's sessions and the avatar's session: the switch in flight, which the slot follows at once, else
     /// the attached session.
     private func feedAvatar() {
@@ -523,8 +502,7 @@ struct TrackerRootView: View {
 
     private func updateTrackerProjection(snapshot: RuntimeSnapshot) {
         var projection = trackerProjection
-        let changes = projection.update(snapshot: snapshot, expandedMasterIDs: store.expandedMasterIDs)
-        if changes.tracker || changes.selectableRows {
+        if projection.update(snapshot: snapshot) {
             trackerProjection = projection
         }
     }
@@ -572,18 +550,11 @@ struct TrackerRootView: View {
             }
             return presentEditRepo(session)
         case .delete:
-            return dispatch(.deleteSelected, rows: rows)
-        case .toggleWorkersCollapsed:
-            guard let session = commandState.selectedSession(in: rows, currentTerminalSessionID: store.currentTerminalSessionID),
-                  SessionRoleKind(role: session.role) == .master,
-                  hasWorkers(session.id) else {
+            // Planned over every session: deleting a master takes its workers, and one of them may be attached.
+            guard let session = commandState.selectedSession(in: rows, currentTerminalSessionID: store.currentTerminalSessionID) else {
                 return false
             }
-            toggleWorkersCollapsed(for: session.id)
-            return true
-        case .toggleAllWorkersCollapsed:
-            toggleAllWorkersCollapsed()
-            return true
+            return dispatch(.delete(sessionID: session.id), rows: trackerProjection.sessions)
         default:
             return false
         }
@@ -621,9 +592,9 @@ struct TrackerRootView: View {
         )
     }
 
+    /// By id, for the Session menu, which edits the attached session: a worker too, though it has no row.
     private func presentEditSession(sessionID: String) -> Bool {
-        let rows = trackerProjection.selectableRows
-        guard let session = rows.first(where: { $0.id == sessionID }) else {
+        guard let session = trackerProjection.sessions.first(where: { $0.id == sessionID }) else {
             return false
         }
         presentEditSession(session)
@@ -641,8 +612,7 @@ struct TrackerRootView: View {
     }
 
     private func presentEditRepo(sessionID: String) -> Bool {
-        let rows = trackerProjection.selectableRows
-        guard let session = rows.first(where: { $0.id == sessionID }) else {
+        guard let session = trackerProjection.sessions.first(where: { $0.id == sessionID }) else {
             return false
         }
         return presentEditRepo(session)
@@ -733,36 +703,18 @@ private struct TrackerRepoSection: View {
     let areaFocused: Bool
     let shortcutNumbers: [String: Int]
     let commandLongPressIsActive: Bool
-    let expandedMasterIDs: Set<String>
     var onSelect: (String) -> Void
     var onActivate: (TrackerSession) -> Void
     var onEditSession: (TrackerSession) -> Void
-    var onToggleWorkersCollapsed: (String) -> Void
 
     private var projectName: String { repo.repo.name.isEmpty ? "ungrouped" : repo.repo.name }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(repo.groups.enumerated()), id: \.offset) { index, group in
-                let isCollapsed = !expandedMasterIDs.contains(group.root.session.id)
                 let gapAbove = index == 0 ? 0 : TrackerListMetrics.spacing
                 HStack(alignment: .top, spacing: Space.row) {
-                    VStack(alignment: .leading, spacing: TrackerListMetrics.spacing) {
-                        plateRow(
-                            group.root,
-                            hasWorkers: !group.workers.isEmpty,
-                            isWorkersCollapsed: isCollapsed,
-                            collapsedWorkers: isCollapsed ? group.workers : [],
-                            onToggleWorkersCollapsed: onToggleWorkersCollapsed
-                        )
-                        if !isCollapsed {
-                            ForEach(group.workers, id: \.session.id) { worker in
-                                plateRow(worker, hasWorkers: false, isWorkersCollapsed: false, collapsedWorkers: [], onToggleWorkersCollapsed: { _ in })
-                                    .transition(.move(edge: .top).combined(with: .opacity))
-                                    .zIndex(-1)
-                            }
-                        }
-                    }
+                    plateRow(group)
                     TrackerPRBadges(badges: TrackerPullRequestBadge.make(for: group.root.session))
                         .offset(y: TrackerPRBadgeMetrics.topInset)
                 }
@@ -771,66 +723,64 @@ private struct TrackerRepoSection: View {
         }
     }
 
-    /// A master's or worker's plate. A row with no plate (a shell) draws nothing: the shell rows have it.
+    /// A master's plate, its workers as circles under it. A worker whose master isn't listed has no plate to hang from, so
+    /// it is a circle on its own. A row with no plate (a shell) draws nothing: the shell rows have it.
     @ViewBuilder
-    private func plateRow(
-        _ rendered: TrackerRenderedSession,
-        hasWorkers: Bool,
-        isWorkersCollapsed: Bool,
-        collapsedWorkers: [TrackerRenderedSession],
-        onToggleWorkersCollapsed: @escaping (String) -> Void
-    ) -> some View {
-        if let role = TrackerNameplateRole(rendered.session) {
+    private func plateRow(_ group: TrackerRenderGroup) -> some View {
+        switch SessionRoleKind(role: group.root.session.role) {
+        case .master:
             TrackerSessionRow(
-                rendered: rendered,
-                role: role,
+                rendered: group.root,
                 projectName: projectName,
                 selectedID: selectedID,
                 attachedID: attachedID,
                 areaFocused: areaFocused,
-                shortcutNumber: shortcutNumbers[rendered.session.id],
+                shortcutNumber: shortcutNumbers[group.root.session.id],
                 commandLongPressIsActive: commandLongPressIsActive,
-                hasWorkers: hasWorkers,
-                isWorkersCollapsed: isWorkersCollapsed,
-                collapsedWorkers: collapsedWorkers,
+                workers: group.workers,
                 onSelect: onSelect,
                 onActivate: onActivate,
-                onEditSession: onEditSession,
-                onToggleWorkersCollapsed: onToggleWorkersCollapsed
+                onEditSession: onEditSession
             )
-            .frame(width: role.canvasSize.width)
+            .frame(width: TrackerMasterPlate.canvasSize.width)
+        case .worker:
+            TrackerWorkerSummaryRow(workers: [group.root])
+                .padding(.leading, TrackerMasterPlate.circlesX)
+                .frame(width: TrackerMasterPlate.canvasSize.width, alignment: .leading)
+        case .shell, .tmux, .orphan:
+            EmptyView()
         }
     }
 }
 
-/// Replaces a collapsed master's worker rows: one circle per worker, in the workers' order, each with the agent's logo
-/// and, while the worker's status is active, the status ring and glow. Past what fits, the first (fit - 1) show and a
-/// "+N" circle counts the workers in the rest.
+/// A master's workers, one circle each under its plate, in the workers' order, each with the agent's logo and, while the
+/// worker's status is active, the status ring and glow. Past what fits, the first (fit - 1) show and a "+N" circle counts
+/// the workers in the rest.
 struct TrackerWorkerSummaryRow: View {
     let workers: [TrackerRenderedSession]
 
     var body: some View {
-        HStack(alignment: .top, spacing: TrackerPlateDesign.collapsedCircleGap) {
+        HStack(alignment: .top, spacing: TrackerPlateDesign.workerCircleGap) {
             ForEach(Array(TrackerWorkerSummary.circles(for: workers).enumerated()), id: \.offset) { _, circle in
                 switch circle {
                 case .worker(let worker):
-                    TrackerCollapsedCircle(status: worker.status, cast: worker.session.cast) {
+                    TrackerWorkerCircle(status: worker.status, cast: worker.session.cast) {
                         TrackerAgentMark(
                             agent: worker.session.agent,
                             shortcutNumber: nil,
-                            diameter: TrackerPlateDesign.collapsedCircleDiameter,
-                            logoSide: TrackerPlateDesign.collapsedLogoSide
+                            diameter: TrackerPlateDesign.workerCircleDiameter,
+                            logoSide: TrackerPlateDesign.workerCircleLogoSide
                         )
                     }
                 case .overflow(let hiddenWorkers):
-                    TrackerCollapsedCircle(status: nil, cast: nil) {
+                    TrackerWorkerCircle(status: nil, cast: nil) {
                         TrackerPlateLine(
                             text: "+\(hiddenWorkers)",
                             font: AppFonts.monoSmall,
                             color: AppPalette.muted,
                             x: 0,
-                            width: TrackerPlateDesign.collapsedCircleDiameter,
-                            baseline: TrackerPlateDesign.collapsedCountBaseline,
+                            width: TrackerPlateDesign.workerCircleDiameter,
+                            baseline: TrackerPlateDesign.workerCircleCountBaseline,
                             alignment: .center
                         )
                     }
@@ -843,8 +793,8 @@ struct TrackerWorkerSummaryRow: View {
 enum TrackerWorkerSummary {
     /// How many circles fit between the row's left edge and the plate's right edge.
     static let maxCircles = Int(
-        (TrackerPlateDesign.topLevelSize.width - TrackerNameplateRole.circlesX + TrackerPlateDesign.collapsedCircleGap)
-            / (TrackerPlateDesign.collapsedCircleDiameter + TrackerPlateDesign.collapsedCircleGap)
+        (TrackerPlateDesign.plateWidth - TrackerMasterPlate.circlesX + TrackerPlateDesign.workerCircleGap)
+            / (TrackerPlateDesign.workerCircleDiameter + TrackerPlateDesign.workerCircleGap)
     )
 
     enum Entry {
@@ -861,18 +811,18 @@ enum TrackerWorkerSummary {
     }
 }
 
-/// A collapsed-worker circle from the list SVG: the plate's panel colour inside a 1.5 border in the border colour. An
-/// active worker's status ring and glow sit between the two, under the border. The border is centred on a circle 0.75
-/// inside the frame.
-private struct TrackerCollapsedCircle<Content: View>: View {
+/// A worker's circle from the list SVG: the plate's panel colour inside a 1.5 border in the border colour. An active
+/// worker's status ring and glow sit between the two, under the border. The border is centred on a circle 0.75 inside the
+/// frame.
+private struct TrackerWorkerCircle<Content: View>: View {
     let status: TrackerStatusStyle?
-    /// A collapsed worker has no cast row, so its ring carries its cast: the round cast fill.
+    /// A worker has no cast row, so its ring carries its cast: the round cast fill.
     let cast: TrackerCast?
     @ViewBuilder let content: Content
 
     var body: some View {
-        let side = TrackerPlateDesign.collapsedCircleDiameter
-        let stroke = TrackerPlateDesign.collapsedCircleStroke
+        let side = TrackerPlateDesign.workerCircleDiameter
+        let stroke = TrackerPlateDesign.workerCircleStroke
         ZStack(alignment: .topLeading) {
             let circle = Path(ellipseIn: CGRect(x: stroke / 2, y: stroke / 2, width: side - stroke, height: side - stroke))
             Canvas { context, _ in
@@ -881,7 +831,7 @@ private struct TrackerCollapsedCircle<Content: View>: View {
             .frame(width: side, height: side)
             if let status {
                 TrackerPortraitStatus(
-                    geometry: TrackerPlateDesign.collapsedCircleStatus,
+                    geometry: TrackerPlateDesign.workerCircleStatus,
                     color: status.color,
                     ring: .ring(status: status.kind, cast: cast),
                     finishColor: status.finishColor
@@ -897,78 +847,71 @@ private struct TrackerCollapsedCircle<Content: View>: View {
     }
 }
 
-/// Which plate a session row draws: a master's, or a worker's under it. Shell rows draw no plate (`TrackerShellRow`).
-/// `isMaster` gates the collapse menu item and the worker circles.
-enum TrackerNameplateRole: Equatable {
-    case master
-    case worker
-
-    /// Nil for a row with no plate: the shell rows are `TrackerShellRow`s.
-    init?(_ session: TrackerSession) {
-        switch TrackerPlateVariant(role: SessionRoleKind(role: session.role)) {
-        case .topLevel:
-            self = .master
-        case .worker:
-            self = .worker
-        case nil:
-            return nil
-        }
-    }
-
-    var isWorker: Bool { self == .worker }
-    var isMaster: Bool { self == .master }
-    /// The row's size: as tall as the disc's outer diameter, with the master's crown pieces and ring drawn past it.
-    var canvasSize: CGSize { isWorker ? TrackerPlateDesign.workerSize : TrackerPlateDesign.topLevelSize }
-    var artwork: TrackerPlateArtwork { isWorker ? TrackerPlateDesign.worker : TrackerPlateDesign.topLevel }
+/// The master plate's geometry in row points: the row is the disc's outer diameter tall, with the crown pieces and ring
+/// drawn past it. The worker's plate is `WorkerItemView`'s.
+enum TrackerMasterPlate {
+    static let artwork = TrackerPlateDesign.topLevel
+    /// The row's size.
+    static let canvasSize = TrackerPlateDesign.topLevelSize
     /// How far the row's hit and hover shape reaches past the row, above and below.
-    var hitOutset: CGFloat { isWorker ? 0 : TrackerPlateDesign.topLevelHitOutset }
+    static let hitOutset = TrackerPlateDesign.topLevelHitOutset
     /// The disc's own centre in row points, and the portrait's frame: the disc's outer diameter, centred on it. The
     /// diameter is even and the centre sits on whole points, so the frame's origin does too. A frame on a half point
     /// snaps to a whole pixel at 1x, which moves the logo half a pixel off the disc.
-    var portraitCenter: CGPoint {
-        isWorker ? TrackerPlateDesign.workerPortraitCenter : TrackerPlateDesign.topLevelPortraitCenter
-    }
-    var portraitDiameter: CGFloat { isWorker ? TrackerPlateDesign.workerDiscDiameter : TrackerPlateDesign.topLevelDiscDiameter }
-    var logoSide: CGFloat { isWorker ? TrackerPlateDesign.workerLogoSide : TrackerPlateDesign.topLevelLogoSide }
-    var portraitOrigin: CGPoint {
-        CGPoint(x: portraitCenter.x - portraitDiameter / 2, y: portraitCenter.y - portraitDiameter / 2)
-    }
+    static let portraitCenter = TrackerPlateDesign.topLevelPortraitCenter
+    static let portraitDiameter = TrackerPlateDesign.topLevelDiscDiameter
+    static let logoSide = TrackerPlateDesign.topLevelLogoSide
+    static let portraitOrigin = CGPoint(x: portraitCenter.x - portraitDiameter / 2, y: portraitCenter.y - portraitDiameter / 2)
     /// The agent badge's frame origin: its left edge `badgeOverhang` outside the disc's, its bottom edge the same below the
     /// disc's.
-    var badgeOrigin: CGPoint {
-        CGPoint(
-            x: portraitOrigin.x - TrackerPlateDesign.badgeOverhang,
-            y: portraitOrigin.y + portraitDiameter + TrackerPlateDesign.badgeOverhang - TrackerPlateDesign.badgeDiameter
-        )
-    }
-    /// The badge's circle in row points. It hangs `badgeOverhang` past the disc's left edge and bottom, past the row's frame on a
-    /// master's left and under both plates, so the row's hit and hover shape takes it in (`RowHitShape`). The plate's
-    /// band doesn't follow it.
-    var badgeHitShape: Path {
+    static let badgeOrigin = CGPoint(
+        x: portraitOrigin.x - TrackerPlateDesign.badgeOverhang,
+        y: portraitOrigin.y + portraitDiameter + TrackerPlateDesign.badgeOverhang - TrackerPlateDesign.badgeDiameter
+    )
+    /// The badge's circle in row points. It hangs `badgeOverhang` past the disc's left edge and bottom, past the row's frame
+    /// on the left and under the plate, so the row's hit and hover shape takes it in (`RowHitShape`). The plate's band
+    /// doesn't follow it.
+    static var badgeHitShape: Path {
         let side = TrackerPlateDesign.badgeDiameter
         return Path(ellipseIn: CGRect(origin: badgeOrigin, size: CGSize(width: side, height: side)))
     }
 
-    /// The text columns in canvas points, one per plate, past each disc (`TrackerPlateDesign.textX`): 55 on the
-    /// master (its disc spans 0-50), 65 on the worker (20-60). Every line stops at the column's right
-    /// edge, where the elapsed time right-aligns. The master's project name sits in its tab, the title and time on the
-    /// title strip, and the snippet on the band below; the worker has no tab.
-    static let topLevelTextX = TrackerPlateDesign.textX(afterDisc: TrackerPlateDesign.topLevel.discEdge)
-    static let topLevelTextRightEdge = TrackerPlateDesign.plateWidth - Space.item
-    static let workerTextX = TrackerPlateDesign.textX(afterDisc: TrackerPlateDesign.worker.discEdge)
-    static let workerTextRightEdge = TrackerPlateDesign.plateWidth - Space.item
-    static let titleTimeGap = Space.row
-    /// The collapsed circles start one row step left of the expanded worker's disc.
-    static let circlesX = TrackerNameplateRole.worker.portraitOrigin.x - Space.row
-    /// The top of the circles with the cast row closed.
-    var circlesY: CGFloat { canvasSize.height + Space.row }
+    /// The text column in canvas points, past the disc (`TrackerPlateDesign.textX`): 55 (the disc spans 0-50). Every line
+    /// stops at the column's right edge, where the elapsed time right-aligns. The project name sits in the plate's tab, the
+    /// title and time on the title strip, and the snippet on the band below.
+    static let textX = TrackerPlateDesign.textX(afterDisc: artwork.discEdge)
+    static let textRightEdge = TrackerPlateDesign.plateWidth - Space.item
+    static let projectBaseline = TrackerPlateDesign.topLevelProjectBaseline
+    static let snippetBaseline = TrackerPlateDesign.topLevelSnippetBaseline
+    static let textLayout = TrackerPlateTextLayout(
+        titleX: textX,
+        rightEdge: textRightEdge,
+        titleBaseline: TrackerPlateDesign.topLevelTitleBaseline,
+        timeBaseline: TrackerPlateDesign.topLevelTimeBaseline
+    )
 
-    var titleX: CGFloat { isWorker ? Self.workerTextX : Self.topLevelTextX }
-    var snippetX: CGFloat { titleX }
-    var textRightEdge: CGFloat { isWorker ? Self.workerTextRightEdge : Self.topLevelTextRightEdge }
-    var titleBaseline: CGFloat { isWorker ? TrackerPlateDesign.workerTitleBaseline : TrackerPlateDesign.topLevelTitleBaseline }
-    var timeBaseline: CGFloat { isWorker ? TrackerPlateDesign.workerTimeBaseline : TrackerPlateDesign.topLevelTimeBaseline }
-    var snippetBaseline: CGFloat { isWorker ? TrackerPlateDesign.workerSnippetBaseline : TrackerPlateDesign.topLevelSnippetBaseline }
+    /// The workers' circles start 15 in from the row's left edge, and sit `Space.row` below the disc or the open cast row.
+    static let circlesX: CGFloat = 15
+    /// The top of the circles with the cast row closed.
+    static let circlesY = canvasSize.height + Space.row
+
+    /// Include the circles and the gap above them in the row height.
+    static func rowHeight(showsCircles: Bool) -> CGFloat {
+        guard showsCircles else { return canvasSize.height }
+        return circlesY + TrackerPlateDesign.workerCircleDiameter
+    }
+}
+
+/// Where a plate's title and time stand: the title's column from `titleX` to `rightEdge`, and the time right-aligned on
+/// the title strip's row, its baseline half a point above the title's. Shared by the master plate and the worker item.
+struct TrackerPlateTextLayout {
+    let titleX: CGFloat
+    /// The text column's right edge, where the time right-aligns.
+    let rightEdge: CGFloat
+    let titleBaseline: CGFloat
+    let timeBaseline: CGFloat
+
+    static let titleTimeGap = Space.row
 
     /// The time column's width: one monospaced cell per glyph of the string, rounded up so the text never truncates.
     /// Hours have no upper bound, so a long run reads `100h00m`, wider than the usual six glyphs.
@@ -976,18 +919,10 @@ enum TrackerNameplateRole: Equatable {
         (CGFloat(time.count) * AppFonts.trackerTime.maximumAdvancement.width).rounded(.up)
     }
 
-    /// The title's box: the column's width, shortened to clear the time while there is one. `rightEdge` is the column's right edge, the plate's
-    /// own unless the plate is drawn at another width.
-    func titleWidth(time: String, rightEdge: CGFloat? = nil) -> CGFloat {
-        let edge = rightEdge ?? textRightEdge
-        guard !time.isEmpty else { return edge - titleX }
-        return edge - Self.timeWidth(for: time) - Self.titleTimeGap - titleX
-    }
-
-    /// Include the collapsed circles and the gap above them in the row height.
-    func rowHeight(showsCircles: Bool) -> CGFloat {
-        guard showsCircles else { return canvasSize.height }
-        return circlesY + TrackerPlateDesign.collapsedCircleDiameter
+    /// The title's box: the column's width, shortened to clear the time while there is one.
+    func titleWidth(time: String) -> CGFloat {
+        guard !time.isEmpty else { return rightEdge - titleX }
+        return rightEdge - Self.timeWidth(for: time) - Self.titleTimeGap - titleX
     }
 }
 
@@ -1203,10 +1138,12 @@ private struct TrackerPortraitOutline: View {
     }
 }
 
-/// The plate: its band (`PlateBand`: the cursor, the hover band, or the recolour hint), then the art, the portrait's disc with its status ring and glow, and the text over it. The canvas is the SVG's, so it starts above a master's row by the crown pieces' reach. The portrait's
-/// logo is drawn over it in the row's content layer.
+/// A plate: its band (`PlateBand`: the cursor, the hover band, or the recolour hint), then the art, the portrait's disc with its status ring and glow, and the text over it. The canvas is the SVG's, so it starts above a master's row by the crown pieces' reach. The portrait's
+/// logo is drawn over it in the row's content layer. The master plate and the worker item (`WorkerItemView`) both draw through it.
 struct TrackerNameplateBackground<Text: View>: View {
-    let role: TrackerNameplateRole
+    /// The plate's paths (`TrackerMasterPlate.artwork`, `WorkerPlateDesign.artwork(plateWidth:)`), and the row's height: the disc's outer diameter.
+    let artwork: TrackerPlateArtwork
+    let rowHeight: CGFloat
     let color: NSColor
     let showsCursor: Bool
     var pointerOver = false
@@ -1222,12 +1159,9 @@ struct TrackerNameplateBackground<Text: View>: View {
     var showsAttachedDot = false
     /// The session's health score; nil (no score) draws no pips.
     var healthScore: Double? = nil
-    /// A plate of another width than the role's own (`TrackerPlateDesign.workerArtwork(plateWidth:)`): the Worker Log's tag.
-    var artworkOverride: TrackerPlateArtwork? = nil
     let text: Text
 
     var body: some View {
-        let artwork = artworkOverride ?? role.artwork
         ZStack(alignment: .topLeading) {
             if let band = PlateBand.color(showsCursor: showsCursor, pointerOver: pointerOver, recoloring: isRecoloring) {
                 TrackerGlowView(path: artwork.glow, color: band.color)
@@ -1251,7 +1185,7 @@ struct TrackerNameplateBackground<Text: View>: View {
         }
         .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
         .offset(y: -TrackerPlateDesign.svgDiscInset)
-        .frame(width: artwork.plateWidth, height: role.canvasSize.height, alignment: .topLeading)
+        .frame(width: artwork.plateWidth, height: rowHeight, alignment: .topLeading)
     }
 }
 
@@ -1391,11 +1325,10 @@ private struct TrackerLiveElapsedTime<Content: View>: View {
     }
 }
 
-/// The plate's text, drawn in the background over the portrait: the master's project name in its tab, the title and
-/// the elapsed time on the title strip, and the snippet on the band below, as both SVGs set them.
+/// The master plate's text, drawn in the background over the portrait: the project name in its tab, the title and
+/// the elapsed time on the title strip, and the snippet on the band below, as the SVG sets them.
 private struct TrackerPlateText: View {
     let rendered: TrackerRenderedSession
-    let role: TrackerNameplateRole
     let projectName: String
     let look: RowLook
     let showSessionID: Bool
@@ -1407,56 +1340,50 @@ private struct TrackerPlateText: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if !role.isWorker {
-                TrackerPlateLine(
-                    text: projectName,
-                    font: AppFonts.monoSmall,
-                    color: TrackerNameplateColor.barLightness(rendered.groupColor),
-                    x: TrackerNameplateRole.topLevelTextX,
-                    width: role.textRightEdge - TrackerNameplateRole.topLevelTextX,
-                    baseline: TrackerPlateDesign.topLevelProjectBaseline
-                )
-            }
+            TrackerPlateLine(
+                text: projectName,
+                font: AppFonts.monoSmall,
+                color: TrackerNameplateColor.barLightness(rendered.groupColor),
+                x: TrackerMasterPlate.textX,
+                width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
+                baseline: TrackerMasterPlate.projectBaseline
+            )
             TrackerElapsedTime(session: session) { time in
-                TrackerPlateTitleRow(title: title, time: time, role: role, color: titleColor)
+                TrackerPlateTitleRow(title: title, time: time, layout: TrackerMasterPlate.textLayout, color: titleColor)
             }
             if !snippet.isEmpty {
                 TrackerPlateLine(
                     text: snippet,
                     font: AppFonts.trackerSummary,
                     color: AppPalette.textMeta,
-                    x: role.snippetX,
-                    width: role.textRightEdge - role.snippetX,
-                    baseline: role.snippetBaseline,
+                    x: TrackerMasterPlate.textX,
+                    width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
+                    baseline: TrackerMasterPlate.snippetBaseline,
                     castsShadow: true
                 )
             }
         }
     }
-
 }
 
 /// The title on a plate's title strip, and the time right-aligned on its row while there is one. The time's column fits its string. Shared by the
-/// tracker's plates and the Worker Log's worker tag, which draws the worker plate at the log's width (`rightEdge`).
+/// master plate and the worker item, which draws the worker plate at its own width (`layout.rightEdge`).
 struct TrackerPlateTitleRow: View {
     let title: String
     let time: String
-    let role: TrackerNameplateRole
+    let layout: TrackerPlateTextLayout
     let color: NSColor
-    /// The text column's right edge, where the time right-aligns.
-    var rightEdge: CGFloat?
 
     var body: some View {
-        let edge = rightEdge ?? role.textRightEdge
-        let timeWidth = TrackerNameplateRole.timeWidth(for: time)
+        let timeWidth = TrackerPlateTextLayout.timeWidth(for: time)
         return ZStack(alignment: .topLeading) {
             TrackerPlateLine(
                 text: title,
                 font: AppFonts.trackerTitle,
                 color: color,
-                x: role.titleX,
-                width: role.titleWidth(time: time, rightEdge: edge),
-                baseline: role.titleBaseline,
+                x: layout.titleX,
+                width: layout.titleWidth(time: time),
+                baseline: layout.titleBaseline,
                 castsShadow: true
             )
             if !time.isEmpty {
@@ -1464,9 +1391,9 @@ struct TrackerPlateTitleRow: View {
                     text: time,
                     font: AppFonts.trackerTime,
                     color: AppPalette.textMeta,
-                    x: edge - timeWidth,
+                    x: layout.rightEdge - timeWidth,
                     width: timeWidth,
-                    baseline: role.timeBaseline,
+                    baseline: layout.timeBaseline,
                     alignment: .trailing
                 )
             }
@@ -1474,21 +1401,21 @@ struct TrackerPlateTitleRow: View {
     }
 }
 
-/// The agent's mark on the portrait, and under a master that collapses them, its worker circles. Drawn over the plate's
+/// The agent's mark on the portrait, and under the plate its workers' circles. Drawn over the plate's
 /// background. A disc with a class portrait carries the agent's logo in a badge at its bottom-left; one without (a row
 /// with no known class) shows the logo on the disc itself.
 private struct TrackerSessionRowContent: View {
     let rendered: TrackerRenderedSession
-    let role: TrackerNameplateRole
     let portrait: SessionPortrait?
     let shortcutNumber: Int?
-    let collapsedWorkers: [TrackerRenderedSession]
+    let workers: [TrackerRenderedSession]
     let cast: TrackerSessionRow.CastRowState
 
+    private typealias Plate = TrackerMasterPlate
     private var session: TrackerSession { rendered.session }
-    private var showsCircles: Bool { role.isMaster && !collapsedWorkers.isEmpty }
-    /// How far the cast row has pushed the row's bottom (and a master's circles) down: all the way while it is open.
-    private var castExtra: CGFloat { cast.isOpen ? TrackerCastLayout.extraHeight(role) : 0 }
+    private var showsCircles: Bool { !workers.isEmpty }
+    /// How far the cast row has pushed the row's bottom (and the circles) down: all the way while it is open.
+    private var castExtra: CGFloat { cast.isOpen ? TrackerCastLayout.extraHeight : 0 }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -1496,35 +1423,34 @@ private struct TrackerSessionRowContent: View {
                 TrackerAgentMark(
                     agent: session.agent,
                     shortcutNumber: shortcutNumber,
-                    diameter: role.portraitDiameter,
-                    logoSide: role.logoSide
+                    diameter: Plate.portraitDiameter,
+                    logoSide: Plate.logoSide
                 )
-                .offset(x: role.portraitOrigin.x, y: role.portraitOrigin.y)
+                .offset(x: Plate.portraitOrigin.x, y: Plate.portraitOrigin.y)
             } else {
                 if let shortcutNumber {
-                    TrackerShortcutNumber(number: shortcutNumber, diameter: role.portraitDiameter, side: role.logoSide)
-                        .offset(x: role.portraitOrigin.x, y: role.portraitOrigin.y)
+                    TrackerShortcutNumber(number: shortcutNumber, diameter: Plate.portraitDiameter, side: Plate.logoSide)
+                        .offset(x: Plate.portraitOrigin.x, y: Plate.portraitOrigin.y)
                 }
                 TrackerAgentBadge(agent: session.agent)
-                    .offset(x: role.badgeOrigin.x, y: role.badgeOrigin.y)
+                    .offset(x: Plate.badgeOrigin.x, y: Plate.badgeOrigin.y)
             }
             if let bar = cast.bar {
-                TrackerCastRow(cast: bar.cast, isFinishing: bar.isFinishing, role: role)
+                TrackerCastRow(cast: bar.cast, isFinishing: bar.isFinishing)
                     .opacity(cast.isBarVisible ? 1 : 0)
-                    .offset(x: TrackerCastLayout.squareX(role), y: TrackerCastLayout.top(role))
+                    .offset(x: TrackerCastLayout.squareX, y: TrackerCastLayout.top)
             }
             if showsCircles {
-                TrackerWorkerSummaryRow(workers: collapsedWorkers)
-                    .offset(x: TrackerNameplateRole.circlesX, y: role.circlesY + castExtra)
+                TrackerWorkerSummaryRow(workers: workers)
+                    .offset(x: Plate.circlesX, y: Plate.circlesY + castExtra)
             }
         }
-        .frame(width: role.canvasSize.width, height: role.rowHeight(showsCircles: showsCircles) + castExtra, alignment: .topLeading)
+        .frame(width: Plate.canvasSize.width, height: Plate.rowHeight(showsCircles: showsCircles) + castExtra, alignment: .topLeading)
     }
 }
 
 private struct TrackerSessionRow: View {
     let rendered: TrackerRenderedSession
-    let role: TrackerNameplateRole
     let projectName: String
     let selectedID: String?
     /// The session open in the terminal, whose plate carries the dot (`TrackerAttachedDot`).
@@ -1532,13 +1458,11 @@ private struct TrackerSessionRow: View {
     let areaFocused: Bool
     let shortcutNumber: Int?
     let commandLongPressIsActive: Bool
-    let hasWorkers: Bool
-    let isWorkersCollapsed: Bool
-    var collapsedWorkers: [TrackerRenderedSession] = []
+    /// The master's workers, drawn as circles under its plate.
+    let workers: [TrackerRenderedSession]
     var onSelect: (String) -> Void
     var onActivate: (TrackerSession) -> Void
     var onEditSession: (TrackerSession) -> Void
-    var onToggleWorkersCollapsed: (String) -> Void
 
     /// The cast row's state: what it shows, whether the row has opened for it, and whether the bar has faded in.
     struct CastRowState {
@@ -1552,20 +1476,20 @@ private struct TrackerSessionRow: View {
     /// Bumped on every cast change, so a finish scheduled for an earlier cast does nothing.
     @State private var castGeneration = 0
 
+    private typealias Plate = TrackerMasterPlate
     private var session: TrackerSession { rendered.session }
     private var portrait: SessionPortrait? { SessionPortrait(session: session) }
     private var isSelected: Bool { selectedID == session.id }
-    private var showsWorkersCollapseMenuItem: Bool { hasWorkers && role.isMaster }
     private var showsAttachedDot: Bool {
-        TrackerAttachedDot.isShown(onPlate: session.id, collapsedWorkerIDs: collapsedWorkers.map(\.session.id), attachedID: attachedID)
+        TrackerAttachedDot.isShown(onPlate: session.id, workerIDs: workers.map(\.session.id), attachedID: attachedID)
     }
 
     var body: some View {
         ListRow(
             selected: isSelected,
             leadingInset: 0,
-            hitOutset: role.hitOutset,
-            hitOverhang: portrait == nil ? Path() : role.badgeHitShape,
+            hitOutset: Plate.hitOutset,
+            hitOverhang: portrait == nil ? Path() : Plate.badgeHitShape,
             onTap: {
                 onSelect(session.id)
                 onActivate(session)
@@ -1582,7 +1506,8 @@ private struct TrackerSessionRow: View {
             background: { selected, pointerOver in
                 let showsCursor = PlateBand.showsCursor(highlighted: selected, areaFocused: areaFocused)
                 TrackerNameplateBackground(
-                    role: role,
+                    artwork: Plate.artwork,
+                    rowHeight: Plate.canvasSize.height,
                     color: rendered.groupColor,
                     showsCursor: showsCursor,
                     pointerOver: pointerOver,
@@ -1596,7 +1521,6 @@ private struct TrackerSessionRow: View {
                     healthScore: session.healthScore,
                     text: TrackerPlateText(
                         rendered: rendered,
-                        role: role,
                         projectName: projectName,
                         look: RowLook.pick(highlighted: showsCursor, areaFocused: true),
                         showSessionID: commandLongPressIsActive
@@ -1607,10 +1531,9 @@ private struct TrackerSessionRow: View {
             content: {
                 TrackerSessionRowContent(
                     rendered: rendered,
-                    role: role,
                     portrait: portrait,
                     shortcutNumber: commandLongPressIsActive ? shortcutNumber : nil,
-                    collapsedWorkers: collapsedWorkers,
+                    workers: workers,
                     cast: cast
                 )
             }
@@ -1625,11 +1548,6 @@ private struct TrackerSessionRow: View {
             Button("Edit Session…") {
                 onEditSession(session)
             }
-            if showsWorkersCollapseMenuItem {
-                Button(isWorkersCollapsed ? "Expand Workers" : "Collapse Workers") {
-                    onToggleWorkersCollapsed(session.id)
-                }
-            }
         }
         .id(session.id)
     }
@@ -1641,7 +1559,7 @@ private struct TrackerSessionRow: View {
         cast = CastRowState(phase: phase, bar: TrackerCastPhase.bar(after: phase, holding: nil), isOpen: true, isBarVisible: true)
     }
 
-    /// Moves the cast row on as the payload's cast changes. A cast opens the row on the tracker's expand/collapse
+    /// Moves the cast row on as the payload's cast changes. A cast opens the row on the standard motion step
     /// animation and fades the bar in once it is open; an ended cast flashes, fades the bar, then closes the row. A new
     /// cast takes over at once; a blocked or needs-input status hides the cast with no flash. Reduce motion skips the
     /// flash and every animation.
@@ -1821,8 +1739,8 @@ private enum TrackerSkeletonMetrics {
     static let shellTitleWidth: CGFloat = 100
 }
 
-/// The tracker while the service starts, as ghosts of its own plates: a master with two workers, each plate drawn from the
-/// real artwork with no text, status or portrait, and a shell row under them. All of
+/// The tracker while the service starts, as ghosts of its own plates: a master plate drawn from the real artwork with no
+/// text, status or portrait, its workers' circles under it, and a shell row under them. All of
 /// it breathes together (`SkeletonPulse`).
 private struct TrackerSkeletonPlaceholder: View {
     private typealias Metrics = TrackerSkeletonMetrics
@@ -1831,10 +1749,14 @@ private struct TrackerSkeletonPlaceholder: View {
     var body: some View {
         SkeletonPulse(from: Metrics.pulseFrom, to: Metrics.pulseTo) {
             VStack(alignment: .leading, spacing: TrackerListMetrics.spacing) {
-                VStack(alignment: .leading, spacing: TrackerListMetrics.spacing) {
-                    plate(role: .master)
-                    plate(role: .worker)
-                    plate(role: .worker)
+                VStack(alignment: .leading, spacing: Space.row) {
+                    plate
+                    HStack(spacing: TrackerPlateDesign.workerCircleGap) {
+                        ForEach(0..<2, id: \.self) { _ in
+                            TrackerWorkerCircle(status: nil, cast: nil) { EmptyView() }
+                        }
+                    }
+                    .padding(.leading, TrackerMasterPlate.circlesX)
                 }
                 Spacer(minLength: TrackerListMetrics.avatarClearance)
                 shellRow
@@ -1847,10 +1769,11 @@ private struct TrackerSkeletonPlaceholder: View {
         }
     }
 
-    /// A plate as it rests with nothing to say: its art over an empty disc, the master's diamonds in the colour of an idle session.
-    private func plate(role: TrackerNameplateRole) -> some View {
+    /// The plate as it rests with nothing to say: its art over an empty disc, the diamonds in the colour of an idle session.
+    private var plate: some View {
         TrackerNameplateBackground(
-            role: role,
+            artwork: TrackerMasterPlate.artwork,
+            rowHeight: TrackerMasterPlate.canvasSize.height,
             color: AppPalette.inert,
             showsCursor: false,
             isRecoloring: false,

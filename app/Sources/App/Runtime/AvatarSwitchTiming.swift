@@ -320,7 +320,7 @@ enum AvatarSwitchTiming {
     /// tracker's observer (`feedAvatar`), and the timing ends when a slot view shows the attached session's art and pose.
     private static func trackerSwitchReport(noWait: Bool, _ log: (String) -> Void) {
         let sessions = sampleSessions()
-        let store = RuntimeStore(sourceLabel: "avatar-switch", currentTerminalSessionID: nil, expandedMasterIDs: ["qm-a", "qm-b", "qm-c"])
+        let store = RuntimeStore(sourceLabel: "avatar-switch", currentTerminalSessionID: nil)
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: sessions)])))
         let root = TrackerRootView(store: store, newSessionPresenter: NewSessionSheetPresenter(), destructiveConfirmationPresenter: DestructiveConfirmationPresenter())
         let host = NSHostingView(rootView: root)

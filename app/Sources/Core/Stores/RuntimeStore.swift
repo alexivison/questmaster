@@ -17,30 +17,23 @@ import Observation
 public final class RuntimeStore {
     public private(set) var snapshot: RuntimeSnapshot
     public private(set) var currentTerminalSessionID: String?
-    /// Master session IDs whose worker rows are expanded in the tracker. Lives here (rather
-    /// than as view-local `@State`) so both the SwiftUI tracker's badge numbering and
-    /// AppDelegate's Cmd+1..9 lookup (`TrackerSessionShortcuts`) resolve "row N" from the same
-    /// collapse-aware session list.
-    public private(set) var expandedMasterIDs: Set<String>
 
     @ObservationIgnored
     private var observers: [ObjectIdentifier: () -> Void] = [:]
 
     public init(
         sourceLabel: String,
-        currentTerminalSessionID: String? = nil,
-        expandedMasterIDs: Set<String> = []
+        currentTerminalSessionID: String? = nil
     ) {
         self.snapshot = RuntimeSnapshot.empty(sourceLabel: sourceLabel)
         self.currentTerminalSessionID = currentTerminalSessionID
-        self.expandedMasterIDs = expandedMasterIDs
     }
 
     public var quests: [QuestItem] {
         snapshot.tracker.quests
     }
 
-    /// The attached worker's master, including when its worker rows are collapsed. A missing parent has no target.
+    /// The attached worker's master. A missing parent has no target.
     public var returnToMasterSessionID: String? {
         let sessions = snapshot.tracker.repos.lazy.flatMap(\.sessions)
         guard let worker = sessions.first(where: { $0.id == currentTerminalSessionID }),
@@ -108,32 +101,6 @@ public final class RuntimeStore {
         }
         workerLogReturnMasterID = nil
         currentTerminalSessionID = id
-        notify()
-    }
-
-    /// Toggles whether a master session's worker rows are collapsed.
-    public func toggleWorkersCollapsed(for sessionID: String) {
-        if expandedMasterIDs.contains(sessionID) {
-            expandedMasterIDs.remove(sessionID)
-        } else {
-            expandedMasterIDs.insert(sessionID)
-        }
-        notify()
-    }
-
-    /// Toggles every given master session's worker rows together (vs. toggleWorkersCollapsed's per-session
-    /// toggle): if any are currently expanded, collapses all of them; if they're all already collapsed,
-    /// expands all of them.
-    public func toggleAllWorkersCollapsed(masterIDs: [String]) {
-        guard !masterIDs.isEmpty else {
-            return
-        }
-        let allCollapsed = masterIDs.allSatisfy { !expandedMasterIDs.contains($0) }
-        if allCollapsed {
-            expandedMasterIDs.formUnion(masterIDs)
-        } else {
-            expandedMasterIDs.subtract(masterIDs)
-        }
         notify()
     }
 

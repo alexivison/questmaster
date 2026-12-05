@@ -121,17 +121,22 @@ struct HeadlessJumpTests {
     }
 
     /// Delete recovery and the launch restore pick a session without a jump, so they ask for the intent, which a headless
-    /// worker leaves as a plain switch.
+    /// worker leaves as a plain switch. Delete recovery never picks a worker at all.
     private static func recoveryAndRestoreKeepTheSwitchIntent() {
         expect(
             TrackerActivationDecision.intent(for: session("qm-w", mode: "headless")) == .switchSession,
             "a headless worker's intent stays a plain switch, so recovery and restore never switch it to its TUI"
         )
-        let rows = [session("qm-a", mode: "tui", role: "master"), session("qm-w", mode: "headless")]
+        let rows = [session("qm-a", mode: "tui", role: "master"), session("qm-w", mode: "headless"), session("qm-b", mode: "tui", role: "master")]
         let target = TrackerSelection.switchBeforeDeleteTarget(deleted: rows[0], sessions: rows, currentTerminalSessionID: "qm-a")
         expect(
-            target == TrackerDeleteRecoveryTarget(sessionID: "qm-w", intent: .switchSession),
-            "delete recovery may land on a headless worker, as a plain switch, got \(String(describing: target))"
+            target == TrackerDeleteRecoveryTarget(sessionID: "qm-b", intent: .switchSession),
+            "delete recovery skips a headless worker for the next master, got \(String(describing: target))"
+        )
+        let onlyWorkers = [rows[0], rows[1]]
+        expect(
+            TrackerSelection.switchBeforeDeleteTarget(deleted: onlyWorkers[0], sessions: onlyWorkers, currentTerminalSessionID: "qm-a") == nil,
+            "delete recovery never lands on a worker, even when it is all that is left"
         )
     }
 

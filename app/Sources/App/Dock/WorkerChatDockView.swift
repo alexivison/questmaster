@@ -80,6 +80,8 @@ struct WorkerChatDockView: View {
     let store: WorkerChatStore
     /// Whether the panel has the keys, which the selected tab follows.
     let areaFocused: Bool
+    /// Runs a session action on a worker; the pill's context menu asks for Edit Session.
+    let onSessionAction: (WorkerLogSessionAction, String) -> Bool
 
     @State private var stage: WorkerLogSpriteStage
     @State private var positions = WorkerLogTabPositions()
@@ -87,9 +89,15 @@ struct WorkerChatDockView: View {
 
     /// `stage` is the sprites' stage; a test hands in one with its own clock.
     @MainActor
-    init(store: WorkerChatStore, areaFocused: Bool, stage: WorkerLogSpriteStage? = nil) {
+    init(
+        store: WorkerChatStore,
+        areaFocused: Bool,
+        onSessionAction: @escaping (WorkerLogSessionAction, String) -> Bool = { _, _ in false },
+        stage: WorkerLogSpriteStage? = nil
+    ) {
         self.store = store
         self.areaFocused = areaFocused
+        self.onSessionAction = onSessionAction
         _stage = State(initialValue: stage ?? WorkerLogSpriteStage())
     }
 
@@ -164,7 +172,7 @@ struct WorkerChatDockView: View {
     private func bandHeight(showsTag: Bool) -> CGFloat {
         CGFloat(WorkerLogSprite.bandHeight(
             showsTag: showsTag,
-            tagHeight: Double(WorkerTagMetrics.height),
+            tagHeight: Double(WorkerPlateDesign.height),
             focusFigureHeight: focusMetrics.map { Double($0.height) },
             tabFigureHeight: familiarMetrics(.tab).map { Double($0.height) },
             markerHeight: Double(WorkerLogTabMetrics.markerHeight)
@@ -224,7 +232,8 @@ struct WorkerChatDockView: View {
                             bandHeight: band,
                             masterPortrait: stage.familiars.first.flatMap { SessionClass(id: $0.classID) }.map(SessionPortrait.familiar),
                             positions: positions,
-                            onSelect: store.selectWorker
+                            onSelect: store.selectWorker,
+                            onEditSession: { _ = onSessionAction(.edit, $0) }
                         )
                         .padding(.horizontal, WorkerLogTabMetrics.sideInset)
                     }
@@ -255,7 +264,7 @@ struct WorkerChatDockView: View {
                 }
                 // One view per worker: switching workers shows the new worker's ring as it is, with no exit or crossfade
                 // carried over from the worker shown before, as switching tabs does.
-                WorkerTagView(tag: tag)
+                WorkerItemView(worker: tag.worker, title: tag.title, strip: tag.runtime.joined(separator: " \u{00B7} "))
                     .id(tag.worker.id)
             }
             .padding(.leading, focusColumn > 0 ? WorkerLogTabMetrics.familiarLeading : WorkerChatMetrics.inset)

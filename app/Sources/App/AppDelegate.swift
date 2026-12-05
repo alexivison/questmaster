@@ -190,7 +190,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 widenDock: #selector(widenDock),
                 narrowDock: #selector(narrowDock),
                 toggleCaffeine: #selector(toggleCaffeine),
-                toggleAllWorkersCollapsed: #selector(toggleAllWorkersCollapsed),
                 copySessionID: #selector(copySessionID),
                 focusRegionLeft: #selector(focusRegionLeft),
                 focusRegionRight: #selector(focusRegionRight)
@@ -306,6 +305,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         handles.dockView.onShowArtifactListIntent = { [weak self] in self?.showArtifactListFromDock() }
         handles.dockView.onOpenArtifactIntent = { [weak self] artifactID in self?.openArtifactFromDock(artifactID) }
         handles.dockView.onAttachSession = { [weak self] sessionID in self?.attachWorkerFromLog(sessionID) }
+        handles.dockView.onSessionAction = { [weak self] action, sessionID in
+            self?.runSessionAction(action, sessionID: sessionID) ?? false
+        }
         handles.terminalShell.onReturnToMaster = { [weak self] in self?.returnToMaster() }
         handles.dockView.onOpenArtifactExternal = { [weak self] artifact in self?.openArtifactExternally(artifact) }
         handles.dockView.onSetArtifactScope = { [weak self] scope in self?.setArtifactScope(scope) }
@@ -590,7 +592,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Activates by exact id, including workers hidden by a collapsed master. Uses the same
+    /// Activates by exact id, workers included though the tracker lists them only as circles. Uses the same
     /// switch, continue, and focus rules as a tracker row.
     private func attachSession(_ sessionID: String, onAttached: (() -> Void)? = nil) {
         guard shellHandles != nil, let sessionCoordinator else {
@@ -959,8 +961,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func selectTrackerSession(_ sender: NSMenuItem) {
         let rows = TrackerSessionShortcuts.selectableSessions(
-            TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot)),
-            expandedMasterIDs: runtimeStore.expandedMasterIDs
+            TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
         )
         guard let sessionID = TrackerSessionShortcuts.sessionID(atPosition: sender.tag, in: rows) else {
             return
@@ -969,39 +970,50 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func deleteFocusedSession() {
-        guard modalCommandRoute(.deleteSession) != .ignored else {
-            return
-        }
-        guard let window = shellHandles?.window,
-              let sessionID = TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID) else {
-            NSSound.beep()
-            return
-        }
-        let rows = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
-        guard rows.contains(where: { $0.id == sessionID }) else {
-            NSSound.beep()
-            return
-        }
-        var commandState = TrackerCommandState(selectedID: sessionID)
-        guard let effects = commandState.effects(
-            for: .deleteSelected,
-            rows: rows,
-            currentTerminalSessionID: runtimeStore.currentTerminalSessionID
-        ) else {
-            NSSound.beep()
-            return
-        }
-        makeTrackerEffectExecutor(window: window).execute(effects)
+        runSessionAction(.delete, sessionID: TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID))
     }
 
     @objc private func editFocusedSession() {
-        guard modalCommandRoute(.editSession) != .ignored else {
-            return
-        }
-        guard let sessionID = TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID),
-              shellHandles?.trackerKeyboardBridge.editSession(sessionID: sessionID) == true else {
+        runSessionAction(.edit, sessionID: TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID))
+    }
+
+    /// The tracker's session actions on `sessionID`, which the Session menu takes from the attached session and the Worker Log's keys
+    /// and pill menu from a worker's tab. Beeps when the action cannot run.
+    @discardableResult
+    private func runSessionAction(_ action: WorkerLogSessionAction, sessionID: String?) -> Bool {
+        let succeeded = performSessionAction(action, sessionID: sessionID)
+        if !succeeded {
             NSSound.beep()
-            return
+        }
+        return succeeded
+    }
+
+    private func performSessionAction(_ action: WorkerLogSessionAction, sessionID: String?) -> Bool {
+        guard let sessionID, !sessionID.isEmpty else {
+            return false
+        }
+        switch action {
+        case .copyID:
+            copySessionIDToPasteboard(sessionID)
+            return true
+        case .edit:
+            return modalCommandRoute(.editSession) != .ignored
+                && shellHandles?.trackerKeyboardBridge.editSession(sessionID: sessionID) == true
+        case .delete:
+            guard modalCommandRoute(.deleteSession) != .ignored, let window = shellHandles?.window else {
+                return false
+            }
+            let rows = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
+            var commandState = TrackerCommandState()
+            guard let effects = commandState.effects(
+                for: .delete(sessionID: sessionID),
+                rows: rows,
+                currentTerminalSessionID: runtimeStore.currentTerminalSessionID
+            ) else {
+                return false
+            }
+            makeTrackerEffectExecutor(window: window).execute(effects)
+            return true
         }
     }
 
@@ -1018,14 +1030,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleCaffeine() {
         caffeineController.toggle()
-    }
-
-    @objc private func toggleAllWorkersCollapsed() {
-        let masterIDs = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
-            .compactMap { session in
-                SessionRoleKind(role: session.role) == .worker ? session.parentID : nil
-            }
-        runtimeStore.toggleAllWorkersCollapsed(masterIDs: masterIDs)
     }
 
     @objc private func copySessionID() {
@@ -1447,8 +1451,7 @@ extension AppDelegate: NSMenuItemValidation {
         switch action {
         case #selector(toggleTracker), #selector(toggleDock), #selector(toggleWorkerChatDock),
              #selector(previousWorkerTab), #selector(nextWorkerTab),
-             #selector(toggleWatcherDock), #selector(widenDock), #selector(narrowDock),
-             #selector(toggleAllWorkersCollapsed):
+             #selector(toggleWatcherDock), #selector(widenDock), #selector(narrowDock):
             return .shellChrome
         default:
             return .app

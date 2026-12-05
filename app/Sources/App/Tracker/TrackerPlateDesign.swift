@@ -1,22 +1,19 @@
 import SwiftUI
 
 /// The plates' geometry in points, drawn at 1x from `Type=Type3.svg` (the master, 279 x 79) and `Type=Worker.svg`
-/// (233 x 44). Nothing scales, and the paths are the SVGs' own, drawn in their order, so every edge, ornament and strip
-/// lands where the SVG's raster has it. A plate's canvas is its SVG; the master's moves onto whole points and the
-/// worker's to the list's worker indent.
+/// (233 x 44; the worker's own numbers are `WorkerPlateDesign`'s). Nothing scales, and the paths are the SVGs' own, drawn
+/// in their order, so every edge, ornament and strip lands where the SVG's raster has it. A plate's canvas is its SVG;
+/// the master's moves onto whole points.
 ///
 /// A plate's row is the disc's outer diameter tall (the master's 50, the worker's 40), and the gaps in the list run
-/// disc edge to disc edge. Every disc sits on the 5pt grid: the master's spans 0-50, the worker's 20-60. Each SVG keeps
-/// 2 points around its disc for the crown pieces or the filters, so a canvas starts 2 points above its row; the master's
-/// art moves 2 left too, so its side diamond and crown pieces reach past the row's left edge, which the canvases'
-/// bleed allows. Under a master that collapses its workers, a row of circles sits `Space.row` below the disc's row
-/// or the cast row, when open.
+/// disc edge to disc edge. The master's disc spans 0-50 on the 5pt grid. Each SVG keeps 2 points around its disc for the
+/// crown pieces or the filters, so a canvas starts 2 points above its row; the master's art moves 2 left too, so its side
+/// diamond and crown pieces reach past the row's left edge, which the canvases' bleed allows. Under the master, a row of
+/// the workers' circles sits `Space.row` below the disc's row or the cast row, when open.
 enum TrackerPlateDesign {
     /// The master SVG sits this far off whole points in x and y, a resize slip in the design file. The plate draws
     /// every one of its layers shifted back, with the shapes and sizes as drawn.
     static let svgSlip: CGFloat = 0.1739
-    /// The worker's portrait's left edge sits `Space.section` right of the master's.
-    static let workerShift = Space.section
     /// How far each SVG's disc sits inside its canvas, and so how far a canvas starts above its row; each plate's art
     /// moves this far left too, so its disc starts at the row's portrait column.
     static let svgDiscInset: CGFloat = 2
@@ -29,14 +26,11 @@ enum TrackerPlateDesign {
         disc.boundingRect.maxX + gap
     }
 
-    /// Canvas sizes, and the rows' sizes. The plate's right edge limits how many collapsed circles fit.
-    /// The master's canvas stops under the crown pieces; the circles are drawn apart.
-    /// Plates end at the same right edge; the worker keeps its portrait indent. Only the straight SVG runs shorten.
+    /// Canvas sizes, and the rows' sizes. The plate's right edge limits how many worker circles fit.
+    /// The master's canvas stops under the crown pieces; the circles are drawn apart. Only the straight SVG runs shorten.
     static let plateWidth: CGFloat = 250
     static let topLevelSize = CGSize(width: plateWidth, height: ControlHeight.row)
-    static let workerSize = CGSize(width: plateWidth, height: ControlHeight.bar)
     static let topLevelArtSize = CGSize(width: plateWidth + Space.row, height: 55)
-    static let workerArtSize = CGSize(width: plateWidth + Space.row, height: 45)
     /// The raw paths retain their previous right edges; moving their caps preserves the discs and corner curves.
     static let masterBodyShortening: CGFloat = 260 - plateWidth
 
@@ -47,20 +41,17 @@ enum TrackerPlateDesign {
     /// The visible width of a plate band past the plate's edge.
     static let glowBandWidth: CGFloat = 2
 
-    /// Each portrait's centre in row points, and its outer diameter: the SVG's disc path radius plus half its stroke
-    /// (23.5 + 1.5 on the master, 19 + 1 on the worker). The centre sits on whole points and the diameter is even,
-    /// so the portrait's frame starts on whole points too.
+    /// The master's portrait centre in row points, and its outer diameter: the SVG's disc path radius plus half its stroke
+    /// (23.5 + 1.5). The centre sits on whole points and the diameter is even, so the portrait's frame starts on whole
+    /// points too.
     static let topLevelPortraitCenter = CGPoint(x: 25, y: 25)
-    static let workerPortraitCenter = CGPoint(x: 20 + workerShift, y: 20)
     static let topLevelDiscDiameter: CGFloat = 50
-    static let workerDiscDiameter: CGFloat = 40
     /// The agent logo inside each portrait, 0.6 of its disc: 30 of the master's 50, 24 of the worker's 40, and 15 of a
-    /// collapsed circle's 25. Each sits on whole points in its disc, so the worker's stays 24: a 25 would centre on a
+    /// worker circle's 25. Each sits on whole points in its disc, so the worker's stays 24: a 25 would centre on a
     /// half point in the 40 disc and blur at 1x.
     static let logoShare: CGFloat = 0.6
     static let topLevelLogoSide = topLevelDiscDiameter * logoShare
-    static let workerLogoSide = workerDiscDiameter * logoShare
-    static let collapsedLogoSide = collapsedCircleDiameter * logoShare
+    static let workerCircleLogoSide = workerCircleDiameter * logoShare
 
     /// The attached session's dot (`TrackerAttachedDot`): a filled circle `Space.row` across in the project colour, its centre
     /// `Space.item` left of the disc's left edge and level with the disc's centre, which is also the master's side diamonds'.
@@ -69,10 +60,10 @@ enum TrackerPlateDesign {
     static let attachedDotDiameter = Space.row
     static let attachedDotInset = Space.item
 
-    /// A portrait's agent badge: a circle in the disc's fill with a 1pt `lineSoftSubtle` border, as big as a collapsed worker's circle
+    /// A portrait's agent badge: a circle in the disc's fill with a 1pt `lineSoftSubtle` border, as big as a worker's circle
     /// (25) and holding the agent's logo at the same 0.6 (15). Its edge sits `badgeOverhang` (5) outside the disc on the
     /// left and the same below it, on the master's disc and the worker's alike, so its frame starts on whole points.
-    static let badgeDiameter = collapsedCircleDiameter
+    static let badgeDiameter = workerCircleDiameter
     static let badgeOverhang = Space.row
     static let badgeLogoSide = badgeDiameter * logoShare
     /// How much of its own colour a class portrait or familiar keeps; the rest is washed toward the panel's colour, so the
@@ -82,29 +73,26 @@ enum TrackerPlateDesign {
     /// selected-session panel's disc take it too.
     static let discFill = AppPalette.window
 
-    /// The collapsed workers' circles are 25 points across with 5 between.
-    static let collapsedCircleDiameter: CGFloat = 25
-    static let collapsedCircleGap = Space.row
-    static let collapsedCircleStroke: CGFloat = 1.5
-    /// A collapsed circle's status ring and glow: centred on the circle, the stroke's path 0.75 inside its edge.
-    static let collapsedCircleStatus = TrackerPortraitStatusGeometry(
-        center: CGPoint(x: collapsedCircleDiameter / 2, y: collapsedCircleDiameter / 2),
-        pathRadius: (collapsedCircleDiameter - collapsedCircleStroke) / 2,
-        stroke: collapsedCircleStroke
+    /// The workers' circles are 25 points across with 5 between.
+    static let workerCircleDiameter: CGFloat = 25
+    static let workerCircleGap = Space.row
+    static let workerCircleStroke: CGFloat = 1.5
+    /// A worker circle's status ring and glow: centred on the circle, the stroke's path 0.75 inside its edge.
+    static let workerCircleStatus = TrackerPortraitStatusGeometry(
+        center: CGPoint(x: workerCircleDiameter / 2, y: workerCircleDiameter / 2),
+        pathRadius: (workerCircleDiameter - workerCircleStroke) / 2,
+        stroke: workerCircleStroke
     )
     /// The "+N" circle's count, 11 points, its baseline in the circle's own points.
-    static let collapsedCountBaseline: CGFloat = 16.4
+    static let workerCircleCountBaseline: CGFloat = 16.4
 
-    /// Each text line's baseline in canvas points, as the SVGs set it: the master's project name in its tab, the title
+    /// Each text line's baseline in canvas points, as the SVG sets it: the master's project name in its tab, the title
     /// and time on the title strip (the time half a point higher), and the snippet on the band below. Each centres its
     /// cap height in its strip, so most sit on half points, which snap half a pixel up at 1x.
     static let topLevelProjectBaseline: CGFloat = 13.5
     static let topLevelTitleBaseline: CGFloat = 31.5
     static let topLevelTimeBaseline: CGFloat = 31
     static let topLevelSnippetBaseline: CGFloat = 47.5
-    static let workerTitleBaseline: CGFloat = 20.5
-    static let workerTimeBaseline: CGFloat = 20
-    static let workerSnippetBaseline: CGFloat = 36.5
 
     static let topLevel = TrackerPlateArtwork(
         size: topLevelArtSize,
@@ -118,24 +106,6 @@ enum TrackerPlateDesign {
         ornaments: TrackerPlateShapes.masterOrnaments,
         offset: CGSize(width: -svgSlip - svgDiscInset, height: -svgSlip)
     )
-    static let worker = workerArtwork(plateWidth: plateWidth)
-
-    /// The worker's plate with its right edge `plateWidth` from the row's left edge (the tracker's is `plateWidth`, 250): only the straight runs
-    /// shorten or lengthen, so the disc, the corners and the strips' ends are the SVG's own. The Worker Log's tag draws it at the log's width.
-    static func workerArtwork(plateWidth: CGFloat) -> TrackerPlateArtwork {
-        TrackerPlateArtwork(
-            size: CGSize(width: plateWidth + Space.row, height: workerArtSize.height),
-            shorteningBy: 232 + workerShift - svgDiscInset - plateWidth,
-            tab: nil,
-            body: TrackerPlateShapes.workerBody,
-            titleStrip: TrackerPlateShapes.workerTitleStrip,
-            bar: nil,
-            snippetStrip: TrackerPlateShapes.workerSnippetStrip,
-            disc: TrackerPlateDisc(center: CGPoint(x: 22, y: 22), radius: 19, stroke: 2),
-            ornaments: [],
-            offset: CGSize(width: workerShift - svgDiscInset, height: 0)
-        )
-    }
 }
 
 /// The health pips on a plate's narration row (`TrackerHealthPips`): ten equal pips with small gaps from the disc's right

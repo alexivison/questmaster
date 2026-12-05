@@ -44,7 +44,7 @@ enum Token {
 /// The spacing scale (.agents/skills/app-ui/references/spacing.md): every gap, margin, padding and inset in the app is one of these
 /// four steps, or a sum of them.
 enum Space {
-    /// Between rows of one list control; a field and its dropdown; collapsed circles; the cast row.
+    /// Between rows of one list control; a field and its dropdown; worker circles; the cast row.
     static let row: CGFloat = 5
     /// Between sibling items; icon → text; text inset inside a control; a panel title → the next element of its header.
     static let item: CGFloat = 10
@@ -71,7 +71,7 @@ enum ControlHeight {
     static let control: CGFloat = 30
     /// Text fields, filter bars, the Settings picker.
     static let field: CGFloat = 35
-    /// The dock's top bar and the tracker worker plate's row.
+    /// The dock's top bar and the worker item's row.
     static let bar: CGFloat = 40
     /// List cards and the tracker master plate's row.
     static let row: CGFloat = 50

@@ -7,7 +7,7 @@ enum TrackerPRBadgeFixtureMetrics {
     static let tallCanvasSize = CGSize(width: canvasSize.width, height: 300)
 }
 
-/// Production tracker with every badge state, a long title, expanded worker casts, and the width-matched footer.
+/// Production tracker with every badge state, a long title, worker circles casting, and the width-matched footer.
 enum TrackerPRBadgeFixture {
     @MainActor
     static func tallView() -> some View {
@@ -49,7 +49,7 @@ enum TrackerPRBadgeFixture {
             master("preview-long", "A long session title that truncates at the narrower plate edge", "druid", PullRequestCounts(open: 12)),
             TrackerSession(id: "preview-shell", title: "Example shell", repoName: "Example App", role: "shell"),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "preview-none", expandedMasterIDs: ["preview-workers"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "preview-none")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "example-app", name: "Example App", color: "lime", sessions: sessions)])))
         return TrackerRootView(
             store: store,

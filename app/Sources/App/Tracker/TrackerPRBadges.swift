@@ -13,8 +13,7 @@ enum TrackerPRBadgeMetrics {
 }
 
 /// Informational chips outside the plate's hit area. Core supplies only the non-zero states of master rows. A chip comes
-/// and goes the way an expanded worker's plate does: it slides from the top and fades over `standard` (none under Reduce
-/// Motion). Chips are keyed by kind, so a count change keeps its chip in place.
+/// and goes by sliding from the top and fading over `standard` (none under Reduce Motion). Chips are keyed by kind, so a count change keeps its chip in place.
 struct TrackerPRBadges: View {
     let badges: [TrackerPullRequestBadge]
 

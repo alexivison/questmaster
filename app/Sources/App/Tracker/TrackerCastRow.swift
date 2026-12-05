@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Where a plate's cast row sits, from the user's Figma mocks: a tool square centred under the disc and 5pt below it,
 /// then 2pt on, a bar as tall as the square. The row is 15pt, tall enough for the 11pt label; the bar reaches the
-/// plate's right edge. While the row shows, a master's collapsed circles sit 5pt under it.
+/// plate's right edge. While the row shows, the master's worker circles sit 5pt under it.
 enum TrackerCastLayout {
     struct Metrics {
         let side: CGFloat
@@ -13,29 +13,26 @@ enum TrackerCastLayout {
         let labelBaseline: CGFloat
     }
 
-    static let master = Metrics(side: 15, iconSide: 9, labelBaseline: 11.5)
-    static let worker = master
+    static let metrics = Metrics(side: 15, iconSide: 9, labelBaseline: 11.5)
     static let spacing = Space.row
     /// A 2pt line between the square and its bar, kept like the borders (2026-10-23), not a spacing step.
     static let squareToBar = Token.Size.hairline
 
-    static func metrics(_ role: TrackerNameplateRole) -> Metrics { role.isWorker ? worker : master }
-
     /// The square's left edge: centred on the disc's whole-point centre. The odd square sits half a point right of
     /// centre so its edges stay on whole pixels.
-    static func squareX(_ role: TrackerNameplateRole) -> CGFloat {
-        role.portraitCenter.x - (metrics(role).side / 2).rounded(.down)
+    static var squareX: CGFloat {
+        TrackerMasterPlate.portraitCenter.x - (metrics.side / 2).rounded(.down)
     }
 
-    static func top(_ role: TrackerNameplateRole) -> CGFloat { role.portraitDiameter + spacing }
+    static var top: CGFloat { TrackerMasterPlate.portraitDiameter + spacing }
 
-    static func barWidth(_ role: TrackerNameplateRole) -> CGFloat {
-        role.canvasSize.width - squareX(role) - metrics(role).side - squareToBar
+    static var barWidth: CGFloat {
+        TrackerMasterPlate.canvasSize.width - squareX - metrics.side - squareToBar
     }
 
     /// The cast row and the gap above it. The circles reserve their own gap below it.
-    static func extraHeight(_ role: TrackerNameplateRole) -> CGFloat {
-        spacing + metrics(role).side
+    static var extraHeight: CGFloat {
+        spacing + metrics.side
     }
 }
 
@@ -48,11 +45,10 @@ struct TrackerCastRow: View {
 
     let cast: TrackerCast
     let isFinishing: Bool
-    let role: TrackerNameplateRole
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var metrics: TrackerCastLayout.Metrics { TrackerCastLayout.metrics(role) }
-    private var barWidth: CGFloat { TrackerCastLayout.barWidth(role) }
+    private var metrics: TrackerCastLayout.Metrics { TrackerCastLayout.metrics }
+    private var barWidth: CGFloat { TrackerCastLayout.barWidth }
 
     var body: some View {
         HStack(spacing: TrackerCastLayout.squareToBar) {

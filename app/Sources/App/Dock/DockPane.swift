@@ -11,6 +11,11 @@ final class SwiftUIDockPane: NSHostingView<DockRootView> {
     private let workerChatStore: WorkerChatStore
     private var keys = ListKeyResolver()
     var onAttachSession: ((String) -> Void)?
+    /// The Worker Log's session keys and pill menu: the tracker's edit, delete or copy of the worker whose tab it is.
+    var onSessionAction: ((WorkerLogSessionAction, String) -> Bool)? {
+        get { model.onSessionAction }
+        set { model.onSessionAction = newValue }
+    }
 
     init(
         store: RuntimeStore,
@@ -125,6 +130,9 @@ final class SwiftUIDockPane: NSHostingView<DockRootView> {
         }
         if let key = WorkerLogFilterKey.resolve(event.keymapPress, command: command, menuIsOpen: workerChatStore.menu.isOpen) {
             return workerChatStore.handle(key)
+        }
+        if let request = workerChatStore.sessionAction(for: command) {
+            return onSessionAction?(request.action, request.sessionID) ?? false
         }
         guard let sessionID = workerChatStore.workerSessionIDToAttach(for: command) else {
             return false
@@ -384,7 +392,11 @@ struct DockRootView: View {
                     areaFocused: model.isFocused
                 )
             case .workerChat:
-                WorkerChatDockView(store: workerChatStore, areaFocused: model.isFocused)
+                WorkerChatDockView(
+                    store: workerChatStore,
+                    areaFocused: model.isFocused,
+                    onSessionAction: { model.onSessionAction?($0, $1) ?? false }
+                )
             }
         }
         .background(AppPalette.panel.swiftUI)

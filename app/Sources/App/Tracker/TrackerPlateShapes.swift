@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Path data copied from `Type=Type3.svg` (the master, 279 x 79), `Type=Worker.svg` (233 x 44) and `Selected Session.svg`
-/// (299 x 76), in each SVG's own coordinates. The plates and the panel parse them, shifted onto whole points and the
+/// Path data copied from `Type=Type3.svg` (the master, 279 x 79) and `Selected Session.svg` (299 x 76), in each SVG's own
+/// coordinates; the worker's (`Type=Worker.svg`) is `WorkerPlateDesign`'s. The plate and the panel parse them, shifted onto whole points and the
 /// list's columns, and draw them in the SVGs' own order. A strip the SVG draws as a rect inside a clip path is the
 /// two's intersection. Figma rounds each strip's outer right corner concentric with the body's 5 point corner (3 on
 /// the plates' 2 point inset, 3.5 on the panel's 1.5), which the export squares off, so those corners are Figma's.
-/// The raw paths keep their earlier widths (260 for master and panel, 250 for the worker in row coordinates).
+/// The raw paths keep their earlier widths (260 for master and panel).
 /// `parse` moves only their right caps to the shared `TrackerPlateDesign.plateWidth`, shortening the straight runs
 /// while preserving portraits, corner curves and stroke widths. The plate bodies' 2pt and the panel's 1.5pt strokes run inside their fills in the same colour, so
 /// they are not copied. Ornament pieces carry the role their colour has in the SVGs: `outline` is the plate's border
@@ -59,9 +59,6 @@ enum TrackerPlateShapes {
         (.outline, "M51.0868 25L53.2607 27.1739L51.0868 29.3478L48.9128 27.1739L51.0868 25Z"),
         (.project, "M51.087 26.0869L52.1739 27.1739L51.087 28.2609L50 27.1739L51.087 26.0869Z")
     ]
-    static let workerBody = "M22 4.5H227C229.761 4.5 232 6.73858 232 9.5V34.5C232 37.2614 229.761 39.5 227 39.5H22V4.5Z"
-    static let workerTitleStrip = "M25 6.5H227C228.6569 6.5 230 7.8431 230 9.5V23.5C230 24.6046 229.105 25.5 228 25.5H25V6.5Z"
-    static let workerSnippetStrip = "M25 27.5H228C229.105 27.5 230 28.3954 230 29.5V34.5C230 36.1569 228.6569 37.5 227 37.5H25V27.5Z"
 
     static let panelTab = "M38 12C38 9.79086 39.7909 8 42 8H251C253.209 8 255 9.79086 255 12V22H38V12Z"
     static let panelBody = "M38 22H255C257.761 22 260 24.2386 260 27V63C260 65.7614 257.761 68 255 68H38V22Z"

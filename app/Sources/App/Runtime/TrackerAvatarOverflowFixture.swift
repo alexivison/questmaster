@@ -7,7 +7,7 @@ import QuestmasterCore
 @MainActor
 enum TrackerAvatarOverflowFixture {
     static let markerColor = CGColor(red: 0.95, green: 0.04, blue: 0.06, alpha: 1)
-    static var slotTop: CGFloat { TrackerNameplateRole.master.canvasSize.height }
+    static var slotTop: CGFloat { TrackerMasterPlate.canvasSize.height }
     static var canvas: CGSize {
         CGSize(width: TrackerAvatarMetrics.slotWidth, height: slotTop + TrackerAvatarMetrics.slotHeight + SelectedSessionTagMetrics.height)
     }

@@ -28,9 +28,8 @@ enum TrackerListMetrics {
     #else
     static let avatarBannerGap = Space.item
     #endif
-    /// Every gap in the list (2026-10-21): between project groups, between sessions, from a master to its workers and
-    /// between workers, and after a session's workers. Each runs from the visible bottom of the item above (its disc, its
-    /// collapsed workers' circles, or its open cast row) to the top of the next disc, and each row is exactly that tall,
+    /// Every gap in the list (2026-10-21): between project groups and between masters. Each runs from the visible bottom of the item above (its disc, its
+    /// workers' circles, or its open cast row) to the top of the next disc, and each row is exactly that tall,
     /// so the spacing is the gap.
     static let spacing = Space.item
     /// From the plates' left edge through the badge column's right edge. The column stays reserved even with no watched

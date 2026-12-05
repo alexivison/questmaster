@@ -41,8 +41,6 @@ extension Keymap {
         case moveRowUp
         case moveRowDown
         case startQuest
-        case toggleWorkersCollapsed
-        case toggleAllWorkersCollapsed
         case toggleFilterMenu
         /// The Worker Log's Full transcript switch: every line in full, or cut to its kind's compact limit.
         case toggleTranscript
@@ -121,8 +119,6 @@ extension Keymap {
         case .moveRowUp: return [.character("K")]
         case .moveRowDown: return [.character("J")]
         case .startQuest: return [.character("s")]
-        case .toggleWorkersCollapsed: return [.character("c")]
-        case .toggleAllWorkersCollapsed: return [.character("C")]
         case .toggleFilterMenu: return [.character("f")]
         case .toggleTranscript: return [.character("t")]
 

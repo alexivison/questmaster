@@ -36,6 +36,7 @@ final class DockPaneModel: ObservableObject {
     var onArtifactFilterLeave: (() -> Void)?
     var onCopyArtifact: ((String) -> Void)?
     var onFocusRequested: (() -> Void)?
+    var onSessionAction: ((WorkerLogSessionAction, String) -> Bool)?
     var onOpenURL: ((URL) -> Void)?
     var onControlDirection: ((NavigationDirection) -> Bool)?
 
@@ -186,8 +187,7 @@ final class DockPaneModel: ObservableObject {
             return focusArtifactFilter()
         case .delete:
             return deleteSelectedArtifacts()
-        case .copyURL, .openDiff, .page, .halfPage, .refresh, .edit, .editRepo, .toggleWorkersCollapsed,
-             .toggleAllWorkersCollapsed, .start, .close:
+        case .copyURL, .openDiff, .page, .halfPage, .refresh, .edit, .editRepo, .start, .close:
             return false
         }
     }

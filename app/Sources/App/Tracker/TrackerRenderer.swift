@@ -46,55 +46,38 @@ struct TrackerRenderedTracker {
     let shells: [TrackerRenderedShell]
 }
 
-struct TrackerProjectionChanges {
-    let tracker: Bool
-    let selectableRows: Bool
-}
-
 /// The tracker's session-derived rows, shared by SwiftUI body updates, selection recovery, keyboard navigation and the avatar.
 /// Quest-only and connection-only updates leave `repos` alone and reuse this projection.
 struct TrackerRenderProjection {
     private(set) var tracker = TrackerRenderedTracker(repos: [], shells: [])
     private(set) var sessions: [TrackerSession] = []
+    /// The rows the cursor and Cmd+1..9 walk: `sessions` without the workers shown as circles under their master.
     private(set) var selectableRows: [TrackerSession] = []
 
     private var sourceRepos: [TrackerRepo]?
-    private var expandedMasterIDs: Set<String> = []
 
     #if DEBUG
     private(set) var trackerProjectionCount = 0
-    private(set) var selectableRowsProjectionCount = 0
     #endif
 
-    init(snapshot: RuntimeSnapshot, expandedMasterIDs: Set<String>) {
-        _ = update(snapshot: snapshot, expandedMasterIDs: expandedMasterIDs)
+    init(snapshot: RuntimeSnapshot) {
+        _ = update(snapshot: snapshot)
     }
 
+    /// Re-derives the rows when the snapshot's sessions changed; returns whether they did.
     @discardableResult
-    mutating func update(snapshot: RuntimeSnapshot, expandedMasterIDs: Set<String>) -> TrackerProjectionChanges {
-        let trackerChanged = sourceRepos != snapshot.tracker.repos
-        if trackerChanged {
-            sourceRepos = snapshot.tracker.repos
-            tracker = TrackerRenderer.tracker(snapshot)
-            sessions = TrackerRenderer.flatSessions(in: tracker)
-            #if DEBUG
-            trackerProjectionCount += 1
-            #endif
+    mutating func update(snapshot: RuntimeSnapshot) -> Bool {
+        guard sourceRepos != snapshot.tracker.repos else {
+            return false
         }
-
-        let rowsChanged = trackerChanged || self.expandedMasterIDs != expandedMasterIDs
-        if rowsChanged {
-            self.expandedMasterIDs = expandedMasterIDs
-            selectableRows = TrackerSessionShortcuts.selectableSessions(
-                sessions,
-                expandedMasterIDs: expandedMasterIDs
-            )
-            #if DEBUG
-            selectableRowsProjectionCount += 1
-            #endif
-        }
-
-        return TrackerProjectionChanges(tracker: trackerChanged, selectableRows: rowsChanged)
+        sourceRepos = snapshot.tracker.repos
+        tracker = TrackerRenderer.tracker(snapshot)
+        sessions = TrackerRenderer.flatSessions(in: tracker)
+        selectableRows = TrackerSessionShortcuts.selectableSessions(sessions)
+        #if DEBUG
+        trackerProjectionCount += 1
+        #endif
+        return true
     }
 }
 
