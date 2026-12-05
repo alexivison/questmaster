@@ -130,8 +130,10 @@
   shows the marker. The art is the familiar's small art (`Resources/Familiars/<class>/company/<size>`): 1x on a pill, 1.5x beside the tag
   (`WorkerLogSpriteSize`), drawn one backing pixel to an art pixel (`WorkerLogSprite.pixelPoints`) so it stays crisp. Each familiar plays its
   worker's pose through its own `TrackerAvatarDirector`, fed by `WorkerLogSpriteStage` (App) with the rules a worker's familiar in the
-  tracker's avatar slot has; a done worker's familiar is drawn at `Token.Opacity.resting` (0.45, dimmer than `dimmed`, which barely reads on the dark panel at the art's size; `WorkerLogSprite.isDimmed`, done only).
-  With a worker's tab selected the pills show no familiars: that worker's stands left of the tag, at the top-left of the band. **The band's
+  tracker's avatar slot has. A familiar is never dimmed, whatever its status (decided 2026-12-05: done is a transient state, `DoneToIdleGrace`, 10 s then idle, so a dim for it only flickered).
+  With a worker's tab selected the pills show no familiars: that worker's stands left of the tag, at the top-left of the band, in a column
+  `WorkerLogTabMetrics.familiarLeading` (25, the feed's inset plus `familiarMargin`, 5) from the panel's left edge, `familiarToPlate` (15, `Space.item` plus
+  the margin) from the plate; the plate is as much shorter and keeps its right edge. The slide lands on that column's middle. **The band's
   height follows the selection** and is exactly as tall as the highest thing in it (`WorkerLogSprite.bandHeight`, Core, no rounding): on a
   worker's tab (or for a lone worker) the plate's disc (40) or the focus-size familiar beside it, whichever is higher; on All the highest
   resting familiar at the tab size (its resting box; a bubble and idle effects draw past it and do not count), or the master's marker
@@ -140,6 +142,25 @@
   exactly 20 from that line's bottom to that thing's top (measured in the renders, and `testWorkerTagSitsUnderTheFeed`). The pill row stays
   where it is, so the feed's bottom edge moves when the selection moves between All and a worker; the filter dropdown's room
   (`blockHeight(band:)`) and the feed's bottom fade follow it, and a master with a lone worker has the band and the tag but no pills.
+- **Familiars draw past the band's top** (2026-12-05). The band is as tall as the resting figures, so a bubble, idle effects or an entrance frame rise past it,
+  over the feed's last lines (the layout is unchanged: the 20 from the feed's last line to the resting figures' tops stays). What clipped them:
+  the pill strip's `ScrollView` (an `NSScrollView`, whose clip view and document cut to their bounds) and the edge-fade `.mask` over it, both
+  in `TabStripScroll`. `topOverflow` opens the top of both (`ScrollClipOpener` sets `clipsToBounds` false on the scroll view, its clip view
+  and its document; the mask's gradient is as much taller, upward): only the top opens, the mask's width still cuts the sides and the fades cover
+  familiars on hidden tabs. Nothing else on the block clips: the plate's familiar and the moving one are plain views in the block's `ZStack`,
+  and the avatar's own layers do not mask (`TrackerAvatarView`). The opening is `WorkerLogSprite.headroom(reach:band:)`: `reach` is how high the
+  art can draw above the band's bottom (`WorkerLogFamiliarMetrics.reach`: from the lowest resting row to `TrackerAvatarAnimation.highestDrawnRow`,
+  the canvas top, the idle effect canvas's `character_at`, the entrance's rows above it and the bubble's top, from the metadata and the shared
+  bubble's height), less the band. **Input passes through** because the scroll view keeps its frame and an `NSView` takes events only inside its
+  frame: the feed's lines under the opened part are hit as before (a click opens a cut line, the wheel scrolls the feed), and the familiar's art takes
+  no hits (`allowsHitTesting(false)`, `TrackerAvatarView.hitTest` nil). `testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough`
+  checks the layout, the open clip, the bubble's pixels over the feed and the hit-tests and a wheel over the headroom.
+- **Clicking a familiar on All selects its worker's tab**, as clicking its pill does (`store.selectWorker`: the slide plays, the keys and focus
+  behave alike). The click area is the figure's resting box only (`WorkerLogSprite.clickBox`, Core: width by height, standing on the slot's bottom,
+  only while the familiar stands on its pill and its pill is not fading out), never the headroom above it, so a click on the feed through the
+  overflow reaches the feed. The familiar beside the plate takes no click. The master's marker over the All pill (count and portrait) selects All.
+  Neither changes the cursor on hover (app-ui). SwiftUI takes no synthetic click in an off-screen self-test (the window is not key), so the
+  click itself is not driven there; the decision is Core's and its test, the placement is the render.
 - **The slide.** Going from the All tab to a worker's tab slides that worker's familiar from its pill to its place beside the tag over
   `MotionStep.fast` (quick, since the feed switches to the worker's lines at once), easing out, snapped to the device grid. It steps through the designed sizes along the way (1x, 1.25x, 1.5x in equal
   shares of the slide's progress: `Slide.artIndex`), so no size pops in. **Nothing slides the other way:** returning to All puts every

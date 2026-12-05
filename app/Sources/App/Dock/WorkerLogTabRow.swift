@@ -25,6 +25,11 @@ enum WorkerLogTabMetrics {
     static let portraitDiameter: CGFloat = 20
     /// The marker's height: the chip, `chipGap`, and the portrait under it.
     static let markerHeight = chipHeight + chipGap + portraitDiameter
+    /// The room the familiar beside the worker plate keeps on each side, over the feed's own insets: it stands this much further in from the
+    /// panel's left edge (`familiarLeading`) and this much further from the plate (`familiarToPlate`); the plate shortens to keep its right edge.
+    static let familiarMargin = Space.row
+    static let familiarLeading = WorkerChatMetrics.inset + familiarMargin
+    static let familiarToPlate = Space.item + familiarMargin
     /// The named space the block's geometry is read in.
     static let space = "workerLogBottom"
 }
@@ -65,8 +70,9 @@ struct WorkerLogTabRow: View {
     var body: some View {
         // A pill joining or leaving, or an entrance playing, redraws the row on every frame; a still row draws once.
         if stage.isAnimatingTabs {
-            TimelineView(.animation) { context in
-                row(at: context.date.timeIntervalSince1970)
+            // The timeline only triggers redraws: the row reads the stage's one clock, as the whole block does.
+            TimelineView(.animation) { _ in
+                row(at: stage.now)
             }
         } else {
             row(at: stage.now)
@@ -76,7 +82,7 @@ struct WorkerLogTabRow: View {
     private func row(at now: TimeInterval) -> some View {
         let entries = stage.entries(at: now)
         let tabs = layout(entries: entries)
-        return TabStripScroll(selectedIndex: selectedIndex(in: entries), height: rowHeight, alignment: .leading) {
+        return TabStripScroll(selectedIndex: selectedIndex(in: entries), height: rowHeight, alignment: .leading, topOverflow: headroom(entries: entries)) {
             HStack(alignment: .bottom, spacing: 0) {
                 column(index: 0, entry: nil, width: tabs[0].width, presence: 1, phase: nil, isLast: entries.isEmpty, at: now)
                     .id(0)
@@ -93,6 +99,15 @@ struct WorkerLogTabRow: View {
 
     private var rowHeight: CGFloat {
         bandHeight + (bandHeight > 0 ? WorkerLogTabMetrics.bandGap : 0) + PillTabMetrics.height
+    }
+
+    /// How far above the band the familiars on the pills can draw (`WorkerLogSprite.headroom`): the strip opens its top by this much. The band is
+    /// as tall as the resting figures, so a bubble, an effect or an entrance rises past it.
+    private func headroom(entries: [WorkerLogSpriteStage.Entry]) -> CGFloat {
+        let reach = entries.compactMap { entry in
+            entry.familiar.flatMap { WorkerLogFamiliarMetrics(classID: $0.classID, size: .tab, displayScale: displayScale)?.reach }
+        }.max() ?? 0
+        return CGFloat(WorkerLogSprite.headroom(reach: Double(reach), band: Double(bandHeight)))
     }
 
     /// Index 0 is All; a worker's tab follows it in the row's order.
@@ -155,14 +170,23 @@ struct WorkerLogTabRow: View {
         ZStack(alignment: .bottom) {
             if let entry {
                 if let familiar = entry.familiar {
+                    // A click on the resting box selects the worker's tab, as a click on its pill does; the art's headroom above it is the feed's.
+                    let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: .tab, displayScale: displayScale)
+                    let selectable = WorkerLogSprite.clickBox(
+                        place: stage.place(of: entry.id, at: now), isLeaving: entry.isLeaving,
+                        restWidth: Double(metrics?.width ?? 0), restHeight: Double(metrics?.height ?? 0)
+                    ) != nil
+                    let select: (() -> Void)? = selectable ? { onSelect(entry.id) } : nil
                     switch stage.pillFamiliar(of: entry, phase: phase, at: now) {
                     case .hidden: EmptyView()
-                    case .standing: WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale)
-                    case .entering(let elapsed): WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale, entrance: elapsed)
+                    case .standing: WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale, onSelect: select)
+                    case .entering(let elapsed): WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale, entrance: elapsed, onSelect: select)
                     }
                 }
             } else if WorkerLogSpriteMotion.showsAllMarker(selectedID: selectedID) {
                 WorkerLogAllMarker(count: workers.count, portrait: masterPortrait)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onSelect(nil) }
             }
         }
         .frame(width: width, height: bandHeight, alignment: .bottom)

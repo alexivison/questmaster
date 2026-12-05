@@ -367,6 +367,7 @@ enum LogicSelfTests {
         ("testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt),
         ("testWorkerTagSitsUnderTheFeed", testWorkerTagSitsUnderTheFeed),
         ("testWorkerLogBlockAtTheSlidesEndIsTheFinalOne", testWorkerLogBlockAtTheSlidesEndIsTheFinalOne),
+        ("testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough", testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough),
         ("testWorkerLogTabsScrollToTheSelection", testWorkerLogTabsScrollToTheSelection),
         ("testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs", testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs),
         ("testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers", testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers),
@@ -12338,6 +12339,112 @@ enum LogicSelfTests {
         let allBand = max(height(.tab), WorkerLogTabMetrics.markerHeight)
         try expect(height(.tab) > 0 && allFeed.map { abs($0.fromBottom - (allBand + rest)) <= 0.5 } == true,
                    "on All the feed should end \(allBand + rest) above the panel's bottom, over the resting familiars, got \(String(describing: allFeed))")
+    }
+
+    /// The familiars on the pills draw past the band's top (the strip's scroll view and mask are open there), over the feed's last lines, while
+    /// the layout is unchanged: the strip is as tall as the band, the pill row and the gap. The part that draws past the strip takes no input: a
+    /// wheel over it scrolls the feed and a click on the feed's bottom line opens it, while a click on a familiar's resting box (and only that)
+    /// selects its worker's tab, as a click on its pill does.
+    private static func testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough() throws {
+        let size = CGSize(width: DockWidthPreference.panelWidth, height: 400)
+        func host(blocked: Bool) throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, chat: WorkerChatStore) {
+            let chat = WorkerChatStore()
+            let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+                + (1...3).map { index in
+                    TrackerSession(id: "w\(index)", title: "Worker \(index)", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker",
+                                   state: index == 1 && blocked ? "blocked" : "idle", parentID: "m")
+                }
+            guard let request = chat.sync(selectedSessionID: "m", sessions: sessions, isVisible: true) else {
+                throw TestFailure("opening the dock should have produced a request")
+            }
+            var entries = (0..<29).map { WorkerFeedEntry(timestamp: String(format: "2026-10-07T08:%02d:00.000Z", $0), workerID: "w2", workerTitle: "Worker 2", kind: "say", text: "line \($0)") }
+            // The last line is long enough for the compact view to cut it, so a click opens it.
+            entries.append(WorkerFeedEntry(timestamp: "2026-10-07T08:59:00.000Z", workerID: "w2", workerTitle: "Worker 2", kind: "say", text: String(repeating: "a long last line ", count: 40)))
+            _ = chat.receive(WorkerFeedPayload(entries: entries), for: request)
+            let hosting = NSHostingView(rootView: AnyView(WorkerChatDockView(store: chat, areaFocused: true).background(AppPalette.panel.swiftUI)))
+            hosting.frame = NSRect(origin: .zero, size: size)
+            let window = HeadlessWindow(size: size, scale: 2)
+            window.contentView = hosting
+            window.show(key: true)
+            try pumpOneMainRunLoopTurn()
+            hosting.layoutSubtreeIfNeeded()
+            _ = waitUntil { descendant(TrackerAvatarView.self, in: hosting) != nil }
+            try pumpOneMainRunLoopTurn()
+            hosting.layoutSubtreeIfNeeded()
+            return (window, hosting, chat)
+        }
+        // The familiar beside the plate keeps 5 more room on each side: 25 from the panel's edge and 15 from the plate.
+        try expect(WorkerLogTabMetrics.familiarLeading == 25 && WorkerLogTabMetrics.familiarToPlate == 15,
+                   "the plate's familiar stands 25 from the left edge and 15 from the plate, got \(WorkerLogTabMetrics.familiarLeading) and \(WorkerLogTabMetrics.familiarToPlate)")
+        let calling = try host(blocked: true)
+        defer { calling.window.close() }
+        let hosting = calling.hosting
+        func scrollViews(in root: NSView) -> [NSScrollView] {
+            (root as? NSScrollView).map { [$0] } ?? root.subviews.flatMap { scrollViews(in: $0) }
+        }
+        func rect(_ view: NSView) -> CGRect { view.convert(view.bounds, to: hosting) }
+        let scrolls = scrollViews(in: hosting).sorted { rect($0).minY < rect($1).minY }
+        guard let feed = scrolls.first, let strip = scrolls.last, feed !== strip else {
+            throw TestFailure("the dock should hold the feed's scroll view and the tab strip's, got \(scrolls.count)")
+        }
+        // Layout: the strip is the band, the gap and the pill row, and the feed ends 20 above the band's top, as before.
+        let scale = calling.window.backingScaleFactor
+        guard let tab = WorkerLogFamiliarMetrics(classID: "wizard", size: .tab, displayScale: scale) else {
+            throw TestFailure("the wizard's familiar should have art")
+        }
+        let band = max(tab.height, WorkerLogTabMetrics.markerHeight)
+        try expect(abs(rect(strip).height - (band + WorkerLogTabMetrics.bandGap + PillTabMetrics.height)) <= 0.5,
+                   "the strip should stay as tall as the band, the gap and the pills (\(band + WorkerLogTabMetrics.bandGap + PillTabMetrics.height)), got \(rect(strip).height)")
+        // Open at the top: the scroll view, its clip view and its document cut nothing; the mask cuts the sides.
+        try expect(!strip.clipsToBounds && !strip.contentView.clipsToBounds && strip.documentView?.clipsToBounds == false, "the strip's scroll view should be open at the top")
+        let reach = tab.reach
+        try expect(reach > band, "a wizard's art reaches past its resting box (\(reach) over \(band))")
+
+        // Pixels: a familiar calling out draws its bubble above the band's top, where the feed stands; the same dock with it idle does not.
+        let calm = try host(blocked: false)
+        defer { calm.window.close() }
+        let above = try snapshot(calling.hosting, size: size, scale: 2)
+        let idle = try snapshot(calm.hosting, size: size, scale: 2)
+        let stripTop = Int((rect(strip).minY * 2).rounded())
+        let feedBottom = Int((rect(feed).maxY * 2).rounded())
+        var differing = 0
+        for y in max(stripTop - Int(reach * 2), 0)..<stripTop {
+            for x in 0..<Int(size.width * 2) {
+                guard let a = above.colorAt(x: x, y: y), let b = idle.colorAt(x: x, y: y) else { continue }
+                if abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent) > 0.1 { differing += 1 }
+            }
+        }
+        try expect(differing > 0, "the familiar's bubble should draw over the feed's area above the band (\(differing) pixels differ in the \(reach)pt above the strip)")
+        try expect(feedBottom <= stripTop + 1, "the feed ends where the strip begins, got the feed's bottom \(feedBottom) and the strip's top \(stripTop)")
+
+        // Input: over the headroom, the point hits nothing of the strip, and a wheel there scrolls the feed.
+        guard let avatar = descendant(TrackerAvatarView.self, in: hosting) else {
+            throw TestFailure("the pill's familiar should be on screen")
+        }
+        // The resting box: the avatar's frame put back by the offset that centres its ink and drops its feet (the hosting view is flipped).
+        let box = rect(avatar).offsetBy(dx: tab.centreOffset, dy: -tab.drop)
+        func windowPoint(_ point: CGPoint) -> NSPoint { hosting.convert(point, to: nil) }
+        let headroomPoint = CGPoint(x: box.midX, y: rect(strip).minY - Space.item)
+        let hit = hosting.superview.flatMap { hosting.hitTest($0.convert(windowPoint(headroomPoint), from: nil)) }
+        try expect(hit.map { !$0.isDescendant(of: strip) } ?? true, "a point over the headroom should not hit the tab strip, got \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
+        let before = feed.contentView.bounds.origin.y
+        guard let cgEvent = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 120, wheel2: 0, wheel3: 0),
+              let wheel = NSEvent(cgEvent: cgEvent) else {
+            throw TestFailure("could not make a wheel event")
+        }
+        (hit ?? feed).scrollWheel(with: wheel)
+        try expect(waitUntil { feed.contentView.bounds.origin.y != before }, "a wheel over the headroom should scroll the feed (offset stayed \(before))")
+
+        // Clicks: SwiftUI's gestures take no click in a window of an inactive app, so what is checked is where a click goes. One over the feed's
+        // bottom line (which stands in the headroom's rows) and one just over the box's top land in the feed's views; one on the resting box lands in
+        // the strip's. A click is routed to the view it hits, so the feed's line opens and the headroom starts nothing.
+        func hitView(_ point: CGPoint) -> NSView? {
+            hosting.superview.flatMap { hosting.hitTest($0.convert(windowPoint(point), from: nil)) }
+        }
+        let lastLine = CGPoint(x: size.width / 2, y: rect(strip).minY - WorkerChatMetrics.inset - WorkerChatMetrics.lineHeight / 2)
+        try expect(hitView(lastLine).map { $0.isDescendant(of: feed) } == true, "a click on the feed's last line should reach the feed, though the headroom stands over it")
+        try expect(hitView(CGPoint(x: box.midX, y: box.minY - 1)).map { $0.isDescendant(of: feed) } == true, "a click a point over the resting box should reach the feed")
+        try expect(hitView(CGPoint(x: box.midX, y: box.midY)).map { $0.isDescendant(of: strip) } == true, "a click on the resting box should reach the strip")
     }
 
     /// The block's decisions all read one live clock, never the timeline's date, which a paused `TimelineView` keeps from its last entry: with the

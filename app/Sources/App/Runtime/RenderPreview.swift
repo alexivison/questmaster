@@ -209,7 +209,7 @@ enum RenderPreview {
         // The pointer over "Summon" (row 2) while the cursor is on the first row, on the dock's own fill.
         render(workerLogPanelDesignView(hovering: 2).background(AppPalette.panel.swiftUI), size: CGSize(width: 172, height: 250), to: "\(outputDir)/worker-log-filter-hover.png")
         render(workerLogChipsDesignView(), size: CGSize(width: 420, height: 72), to: "\(outputDir)/worker-log-filter-chips.png")
-        // The Worker Log's bottom block with familiars (wizards in different states; the done one is dimmed): All with four workers, with
+        // The Worker Log's bottom block with familiars (wizards in different states): All with four workers, with
         // nine (some scrolled off, with the side fades), with two, a worker's tab with and without a health score, and with no familiars.
         renderView(workerLogDockView(menuOpen: false, workers: 4, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-4.png")
         renderView(workerLogDockView(menuOpen: false, workers: 9, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-9.png")
@@ -220,6 +220,16 @@ enum RenderPreview {
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55, tui: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health-tui.png")
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-no-health.png")
         renderView(workerLogDockView(menuOpen: false, workers: 9, selected: "w5", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-9.png")
+        // Familiars draw past the band's top, over the feed's last lines: the wizards calling out (a bubble) and idling (sparks), the bards' effects, a
+        // sorcerer's entrance (the tallest frames) at ticks from the landing, and the familiar beside the plate with its effects and its bubble.
+        let overflowDock = CGSize(width: logDock.width, height: 560)
+        renderView(workerLogDockView(menuOpen: false, workers: 4, familiars: true), size: overflowDock, to: "\(outputDir)/worker-log-overflow-all-wizard.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 4, familiars: true, classID: "bard"), size: overflowDock, to: "\(outputDir)/worker-log-overflow-all-bard.png")
+        for ticks in [0, 3, 6] {
+            renderView(workerLogEntranceDockView(classID: "cleric", ticks: ticks), size: overflowDock, to: "\(outputDir)/worker-log-overflow-entrance-cleric-\(ticks).png")
+        }
+        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w4", familiars: true, health: 0.55), size: overflowDock, to: "\(outputDir)/worker-log-overflow-worker-calling-out.png")
+        renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55, classID: "bard"), size: overflowDock, to: "\(outputDir)/worker-log-overflow-worker-bard.png")
         // A joined familiar's entrance on its landed pill, at ticks from the landing: the pedestal first, then the entrance plays.
         render(workerLogEntranceView(), size: CGSize(width: 780, height: 180), to: "\(outputDir)/worker-log-sprites-entrance.png")
         renderView(workerLogDockView(menuOpen: false, selected: "w2"), size: logDock, to: "\(outputDir)/worker-log-tabs-dock.png")
@@ -1341,16 +1351,16 @@ enum RenderPreview {
     /// The worker log as `Worker Chat.png` draws it: four workers under one master, the Action filter on Message,
     /// Status and Summon, and the All tab selected. With more `workers` the extra ones are named "Worker 06" on.
     @MainActor
-    private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil, tui: Bool = false) -> WorkerChatStore {
+    private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil, tui: Bool = false, classID: String = "wizard") -> WorkerChatStore {
         let store = WorkerChatStore()
         let named = [("Fix UI Bug", "claude"), ("Implement-ABC-123", "codex"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "codex")]
         let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
             + (1...workers).map { index in
                 let (title, agent) = index <= named.count ? named[index - 1] : (String(format: "Worker %02d", index), index.isMultiple(of: 2) ? "claude" : "codex")
-                // With familiars the workers are wizards in different states, so the sprites play their poses; the done one is dimmed.
+                // With familiars the workers are wizards in different states, so the sprites play their poses.
                 let states = ["working", "idle", "done", "blocked", "working"]
                 return TrackerSession(
-                    id: "w\(index)", title: title, repoName: "Repo", sessionClass: familiars ? "wizard" : "", agent: agent, role: "worker",
+                    id: "w\(index)", title: title, repoName: "Repo", sessionClass: familiars ? classID : "", agent: agent, role: "worker",
                     state: familiars ? states[(index - 1) % states.count] : "idle", parentID: "m",
                     elapsedSince: familiars ? Date().addingTimeInterval(-776) : nil, healthScore: health,
                     mode: tui && index == 1 ? "tui" : "", model: familiars ? "claude-haiku-5-5" : "", reasoningEffort: familiars ? "max" : ""
@@ -1393,8 +1403,8 @@ enum RenderPreview {
     /// The dock under its top bar; `menuOpen` adds the dropdown with its cursor on row `cursor`, and `selected` picks a
     /// worker's tab.
     @MainActor
-    private static func workerLogDockView(menuOpen: Bool, workers: Int = 4, cursor: Int = 0, filtered: Bool = true, selected: String? = nil, fullTranscript: Bool = false, familiars: Bool = false, health: Double? = nil, tui: Bool = false) -> DockShellView {
-        let store = workerLogStore(workers: workers, filtered: filtered, familiars: familiars, health: health, tui: tui)
+    private static func workerLogDockView(menuOpen: Bool, workers: Int = 4, cursor: Int = 0, filtered: Bool = true, selected: String? = nil, fullTranscript: Bool = false, familiars: Bool = false, health: Double? = nil, tui: Bool = false, classID: String = "wizard", stage: WorkerLogSpriteStage? = nil) -> DockShellView {
+        let store = workerLogStore(workers: workers, filtered: filtered, familiars: familiars, health: health, tui: tui, classID: classID)
         store.selectWorker(selected)
         if fullTranscript {
             store.toggleFullTranscript()
@@ -1407,7 +1417,21 @@ enum RenderPreview {
             topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true),
             isFullTranscript: { [store] in store.isFullTranscript }
         )
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true, stage: stage)), model: model)
+    }
+
+    /// The All tab with a familiar of `classID` `ticks` entrance ticks into the entrance it plays on its landed pill: the first three workers
+    /// stand, the fourth joins. The stage's clock is held where the entrance is, before the dock first shows, so the render is that frame.
+    @MainActor
+    private static func workerLogEntranceDockView(classID: String, ticks: Int) -> DockShellView {
+        final class Clock { var now: TimeInterval = 1_000 }
+        let clock = Clock()
+        let stage = WorkerLogSpriteStage(clock: { clock.now })
+        let store = workerLogStore(workers: 4, familiars: true, classID: classID)
+        stage.observe(master: store.attachedMasterID, workers: Array(store.workerRows.prefix(3)), tabs: Array(store.workers.prefix(3)), selectedID: nil)
+        stage.observe(master: store.attachedMasterID, workers: store.workerRows, tabs: store.workers, selectedID: nil)
+        clock.now += MotionStep.standard.seconds + Double(ticks) * TrackerAvatarEntrance.playbackTickSeconds
+        return workerLogDockView(menuOpen: false, workers: 4, familiars: true, classID: classID, stage: stage)
     }
 
     /// A master whose first read is still on its way, with the filter's chip: nothing is under it yet, and it stays
@@ -1597,7 +1621,7 @@ enum RenderPreview {
     /// One wizard's familiar entering on its pill, at `ticks` playback ticks from the pill landing, left to right: the same figure and pill in each.
     @MainActor
     private static func workerLogEntranceView() -> some View {
-        let familiar = WorkerLogSpriteStage.Familiar(id: "w1", classID: "wizard", dimmed: false, pose: .idle, beat: 0, finish: nil, enter: nil)
+        let familiar = WorkerLogSpriteStage.Familiar(id: "w1", classID: "wizard", pose: .idle, beat: 0, finish: nil, enter: nil)
         let tick = TrackerAvatarEntrance.playbackTickSeconds
         let ticks = [0, 2, 4, 6, 8, 10, 14]
         return HStack(alignment: .bottom, spacing: Space.item) {

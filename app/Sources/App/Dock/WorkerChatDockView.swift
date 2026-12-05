@@ -243,7 +243,7 @@ struct WorkerChatDockView: View {
     @ViewBuilder
     private func focusLayer(band: CGFloat, at now: TimeInterval) -> some View {
         if let tag = store.tag {
-            HStack(alignment: .top, spacing: Space.item) {
+            HStack(alignment: .top, spacing: WorkerLogTabMetrics.familiarToPlate) {
                 if focusColumn > 0 {
                     Color.clear
                         .frame(width: focusColumn, height: band)
@@ -258,7 +258,8 @@ struct WorkerChatDockView: View {
                 WorkerTagView(tag: tag)
                     .id(tag.worker.id)
             }
-            .padding(.horizontal, WorkerChatMetrics.inset)
+            .padding(.leading, focusColumn > 0 ? WorkerLogTabMetrics.familiarLeading : WorkerChatMetrics.inset)
+            .padding(.trailing, WorkerChatMetrics.inset)
             .frame(height: band, alignment: .top)
         }
     }
@@ -269,7 +270,7 @@ struct WorkerChatDockView: View {
     private func movingFamiliar(band: CGFloat, at now: TimeInterval) -> some View {
         if let slide = stage.motion.activeSlide(at: now), stage.place(of: slide.workerID, at: now) == .moving,
            let familiar = stage.familiars.first(where: { $0.id == slide.workerID }) {
-            let focusX = WorkerChatMetrics.inset + focusColumn / 2
+            let focusX = WorkerLogTabMetrics.familiarLeading + focusColumn / 2
             let size = WorkerLogSpriteSize.step(slide.artIndex(sizeCount: stage.sizeCount(of: familiar.classID), at: now))
             if let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: size, displayScale: displayScale) {
                 let point = slide.position(

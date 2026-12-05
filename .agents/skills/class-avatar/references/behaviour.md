@@ -21,7 +21,7 @@ Which pose shows when, how cues play, and where the avatar sits.
 - **Worker Log familiars:** the attached master's live workers' familiars stand in the Worker Log, over their pill tabs (layout, slide and
   join/leave motion: `app-surfaces/references/worker-log.md`), not in the tracker's slot. Each worker with a familiar has its own
   `TrackerAvatarDirector` (`WorkerLogSpriteStage`, App), fed its own row, so each plays its worker's pose by the familiar rules, bubble
-  included, and a done worker's is drawn at `Token.Opacity.resting`. A familiar's small art comes in three sizes, 1.5x, 1.25x and 1x of its designed scale
+  included. A familiar is never dimmed (a done worker's is drawn whole: done lasts 10 s before idle). A familiar's small art comes in three sizes, 1.5x, 1.25x and 1x of its designed scale
   (`company/1.5x`, `company/1.25x`, `company/1x`; the folder keeps its old name). The Worker Log draws 1x on a pill and 1.5x beside the
   worker tag (`WorkerLogSpriteSize`, Core); a familiar sliding from its pill to the tag (only from the All tab to a worker's tab) steps through 1.25x too. All are drawn one backing pixel per art pixel (`WorkerLogSprite.pixelPoints`; 0.5 pt on a 2x display, where the
   art is authored). Each figure has a one-pixel outline in `AppPalette.familiarOutline` (black): the ring of transparent pixels round it, eight
@@ -30,6 +30,10 @@ Which pose shows when, how cues play, and where the avatar sits.
   resting box (`restWidth`, `restHeight`, `restCentreOffset`, `restDrop` on `TrackerAvatarSprites`) is what the Worker Log sizes a pill and a
   band from: a pill is never narrower than the figure on it, and the figure stands centred, on the band's bottom edge; the band is as tall as its highest figure or plate, per selection (`WorkerLogSprite.bandHeight`). A worker whose
   familiar has no art has none on its pill. A worker attached (not its master) shows its own familiar alone in the tracker's slot, as before.
+- **Worker Log overflow and clicks:** a familiar's effects, bubble and entrance frames draw past its resting box and, in the Worker Log, past the
+  band's top over the feed (`app-surfaces/references/worker-log.md`); `TrackerAvatarAnimation.highestDrawnRow` bounds how high from the metadata. On the
+  All tab a click on a familiar's resting box (`WorkerLogSprite.clickBox`; never the art around it or the headroom above) selects its worker's tab, as its pill does;
+  the familiar's art takes no hits and the pointer's cursor does not change. The familiar beside the worker plate takes no click.
 - **Entrance:** a worker that joins the attached master's row in the Worker Log plays its familiar's entrance on its pill, once the
   pill has faded in and landed (`WorkerLogTabsMotion`, Core: the pill takes `MotionStep.standard`, the entrance starts at its end). The
   entrance plays in place of the pose (`TrackerAvatarEntranceRig`, drawn from the 1x size's `entrance`, one frame per tick: the authored 0.05 s tick

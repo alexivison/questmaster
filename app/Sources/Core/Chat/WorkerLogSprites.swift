@@ -60,9 +60,20 @@ public enum WorkerLogSprite {
         1 / max(displayScale, 1)
     }
 
-    /// A done worker's familiar is dimmed. Every other status draws it whole.
-    public static func isDimmed(_ status: TrackerStatusKind) -> Bool {
-        status == .done
+    /// How far above the band's top the art can draw: `reach`, the height above the band's bottom edge of the highest thing the familiar
+    /// can draw (`TrackerAvatarAnimation.highestDrawnRow`), less the band's own height. Zero when the art stays inside the band.
+    public static func headroom(reach: Double, band: Double) -> Double {
+        max(reach - band, 0)
+    }
+
+    /// The part of a pill's slot a click on its familiar selects the worker's tab from: the figure's resting box, `restWidth` by `restHeight`
+    /// and standing on the slot's bottom edge, and never the headroom above it, where a click belongs to the feed. Only a familiar standing
+    /// on its pill is a target: not one beside the tag, on its way there, or hidden, and not one whose pill is fading out. Nil is no target.
+    public static func clickBox(place: WorkerLogSpritePlace, isLeaving: Bool, restWidth: Double, restHeight: Double) -> CGSize? {
+        guard place == .tab, !isLeaving, restWidth > 0, restHeight > 0 else {
+            return nil
+        }
+        return CGSize(width: restWidth, height: restHeight)
     }
 
     /// The height of the band above the pill row: exactly as tall as the highest thing in it, so the feed's last line stands `feedGap` above
@@ -77,6 +88,30 @@ public enum WorkerLogSprite {
             return 0
         }
         return max(tabFigureHeight, markerHeight)
+    }
+}
+
+extension TrackerAvatarAnimation {
+    /// The highest row anything of this familiar's can draw on, counted from the top of its still frame's canvas: negative above it. Every
+    /// pose, the idle's breathing and its fidgets draw on that canvas (row 0 is its top); the idle's effects stand on a canvas `characterAt.y`
+    /// rows higher, the entrance's effects and parts start at their own rows (which can be above the canvas), and the calling-out bubble's top
+    /// is its anchor less its own height (`bubbleHeight`, the shared art's). So this bounds every frame the familiar can show, from the
+    /// metadata, with no art to read.
+    public func highestDrawnRow(bubbleHeight: Int?) -> Int {
+        var rows = [0]
+        if let idle {
+            rows.append(-idle.characterAt.y)
+        }
+        if let entrance {
+            rows.append(entrance.origin.y)
+            for part in entrance.parts {
+                rows += part.steps.compactMap { $0 }.map { $0.dy + ($0.window?.y0 ?? 0) }
+            }
+        }
+        if let bubbleHeight, let anchor = animation(for: .callingOut)?.bubble {
+            rows.append(anchor.y - bubbleHeight)
+        }
+        return rows.min() ?? 0
     }
 }
 
