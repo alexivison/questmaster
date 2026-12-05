@@ -126,7 +126,9 @@
   (`workerLogMenu` does not carry them). A right-click on a worker's pill opens a context menu with Edit Session… for that pill's worker,
   whichever tab is selected; the All pill and a pill that is leaving have no menu (`WorkerLogSessionAction.contextMenuTarget`). The delete
   plan reads every session, not the tracker's selectable rows, so deleting a worker, or a master whose worker is attached, switches the
-  terminal away first (`TrackerCommandState.deletePlan(sessionID:sessions:currentTerminalSessionID:)`).
+  terminal away first (`TrackerCommandState.deletePlan(sessionID:sessions:currentTerminalSessionID:)`). Recovery never lands on a worker
+  (`TrackerSelection.nextAfterDeleteTarget` considers masters and shells only, in the same order rules): attaching a headless worker switches it
+  to its TUI, and the stopped pass would Continue a stopped one. With only workers left it has no target, and the terminal clears.
   The row starts at the left: a row narrower than the panel sits against `WorkerLogTabMetrics.sideInset`, so a joining worker's pill
   opens at the end and never moves the others (the text tabs elsewhere stay centred; `TabStripScroll`'s `alignment`).
   Tabs too many for the panel scroll sideways with no scroller (`TabStripScroll`, shared with the text tabs), in a view inset by

@@ -13,6 +13,7 @@ struct TrackerCommandStateTests {
         deleteCommandEmitsConfirmationEffect()
         deletingAWorkerSwitchesToItsMasterWhenAttached()
         deletePlanSeesAnAttachedWorkerOfTheDeletedMaster()
+        deleteRecoveryNeverLandsOnAWorker()
         activationCommandEmitsTypedEffects()
         beginRecolorSelectsTargetAndReportsStatus()
         recolorCommandsEmitStatusAndMutationEffects()
@@ -181,6 +182,43 @@ struct TrackerCommandStateTests {
             fail("deleting a master produced no confirmation")
         }
         expect(plan.mutation.switchToSessionID == "qm-next" && plan.mutation.switchBeforeMutation, "the full list switches away from the attached worker first")
+    }
+
+    /// Recovery is a master or a shell: attaching a worker would switch a headless one to its TUI, so a worker next in the full list
+    /// (another master's, here) is skipped, in the same order rules, and a stopped worker is never continued.
+    private static func deleteRecoveryNeverLandsOnAWorker() {
+        let all = [
+            trackerSession(id: "a", role: "master"),
+            trackerSession(id: "a-w", role: "worker", parentID: "a"),
+            trackerSession(id: "b-w", role: "worker", parentID: "b"),
+            trackerSession(id: "b", role: "master"),
+            trackerSession(id: "b-stopped", role: "worker", lifecycle: "stopped", parentID: "b"),
+        ]
+        // Deleting master `b` while attached to its worker: the neighbours before it in the list are workers, `a` is the nearest master.
+        let masterPlan = TrackerCommandState.deletePlan(sessionID: "b", sessions: all, currentTerminalSessionID: "b-w")
+        expect(masterPlan?.mutation.switchToSessionID == "a", "a master's delete recovers to a master, got \(String(describing: masterPlan?.mutation.switchToSessionID))")
+        // Deleting master `a` while attached: the next in the list is its own worker, then another master's worker, then `b`.
+        let first = TrackerCommandState.deletePlan(sessionID: "a", sessions: all, currentTerminalSessionID: "a")
+        expect(first?.mutation.switchToSessionID == "b", "workers are skipped on the way to the next master, got \(String(describing: first?.mutation.switchToSessionID))")
+        // Deleting an attached worker recovers to a master or a shell.
+        let withShell = all + [trackerSession(id: "sh", role: "shell")]
+        let workerPlan = TrackerCommandState.deletePlan(sessionID: "b-w", sessions: withShell, currentTerminalSessionID: "b-w")
+        expect(workerPlan?.mutation.switchToSessionID == "a", "a worker's delete recovers to the nearest master or shell, got \(String(describing: workerPlan?.mutation.switchToSessionID))")
+        let shellPlan = TrackerCommandState.deletePlan(sessionID: "sh", sessions: withShell, currentTerminalSessionID: "sh")
+        expect(shellPlan?.mutation.switchToSessionID == "b", "a shell's delete recovers to a master, never a worker, got \(String(describing: shellPlan?.mutation.switchToSessionID))")
+        // A stopped master is continued, a stopped worker never is.
+        let stoppedOnly = [
+            trackerSession(id: "a", role: "master"),
+            trackerSession(id: "x-stopped", role: "worker", lifecycle: "stopped", parentID: "x"),
+        ]
+        let none = TrackerCommandState.deletePlan(sessionID: "a", sessions: stoppedOnly, currentTerminalSessionID: "a")
+        expect(none?.mutation.switchToSessionID == nil && none?.mutation.clearTerminalOnSuccess == true, "nothing but workers left gives no target and clears the terminal")
+        let stoppedMaster = [
+            trackerSession(id: "a", role: "master"),
+            trackerSession(id: "m-stopped", role: "master", lifecycle: "stopped"),
+        ]
+        let cont = TrackerCommandState.deletePlan(sessionID: "a", sessions: stoppedMaster, currentTerminalSessionID: "a")
+        expect(cont?.mutation.switchToSessionID == "m-stopped" && cont?.mutation.switchBeforeMutationIntent == .continueSession, "a stopped master is still a continue target")
     }
 
     private static func activationCommandEmitsTypedEffects() {

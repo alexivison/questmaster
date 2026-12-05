@@ -4,7 +4,7 @@
   cursor, the numbers and ⌘1-9 walk the masters and shells, never a worker (`TrackerSessionShortcuts.selectableSessions`). A worker with
   no master in its project shows as a lone circle. A worker's plate is drawn only in the Worker Log's tag (`worker-log.md`), which
   also takes the worker's edit, delete and copy-ID keys and its context menu. The tracker's own `d` plans its delete over every session
-  (`TrackerCommand.delete(sessionID:)`), not only the selectable rows.
+  (`TrackerCommand.delete(sessionID:)`), not only the selectable rows; its recovery target is a master or shell, never a worker.
 - The attached dot follows the attached session, never the cursor or the pointer. A master's own plate carries it, and so does
   the plate of the master whose worker is attached (that worker's circle shows no dot); a shell carries none (its
   filled, bold row marks it), and neither does nothing attached. It sits in the list's leading gutter (a master's reaches

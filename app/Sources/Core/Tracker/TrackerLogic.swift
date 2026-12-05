@@ -257,7 +257,9 @@ public enum TrackerSelection {
 
         let deletedID = cleanID(deleted.id)
         let deletedIDs = affectedDeleteIDs(deleted: deleted, sessions: sessions)
+        // Never a worker: attaching one switches a headless worker to its TUI, and the stopped pass would Continue a stopped one.
         let orderedSessions = sessionsOrderedForDeleteRecovery(deletedID: deletedID, sessions: sessions)
+            .filter { normalizedRole($0.role) != "worker" }
 
         func isUnaffected(_ session: TrackerSession) -> Bool {
             !deletedIDs.contains(cleanID(session.id))
