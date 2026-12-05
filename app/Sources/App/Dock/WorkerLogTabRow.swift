@@ -5,7 +5,8 @@ import SwiftUI
 /// The Worker Log's bottom block: a band over the pill row, and the row's insets. The band holds the familiars standing on their pills on the
 /// All tab, and the familiar beside the worker tag on a worker's tab, so the block keeps its height between the two.
 enum WorkerLogTabMetrics {
-    static let bottomInset = Space.item
+    /// The pill row's gap above the panel's bottom edge: about what the header's title keeps from the top edge (its letters sit ~15pt down).
+    static let bottomInset = Space.item + Space.row
     /// The gap between the band and the pill row: a standing figure's feet are this far above its pill.
     static let bandGap = Space.item
     /// What the pill row alone takes from the panel's bottom: the row and the inset under it.
@@ -75,7 +76,7 @@ struct WorkerLogTabRow: View {
     private func row(at now: TimeInterval) -> some View {
         let entries = stage.entries(at: now)
         let tabs = layout(entries: entries)
-        return TabStripScroll(selectedIndex: selectedIndex(in: entries), height: rowHeight) {
+        return TabStripScroll(selectedIndex: selectedIndex(in: entries), height: rowHeight, alignment: .leading) {
             HStack(alignment: .bottom, spacing: 0) {
                 column(index: 0, entry: nil, width: tabs[0].width, presence: 1, phase: nil, isLast: entries.isEmpty, at: now)
                     .id(0)

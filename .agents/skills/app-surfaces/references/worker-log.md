@@ -101,7 +101,7 @@
   "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)", "Blocked by [Guard]: pkill node (process-kill)". A new
   kind of line takes a verb and a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
 - The Worker Log's worker tabs (`WorkerLogTabRow`) are the shared pill tabs (`PillTab`, `PillTabs.swift`), pinned to the bottom of the
-  panel: All, then one pill per worker of the attached master in tracker order (`WorkerChatStore.workers`). The selected tab is the
+  panel, `WorkerLogTabMetrics.bottomInset` (15, about what the title keeps from the top edge) above its edge: All, then one pill per worker of the attached master in tracker order (`WorkerChatStore.workers`). The selected tab is the
   filled pill (`OutlineLook.tab`), the same for All and for a worker. A pill is as wide as its label plus `WorkerLogTabMetrics.labelPadding`
   each side, and never narrower than the familiar standing on it (`WorkerLogTabLayout`, Core). One tab is
   selected (`WorkerLogFilter.workerID`, nil for All): All shows every worker's lines, a worker's tab only that worker's,
@@ -117,6 +117,8 @@
   the state a click or `[` changes. A press takes its step only when `WorkerChatStore.windowTabStep` gives one: the Worker Log
   is on screen (its bottom panel holds it and Zen Mode is off) and the row shows. With the log hidden, or fewer than two
   workers, the chords do nothing: the press passes on and the menu item is disabled. They show no feedback.
+  The row starts at the left: a row narrower than the panel sits against `WorkerLogTabMetrics.sideInset`, so a joining worker's pill
+  opens at the end and never moves the others (the text tabs elsewhere stay centred; `TabStripScroll`'s `alignment`).
   Tabs too many for the panel scroll sideways with no scroller (`TabStripScroll`, shared with the text tabs), in a view inset by
   `WorkerLogTabMetrics.sideInset` (the bottom corners' scoop radius plus `Space.item`, 35, a scoop exception to
   `PanelMetrics.contentInset`): the scoop reaches about 25 in along the row's bottom edge, so every tab, clipped or not, stays 10
@@ -139,7 +141,7 @@
   where it is, so the feed's bottom edge moves when the selection moves between All and a worker; the filter dropdown's room
   (`blockHeight(band:)`) and the feed's bottom fade follow it, and a master with a lone worker has the band and the tag but no pills.
 - **The slide.** Going from the All tab to a worker's tab slides that worker's familiar from its pill to its place beside the tag over
-  `MotionStep.standard`, easing out, snapped to the device grid. It steps through the designed sizes along the way (1x, 1.25x, 1.5x in equal
+  `MotionStep.fast` (quick, since the feed switches to the worker's lines at once), easing out, snapped to the device grid. It steps through the designed sizes along the way (1x, 1.25x, 1.5x in equal
   shares of the slide's progress: `Slide.artIndex`), so no size pops in. **Nothing slides the other way:** returning to All puts every
   familiar, the one that stood beside the tag included, on its pill at once, and a move from one worker's tab to another's stands the new
   worker's familiar beside the tag at once. A slide plays only when nothing was focused and a worker's tag now shows

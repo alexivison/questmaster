@@ -91,12 +91,12 @@ public enum WorkerLogSpritePlace: Equatable, Sendable {
 /// Where each familiar stands as the selection changes, and the slide of the one that moves between its pill and the worker tag.
 public struct WorkerLogSpriteMotion: Equatable, Sendable {
     /// One familiar's slide from its pill to the place beside the tag, when the Worker Log goes from the All tab to a worker's tab. It eases out
-    /// over `MotionStep.standard`. Nothing slides the other way: a familiar back on All is simply on its pill.
+    /// over `MotionStep.fast`, quick because the feed switches to the worker's lines at once. Nothing slides the other way: a familiar back on All is simply on its pill.
     public struct Slide: Equatable, Sendable {
         public let workerID: String
         public let start: TimeInterval
 
-        public static let step = MotionStep.standard
+        public static let step = MotionStep.fast
 
         public func isOver(at now: TimeInterval) -> Bool {
             now >= start + Self.step.seconds

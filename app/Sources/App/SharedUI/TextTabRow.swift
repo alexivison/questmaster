@@ -57,10 +57,12 @@ struct TextTabRow: View {
 
 /// A strip of tabs that scrolls sideways with no scroller when it is wider than its frame, and fades out each side that has tabs hidden
 /// past it. Each tab carries `.id(index)`; a change of `selectedIndex` scrolls that tab to the middle, so the selected tab is never left
-/// under a fade. The text tabs and the Worker Log's pill tabs use it.
+/// under a fade. The text tabs and the Worker Log's pill tabs use it. A strip narrower than its frame sits at `alignment`: centred for the
+/// text tabs, leading for the Worker Log, so a joining worker's pill never moves the others.
 struct TabStripScroll<Content: View>: View {
     let selectedIndex: Int
     let height: CGFloat
+    var alignment: Alignment = .center
     @ViewBuilder let content: Content
 
     @State private var overflow = ScrollOverflow()
@@ -70,7 +72,7 @@ struct TabStripScroll<Content: View>: View {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                     content
-                        .frame(minWidth: viewport.size.width)
+                        .frame(minWidth: viewport.size.width, alignment: alignment)
                         .background(ScrollerHider())
                         .background(ScrollOverflowObserver(axis: .horizontal) { overflow = $0 })
                 }
