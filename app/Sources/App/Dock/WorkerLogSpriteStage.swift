@@ -14,7 +14,6 @@ final class WorkerLogSpriteStage {
         let id: String
         /// The class whose familiar this is: the worker's class, which is its master's.
         let classID: String
-        let dimmed: Bool
         let pose: TrackerAvatarPose?
         let beat: Int
         let finish: TimeInterval?
@@ -177,7 +176,6 @@ final class WorkerLogSpriteStage {
             next.append(Familiar(
                 id: worker.id,
                 classID: key.classID,
-                dimmed: WorkerLogSprite.isDimmed(TrackerStatusClassifier.classify(worker).kind),
                 pose: frame.pose,
                 beat: frame.beat,
                 finish: frame.finishElapsed,
@@ -262,13 +260,17 @@ extension TrackerAvatarSprites {
 }
 
 /// One worker's familiar drawn at a size: the figure's resting box is the view's frame, centred on its pose and standing on its bottom edge, so
-/// a parent places the figure itself. The art draws past the box (effects, a tail) and takes no clicks.
+/// a parent places the figure itself. The art draws past the box (effects, a bubble, an entrance, a tail), and past the frame of whatever
+/// holds it where that lets it (`WorkerLogTabRow`'s strip opens its top), and takes no clicks over its art: with `onSelect` only the resting
+/// box does (`WorkerLogSprite.takesClick` says which familiars), and never the art's headroom above it.
 struct WorkerLogFamiliarView: View {
     let familiar: WorkerLogSpriteStage.Familiar
     let size: WorkerLogSpriteSize
     let displayScale: CGFloat
     /// How far into its entrance the familiar is, while it plays: the entrance draws in place of the pose.
     var entrance: TimeInterval?
+    /// What a click on the resting box does; nil makes the whole familiar take no clicks.
+    var onSelect: (() -> Void)?
 
     var body: some View {
         if let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: size, displayScale: displayScale) {
@@ -283,9 +285,16 @@ struct WorkerLogFamiliarView: View {
             )
             .frame(width: metrics.width, height: metrics.height)
             .offset(x: -metrics.centreOffset, y: metrics.drop)
-            .opacity(familiar.dimmed ? Token.Opacity.resting : 1)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            // The box is the layout frame, which the offset above leaves where the figure rests.
+            .overlay {
+                if let onSelect {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onSelect)
+                }
+            }
         }
     }
 }
@@ -298,6 +307,9 @@ struct WorkerLogFamiliarMetrics {
     let height: CGFloat
     let centreOffset: CGFloat
     let drop: CGFloat
+    /// How high above the band's bottom edge (where the resting figure's lowest row stands) anything of the familiar's can draw: from the lowest
+    /// resting row to the highest row its animation names (`TrackerAvatarAnimation.highestDrawnRow`), at this size.
+    let reach: CGFloat
 
     @MainActor
     init?(classID: String, size: WorkerLogSpriteSize, displayScale: CGFloat) {
@@ -311,5 +323,7 @@ struct WorkerLogFamiliarMetrics {
         height = sprites.restHeight(pixel: pixel)
         centreOffset = sprites.restCentreOffset(pixel: pixel)
         drop = sprites.restDrop(pixel: pixel)
+        let highest = sprites.animation.highestDrawnRow(bubbleHeight: sprites.bubble?.height)
+        reach = CGFloat((sprites.restLowestRow ?? 0) + 1 - highest) * pixel
     }
 }

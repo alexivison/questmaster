@@ -8,7 +8,8 @@ struct WorkerLogSpritesTests {
         theTabDrawsTheSmallestSizeAndTheFocusTheLargest()
         everyClassHasThreeSizesAtTheirScales()
         aPillHoldsItsLabelAndNeverIsNarrowerThanItsFamiliar()
-        onlyADoneWorkerIsDimmed()
+        headroomIsWhatTheArtDrawsAboveTheBand()
+        aFamiliarSelectsOnlyFromItsRestingBoxOnItsPill()
         theBandIsAsTallAsTheHighestThingInIt()
         theFocusedWorkerIsTheSelectedOneOrTheOnlyOne()
         familiarsStandOnTheirPillsOnAllAndTheSelectedOneBesideTheTag()
@@ -79,11 +80,41 @@ struct WorkerLogSpritesTests {
         }
     }
 
-    private static func onlyADoneWorkerIsDimmed() {
-        let kinds: [TrackerStatusKind] = [.working, .blocked, .done, .idle, .stopped, .needsInput, .error]
-        for kind in kinds {
-            expect(WorkerLogSprite.isDimmed(kind) == (kind == .done), "\(kind) should be \(kind == .done ? "dimmed" : "drawn whole")")
+    private static func headroomIsWhatTheArtDrawsAboveTheBand() {
+        expect(WorkerLogSprite.headroom(reach: 120, band: 70) == 50, "the art that reaches 120 over a 70-high band needs 50 above it")
+        expect(WorkerLogSprite.headroom(reach: 60, band: 70) == 0, "art inside the band needs no headroom")
+        // Every bundled familiar's animation names its highest row, at least as high as its canvas, and higher with an effect canvas or an entrance above it.
+        for classID in classes {
+            for size in ["1.5x", "1.25x", "1x"] {
+                let name = "\(classID) \(size)"
+                guard let fixture = try? AvatarAnimationFixture.decodeFamiliar(AvatarAnimationFixture.companySizeJSON(classID, size)) else {
+                    fail("the \(name) size should read")
+                }
+                let highest = fixture.highestDrawnRow(bubbleHeight: 10)
+                expect(highest <= 0, "\(name): no frame draws below the canvas's top row, got \(highest)")
+                if let anchor = fixture.animation(for: .callingOut)?.bubble {
+                    expect(highest <= anchor.y - 10, "\(name): the bubble's top (\(anchor.y - 10)) is within the reach, got \(highest)")
+                }
+                if let entrance = fixture.entrance {
+                    expect(highest <= entrance.origin.y, "\(name): the entrance's effects are within the reach")
+                }
+                if let idle = fixture.idle {
+                    expect(highest <= -idle.characterAt.y, "\(name): the idle's effect canvas is within the reach")
+                }
+            }
         }
+        // The sorcerer's entrance starts 18 rows above her canvas: the reach includes them.
+        if let sorcerer = try? AvatarAnimationFixture.decodeFamiliar(AvatarAnimationFixture.companySizeJSON("sorcerer", "1x")) {
+            expect(sorcerer.highestDrawnRow(bubbleHeight: nil) == -18, "the sorcerer's entrance reaches 18 rows over her canvas, got \(sorcerer.highestDrawnRow(bubbleHeight: nil))")
+        }
+    }
+
+    private static func aFamiliarSelectsOnlyFromItsRestingBoxOnItsPill() {
+        expect(WorkerLogSprite.takesClick(place: .tab, isLeaving: false), "a familiar on its pill takes a click")
+        for place in [WorkerLogSpritePlace.focus, .moving, .hidden] {
+            expect(!WorkerLogSprite.takesClick(place: place, isLeaving: false), "\(place) is no click target")
+        }
+        expect(!WorkerLogSprite.takesClick(place: .tab, isLeaving: true), "a familiar on a fading pill is no click target")
     }
 
     private static func theBandIsAsTallAsTheHighestThingInIt() {

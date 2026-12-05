@@ -59,10 +59,17 @@ struct TextTabRow: View {
 /// past it. Each tab carries `.id(index)`; a change of `selectedIndex` scrolls that tab to the middle, so the selected tab is never left
 /// under a fade. The text tabs and the Worker Log's pill tabs use it. A strip narrower than its frame sits at `alignment`: centred for the
 /// text tabs, leading for the Worker Log, so a joining worker's pill never moves the others.
+///
+/// A scroll view clips to its bounds, and so does the edge mask over it. `topOverflow` opens the top of both, by that many points, so
+/// what a tab draws above the strip (the Worker Log's familiars: effects, a bubble, an entrance) shows over whatever stands above it. Only
+/// the top opens: the sides are still cut at the strip's edges (the mask's own width) and fade where tabs are hidden. The scroll view keeps
+/// its frame, so the opened part is no part of it and takes no events: a click or a scroll over it reaches what stands under it.
 struct TabStripScroll<Content: View>: View {
     let selectedIndex: Int
     let height: CGFloat
     var alignment: Alignment = .center
+    /// How far above the strip the content may draw; the strip's own size is unchanged.
+    var topOverflow: CGFloat = 0
     @ViewBuilder let content: Content
 
     @State private var overflow = ScrollOverflow()
@@ -75,6 +82,7 @@ struct TabStripScroll<Content: View>: View {
                         .frame(minWidth: viewport.size.width, alignment: alignment)
                         .background(ScrollerHider())
                         .background(ScrollOverflowObserver(axis: .horizontal) { overflow = $0 })
+                        .background(ScrollClipOpener(isOpen: topOverflow > 0))
                 }
                 .scrollIndicators(.hidden)
                 .onAppear { proxy.scrollTo(selectedIndex, anchor: .center) }
@@ -85,7 +93,7 @@ struct TabStripScroll<Content: View>: View {
         .frame(height: height)
     }
 
-    /// Opaque, with a fade at each end that has tabs hidden past it.
+    /// Opaque, with a fade at each end that has tabs hidden past it, and `topOverflow` taller than the strip, upward.
     private var edgeFades: some View {
         HStack(spacing: 0) {
             LinearGradient(colors: [overflow.before ? .clear : AppPalette.mask.swiftUI, AppPalette.mask.swiftUI], startPoint: .leading, endPoint: .trailing)
@@ -94,6 +102,47 @@ struct TabStripScroll<Content: View>: View {
             LinearGradient(colors: [AppPalette.mask.swiftUI, overflow.after ? .clear : AppPalette.mask.swiftUI], startPoint: .leading, endPoint: .trailing)
                 .frame(width: TextTabMetrics.fadeWidth)
         }
+        .frame(height: height + topOverflow)
+        .frame(height: height, alignment: .bottom)
+    }
+}
+
+/// Stops the enclosing scroll view, its clip view and its document from cutting what draws outside their bounds, so a horizontal strip's
+/// content can rise above it. Whatever clips the sides then is the strip's mask. A scroll view keeps the frame it was given, which is all
+/// that routes events to it, so the part that draws outside it takes none.
+private struct ScrollClipOpener: NSViewRepresentable {
+    let isOpen: Bool
+
+    func makeNSView(context: Context) -> ScrollClipOpenerView {
+        let view = ScrollClipOpenerView()
+        view.isOpen = isOpen
+        return view
+    }
+
+    func updateNSView(_ view: ScrollClipOpenerView, context: Context) {
+        view.isOpen = isOpen
+        DispatchQueue.main.async { view.apply() }
+    }
+}
+
+private final class ScrollClipOpenerView: NSView {
+    var isOpen = false
+    /// Whether this view ever opened the scroll view: a strip that never needs it keeps the views' own clipping untouched.
+    private var hasOpened = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        apply()
+    }
+
+    func apply() {
+        guard window != nil, isOpen || hasOpened, let scrollView = enclosingScrollView else {
+            return
+        }
+        hasOpened = hasOpened || isOpen
+        scrollView.clipsToBounds = !isOpen
+        scrollView.contentView.clipsToBounds = !isOpen
+        scrollView.documentView?.clipsToBounds = !isOpen
     }
 }
 
