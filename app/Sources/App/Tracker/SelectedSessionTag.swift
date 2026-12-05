@@ -49,6 +49,8 @@ enum SelectedSessionTagMetrics {
     static let tabInset = Space.row
     static let tabRadius: CGFloat = 4
     static let frameRadius: CGFloat = 5
+    /// The curve the rim encloses: the band and the bar clip to it, so neither draws over the rim's rounded corners.
+    static var innerRadius: CGFloat { frameRadius - borderWidth }
     static let bandHeight = Space.section
     static let barHeight = Space.item
     /// The title's padding on each side of its band.
@@ -62,7 +64,7 @@ enum SelectedSessionTagMetrics {
 }
 
 /// The attached session's banner beneath the avatar: its id on a tab, its title on a band and its project on a bar in
-/// the project's colour. With a health score the bar is ten equal health pips, filled ones in the project's colour. It spans a master plate's width and truncates long titles. The frame casts the raised shadow.
+/// the project's colour. With a health score the bar is ten equal health pips, filled ones in the project's colour. The band and the bar clip to the rim's inner curve. It spans a master plate's width and truncates long titles. The frame casts the raised shadow.
 /// A click copies the id.
 struct SelectedSessionTag: View {
     let content: SelectedSessionTagContent
@@ -132,6 +134,7 @@ struct SelectedSessionTag: View {
                 .frame(height: SelectedSessionTagMetrics.barHeight)
                 .background(projectBar)
         }
+        .clipShape(RoundedRectangle(cornerRadius: SelectedSessionTagMetrics.innerRadius, style: .circular))
         .padding(SelectedSessionTagMetrics.borderWidth)
         .frame(width: width)
         .background(shape.fill(AppPalette.line.swiftUI))
