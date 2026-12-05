@@ -75,6 +75,22 @@ func TestWorkerPromptKeepsOrchestrationWithMaster(t *testing.T) {
 	}
 }
 
+func TestWorkerPromptLeavesDecisionsToMaster(t *testing.T) {
+	for _, want := range []string{
+		"Leave non-trivial decisions to the master",
+		"do not choose for yourself",
+		`questmaster send master "<the question, the options, your recommendation and relevant context>"`,
+		"report that instead of reinterpreting it",
+	} {
+		if !strings.Contains(workerPrompt, want) {
+			t.Fatalf("worker prompt missing decision rule %q:\n%s", want, workerPrompt)
+		}
+	}
+	if !strings.Contains(masterPrompt, "non-trivial decisions they leave to you") {
+		t.Fatal("master prompt must expect decisions from workers")
+	}
+}
+
 func TestPromptsExplainTheWorkerGuard(t *testing.T) {
 	for _, want := range []string{
 		"A guard blocks a few worker actions",
