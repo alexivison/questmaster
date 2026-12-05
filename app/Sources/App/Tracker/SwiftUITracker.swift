@@ -550,7 +550,11 @@ struct TrackerRootView: View {
             }
             return presentEditRepo(session)
         case .delete:
-            return dispatch(.deleteSelected, rows: rows)
+            // Planned over every session: deleting a master takes its workers, and one of them may be attached.
+            guard let session = commandState.selectedSession(in: rows, currentTerminalSessionID: store.currentTerminalSessionID) else {
+                return false
+            }
+            return dispatch(.delete(sessionID: session.id), rows: trackerProjection.sessions)
         default:
             return false
         }

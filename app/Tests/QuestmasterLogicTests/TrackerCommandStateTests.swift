@@ -11,6 +11,8 @@ struct TrackerCommandStateTests {
         deletePlanSwitchesBeforeDeletingAttachedMaster()
         deletePlanClearsTerminalWhenNoRecoveryExists()
         deleteCommandEmitsConfirmationEffect()
+        deletingAWorkerSwitchesToItsMasterWhenAttached()
+        deletePlanSeesAnAttachedWorkerOfTheDeletedMaster()
         activationCommandEmitsTypedEffects()
         beginRecolorSelectsTargetAndReportsStatus()
         recolorCommandsEmitStatusAndMutationEffects()
@@ -95,9 +97,7 @@ struct TrackerCommandStateTests {
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
             trackerSession(id: "qm-next"),
         ]
-        let state = TrackerCommandState(selectedID: "qm-master")
-
-        guard let plan = state.deletePlan(rows: rows, currentTerminalSessionID: "qm-worker") else {
+        guard let plan = TrackerCommandState.deletePlan(sessionID: "qm-master", sessions: rows, currentTerminalSessionID: "qm-worker") else {
             fail("delete plan was nil")
         }
         expect(plan.sessionID == "qm-master", "delete plan used \(plan.sessionID)")
@@ -113,9 +113,7 @@ struct TrackerCommandStateTests {
             trackerSession(id: "qm-master", role: "master"),
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
         ]
-        let state = TrackerCommandState(selectedID: "qm-master")
-
-        guard let plan = state.deletePlan(rows: rows, currentTerminalSessionID: "qm-worker") else {
+        guard let plan = TrackerCommandState.deletePlan(sessionID: "qm-master", sessions: rows, currentTerminalSessionID: "qm-worker") else {
             fail("delete plan was nil")
         }
         expect(plan.mutation.switchToSessionID == nil, "delete should have no recovery session")
@@ -130,10 +128,10 @@ struct TrackerCommandStateTests {
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
             trackerSession(id: "qm-next"),
         ]
-        var state = TrackerCommandState(selectedID: "qm-master")
+        var state = TrackerCommandState()
 
         guard let effects = state.effects(
-            for: .deleteSelected,
+            for: .delete(sessionID: "qm-master"),
             rows: rows,
             currentTerminalSessionID: "qm-worker"
         ) else {
@@ -145,6 +143,44 @@ struct TrackerCommandStateTests {
         expect(plan.sessionID == "qm-master", "delete confirmation used \(plan.sessionID)")
         expect(plan.mutation.switchBeforeMutation, "delete effect should keep switch-before-mutation plan")
         expect(plan.mutation.switchToSessionID == "qm-next", "delete effect should recover to next session")
+    }
+
+    /// A worker deleted from its Worker Log tab, while attached: the terminal goes to the nearest active session, here its master.
+    private static func deletingAWorkerSwitchesToItsMasterWhenAttached() {
+        let rows = [
+            trackerSession(id: "qm-master", role: "master"),
+            trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
+            trackerSession(id: "qm-next"),
+        ]
+        guard let plan = TrackerCommandState.deletePlan(sessionID: "qm-worker", sessions: rows, currentTerminalSessionID: "qm-worker") else {
+            fail("a worker has a delete plan")
+        }
+        expect(plan.sessionID == "qm-worker", "the plan deletes the worker, not its master")
+        expect(plan.mutation.switchToSessionID == "qm-master" && plan.mutation.switchBeforeMutation, "deleting the attached worker switches to its master first")
+        assertRequest(plan.mutation.request, method: "delete", data: ["session_id": "qm-worker"])
+        let elsewhere = TrackerCommandState.deletePlan(sessionID: "qm-worker", sessions: rows, currentTerminalSessionID: "qm-master")
+        expect(elsewhere?.mutation.switchToSessionID == nil && elsewhere?.mutation.clearTerminalOnSuccess == false, "deleting a worker leaves another attached session alone")
+        expect(TrackerCommandState.deletePlan(sessionID: "gone", sessions: rows, currentTerminalSessionID: nil) == nil, "an unknown session has no plan")
+    }
+
+    /// The tracker has no row for a worker, so a plan over its selectable rows cannot see an attached worker of the master being
+    /// deleted: it would leave the terminal on a session that is about to go. Over every session it switches away first.
+    private static func deletePlanSeesAnAttachedWorkerOfTheDeletedMaster() {
+        let all = [
+            trackerSession(id: "qm-master", role: "master"),
+            trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
+            trackerSession(id: "qm-next"),
+        ]
+        let selectable = TrackerSessionShortcuts.selectableSessions(all)
+        expect(selectable.map(\.id) == ["qm-master", "qm-next"], "the worker is not a selectable row")
+        let blind = TrackerCommandState.deletePlan(sessionID: "qm-master", sessions: selectable, currentTerminalSessionID: "qm-worker")
+        expect(blind?.mutation.switchToSessionID == nil && blind?.mutation.clearTerminalOnSuccess == false, "selectable rows miss the attached worker")
+        var state = TrackerCommandState(selectedID: "qm-master")
+        guard let effects = state.effects(for: .delete(sessionID: "qm-master"), rows: all, currentTerminalSessionID: "qm-worker"),
+              case .confirmDeleteThenMutation(let plan) = onlyEffect(effects) else {
+            fail("deleting a master produced no confirmation")
+        }
+        expect(plan.mutation.switchToSessionID == "qm-next" && plan.mutation.switchBeforeMutation, "the full list switches away from the attached worker first")
     }
 
     private static func activationCommandEmitsTypedEffects() {

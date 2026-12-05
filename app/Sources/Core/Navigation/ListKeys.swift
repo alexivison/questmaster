@@ -96,7 +96,9 @@ public struct ListCapabilities: OptionSet, Equatable, Sendable {
     public static let questLog: ListCapabilities = [.modalMoves, .filter, .mark, .delete, .edit, .start, .closes, .tabs, .copyID]
     /// The Worker Log's dropdown: Return and Space tick a row, Esc closes it, and the tab keys still step the tabs.
     public static let workerLogMenu: ListCapabilities = [.tabs, .opensOnReturn, .mark, .closes]
-    public static let workerLogFeed: ListCapabilities = [.tabs, .opensOnReturn]
+    /// The Worker Log's feed: the tab keys, Return, and the tracker's session keys, which act on the selected worker's tab
+    /// (`WorkerChatStore.sessionAction(for:)`).
+    public static let workerLogFeed: ListCapabilities = [.tabs, .opensOnReturn, .delete, .edit, .copyID]
 }
 
 /// Resolves a press into a `ListCommand` for the surface that has the keys. It holds the `gg` chord, so each surface keeps

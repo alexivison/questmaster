@@ -40,6 +40,8 @@ struct WorkerLogFilterTests {
         windowTabChordStepsOnlyWhileTheLogShowsItsRow()
         filterKeysResolveOnlyWhatTheMenuStateAllows()
         returnAttachesTheOnlyOrSelectedWorkerOutsideTheMenu()
+        sessionKeysActOnTheSelectedWorkerTabOnly()
+        aPillMenuActsOnItsOwnLiveWorker()
         returningToTheMasterRestoresItsWorkerTab()
         hiddenThinkingNeverSplitsACastRun()
         shownThinkingAndCastLinesAlternateInOrder()
@@ -595,6 +597,42 @@ struct WorkerLogFilterTests {
         store.closeMenu()
         _ = store.sync(selectedSessionID: "m", sessions: tracker(workers: 0), isVisible: true)
         expect(store.workerSessionIDToAttach(for: .open) == nil, "a log with no workers has no attachment target")
+    }
+
+    /// e, d and y are the tracker's edit, delete and copy-ID, run on the worker the log shows: the selected tab, or a master's only
+    /// worker. The All tab of several workers and an open dropdown have no target, so the press passes on.
+    private static func sessionKeysActOnTheSelectedWorkerTabOnly() {
+        func action(_ character: String, _ keyCode: UInt16, in store: WorkerChatStore, capabilities: ListCapabilities = .workerLogFeed) -> String? {
+            var keys = ListKeyResolver()
+            return store.sessionAction(for: keys.command(for: Keymap.KeyPress(keyCode: keyCode, character: character), in: capabilities))
+                .map { "\($0.action) \($0.sessionID)" }
+        }
+        let (store, _) = openStore(entries: [])
+        expect(action("e", 14, in: store) == nil && action("d", 2, in: store) == nil && action("y", 16, in: store) == nil, "the All tab has no worker to act on")
+        store.selectWorker("w2")
+        expect(action("e", 14, in: store) == "edit w2", "e edits the selected worker")
+        expect(action("d", 2, in: store) == "delete w2", "d deletes the selected worker")
+        expect(action("y", 16, in: store) == "copyID w2", "y copies the selected worker's ID")
+        expect(store.sessionAction(for: .open) == nil && store.sessionAction(for: nil) == nil, "only the session keys are actions")
+        store.selectWorker("w1")
+        expect(action("e", 14, in: store) == "edit w1", "the action follows the selected tab")
+        store.toggleMenu()
+        expect(store.sessionAction(for: .edit) == nil && store.sessionAction(for: .delete) == nil, "an open dropdown has no session action")
+        expect(action("e", 14, in: store, capabilities: .workerLogMenu) == nil, "the dropdown's keys do not include the session keys")
+        store.closeMenu()
+        _ = store.sync(selectedSessionID: "m", sessions: tracker(workers: 1), isVisible: true)
+        expect(store.sessionAction(for: .delete)?.sessionID == "w1", "a master's only worker is the target without a tab")
+        _ = store.sync(selectedSessionID: "m", sessions: tracker(workers: 0), isVisible: true)
+        expect(store.sessionAction(for: .edit) == nil, "a log with no workers has no target")
+        _ = store.sync(selectedSessionID: "w1", sessions: tracker(workers: 1), isVisible: true)
+        expect(store.sessionAction(for: .edit) == nil, "while viewing a worker the log has no target")
+    }
+
+    /// A right-click on a pill acts on that pill's worker, whichever tab is selected; the All pill and a leaving pill have none.
+    private static func aPillMenuActsOnItsOwnLiveWorker() {
+        expect(WorkerLogSessionAction.contextMenuTarget(pillID: "w2", isLeaving: false) == "w2", "a worker's pill targets its worker")
+        expect(WorkerLogSessionAction.contextMenuTarget(pillID: nil, isLeaving: false) == nil, "the All pill has no menu")
+        expect(WorkerLogSessionAction.contextMenuTarget(pillID: "w2", isLeaving: true) == nil, "a leaving pill has no menu")
     }
 
     private static func returningToTheMasterRestoresItsWorkerTab() {

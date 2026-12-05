@@ -42,7 +42,9 @@ public enum TrackerRecolorCommandResult: Equatable {
 
 public enum TrackerCommand: Equatable {
     case activate(openedID: String?)
-    case deleteSelected
+    /// Deletes `sessionID`, planned over every session in `rows`, workers included: it may be a worker's tab or a master whose
+    /// worker is attached, neither of which is a selectable row.
+    case delete(sessionID: String)
     case beginRecolor(TrackerRecolorScope)
     case applyInlineRecolor(TrackerInlineRecolorCommand)
 }
@@ -126,9 +128,10 @@ public struct TrackerCommandState: Equatable {
                 rows: rows,
                 currentTerminalSessionID: currentTerminalSessionID
             )
-        case .deleteSelected:
-            guard let plan = deletePlan(
-                rows: rows,
+        case .delete(let sessionID):
+            guard let plan = Self.deletePlan(
+                sessionID: sessionID,
+                sessions: rows,
                 currentTerminalSessionID: currentTerminalSessionID
             ) else {
                 return nil
@@ -174,21 +177,24 @@ public struct TrackerCommandState: Equatable {
         select(recoveryID)
     }
 
-    public func deletePlan(
-        rows: [TrackerSession],
+    /// The plan to delete `sessionID`, over all of `sessions`: a master's workers go with it, so the terminal switches away (or
+    /// clears) when one of them is attached, whether or not the tracker has a row for it.
+    public static func deletePlan(
+        sessionID: String,
+        sessions: [TrackerSession],
         currentTerminalSessionID: String?
     ) -> TrackerDeletePlan? {
-        guard let session = selectedSession(in: rows, currentTerminalSessionID: currentTerminalSessionID) else {
+        guard let session = sessions.first(where: { $0.id == sessionID }) else {
             return nil
         }
         let recoveryTarget = TrackerSelection.switchBeforeDeleteTarget(
             deleted: session,
-            sessions: rows,
+            sessions: sessions,
             currentTerminalSessionID: currentTerminalSessionID
         )
         let clearTerminalOnSuccess = recoveryTarget == nil && TrackerSelection.deleteAffectsSessionID(
             deleted: session,
-            sessions: rows,
+            sessions: sessions,
             sessionID: currentTerminalSessionID
         )
         let mutation = TrackerMutationDispatch(

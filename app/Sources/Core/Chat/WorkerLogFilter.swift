@@ -186,6 +186,31 @@ public enum WorkerLogTabChord: Equatable, Sendable {
     }
 }
 
+/// A session action the Worker Log gives a worker's tab: the tracker's own actions, run on that worker.
+public enum WorkerLogSessionAction: Equatable, Sendable {
+    /// `e` and the pill's context menu: the Edit Session sheet.
+    case edit
+    /// `d`: the delete confirmation.
+    case delete
+    /// `y`: copies the session ID.
+    case copyID
+
+    /// The action a list command means, for the session actions only.
+    public init?(_ command: ListCommand?) {
+        switch command {
+        case .edit?: self = .edit
+        case .delete?: self = .delete
+        case .copyID?: self = .copyID
+        default: return nil
+        }
+    }
+
+    /// The worker a right-click on a pill acts on: the pill's own worker. The All pill (no id) and a pill that is leaving have none.
+    public static func contextMenuTarget(pillID: String?, isLeaving: Bool) -> String? {
+        isLeaving ? nil : pillID
+    }
+}
+
 /// What a key does to the Worker Log's filter, its tabs and its Full transcript switch. Only the exact chords in `Keymap` match,
 /// so a ⌘, ⌃, ⌥ or ⇧ press passes through.
 public enum WorkerLogFilterKey: Equatable, Sendable {

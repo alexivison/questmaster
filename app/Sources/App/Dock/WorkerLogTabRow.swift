@@ -64,6 +64,8 @@ struct WorkerLogTabRow: View {
     let masterPortrait: SessionPortrait?
     let positions: WorkerLogTabPositions
     let onSelect: (String?) -> Void
+    /// Edit Session on a worker, from its pill's context menu.
+    var onEditSession: (String) -> Void = { _ in }
 
     @Environment(\.displayScale) private var displayScale
 
@@ -154,6 +156,14 @@ struct WorkerLogTabRow: View {
             .onTapGesture {
                 if !(entry?.isLeaving ?? false) {
                     onSelect(id)
+                }
+            }
+            .contextMenu {
+                // Not on All and not on a pill that is leaving.
+                if let target = WorkerLogSessionAction.contextMenuTarget(pillID: id, isLeaving: entry?.isLeaving ?? false) {
+                    Button("Edit Session…") {
+                        onEditSession(target)
+                    }
                 }
             }
         }

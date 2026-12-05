@@ -122,7 +122,12 @@ struct ListKeysTests {
         expect(command(shiftedY, .artifacts) == .copyPath, "Y should copy the path in Artifacts")
         expect(command(shiftedY, .tracker) == nil, "Y is unbound in the tracker")
         expect(command(shiftedY, .questLog) == nil, "Y is unbound in the Quest Log")
-        expect(command(press("y", keyCode: 16), .workerLogFeed) == nil, "the Worker Log feed has no row to copy")
+        expect(command(press("y", keyCode: 16), .workerLogFeed) == .copyID, "y should copy the selected worker's ID in the Worker Log feed")
+        expect(command(press("e", keyCode: 14), .workerLogFeed) == .edit, "e should edit the selected worker in the Worker Log feed")
+        expect(command(press("d", keyCode: 2), .workerLogFeed) == .delete, "d should delete the selected worker in the Worker Log feed")
+        for key in [press("y", keyCode: 16), press("e", keyCode: 14), press("d", keyCode: 2)] {
+            expect(command(key, .workerLogMenu) == nil, "the session keys pass through while the Worker Log's dropdown is open")
+        }
         expect(command(press("T", [.shift], keyCode: 17), .artifacts) == nil, "T is unbound in Artifacts")
     }
 

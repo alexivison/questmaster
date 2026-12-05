@@ -11688,6 +11688,24 @@ enum LogicSelfTests {
 
         try dock.keyDown(with: keyEvent("\r", keyCode: 36))
         try expect(attachments.isEmpty, "Return on All has no worker to attach")
+        // e, d and y run the tracker's actions on the selected worker's tab, and pass on All and with the dropdown open.
+        var actions: [String] = []
+        dock.onSessionAction = { action, id in
+            actions.append("\(action) \(id)")
+            return true
+        }
+        for (character, keyCode) in [("e", UInt16(14)), ("d", UInt16(2)), ("y", UInt16(16))] {
+            try dock.keyDown(with: keyEvent(character, keyCode: keyCode))
+        }
+        try expect(actions.isEmpty, "the session keys have no worker on the All tab, got \(actions)")
+        chat.selectWorker("w2")
+        for (character, keyCode) in [("e", UInt16(14)), ("d", UInt16(2)), ("y", UInt16(16))] {
+            try dock.keyDown(with: keyEvent(character, keyCode: keyCode))
+        }
+        try expect(actions == ["edit w2", "delete w2", "copyID w2"], "e, d and y should act on the selected worker, got \(actions)")
+        try dock.keyDown(with: keyEvent("e", keyCode: 14, modifierFlags: .command))
+        try expect(actions.count == 3, "a ⌘ chord is not a session key")
+        chat.selectWorker(nil)
         try dock.keyDown(with: keyEvent("j", keyCode: 38))
         try expect(!chat.menu.isOpen && chat.menu.cursor == 0, "j scrolls the feed while the filter is closed")
         try dock.keyDown(with: keyEvent("f", keyCode: 3))

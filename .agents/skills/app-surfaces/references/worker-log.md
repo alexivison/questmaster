@@ -117,6 +117,16 @@
   the state a click or `[` changes. A press takes its step only when `WorkerChatStore.windowTabStep` gives one: the Worker Log
   is on screen (its bottom panel holds it and Zen Mode is off) and the row shows. With the log hidden, or fewer than two
   workers, the chords do nothing: the press passes on and the menu item is disabled. They show no feedback.
+  **Worker actions** (2026-12-05; the tracker draws no worker row, so the actions live on the tabs): `e` (Edit Session…), `d` (Delete, with the
+  tracker's confirm sheet) and `y` (copy the session ID) are the tracker's own `Keymap.Action.edit`, `delete` and `copyID`
+  (`ListCapabilities.workerLogFeed`), run through the same handlers as the Session menu (`AppDelegate.runSessionAction`: the tracker's edit
+  sheet through its keyboard bridge, `TrackerCommand.delete(sessionID:)` for the delete). The target is the selected tab's worker, or a master's
+  only worker (whose tabs are hidden); on the All tab of several workers the press passes on (`WorkerChatStore.sessionAction(for:)`,
+  `WorkerLogSessionAction`). They work only while the bottom panel has the keys, and not while the Action dropdown is open
+  (`workerLogMenu` does not carry them). A right-click on a worker's pill opens a context menu with Edit Session… for that pill's worker,
+  whichever tab is selected; the All pill and a pill that is leaving have no menu (`WorkerLogSessionAction.contextMenuTarget`). The delete
+  plan reads every session, not the tracker's selectable rows, so deleting a worker, or a master whose worker is attached, switches the
+  terminal away first (`TrackerCommandState.deletePlan(sessionID:sessions:currentTerminalSessionID:)`).
   The row starts at the left: a row narrower than the panel sits against `WorkerLogTabMetrics.sideInset`, so a joining worker's pill
   opens at the end and never moves the others (the text tabs elsewhere stay centred; `TabStripScroll`'s `alignment`).
   Tabs too many for the panel scroll sideways with no scroller (`TabStripScroll`, shared with the text tabs), in a view inset by

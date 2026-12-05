@@ -305,6 +305,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         handles.dockView.onShowArtifactListIntent = { [weak self] in self?.showArtifactListFromDock() }
         handles.dockView.onOpenArtifactIntent = { [weak self] artifactID in self?.openArtifactFromDock(artifactID) }
         handles.dockView.onAttachSession = { [weak self] sessionID in self?.attachWorkerFromLog(sessionID) }
+        handles.dockView.onSessionAction = { [weak self] action, sessionID in
+            self?.runSessionAction(action, sessionID: sessionID) ?? false
+        }
         handles.terminalShell.onReturnToMaster = { [weak self] in self?.returnToMaster() }
         handles.dockView.onOpenArtifactExternal = { [weak self] artifact in self?.openArtifactExternally(artifact) }
         handles.dockView.onSetArtifactScope = { [weak self] scope in self?.setArtifactScope(scope) }
@@ -967,39 +970,50 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func deleteFocusedSession() {
-        guard modalCommandRoute(.deleteSession) != .ignored else {
-            return
-        }
-        guard let window = shellHandles?.window,
-              let sessionID = TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID) else {
-            NSSound.beep()
-            return
-        }
-        let rows = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
-        guard rows.contains(where: { $0.id == sessionID }) else {
-            NSSound.beep()
-            return
-        }
-        var commandState = TrackerCommandState(selectedID: sessionID)
-        guard let effects = commandState.effects(
-            for: .deleteSelected,
-            rows: rows,
-            currentTerminalSessionID: runtimeStore.currentTerminalSessionID
-        ) else {
-            NSSound.beep()
-            return
-        }
-        makeTrackerEffectExecutor(window: window).execute(effects)
+        runSessionAction(.delete, sessionID: TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID))
     }
 
     @objc private func editFocusedSession() {
-        guard modalCommandRoute(.editSession) != .ignored else {
-            return
-        }
-        guard let sessionID = TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID),
-              shellHandles?.trackerKeyboardBridge.editSession(sessionID: sessionID) == true else {
+        runSessionAction(.edit, sessionID: TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID))
+    }
+
+    /// The tracker's session actions on `sessionID`, which the Session menu takes from the attached session and the Worker Log's keys
+    /// and pill menu from a worker's tab. Beeps when the action cannot run.
+    @discardableResult
+    private func runSessionAction(_ action: WorkerLogSessionAction, sessionID: String?) -> Bool {
+        let succeeded = performSessionAction(action, sessionID: sessionID)
+        if !succeeded {
             NSSound.beep()
-            return
+        }
+        return succeeded
+    }
+
+    private func performSessionAction(_ action: WorkerLogSessionAction, sessionID: String?) -> Bool {
+        guard let sessionID, !sessionID.isEmpty else {
+            return false
+        }
+        switch action {
+        case .copyID:
+            copySessionIDToPasteboard(sessionID)
+            return true
+        case .edit:
+            return modalCommandRoute(.editSession) != .ignored
+                && shellHandles?.trackerKeyboardBridge.editSession(sessionID: sessionID) == true
+        case .delete:
+            guard modalCommandRoute(.deleteSession) != .ignored, let window = shellHandles?.window else {
+                return false
+            }
+            let rows = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
+            var commandState = TrackerCommandState()
+            guard let effects = commandState.effects(
+                for: .delete(sessionID: sessionID),
+                rows: rows,
+                currentTerminalSessionID: runtimeStore.currentTerminalSessionID
+            ) else {
+                return false
+            }
+            makeTrackerEffectExecutor(window: window).execute(effects)
+            return true
         }
     }
 
