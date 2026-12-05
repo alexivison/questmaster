@@ -190,7 +190,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 widenDock: #selector(widenDock),
                 narrowDock: #selector(narrowDock),
                 toggleCaffeine: #selector(toggleCaffeine),
-                toggleAllWorkersCollapsed: #selector(toggleAllWorkersCollapsed),
                 copySessionID: #selector(copySessionID),
                 focusRegionLeft: #selector(focusRegionLeft),
                 focusRegionRight: #selector(focusRegionRight)
@@ -590,7 +589,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Activates by exact id, including workers hidden by a collapsed master. Uses the same
+    /// Activates by exact id, workers included though the tracker lists them only as circles. Uses the same
     /// switch, continue, and focus rules as a tracker row.
     private func attachSession(_ sessionID: String, onAttached: (() -> Void)? = nil) {
         guard shellHandles != nil, let sessionCoordinator else {
@@ -959,8 +958,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func selectTrackerSession(_ sender: NSMenuItem) {
         let rows = TrackerSessionShortcuts.selectableSessions(
-            TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot)),
-            expandedMasterIDs: runtimeStore.expandedMasterIDs
+            TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
         )
         guard let sessionID = TrackerSessionShortcuts.sessionID(atPosition: sender.tag, in: rows) else {
             return
@@ -1018,14 +1016,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleCaffeine() {
         caffeineController.toggle()
-    }
-
-    @objc private func toggleAllWorkersCollapsed() {
-        let masterIDs = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
-            .compactMap { session in
-                SessionRoleKind(role: session.role) == .worker ? session.parentID : nil
-            }
-        runtimeStore.toggleAllWorkersCollapsed(masterIDs: masterIDs)
     }
 
     @objc private func copySessionID() {
@@ -1447,8 +1437,7 @@ extension AppDelegate: NSMenuItemValidation {
         switch action {
         case #selector(toggleTracker), #selector(toggleDock), #selector(toggleWorkerChatDock),
              #selector(previousWorkerTab), #selector(nextWorkerTab),
-             #selector(toggleWatcherDock), #selector(widenDock), #selector(narrowDock),
-             #selector(toggleAllWorkersCollapsed):
+             #selector(toggleWatcherDock), #selector(widenDock), #selector(narrowDock):
             return .shellChrome
         default:
             return .app

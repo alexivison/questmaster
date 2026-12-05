@@ -24,14 +24,14 @@
   it are never cut hard. A feed's first line sits `PanelHeaderMetrics.contentGap` (20) under the chip, or
   `PanelHeaderMetrics.bodyTopInset` (10) under the bar without one, and the fade covers that band. The feed and the
   scrolling Action dropdown also use the shared bottom fade while more rows lie below.
-- The worker tag (`WorkerTagView`) stands in the bottom block, over the pill tabs, at the top of the band (below). It names the worker whose
+- The worker tag (`WorkerItemView`, `SharedUI/WorkerItem.swift`) stands in the bottom block, over the pill tabs, at the top of the band (below). It names the worker whose
   tab is selected, or a master's only worker, whose tabs are hidden; the All tab never shows it (`WorkerTag.resolve`, held in
   `WorkerChatStore.tag`). The feed ends where the block begins, so its lines never run under the plate. Switching workers swaps the tag at
-  once: it is one view per worker, so its ring never plays the previous worker's exit or crossfade. **The tag is the tracker's worker
-  plate** (2026-12-05, replacing the earlier 50-high design): `TrackerNameplateBackground` draws it from `TrackerPlateDesign.workerArtwork(plateWidth:)`,
-  the plate's artwork at the log's width (only the straight runs lengthen, so the disc, corners and strips are the SVG's own), and
-  `TrackerPlateTitleRow` and `TrackerPlateLine` set its text, so the two look the same
-  (`testWorkerTagIsThePixelsOfTheTrackersWorkerPlate` compares them pixel for pixel). It is `WorkerTagMetrics.height` (40, the disc's diameter)
+  once: it is one view per worker, so its ring never plays the previous worker's exit or crossfade. **The tag is the shared worker item**
+  (2026-12-05, replacing the earlier 50-high design; the tracker no longer draws worker plates, so the item lives in `SharedUI` for the Worker Log
+  and the future dashboard): `WorkerItemView(worker:title:strip:)` takes the strip text as a parameter. `TrackerNameplateBackground` draws it from
+  `WorkerPlateDesign.artwork(plateWidth:)`, the plate artwork at the log's width (only the straight runs lengthen, so the disc, corners and strips
+  are the SVG's own), and `TrackerPlateTitleRow` and `TrackerPlateLine` set its text. It is `WorkerPlateDesign.height` (40, the disc's diameter)
   high: the slim plate with its raised shadow, the worker's disc overlapping its left end with the status ring (a worker with no known class
   shows its agent's logo on it; no agent badge), the title strip and the narration strip. The title is the worker's whole title, not the capped
   name the tabs and lines draw, on the title strip, with the current turn's time right-aligned on its row: the tracker's live time
@@ -42,7 +42,7 @@
   tracker row's `health`) the strip carries the plate's ten pips with the reserve pip behind the disc, as the tracker's worker strip draws them
   (`TrackerHealthPips`, `AppPalette.health`); with none it is the strip alone. Sub-agent chips are not drawn.
   A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a TUI badge at the narration
-  strip's right end: the `disc-shell-terminal` line icon through `AppIcon` (`WorkerTagMetrics.modeGlyphSide`, 10, the strip's height), `modeGap` (5),
+  strip's right end: the `disc-shell-terminal` line icon through `AppIcon` (`WorkerItemMetrics.modeGlyphSide`, 10, the strip's height), `modeGap` (5),
   then "TUI" in the tracker's time font, the glyph and the text both in `AppPalette.chatPossession`, the Possession teal (`#2bb8a3`, its own
   token and used for nothing else but the mode line's tag below), the label on the narration's baseline. The badge shows whatever the worker is
   doing, working or not. The `model · effort` line ends `textGap` short of it and truncates there.
@@ -197,7 +197,7 @@
   the current worker's master from any region. The shortcut is disabled without an existing master and while a
   modal is open. Returning restores that master's selected worker tab and the app-wide Action ticks. A return from a worker
   opened through the Worker Log also moves the keys back to the log when it is still visible.
-  The button enters from above with a fade and leaves the same way, like expanding and collapsing tracker workers,
+  The button enters from above with a fade and leaves the same way, like the tracker's PR chips,
   over `MotionStep.standard`; startup and Reduce Motion skip the transition.
 - The log opens compact. Each line kind has a limit in lines (`WorkerChatLineKind.compactLimit`, read through
   `WorkerChatLine.visibleLineLimit`, which the view applies): thinking 1; a say or a closing message, a report and an

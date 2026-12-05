@@ -12,8 +12,6 @@ struct RuntimeStoreTests {
         workerLogReturnFollowsOnlyTheWorkerOpenedFromTheLog()
         acknowledgedDeletionUpdatesSnapshot()
         cancelledObserverStopsReceivingNotifications()
-        toggleWorkersCollapsedFlipsMembershipAndNotifies()
-        toggleAllWorkersCollapsedTogglesTogetherAndNotifiesOnce()
         print("RuntimeStoreTests: all tests passed")
     }
 
@@ -22,7 +20,6 @@ struct RuntimeStoreTests {
         expect(store.snapshot.sourceLabel == "label", "source label not stored")
         expect(store.currentTerminalSessionID == "qm-1", "terminal id not stored")
         expect(store.snapshot.tick == 0, "fresh snapshot should start at tick 0")
-        expect(store.expandedMasterIDs.isEmpty, "worker rows should start collapsed")
     }
 
     private static func applyMergesUpdateAndNotifies() {
@@ -108,9 +105,7 @@ struct RuntimeStoreTests {
         let other = TrackerSession(id: "other", title: "Other", repoName: "Repo", role: "master")
         let store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "w")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", sessions: [other, master, worker])])))
-        expect(store.returnToMasterSessionID == "m", "the target is the worker's own master even with its rows collapsed")
-        store.toggleWorkersCollapsed(for: "m")
-        expect(store.returnToMasterSessionID == "m", "expansion does not affect the target")
+        expect(store.returnToMasterSessionID == "m", "the target is the worker's own master")
         for id: String? in [nil, "missing", "m", "other"] {
             store.setCurrentTerminalSessionID(id)
             expect(store.returnToMasterSessionID == nil, "only an attached worker can return to its master")
@@ -167,40 +162,6 @@ struct RuntimeStoreTests {
         store.setCurrentTerminalSessionID("other")
         store.setCurrentTerminalSessionID("w")
         expect(store.workerLogReturnMasterID == nil, "switching away should clear the origin even when coming back to the same worker")
-    }
-
-    private static func toggleWorkersCollapsedFlipsMembershipAndNotifies() {
-        let store = RuntimeStore(sourceLabel: "label", expandedMasterIDs: ["master-1"])
-        var notifications = 0
-        let token = store.observe { notifications += 1 }
-
-        store.toggleWorkersCollapsed(for: "master-2")
-        expect(store.expandedMasterIDs == ["master-1", "master-2"], "toggling a collapsed master should expand it")
-        expect(notifications == 1, "toggle should notify")
-
-        store.toggleWorkersCollapsed(for: "master-1")
-        expect(store.expandedMasterIDs == ["master-2"], "toggling an expanded master should collapse it")
-        expect(notifications == 2, "second toggle should notify again")
-        token.cancel()
-    }
-
-    private static func toggleAllWorkersCollapsedTogglesTogetherAndNotifiesOnce() {
-        let store = RuntimeStore(sourceLabel: "label", expandedMasterIDs: ["master-1", "other-master"])
-        var notifications = 0
-        let token = store.observe { notifications += 1 }
-
-        // master-1 is expanded but master-2/master-3 aren't -> a partial selection collapses all of them.
-        store.toggleAllWorkersCollapsed(masterIDs: ["master-1", "master-2", "master-3"])
-        expect(store.expandedMasterIDs == ["other-master"], "a partial selection should collapse every given id")
-        expect(notifications == 1, "toggle should notify only once, not per id")
-
-        // Now all three are collapsed -> the toggle flips to expanding all of them.
-        store.toggleAllWorkersCollapsed(masterIDs: ["master-1", "master-2", "master-3"])
-        expect(store.expandedMasterIDs == ["master-1", "master-2", "master-3", "other-master"], "an all-collapsed selection should expand every given id")
-        expect(notifications == 2, "second toggle should notify again")
-
-        expect(store.expandedMasterIDs.contains("other-master"), "a master outside the given ids should be left alone by either direction")
-        token.cancel()
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

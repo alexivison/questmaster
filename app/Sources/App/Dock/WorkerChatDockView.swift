@@ -164,7 +164,7 @@ struct WorkerChatDockView: View {
     private func bandHeight(showsTag: Bool) -> CGFloat {
         CGFloat(WorkerLogSprite.bandHeight(
             showsTag: showsTag,
-            tagHeight: Double(WorkerTagMetrics.height),
+            tagHeight: Double(WorkerPlateDesign.height),
             focusFigureHeight: focusMetrics.map { Double($0.height) },
             tabFigureHeight: familiarMetrics(.tab).map { Double($0.height) },
             markerHeight: Double(WorkerLogTabMetrics.markerHeight)
@@ -255,7 +255,7 @@ struct WorkerChatDockView: View {
                 }
                 // One view per worker: switching workers shows the new worker's ring as it is, with no exit or crossfade
                 // carried over from the worker shown before, as switching tabs does.
-                WorkerTagView(tag: tag)
+                WorkerItemView(worker: tag.worker, title: tag.title, strip: tag.runtime.joined(separator: " \u{00B7} "))
                     .id(tag.worker.id)
             }
             .padding(.leading, focusColumn > 0 ? WorkerLogTabMetrics.familiarLeading : WorkerChatMetrics.inset)

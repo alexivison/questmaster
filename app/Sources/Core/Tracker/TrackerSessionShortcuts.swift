@@ -4,9 +4,9 @@ import Foundation
 /// shortcuts, so the AppDelegate session-select handler and the SwiftUI held-Command overlay
 /// derive the same numbering from the same source of truth.
 ///
-/// `selectableSessions(_:expandedMasterIDs:)` is that source of truth for which rows are
-/// visible/numbered: a worker hidden by its master's collapse toggle must be excluded from both
-/// the on-screen badge numbers and the Cmd+1..9 lookup, or the two drift out of sync.
+/// `selectableSessions(_:)` is that source of truth for which rows are visible/numbered: a worker
+/// shown only as a circle under its master must be excluded from both the on-screen badge numbers
+/// and the Cmd+1..9 lookup, or the two drift out of sync.
 public enum TrackerSessionShortcuts {
     public static let maxBindableSessions = 9
 
@@ -25,14 +25,12 @@ public enum TrackerSessionShortcuts {
         return numbers
     }
 
-    /// Filters a flat session list down to the rows a collapse-aware consumer (badge numbering,
-    /// Cmd+1..9 lookup) should see: a worker whose master is collapsed is hidden.
-    public static func selectableSessions(_ sessions: [TrackerSession], expandedMasterIDs: Set<String>) -> [TrackerSession] {
+    /// Filters a flat session list down to the rows badge numbering and the Cmd+1..9 lookup should see: a worker
+    /// whose master is listed is only a circle under it, so it is hidden.
+    public static func selectableSessions(_ sessions: [TrackerSession]) -> [TrackerSession] {
         let sessionIDs = Set(sessions.map(\.id))
         return sessions.filter { session in
-            SessionRoleKind(role: session.role) != .worker
-                || !sessionIDs.contains(session.parentID)
-                || expandedMasterIDs.contains(session.parentID)
+            SessionRoleKind(role: session.role) != .worker || !sessionIDs.contains(session.parentID)
         }
     }
 }

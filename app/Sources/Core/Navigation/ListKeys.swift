@@ -43,9 +43,6 @@ public enum ListCommand: Equatable {
     case editRepo
     /// Space marks the selection.
     case toggleMark
-    /// `c` collapses or expands the selected master's workers; `C` does it for every master.
-    case toggleWorkersCollapsed
-    case toggleAllWorkersCollapsed
     /// `s` sends the selected quest forth.
     case start
     /// Esc and ⌃[ close the list's window: the Quest Log.
@@ -82,7 +79,6 @@ public struct ListCapabilities: OptionSet, Equatable, Sendable {
     public static let edit = ListCapabilities(rawValue: 1 << 6)
     public static let editRepo = ListCapabilities(rawValue: 1 << 7)
     public static let refresh = ListCapabilities(rawValue: 1 << 8)
-    public static let collapseWorkers = ListCapabilities(rawValue: 1 << 9)
     public static let start = ListCapabilities(rawValue: 1 << 10)
     /// Esc and ⌃[ close the list's window.
     public static let closes = ListCapabilities(rawValue: 1 << 11)
@@ -94,7 +90,7 @@ public struct ListCapabilities: OptionSet, Equatable, Sendable {
     public static let copyPath = ListCapabilities(rawValue: 1 << 16)
     public static let openDiff = ListCapabilities(rawValue: 1 << 17)
 
-    public static let tracker: ListCapabilities = [.opensOnReturn, .controlRows, .delete, .edit, .editRepo, .collapseWorkers, .copyID]
+    public static let tracker: ListCapabilities = [.opensOnReturn, .controlRows, .delete, .edit, .editRepo, .copyID]
     public static let artifacts: ListCapabilities = [.opensOnReturn, .externalOpen, .controlRows, .tabs, .filter, .mark, .delete, .copyID, .copyPath]
     public static let watcher: ListCapabilities = [.externalOpen, .openDiff, .controlRows, .refresh, .copyID, .copyURL]
     public static let questLog: ListCapabilities = [.modalMoves, .filter, .mark, .delete, .edit, .start, .closes, .tabs, .copyID]
@@ -158,10 +154,6 @@ public struct ListKeyResolver {
         if capabilities.contains(.edit), Keymap.matches(press, .edit) { return .edit }
         if capabilities.contains(.editRepo), Keymap.matches(press, .editRepo) { return .editRepo }
         if capabilities.contains(.refresh), Keymap.matches(press, .refresh) { return .refresh }
-        if capabilities.contains(.collapseWorkers) {
-            if Keymap.matches(press, .toggleWorkersCollapsed) { return .toggleWorkersCollapsed }
-            if Keymap.matches(press, .toggleAllWorkersCollapsed) { return .toggleAllWorkersCollapsed }
-        }
         if capabilities.contains(.start), Keymap.matches(press, .startQuest) { return .start }
         if capabilities.contains(.closes), Keymap.matches(press, .cancel) { return .close }
         return nil

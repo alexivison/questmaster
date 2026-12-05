@@ -6,10 +6,9 @@ struct TrackerSessionShortcutsTests {
         sessionIDAtPositionRespectsBounds()
         sessionIDAtPositionOnEmptyListReturnsNil()
         numbersByIDMatchesFlatOrderAndCapsAtNine()
-        selectableSessionsHidesWorkersByDefault()
+        selectableSessionsHidesListedWorkers()
         selectableSessionsKeepsOrphanWorkers()
-        selectableSessionsShowsExpandedWorkers()
-        sessionIDAtPositionMatchesNumbersByIDWhenCollapsed()
+        sessionIDAtPositionMatchesNumbersByID()
         print("TrackerSessionShortcutsTests: all tests passed")
     }
 
@@ -37,39 +36,32 @@ struct TrackerSessionShortcutsTests {
         expect(numbers["s10"] == nil, "tenth-and-later sessions should get no number")
     }
 
-    // Group C regression: a worker hidden by its master's collapse toggle must be excluded
+    // Group C regression: a worker shown only as a circle under its master must be excluded
     // from both the badge numbering (SwiftUI tracker) and the Cmd+1..9 lookup (AppDelegate),
     // or the two drift out of sync.
-    private static func selectableSessionsHidesWorkersByDefault() {
-        let selectable = TrackerSessionShortcuts.selectableSessions(makeMasterWithWorkers(), expandedMasterIDs: [])
-        expect(selectable.map(\.id) == ["master-1", "root-2"], "workers should be hidden until their master is expanded")
+    private static func selectableSessionsHidesListedWorkers() {
+        let selectable = TrackerSessionShortcuts.selectableSessions(makeMasterWithWorkers())
+        expect(selectable.map(\.id) == ["master-1", "root-2"], "a listed master's workers are circles, not rows")
     }
 
     private static func selectableSessionsKeepsOrphanWorkers() {
         let worker = TrackerSession(id: "worker-1", title: "Worker", repoName: "repo", role: "worker", parentID: "missing")
-        let selectable = TrackerSessionShortcuts.selectableSessions([worker], expandedMasterIDs: [])
+        let selectable = TrackerSessionShortcuts.selectableSessions([worker])
         expect(selectable.map(\.id) == ["worker-1"], "a worker without a visible master should remain selectable")
     }
 
-    private static func selectableSessionsShowsExpandedWorkers() {
+    private static func sessionIDAtPositionMatchesNumbersByID() {
         let sessions = makeMasterWithWorkers()
-        let selectable = TrackerSessionShortcuts.selectableSessions(sessions, expandedMasterIDs: ["master-1"])
-
-        expect(selectable.map(\.id) == ["master-1", "worker-1", "root-2"], "expanded worker rows should be included: got \(selectable.map(\.id))")
-    }
-
-    private static func sessionIDAtPositionMatchesNumbersByIDWhenCollapsed() {
-        let sessions = makeMasterWithWorkers()
-        let selectable = TrackerSessionShortcuts.selectableSessions(sessions, expandedMasterIDs: [])
+        let selectable = TrackerSessionShortcuts.selectableSessions(sessions)
         let numbers = TrackerSessionShortcuts.numbersByID(selectable)
 
         for (id, position) in numbers {
             expect(
                 TrackerSessionShortcuts.sessionID(atPosition: position, in: selectable) == id,
-                "position \(position) should resolve back to \(id) once workers are collapsed"
+                "position \(position) should resolve back to \(id) once workers are circles"
             )
         }
-        expect(TrackerSessionShortcuts.sessionID(atPosition: 2, in: selectable) == "root-2", "position 2 should skip the collapsed worker and land on root-2")
+        expect(TrackerSessionShortcuts.sessionID(atPosition: 2, in: selectable) == "root-2", "position 2 should skip the worker and land on root-2")
     }
 
     private static func makeMasterWithWorkers() -> [TrackerSession] {

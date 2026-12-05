@@ -104,10 +104,11 @@ enum RenderPreview {
         render(shellRowStatesView(gapless: true), size: CGSize(width: 300, height: 290), to: "\(outputDir)/shell-rows-stack.png")
         render(trackerWithShellsView(), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-shells.png")
         render(trackerWithShellsView(extraMasters: 9), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-shells-long.png")
-        // The attached-session dot on a master, on an expanded worker, and on the master of a collapsed worker, each with the shell section.
+        // The attached-session dot on a master, and on the master of an attached worker, each with the shell section.
         render(trackerWithShellsView(viewedShell: "m2"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-attached-dot.png")
-        render(trackerWithShellsView(viewedShell: "m2-w0"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-attached-dot-worker.png")
-        render(trackerWithShellsView(viewedShell: "m3-w1"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-attached-dot-collapsed.png")
+        render(trackerWithShellsView(viewedShell: "m3-w1"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-attached-dot-worker.png")
+        render(trackerCirclesView(attachedID: nil), size: CGSize(width: 340, height: 420), to: "\(outputDir)/tracker-circles.png")
+        render(trackerCirclesView(attachedID: "b-w2"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-circles-worker-attached.png")
         render(attachedDotMockView(), size: CGSize(width: 340, height: 380), to: "\(outputDir)/attached-dot-mock.png")
         // 14 shells at the 600pt minimum window, the last one attached: the section stops at 175 and scrolls to it.
         render(trackerWithShellsView(extraMasters: 9, extraShells: 11, viewedShell: "qm-shell-extra-10"), size: CGSize(width: 340, height: 600), to: "\(outputDir)/tracker-shells-crowded.png")
@@ -125,7 +126,6 @@ enum RenderPreview {
         // The header alone, 20 in from the canvas's top left (the diff against the SVG's raster measures from there).
         render(trackerHeaderView(), size: CGSize(width: TrackerHeaderMetrics.size.width + Space.section, height: 90), to: "\(outputDir)/tracker-header.png")
         render(trackerView(), size: CGSize(width: 340, height: 700), to: "\(outputDir)/tracker.png")
-        render(trackerView(expandedMasterID: "root-2"), size: CGSize(width: 340, height: 700), to: "\(outputDir)/tracker-expanded.png")
         render(trackerView(connection: .reconnecting), size: CGSize(width: 340, height: 700), to: "\(outputDir)/tracker-reconnecting.png")
         render(trackerListDesignView(), size: CGSize(width: 340, height: 780), to: "\(outputDir)/tracker-list-design.png")
         render(TrackerPRBadgeFixture.view(), size: TrackerPRBadgeFixtureMetrics.canvasSize, to: "\(outputDir)/tracker-pr-badges.png")
@@ -215,7 +215,6 @@ enum RenderPreview {
         renderView(workerLogDockView(menuOpen: false, workers: 9, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-9.png")
         renderView(workerLogDockView(menuOpen: false, workers: 2, familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-all-2.png")
         renderView(workerLogDockView(menuOpen: false, workers: 1, familiars: true, health: 0.55), size: logDock, to: "\(outputDir)/worker-log-sprites-lone.png")
-        render(trackerWorkerPlateView(), size: CGSize(width: TrackerPlateDesign.plateWidth + 2 * Space.item, height: 60), to: "\(outputDir)/tracker-worker-plate.png")
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health.png")
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55, tui: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-health-tui.png")
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true), size: logDock, to: "\(outputDir)/worker-log-sprites-worker-no-health.png")
@@ -248,7 +247,7 @@ enum RenderPreview {
         renderView(shellWithHeaderView(size: CGSize(width: 1400, height: 900), trackerVisible: true, dockVisible: true), size: CGSize(width: 1400, height: 900), to: "\(outputDir)/shell-with-header.png")
         renderView(shellWithHeaderView(size: CGSize(width: 1400, height: 900), trackerVisible: false, dockVisible: true), size: CGSize(width: 1400, height: 900), to: "\(outputDir)/shell-with-header-tracker-hidden.png")
         renderView(shellWithHeaderView(size: CGSize(width: 1400, height: 900), trackerVisible: true, dockVisible: false), size: CGSize(width: 1400, height: 900), to: "\(outputDir)/shell-with-header-dock-hidden.png")
-        for role in ["shell","master", "worker", "collapsed", "overflow", "master-yellow", "master-magenta", "stopped", "worker-selected", "worker-attached", "worker-selected-unfocused", "shell-selected", "shell-selected-unfocused", "master-attached", "collapsed-attached", "master-selected", "collapsed-selected", "overflow-selected", "shell-selected-error", "master-selected-error", "worker-selected-error", "master-selected-attached", "master-selected-attached-unfocused", "worker-selected-attached", "worker-selected-attached-unfocused", "master-idle", "worker-idle", "master-idle-selected", "worker-idle-selected", "master-blocked", "master-done", "master-needs-input", "master-error", "master-blocked-selected", "master-done-selected", "master-needs-input-selected", "master-error-selected", "worker-blocked", "worker-done", "worker-needs-input", "worker-error", "worker-blocked-selected", "worker-done-selected", "worker-needs-input-selected", "worker-error-selected", "master-design", "worker-design", "collapsed-design", "master-design-idle", "worker-design-idle", "worker-design-long", "overflow-design-idle"] {
+        for role in ["shell", "master", "circles", "overflow", "master-yellow", "master-magenta", "stopped", "shell-selected", "shell-selected-unfocused", "master-attached", "circles-attached", "master-selected", "circles-selected", "overflow-selected", "shell-selected-error", "master-selected-error", "master-selected-attached", "master-selected-attached-unfocused", "master-idle", "master-idle-selected", "master-blocked", "master-done", "master-needs-input", "master-error", "master-blocked-selected", "master-done-selected", "master-needs-input-selected", "master-error-selected", "master-design", "circles-design", "master-design-idle", "overflow-design-idle"] {
             render(nameplateFixtureView(role: role), size: CGSize(width: 340, height: 380), to: "\(outputDir)/nameplate-\(role).png")
         }
         for fixture in ["master", "list", "shimmer"] {
@@ -356,7 +355,7 @@ enum RenderPreview {
     /// One master of `classID` attached, in a store of its own: the shell's avatar fixture.
     @MainActor
     private static func masterShellStore(classID: String, state: String) -> RuntimeStore {
-        let store = RuntimeStore(sourceLabel: "probe", currentTerminalSessionID: "master-0", expandedMasterIDs: [])
+        let store = RuntimeStore(sourceLabel: "probe", currentTerminalSessionID: "master-0")
         let master = TrackerSession(id: "master-0", title: "Probe", repoName: "Repo", repoColor: "indigo", sessionClass: classID, agent: "claude", role: "master", state: state, parentID: "")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", color: "indigo", sessions: [master])])))
         return store
@@ -1497,37 +1496,17 @@ enum RenderPreview {
         )
     }
 
-    /// The tracker's own worker plate for a working worker with a health score, as the Worker Log's tag is drawn from it.
+    /// The worker item as the Worker Log draws it: `model · effort` on the narration strip.
     @MainActor
-    private static func trackerWorkerPlateView() -> some View {
-        let row = TrackerSession(
-            id: "w1", title: "Implement ABC-123", repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: "working",
-            parentID: "m", elapsedSince: Date().addingTimeInterval(-775), healthScore: 0.55
-        )
-        let rendered = TrackerRenderer.status(for: row)
-        return TrackerNameplateBackground(
-            role: .worker, color: AppPalette.line, showsCursor: false, isRecoloring: false, statusColor: rendered.color,
-            ring: .ring(status: rendered.kind, cast: nil), finishColor: rendered.finishColor, portrait: SessionPortrait(session: row), healthScore: 0.55,
-            text: ZStack(alignment: .topLeading) {
-                TrackerElapsedTime(session: row) { time in
-                    TrackerPlateTitleRow(title: row.title, time: time, role: .worker, color: AppPalette.textBody)
-                }
-                TrackerPlateLine(
-                    text: "claude-haiku-5-5 \u{00B7} max", font: AppFonts.trackerSummary, color: AppPalette.textMeta, x: TrackerNameplateRole.workerTextX,
-                    width: TrackerNameplateRole.workerTextRightEdge - TrackerNameplateRole.workerTextX, baseline: TrackerPlateDesign.workerSnippetBaseline, castsShadow: true
-                )
-            }
-        )
-        .padding(Space.item)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.panel.swiftUI)
+    private static func workerItem(_ row: TrackerSession, title: String) -> some View {
+        WorkerItemView(worker: row, title: title, strip: WorkerTag(worker: row, title: title).runtime.joined(separator: " \u{00B7} "))
     }
 
     /// The tag alone on the dock's fill, 4 clear of the plate at each side and 2 above it, as the PNG is.
     @MainActor
     private static func workerTagDesignView(mode: String = "tui") -> some View {
         let row = workerTagRow(title: "worker-title", mode: mode)
-        return WorkerTagView(tag: WorkerTag(worker: row, title: row.title))
+        return workerItem(row, title: row.title)
             .padding(.horizontal, 4)
             .padding(.top, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1549,9 +1528,9 @@ enum RenderPreview {
         ]
         return VStack(alignment: .leading, spacing: Space.item) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                WorkerTagView(tag: WorkerTag(worker: row, title: row.title))
+                workerItem(row, title: row.title)
             }
-            WorkerTagView(tag: WorkerTag(worker: workerTagRow(), title: "A worker title that is far too long for its line to hold"))
+            workerItem(workerTagRow(), title: "A worker title that is far too long for its line to hold")
         }
         .padding(Space.section)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1724,7 +1703,7 @@ enum RenderPreview {
         .background(AppPalette.panel.swiftUI)
     }
 
-    /// A list with a master, a shell row, a master with workers and a collapsed master with circles.
+    /// A list with a master, a shell row, and two masters with their workers' circles.
     @MainActor
     private static func breathingListView() -> some View {
         func session(_ id: String, title: String, repo: String, color: String, agent: String = "codex", role: String = "master", state: String = "working", snippet: String, parentID: String = "", workers: Int = 0) -> TrackerSession {
@@ -1734,18 +1713,18 @@ enum RenderPreview {
         let shell = TrackerSession(id: "s", title: "Local shell", repoName: "Dotfiles", displayColor: "lime", agent: "shell", role: "shell", state: "active", snippet: "")
         let master = session("m", title: "Design quest progression data model", repo: "Questmaster", color: "yellow", role: "master", snippet: "Update onboarding docs and reference", workers: 2)
         let workerA = session("m1", title: "Add worker grouping to renderer", repo: "Questmaster", color: "yellow", role: "worker", snippet: "Bash: rg -n sampleQuery src/", parentID: "m")
-        let workerB = session("m2", title: "Review collapsed worker badges", repo: "Questmaster", color: "yellow", agent: "claude", role: "worker", state: "blocked", snippet: "Waiting for permission to edit files", parentID: "m")
-        let collapsed = session("k", title: "Trace parser slowdown in large logs", repo: "Scry", color: "magenta", agent: "claude", role: "master", snippet: "Profiled tokenization on long captures", workers: 3)
+        let workerB = session("m2", title: "Review worker circle badges", repo: "Questmaster", color: "yellow", agent: "claude", role: "worker", state: "blocked", snippet: "Waiting for permission to edit files", parentID: "m")
+        let circled = session("k", title: "Trace parser slowdown in large logs", repo: "Scry", color: "magenta", agent: "claude", role: "master", snippet: "Profiled tokenization on long captures", workers: 3)
         let kids = [
             session("k1", title: "One", repo: "Scry", color: "magenta", role: "worker", snippet: "a", parentID: "k"),
             session("k2", title: "Two", repo: "Scry", color: "magenta", role: "worker", snippet: "a", parentID: "k"),
             session("k3", title: "Three", repo: "Scry", color: "magenta", agent: "claude", role: "worker", state: "idle", snippet: "a", parentID: "k"),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none", expandedMasterIDs: ["m"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: [cursor, shell]),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: [master, workerA, workerB]),
-            TrackerRepo(id: "scry", name: "Scry", color: "magenta", sessions: [collapsed] + kids),
+            TrackerRepo(id: "scry", name: "Scry", color: "magenta", sessions: [circled] + kids),
         ])))
         return TrackerRootView(
             store: store,
@@ -1799,12 +1778,9 @@ enum RenderPreview {
     }
 
     @MainActor
-    private static func trackerView(expandedMasterID: String? = nil, connection: ConnectionState = .connected) -> some View {
+    private static func trackerView(connection: ConnectionState = .connected) -> some View {
         let store = trackerPreviewStore()
         store.apply(RuntimeUpdate(connection: connection))
-        if let expandedMasterID {
-            store.toggleWorkersCollapsed(for: expandedMasterID)
-        }
         return TrackerRootView(
             store: store,
             newSessionPresenter: NewSessionSheetPresenter(),
@@ -1814,7 +1790,7 @@ enum RenderPreview {
     }
 
     /// The tracker with the sessions `Property 1=Tracker (Simplified).svg` lays out: seven masters in three projects,
-    /// two workers under the second, and collapsed circles under the fourth (nine workers) and sixth (three). Its strings
+    /// two workers' circles under the second, nine workers under the fourth and three under the sixth. Its strings
     /// are the SVG's. Every session idles unless `states` gives its id one, and `selectedID` is the keyboard cursor.
     @MainActor
     private static func trackerListDesignView(states: [String: String] = [:], selectedID: String? = nil) -> some View {
@@ -1849,7 +1825,7 @@ enum RenderPreview {
             session("m6", repo: "Scry", color: "blue", agent: "codex", role: "master"),
             session("m7", repo: "Scry", color: "blue", agent: "codex", role: "master"),
         ] + workers("m6", repo: "Scry", color: "blue", ["codex", "codex", "codex"])
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: selectedID ?? "none", expandedMasterIDs: ["m2"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: selectedID ?? "none")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: questmaster),
@@ -1864,24 +1840,22 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// The health pips on the plates: masters at scores 1.0, 0.55 and 0 (the reserve pip alone) and one with no score, then a master with two
-    /// expanded workers at 0.55 and 0.08.
+    /// The health pips on the plates: masters at scores 1.0, 0.55 and 0 (the reserve pip alone), 0.9 and one with no score.
     @MainActor
     private static func trackerHealthPipsView() -> some View {
-        func session(_ id: String, score: Double?, role: String = "master", parent: String = "") -> TrackerSession {
+        func session(_ id: String, score: Double?) -> TrackerSession {
             TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: "Example", displayColor: "lime",
-                agent: "claude", role: role, state: "idle",
-                snippet: role == "worker" ? "Ranked exact matches a..." : "Ranked exact matches and row...", parentID: parent,
+                id: id, title: "Session Title", repoName: "Example", displayColor: "lime",
+                agent: "claude", role: "master", state: "idle",
+                snippet: "Ranked exact matches and row...",
                 healthScore: score, healthScoreReason: score == nil ? "" : "context 180K of 250K"
             )
         }
         let sessions = [
             session("h1", score: 1.0), session("h2", score: 0.55), session("h3", score: 0), session("h4", score: nil),
             session("h5", score: 0.9),
-            session("h5-w0", score: 0.55, role: "worker", parent: "h5"), session("h5-w1", score: 0.08, role: "worker", parent: "h5"),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none", expandedMasterIDs: ["h5"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "example", name: "Example", color: "lime", sessions: sessions)])))
         return TrackerRootView(
             store: store,
@@ -1892,11 +1866,10 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// Every gap in a list, all `TrackerListMetrics.spacing`: between plain sessions, after a session's expanded workers
-    /// and its collapsed row of circles, between projects, and after a session whose cast row is open. Project one has a
-    /// plain session, one with two expanded workers, a plain one casting Bash (its cast row open), a plain one with a
-    /// collapsed row of three, and a plain one; project two ends on a session with a collapsed row; project three has
-    /// one plain session.
+    /// Every gap in a list, all `TrackerListMetrics.spacing`: between plain sessions, after a session's row of worker
+    /// circles, between projects, and after a session whose cast row is open. Project one has a plain session, one with
+    /// two workers, a plain one casting Bash (its cast row open), a plain one with a row of three, and a plain one; project
+    /// two ends on a session with a row of circles; project three has one plain session.
     @MainActor
     private static func trackerListGapsView() -> some View {
         let colors = ["Dotfiles": "lime", "Questmaster": "yellow", "Scry": "blue"]
@@ -1916,7 +1889,7 @@ enum RenderPreview {
             + [session("a3", "Dotfiles"), session("a4", "Dotfiles")] + workers("a4", "Dotfiles", 3) + [session("a5", "Dotfiles")]
         let questmaster = [session("b1", "Questmaster")] + workers("b1", "Questmaster", 2)
         let scry = [session("c1", "Scry")]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none", expandedMasterIDs: ["a2"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: questmaster),
@@ -1931,8 +1904,8 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// The list with every status on show: a working master, a selected one that works, its two expanded workers (one
-    /// working), a blocked master, and collapsed rows whose circles run through the statuses.
+    /// The list with every status on show: a working master, a selected one that works with two worker circles (one
+    /// working), a blocked master, and rows whose circles run through the statuses.
     @MainActor
     private static func trackerListStatusView() -> some View {
         trackerListDesignView(
@@ -1966,22 +1939,18 @@ enum RenderPreview {
         let displayColor = ["yellow", "magenta"].first(where: flags.contains) ?? (isDesign ? "indigo" : "lime")
         let highlightsFixtureRow = flags.contains("selected") || flags.contains("attached")
         let title = isDesign ? "Session Title" : "Skills Improvements and stuff that ge..."
-        let workerTitle = isDesign ? "worker-title" : title
         let repoName = isDesign ? "Project" : "Title"
         let defaultElapsed = isDesign ? 80_000 : 5_420_000
         func session(_ id: String, role: String, agent: String = "codex", state: String = fixtureState(flags), lifecycle: String = "active", snippet: String, parentID: String = "", elapsed: Int? = nil) -> TrackerSession {
-            TrackerSession(id: id, title: role == "worker" ? workerTitle : title, repoName: repoName, displayColor: displayColor, agent: agent, role: role, state: state, lifecycle: lifecycle, snippet: snippet, parentID: parentID, elapsedSeedMS: elapsed ?? defaultElapsed)
+            TrackerSession(id: id, title: role == "worker" ? "worker-title" : title, repoName: repoName, displayColor: displayColor, agent: agent, role: role, state: state, lifecycle: lifecycle, snippet: snippet, parentID: parentID, elapsedSeedMS: elapsed ?? defaultElapsed)
         }
         let snippet = isDesign ? "Ranked exact matches and row..." : "Bash: sed -n ‘241, 460p’ /Users/johndoe/..."
-        let workerSnippet = isDesign ? "Ranked exact matches an..." : snippet
         var sessions: [TrackerSession]
         switch role {
         case "shell":
             sessions = [session("a", role: "shell", agent: "shell", snippet: snippet)]
         case "master":
             sessions = [session("a", role: "master", snippet: snippet)]
-        case "worker":
-            sessions = [session("a", role: "master", snippet: snippet), session("b", role: "worker", snippet: workerSnippet, parentID: "a", elapsed: flags.contains("long") ? 360_000_000 : defaultElapsed)]
         case "stopped":
             sessions = [session("a", role: "master", state: "stopped", lifecycle: "stopped", snippet: snippet)]
         default:
@@ -1995,11 +1964,10 @@ enum RenderPreview {
                 sessions.append(session("w\(index)", role: "worker", agent: pill.0, state: pill.1, snippet: snippet, parentID: "a"))
             }
         }
-        let highlightedID = sessions.last?.id ?? ""
+        let highlightedID = sessions.first?.id ?? ""
         let store = RuntimeStore(
             sourceLabel: "preview",
-            currentTerminalSessionID: flags.contains("attached") || flags.contains("selected") ? highlightedID : "none",
-            expandedMasterIDs: role == "collapsed" || role == "overflow" ? [] : ["a"]
+            currentTerminalSessionID: flags.contains("attached") || flags.contains("selected") ? highlightedID : "none"
         )
         // The first row is the keyboard cursor, so park a throwaway row above the fixture.
         let cursorRow = TrackerSession(id: "cursor", title: "Cursor", repoName: "Cursor", displayColor: "blue", agent: "shell", role: "shell", state: "active", snippet: "")
@@ -2018,28 +1986,27 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// One master plate per state, 80 points apart from y 20, then two worker plates 60 apart: idle, the cursor (the
-    /// tracker focused, or the plate under the pointer), the cursor in an unfocused tracker away from the pointer (no
-    /// band), the cursor on a working plate, working, being recoloured, recoloured under the cursor, blocked; a
-    /// working worker, and one under the cursor. The plates are drawn directly, with their logos.
+    /// One master plate per state, 80 points apart from y 20: idle, the cursor (the tracker focused, or the plate under the
+    /// pointer), the cursor in an unfocused tracker away from the pointer (no band), the cursor on a working plate,
+    /// working, being recoloured, recoloured under the cursor, blocked. The plates are drawn directly, with their logos.
     @MainActor
     private static func plateBandsView() -> some View {
         func status(_ state: String) -> NSColor {
             TrackerRenderer.status(for: TrackerSession(id: "s", title: "", repoName: "", agent: "codex", role: "master", state: state)).color
         }
-        let states: [(role: TrackerNameplateRole, highlighted: Bool, focused: Bool, recoloring: Bool, status: NSColor?)] = [
-            (.master, false, true, false, nil), (.master, true, true, false, nil), (.master, true, false, false, nil),
-            (.master, true, true, false, status("working")), (.master, false, true, false, status("working")),
-            (.master, false, true, true, nil), (.master, true, true, true, nil),
-            (.master, false, true, false, status("blocked")),
-            (.worker, false, true, false, status("working")), (.worker, true, true, false, status("working")),
+        let states: [(highlighted: Bool, focused: Bool, recoloring: Bool, status: NSColor?)] = [
+            (false, true, false, nil), (true, true, false, nil), (true, false, false, nil),
+            (true, true, false, status("working")), (false, true, false, status("working")),
+            (false, true, true, nil), (true, true, true, nil),
+            (false, true, false, status("blocked")),
         ]
-        let rowYs = states.reduce(into: [CGFloat(20)]) { ys, state in ys.append(ys.last! + (state.role == .master ? 80 : 60)) }
+        let rowYs = states.indices.map { 20 + CGFloat($0) * 80 }
         return ZStack(alignment: .topLeading) {
             ForEach(Array(states.enumerated()), id: \.offset) { index, state in
                 ZStack(alignment: .topLeading) {
                     TrackerNameplateBackground(
-                        role: state.role,
+                        artwork: TrackerMasterPlate.artwork,
+                        rowHeight: TrackerMasterPlate.canvasSize.height,
                         color: AppPalette.displayColor("lime") ?? AppPalette.accent,
                         showsCursor: PlateBand.showsCursor(highlighted: state.highlighted, areaFocused: state.focused),
                         isRecoloring: state.recoloring,
@@ -2047,8 +2014,8 @@ enum RenderPreview {
                         ring: state.status == nil ? .none : (state.status == status("blocked") ? .steady : .spinning(nil)),
                         text: EmptyView()
                     )
-                    TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: state.role.portraitDiameter, logoSide: state.role.logoSide)
-                        .offset(x: state.role.portraitOrigin.x, y: state.role.portraitOrigin.y)
+                    TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: TrackerMasterPlate.portraitDiameter, logoSide: TrackerMasterPlate.logoSide)
+                        .offset(x: TrackerMasterPlate.portraitOrigin.x, y: TrackerMasterPlate.portraitOrigin.y)
                 }
                 .offset(x: 20, y: rowYs[index])
             }
@@ -2107,7 +2074,8 @@ enum RenderPreview {
                 let showsCursor = PlateBand.showsCursor(highlighted: true, areaFocused: state.focused)
                 ZStack(alignment: .topLeading) {
                     TrackerNameplateBackground(
-                        role: .master,
+                        artwork: TrackerMasterPlate.artwork,
+                        rowHeight: TrackerMasterPlate.canvasSize.height,
                         color: AppPalette.displayColor("lime") ?? AppPalette.accent,
                         showsCursor: showsCursor,
                         pointerOver: state.pointerOver,
@@ -2116,8 +2084,8 @@ enum RenderPreview {
                         ring: .none,
                         text: EmptyView()
                     )
-                    TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: TrackerNameplateRole.master.portraitDiameter, logoSide: TrackerNameplateRole.master.logoSide)
-                        .offset(x: TrackerNameplateRole.master.portraitOrigin.x, y: TrackerNameplateRole.master.portraitOrigin.y)
+                    TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: TrackerMasterPlate.portraitDiameter, logoSide: TrackerMasterPlate.logoSide)
+                        .offset(x: TrackerMasterPlate.portraitOrigin.x, y: TrackerMasterPlate.portraitOrigin.y)
                 }
                 .offset(x: 20, y: 20 + CGFloat(index) * 80)
             }
@@ -2172,25 +2140,20 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// A master's and a worker's portrait with the Command-held shortcut number on, on whole-point origins,
-    /// to measure the number's centring on the disc.
+    /// A master's portrait with the Command-held shortcut number on, on a whole-point origin, to measure the number's
+    /// centring on the disc.
     @MainActor
     private static func portraitNumbersView() -> some View {
-        let master = TrackerNameplateRole.master
-        let worker = TrackerNameplateRole.worker
-        return ZStack(alignment: .topLeading) {
-            TrackerAgentMark(agent: "codex", shortcutNumber: 3, diameter: master.portraitDiameter, logoSide: master.logoSide)
+        ZStack(alignment: .topLeading) {
+            TrackerAgentMark(agent: "codex", shortcutNumber: 3, diameter: TrackerMasterPlate.portraitDiameter, logoSide: TrackerMasterPlate.logoSide)
                 .offset(x: 5, y: 5)
-            TrackerAgentMark(agent: "claude", shortcutNumber: 7, diameter: worker.portraitDiameter, logoSide: worker.logoSide)
-                .offset(x: 75, y: 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppPalette.window.swiftUI)
     }
 
     /// Casts as the Figma mocks show them, through the real tracker: "master" is a master casting Bash 2.5s into its
-    /// learned 6s with four collapsed workers; "list" adds a master with an expanded worker casting Edit and a third
-    /// master; "shimmer" is a master running an MCP tool with no learned duration. Narration fills the colour bars.
+    /// learned 6s with four workers; "list" adds a master with a worker casting Edit and a third master; "shimmer" is a master running an MCP tool with no learned duration. Narration fills the colour bars.
     @MainActor
     private static func castFixtureView(_ fixture: String) -> some View {
         let now = Date()
@@ -2208,8 +2171,8 @@ enum RenderPreview {
             "qm-1", role: "master", title: "Review PRs", cast: fixture == "shimmer" ? mcp : bash,
             narration: "It seems that something is still failing in the login flow."
         )
-        let collapsed = (0..<4).map { session("qm-1-w\($0)", role: "worker", title: "worker-title", parent: "qm-1") }
-        var sessions = [master] + collapsed
+        let workers = (0..<4).map { session("qm-1-w\($0)", role: "worker", title: "worker-title", parent: "qm-1") }
+        var sessions = [master] + workers
         if fixture == "list" {
             sessions += [
                 session("qm-2", role: "master", title: "Plan release", narration: "Drafting the changelog from the merged PRs."),
@@ -2217,7 +2180,7 @@ enum RenderPreview {
                 session("qm-3", role: "master", title: "Fix login", narration: "Waiting for review on #312."),
             ]
         }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none", expandedMasterIDs: ["qm-2"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
             TrackerRepo(id: "questmaster", name: "questmaster", color: "indigo", sessions: sessions),
         ])))
@@ -2230,8 +2193,7 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// A master with eight collapsed workers and a master with one expanded worker, with class portraits and familiars
-    /// carrying the agent's badge at the corner.
+    /// A master with eight workers and a master with one, with class portraits carrying the agent's badge at the corner.
     @MainActor
     private static func classPlatesView() -> some View {
         func session(_ id: String, role: String, title: String, sessionClass: String, parent: String = "", state: String = "working") -> TrackerSession {
@@ -2241,12 +2203,12 @@ enum RenderPreview {
                 cast: id == "a" ? TrackerCast(tool: "Bash", startedAt: Date().addingTimeInterval(-2.5), typicalMS: 6000) : nil
             )
         }
-        let collapsed = (0..<8).map { session("a-w\($0)", role: "worker", title: "worker-title", sessionClass: "paladin", parent: "a", state: "idle") }
-        let sessions = [session("a", role: "master", title: "Session Title", sessionClass: "paladin")] + collapsed + [
+        let workers = (0..<8).map { session("a-w\($0)", role: "worker", title: "worker-title", sessionClass: "paladin", parent: "a", state: "idle") }
+        let sessions = [session("a", role: "master", title: "Session Title", sessionClass: "paladin")] + workers + [
             session("b", role: "master", title: "Session Title", sessionClass: "wizard", state: "idle"),
             session("b-w", role: "worker", title: "worker-title", sessionClass: "wizard", parent: "b"),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none", expandedMasterIDs: ["b"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "project", name: "project", color: "indigo", sessions: sessions)])))
         return TrackerRootView(
             store: store,
@@ -2257,8 +2219,8 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// Every bundled class as a master plate, an expanded familiar, and three collapsed worker circles, beside a pair of
-    /// selected-session panels. The master and familiar artwork, worker circles, badge marks, and panels are production views.
+    /// Every bundled class as a master plate with four worker circles, beside a pair of selected-session panels. The
+    /// master artwork, worker circles, badge marks, and panels are production views.
     @MainActor
     private static func trackerAllClassPlatesView() -> some View {
         let classes: [SessionClass] = [.cleric, .rogue, .paladin, .wizard, .barbarian, .druid, .bard]
@@ -2278,7 +2240,7 @@ enum RenderPreview {
             let workers = (0..<4).map { index in
                 TrackerSession(
                     id: "\(masterID)-w\(index)",
-                    title: index == 0 ? "Expanded familiar" : "Collapsed worker \(index)",
+                    title: "Worker \(index)",
                     repoName: "Questmaster",
                     displayColor: "indigo",
                     sessionClass: sessionClass.rawValue,
@@ -2308,16 +2270,7 @@ enum RenderPreview {
                             Text(SessionClass(id: group.root.session.sessionClass)?.displayName ?? "Class")
                                 .font(AppFonts.monoSmall.swiftUI)
                                 .foregroundStyle(AppPalette.textMeta.swiftUI)
-                            VStack(alignment: .leading, spacing: Space.row) {
-                                classPlateFixtureRow(
-                                    group.root,
-                                    role: .master,
-                                    collapsedWorkers: Array(group.workers.dropFirst())
-                                )
-                                if let familiar = group.workers.first {
-                                    classPlateFixtureRow(familiar, role: .worker)
-                                }
-                            }
+                            classPlateFixtureRow(group.root, workers: group.workers)
                         }
                     }
                 }
@@ -2344,19 +2297,17 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// One production tracker plate with its portrait badge and, for a collapsed master, the real worker-circle row.
+    /// One production master plate with its portrait badge and the real worker-circle row.
     @MainActor
-    private static func classPlateFixtureRow(
-        _ rendered: TrackerRenderedSession,
-        role: TrackerNameplateRole,
-        collapsedWorkers: [TrackerRenderedSession] = []
-    ) -> some View {
+    private static func classPlateFixtureRow(_ rendered: TrackerRenderedSession, workers: [TrackerRenderedSession]) -> some View {
+        typealias Plate = TrackerMasterPlate
         let session = rendered.session
         let portrait = SessionPortrait(session: session)
-        let hasCollapsedWorkers = role.isMaster && !collapsedWorkers.isEmpty
+        let hasWorkers = !workers.isEmpty
         return ZStack(alignment: .topLeading) {
             TrackerNameplateBackground(
-                role: role,
+                artwork: Plate.artwork,
+                rowHeight: Plate.canvasSize.height,
                 color: rendered.groupColor,
                 showsCursor: false,
                 isRecoloring: false,
@@ -2365,46 +2316,45 @@ enum RenderPreview {
                 portrait: portrait,
                 text: EmptyView()
             )
-            classPlateFixtureText(rendered, role: role)
+            classPlateFixtureText(rendered)
             if portrait != nil {
                 classPlateFixtureBadge(agent: session.agent)
-                    .offset(x: role.badgeOrigin.x, y: role.badgeOrigin.y)
+                    .offset(x: Plate.badgeOrigin.x, y: Plate.badgeOrigin.y)
             }
-            if hasCollapsedWorkers {
-                TrackerWorkerSummaryRow(workers: collapsedWorkers)
-                    .offset(x: TrackerNameplateRole.circlesX, y: role.circlesY)
+            if hasWorkers {
+                TrackerWorkerSummaryRow(workers: workers)
+                    .offset(x: Plate.circlesX, y: Plate.circlesY)
             }
         }
         .frame(
-            width: role.canvasSize.width,
-            height: role.rowHeight(showsCircles: hasCollapsedWorkers),
+            width: Plate.canvasSize.width,
+            height: Plate.rowHeight(showsCircles: hasWorkers),
             alignment: .topLeading
         )
     }
 
     @MainActor
-    private static func classPlateFixtureText(_ rendered: TrackerRenderedSession, role: TrackerNameplateRole) -> some View {
+    private static func classPlateFixtureText(_ rendered: TrackerRenderedSession) -> some View {
         let session = rendered.session
         let title = session.title.isEmpty ? session.id : session.title
         let snippet = TrackerRenderer.snippet(for: session)
+        typealias Plate = TrackerMasterPlate
         return ZStack(alignment: .topLeading) {
-            if role.isMaster {
-                TrackerPlateLine(
-                    text: "Questmaster",
-                    font: AppFonts.monoSmall,
-                    color: TrackerNameplateColor.barLightness(rendered.groupColor),
-                    x: TrackerNameplateRole.topLevelTextX,
-                    width: role.textRightEdge - TrackerNameplateRole.topLevelTextX,
-                    baseline: TrackerPlateDesign.topLevelProjectBaseline
-                )
-            }
+            TrackerPlateLine(
+                text: "Questmaster",
+                font: AppFonts.monoSmall,
+                color: TrackerNameplateColor.barLightness(rendered.groupColor),
+                x: Plate.textX,
+                width: Plate.textRightEdge - Plate.textX,
+                baseline: Plate.projectBaseline
+            )
             TrackerPlateLine(
                 text: title,
                 font: AppFonts.trackerTitle,
                 color: AppPalette.text,
-                x: role.titleX,
-                width: role.titleWidth(time: ""),
-                baseline: role.titleBaseline,
+                x: Plate.textLayout.titleX,
+                width: Plate.textLayout.titleWidth(time: ""),
+                baseline: Plate.textLayout.titleBaseline,
                 castsShadow: true
             )
             if !snippet.isEmpty {
@@ -2412,9 +2362,9 @@ enum RenderPreview {
                     text: snippet,
                     font: AppFonts.trackerSummary,
                     color: AppPalette.textMeta,
-                    x: role.snippetX,
-                    width: role.textRightEdge - role.snippetX,
-                    baseline: role.snippetBaseline,
+                    x: Plate.textX,
+                    width: Plate.textRightEdge - Plate.textX,
+                    baseline: Plate.snippetBaseline,
                     castsShadow: true
                 )
             }
@@ -2527,7 +2477,7 @@ enum RenderPreview {
         ]
         let scry = [session("m3", "scry", sessionClass: "rogue", agent: "claude")]
             + (0..<3).map { session("m3-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: viewedShell, expandedMasterIDs: ["m2"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: viewedShell)
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
             TrackerRepo(id: "ungrouped", name: "ungrouped", sessions: [shell("qm-shell-plain")]),
             TrackerRepo(id: "dotfiles", name: "dotfiles", color: "lime", sessions: dotfiles),
@@ -2544,8 +2494,34 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
+    /// Two masters in one project: `a` with three workers and `b` with nine, so the last circle shows the "+N" count. `attachedID` is the
+    /// attached session; a worker's dot goes on its master's plate.
+    @MainActor
+    private static func trackerCirclesView(attachedID: String?) -> some View {
+        func session(_ id: String, role: String = "master", agent: String, parent: String = "", state: String = "idle") -> TrackerSession {
+            TrackerSession(
+                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: "scry", displayColor: "indigo", sessionClass: "rogue",
+                agent: agent, role: role, state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000
+            )
+        }
+        let agents = ["codex", "claude", "codex", "claude", "claude", "codex", "claude", "codex", "codex"]
+        let sessions = [session("a", agent: "claude", state: "working")]
+            + (0..<3).map { session("a-w\($0)", role: "worker", agent: agents[$0], parent: "a", state: $0 == 0 ? "working" : "idle") }
+            + [session("b", agent: "codex")]
+            + (0..<9).map { session("b-w\($0)", role: "worker", agent: agents[$0], parent: "b", state: $0 % 3 == 0 ? "working" : "idle") }
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: attachedID)
+        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)])))
+        return TrackerRootView(
+            store: store,
+            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
+            newSessionPresenter: NewSessionSheetPresenter(),
+            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
+        )
+        .background(AppPalette.window.swiftUI)
+    }
+
     /// The master in the user's attached-dot mock (2026-10-26): `scry` in indigo, a bard working on "Trace events" at 02m46s, nine
-    /// collapsed workers, attached. Rendered at a large scale, it sits beside the mock.
+    /// workers, attached. Rendered at a large scale, it sits beside the mock.
     @MainActor
     private static func attachedDotMockView() -> some View {
         func session(_ id: String, role: String, agent: String, parent: String = "") -> TrackerSession {
@@ -2557,7 +2533,7 @@ enum RenderPreview {
         let agents = ["codex", "codex", "codex", "claude", "claude", "codex", "claude", "codex", "codex"]
         let sessions = [session("qm-1", role: "master", agent: "codex")]
             + agents.enumerated().map { session("qm-1-w\($0.offset)", role: "worker", agent: $0.element, parent: "qm-1") }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "qm-1", expandedMasterIDs: [])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "qm-1")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)])))
         return TrackerRootView(
             store: store,
@@ -2568,7 +2544,7 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// Every class on a master, with each agent's badge, expanded workers (their master's familiar), a collapsed row, a
+    /// Every class on a master, with each agent's badge, rows of worker circles, a
     /// shell, and a master with no class, which keeps today's agent-logo disc.
     @MainActor
     private static func classTrackerView() -> some View {
@@ -2593,7 +2569,7 @@ enum RenderPreview {
             session("m8", "questmaster", sessionClass: "", agent: "codex"),
         ]
         let shell = [TrackerSession(id: "s1", title: "zsh", repoName: "scry", displayColor: "blue", agent: "shell", role: "shell", state: "idle", snippet: "")]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none", expandedMasterIDs: ["m2"])
+        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
             TrackerRepo(id: "dotfiles", name: "dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "questmaster", color: "orange", sessions: questmaster),
@@ -2649,7 +2625,8 @@ enum RenderPreview {
         )
         return VStack(alignment: .leading, spacing: 0) {
             TrackerNameplateBackground(
-                role: .master, color: AppPalette.inert, showsCursor: false, isRecoloring: false,
+                artwork: TrackerMasterPlate.artwork, rowHeight: TrackerMasterPlate.canvasSize.height,
+                color: AppPalette.inert, showsCursor: false, isRecoloring: false,
                 statusColor: nil, ring: .none, text: EmptyView()
             )
             TrackerAvatarSlot(pose: .callingOut, sprites: sprites)
@@ -2775,7 +2752,7 @@ enum RenderPreview {
         )
         let worker2 = TrackerSession(
             id: "worker-2",
-            title: "Review collapsed worker badges",
+            title: "Review worker circle badges",
             repoName: "Questmaster",
             displayColor: "yellow",
             agent: "pi",

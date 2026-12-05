@@ -154,8 +154,8 @@ struct ListKeysTests {
         expect(command(press("r", keyCode: 15), .tracker) == nil, "r does nothing in the tracker")
         expect(command(press("r", keyCode: 15), .artifacts) == nil, "r does nothing in the artifact list")
 
-        expect(command(press("c", keyCode: 8), .tracker) == .toggleWorkersCollapsed, "c should collapse the workers")
-        expect(command(press("C", [.shift], keyCode: 8), .tracker) == .toggleAllWorkersCollapsed, "C should collapse every master's workers")
+        expect(command(press("c", keyCode: 8), .tracker) == nil, "c does nothing in the tracker")
+        expect(command(press("C", [.shift], keyCode: 8), .tracker) == nil, "C does nothing in the tracker")
         expect(command(press("c", keyCode: 8), .questLog) == nil, "c does nothing in the Quest Log")
 
         expect(command(press("s", keyCode: 1), .questLog) == .start, "s should send the quest forth")

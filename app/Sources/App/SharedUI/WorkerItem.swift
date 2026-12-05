@@ -1,0 +1,198 @@
+import AppKit
+import QuestmasterCore
+import SwiftUI
+
+/// The worker plate's geometry, drawn at 1x from `Type=Worker.svg` (233 x 44), with the paths the SVG's own. The plate is a
+/// slim body the disc overlaps at its left end: the title strip on top and the narration strip under it. Only the straight
+/// runs lengthen or shorten with the width the item is given, so the disc, the corners and the strips' ends stay the SVG's.
+/// The row is the disc's outer diameter (40) tall, and the disc sits on the 5pt grid.
+enum WorkerPlateDesign {
+    /// The SVG's own indent: its art, and so the row's coordinates here, put the disc's left edge this far from the row's left edge.
+    /// `WorkerItemView` draws the plate this far left, so its frame starts at the disc.
+    static let discColumn = Space.section
+    /// The row: the disc's outer diameter tall. The disc and its ring stand on its top and bottom edges.
+    static let height = ControlHeight.bar
+    static let artHeight: CGFloat = 45
+
+    /// The disc's centre in row points, and its outer diameter: the SVG's disc path radius plus half its stroke (19 + 1). The
+    /// centre sits on whole points and the diameter is even, so the portrait's frame starts on whole points too.
+    static let portraitCenter = CGPoint(x: 20 + discColumn, y: 20)
+    static let discDiameter: CGFloat = 40
+    /// The agent logo shown on a disc with no class portrait: 0.6 of the disc, 24 of the 40. It sits on whole points in the
+    /// disc; a 25 would centre on a half point and blur at 1x.
+    static let logoSide = discDiameter * TrackerPlateDesign.logoShare
+    static let portraitOrigin = CGPoint(x: portraitCenter.x - discDiameter / 2, y: portraitCenter.y - discDiameter / 2)
+
+    /// The text column's start in row points, `Space.row` past the disc's round edge: 65 (the disc spans 20-60).
+    static let textX = portraitCenter.x + discDiameter / 2 + Space.row
+    /// Each text line's baseline in row points, as the SVG sets it: the title and time on the title strip (the time half a
+    /// point higher), and the narration on the strip below. Each centres its cap height in its strip, so most sit on half
+    /// points, which snap half a pixel up at 1x.
+    static let titleBaseline: CGFloat = 20.5
+    static let timeBaseline: CGFloat = 20
+    static let narrationBaseline: CGFloat = 36.5
+
+    static func textLayout(rightEdge: CGFloat) -> TrackerPlateTextLayout {
+        TrackerPlateTextLayout(titleX: textX, rightEdge: rightEdge, titleBaseline: titleBaseline, timeBaseline: timeBaseline)
+    }
+
+    private static let body = "M22 4.5H227C229.761 4.5 232 6.73858 232 9.5V34.5C232 37.2614 229.761 39.5 227 39.5H22V4.5Z"
+    private static let titleStrip = "M25 6.5H227C228.6569 6.5 230 7.8431 230 9.5V23.5C230 24.6046 229.105 25.5 228 25.5H25V6.5Z"
+    private static let narrationStrip = "M25 27.5H228C229.105 27.5 230 28.3954 230 29.5V34.5C230 36.1569 228.6569 37.5 227 37.5H25V27.5Z"
+
+    /// The plate with its right edge `plateWidth` from the row's left edge.
+    static func artwork(plateWidth: CGFloat) -> TrackerPlateArtwork {
+        TrackerPlateArtwork(
+            size: CGSize(width: plateWidth + Space.row, height: artHeight),
+            shorteningBy: 232 + discColumn - TrackerPlateDesign.svgDiscInset - plateWidth,
+            tab: nil,
+            body: body,
+            titleStrip: titleStrip,
+            bar: nil,
+            snippetStrip: narrationStrip,
+            disc: TrackerPlateDisc(center: CGPoint(x: 22, y: 22), radius: 19, stroke: 2),
+            ornaments: [],
+            offset: CGSize(width: discColumn - TrackerPlateDesign.svgDiscInset, height: 0)
+        )
+    }
+}
+
+/// The worker item's own geometry: the TUI badge on the narration strip's right end.
+enum WorkerItemMetrics {
+    /// The narration line ends this far short of the TUI badge.
+    static let textGap = Space.item
+
+    /// The TUI badge: the terminal glyph, `modeGap`, then the label, both in the Possession teal. The glyph
+    /// fills the strip (`modeGlyphSide`) and its centre stands `modeGlyphLift` above the label's baseline, level with the capitals.
+    static let modeLabel = "TUI"
+    static let modeGlyphSide = Space.item
+    static let modeGap = Space.row
+    static let modeGlyphLift: CGFloat = 4
+
+    /// One character of the badge's label font, which the label's width is counted in.
+    static var advance: CGFloat {
+        ("0" as NSString).size(withAttributes: [.font: AppFonts.trackerTime]).width
+    }
+    /// The label's width: its characters, rounded up so it never truncates.
+    static var modeLabelWidth: CGFloat { (CGFloat(modeLabel.count) * advance).rounded(.up) }
+    /// The badge's width: the glyph, its gap and the label.
+    static var modeWidth: CGFloat { modeGlyphSide + modeGap + modeLabelWidth }
+}
+
+/// The worker item, one component for everywhere a worker is shown as a plate: the Worker Log's tag now, a dashboard later. It is the
+/// worker's plate from `Type=Worker.svg`: the disc overlapping the slim plate's left end with the status ring and the class portrait (a
+/// worker with no known class shows its agent's logo on the disc), the raised shadow, the title strip with the worker's title and, while it
+/// works, the time its current turn has run (the tracker's live `TrackerElapsedTime`), and the narration strip with `strip` over the
+/// worker's health pips, ending short of the TUI badge when the worker runs as a TUI. It fills the width it is given, from the disc's left
+/// edge, and is `WorkerPlateDesign.height` high. Everything it shows comes from `worker` except what differs by place:
+///
+/// - `title`: the worker's whole title (the item truncates it by width).
+/// - `strip`: the narration strip's text. The Worker Log passes `model · effort`; the tracker once passed the worker's narration.
+struct WorkerItemView: View {
+    let worker: TrackerSession
+    let title: String
+    let strip: String
+
+    private var portrait: SessionPortrait? { SessionPortrait(session: worker) }
+    private var runsAsTUI: Bool { HeadlessJump.runsAsTUI(worker) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let artwork = WorkerPlateDesign.artwork(plateWidth: proxy.size.width + WorkerPlateDesign.discColumn)
+            let status = TrackerRenderer.status(for: worker)
+            ZStack(alignment: .topLeading) {
+                TrackerNameplateBackground(
+                    artwork: artwork,
+                    rowHeight: WorkerPlateDesign.height,
+                    color: AppPalette.line,
+                    showsCursor: false,
+                    isRecoloring: false,
+                    statusColor: status.color,
+                    ring: .ring(status: status.kind, cast: nil),
+                    finishColor: status.finishColor,
+                    portrait: portrait,
+                    healthScore: worker.healthScore,
+                    text: WorkerItemText(
+                        worker: worker, title: title, strip: strip, runsAsTUI: runsAsTUI, rightEdge: artwork.plateWidth - Space.item
+                    )
+                )
+                // A worker with no known class has no familiar, so the agent's logo sits on the disc.
+                if portrait == nil {
+                    TrackerAgentMark(
+                        agent: worker.agent, shortcutNumber: nil, diameter: WorkerPlateDesign.discDiameter, logoSide: WorkerPlateDesign.logoSide
+                    )
+                    .offset(x: WorkerPlateDesign.portraitOrigin.x, y: WorkerPlateDesign.portraitOrigin.y)
+                }
+            }
+            .offset(x: -WorkerPlateDesign.discColumn)
+        }
+        .frame(height: WorkerPlateDesign.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(([title, strip] + (runsAsTUI ? [WorkerItemMetrics.modeLabel] : [])).filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+}
+
+/// The item's text, in the plate's canvas as the master plate's is: the title and the live time on the title strip (the time only while the
+/// worker works), then `strip` on the strip under it, ending short of the TUI badge when there is one.
+private struct WorkerItemText: View {
+    let worker: TrackerSession
+    let title: String
+    let strip: String
+    let runsAsTUI: Bool
+    /// The text column's right edge in the plate's canvas.
+    let rightEdge: CGFloat
+
+    var body: some View {
+        let badgeSpace = runsAsTUI ? WorkerItemMetrics.modeWidth + WorkerItemMetrics.textGap : 0
+        ZStack(alignment: .topLeading) {
+            TrackerElapsedTime(session: worker) { time in
+                TrackerPlateTitleRow(
+                    title: title, time: time, layout: WorkerPlateDesign.textLayout(rightEdge: rightEdge),
+                    color: RowLook.pick(highlighted: false, areaFocused: true).text.color
+                )
+            }
+            if !strip.isEmpty {
+                TrackerPlateLine(
+                    text: strip,
+                    font: AppFonts.trackerSummary,
+                    color: AppPalette.textMeta,
+                    x: WorkerPlateDesign.textX,
+                    width: max(rightEdge - badgeSpace - WorkerPlateDesign.textX, 0),
+                    baseline: WorkerPlateDesign.narrationBaseline,
+                    castsShadow: true
+                )
+            }
+            if runsAsTUI {
+                WorkerItemModeBadge(rightEdge: rightEdge, baseline: WorkerPlateDesign.narrationBaseline)
+            }
+        }
+    }
+}
+
+/// The TUI badge: the terminal glyph and "TUI" in the Possession teal, on the narration strip's right end, shown while the worker runs as a TUI.
+/// The label stands on the narration's baseline (drawn as a plate line, so it snaps as the narration does) and the glyph's centre sits
+/// `modeGlyphLift` above it, on the device grid.
+private struct WorkerItemModeBadge: View {
+    let rightEdge: CGFloat
+    let baseline: CGFloat
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        let top = ((baseline - WorkerItemMetrics.modeGlyphLift - WorkerItemMetrics.modeGlyphSide / 2) * displayScale).rounded() / displayScale
+        ZStack(alignment: .topLeading) {
+            if let image = AppIcon.discShellTerminal.image(glyphSide: WorkerItemMetrics.modeGlyphSide, tint: AppPalette.chatPossession) {
+                Image(nsImage: image)
+                    .offset(x: rightEdge - WorkerItemMetrics.modeWidth, y: top)
+            }
+            TrackerPlateLine(
+                text: WorkerItemMetrics.modeLabel,
+                font: AppFonts.trackerTime,
+                color: AppPalette.chatPossession,
+                x: rightEdge - WorkerItemMetrics.modeLabelWidth,
+                width: WorkerItemMetrics.modeLabelWidth,
+                baseline: baseline,
+                alignment: .trailing
+            )
+        }
+    }
+}

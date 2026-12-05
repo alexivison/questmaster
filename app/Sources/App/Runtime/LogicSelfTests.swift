@@ -362,7 +362,7 @@ enum LogicSelfTests {
         ("testWorkerLogChipNamesTheTicksInTheDesignsColoursAndGrowsWithThem", testWorkerLogChipNamesTheTicksInTheDesignsColoursAndGrowsWithThem),
         ("testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody", testFilterChipDrawsItsKindInMetaHighlightedAndItsTitleInBody),
         ("testWorkerLogChipShowsOnlyWhileAMasterIsAttached", testWorkerLogChipShowsOnlyWhileAMasterIsAttached),
-        ("testWorkerTagIsThePixelsOfTheTrackersWorkerPlate", testWorkerTagIsThePixelsOfTheTrackersWorkerPlate),
+        ("testWorkerItemIsThePlateRowHighAndStartsAtTheDisc", testWorkerItemIsThePlateRowHighAndStartsAtTheDisc),
         ("testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours", testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours),
         ("testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt),
         ("testWorkerTagSitsUnderTheFeed", testWorkerTagSitsUnderTheFeed),
@@ -637,7 +637,7 @@ enum LogicSelfTests {
     /// stills the rest, and nothing animates outside a window, nor keeps exiting once out of one.
     private static func testPortraitRingAnimatesByItsMode() throws {
         let window = HeadlessWindow(size: CGSize(width: 80, height: 80))
-        let geometry = TrackerPlateDesign.collapsedCircleStatus
+        let geometry = TrackerPlateDesign.workerCircleStatus
         let now = Date(timeIntervalSinceReferenceDate: 1_800_000_000)
         let bash = TrackerCast(tool: "Bash", startedAt: now.addingTimeInterval(-2), typicalMS: 6000)
 
@@ -718,15 +718,15 @@ enum LogicSelfTests {
         try expect(held.layer?.opacity == TrackerGlowNSView.bandOpacity, "a band should hold its opacity")
     }
 
-    /// The status geometry: a ring 2 points inside each disc's stroke (1.5 on the collapsed circle), its inner edge on a
+    /// The status geometry: a ring 2 points inside each disc's stroke (1.5 on the worker circle), its inner edge on a
     /// whole pixel; a glow dilated 1, blurred 1.5, at 0.15 opacity.
     private static func testPortraitStatusFollowsTheFilterValues() throws {
         func expectClose(_ value: CGFloat, _ expected: CGFloat, _ name: String, tolerance: CGFloat = 0.01) throws {
             try expect(abs(value - expected) < tolerance, "\(name) should be \(expected), got \(value)")
         }
         let master = TrackerPlateDesign.topLevel.statusGeometry
-        let worker = TrackerPlateDesign.worker.statusGeometry
-        let circle = TrackerPlateDesign.collapsedCircleStatus
+        let worker = WorkerPlateDesign.artwork(plateWidth: TrackerPlateDesign.plateWidth).statusGeometry
+        let circle = TrackerPlateDesign.workerCircleStatus
         for (name, geometry, visible, outer) in [("master", master, 2, 25), ("worker", worker, 2, 20), ("circle", circle, 1.5, 12.5)] as [(String, TrackerPortraitStatusGeometry, CGFloat, CGFloat)] {
             try expectClose(geometry.outerRadius, outer, "\(name) disc outer radius")
             // The ring shows 2 points inside the stroke's inner edge (1.5 on the circle, whose centre is on a half
@@ -760,17 +760,17 @@ enum LogicSelfTests {
         }
         try expect(TrackerPortraitStatusGeometry.glowPeakOpacity == 0.15 && TrackerPortraitStatusGeometry.glowSigma == 1.5 && TrackerPortraitStatusGeometry.glowSpread == 1, "the glow should be tight")
 
-        // The layers sit on the discs: the master's centre is the canvas', the worker's the list's worker indent.
+        // The layers sit on the discs: the master's centre is the canvas', the worker's the plate's own indent.
         try expectClose(master.center.x, 25, "master status centre x")
         try expectClose(master.center.y, 27, "master status centre y")
-        try expectClose(worker.center.x, 20 + TrackerPlateDesign.workerShift, "worker status centre x")
+        try expectClose(worker.center.x, 20 + WorkerPlateDesign.discColumn, "worker status centre x")
         try expectClose(worker.center.y, 22, "worker status centre y")
         try expectClose(circle.center.x, 12.5, "circle status centre")
-        try expectClose(TrackerPlateDesign.collapsedCircleStroke, 1.5, "circle stroke")
+        try expectClose(TrackerPlateDesign.workerCircleStroke, 1.5, "circle stroke")
     }
 
     /// Hosted views: a plate's status view exists exactly while its status is active (selection and hover do not hide
-    /// it), and a collapsed row has one for each active worker only. Each view is hosted beside a control status; the
+    /// it), and a row of worker circles has one for each active worker only. Each view is hosted beside a control status; the
     /// control and every status view being configured proves the same update pass mounted the subject too, so a missing
     /// status view is a real absence and not a slow host. Nothing here reads an animation, which depends on the host's
     /// display and its reduce-motion setting; the ring's animations are tested on the view itself, and its mode in Core.
@@ -810,7 +810,7 @@ enum LogicSelfTests {
         }
         func plate(status: NSColor?, showsCursor: Bool = false) -> some View {
             TrackerNameplateBackground(
-                role: .master, color: AppPalette.accent, showsCursor: showsCursor, isRecoloring: false,
+                artwork: TrackerMasterPlate.artwork, rowHeight: TrackerMasterPlate.canvasSize.height, color: AppPalette.accent, showsCursor: showsCursor, isRecoloring: false,
                 statusColor: status, ring: status == nil ? .none : .spinning(nil), text: EmptyView()
             )
         }
@@ -829,16 +829,16 @@ enum LogicSelfTests {
         // Exercise each status without the narrower row's overflow circle hiding a case.
         for state in states {
             let row = TrackerWorkerSummaryRow(workers: [worker("worker", state: state)])
-            let circles = try host(row, "a collapsed \(state) worker").subject.filter { $0.ringMode != TrackerPortraitRing.none }
+            let circles = try host(row, "a \(state) worker's circle").subject.filter { $0.ringMode != TrackerPortraitRing.none }
             let expected = ["working", "blocked", "needs-input", "error"].contains(state) ? 1 : 0
-            try expect(circles.count == expected, "a collapsed \(state) worker should draw \(expected) status rings, got \(circles.count)")
+            try expect(circles.count == expected, "a \(state) worker's circle should draw \(expected) status rings, got \(circles.count)")
         }
     }
 
     /// The attached session's dot: the plates' paths put it `Space.row` across, its centre `Space.item` left of the disc's
     /// left edge and level with the disc's centre (the master's side diamonds'), in the gutter the list's padding leaves.
     /// A real tracker, at 1x and 2x, draws it whole there, on the attached session's plate only: the master's, the
-    /// expanded worker's own, a collapsed worker's master's, and no plate's for a shell or nothing attached. Each dot is
+    /// a worker's master's, and no plate's for a shell or nothing attached. Each dot is
     /// found by its share of the project colour over the window colour, so its size and centre are measured, and a clipped
     /// dot comes up short of its area.
     private static func testTheAttachedDotSitsBesideTheDiscWholeAndOnTheRightPlate() throws {
@@ -850,21 +850,22 @@ enum LogicSelfTests {
         let diameter = TrackerPlateDesign.attachedDotDiameter
         try expectClose(diameter, 5, 0, "dot diameter")
         try expectClose(TrackerPlateDesign.attachedDotInset, 10, 0, "dot distance from the disc's edge")
-        for (name, artwork) in [("master", TrackerPlateDesign.topLevel), ("worker", TrackerPlateDesign.worker)] {
+        do {
+            let artwork = TrackerPlateDesign.topLevel
             let dot = artwork.attachedDot.boundingRect
             let disc = artwork.discEdge.boundingRect
-            try expectClose(dot.width, diameter, 0.001, "\(name) dot width")
-            try expectClose(dot.height, diameter, 0.001, "\(name) dot height")
-            try expectClose(dot.midX, disc.minX - TrackerPlateDesign.attachedDotInset, 0.001, "\(name) dot centre x against the disc's left edge")
-            try expectClose(dot.midY, disc.midY, 0.001, "\(name) dot centre y against the disc's centre")
-            try expect(dot.maxX < disc.minX, "the \(name) dot should clear the disc")
+            try expectClose(dot.width, diameter, 0.001, "master dot width")
+            try expectClose(dot.height, diameter, 0.001, "master dot height")
+            try expectClose(dot.midX, disc.minX - TrackerPlateDesign.attachedDotInset, 0.001, "master dot centre x against the disc's left edge")
+            try expectClose(dot.midY, disc.midY, 0.001, "master dot centre y against the disc's centre")
+            try expect(dot.maxX < disc.minX, "the master dot should clear the disc")
         }
         let diamond = TrackerPlateDesign.topLevel.ornaments.first { $0.role == .project }?.path.boundingRect ?? .null
         try expectClose(TrackerPlateDesign.topLevel.attachedDot.boundingRect.midY, diamond.midY, 0.001, "master dot centre y against its side diamond's")
         // The master's dot reaches furthest left, 12.5 past its row, which the list's leading padding leaves room for.
         try expect(TrackerListMetrics.sidePadding + TrackerPlateDesign.topLevel.attachedDot.boundingRect.minX >= 0, "the master's dot should sit inside the list's gutter")
 
-        // The pixels: a real tracker with an expanded master and its worker, a collapsed master and its worker, and a shell.
+        // The pixels: a real tracker with two masters, each with a worker circle, and a shell.
         func components(_ color: NSColor?) throws -> [CGFloat] {
             guard let rgb = color?.usingColorSpace(.deviceRGB) else {
                 throw TestFailure("a colour should convert to RGB")
@@ -898,24 +899,19 @@ enum LogicSelfTests {
 
         /// The first plate starts the list gap under the header banner; each following row adds its height and a gap.
         let masterTop = TrackerListMetrics.headerHeight + TrackerListMetrics.firstSectionTopInset
-        let workerTop = masterTop + TrackerNameplateRole.master.canvasSize.height + TrackerListMetrics.spacing
-        let collapsedTop = workerTop + TrackerNameplateRole.worker.canvasSize.height + TrackerListMetrics.spacing
+        let secondTop = masterTop + TrackerMasterPlate.rowHeight(showsCircles: true) + TrackerListMetrics.spacing
         let gutter = TrackerListMetrics.sidePadding
         let masterDot = { (top: CGFloat) in
             CGPoint(x: gutter - TrackerPlateDesign.attachedDotInset, y: top + TrackerPlateDesign.topLevelPortraitCenter.y)
         }
-        let workerDot = CGPoint(
-            x: gutter + TrackerPlateDesign.workerPortraitCenter.x - TrackerPlateDesign.workerDiscDiameter / 2 - TrackerPlateDesign.attachedDotInset,
-            y: workerTop + TrackerPlateDesign.workerPortraitCenter.y
-        )
-        let positions = ["expanded master": masterDot(masterTop), "expanded worker": workerDot, "collapsed master": masterDot(collapsedTop)]
+        let positions = ["first master": masterDot(masterTop), "second master": masterDot(secondTop)]
         // Fit the plate list, including the last master's circles and list padding, above the avatar and shell row.
         let bottomRoom = TrackerListMetrics.avatarClearance + TrackerAvatarMetrics.slotHeight + TrackerListMetrics.avatarBannerGap
             + SelectedSessionTagMetrics.height + Space.section + TrackerShellMetrics.rowHeight + TrackerListMetrics.verticalPadding
-        let plateListBottom = collapsedTop + TrackerNameplateRole.master.rowHeight(showsCircles: true) + Space.row
+        let plateListBottom = secondTop + TrackerMasterPlate.rowHeight(showsCircles: true) + Space.row
         let size = CGSize(width: 340, height: (plateListBottom + bottomRoom).rounded(.up))
         let cases: [(attached: String?, shows: String?)] = [
-            ("m", "expanded master"), ("m-w", "expanded worker"), ("n", "collapsed master"), ("n-w", "collapsed master"),
+            ("m", "first master"), ("m-w", "first master"), ("n", "second master"), ("n-w", "second master"),
             ("sh", nil), ("gone", nil), (nil, nil),
         ]
         let expectedArea = CGFloat.pi * diameter * diameter / 4
@@ -924,7 +920,7 @@ enum LogicSelfTests {
                 func session(_ id: String, role: String, parent: String = "") -> TrackerSession {
                     TrackerSession(id: id, title: id, repoName: "Repo", displayColor: "indigo", agent: role == "shell" ? "shell" : "codex", role: role, state: "idle", parentID: parent)
                 }
-                let store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: testCase.attached, expandedMasterIDs: ["m"])
+                let store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: testCase.attached)
                 store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", color: "indigo", sessions: [
                     session("m", role: "master"), session("m-w", role: "worker", parent: "m"),
                     session("n", role: "master"), session("n-w", role: "worker", parent: "n"), session("sh", role: "shell"),
@@ -1165,7 +1161,8 @@ enum LogicSelfTests {
             let matches = abs(box.minX - x0) < 0.01 && abs(box.minY - y0) < 0.01 && abs(box.maxX - x1) < 0.01 && abs(box.maxY - y1) < 0.01
             try expect(matches, "\(name) should span x \(x0)..\(x1), y \(y0)..\(y1), got \(box)")
         }
-        let shift = TrackerPlateDesign.workerShift
+        let shift = WorkerPlateDesign.discColumn
+        let workerArt = WorkerPlateDesign.artwork(plateWidth: TrackerPlateDesign.plateWidth)
 
         // Sizes: each canvas starts 2 above its row, which is the disc's height and the plate's width; canvases sit on 5s.
         try expectClose(TrackerPlateDesign.topLevel.size.width, 255, "master canvas width")
@@ -1173,13 +1170,13 @@ enum LogicSelfTests {
         try expectClose(TrackerPlateDesign.topLevelSize.height, 50, "master row height")
         try expectClose(TrackerPlateDesign.topLevelSize.width, 250, "master row width")
         try expectClose(TrackerPlateDesign.svgDiscInset, 2, "canvas start above its row")
-        try expectClose(TrackerPlateDesign.worker.size.width, 255, "worker canvas width")
-        try expectClose(TrackerPlateDesign.worker.size.height, 45, "worker canvas height")
-        try expectClose(TrackerPlateDesign.workerSize.width, 250, "worker row width")
-        try expectClose(TrackerPlateDesign.workerSize.height, 40, "worker row height")
+        try expectClose(workerArt.size.width, 255, "worker canvas width")
+        try expectClose(workerArt.size.height, 45, "worker canvas height")
+        try expectClose(workerArt.plateWidth, 250, "worker plate width")
+        try expectClose(WorkerPlateDesign.height, 40, "worker row height")
 
         // The paths are the SVGs', moved onto whole points and the 5pt grid: the master's back by the SVG's slip and 2
-        // left so its disc spans 0-50, the worker's to the list's worker indent. Both caps end at x250.
+        // left so its disc spans 0-50, the worker's to the plate's own indent. Both caps end at x250.
         let master = TrackerPlateDesign.topLevel
         try expectRect(master.tab ?? Path(), 25, 3.5, 245, 15.5, "master project tab")
         try expectRect(master.body, 25, 15.5, 250, 50.5, "master body")
@@ -1189,7 +1186,7 @@ enum LogicSelfTests {
         try expectRect(master.discEdge, 0, 2, 50, 52, "master disc edge")
         try expectClose(master.discStroke, 3, "master disc stroke")
         try expect(master.snippetStrip == nil, "the master's snippet sits on its project bar")
-        let worker = TrackerPlateDesign.worker
+        let worker = workerArt
         try expectRect(worker.body, 22 + shift - 2, 4.5, 250, 39.5, "worker body")
         try expectRect(worker.titleStrip, 25 + shift - 2, 6.5, 248, 25.5, "worker title strip")
         try expectRect(worker.snippetStrip ?? Path(), 25 + shift - 2, 27.5, 248, 37.5, "worker snippet strip")
@@ -1203,35 +1200,35 @@ enum LogicSelfTests {
 
         // The disc is the row's height, and the row's centre is the disc's, in the row's points.
         try expectClose(TrackerPlateDesign.topLevelDiscDiameter, 2 * (23.5 + 1.5), "master disc outer diameter")
-        try expectClose(TrackerPlateDesign.workerDiscDiameter, 2 * (19 + 1), "worker disc outer diameter")
+        try expectClose(WorkerPlateDesign.discDiameter, 2 * (19 + 1), "worker disc outer diameter")
         try expectClose(TrackerPlateDesign.topLevelPortraitCenter.y, TrackerPlateDesign.topLevelSize.height / 2, "master disc centre in its row")
-        try expectClose(TrackerPlateDesign.workerPortraitCenter.y, TrackerPlateDesign.workerSize.height / 2, "worker disc centre in its row")
+        try expectClose(WorkerPlateDesign.portraitCenter.y, WorkerPlateDesign.height / 2, "worker disc centre in its row")
         try expectClose(TrackerPlateDesign.topLevelPortraitCenter.y + TrackerPlateDesign.svgDiscInset, 27, "master disc centre in its canvas")
-        try expectClose(TrackerPlateDesign.workerPortraitCenter.y + TrackerPlateDesign.svgDiscInset, 22, "worker disc centre in its canvas")
-        try expectClose(TrackerPlateDesign.workerPortraitCenter.x - TrackerPlateDesign.topLevelPortraitCenter.x, 15, "worker disc indent")
-        try expectClose(
-            TrackerNameplateRole.worker.portraitOrigin.x - TrackerNameplateRole.master.portraitOrigin.x,
-            20,
-            "worker portrait indent"
-        )
+        try expectClose(WorkerPlateDesign.portraitCenter.y + TrackerPlateDesign.svgDiscInset, 22, "worker disc centre in its canvas")
+        try expectClose(WorkerPlateDesign.portraitCenter.x - TrackerPlateDesign.topLevelPortraitCenter.x, 15, "worker disc indent")
+        try expectClose(WorkerPlateDesign.portraitOrigin.x - TrackerMasterPlate.portraitOrigin.x, 20, "worker portrait indent")
 
         // The discs sit on the 5pt grid, and plate text starts 5 past the disc's round edge: the master's disc spans
         // 0-50, the worker's 20-60.
         try expectRect(master.discEdge.offsetBy(dx: 0, dy: -TrackerPlateDesign.svgDiscInset), 0, 0, 50, 50, "master disc in its row")
         try expectRect(worker.discEdge.offsetBy(dx: 0, dy: -TrackerPlateDesign.svgDiscInset), 20, 0, 60, 40, "worker disc in its row")
-        try expectClose(TrackerNameplateRole.topLevelTextX, 55, "master text column")
-        try expectClose(TrackerNameplateRole.workerTextX, 65, "worker text column")
-        try expectClose(TrackerNameplateRole.master.snippetX, TrackerNameplateRole.master.titleX, "master snippet under the title")
+        try expectClose(TrackerMasterPlate.textX, 55, "master text column")
+        try expectClose(WorkerPlateDesign.textX, 65, "worker text column")
+        try expectClose(WorkerPlateDesign.textX, TrackerPlateDesign.textX(afterDisc: worker.discEdge), "worker text column, 5 past its disc")
+        try expectClose(TrackerMasterPlate.textLayout.titleX, TrackerMasterPlate.textX, "master title in the text column")
 
         // Every layer of a portrait sits at a whole-point origin. A frame on a half point snaps to a whole pixel at 1x
         // and drifts half a pixel off the disc the plate's canvas draws at exact geometry.
-        for role in [TrackerNameplateRole.master, .worker] {
-            for (name, value) in [("x", role.portraitOrigin.x), ("y", role.portraitOrigin.y), ("diameter", role.portraitDiameter)] {
-                try expect(value == value.rounded(), "the \(role) portrait's \(name) should be a whole point, got \(value)")
+        let portraits: [(name: String, origin: CGPoint, diameter: CGFloat, logoSide: CGFloat)] = [
+            ("master", TrackerMasterPlate.portraitOrigin, TrackerMasterPlate.portraitDiameter, TrackerMasterPlate.logoSide),
+            ("worker", WorkerPlateDesign.portraitOrigin, WorkerPlateDesign.discDiameter, WorkerPlateDesign.logoSide),
+        ]
+        for portrait in portraits {
+            for (name, value) in [("x", portrait.origin.x), ("y", portrait.origin.y), ("diameter", portrait.diameter)] {
+                try expect(value == value.rounded(), "the \(portrait.name) portrait's \(name) should be a whole point, got \(value)")
             }
-            let logoSide = role.logoSide
-            let logoInset = (role.portraitDiameter - logoSide) / 2
-            try expect(logoSide == logoSide.rounded() && logoInset == logoInset.rounded(), "the \(role) logo should sit on whole points, got side \(logoSide) at \(logoInset)")
+            let logoInset = (portrait.diameter - portrait.logoSide) / 2
+            try expect(portrait.logoSide == portrait.logoSide.rounded() && logoInset == logoInset.rounded(), "the \(portrait.name) logo should sit on whole points, got side \(portrait.logoSide) at \(logoInset)")
         }
 
         // The list's gaps are the user's, each a whole number of points, from the visible bottom of the item above.
@@ -1245,59 +1242,56 @@ enum LogicSelfTests {
         try expectClose(TrackerListMetrics.contentWidth, 292, "tracker content width reserves the badge column and band allowance")
         try expectClose(CGFloat(ShellMetrics.splitLayoutMetrics.trackerMaxWidth), 312, "tracker pane includes the leading gutter")
 
-        let masterRole = TrackerNameplateRole.master
-        try expectClose(TrackerNameplateRole.circlesX, worker.discEdge.boundingRect.minX - Space.row, "first collapsed circle starts one row step left of the worker disc")
-        try expectClose(masterRole.circlesY, masterRole.portraitDiameter + Space.row, "collapsed circles start one row step below the master disc")
-        let castBottom = TrackerCastLayout.top(masterRole) + TrackerCastLayout.metrics(masterRole).side
-        try expectClose(masterRole.circlesY + TrackerCastLayout.extraHeight(masterRole), castBottom + Space.row,
-                        "collapsed circles start one row step below the open cast row")
-        try expectClose(TrackerPlateDesign.collapsedCircleDiameter, 25, "collapsed circle diameter")
-        try expectClose(TrackerPlateDesign.collapsedCircleGap, 5, "gap between collapsed circles")
+        try expectClose(TrackerMasterPlate.circlesX, 15, "the first worker circle starts 15 in")
+        try expectClose(TrackerMasterPlate.circlesY, TrackerMasterPlate.portraitDiameter + Space.row, "worker circles start one row step below the master disc")
+        let castBottom = TrackerCastLayout.top + TrackerCastLayout.metrics.side
+        try expectClose(TrackerMasterPlate.circlesY + TrackerCastLayout.extraHeight, castBottom + Space.row,
+                        "worker circles start one row step below the open cast row")
+        try expectClose(TrackerPlateDesign.workerCircleDiameter, 25, "worker circle diameter")
+        try expectClose(TrackerPlateDesign.workerCircleGap, 5, "gap between worker circles")
         try expect(TrackerWorkerSummary.maxCircles == 8, "a master's 250pt plate should hold eight circles, got \(TrackerWorkerSummary.maxCircles)")
-        let rowRight = TrackerNameplateRole.circlesX
-            + CGFloat(TrackerWorkerSummary.maxCircles) * TrackerPlateDesign.collapsedCircleDiameter
-            + CGFloat(TrackerWorkerSummary.maxCircles - 1) * TrackerPlateDesign.collapsedCircleGap
+        let rowRight = TrackerMasterPlate.circlesX
+            + CGFloat(TrackerWorkerSummary.maxCircles) * TrackerPlateDesign.workerCircleDiameter
+            + CGFloat(TrackerWorkerSummary.maxCircles - 1) * TrackerPlateDesign.workerCircleGap
         try expectClose(rowRight, master.body.boundingRect.maxX, "the eighth circle ends flush with the master plate")
-        try expectClose(masterRole.rowHeight(showsCircles: true), 80, "master row height with collapsed circles")
-        try expectClose(TrackerNameplateRole.worker.rowHeight(showsCircles: false), 40, "worker row height")
+        try expectClose(TrackerMasterPlate.rowHeight(showsCircles: true), 80, "master row height with worker circles")
+        try expectClose(TrackerMasterPlate.rowHeight(showsCircles: false), 50, "master row height with no circles")
 
         // The master's crown pieces and ring are live: its row's hit and hover shape reaches the canvas's extents, above
-        // the row and below it, past the crown's tip. The worker's has no artwork past its frame.
+        // the row and below it, past the crown's tip.
         let masterRow = CGRect(origin: .zero, size: TrackerPlateDesign.topLevelSize)
-        let masterHit = RowHitShape(outset: TrackerNameplateRole.master.hitOutset).path(in: masterRow).boundingRect
+        let masterHit = RowHitShape(outset: TrackerMasterPlate.hitOutset).path(in: masterRow).boundingRect
         try expect(masterHit.minY <= -TrackerPlateDesign.svgDiscInset, "master hit shape top should reach the canvas's top, got \(masterHit.minY)")
         let crownBottom = ornamentBox.maxY - TrackerPlateDesign.svgDiscInset
         try expect(masterHit.maxY >= crownBottom, "master hit shape bottom should reach the crown's tip at \(crownBottom), got \(masterHit.maxY)")
         try expectClose(masterHit.width, TrackerPlateDesign.topLevelSize.width, "master hit shape width")
-        try expect(TrackerNameplateRole.worker.hitOutset == 0, "the worker's row has no artwork past its frame")
 
-        // The agent badge hangs 5 past its disc's left edge and bottom: on a master's row, left of the frame and below it,
-        // on a worker's, below it. Every point of its rim is live, but the shape stays the circle: its square's corners are
-        // not. The row sits off the origin, so the badge has to follow the row.
-        try expectClose(TrackerPlateDesign.badgeDiameter, TrackerPlateDesign.collapsedCircleDiameter, "the badge is as big as a collapsed worker's circle")
-        try expectClose(TrackerPlateDesign.badgeLogoSide, TrackerPlateDesign.collapsedLogoSide, "its logo is the circle's logo size")
-        for role in [TrackerNameplateRole.master, .worker] {
-            try expectClose(role.portraitOrigin.x - role.badgeOrigin.x, TrackerPlateDesign.badgeOverhang, "\(role)'s badge hangs the overhang past the disc's left edge")
-            try expectClose(
-                role.badgeOrigin.y + TrackerPlateDesign.badgeDiameter - (role.portraitOrigin.y + role.portraitDiameter),
-                TrackerPlateDesign.badgeOverhang,
-                "\(role)'s badge hangs the overhang below the disc"
-            )
-            try expect(role.badgeOrigin.x == role.badgeOrigin.x.rounded() && role.badgeOrigin.y == role.badgeOrigin.y.rounded(), "\(role)'s badge frame sits on whole points")
-            let row = CGRect(origin: CGPoint(x: 7, y: 3), size: role.canvasSize)
-            let hit = RowHitShape(outset: role.hitOutset, overhang: role.badgeHitShape).path(in: row)
-            let radius = TrackerPlateDesign.badgeDiameter / 2
-            let centre = CGPoint(x: row.minX + role.badgeOrigin.x + radius, y: row.minY + role.badgeOrigin.y + radius)
-            try expect(centre.y + radius > row.maxY + role.hitOutset, "\(role)'s badge should hang past the row's own hit shape")
-            for step in 0..<16 {
-                let angle = CGFloat(step) * .pi / 8
-                let rim = CGPoint(x: centre.x + (radius - 0.5) * cos(angle), y: centre.y + (radius - 0.5) * sin(angle))
-                try expect(hit.contains(rim), "\(role)'s hit shape should take in the badge's rim at \(rim)")
-            }
-            let squareCorner = CGPoint(x: centre.x - radius + 0.5, y: centre.y + radius - 0.5)
-            try expect(!hit.contains(squareCorner), "\(role)'s hit shape should not take in the badge square's corner at \(squareCorner)")
+        // The agent badge hangs 5 past the master's disc's left edge and bottom: left of the frame and below it. Every point of its
+        // rim is live, but the shape stays the circle: its square's corners are not. The row sits off the origin, so the badge has to
+        // follow the row.
+        try expectClose(TrackerPlateDesign.badgeDiameter, TrackerPlateDesign.workerCircleDiameter, "the badge is as big as a worker's circle")
+        try expectClose(TrackerPlateDesign.badgeLogoSide, TrackerPlateDesign.workerCircleLogoSide, "its logo is the circle's logo size")
+        typealias Plate = TrackerMasterPlate
+        try expectClose(Plate.portraitOrigin.x - Plate.badgeOrigin.x, TrackerPlateDesign.badgeOverhang, "the badge hangs the overhang past the disc's left edge")
+        try expectClose(
+            Plate.badgeOrigin.y + TrackerPlateDesign.badgeDiameter - (Plate.portraitOrigin.y + Plate.portraitDiameter),
+            TrackerPlateDesign.badgeOverhang,
+            "the badge hangs the overhang below the disc"
+        )
+        try expect(Plate.badgeOrigin.x == Plate.badgeOrigin.x.rounded() && Plate.badgeOrigin.y == Plate.badgeOrigin.y.rounded(), "the badge frame sits on whole points")
+        let row = CGRect(origin: CGPoint(x: 7, y: 3), size: Plate.canvasSize)
+        let hit = RowHitShape(outset: Plate.hitOutset, overhang: Plate.badgeHitShape).path(in: row)
+        let radius = TrackerPlateDesign.badgeDiameter / 2
+        let centre = CGPoint(x: row.minX + Plate.badgeOrigin.x + radius, y: row.minY + Plate.badgeOrigin.y + radius)
+        try expect(centre.y + radius > row.maxY + Plate.hitOutset, "the badge should hang past the row's own hit shape")
+        for step in 0..<16 {
+            let angle = CGFloat(step) * .pi / 8
+            let rim = CGPoint(x: centre.x + (radius - 0.5) * cos(angle), y: centre.y + (radius - 0.5) * sin(angle))
+            try expect(hit.contains(rim), "the hit shape should take in the badge's rim at \(rim)")
         }
-        try expect(TrackerNameplateRole.master.badgeOrigin.x < 0, "a master's badge hangs left of its row")
+        let squareCorner = CGPoint(x: centre.x - radius + 0.5, y: centre.y + radius - 0.5)
+        try expect(!hit.contains(squareCorner), "the hit shape should not take in the badge square's corner at \(squareCorner)")
+        try expect(Plate.badgeOrigin.x < 0, "a master's badge hangs left of its row")
     }
 
     private static func testElapsedTimeShowsOnlyWhileWorkingAndIsLiveOnlyWhenCounting() throws {
@@ -1436,24 +1430,28 @@ enum LogicSelfTests {
 
         let font = AppFonts.trackerTime
         for time in [usual, long] {
-            let column = TrackerNameplateRole.timeWidth(for: time)
+            let column = TrackerPlateTextLayout.timeWidth(for: time)
             let ink = (time as NSString).size(withAttributes: [.font: font]).width
             try expect(column >= ink, "the time column for \(time) should hold its \(ink)pt of text, got \(column)")
         }
         try expect(
-            TrackerNameplateRole.timeWidth(for: long) > TrackerNameplateRole.timeWidth(for: usual),
+            TrackerPlateTextLayout.timeWidth(for: long) > TrackerPlateTextLayout.timeWidth(for: usual),
             "the 100-hour time should get a wider column"
         )
 
         // On both plates the title takes the row up to a gap short of the time, whatever the time's width, and the
         // whole column with no time.
-        for role in [TrackerNameplateRole.master, .worker] {
+        let layouts: [(name: String, layout: TrackerPlateTextLayout)] = [
+            ("master", TrackerMasterPlate.textLayout),
+            ("worker", WorkerPlateDesign.textLayout(rightEdge: TrackerMasterPlate.textRightEdge)),
+        ]
+        for (name, layout) in layouts {
             for time in [usual, long] {
-                let titleRight = role.titleX + role.titleWidth(time: time)
-                let timeLeft = role.textRightEdge - TrackerNameplateRole.timeWidth(for: time)
-                try expect(abs(timeLeft - titleRight - TrackerNameplateRole.titleTimeGap) < 0.01, "the \(role) title should stop a gap short of \(time)")
+                let titleRight = layout.titleX + layout.titleWidth(time: time)
+                let timeLeft = layout.rightEdge - TrackerPlateTextLayout.timeWidth(for: time)
+                try expect(abs(timeLeft - titleRight - TrackerPlateTextLayout.titleTimeGap) < 0.01, "the \(name) title should stop a gap short of \(time)")
             }
-            try expect(role.titleX + role.titleWidth(time: "") == role.textRightEdge, "a \(role) with no time gives its title the whole column")
+            try expect(layout.titleX + layout.titleWidth(time: "") == layout.rightEdge, "a \(name) with no time gives its title the whole column")
         }
     }
 
@@ -2609,7 +2607,7 @@ enum LogicSelfTests {
         )
         let host = NSHostingView(rootView: VStack(alignment: .leading, spacing: 0) {
             TrackerNameplateBackground(
-                role: .master, color: AppPalette.inert, showsCursor: false, isRecoloring: false,
+                artwork: TrackerMasterPlate.artwork, rowHeight: TrackerMasterPlate.canvasSize.height, color: AppPalette.inert, showsCursor: false, isRecoloring: false,
                 statusColor: nil, ring: .none, text: EmptyView()
             )
             TrackerAvatarSlot(pose: .callingOut, sprites: fixture.sprites)
@@ -2702,7 +2700,7 @@ enum LogicSelfTests {
     /// The avatar takes no clicks there.
     @MainActor
     private static func testTheMastersEffectsAreNeverClippedByTheColumn() throws {
-        let store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "master-0", expandedMasterIDs: [])
+        let store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "master-0")
         let master = TrackerSession(id: "master-0", title: "Master", repoName: "Repo", repoColor: "indigo", sessionClass: "barbarian", agent: "claude", role: "master", state: "idle", parentID: "")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", color: "indigo", sessions: [master])])))
         let tracker = TrackerKeyboardHostingView(rootView: TrackerRootView(
@@ -3992,7 +3990,7 @@ enum LogicSelfTests {
             }
         }
 
-        // Every worker gets a circle, in the order the expanded list shows them, while they fit.
+        // Every worker gets a circle, in the order the tracker lists them, while they fit.
         let fit = TrackerWorkerSummary.maxCircles
         try expect(fit >= 2, "circle capacity should be a small positive number, got \(fit)")
         let fitting = try entries(workerCount: fit)
@@ -5402,7 +5400,7 @@ enum LogicSelfTests {
 
         let status = TrackerPortraitStatusNSView(frame: NSRect(x: 40, y: 0, width: 40, height: 40))
         container.addSubview(status)
-        status.configure(geometry: TrackerPlateDesign.collapsedCircleStatus, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: false)
+        status.configure(geometry: TrackerPlateDesign.workerCircleStatus, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: false)
         guard let trackerTurn = status.spinAnimation else {
             throw TestFailure("the tracker's working ring should turn")
         }
@@ -5875,7 +5873,6 @@ enum LogicSelfTests {
         try expect(Keymap.matches(try press("D", 2, [.capsLock]), .delete), "caps-lock d should delete, as d does")
         try expect(Keymap.matches(try press("E", 14, [.capsLock]), .edit), "caps-lock e should edit the session, not the repo")
         try expect(!Keymap.matches(try press("E", 14, [.capsLock]), .editRepo), "caps-lock e must not edit the repo")
-        try expect(Keymap.matches(try press("C", 8, [.capsLock]), .toggleWorkersCollapsed), "caps-lock c should collapse the workers, as c does")
         try expect(Keymap.matches(try press("g", 5, [.capsLock, .shift]), .jumpToBottom), "caps-lock+shift g should jump to bottom")
         try expect(Keymap.matches(try press("G", 5, [.capsLock]), .jumpToTop), "caps-lock g should arm the gg chord")
         try expect(Keymap.matches(try press("h", 4, [.command, .shift, .capsLock]), .focusLeft), "⇧⌘H with caps-lock should still focus left")
@@ -7470,7 +7467,7 @@ enum LogicSelfTests {
             let plates = (0..<masters).map { session("master-\($0)", role: "master") }
                 + (0..<workers).map { session("worker-\($0)", role: "worker") }
             let shellRows = (0..<shells).map { session("shell-\($0)", role: shellRole) }
-            store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: viewed, expandedMasterIDs: [])
+            store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: viewed)
             store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", color: "indigo", sessions: plates + shellRows)])))
             size = CGSize(width: 340, height: CGFloat(height))
             let root = TrackerRootView(
@@ -12137,64 +12134,45 @@ enum LogicSelfTests {
         )
     }
 
-    /// The tag's geometry in its own coordinates (the disc's top-left is the origin): the tracker's worker row starts `discColumn` left of the
-    /// disc, and its canvas starts `svgDiscInset` above the row, so every canvas baseline is that much higher in the tag.
+    /// The item with the strip the Worker Log gives it: `model · effort`.
+    private static func workerTagItem(_ row: TrackerSession, title: String) -> WorkerItemView {
+        WorkerItemView(worker: row, title: title, strip: WorkerTag(worker: row, title: title).runtime.joined(separator: " \u{00B7} "))
+    }
+
+    /// The item's geometry in its own coordinates (the disc's top-left is the origin): the plate's row starts `discColumn` left of the
+    /// disc, and its canvas starts `svgDiscInset` above the row, so every canvas baseline is that much higher in the item.
     private enum TagGeometry {
-        static let textX = TrackerNameplateRole.workerTextX - WorkerTagMetrics.discColumn
-        static let titleBaseline = TrackerPlateDesign.workerTitleBaseline - TrackerPlateDesign.svgDiscInset
-        static let timeBaseline = TrackerPlateDesign.workerTimeBaseline - TrackerPlateDesign.svgDiscInset
-        static let narrationBaseline = TrackerPlateDesign.workerSnippetBaseline - TrackerPlateDesign.svgDiscInset
+        static let textX = WorkerPlateDesign.textX - WorkerPlateDesign.discColumn
+        static let titleBaseline = WorkerPlateDesign.titleBaseline - TrackerPlateDesign.svgDiscInset
+        static let timeBaseline = WorkerPlateDesign.timeBaseline - TrackerPlateDesign.svgDiscInset
+        static let narrationBaseline = WorkerPlateDesign.narrationBaseline - TrackerPlateDesign.svgDiscInset
         /// The text column's right edge: `Space.item` inside the plate's.
         static func rightEdge(width: CGFloat) -> CGFloat { width - Space.item }
         /// The rows the narration's ink reads in: from above its capitals to just above the plate's border under the strip, which is ink too.
         static var narrationRows: Range<Int> { Int(narrationBaseline) - 8..<Int(narrationBaseline) + 1 }
     }
 
-    /// The tag is the tracker's worker plate: drawn at the width of the tracker's less the disc's column, it is the tracker's own pixels from the
-    /// disc rightwards, with the strip bare and with the health pips on it. The same parts draw both, so a change to the plate changes the tag.
-    private static func testWorkerTagIsThePixelsOfTheTrackersWorkerPlate() throws {
+    /// The item is the worker plate's row high and fills the width it is given from the disc's left edge: at the width of the old tracker plate
+    /// less the disc's column its right edge is the plate's (`TrackerPlateDesign.plateWidth`), and the disc stands at the left.
+    private static func testWorkerItemIsThePlateRowHighAndStartsAtTheDisc() throws {
         let scale: CGFloat = 2
-        let trackerWidth = TrackerPlateDesign.plateWidth
-        let width = trackerWidth - WorkerTagMetrics.discColumn
-        let height = WorkerTagMetrics.height
-        let fitting = try fittingSize(of: WorkerTagView(tag: WorkerTag(worker: workerTagRow(), title: "Worker 1")).frame(width: width))
-        try expect(fitting.height == height && height == TrackerPlateDesign.workerSize.height, "the tag should be the plate's row high (\(height)), got \(fitting.height)")
-        for health in [nil, 0.55] as [Double?] {
-            let row = workerTagRow(state: "idle", health: health)
-            let status = TrackerRenderer.status(for: row)
-            let tracker = try drawnBitmap(
-                TrackerNameplateBackground(
-                    role: .worker, color: AppPalette.line, showsCursor: false, isRecoloring: false, statusColor: status.color,
-                    ring: .ring(status: status.kind, cast: nil), finishColor: status.finishColor, portrait: SessionPortrait(session: row), healthScore: health,
-                    text: EmptyView()
-                ),
-                size: CGSize(width: trackerWidth, height: height), scale: scale
-            )
-            let tag = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: row, title: "")), size: CGSize(width: width, height: height), scale: scale)
-            let shift = Int(WorkerTagMetrics.discColumn * scale)
-            var differing = 0
-            for y in 0..<Int(height * scale) {
-                for x in 0..<Int(width * scale) {
-                    guard let a = tag.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), let b = tracker.colorAt(x: x + shift, y: y)?.usingColorSpace(.deviceRGB) else {
-                        continue
-                    }
-                    if abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent) > 0.02 {
-                        differing += 1
-                    }
-                }
-            }
-            try expect(differing == 0, "the tag (health \(String(describing: health))) should be the tracker's worker plate pixel for pixel, \(differing) pixels differ")
-        }
+        let width = TrackerPlateDesign.plateWidth - WorkerPlateDesign.discColumn
+        let height = WorkerPlateDesign.height
+        let fitting = try fittingSize(of: workerTagItem(workerTagRow(), title: "Worker 1").frame(width: width))
+        try expect(fitting.height == height && height == 40, "the item should be the plate's row high (\(height)), got \(fitting.height)")
+        let item = try drawnBitmap(workerTagItem(workerTagRow(state: "idle"), title: ""), size: CGSize(width: width, height: height), scale: scale)
+        let disc = inkEdges(item, scale: scale, columns: 0..<Int(WorkerPlateDesign.discDiameter), rows: 0..<Int(height), over: AppPalette.panel)
+        try expect(disc != nil, "the disc should be drawn at the item's left edge")
     }
 
     /// Lines: the title and the live time on the title strip, `model · effort` as the narration on the strip under it. Each stands on the plate's
     /// own baseline, the title and the narration in the tracker's colours (body and meta); an idle worker shows no time.
     private static func testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours() throws {
         let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
-        let size = CGSize(width: width, height: WorkerTagMetrics.height)
+        let size = CGSize(width: width, height: WorkerPlateDesign.height)
         let scale: CGFloat = 2
         let textColumns = Int(TagGeometry.textX)..<Int(TagGeometry.textX) + 90
-        let timeWidth = TrackerNameplateRole.timeWidth(for: "12m56s")
+        let timeWidth = TrackerPlateTextLayout.timeWidth(for: "12m56s")
         let timeColumns = Int(TagGeometry.rightEdge(width: width) - timeWidth) - 2..<Int(TagGeometry.rightEdge(width: width)) + 2
         // A line's lowest ink is its baseline plus the round glyphs' overshoot and a half point of antialiasing, which the runner's font makes
         // larger than the developer's, so it is read with a point of slack, as the panel titles are.
@@ -12205,23 +12183,23 @@ enum LogicSelfTests {
         let titleRows = 8..<Int(TagGeometry.titleBaseline) + 4
         let narrationRows = TagGeometry.narrationRows
 
-        let titled = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle"), title: "worker-title")), size: size, scale: scale)
+        let titled = try drawnBitmap(workerTagItem(workerTagRow(state: "idle"), title: "worker-title"), size: size, scale: scale)
         try expect(abs((bottom(titled, columns: textColumns, rows: titleRows) ?? -1) - TagGeometry.titleBaseline) <= slack,
                    "the title should end on the plate's baseline \(TagGeometry.titleBaseline), got \(String(describing: bottom(titled, columns: textColumns, rows: titleRows)))")
         try expectInkColor(brightestInk(titled, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the title")
         try expect(bottom(titled, columns: timeColumns, rows: titleRows) == nil, "an idle worker should show no time")
 
         let model = try drawnBitmap(
-            WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", model: "claude-haiku-5-5", effort: "max"), title: "")), size: size, scale: scale
+            workerTagItem(workerTagRow(state: "idle", model: "claude-haiku-5-5", effort: "max"), title: ""), size: size, scale: scale
         )
         try expect(abs((bottom(model, columns: textColumns, rows: narrationRows) ?? -1) - TagGeometry.narrationBaseline) <= slack,
                    "the model line should end on the narration's baseline \(TagGeometry.narrationBaseline), got \(String(describing: bottom(model, columns: textColumns, rows: narrationRows)))")
         try expectInkColor(brightestInk(model, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the model line")
-        let bare = try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle"), title: "")), size: size, scale: scale)
+        let bare = try drawnBitmap(workerTagItem(workerTagRow(state: "idle"), title: ""), size: size, scale: scale)
         try expect(bottom(bare, columns: textColumns, rows: narrationRows) == nil, "a worker with no model or effort known leaves the narration strip bare")
 
         let working = try drawnBitmap(
-            WorkerTagView(tag: WorkerTag(worker: workerTagRow(since: Date().addingTimeInterval(-776)), title: "")), size: size, scale: scale
+            workerTagItem(workerTagRow(since: Date().addingTimeInterval(-776)), title: ""), size: size, scale: scale
         )
         try expect(abs((bottom(working, columns: timeColumns, rows: titleRows) ?? -1) - TagGeometry.timeBaseline) <= slack,
                    "the time should end on the plate's time baseline \(TagGeometry.timeBaseline), got \(String(describing: bottom(working, columns: timeColumns, rows: titleRows)))")
@@ -12233,21 +12211,21 @@ enum LogicSelfTests {
     /// running under it.
     private static func testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt() throws {
         let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
-        let size = CGSize(width: width, height: WorkerTagMetrics.height)
+        let size = CGSize(width: width, height: WorkerPlateDesign.height)
         let scale: CGFloat = 2
         let slack: CGFloat = 1
         let rightEdge = TagGeometry.rightEdge(width: width)
-        let badgeStart = Int(rightEdge - WorkerTagMetrics.modeWidth)
+        let badgeStart = Int(rightEdge - WorkerItemMetrics.modeWidth)
         let badge = badgeStart - 1..<Int(rightEdge) + 1
-        let labelStart = Int(rightEdge - WorkerTagMetrics.modeLabelWidth)
+        let labelStart = Int(rightEdge - WorkerItemMetrics.modeLabelWidth)
         let rows = TagGeometry.narrationRows
 
         func tag(mode: String, model: String = "claude-haiku-5-5") throws -> NSBitmapImageRep {
-            try drawnBitmap(WorkerTagView(tag: WorkerTag(worker: workerTagRow(state: "idle", mode: mode, model: model, effort: "max"), title: "")), size: size, scale: scale)
+            try drawnBitmap(workerTagItem(workerTagRow(state: "idle", mode: mode, model: model, effort: "max"), title: ""), size: size, scale: scale)
         }
 
         let tui = try tag(mode: "tui")
-        try expect(inkEdges(tui, scale: scale, columns: badgeStart..<badgeStart + Int(WorkerTagMetrics.modeGlyphSide), rows: rows, over: AppPalette.panel) != nil, "a TUI worker's tag should draw the terminal glyph")
+        try expect(inkEdges(tui, scale: scale, columns: badgeStart..<badgeStart + Int(WorkerItemMetrics.modeGlyphSide), rows: rows, over: AppPalette.panel) != nil, "a TUI worker's tag should draw the terminal glyph")
         let label = inkEdges(tui, scale: scale, columns: labelStart..<Int(rightEdge) + 1, rows: rows, over: AppPalette.panel)
         try expect(abs((label?.bottom ?? -1) - TagGeometry.narrationBaseline) <= slack, "the badge's label should end on the narration's baseline \(TagGeometry.narrationBaseline), got \(String(describing: label?.bottom))")
         try expectInkColor(
@@ -12260,8 +12238,8 @@ enum LogicSelfTests {
         }
 
         let long = try tag(mode: "tui", model: String(repeating: "m", count: 80))
-        let gap = badgeStart - Int(WorkerTagMetrics.textGap) + 2..<badgeStart
-        try expect(inkEdges(long, scale: scale, columns: gap, rows: rows, over: AppPalette.panel) == nil, "the model line should stop \(WorkerTagMetrics.textGap) short of the badge")
+        let gap = badgeStart - Int(WorkerItemMetrics.textGap) + 2..<badgeStart
+        try expect(inkEdges(long, scale: scale, columns: gap, rows: rows, over: AppPalette.panel) == nil, "the model line should stop \(WorkerItemMetrics.textGap) short of the badge")
         let bareLong = try tag(mode: "headless", model: String(repeating: "m", count: 80))
         try expect(inkEdges(bareLong, scale: scale, columns: gap, rows: rows, over: AppPalette.panel) != nil, "with no badge the model line should run on into that gap")
     }
@@ -12313,7 +12291,7 @@ enum LogicSelfTests {
         try expect(chippedFeed.map { abs($0.top - chipHeight) <= 0.5 } == true,
                    "the feed should start under the chip row (\(chipHeight) down), got \(String(describing: chippedFeed))")
         // The band is as tall as the tag or the focused familiar, whichever is taller, and the feed ends over it.
-        try expect(chippedFeed.map { $0.fromBottom >= WorkerTagMetrics.height + WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset - 0.5 } == true,
+        try expect(chippedFeed.map { $0.fromBottom >= WorkerPlateDesign.height + WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset - 0.5 } == true,
                    "the feed should end over the tag and the pill row, got \(String(describing: chippedFeed))")
 
         let bare = try host(chip: false)
@@ -12330,7 +12308,7 @@ enum LogicSelfTests {
             WorkerLogFamiliarMetrics(classID: "wizard", size: size, displayScale: scale)?.height ?? 0
         }
         let rest = WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset
-        let focusBand = max(WorkerTagMetrics.height, height(.focus))
+        let focusBand = max(WorkerPlateDesign.height, height(.focus))
         try expect(chippedFeed.map { abs($0.fromBottom - (focusBand + rest)) <= 0.5 } == true,
                    "on a worker's tab the feed should end \(focusBand + rest) above the panel's bottom, exactly over the plate or the familiar, got \(String(describing: chippedFeed))")
         let onAll = try host(chip: true, selected: nil)
@@ -12495,7 +12473,7 @@ enum LogicSelfTests {
         }
         let rest = WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset
         let allBand = max(height(.tab), WorkerLogTabMetrics.markerHeight)
-        let focusBand = max(WorkerTagMetrics.height, height(.focus))
+        let focusBand = max(WorkerPlateDesign.height, height(.focus))
         try expect(focusBand > allBand, "the worker tab's band should be taller than All's here, or the test sees nothing")
         try expect(feedFromBottom().map { abs($0 - (allBand + rest)) <= 0.5 } == true, "on All the feed should end over the All band, got \(String(describing: feedFromBottom()))")
 
@@ -12737,7 +12715,7 @@ enum LogicSelfTests {
             let rect = feed.convert(feed.bounds, to: single.hosting)
             let fromBottom = single.hosting.isFlipped ? single.hosting.bounds.height - rect.maxY : rect.minY
             // No tabs, but the worker's tag stands under the feed, `inset` above the panel's bottom.
-            let expected = WorkerTagMetrics.height + WorkerChatMetrics.inset
+            let expected = WorkerPlateDesign.height + WorkerChatMetrics.inset
             try expect(abs(fromBottom - expected) < 0.5, "and the feed should end over the lone worker's tag, \(expected) above the panel's bottom, got \(fromBottom)")
         }
 

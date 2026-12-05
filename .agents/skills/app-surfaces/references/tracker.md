@@ -1,7 +1,10 @@
 # Tracker
 
-- The attached dot follows the attached session, never the cursor or the pointer. A master's or an expanded worker's own
-  plate carries it; a worker shown only as a collapsed circle puts it on its master's plate; a shell carries none (its
+- A master's workers are always circles under its plate (`TrackerWorkerSummaryRow`); there is no worker row in the tracker. The
+  cursor, the numbers and ⌘1-9 walk the masters and shells, never a worker (`TrackerSessionShortcuts.selectableSessions`). A worker with
+  no master in its project shows as a lone circle. A worker's plate is drawn only in the Worker Log's tag (`worker-log.md`).
+- The attached dot follows the attached session, never the cursor or the pointer. A master's own plate carries it, and so does
+  the plate of the master whose worker is attached (that worker's circle shows no dot); a shell carries none (its
   filled, bold row marks it), and neither does nothing attached. It sits in the list's leading gutter (a master's reaches
   12.5 left of its row), drawn outside the plate's silhouette layers, which clip at their margin.
 - A jump to a headless worker (its row's `mode` is `headless`) switches it to a TUI first: a click or Return on
@@ -29,11 +32,11 @@
   drawn by `TrackerShellRow`), pinned below the avatar's session banner. A shell's own display colour tints its title in every
   state; none leaves the state's text colour.
 
-Spacing of the tracker's portraits and shell section (the general scale is `.agents/skills/app-ui/references/spacing.md`). Portraits sit on 5s too: the master's disc spans 0-50 and the worker's 20-60 in
-their rows, and plate text starts `Space.row` past the disc's round edge (55,
+Spacing of the tracker's portraits and shell section (the general scale is `.agents/skills/app-ui/references/spacing.md`). Portraits sit on 5s too: the master's disc spans 0-50 and the worker item's 20-60 in
+its row (`WorkerPlateDesign`), and plate text starts `Space.row` past the disc's round edge (55,
 65; the side diamonds don't count). Logos are 0.6 of their disc (30, 24, 15),
 canvases and icon, logo and mark sizes are lengths like any other. A plate disc with a class portrait carries its
-agent's logo in a 25pt badge (logo 15), as big as a collapsed worker's circle, whose edge hangs `Space.row` outside the
+agent's logo in a 25pt badge (logo 15), as big as a worker's circle, whose edge hangs `Space.row` outside the
 disc on the left and below it (`TrackerPlateDesign.badgeOverhang`); the sheets' title row is a 40pt portrait disc, `Space.item`, then the 35pt field.
 A shell row is 35 high (`ControlHeight.field`) and as wide as the 250pt plate column, flush with the plates, stacked with no gap
 (the tracker mock's layout, not Shell Session.svg's inset and spaced rows), with a 25pt disc (`ControlHeight.compact`) 10
@@ -110,12 +113,12 @@ the same live master-and-workers watch scope as the Watcher revision, counting s
 nothing, and ending a watch removes its contribution with no retention. The chips reuse the Watcher's git glyphs and
 colours (green, grey dashed, purple, red). `TrackerPRBadgeMetrics` sets their 35x20pt size and 10pt icon; each chip casts the shared `Elevation.raised` shadow, like the plates; gaps and horizontal
 padding are `Space.row`, corners are `Token.Radius.segment`. Counts 1-9 use the normal font; above 9 the label is a single
-`+`, with no font shrinking. Every chip's tooltip gives its exact count. Chips have no click action. A chip appears and disappears like an
-expanded worker's plate, sliding from the top and fading over `MotionStep.standard` (skipped under Reduce Motion); chips are
+`+`, with no font shrinking. Every chip's tooltip gives its exact count. Chips have no click action. A chip appears and disappears by
+sliding from the top and fading over `MotionStep.standard` (skipped under Reduce Motion); chips are
 keyed by state, so a count change keeps its chip in place. A master group's
-height is the maximum of its plate content (including casts, collapsed circles or expanded workers) and its chip stack.
+height is the maximum of its plate content (including casts and worker circles) and its chip stack.
 A fitting stack adds no height; a taller stack reserves room before the next master, so adjacent four-state masters
-cannot overlap. The 250pt plate holds eight collapsed worker circles, with the eighth flush with the plate's right edge.
-The circles are 25pt across with 5pt gaps. They start at x15, `Space.row` left of an expanded worker's disc, and sit
+cannot overlap. The 250pt plate holds eight worker circles, with the eighth flush with the plate's right edge.
+The circles are 25pt across with 5pt gaps. They start at x15, `Space.row` left of the worker item's disc, and sit
 `Space.row` below the master disc or its open cast row. When there are more than eight workers, the last circle shows
 how many workers are hidden.
