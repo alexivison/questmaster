@@ -110,13 +110,11 @@ struct WorkerLogSpritesTests {
     }
 
     private static func aFamiliarSelectsOnlyFromItsRestingBoxOnItsPill() {
-        let box = WorkerLogSprite.clickBox(place: .tab, isLeaving: false, restWidth: 30, restHeight: 40)
-        expect(box == CGSize(width: 30, height: 40), "a familiar on its pill selects from its resting box, and no taller")
+        expect(WorkerLogSprite.takesClick(place: .tab, isLeaving: false), "a familiar on its pill takes a click")
         for place in [WorkerLogSpritePlace.focus, .moving, .hidden] {
-            expect(WorkerLogSprite.clickBox(place: place, isLeaving: false, restWidth: 30, restHeight: 40) == nil, "\(place) is no click target")
+            expect(!WorkerLogSprite.takesClick(place: place, isLeaving: false), "\(place) is no click target")
         }
-        expect(WorkerLogSprite.clickBox(place: .tab, isLeaving: true, restWidth: 30, restHeight: 40) == nil, "a familiar on a fading pill is no click target")
-        expect(WorkerLogSprite.clickBox(place: .tab, isLeaving: false, restWidth: 0, restHeight: 40) == nil, "no resting box, no target")
+        expect(!WorkerLogSprite.takesClick(place: .tab, isLeaving: true), "a familiar on a fading pill is no click target")
     }
 
     private static func theBandIsAsTallAsTheHighestThingInIt() {

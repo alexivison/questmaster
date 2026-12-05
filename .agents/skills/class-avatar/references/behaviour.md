@@ -32,7 +32,7 @@ Which pose shows when, how cues play, and where the avatar sits.
   familiar has no art has none on its pill. A worker attached (not its master) shows its own familiar alone in the tracker's slot, as before.
 - **Worker Log overflow and clicks:** a familiar's effects, bubble and entrance frames draw past its resting box and, in the Worker Log, past the
   band's top over the feed (`app-surfaces/references/worker-log.md`); `TrackerAvatarAnimation.highestDrawnRow` bounds how high from the metadata. On the
-  All tab a click on a familiar's resting box (`WorkerLogSprite.clickBox`; never the art around it or the headroom above) selects its worker's tab, as its pill does;
+  All tab a click on a familiar's resting box (`WorkerLogSprite.takesClick`; never the art around it or the headroom above) selects its worker's tab, as its pill does;
   the familiar's art takes no hits and the pointer's cursor does not change. The familiar beside the worker plate takes no click.
 - **Entrance:** a worker that joins the attached master's row in the Worker Log plays its familiar's entrance on its pill, once the
   pill has faded in and landed (`WorkerLogTabsMotion`, Core: the pill takes `MotionStep.standard`, the entrance starts at its end). The

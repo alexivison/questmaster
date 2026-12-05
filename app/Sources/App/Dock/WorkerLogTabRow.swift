@@ -171,11 +171,7 @@ struct WorkerLogTabRow: View {
             if let entry {
                 if let familiar = entry.familiar {
                     // A click on the resting box selects the worker's tab, as a click on its pill does; the art's headroom above it is the feed's.
-                    let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: .tab, displayScale: displayScale)
-                    let selectable = WorkerLogSprite.clickBox(
-                        place: stage.place(of: entry.id, at: now), isLeaving: entry.isLeaving,
-                        restWidth: Double(metrics?.width ?? 0), restHeight: Double(metrics?.height ?? 0)
-                    ) != nil
+                    let selectable = WorkerLogSprite.takesClick(place: stage.place(of: entry.id, at: now), isLeaving: entry.isLeaving)
                     let select: (() -> Void)? = selectable ? { onSelect(entry.id) } : nil
                     switch stage.pillFamiliar(of: entry, phase: phase, at: now) {
                     case .hidden: EmptyView()

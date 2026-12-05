@@ -262,7 +262,7 @@ extension TrackerAvatarSprites {
 /// One worker's familiar drawn at a size: the figure's resting box is the view's frame, centred on its pose and standing on its bottom edge, so
 /// a parent places the figure itself. The art draws past the box (effects, a bubble, an entrance, a tail), and past the frame of whatever
 /// holds it where that lets it (`WorkerLogTabRow`'s strip opens its top), and takes no clicks over its art: with `onSelect` only the resting
-/// box does, `WorkerLogSprite.clickBox`, and never the art's headroom above it.
+/// box does (`WorkerLogSprite.takesClick` says which familiars), and never the art's headroom above it.
 struct WorkerLogFamiliarView: View {
     let familiar: WorkerLogSpriteStage.Familiar
     let size: WorkerLogSpriteSize

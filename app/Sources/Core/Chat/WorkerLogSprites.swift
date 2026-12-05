@@ -66,14 +66,11 @@ public enum WorkerLogSprite {
         max(reach - band, 0)
     }
 
-    /// The part of a pill's slot a click on its familiar selects the worker's tab from: the figure's resting box, `restWidth` by `restHeight`
-    /// and standing on the slot's bottom edge, and never the headroom above it, where a click belongs to the feed. Only a familiar standing
-    /// on its pill is a target: not one beside the tag, on its way there, or hidden, and not one whose pill is fading out. Nil is no target.
-    public static func clickBox(place: WorkerLogSpritePlace, isLeaving: Bool, restWidth: Double, restHeight: Double) -> CGSize? {
-        guard place == .tab, !isLeaving, restWidth > 0, restHeight > 0 else {
-            return nil
-        }
-        return CGSize(width: restWidth, height: restHeight)
+    /// Whether a click on a familiar's resting box selects its worker's tab. Only a familiar standing on its pill does: not one beside the tag,
+    /// on its way there, or hidden, and not one whose pill is fading out. The click area is the resting box alone, never the art's headroom
+    /// above it, where a click belongs to the feed (the view puts the target on the box).
+    public static func takesClick(place: WorkerLogSpritePlace, isLeaving: Bool) -> Bool {
+        place == .tab && !isLeaving
     }
 
     /// The height of the band above the pill row: exactly as tall as the highest thing in it, so the feed's last line stands `feedGap` above

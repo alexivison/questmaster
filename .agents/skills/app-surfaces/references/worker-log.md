@@ -156,7 +156,7 @@
   no hits (`allowsHitTesting(false)`, `TrackerAvatarView.hitTest` nil). `testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough`
   checks the layout, the open clip, the bubble's pixels over the feed and the hit-tests and a wheel over the headroom.
 - **Clicking a familiar on All selects its worker's tab**, as clicking its pill does (`store.selectWorker`: the slide plays, the keys and focus
-  behave alike). The click area is the figure's resting box only (`WorkerLogSprite.clickBox`, Core: width by height, standing on the slot's bottom,
+  behave alike). The click area is the figure's resting box only (`WorkerLogSprite.takesClick`, Core; the view puts the target on the box, standing on the slot's bottom,
   only while the familiar stands on its pill and its pill is not fading out), never the headroom above it, so a click on the feed through the
   overflow reaches the feed. The familiar beside the plate takes no click. The master's marker over the All pill (count and portrait) selects All.
   Neither changes the cursor on hover (app-ui). SwiftUI takes no synthetic click in an off-screen self-test (the window is not key), so the
