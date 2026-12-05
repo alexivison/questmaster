@@ -141,6 +141,18 @@ enum RenderPreview {
             },
             size: CGSize(width: TrackerAvatarMetrics.slotWidth, height: 260), to: "\(outputDir)/selected-session-tag-health.png"
         )
+        // The banner at its corner cases: a short title, one too long to fit, and the bar with no score and at 0, 5 and 10 pips.
+        render(
+            VStack(spacing: Space.item) {
+                selectedSessionTagView(title: "Hi", healthScore: 0.5)
+                selectedSessionTagView(title: "A session title far too long for the banner to hold on one line", healthScore: 1)
+                selectedSessionTagView(healthScore: 0)
+                selectedSessionTagView(healthScore: 0.5)
+                selectedSessionTagView(healthScore: 1)
+                selectedSessionTagView()
+            },
+            size: CGSize(width: TrackerAvatarMetrics.slotWidth, height: 390), to: "\(outputDir)/selected-session-tag-corners.png"
+        )
         render(trackerListGapsView(), size: CGSize(width: 340, height: 820), to: "\(outputDir)/tracker-list-gaps.png")
         // The status list at the shell's real tracker column width, on a wider canvas: past the column's edge shows
         // whether the plates' bands and shadows survive the list's clip.
@@ -245,6 +257,17 @@ enum RenderPreview {
         render(workerTagDesignView(), size: CGSize(width: 283, height: 58), to: "\(outputDir)/worker-tag.png")
         render(workerTagDesignView(mode: "headless"), size: CGSize(width: 283, height: 58), to: "\(outputDir)/worker-tag-headless.png")
         renderView(workerLogFocusView(), size: CGSize(width: 480, height: 1015), to: "\(outputDir)/worker-log-worker-focus.png")
+        // The worker item's health pips at 10, 5 and 1 filled, on the Worker Log's panel.
+        render(
+            VStack(spacing: Space.item) {
+                ForEach([1.0, 0.5, 0.1], id: \.self) { score in
+                    let row = workerTagRow(healthScore: score)
+                    workerItem(row, title: row.title)
+                }
+            }
+            .padding(Space.item).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(AppPalette.panel.swiftUI),
+            size: CGSize(width: 283, height: 200), to: "\(outputDir)/worker-tag-health.png"
+        )
         render(workerTagStatesView(), size: CGSize(width: 440, height: 8 * 60 + 40), to: "\(outputDir)/worker-tag-states.png")
         render(workerChatFeedView(rounds: 1), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-overflow.png")
         render(workerChatFeedView(rounds: 0, entryLimit: 3), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-few.png")
@@ -1522,12 +1545,14 @@ enum RenderPreview {
         requestedModel: String = "",
         requestedEffort: String = "",
         sessionClass: String = "wizard",
-        mode: String = "tui"
+        mode: String = "tui",
+        healthScore: Double? = nil
     ) -> TrackerSession {
         TrackerSession(
             id: "w1", title: title, repoName: "Repo", sessionClass: sessionClass, agent: "claude", role: "worker", state: state,
             lifecycle: lifecycle, parentID: "m", elapsedSince: Date().addingTimeInterval(-775), elapsedSeedMS: 775_000,
-            mode: mode, model: model, reasoningEffort: effort, requestedModel: requestedModel, requestedReasoningEffort: requestedEffort
+            healthScore: healthScore, mode: mode, model: model, reasoningEffort: effort, requestedModel: requestedModel,
+            requestedReasoningEffort: requestedEffort
         )
     }
 

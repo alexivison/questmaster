@@ -57,5 +57,5 @@ public enum StateColor: UInt32, CaseIterable, Sendable {
     /// A warning: a missing file's icon, in every state.
     case warn = 0xd29922
     /// A filled health pip on a tracker plate's narration row. Empty pips take `panel`, the row's own colour, and the slits between pips take `well`.
-    case health = 0x662a3f
+    case health = 0x7a324c
 }
