@@ -213,13 +213,14 @@ struct WorkerChatDockView: View {
         return (metrics.width / Space.row).rounded(.up) * Space.row
     }
 
-    /// Pinned under the feed, which ends above it. It redraws on every frame only while a familiar slides, which changes the band's height.
+    /// Pinned under the feed, which ends above it. It redraws on every frame only while a familiar slides, which changes the band's height, or an
+    /// entrance plays, which the lone worker's familiar beside the tag draws from the clock.
     @ViewBuilder
     private var bottomBlock: some View {
         if showsBottomBlock {
             // The timeline only triggers redraws. A paused one keeps the date of its last entry, so every decision in the block (the band, the
             // plate's familiar, the moving one) reads the one live `stage.now` of this pass, never the timeline's date.
-            TimelineView(.animation(paused: !stage.isSliding)) { _ in
+            TimelineView(.animation(paused: !(stage.isSliding || stage.isAnimatingTabs))) { _ in
                 let now = stage.now
                 let band = band(at: now)
                 ZStack(alignment: .topLeading) {
@@ -257,8 +258,12 @@ struct WorkerChatDockView: View {
                     Color.clear
                         .frame(width: focusColumn, height: band)
                         .overlay(alignment: .bottom) {
-                            if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }), stage.place(of: tag.worker.id, at: now) == .focus {
-                                WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale)
+                            if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }) {
+                                switch stage.focusFamiliar(of: tag.worker.id, at: now) {
+                                case .hidden: EmptyView()
+                                case .standing: WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale)
+                                case .entering(let elapsed): WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale, entrance: elapsed)
+                                }
                             }
                         }
                 }

@@ -367,6 +367,7 @@ enum LogicSelfTests {
         ("testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt),
         ("testWorkerTagSitsUnderTheFeed", testWorkerTagSitsUnderTheFeed),
         ("testWorkerLogBlockAtTheSlidesEndIsTheFinalOne", testWorkerLogBlockAtTheSlidesEndIsTheFinalOne),
+        ("testALoneWorkersFamiliarPlaysItsEntranceBesideItsPlate", testALoneWorkersFamiliarPlaysItsEntranceBesideItsPlate),
         ("testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough", testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough),
         ("testWorkerLogTabsScrollToTheSelection", testWorkerLogTabsScrollToTheSelection),
         ("testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs", testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs),
@@ -12508,6 +12509,54 @@ enum LogicSelfTests {
         try expect(stage.place(of: "w1", at: clock.now) == .focus, "the familiar should stand beside the plate once the slide is over")
         try expect(feedFromBottom().map { abs($0 - (focusBand + rest)) <= 0.5 } == true,
                    "after the slide the feed should end exactly over the worker tab's band \(focusBand + rest), got \(String(describing: feedFromBottom()))")
+    }
+
+    /// A master's first worker (zero to one) plays its familiar's entrance beside the plate, as long as the focus art's own entrance runs, from the
+    /// join; the second worker's arrival takes what is left of it to the pill; the same worker seen again, or the log shown again, plays none.
+    private static func testALoneWorkersFamiliarPlaysItsEntranceBesideItsPlate() throws {
+        final class Clock { var now: TimeInterval = 1_000 }
+        let clock = Clock()
+        let stage = WorkerLogSpriteStage(clock: { clock.now })
+        func worker(_ id: String) -> TrackerSession {
+            TrackerSession(id: id, title: id, repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", state: "idle", parentID: "m")
+        }
+        func observe(_ ids: [String]) {
+            stage.observe(master: "m", workers: ids.map(worker), tabs: ids.map { WorkerLogWorker(id: $0, name: $0) }, selectedID: nil)
+        }
+        guard let seconds = TrackerAvatarLibrary.workerLogSprites(for: "wizard", size: .focus)?.animation.entrance?.seconds,
+              let tabSeconds = TrackerAvatarLibrary.workerLogSprites(for: "wizard", size: .tab)?.animation.entrance?.seconds else {
+            throw TestFailure("the wizard's familiar should have an entrance at both sizes")
+        }
+        try expect(abs(seconds - tabSeconds) < 1e-9, "an entrance runs as long at the focus size as at the tab size, so one clock serves both places")
+        observe([])
+        observe(["a"])
+        try expect(stage.isAnimatingTabs, "the lone worker's entrance keeps the block redrawing")
+        try expect(stage.focusFamiliar(of: "a", at: clock.now) == .entering(elapsed: 0), "the first worker's familiar starts its entrance at the join, beside the plate")
+        clock.now += seconds / 2
+        func isEntering(_ draw: WorkerLogFamiliarDraw, at elapsed: TimeInterval) -> Bool {
+            if case .entering(let seen) = draw {
+                return abs(seen - elapsed) < 1e-6
+            }
+            return false
+        }
+        try expect(isEntering(stage.focusFamiliar(of: "a", at: clock.now), at: seconds / 2), "and plays on with the clock")
+        observe(["a", "b"])
+        let first = WorkerLogSpriteStage.Entry(worker: WorkerLogWorker(id: "a", name: "a"), familiar: nil, isLeaving: false)
+        try expect(isEntering(stage.pillFamiliar(of: first, phase: stage.tabsMotion.phase(of: "a", at: clock.now), at: clock.now), at: seconds / 2),
+                   "a second worker's arrival takes the rest of it to the first familiar's pill")
+        try expect(stage.focusFamiliar(of: "a", at: clock.now) == .hidden, "and nothing stands beside the tag")
+        clock.now += seconds + MotionStep.standard.seconds
+        observe(["a"])
+        clock.now += MotionStep.standard.seconds
+        observe(["a"])
+        try expect(stage.focusFamiliar(of: "a", at: clock.now) == .standing && !stage.isAnimatingTabs, "the survivor of a pair slides to the tag and replays nothing")
+        stage.stop()
+        observe(["a"])
+        try expect(stage.focusFamiliar(of: "a", at: clock.now) == .standing && !stage.isAnimatingTabs, "a log shown again with its lone worker plays nothing")
+        observe([])
+        observe(["b"])
+        try expect(stage.focusFamiliar(of: "b", at: clock.now) == .entering(elapsed: 0), "a worker that joins after the last one left plays its entrance")
+        stage.stop()
     }
 
     /// The pill row alone (no band over it) at the panel's width, over the panel fill, selecting `selected`. Assign `rootView` to change it.
