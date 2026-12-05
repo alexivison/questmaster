@@ -31,7 +31,8 @@ final class WorkerLogSpriteStage {
     private(set) var tabs: [WorkerLogWorker] = []
     /// How the pills come and go, and the familiars' entrances.
     private(set) var tabsMotion = WorkerLogTabsMotion()
-    /// Whether a pill is joining or leaving, or an entrance is playing: the tab row redraws on every frame while it is.
+    /// Whether a pill is joining or leaving, or an entrance is playing (on a pill or beside the tag): the tab row, and the block when it holds a
+    /// lone worker's entrance, redraw on every frame while it is.
     private(set) var isAnimatingTabs = false
 
     /// One pill in the row: a live worker's, or one fading out.
@@ -112,11 +113,13 @@ final class WorkerLogSpriteStage {
         }
     }
 
-    /// How long each worker's familiar entrance plays at the tab size, for the workers whose art has one.
+    /// How long each worker's familiar entrance plays, for the workers whose art has one: at the focus size for a lone worker, whose familiar
+    /// stands beside its tag, and at the tab size otherwise.
     private func entranceSeconds(of workers: [TrackerSession]) -> [String: TimeInterval] {
         var seconds: [String: TimeInterval] = [:]
+        let size: WorkerLogSpriteSize = workers.count == 1 ? .focus : .tab
         for worker in workers where hasFamiliar(worker) {
-            if let key = catalog.art(for: worker), let entrance = TrackerAvatarLibrary.workerLogSprites(for: key.classID, size: .tab)?.animation.entrance {
+            if let key = catalog.art(for: worker), let entrance = TrackerAvatarLibrary.workerLogSprites(for: key.classID, size: size)?.animation.entrance {
                 seconds[worker.id] = entrance.seconds
             }
         }
@@ -146,9 +149,15 @@ final class WorkerLogSpriteStage {
     }
 
     /// What `entry`'s pill shows for its familiar at `now`; Core decides.
-    func pillFamiliar(of entry: Entry, phase: WorkerLogTabsMotion.Phase?, at now: TimeInterval) -> WorkerLogPillFamiliar {
+    func pillFamiliar(of entry: Entry, phase: WorkerLogTabsMotion.Phase?, at now: TimeInterval) -> WorkerLogFamiliarDraw {
         _ = isSliding
         return motion.pillFamiliar(of: entry.id, isLeaving: entry.isLeaving, phase: phase, workerIDs: workerIDs, at: now)
+    }
+
+    /// What the place beside the worker tag shows for `id`'s familiar at `now`: it stands there, or plays the entrance of the worker's join.
+    func focusFamiliar(of id: String, at now: TimeInterval) -> WorkerLogFamiliarDraw {
+        _ = isSliding
+        return motion.focusFamiliar(of: id, phase: tabsMotion.phase(of: id, at: now), workerIDs: workerIDs, at: now)
     }
 
     /// How many small sizes `classID`'s familiar has.

@@ -178,7 +178,8 @@
   shares of the slide's progress: `Slide.artIndex`), so no size pops in. **Nothing slides the other way:** returning to All puts every
   familiar, the one that stood beside the tag included, on its pill at once, and a move from one worker's tab to another's stands the new
   worker's familiar beside the tag at once. A slide plays only when nothing was focused and a worker's tag now shows
-  (`WorkerLogSpriteMotion.observe`, Core), also for the remaining worker when the row shrinks to a lone one. Nothing slides on the log's
+  (`WorkerLogSpriteMotion.observe`, Core), also for the remaining worker when the row shrinks to a lone one, but never for a worker that has just
+  joined (a master's first, or one that replaces the last): it stood on no pill, and its familiar stands beside the plate at once. Nothing slides on the log's
   first sight, on a master switch (the restored tab is a baseline, and a slide in flight is dropped), under Reduce Motion, or when the same
   worker stays focused (a worker joining or leaving the row, or a selection that falls back to All because its worker went away). Any change of
   focus ends a slide in flight. `WorkerLogTabPositions` holds where each pill stood, read as the row lays out and scrolls and kept while the
@@ -199,9 +200,20 @@
   slide over), over `MotionStep.standard`; then its familiar's entrance plays on the landed pill (`TrackerAvatarEntranceRig`, the
   entrance of the 1x art's `animation.json`, `TrackerAvatarEntrance` in Core), and the familiar stands on its pose where it ends. A familiar
   with no entrance art appears on the landed pill. A worker that leaves fades its pill (and, on the All tab, its familiar) out while the row closes the gap; leavers stay where they stood, even when they leave apart.
-  Nothing plays when the log is first seen, when the attached master changes, when the master had no worker before, or under Reduce Motion
-  (`WorkerLogTabsMotion`, Core, decides the timing; `WorkerLogSpriteStage.entries` merges the leavers back into the row). The
+  Nothing plays when the log is first seen, when the attached master changes, when several workers appear at once in a row that had none, or
+  under Reduce Motion (`WorkerLogTabsMotion`, Core, decides the timing; `WorkerLogSpriteStage.entries` merges the leavers back into the row). The
   tab row redraws on every frame only while one is playing.
+- **A lone worker's entrance** (2026-12-05). A worker that joins alone (a master's first, zero to one, or one that replaces the last: the row holds no
+  one else) has no pill, so its familiar plays the entrance beside the plate at the focus size, from the join: the plate shows at once as it always
+  did (no fade is added), and the familiar draws its entrance in place of its pose and stands on the pose where it ends
+  (`WorkerLogSpriteMotion.focusFamiliar`, `WorkerLogFamiliarDraw`; the stage reads the entrance's seconds from the focus art for a lone worker, the
+  tab art otherwise: both sizes share the tick and frame count). The entrance belongs to the join, not to a place, so it plays out wherever the familiar
+  stands: a second worker's arrival mid-entrance moves the first familiar to its pill (no slide, as before) and the rest plays there (its pill does not
+  fade: it was already there), or beside the plate if its tab is selected; if the others leave, a survivor still entering plays the rest beside
+  the plate. A settled entrance never replays: a worker leaving so one remains, a log shown again, or a master switched to with its lone worker already
+  there play nothing. The block's `TimelineView` redraws on every frame while the stage reports an entrance (`isAnimatingTabs`). Its tall frames draw over
+  the feed like any familiar's (the plate's familiar is a plain view in the block): checked in the renders
+  (`worker-log-lone-entrance-<class>-<start|tall|mid|end|rest>`, `RENDER_ONLY`, `RENDER_SCALE=2`) and in `WorkerLogSpritesTests`.
 - With the Worker Log focused and its Action dropdown closed, Return or keypad Enter attaches the only worker or the
   selected worker tab's session and focuses the terminal, using the tracker's activation path (including continue for a
   stopped session, and the switch of a headless worker to its TUI under the attach veil). The All tab has no attachment target. With the dropdown open, Return ticks its Action row.

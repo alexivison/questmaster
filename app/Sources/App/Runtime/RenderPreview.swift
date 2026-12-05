@@ -227,6 +227,13 @@ enum RenderPreview {
         for ticks in [0, 3, 6] {
             renderView(workerLogEntranceDockView(classID: "cleric", ticks: ticks), size: overflowDock, to: "\(outputDir)/worker-log-overflow-entrance-cleric-\(ticks).png")
         }
+        // A master's first worker: its familiar plays its entrance beside the plate from the join, at the start, the tallest frame and the end,
+        // and then rests. Clerics and sorcerers have the tallest entrances.
+        for classID in ["cleric", "sorcerer"] {
+            for (label, ticks) in loneEntranceTicks(classID: classID) {
+                renderView(workerLogLoneEntranceDockView(classID: classID, ticks: ticks), size: overflowDock, to: "\(outputDir)/worker-log-lone-entrance-\(classID)-\(label).png")
+            }
+        }
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w4", familiars: true, health: 0.55), size: overflowDock, to: "\(outputDir)/worker-log-overflow-worker-calling-out.png")
         renderView(workerLogDockView(menuOpen: false, workers: 4, selected: "w1", familiars: true, health: 0.55, classID: "bard"), size: overflowDock, to: "\(outputDir)/worker-log-overflow-worker-bard.png")
         // A joined familiar's entrance on its landed pill, at ticks from the landing: the pedestal first, then the entrance plays.
@@ -1431,6 +1438,34 @@ enum RenderPreview {
         stage.observe(master: store.attachedMasterID, workers: store.workerRows, tabs: store.workers, selectedID: nil)
         clock.now += MotionStep.standard.seconds + Double(ticks) * TrackerAvatarEntrance.playbackTickSeconds
         return workerLogDockView(menuOpen: false, workers: 4, familiars: true, classID: classID, stage: stage)
+    }
+
+    /// The lone worker's entrance ticks to render for a class's focus-size art: the start, the tick whose parts reach highest, the middle, the
+    /// last, and one past the end, where the familiar rests.
+    @MainActor
+    private static func loneEntranceTicks(classID: String) -> [(label: String, ticks: Int)] {
+        guard let entrance = TrackerAvatarLibrary.workerLogSprites(for: classID, size: .focus)?.animation.entrance else {
+            return []
+        }
+        let reach = (0..<entrance.steps).map { tick in
+            entrance.parts.compactMap { $0.steps[tick] }.map { $0.dy + ($0.window?.y0 ?? 0) }.min() ?? 0
+        }
+        let tallest = reach.indices.min { reach[$0] < reach[$1] } ?? 0
+        return [("start", 0), ("tall", tallest), ("mid", entrance.steps / 2), ("end", entrance.steps - 1), ("rest", entrance.steps)]
+    }
+
+    /// A master's first worker, `ticks` entrance ticks after it joined: the block opened with its plate and its familiar beside it, as one
+    /// worker at the focus size. The stage's clock is held where the entrance is, before the dock first shows, so the render is that frame.
+    @MainActor
+    private static func workerLogLoneEntranceDockView(classID: String, ticks: Int) -> DockShellView {
+        final class Clock { var now: TimeInterval = 1_000 }
+        let clock = Clock()
+        let stage = WorkerLogSpriteStage(clock: { clock.now })
+        let store = workerLogStore(workers: 1, familiars: true, classID: classID)
+        stage.observe(master: store.attachedMasterID, workers: [], tabs: [], selectedID: nil)
+        stage.observe(master: store.attachedMasterID, workers: store.workerRows, tabs: store.workers, selectedID: nil)
+        clock.now += (Double(ticks) + 0.5) * TrackerAvatarEntrance.playbackTickSeconds
+        return workerLogDockView(menuOpen: false, workers: 1, familiars: true, classID: classID, stage: stage)
     }
 
     /// A master whose first read is still on its way, with the filter's chip: nothing is under it yet, and it stays

@@ -33,6 +33,13 @@ struct WorkerLogSpritesTests {
         aLeaverThatWasStillFadingInLeavesFromWhereItGot()
         reduceMotionAndAnEmptyRowPlayNothing()
         observingAgainChangesNothing()
+        aFirstWorkerSlidesNothing()
+        aLoneJoinPlaysItsEntranceBesideItsPlateAtOnce()
+        aLoneWorkerAlreadyThereOnFirstSightPlaysNothing()
+        aSecondWorkerMidEntranceTakesTheRestOfItToThePill()
+        theRestOfAnEntranceIsPlayedWhereTheFamiliarStands()
+        aWorkerLeavingNeverReplaysTheSurvivorsEntrance()
+        aReplacedLoneWorkerPlaysItsEntrance()
         print("WorkerLogSpritesTests: all tests passed")
     }
 
@@ -370,7 +377,7 @@ struct WorkerLogSpritesTests {
     private static func pillsShowFamiliarsOnAllOnly() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
-        func shown(_ id: String, leaving: Bool = false, phase: WorkerLogTabsMotion.Phase? = nil, at now: TimeInterval = 0) -> WorkerLogPillFamiliar {
+        func shown(_ id: String, leaving: Bool = false, phase: WorkerLogTabsMotion.Phase? = nil, at now: TimeInterval = 0) -> WorkerLogFamiliarDraw {
             motion.pillFamiliar(of: id, isLeaving: leaving, phase: phase, workerIDs: ids, at: now)
         }
         expect(shown("a") == .standing, "on All a familiar stands on its pill")
@@ -495,7 +502,137 @@ struct WorkerLogSpritesTests {
         expect(motion.departures(at: 11).isEmpty && motion.row(at: 11) == ["a"], "Reduce Motion keeps no leaver")
         var empty = seeded([])
         empty.observe(master: "m", live: ["a", "b"], entranceSeconds: ["a": 1], at: 10, animated: true)
-        expect(empty.phase(of: "a", at: 10) == nil && !empty.isActive(at: 10), "a row that had no worker first shows its tabs without motion")
+        expect(empty.phase(of: "a", at: 10) == nil && !empty.isActive(at: 10), "several workers appearing at once in a row that had none show without motion")
+    }
+
+    /// A master's first worker has no pill to slide from: its familiar stands beside the plate at once, for its entrance to play there.
+    private static func aFirstWorkerSlidesNothing() {
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: nil, workerIDs: [], animated: true, at: 0)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 10)
+        expect(motion.activeSlide(at: 10) == nil && motion.place(of: "a", workerIDs: ["a"], at: 10) == .focus, "the first worker's familiar stands beside the plate with no slide")
+        var replaced = WorkerLogSpriteMotion()
+        replaced.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 0)
+        replaced.observe(master: "m", selectedID: nil, workerIDs: [], animated: true, at: 10)
+        replaced.observe(master: "m", selectedID: nil, workerIDs: ["b"], animated: true, at: 20)
+        expect(replaced.activeSlide(at: 20) == nil, "nor does one that arrives after the last one left")
+    }
+
+    private static func aLoneJoinPlaysItsEntranceBesideItsPlateAtOnce() {
+        var tabs = seeded([])
+        tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
+        expect(tabs.presence(of: "a", at: 10) == 1, "a lone worker has no pill to fade in")
+        expect(tabs.phase(of: "a", at: 10) == .entering(elapsed: 0), "its entrance starts with its plate, with no wait for a pill")
+        if case .entering(let elapsed)? = tabs.phase(of: "a", at: 10.25) {
+            expect(abs(elapsed - 0.25) < 1e-9, "it plays from the join, got \(elapsed) in")
+        } else {
+            fail("the entrance should be playing a quarter second in")
+        }
+        expect(tabs.phase(of: "a", at: 10.6) == nil, "it is over after its seconds")
+        expect(tabs.isActive(at: 10.5) && !tabs.isActive(at: 10.6) && tabs.endTime == 10.6, "the block is in motion until it ends")
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 10)
+        func beside(_ now: TimeInterval) -> WorkerLogFamiliarDraw {
+            motion.focusFamiliar(of: "a", phase: tabs.phase(of: "a", at: now), workerIDs: ["a"], at: now)
+        }
+        expect(beside(10) == .entering(elapsed: 0), "beside the plate it plays its entrance from the join")
+        expect(beside(10.6) == .standing, "and stands on its pose where it ends")
+        expect(motion.focusFamiliar(of: "a", phase: .waiting, workerIDs: ["a"], at: 10) == .hidden, "a familiar still waiting for a pill is not drawn beside the plate")
+        var bare = seeded([])
+        bare.observe(master: "m", live: ["a"], entranceSeconds: [:], at: 10, animated: true)
+        expect(bare.phase(of: "a", at: 10) == nil && !bare.isActive(at: 10), "a familiar with no entrance art just stands beside the plate")
+        var reduced = seeded([])
+        reduced.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: false)
+        expect(reduced.phase(of: "a", at: 10) == nil && !reduced.isActive(at: 10), "Reduce Motion skips it")
+    }
+
+    private static func aLoneWorkerAlreadyThereOnFirstSightPlaysNothing() {
+        var tabs = WorkerLogTabsMotion()
+        tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 5, animated: true)
+        expect(tabs.phase(of: "a", at: 5) == nil && !tabs.isActive(at: 5), "a lone worker present when the log is first seen (or shown again) plays nothing")
+        tabs.observe(master: "other", live: ["x"], entranceSeconds: ["x": 0.6], at: 6, animated: true)
+        expect(tabs.phase(of: "x", at: 6) == nil && !tabs.isActive(at: 6), "nor does a master switched to with its lone worker there")
+        tabs.observe(master: "other", live: ["x"], entranceSeconds: ["x": 0.6], at: 7, animated: true)
+        expect(tabs.phase(of: "x", at: 7) == nil, "and observing it again changes nothing")
+    }
+
+    /// The first worker's entrance is the join's, not a place's: a second worker arriving mid-entrance moves the familiar to its pill, where the
+    /// rest plays out (the same seconds, the same clock), instead of cutting it. The pill itself does not fade: the worker was already there.
+    private static func aSecondWorkerMidEntranceTakesTheRestOfItToThePill() {
+        var tabs = seeded([])
+        tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
+        tabs.observe(master: "m", live: ["a", "b"], entranceSeconds: ["b": 0.6], at: 10.2, animated: true)
+        expect(tabs.presence(of: "a", at: 10.2) == 1, "the first worker's pill does not fade in")
+        expect(tabs.presence(of: "b", at: 10.2) == 0 && tabs.phase(of: "b", at: 10.2) == .waiting, "the second worker's pill fades in, its familiar waiting")
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 10)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["a", "b"], animated: true, at: 10.2)
+        expect(motion.activeSlide(at: 10.2) == nil && motion.place(of: "a", workerIDs: ["a", "b"], at: 10.2) == .tab, "the first familiar is on its pill, with no slide")
+        if case .entering(let elapsed) = motion.pillFamiliar(of: "a", isLeaving: false, phase: tabs.phase(of: "a", at: 10.3), workerIDs: ["a", "b"], at: 10.3) {
+            expect(abs(elapsed - 0.3) < 1e-9, "its entrance carries on from where it was, got \(elapsed) in")
+        } else {
+            fail("the first familiar should still be playing its entrance on its pill")
+        }
+        expect(motion.focusFamiliar(of: "a", phase: tabs.phase(of: "a", at: 10.3), workerIDs: ["a", "b"], at: 10.3) == .hidden, "and none stands beside the tag")
+        expect(tabs.phase(of: "a", at: 10.6) == nil, "it ends where it would have")
+        expect(tabs.endTime == 10.2 + step + 0.6, "the row stays in motion until the second worker's entrance ends")
+    }
+
+    /// An entrance plays wherever the familiar stands: with the first worker's tab selected, a second worker's arrival leaves its familiar beside
+    /// the plate, and it plays the rest there; and a survivor that was still entering on its pill plays the rest beside the plate.
+    private static func theRestOfAnEntranceIsPlayedWhereTheFamiliarStands() {
+        var tabs = seeded([])
+        tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
+        tabs.observe(master: "m", live: ["a", "b"], entranceSeconds: ["b": 0.6], at: 10.2, animated: true)
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: "a", workerIDs: ["a"], animated: true, at: 10)
+        motion.observe(master: "m", selectedID: "a", workerIDs: ["a", "b"], animated: true, at: 10.2)
+        if case .entering(let elapsed) = motion.focusFamiliar(of: "a", phase: tabs.phase(of: "a", at: 10.3), workerIDs: ["a", "b"], at: 10.3) {
+            expect(abs(elapsed - 0.3) < 1e-9, "a familiar that stays beside the tag plays the rest there, got \(elapsed) in")
+        } else {
+            fail("the familiar beside the tag should still be playing its entrance")
+        }
+        expect(motion.pillFamiliar(of: "a", isLeaving: false, phase: tabs.phase(of: "a", at: 10.3), workerIDs: ["a", "b"], at: 10.3) == .hidden,
+               "and not on its pill")
+        var shrink = seeded(["a"])
+        shrink.observe(master: "m", live: ["a", "b"], entranceSeconds: ["b": 0.6], at: 10, animated: true)
+        shrink.observe(master: "m", live: ["b"], entranceSeconds: [:], at: 10.3, animated: true)
+        if case .entering(let elapsed)? = shrink.phase(of: "b", at: 10.3) {
+            expect(abs(elapsed - (0.3 - step)) < 1e-9, "the survivor carries on with its entrance, got \(elapsed) in")
+        } else {
+            fail("the survivor should still be playing its entrance")
+        }
+    }
+
+    private static func aWorkerLeavingNeverReplaysTheSurvivorsEntrance() {
+        var tabs = seeded(["a", "b"])
+        tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
+        expect(tabs.phase(of: "a", at: 10) == nil && !tabs.isActive(at: 10.3), "the survivor plays no entrance")
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["a", "b"], animated: true, at: 0)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 10)
+        expect(motion.focusFamiliar(of: "a", phase: nil, workerIDs: ["a"], at: 10.3) == .standing, "it stands beside the plate once its slide is over")
+        // A settled entrance stays settled when the row grows and shrinks again.
+        var again = seeded([])
+        again.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
+        again.observe(master: "m", live: ["a", "b"], entranceSeconds: ["b": 0.6], at: 20, animated: true)
+        again.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 30, animated: true)
+        expect(again.phase(of: "a", at: 30) == nil, "a settled entrance is not replayed when a worker joins and leaves")
+    }
+
+    private static func aReplacedLoneWorkerPlaysItsEntrance() {
+        var swapped = seeded(["a"])
+        swapped.observe(master: "m", live: ["b"], entranceSeconds: ["b": 0.6], at: 10, animated: true)
+        expect(swapped.phase(of: "b", at: 10) == .entering(elapsed: 0) && swapped.presence(of: "b", at: 10) == 1, "a lone worker replaced by a new id plays at once")
+        var gone = seeded(["a"])
+        gone.observe(master: "m", live: [], entranceSeconds: [:], at: 10, animated: true)
+        gone.observe(master: "m", live: ["b"], entranceSeconds: ["b": 0.6], at: 20, animated: true)
+        expect(gone.phase(of: "b", at: 20) == .entering(elapsed: 0), "one worker gone, then another joining, plays too")
+        expect(gone.phase(of: "a", at: 20) == nil, "and the one that left plays nothing")
+        var motion = WorkerLogSpriteMotion()
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 0)
+        motion.observe(master: "m", selectedID: nil, workerIDs: ["b"], animated: true, at: 10)
+        expect(motion.activeSlide(at: 10) == nil && motion.place(of: "b", workerIDs: ["b"], at: 10) == .focus, "it stands beside the plate with no slide")
     }
 
     private static func observingAgainChangesNothing() {

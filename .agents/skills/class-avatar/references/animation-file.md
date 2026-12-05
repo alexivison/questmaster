@@ -38,7 +38,7 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   poses. Effect layers and the
   attached worker use their original frames. A class's file omits `scale`.
 - **Entrance:** a familiar's small size (`company/<size>/animation.json`) may carry `entrance`, the animation it plays when a worker
-  joins the Worker Log (`TrackerAvatarEntrance`, Core; the log plays the 1x size's). `tick` is the authored 0.05 s; the app divides it by `playbackSpeed` (1.15) as it reads the file, as it divides every step's seconds, so a
+  joins the Worker Log (`TrackerAvatarEntrance`, Core; the log plays the 1x size's on a pill and the 1.5x size's beside a lone worker's plate). `tick` is the authored 0.05 s; the app divides it by `playbackSpeed` (1.15) as it reads the file, as it divides every step's seconds, so a
   tick plays at about 0.043 s. `parts` names the figure's drawn parts, each a track of
   one step per tick: `null` hides the part that tick, or an object with `image` (a PNG in the size's folder, `01-idle-f1.png` when absent), `dx`
   and `dy` (the image's top left on the canvas in device pixels, even so the moves stay on the 1 pt grid) and `rect` (`[x0, y0, x1, y1]`, the

@@ -173,22 +173,26 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
     /// The attached master seen last.
     public private(set) var master: String?
     private var focused: String?
+    private var workerIDs: [String] = []
     private var seen = false
 
     public init() {}
 
     /// Takes the attached master, the selected tab and the master's workers. The first one seen is the baseline, so opening the log slides
     /// nothing, and neither does a change of master (it restores that master's saved tab). Otherwise a slide plays only from the All tab to
-    /// a worker: when nothing was focused and a worker's tag now shows, that worker's familiar slides from its pill to the tag. Every other
-    /// change moves no familiar: a return to All puts it on its pill, a move from one worker's tab to another's puts the new one beside the
-    /// tag, and a selection that falls back to All because its worker went away, or a tab that gives way to a lone worker, leaves things as
-    /// they are. A change of focus ends a slide in flight. `animated` is false under Reduce Motion.
+    /// a worker: when nothing was focused and a worker's tag now shows, that worker's familiar slides from its pill to the tag, if it stood on
+    /// one (a worker that has just joined, a master's first, never did). Every other change moves no familiar: a return to All puts it on its
+    /// pill, a move from one worker's tab to another's puts the new one beside the tag, and a selection that falls back to All because its worker
+    /// went away, or a tab that gives way to a lone worker, leaves things as they are. A change of focus ends a slide in flight. `animated` is
+    /// false under Reduce Motion.
     public mutating func observe(master nextMaster: String?, selectedID next: String?, workerIDs: [String], animated: Bool, at now: TimeInterval) {
         let nextFocused = Self.focusedID(selectedID: next, workerIDs: workerIDs)
+        let before = self.workerIDs
         defer {
             master = nextMaster
             selectedID = next
             focused = nextFocused
+            self.workerIDs = workerIDs
             seen = true
         }
         guard seen, nextMaster == master else {
@@ -198,7 +202,7 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
         guard nextFocused != focused else {
             return
         }
-        if animated, focused == nil, let nextFocused {
+        if animated, focused == nil, let nextFocused, before.contains(nextFocused) {
             slide = Slide(workerID: nextFocused, start: now)
         } else {
             slide = nil
@@ -230,8 +234,8 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
     }
 }
 
-/// What a pill's band draws for a worker's familiar.
-public enum WorkerLogPillFamiliar: Equatable, Sendable {
+/// What a pill's band, or the place beside the worker tag, draws for a worker's familiar.
+public enum WorkerLogFamiliarDraw: Equatable, Sendable {
     case hidden
     case standing
     /// Playing its entrance, `elapsed` seconds in.
@@ -244,7 +248,7 @@ extension WorkerLogSpriteMotion {
     /// does not depend on `now` at all. A joined familiar waits for its pill to land (`phase`), then plays its entrance.
     public func pillFamiliar(
         of id: String, isLeaving: Bool, phase: WorkerLogTabsMotion.Phase?, workerIDs: [String], at now: TimeInterval
-    ) -> WorkerLogPillFamiliar {
+    ) -> WorkerLogFamiliarDraw {
         guard selectedID == nil else {
             return .hidden
         }
@@ -254,6 +258,17 @@ extension WorkerLogSpriteMotion {
         guard place(of: id, workerIDs: workerIDs, at: now) == .tab else {
             return .hidden
         }
+        return Self.draw(phase)
+    }
+
+    /// What the familiar beside the worker tag draws for `id` at `now`: nothing unless it stands there (on the All tab with two or more workers
+    /// it is on its pill, and on another worker's tab it is gone, and while it slides the slide draws it). A lone worker's joins at once, so its
+    /// entrance plays beside the tag from the moment its plate shows; a familiar whose pill is still landing (`phase` waiting) is not drawn yet.
+    public func focusFamiliar(of id: String, phase: WorkerLogTabsMotion.Phase?, workerIDs: [String], at now: TimeInterval) -> WorkerLogFamiliarDraw {
+        place(of: id, workerIDs: workerIDs, at: now) == .focus ? Self.draw(phase) : .hidden
+    }
+
+    private static func draw(_ phase: WorkerLogTabsMotion.Phase?) -> WorkerLogFamiliarDraw {
         switch phase {
         case .waiting: return .hidden
         case .entering(let elapsed): return .entering(elapsed: elapsed)
@@ -272,8 +287,13 @@ extension WorkerLogSpriteMotion {
 /// pills after it slide over), then its familiar's entrance plays on the landed pill, so the pedestal comes first. A worker that leaves fades its
 /// pill and familiar out while the row closes the gap. Each runs over `MotionStep.standard`.
 ///
-/// Nothing plays when the row is first seen, when the attached master changes (the baseline), when the row had no worker before, or under
-/// Reduce Motion: the row is simply what it is. Pure: the App feeds each update's live workers and draws what this says.
+/// A worker that joins alone (the row it joins holds no one else) has no pill to land: its plate shows at once, so its entrance plays beside
+/// the plate from the join. That entrance belongs to the join, not to a place: if a second worker joins mid-entrance, the first one's familiar
+/// moves to its pill and plays out the rest of it there, and if the others leave, the survivor plays out the rest beside the plate. Nothing
+/// replays what has played: only a join starts an entrance.
+///
+/// Nothing plays when the row is first seen, when the attached master changes (the baseline), when several workers appear in a row that had
+/// none, or under Reduce Motion: the row is simply what it is. Pure: the App feeds each update's live workers and draws what this says.
 public struct WorkerLogTabsMotion: Equatable, Sendable {
     /// Where a joined familiar's entrance stands: waiting for its pill to land (it is not drawn yet), or playing its entrance `elapsed` seconds in.
     public enum Phase: Equatable, Sendable {
@@ -297,11 +317,22 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
 
     private struct Join: Equatable, Sendable {
         let start: TimeInterval
+        /// Whether the pill fades in first, with the entrance starting at its landing. False for a worker that joined alone: no pill shows.
+        let fadesPill: Bool
         /// How long the familiar's entrance plays (nil when its art has none: it pops in on the landed pill).
         let entranceSeconds: TimeInterval?
 
+        /// When the entrance starts: at the pill's landing, or at the join.
+        var entranceStart: TimeInterval {
+            start + (fadesPill ? WorkerLogTabsMotion.step.seconds : 0)
+        }
+
+        var end: TimeInterval {
+            entranceStart + (entranceSeconds ?? 0)
+        }
+
         func isOver(at now: TimeInterval) -> Bool {
-            now >= start + WorkerLogTabsMotion.step.seconds + (entranceSeconds ?? 0)
+            now >= end
         }
     }
 
@@ -329,7 +360,7 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
     /// Observes the attached master's live workers (in the tracker's order) at `now`. `entranceSeconds` gives how long each one's familiar
     /// entrance plays, for those whose art has one. `animated` is false under Reduce Motion, which keeps nothing in flight.
     public mutating func observe(master: String?, live: [String], entranceSeconds: [String: TimeInterval], at now: TimeInterval, animated: Bool) {
-        guard let master, animated, master == self.master, !self.live.isEmpty else {
+        guard let master, animated, master == self.master, !(self.live.isEmpty && live.count > 1) else {
             self.master = master
             self.live = live
             joins = [:]
@@ -339,7 +370,7 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
         let before = self.live
         let current = Set(live)
         for id in live where !before.contains(id) {
-            joins[id] = Join(start: now, entranceSeconds: entranceSeconds[id])
+            joins[id] = Join(start: now, fadesPill: live.count > 1, entranceSeconds: entranceSeconds[id])
             leaves[id] = nil
         }
         for (index, id) in before.enumerated() where !current.contains(id) {
@@ -353,9 +384,9 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
     }
 
     /// How much of its pill's place `id` takes at `now`, from 0 to 1: a joined pill opens its room (and fades in) as this rises, a leaving one
-    /// closes it (and fades out) as this falls. 1 for a worker standing in the row.
+    /// closes it (and fades out) as this falls. 1 for a worker standing in the row, and for one that joined alone, which has no pill to fade.
     public func presence(of id: String, at now: TimeInterval) -> Double {
-        if let join = joins[id] {
+        if let join = joins[id], join.fadesPill {
             return MotionEasing.eased((now - join.start) / Self.step.seconds)
         }
         if let leave = leaves[id] {
@@ -370,7 +401,7 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
         guard let join = joins[id], !join.isOver(at: now) else {
             return nil
         }
-        let elapsed = now - join.start - Self.step.seconds
+        let elapsed = now - join.entranceStart
         return elapsed < 0 ? .waiting : .entering(elapsed: elapsed)
     }
 
@@ -404,7 +435,7 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
 
     /// When the last motion in flight ends, nil with none.
     public var endTime: TimeInterval? {
-        let ends = joins.values.map { $0.start + Self.step.seconds + ($0.entranceSeconds ?? 0) } + leaves.values.map { $0.start + Self.step.seconds }
+        let ends = joins.values.map(\.end) + leaves.values.map { $0.start + Self.step.seconds }
         return ends.max()
     }
 }
