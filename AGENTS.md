@@ -8,9 +8,9 @@ Detail lives in project skills: read the file the "Skills index" row names first
 ## Workflow
 
 - Keep `internal/agent/prompts/` focused on Questmaster role identity, session
-  mechanics, and CLI behavior. The shared master prompt may suggest using
-  Questmaster workers. User and project instructions set delegation policy,
-  reviewer cadence, model preferences, and general practices.
+  mechanics, and CLI behavior. The master prompt may suggest workers; workers
+  leave non-trivial decisions to the master. User and project instructions set
+  delegation policy, reviewer cadence, models and practices.
 - Master launches get the shared voice rules and mapped archetype from
   `internal/agent/prompts/` (Claude and Pi append the voice; Codex passes it
   through `developer_instructions`). Reclassing takes effect at the next fresh
