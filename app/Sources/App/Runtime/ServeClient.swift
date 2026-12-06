@@ -106,7 +106,13 @@ final class UnixSocketServeClient: @unchecked Sendable {
     let queue = DispatchQueue(label: "Questmaster.UnixSocketServeClient")
     private static let defaultRetryDelays: [TimeInterval] = [0.15, 0.3, 0.6, 1.0]
     private let retryDelays: [TimeInterval]
-    static let maxBufferedLineBytes = 1_048_576
+    /// About 490 bytes per session row, so a tracker line this size holds roughly 30,000 sessions.
+    static let defaultMaxBufferedLineBytes = 16 * 1_048_576
+    /// The wait before connecting again after a line outgrew the cap: the daemon builds a full snapshot per connect
+    /// and its first line would be the same one, so a fast retry only repeats the failure.
+    static let defaultOversizedRetryInterval: TimeInterval = 30
+    private let maxBufferedLineBytes: Int
+    private let oversizedRetryInterval: TimeInterval
     private static let pendingCompactionThreshold = 64 * 1024
     /// `stop()` runs on its caller's thread while the loop may be blocked in a read, a connect or a retry wait, so the
     /// stop flag and the open socket are shared under this condition, which also wakes the retry wait.
@@ -136,6 +142,8 @@ final class UnixSocketServeClient: @unchecked Sendable {
         onRead: (() -> Void)? = nil,
         onRetryWait: (() -> Void)? = nil,
         retryDelays: [TimeInterval]? = nil,
+        maxBufferedLineBytes: Int = UnixSocketServeClient.defaultMaxBufferedLineBytes,
+        oversizedRetryInterval: TimeInterval = UnixSocketServeClient.defaultOversizedRetryInterval,
         cancellation: ServeConnectionCancellation = ServeConnectionCancellation()
     ) {
         self.connect = connect
@@ -144,6 +152,8 @@ final class UnixSocketServeClient: @unchecked Sendable {
         self.onRead = onRead
         self.onRetryWait = onRetryWait
         self.retryDelays = retryDelays ?? Self.defaultRetryDelays
+        self.maxBufferedLineBytes = maxBufferedLineBytes
+        self.oversizedRetryInterval = oversizedRetryInterval
         self.cancellation = cancellation
     }
 
@@ -184,6 +194,7 @@ final class UnixSocketServeClient: @unchecked Sendable {
         reportConnectionState()
 
         while !isStopped {
+            var lineTooLarge = false
             do {
                 let socket = try connect()
                 guard adopt(socket) else {
@@ -203,6 +214,15 @@ final class UnixSocketServeClient: @unchecked Sendable {
                     invalidate()
                     connection.lost(after: Date().timeIntervalSince(startedAt))
                     reportConnectionState()
+                case .lineTooLarge(let bytes):
+                    lineTooLarge = true
+                    invalidate()
+                    connection.lineTooLarge(after: Date().timeIntervalSince(startedAt))
+                    reportConnectionState()
+                    NSLog(
+                        "Questmaster: a serve line outgrew the %d-byte cap (%d bytes buffered, no newline); retrying in %g s",
+                        maxBufferedLineBytes, bytes, oversizedRetryInterval
+                    )
                 case .incompatible:
                     break
                 }
@@ -218,8 +238,13 @@ final class UnixSocketServeClient: @unchecked Sendable {
             }
 
             closeCurrentSocket()
-            let delay = retryDelays[min(attempt, retryDelays.count - 1)]
-            attempt += 1
+            let delay: TimeInterval
+            if lineTooLarge {
+                delay = oversizedRetryInterval
+            } else {
+                delay = retryDelays[min(attempt, retryDelays.count - 1)]
+                attempt += 1
+            }
             waitBeforeRetry(seconds: delay)
         }
         closeCurrentSocket()
@@ -282,8 +307,10 @@ final class UnixSocketServeClient: @unchecked Sendable {
 
     private enum ReadLoopExit {
         case stopped
-        /// The connection closed, failed, or a frame outgrew the pending-line cap.
+        /// The connection closed or failed.
         case dropped
+        /// A line outgrew the pending-line cap; the bytes buffered so far are freed on return.
+        case lineTooLarge(bytes: Int)
         case incompatible
     }
 
@@ -319,8 +346,9 @@ final class UnixSocketServeClient: @unchecked Sendable {
                 }
             }
             compactPendingBuffer(&pending, parseOffset: &parseOffset)
-            if pending.distance(from: parseOffset, to: pending.endIndex) > Self.maxBufferedLineBytes {
-                return .dropped
+            let buffered = pending.distance(from: parseOffset, to: pending.endIndex)
+            if buffered > maxBufferedLineBytes {
+                return .lineTooLarge(bytes: buffered)
             }
             onRead?()
         }
