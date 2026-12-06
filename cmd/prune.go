@@ -88,79 +88,89 @@ func pruneManifestsWithLegacyRoot(ctx context.Context, store *state.Store, clien
 		return result, fmt.Errorf("read state dir: %w", err)
 	}
 	cutoff := time.Now().Add(-time.Duration(maxDays) * 24 * time.Hour)
-	wouldDelete := map[string]bool{}
+	wouldDelete := map[string]bool{} // manifests pruned (or, in a dry run, to be pruned) in this run
+	seen := map[string]bool{}        // paths already reported, so a dry run lists each once
 
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() {
-			if !state.IsValidSessionID(name) || liveSet[name] {
-				continue
-			}
-			if _, err := os.Lstat(filepath.Join(root, name+".json")); !os.IsNotExist(err) {
-				continue
-			}
-			info, err := e.Info()
-			if err != nil || info.ModTime().After(cutoff) {
-				continue
-			}
-			path := filepath.Join(root, name)
-			if !dryRun {
-				if err := os.RemoveAll(path); err != nil {
-					continue
+	pruneSession := func(m state.Manifest, readErr error, sessionID string) bool {
+		path := filepath.Join(root, sessionID+".json")
+		if !dryRun {
+			// Deregister from parent before deleting manifest.
+			if readErr == nil {
+				if parent := m.ExtraString("parent_session"); parent != "" {
+					_ = store.RemoveWorkerKeepingModTime(parent, sessionID)
 				}
 			}
-			result.Paths = append(result.Paths, path)
-			result.Pruned++
-			continue
+			if err := os.Remove(path); err != nil {
+				return false
+			}
 		}
-		if !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".lock") {
+		wouldDelete[sessionID] = true
+		result.Paths = append(result.Paths, path)
+		result.Pruned++
+		// The session's state and runtime directories go with its manifest.
+		if info, err := os.Lstat(filepath.Join(root, sessionID)); err == nil && info.IsDir() {
+			pruneStateDir(&result, filepath.Join(root, sessionID), dryRun)
+		}
+		pruneRecordedRuntimeDir(&result, seen, m, readErr, sessionID, legacyRoot, dryRun)
+		return true
+	}
+
+	type masterCandidate struct {
+		id string
+		m  state.Manifest
+	}
+	var masters []masterCandidate
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".lock") {
 			continue
 		}
 		sessionID := strings.TrimSuffix(name, ".json")
-		if !state.IsValidSessionID(sessionID) {
+		if !state.IsValidSessionID(sessionID) || liveSet[sessionID] {
 			continue
 		}
-		if liveSet[sessionID] {
-			continue
-		}
-
 		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		if info.ModTime().After(cutoff) {
+		if err != nil || info.ModTime().After(cutoff) {
 			continue
 		}
 
 		// A corrupt manifest can be removed once the server view is complete.
 		m, readErr := store.Read(sessionID)
 		if readErr == nil && m.AgentSessionType() == "master" && len(m.Workers) > 0 {
+			masters = append(masters, masterCandidate{sessionID, m})
 			continue
 		}
-
-		path := filepath.Join(root, name)
-		if dryRun {
-			wouldDelete[sessionID] = true
-			result.Paths = append(result.Paths, path)
-			result.Pruned++
-			pruneRecordedRuntimeDir(&result, m, readErr, sessionID, legacyRoot, true)
-			continue
-		}
-
-		// Deregister from parent before deleting manifest.
-		if readErr == nil {
-			parent := m.ExtraString("parent_session")
-			if parent != "" {
-				_ = store.RemoveWorker(parent, sessionID)
+		pruneSession(m, readErr, sessionID)
+	}
+	// An old master goes once none of its workers is left: every one was
+	// pruned in this run. A listed worker that stays (recent, live or with no
+	// manifest) keeps its master.
+	for _, c := range masters {
+		kept := false
+		for _, w := range c.m.Workers {
+			if !wouldDelete[w] {
+				kept = true
+				break
 			}
 		}
-
-		if err := os.Remove(path); err != nil {
+		if !kept {
+			pruneSession(c.m, nil, c.id)
+		}
+	}
+	// Directories with no manifest are pruned by age.
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || !state.IsValidSessionID(name) || liveSet[name] || wouldDelete[name] {
 			continue
 		}
-		result.Paths = append(result.Paths, path)
-		result.Pruned++
-		pruneRecordedRuntimeDir(&result, m, readErr, sessionID, legacyRoot, false)
+		if _, err := os.Lstat(filepath.Join(root, name+".json")); !os.IsNotExist(err) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		pruneStateDir(&result, filepath.Join(root, name), dryRun)
 	}
 	for _, parent := range []struct {
 		path   string
@@ -191,10 +201,10 @@ func pruneManifestsWithLegacyRoot(ctx context.Context, store *state.Store, clien
 			if !dir.IsDir() || !state.IsValidSessionID(id) || liveSet[id] {
 				continue
 			}
-			if _, err := os.Lstat(filepath.Join(root, id+".json")); !os.IsNotExist(err) {
+			if _, err := os.Lstat(filepath.Join(root, id+".json")); !os.IsNotExist(err) && !wouldDelete[id] {
 				continue
 			}
-			pruneRuntimePath(&result, filepath.Join(parent.path, id), dryRun)
+			pruneRuntimePath(&result, seen, filepath.Join(parent.path, id), dryRun)
 		}
 	}
 	result.DroppedWatches, err = state.DropPullRequestWatches(root, func(id string) bool {
@@ -236,7 +246,17 @@ func pruneManifestsWithLegacyRoot(ctx context.Context, store *state.Store, clien
 	return result, nil
 }
 
-func pruneRecordedRuntimeDir(result *pruneResult, m state.Manifest, readErr error, sessionID, legacyRoot string, dryRun bool) {
+func pruneStateDir(result *pruneResult, path string, dryRun bool) {
+	if !dryRun {
+		if err := os.RemoveAll(path); err != nil {
+			return
+		}
+	}
+	result.Paths = append(result.Paths, path)
+	result.Pruned++
+}
+
+func pruneRecordedRuntimeDir(result *pruneResult, seen map[string]bool, m state.Manifest, readErr error, sessionID, legacyRoot string, dryRun bool) {
 	if readErr != nil || m.SessionID != sessionID {
 		return
 	}
@@ -250,12 +270,16 @@ func pruneRecordedRuntimeDir(result *pruneResult, m state.Manifest, readErr erro
 		}
 		dir = filepath.Join(legacyRoot, sessionID)
 	}
-	pruneRuntimePath(result, dir, dryRun)
+	pruneRuntimePath(result, seen, dir, dryRun)
 }
 
-func pruneRuntimePath(result *pruneResult, path string, dryRun bool) {
+func pruneRuntimePath(result *pruneResult, seen map[string]bool, path string, dryRun bool) {
+	if seen[path] {
+		return
+	}
 	removed, err := state.PruneRuntimeDir(path, dryRun)
 	if err == nil && removed {
+		seen[path] = true
 		result.Paths = append(result.Paths, path)
 		result.Pruned++
 	}

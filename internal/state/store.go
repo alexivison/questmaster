@@ -201,6 +201,39 @@ func (s *Store) RemoveWorker(sessionID, workerID string) error {
 	})
 }
 
+// RemoveWorkerKeepingModTime removes workerID from a master's list without
+// bumping the manifest's updated_at or modification time, so prune's age
+// cutoff does not restart. It does nothing when the list lacks workerID.
+func (s *Store) RemoveWorkerKeepingModTime(sessionID, workerID string) error {
+	if err := s.validateID(sessionID); err != nil {
+		return err
+	}
+	return s.withLock(sessionID, func() error {
+		path := s.manifestPath(sessionID)
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		m, err := s.readManifest(path)
+		if err != nil {
+			return err
+		}
+		filtered := make([]string, 0, len(m.Workers))
+		for _, w := range m.Workers {
+			if w != workerID {
+				filtered = append(filtered, w)
+			}
+		}
+		if len(filtered) == len(m.Workers) {
+			return nil
+		}
+		m.Workers = filtered
+		m.SessionID = sessionID
+		modTime := info.ModTime()
+		return s.writeManifestWithTimestamps(path, m, false, &modTime)
+	})
+}
+
 // GetWorkers returns the worker IDs from a manifest.
 func (s *Store) GetWorkers(sessionID string) ([]string, error) {
 	m, err := s.Read(sessionID) // Read validates the session ID.

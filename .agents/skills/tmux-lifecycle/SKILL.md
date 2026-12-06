@@ -74,6 +74,7 @@ The always-needed tmux rules (name the server and the exact session on every cal
   `message.Service.Workers` prunes entries with neither a manifest nor a live
   session. Cascade reads only the master's list, so workers deregistered by
   older close hooks need one manual Continue each to restore membership.
+  What one `qm prune` run removes: `references/prune.md`.
   The close handler rewrites its own manifest through `Store.Update` to signal
   the daemon's liveness watcher; runtime-directory removal alone is not watched.
 - **A worker's title is unique among its master's workers**, compared trimmed and
