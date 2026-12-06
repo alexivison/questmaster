@@ -145,9 +145,10 @@ func TestDiscoverSessions_ReturnsCopiesNotCacheMemory(t *testing.T) {
 	e.Workers[0] = "mutated"
 	e.Workers = append(e.Workers, "qm-w2")
 	e.Display.Color = "blue"
-	e.Display.Extra["d"][1] = 'Z'
+	e.Display.Extra["d"] = append(e.Display.Extra["d"], 'Z')
 	e.Display.Extra["new"] = json.RawMessage(`1`)
-	e.Extra["note"][1] = 'Z'
+	e.Extra["note"] = append(e.Extra["note"], 'Z')
+	e.SetExtra("title_locked", "1")
 	e.Extra["added"] = json.RawMessage(`2`)
 	e.Title = "mutated"
 

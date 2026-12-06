@@ -2,9 +2,13 @@ package state
 
 import "encoding/json"
 
-// Clone returns a copy of the manifest that shares no mutable memory with it:
-// editing the copy's slices, Display, or Extra map (and the bytes of its raw
-// values) never changes the original.
+// Clone returns a copy of the manifest whose slices, Display and maps are its
+// own: appending to or editing them never changes the original.
+//
+// The raw JSON values in Extra and Display.Extra are the exception: they are
+// shared with the original, read-only, each capped at its length so an append
+// reallocates. Replace a value (SetExtra, or assign a new RawMessage to the key);
+// never write into its bytes in place.
 func (m Manifest) Clone() Manifest {
 	c := m
 	c.Agents = cloneSlice(m.Agents) // AgentManifest holds only values
@@ -25,26 +29,15 @@ func cloneSlice[T any](s []T) []T {
 	return append(make([]T, 0, len(s)), s...)
 }
 
-// cloneRawMap copies a map of raw JSON values. The values share one backing
-// array, each capped at its own length so an append cannot reach a neighbour.
+// cloneRawMap copies the map but not the values: each value keeps pointing at
+// the source bytes, capped at its length.
 func cloneRawMap(src map[string]json.RawMessage) map[string]json.RawMessage {
 	if src == nil {
 		return nil
 	}
-	total := 0
-	for _, v := range src {
-		total += len(v)
-	}
-	buf := make([]byte, 0, total)
 	dst := make(map[string]json.RawMessage, len(src))
 	for k, v := range src {
-		if v == nil {
-			dst[k] = nil
-			continue
-		}
-		start := len(buf)
-		buf = append(buf, v...)
-		dst[k] = buf[start:len(buf):len(buf)]
+		dst[k] = v[:len(v):len(v)]
 	}
 	return dst
 }

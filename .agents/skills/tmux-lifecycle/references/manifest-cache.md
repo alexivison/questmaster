@@ -11,10 +11,12 @@ manifest and decodes only a file that changed since the last call on that root.
   preserve the mtime on purpose (`preserveModTime`), but it renames a new file into place, so
   the inode and ctime change. A miss reads through one descriptor and stamps that descriptor,
   so the stamp is never newer than the content it guards.
-- **Callers get clones.** `Manifest.Clone` (`manifest_clone.go`) shares no slice, map, pointer or
-  raw-JSON byte with the cache. Adding a reference-typed field to `Manifest`, `AgentManifest` or
-  `DisplayMetadata` means adding it to `Clone`; `TestManifestClone_CoversEveryReferenceField`
-  fails until you do.
+- **Callers get clones.** `Manifest.Clone` (`manifest_clone.go`) makes new slices, a new `Display`
+  and new `Extra` maps, so appending to or editing a result never reaches the cache. The raw JSON
+  values in `Extra` and `Display.Extra` are shared read-only with the cache, each capped at its
+  length so an append reallocates: replace a value (`SetExtra`), never write into its bytes in
+  place. Adding a reference-typed field to `Manifest`, `AgentManifest` or `DisplayMetadata` means
+  adding it to `Clone`; `TestManifestClone_CoversEveryReferenceField` fails until you do.
 - **Entries for files no longer listed are dropped**, so the cache never holds more than the
   directory. A corrupt manifest is cached as corrupt and read again when its file changes. A
   missing root drops the root's cache.

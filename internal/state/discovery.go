@@ -34,7 +34,7 @@ func (s *Store) DiscoverSessions() ([]Manifest, error) {
 	defer cache.mu.Unlock()
 
 	var sessions []Manifest
-	seen := make(map[string]struct{}, len(cache.entries))
+	cache.gen++
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".lock") {
@@ -46,19 +46,21 @@ func (s *Store) DiscoverSessions() ([]Manifest, error) {
 			continue
 		}
 
-		seen[sessionID] = struct{}{}
 		entry := cache.load(sessionID, filepath.Join(s.root, name))
 		if !entry.ok {
 			continue // skip corrupt manifests
+		}
+		if sessions == nil {
+			sessions = make([]Manifest, 0, len(entries))
 		}
 		m := entry.manifest.Clone()
 		m.SessionID = sessionID // filename is canonical, not JSON content
 		sessions = append(sessions, m)
 	}
 
-	for id := range cache.entries {
-		if _, ok := seen[id]; !ok {
-			delete(cache.entries, id)
+	for id, entry := range cache.entries {
+		if entry.gen != cache.gen {
+			delete(cache.entries, id) // its file is gone from the listing
 		}
 	}
 	return sessions, nil
@@ -68,6 +70,7 @@ func (s *Store) DiscoverSessions() ([]Manifest, error) {
 // decodes only the files that changed. One cache serves every Store on the root.
 type manifestCache struct {
 	mu      sync.Mutex
+	gen     uint64                         // bumped per listing; entries not stamped with it are gone
 	entries map[string]*manifestCacheEntry // by session ID
 }
 
@@ -75,6 +78,7 @@ type manifestCacheEntry struct {
 	stamp    fileStamp
 	manifest Manifest // private to the cache: callers get clones
 	ok       bool     // false: the file did not decode; retried when it changes
+	gen      uint64   // the listing that last saw this file
 }
 
 var (
@@ -110,6 +114,7 @@ func (c *manifestCache) load(id, path string) *manifestCacheEntry {
 	}
 	stamp, stamped := stampOf(info)
 	if prev := c.entries[id]; stamped && prev != nil && prev.stamp == stamp {
+		prev.gen = c.gen
 		return prev
 	}
 
@@ -139,6 +144,7 @@ func (c *manifestCache) load(id, path string) *manifestCacheEntry {
 		entry.manifest = Manifest{}
 	}
 	entry.stamp = stamp
+	entry.gen = c.gen
 	if stamped {
 		c.entries[id] = entry
 	} else {
