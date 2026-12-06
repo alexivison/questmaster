@@ -34,10 +34,28 @@ func TestDaemonConfigRegistersSessionJobs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("daemon config: %v", err)
 	}
-	if len(config.Jobs) != 4 || config.Jobs[0].Name() != "session-class-backfill" ||
+	if len(config.Jobs) != 5 || config.Jobs[0].Name() != "session-class-backfill" ||
 		config.Jobs[1].Name() != "worker-attention" || config.Jobs[2].Name() != "session-handoff" ||
-		config.Jobs[3].Name() != "tui-idle-return" {
-		t.Fatalf("daemon jobs = %#v, want class-backfill, worker-attention, session handoff and TUI idle return jobs", config.Jobs)
+		config.Jobs[3].Name() != "tui-idle-return" || config.Jobs[4].Name() != "session-prune" {
+		t.Fatalf("daemon jobs = %#v, want class-backfill, worker-attention, session handoff, TUI idle return and session prune jobs", config.Jobs)
+	}
+}
+
+func TestDaemonSessionPruneJobNeverKeepsTheDaemonAlive(t *testing.T) {
+	t.Parallel()
+
+	store, err := state.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("new store: %v", err)
+	}
+	config, err := daemonConfigForTest(store, tmux.NewClient(&pruneRunner{sessions: map[string]bool{}}))
+	if err != nil {
+		t.Fatalf("daemon config: %v", err)
+	}
+	for _, job := range config.Jobs {
+		if job.Name() == "session-prune" && job.HasWork() {
+			t.Fatal("session-prune reports work, which would keep an idle daemon alive")
+		}
 	}
 }
 
