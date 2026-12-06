@@ -760,3 +760,43 @@ func TestPruneKeepsLiveSessionTree(t *testing.T) {
 		t.Fatalf("old worker left: %v", left)
 	}
 }
+
+func TestPruneMasterWithDanglingWorker(t *testing.T) {
+	old := 10 * 24 * time.Hour
+	for _, tc := range []struct {
+		name     string
+		live     map[string]bool
+		wantGone bool
+	}{
+		{name: "dangling not live", live: map[string]bool{}, wantGone: true},
+		{name: "dangling live", live: map[string]bool{"qm-ghost": true}, wantGone: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			t.Setenv(state.StateRootEnv, root)
+			store, err := state.NewStore(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// qm-ghost has no manifest; the master lists it.
+			writeManifestFile(t, root, "qm-m", map[string]any{"session_id": "qm-m", "cwd": "/tmp", "session_type": "master", "agents": []map[string]any{{"name": "claude", "role": "master", "cli": "claude"}}, "workers": []string{"qm-ghost"}}, old)
+			client := tmux.NewClient(&pruneRunner{sessions: tc.live})
+			legacyRoot := filepath.Join(t.TempDir(), "legacy")
+			var paths [2][]string
+			for i, dryRun := range []bool{true, false} {
+				result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client))
+				if err != nil {
+					t.Fatal(err)
+				}
+				paths[i] = result.Paths
+			}
+			if strings.Join(paths[0], "\n") != strings.Join(paths[1], "\n") {
+				t.Fatalf("dry-run paths %v differ from real run %v", paths[0], paths[1])
+			}
+			_, err = os.Lstat(filepath.Join(root, "qm-m.json"))
+			if gone := os.IsNotExist(err); gone != tc.wantGone {
+				t.Fatalf("master removed = %t, want %t (err %v)", gone, tc.wantGone, err)
+			}
+		})
+	}
+}

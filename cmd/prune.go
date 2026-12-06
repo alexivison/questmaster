@@ -142,13 +142,16 @@ func pruneManifestsWithLegacyRoot(ctx context.Context, store *state.Store, clien
 		}
 		pruneSession(m, readErr, sessionID)
 	}
-	// An old master goes once none of its workers is left: every one was
-	// pruned in this run. A listed worker that stays (recent, live or with no
-	// manifest) keeps its master.
+	// An old master goes once none of its listed workers is left: each was
+	// pruned in this run, or has no manifest and is not live. A worker that is
+	// live or has a manifest (any age) keeps its master.
 	for _, c := range masters {
 		kept := false
 		for _, w := range c.m.Workers {
-			if !wouldDelete[w] {
+			if wouldDelete[w] {
+				continue
+			}
+			if _, err := os.Lstat(filepath.Join(root, w+".json")); liveSet[w] || !os.IsNotExist(err) {
 				kept = true
 				break
 			}

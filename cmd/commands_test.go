@@ -635,6 +635,7 @@ func TestPrune_SkipsMasterWithWorkers(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
 	createManifest(t, store, "qm-master", "orch", "/tmp/m", "master")
+	createManifest(t, store, "qm-w1", "worker", "/tmp/w", "regular")
 	if err := store.AddWorker("qm-master", "qm-w1"); err != nil {
 		t.Fatal(err)
 	}
