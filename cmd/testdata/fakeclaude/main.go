@@ -61,15 +61,15 @@ func loggable(args []string) []string {
 	return out
 }
 
-// projectMemory returns the project note framed in the system prompt, or "" when
-// the prompt carries none.
-func projectMemory(args []string) string {
+// projectInstructions returns the project's shared instructions framed in the
+// system prompt, or "" when the prompt carries none.
+func projectInstructions(args []string) string {
 	for i := 0; i+1 < len(args); i++ {
 		if args[i] != "--append-system-prompt" {
 			continue
 		}
-		if _, rest, ok := strings.Cut(args[i+1], "<project-memory>\n"); ok {
-			note, _, _ := strings.Cut(rest, "\n</project-memory>")
+		if _, rest, ok := strings.Cut(args[i+1], "<project-shared-instructions>\n"); ok {
+			note, _, _ := strings.Cut(rest, "\n</project-shared-instructions>")
 			return note
 		}
 	}
@@ -98,7 +98,7 @@ func main() {
 	if conversation == "" {
 		conversation = flagValue(args, "--resume")
 	}
-	logf("start pid=%d mode=%s conversation=%s memory=%q args=%s", os.Getpid(), mode, conversation, projectMemory(args), strings.Join(loggable(args), " "))
+	logf("start pid=%d mode=%s conversation=%s instructions=%q args=%s", os.Getpid(), mode, conversation, projectInstructions(args), strings.Join(loggable(args), " "))
 
 	f := &fake{headless: headless, conversation: conversation, model: flagValue(args, "--model"), out: bufio.NewWriter(os.Stdout)}
 	cleanup := serveMessages(f)

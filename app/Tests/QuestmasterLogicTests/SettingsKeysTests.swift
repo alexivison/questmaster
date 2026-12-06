@@ -29,7 +29,7 @@ struct SettingsKeysTests {
     }
 
     /// Every page the sidebar or Projects opens, with a project's page among them.
-    private static let pages: [SettingsSection] = [.display, .modelsAndReasoning, .projects, .project("repo-a"), .memory, .tmux]
+    private static let pages: [SettingsSection] = [.display, .modelsAndReasoning, .projects, .project("repo-a"), .tmux]
 
     private static func press(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
         Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
@@ -230,11 +230,11 @@ struct SettingsKeysTests {
     private static func projectPageStopsOpenOnTheNameAndWrap() {
         expect(ProjectPageStop.first == .name, "a project's page should open on its name")
         expect(ProjectPageStop.name.moved(by: 1) == .color, "j from the name should reach the colour")
-        expect(ProjectPageStop.memory.moved(by: 1) == .editMemory, "j from the switch should reach Edit memory")
-        expect(ProjectPageStop.editMemory.moved(by: 1) == .delete, "j from Edit memory should reach the Delete row")
+        expect(ProjectPageStop.color.moved(by: 1) == .editInstructions, "j from the colour should reach Edit instructions")
+        expect(ProjectPageStop.editInstructions.moved(by: 1) == .delete, "j from Edit instructions should reach the Delete row")
         expect(ProjectPageStop.delete.moved(by: 1) == .name, "j from the Delete row should wrap to the name")
         expect(ProjectPageStop.name.moved(by: -1) == .delete, "k from the name should wrap to the Delete row")
-        expect(ProjectPageStop.delete.moved(by: -1) == .editMemory, "k from the Delete row should reach Edit memory")
+        expect(ProjectPageStop.delete.moved(by: -1) == .editInstructions, "k from the Delete row should reach Edit instructions")
         expect(ProjectPageStop.color.moved(by: -1) == .name, "k from the colour should reach the name")
     }
 

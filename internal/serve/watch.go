@@ -180,7 +180,7 @@ func (s *FileChangeSource) addInitialWatches() error {
 	if err := s.watchDir(s.stateRoot); err != nil {
 		return err
 	}
-	if err := s.watchMemoryDir(); err != nil {
+	if err := s.watchInstructionsDirs(); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(s.stateRoot)
@@ -330,7 +330,7 @@ func (s *FileChangeSource) runWith(
 func (s *FileChangeSource) handleEvent(event fsnotify.Event) []Change {
 	path := filepath.Clean(event.Name)
 	s.maybeWatchSessionDir(path)
-	s.maybeWatchMemoryDir(path)
+	s.maybeWatchInstructionsDir(path)
 	change := s.classify(path)
 	if len(change.Topics) == 0 {
 		return nil
@@ -345,26 +345,50 @@ func (s *FileChangeSource) maybeWatchSessionDir(path string) {
 	_ = s.watchSessionDir(filepath.Base(path))
 }
 
-// maybeWatchMemoryDir watches the memory directory whenever it exists, so a change
-// to its settings file reaches the tracker.
-func (s *FileChangeSource) maybeWatchMemoryDir(path string) {
-	if s.stateRoot == "" || s.stateRoot == "." || path != filepath.Join(s.stateRoot, state.ProjectMemoryDir) {
+// maybeWatchInstructionsDir watches the instructions directory and its project
+// folders as they appear, so an edit of any instructions file reaches the tracker.
+func (s *FileChangeSource) maybeWatchInstructionsDir(path string) {
+	if s.stateRoot == "" || s.stateRoot == "." {
 		return
 	}
-	_ = s.watchMemoryDir()
+	dir := filepath.Join(s.stateRoot, state.InstructionsDir)
+	switch filepath.Dir(path) {
+	case s.stateRoot:
+		if path == dir {
+			_ = s.watchInstructionsDirs()
+		}
+	case dir:
+		if info, err := os.Lstat(path); err == nil && info.IsDir() {
+			_ = s.watchDir(path)
+		}
+	}
 }
 
-// watchMemoryDir watches the memory directory if it exists. It does not create
-// the directory, which watchDir would do, and it drops the watch once the
-// directory is gone.
-func (s *FileChangeSource) watchMemoryDir() error {
-	path := filepath.Join(s.stateRoot, state.ProjectMemoryDir)
-	info, err := os.Lstat(path)
+// watchInstructionsDirs watches the instructions directory, if it exists, and each
+// project folder in it. fsnotify is not recursive, and the files that matter sit one
+// level down. It does not create the directory (which watchDir would do) and drops the watch once the directory is gone.
+func (s *FileChangeSource) watchInstructionsDirs() error {
+	dir := filepath.Join(s.stateRoot, state.InstructionsDir)
+	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() {
-		s.unwatchDir(path)
+		s.unwatchDir(dir)
 		return nil
 	}
-	return s.watchDir(path)
+	if err := s.watchDir(dir); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("read instructions directory for watches: %w", err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			if err := s.watchDir(filepath.Join(dir, entry.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *FileChangeSource) watchSessionDir(sessionID string) error {
@@ -402,7 +426,7 @@ func (s *FileChangeSource) classify(path string) Change {
 	if s.stateRoot == "" || s.stateRoot == "." || !isWithin(path, s.stateRoot) {
 		return Change{}
 	}
-	if filepath.Dir(path) == filepath.Join(s.stateRoot, state.ProjectMemoryDir) && base == state.MemorySettingsFile {
+	if s.isInstructionsPath(path) {
 		change := topicChange(topicTracker)
 		change.BroadTracker = true
 		return change
@@ -421,8 +445,8 @@ func (s *FileChangeSource) classify(path string) Change {
 			change.BroadTracker = true
 			return change
 		}
-		if base == state.ProjectMemoryDir {
-			// The directory appearing or going away can change the switches, so
+		if base == state.InstructionsDir {
+			// The directory appearing or going away can change the instructions rows, so
 			// the tracker is rebuilt after the watch above is in place.
 			change := topicChange(topicTracker)
 			change.BroadTracker = true
@@ -492,6 +516,18 @@ func (s *FileChangeSource) sessionManifestChange(sessionID string) Change {
 	change.BroadTracker = true
 	change.Lifecycle = true
 	return change
+}
+
+// isInstructionsPath reports whether path is an instructions file, general or in a
+// project folder, or a project folder itself. They set the snapshot's instructions rows.
+func (s *FileChangeSource) isInstructionsPath(path string) bool {
+	dir := filepath.Join(s.stateRoot, state.InstructionsDir)
+	switch filepath.Dir(path) {
+	case dir:
+		return strings.HasSuffix(path, ".md") || strings.HasPrefix(filepath.Base(path), "project-")
+	default:
+		return filepath.Dir(filepath.Dir(path)) == dir && strings.HasSuffix(path, ".md")
+	}
 }
 
 func ignoredWatchFile(base string) bool {

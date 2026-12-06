@@ -4,5 +4,5 @@
   "data": {
     "context_limit_tokens": 175000
   },
-  "protocol_version": 3
+  "protocol_version": 4
 }

@@ -375,7 +375,6 @@ enum RenderPreview {
         render(projectsSettingsView(arranging: true), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-arrange.png")
         render(projectsSettingsView(folders: settingsUnlistedFolders), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-folders.png")
         render(projectSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-project.png")
-        render(memorySettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-memory.png")
         render(settingsSectionView(.display), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-display.png")
         render(projectEditView(), size: projectEditSize(fields: 3), to: "\(outputDir)/settings-project-add.png")
         print("RenderPreview: done")
@@ -3376,7 +3375,7 @@ enum RenderPreview {
         return SettingsSheetView(model: model)
     }
 
-    /// A project's settings page, with the third project open. No session is attached, so Edit memory shows its reason.
+    /// A project's settings page, with the third project open. No session is attached, so Edit instructions shows its reason.
     @MainActor
     private static func projectSettingsView() -> some View {
         let runtime = RuntimeStore(sourceLabel: "preview")
@@ -3391,34 +3390,6 @@ enum RenderPreview {
             dismiss: {}
         )
         model.selectSection(.project(settingsProjects[2].id))
-        return SettingsSheetView(model: model)
-    }
-
-    /// The Memory page, with the second project switched off so both lists have a row.
-    @MainActor
-    private static func memorySettingsView() -> some View {
-        let projects = settingsProjects.enumerated().map { index, project in
-            TrackerProject(
-                id: project.id,
-                name: project.name,
-                defaultName: project.defaultName,
-                path: project.path,
-                color: project.color,
-                memoryDisabled: index == 1
-            )
-        }
-        let runtime = RuntimeStore(sourceLabel: "preview")
-        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [], projects: projects, unlistedFolders: [])))
-        let model = SettingsSheetModel(
-            presentation: SettingsSheetPresentation(
-                mutationClient: SettingsPreviewMutationClient(),
-                modelClient: nil,
-                effortClient: nil,
-                runtime: runtime
-            ),
-            dismiss: {}
-        )
-        model.selectSection(.memory)
         return SettingsSheetView(model: model)
     }
 

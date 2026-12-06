@@ -181,6 +181,6 @@ jobs:
           [ "$plist" = "$want" ] && [ "$qm" = "$want" ]
           skills="$(HOME="$RUNNER_TEMP/home" CLAUDE_CONFIG_DIR="$RUNNER_TEMP/home/.claude" QUESTMASTER_STATE_ROOT="$RUNNER_TEMP/state" "$RUNNER_TEMP/state/bin/current/qm" skills status)"
           printf '%s\n' "$skills" | grep -Fq questmaster-watch-pr
-          printf '%s\n' "$skills" | grep -Fq questmaster-write-memory
+          printf '%s\n' "$skills" | grep -Fq questmaster-write-instructions
           printf '%s\n' "$skills" | grep -Fq questmaster-write-quest
           codesign --verify --deep --strict "$app"

@@ -86,11 +86,11 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	msg := message.NewServiceWithRouter(f.store, f.router)
 	logLines := func() string { return readIfPresent(fakeLog) }
 
-	// The workers' folder becomes a project with a note, which every launch of a
+	// The workers' folder becomes a project with shared instructions, which every launch of a
 	// headless worker must carry in the system prompt it hands Claude: the first
 	// one, the TUI after a jump, and the one Continue brings back.
 	const note = "Integration note: don't break \"quotes\" or $HOME.\nSecond line."
-	wantMemory := fmt.Sprintf("memory=%q", note)
+	wantInstructions := fmt.Sprintf("instructions=%q", note)
 	projectID, folder, err := state.ProjectIDForFolder(f.store.Root())
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := state.NewProjectMemoryStore(f.store.Root()).Write(projectID, note); err != nil {
+	if err := state.NewInstructionsStore(f.store.Root()).Write(state.InstructionAudienceShared, projectID, note); err != nil {
 		t.Fatal(err)
 	}
 
@@ -116,8 +116,8 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	if conversation == "" || !strings.Contains(log, "-p --input-format stream-json") {
 		t.Fatalf("worker did not start headless on a conversation of its own:\n%s", log)
 	}
-	if first := log[strings.LastIndex(log, "start pid="):]; !strings.Contains(first, wantMemory) {
-		t.Fatalf("the headless worker's system prompt lacks the project note (want %s):\n%s", wantMemory, first)
+	if first := log[strings.LastIndex(log, "start pid="):]; !strings.Contains(first, wantInstructions) {
+		t.Fatalf("the headless worker's system prompt lacks the project instructions (want %s):\n%s", wantInstructions, first)
 	}
 	if m, err := f.store.Read(worker.SessionID); err != nil || m.AgentMode() != state.ModeHeadless {
 		t.Fatalf("worker mode = %q, %v", m.AgentMode(), err)
@@ -157,8 +157,8 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	if !strings.Contains(log, "stdin closed") || !strings.Contains(tuiStart, "mode=tui") || !strings.Contains(tuiStart, "--resume "+conversation) {
 		t.Fatalf("the TUI did not resume the headless conversation %s after stopping it:\n%s", conversation, log)
 	}
-	if !strings.Contains(tuiStart, wantMemory) {
-		t.Fatalf("the TUI after the jump lost the project note (want %s):\n%s", wantMemory, tuiStart)
+	if !strings.Contains(tuiStart, wantInstructions) {
+		t.Fatalf("the TUI after the jump lost the project instructions (want %s):\n%s", wantInstructions, tuiStart)
 	}
 	waitForCapture(t, f.new, worker.SessionID, "fake claude TUI")
 	if m, err := f.store.Read(worker.SessionID); err != nil || m.AgentMode() != state.ModeTUI {
@@ -200,8 +200,8 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 		return l[strings.LastIndex(l, "start pid="):]
 	})
 	if last := logLines(); !strings.Contains(last[strings.LastIndex(last, "start pid="):], "mode=headless") ||
-		!strings.Contains(last[strings.LastIndex(last, "start pid="):], wantMemory) {
-		t.Fatalf("Continue did not bring the worker back headless with the project note (want %s):\n%s", wantMemory, last)
+		!strings.Contains(last[strings.LastIndex(last, "start pid="):], wantInstructions) {
+		t.Fatalf("Continue did not bring the worker back headless with the project instructions (want %s):\n%s", wantInstructions, last)
 	}
 	if got, err := msg.RelayFrom(ctx, master.SessionID, second.SessionID, "back again"); err != nil || got != message.DeliveryAccepted {
 		t.Fatalf("send after Continue = %q, %v", got, err)

@@ -57,10 +57,10 @@ type CmdOpts struct {
 	// MasterClass is a worker's master class, which Pi exports to the worker's
 	// extension. Empty for masters and for workers whose master has no class.
 	MasterClass string
-	// ProjectMemory is the user's local memory note for the session's project,
-	// read by the caller when the launch is built. Off adds nothing; on adds the guide
-	// and the note when it has one.
-	ProjectMemory ProjectMemory
+	// Instructions are the user's instructions for the session's role and project,
+	// read by the caller when the launch is built. Off adds nothing; on adds the
+	// framing and the slots that have text.
+	Instructions RoleInstructions
 	// StateRoot locates Questmaster-managed launch assets.
 	StateRoot string
 	// Continuing reopens an existing Questmaster session. Providers leave model
@@ -91,23 +91,27 @@ func joinSystemPrompt(base, brief string) string {
 	return base + "\n\n" + brief
 }
 
-// ProjectMemory is a session's project memory. On is true while memory is on for
-// the session's project, and the launch then carries the guide to the note even
-// when Note is blank. Note is the project's note.
-type ProjectMemory struct {
-	On   bool
-	Note string
+// RoleInstructions is a launch's instructions: the slots for its own role and
+// project. On is true for a master or worker launch, which then carries the framing
+// and guide even when every slot is empty. The general role slot is already
+// resolved: the user's text, or the built-in default when they have none.
+type RoleInstructions struct {
+	On            bool
+	GeneralShared string
+	GeneralRole   string
+	ProjectShared string
+	ProjectRole   string
 }
 
-// systemPromptForRole assembles a launch's system prompt. The project memory
-// block follows the role's own text (a master's class voice included), and a
-// worker's parent brief stays last.
-func systemPromptForRole(role SessionRole, class, master, worker, brief string, memory ProjectMemory) string {
-	block := projectMemoryBlock(memory)
+// systemPromptForRole assembles a launch's system prompt: the role's mechanics, then
+// its instructions, then (for a master) the class voice, and a worker's parent
+// brief last.
+func systemPromptForRole(role SessionRole, class, master, worker, brief string, instructions RoleInstructions) string {
+	block := RoleInstructionsBlock(role, instructions)
 	switch role {
 	case RoleWorker:
 		return joinSystemPrompt(joinSystemPrompt(worker, block), brief)
 	default:
-		return joinSystemPrompt(joinSystemPrompt(master, ClassVoice(class)), block)
+		return joinSystemPrompt(joinSystemPrompt(master, block), ClassVoice(class))
 	}
 }

@@ -83,6 +83,11 @@ func NewRootCmd(opts ...Option) *cobra.Command {
 	// when the state directory does not yet exist.
 	if o.store == nil {
 		o.store = state.OpenStore(state.StateRoot())
+		// Project memory became instructions: move an old note over, once. A failure
+		// is logged and never fails a command.
+		if err := state.MigrateMemory(o.store.Root(), os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "questmaster: warning: %v\n", err)
+		}
 	}
 	if o.client == nil {
 		o.client = newCLITmuxClient(o.store.Root())
@@ -147,7 +152,7 @@ When invoked with no subcommand, this CLI shows help.`,
 	root.AddCommand(newArtifactCmd(o.store, o.client))
 	root.AddCommand(newPRCmd(o.store, o.client))
 	root.AddCommand(newQuestCmd(o.store, o.client, o.repoRoot, router))
-	root.AddCommand(newMemoryCmd(o.store))
+	root.AddCommand(newInstructionsCmd(o.store))
 	root.AddCommand(skillsCmd)
 	root.AddCommand(newSessionCmd(o.store, o.client, o.repoRoot, router))
 	root.AddCommand(newRepoCmd(o.store, router))

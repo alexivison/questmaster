@@ -8,9 +8,11 @@ Detail lives in project skills: read the file the "Skills index" row names first
 ## Workflow
 
 - Keep `internal/agent/prompts/` focused on Questmaster role identity, session
-  mechanics, and CLI behavior. The master prompt may suggest workers; workers
-  leave non-trivial decisions to the master. User and project instructions set
-  delegation policy, reviewer cadence, models and practices.
+  mechanics, and CLI behavior. Behaviour policy (when to delegate, how a worker
+  decides) is the user's editable instructions, whose defaults live in
+  `prompts/instruction_defaults/`; keep it out of the mechanics prompts. User
+  and project instructions set delegation policy, reviewer cadence, models and
+  practices.
 - Master launches get the shared voice rules and mapped archetype from
   `internal/agent/prompts/` (Claude and Pi append the voice; Codex passes it
   through `developer_instructions`). Reclassing takes effect at the next fresh
@@ -149,16 +151,10 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped to the master and its workers, like
   `pull_requests_rev`. Unknown states are excluded and the object is omitted when all
   counts are zero. Additive (no protocol bump).
-  Memory switches are additive (no protocol bump): `memory_disabled` marks the snapshot
-  and each project row while its switch is off.
-  `memory.enable` (`{enabled: bool}`) sets the global switch. `project.memory.enable`
-  (`{project_id, enabled: bool}`) sets one listed project's switch and refuses an unknown
-  project. Both reply with `{enabled, project_id}`; `project_id` is set only for a
-  project's switch.
   `project.delete` (`{project_id}`) hides a listed project (no protocol bump): the
   project leaves the snapshot's `projects` and `unlisted_folders`, and its sessions show ungrouped.
-  It clears the name, order entry, color and memory switch, and keeps sessions, quests,
-  artifacts and the memory note. The registry keeps the folder path with a `hidden` flag, so a
+  It clears the name, order entry and color, and keeps sessions, quests,
+  artifacts and instructions. The registry keeps the folder path with a `hidden` flag, so a
   discovered repo or added folder stays hidden until `project.add` adds it again. It refuses
   an unknown project, and a project with a running session (or an unreadable tmux inventory).
   It replies `{project_id, deleted: true}`.
@@ -200,37 +196,26 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   calls on Claude, Codex and Pi, `questmaster guard check` blocks a few destructive or
   secret-reading actions unless its master approved that exact call once. A guardrail, not a
   security boundary; keep the three harnesses in step.
-- **Project memory** is the user's local Markdown note for one project:
-  `<state root>/memory/<project key>/note.md`, with `project.json` beside it naming
-  the project. The cap is 8 KiB, and the note must be UTF-8 with tabs
-  and line breaks as the only control characters. `questmaster memory show` prints
-  it (`--text` for raw). `questmaster memory edit` opens `$VISUAL`, then `$EDITOR`,
-  then `vi` on a private copy and saves it when the editor exits; `--file <path|->`
-  replaces it without an editor, for scripts. The socket has `project.memory.edit`
-  (`project_id`, `session_id`), which opens a window named `memory` in the attached
-  session (a master, a worker or a plain shell, in any project) running the same edit
-  for the project's folder. It refuses a project the tracker does not list and a
-  session it does not know, and it has no read or write method for the note. That
-  window runs the edit in an interactive shell (`$SHELL -i`, or `/bin/sh` when `SHELL`
-  is unset), so `EDITOR` and `VISUAL` exported in `.zshrc` or `.bashrc` are seen;
-  login-only files are not read. Memory is on by default. `<state root>/memory/settings.json` holds the switches,
-  `{"enabled": bool, "projects": {"<project ID>": {"enabled": bool}}}`: `enabled` is the
-  global switch and each project entry is that project's switch. A missing file, key or
-  entry means on. A file that cannot be read counts as on at launch and in the tracker,
-  and a write refuses to replace it. A fresh launch of a master or worker (a headless
-  one included) gets the note framed in its system prompt
-  (`internal/agent/prompts/project_memory.md`) only while both switches are on; shells do
-  not. While both switches are on, that block also opens with a guide to the note, even
-  when the note is blank (`internal/agent/prompts/memory_guide.md`).
-  The framing ranks sources: the user's messages, repository rules, the note, the global
-  instruction files, then the agent's own memory, with the global safety rules holding over the note.
-  `questmaster memory enable|disable` sets a project's switch (`--project`, else the
-  current directory's project), or the global one with `--global`. Show and edit work
-  whatever the switches say. A fresh launch picks up a changed note. Continue and restart
-  resume the recorded conversation instead: Claude and Codex keep the note they recorded
-  until compaction; on Pi a changed note comes as a labelled update and a cleared one as a
-  removed-section addendum, both until compaction. Compaction keeps the note on Codex and
-  Pi by source, and on Claude by its binary; Claude is not yet live-tested.
+- **Instructions** are the user's local Markdown for the agents Questmaster launches: how they want
+  work done and project facts the repository lacks. Six slots, scope × audience: general
+  (`<state root>/instructions/<audience>.md`) or project (`instructions/<project key>/<audience>.md`,
+  with `project.json`), audience `shared`, `master` or `worker`. A fresh master or worker launch
+  (headless too) gets its own role's slots, general first (shared, then role), in one system-prompt
+  block after the mechanics (`internal/agent/prompts/instructions.md`); shells get none. General
+  `master` and `worker` start from the embedded `prompts/instruction_defaults/` text, which a saved
+  file replaces; every other slot starts empty, and an empty slot is the off switch (there are no
+  switches). No slot outranks another: a clash is settled by what the text says, else by asking the
+  user. The framing ranks the cross-source order: the user's messages, repository rules, instructions,
+  global instruction files, the agent's own memory, with the global safety rules over instructions.
+  Agents change instructions only on the user's ask or yes, via the `questmaster-write-instructions`
+  skill. `questmaster instructions show|edit|reset [--audience shared|master|worker]
+  [--global|--project <path>]`. The old project memory note moves to a project's `shared.md` once
+  (`state.MigrateMemory`, run at CLI start). Socket (protocol 4): `instructions.edit {audience,
+  project_id?, session_id}` opens an `instructions` editor window and replies `{audience,
+  project_id?, session_id, window_id}`; `instructions.reset {audience, project_id?}` removes the file;
+  both refuse an unknown audience, project or session. The snapshot's top-level `instructions` and
+  each project row's `instructions` are `{shared?, master?, worker?: true}` for the slots with a
+  file, omitted when none. Detail: `tmux-lifecycle` `references/instructions.md`.
 
 ## Swift app
 

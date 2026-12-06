@@ -10,8 +10,7 @@ struct ProjectDeleteConfirmation: Identifiable {
     let spec: DestructiveConfirmation
 }
 
-/// One project's settings page: its display name and colour, edited in place, and the Memory section's switch and Edit
-/// memory action. The page reads its project from the runtime store, so it follows each snapshot. The sheet selects a
+/// One project's settings page: its display name and colour, edited in place, and the Edit instructions action. The page reads its project from the runtime store, so it follows each snapshot. The sheet selects a
 /// project with `show`, and `leave` saves what was typed before another page takes the sheet.
 ///
 /// The keys are `SettingsKeys`, applied to the focused stop (`ProjectPageStop`): j and k move between the stops, h and l cycle
@@ -31,12 +30,10 @@ final class ProjectSettingsModel: ObservableObject {
     @Published private(set) var isTypingName = false
     @Published var nameNonce = 0
     @Published var errorMessage: String?
-    /// True from the switch's send until its reply, so a second press can't send a second change.
-    @Published private(set) var isSavingMemory = false
-    /// True from the Edit memory send until its reply, so a second press can't open a second editor window.
-    @Published private(set) var isOpeningMemory = false
-    /// Closes Settings once the memory editor's window is open, so the terminal shows it. The sheet sets it.
-    var onMemoryOpened: (() -> Void)?
+    /// True from the Edit instructions send until its reply, so a second press can't open a second editor window.
+    @Published private(set) var isOpeningInstructions = false
+    /// Closes Settings once the instructions editor's window is open, so the terminal shows it. The sheet sets it.
+    var onInstructionsOpened: (() -> Void)?
     /// The Delete row's confirmation, a child modal over the page until it is answered.
     @Published var deleteConfirmation: ProjectDeleteConfirmation?
     /// True from a confirmed delete's send until its reply, so a second Return can't send a second delete.
@@ -65,9 +62,9 @@ final class ProjectSettingsModel: ObservableObject {
         isTypingName || color.mode == .search
     }
 
-    /// The Edit memory action's availability for this project and the attached session.
-    var memoryEdit: ProjectMemoryEditAvailability {
-        ProjectMemoryEdit.availability(
+    /// The Edit instructions action's availability for this project and the attached session.
+    var instructionsEdit: ProjectInstructionsEditAvailability {
+        ProjectInstructionsEdit.availability(
             projectID: projectID,
             attachedSessionID: runtime.avatarAttachedSessionID,
             sessions: runtime.snapshot.tracker.repos.flatMap(\.sessions)
@@ -135,8 +132,8 @@ final class ProjectSettingsModel: ObservableObject {
         focus = focus.moved(by: delta)
     }
 
-    /// Return on the focused stop: the name enters typing, the colour starts its search, the switch flips, and Edit memory
-    /// opens the note.
+    /// Return on the focused stop: the name enters typing, the colour starts its search, and Edit instructions
+    /// opens the project's shared instructions.
     func activate() {
         switch focus {
         case .name:
@@ -146,10 +143,8 @@ final class ProjectSettingsModel: ObservableObject {
             let before = color.mode
             color.startSearch(.editCurrent)
             colorFocus.follow(from: before, to: color.mode)
-        case .memory:
-            toggleMemory()
-        case .editMemory:
-            editMemory()
+        case .editInstructions:
+            editInstructions()
         case .delete:
             requestDelete()
         }
@@ -234,42 +229,25 @@ final class ProjectSettingsModel: ObservableObject {
         commitColor()
     }
 
-    /// The Enable Memory switch: the project's opposite state, sent until its reply.
-    func toggleMemory() {
-        guard let project, !isSavingMemory else {
-            return
-        }
-        do {
-            let request = try MemorySettings.projectSwitchRequest(project: project)
-            errorMessage = nil
-            isSavingMemory = true
-            send(request) { [weak self] in
-                self?.isSavingMemory = false
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    /// Opens the project's memory note in the attached session's terminal, then closes Settings so the editor's window
-    /// shows. A failure shows in the sheet's error row.
-    func editMemory() {
-        guard case .available(let target) = memoryEdit, !isOpeningMemory else {
+    /// Opens the project's shared instructions in the attached session's terminal, then closes Settings so the editor's
+    /// window shows. A failure shows in the sheet's error row.
+    func editInstructions() {
+        guard case .available(let target) = instructionsEdit, !isOpeningInstructions else {
             return
         }
         errorMessage = nil
         do {
-            let request = try ServeMutationRequests.projectMemoryEdit(projectID: target.projectID, sessionID: target.sessionID)
-            isOpeningMemory = true
+            let request = try ServeMutationRequests.instructionsEdit(audience: "shared", projectID: target.projectID, sessionID: target.sessionID)
+            isOpeningInstructions = true
             mutationClient.send(request) { [weak self] result in
                 DispatchQueue.main.async {
                     guard let self else {
                         return
                     }
-                    self.isOpeningMemory = false
+                    self.isOpeningInstructions = false
                     switch result {
                     case .success:
-                        self.onMemoryOpened?()
+                        self.onInstructionsOpened?()
                     case .failure(let error):
                         self.errorMessage = error.localizedDescription
                     }

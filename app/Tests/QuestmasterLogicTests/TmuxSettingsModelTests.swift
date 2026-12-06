@@ -39,7 +39,7 @@ struct TmuxSettingsModelTests {
         try expect(reloaded.running && reloaded.errors.isEmpty, "reload fixture should decode")
         let restarted = try TmuxServerRestart.decodeResponse(fixture("tmux_server_restart_response_envelope.json"))
         try expect(restarted.refused && restarted.sessions == 1, "restart refusal should decode")
-        let failed = try TmuxConfigCheck.decodeResponse(Data(#"{"protocol_version":3,"type":"response","ok":true,"topic":"tmux.config.check","data":{"ok":false,"errors":["/tmp/example.conf:7: unknown option"],"effective_label":"questmaster"}}"#.utf8))
+        let failed = try TmuxConfigCheck.decodeResponse(Data(#"{"protocol_version":4,"type":"response","ok":true,"topic":"tmux.config.check","data":{"ok":false,"errors":["/tmp/example.conf:7: unknown option"],"effective_label":"questmaster"}}"#.utf8))
         try expect(!failed.ok && failed.errors == ["/tmp/example.conf:7: unknown option"], "file and line errors should survive decoding")
         try expect((try? TmuxConfigStatus.decodeResponse(Data(#"{"data":{"running":"yes"}}"#.utf8))) == nil, "invalid status should fail decoding")
         try expect((try? TmuxConfigCheck.decodeResponse(Data(#"{"data":{"ok":false,"errors":"bad"}}"#.utf8))) == nil, "invalid check should fail decoding")

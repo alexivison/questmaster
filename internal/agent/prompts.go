@@ -9,8 +9,11 @@ import (
 // as plain markdown instead of Go string literals. Each file holds one
 // self-contained fragment; the numbered "common guide", "quest guide" and
 // "artifact guide" rules are appended by the role prompts below, and the
-// memory guide is framed with the project memory block, so the shared
-// fragments stay unnumbered and reusable across roles.
+// instructions fragment frames the user's instructions, so the shared
+// fragments stay unnumbered and reusable across roles. The role prompts hold
+// Questmaster's mechanics only. Behaviour policy (when to delegate, how a
+// worker decides) is the user's editable instructions, whose defaults live in
+// prompts/instruction_defaults.
 
 //go:embed prompts/artifact_guide.md
 var artifactGuideMD string
@@ -21,17 +24,20 @@ var commonGuideMD string
 //go:embed prompts/quest_guide.md
 var questGuideMD string
 
-//go:embed prompts/memory_guide.md
-var memoryGuideMD string
-
 //go:embed prompts/master.md
 var masterPromptMD string
 
 //go:embed prompts/worker.md
 var workerPromptMD string
 
-//go:embed prompts/project_memory.md
-var projectMemoryMD string
+//go:embed prompts/instructions.md
+var instructionsMD string
+
+//go:embed prompts/instruction_defaults/master.md
+var defaultMasterInstructionsMD string
+
+//go:embed prompts/instruction_defaults/worker.md
+var defaultWorkerInstructionsMD string
 
 var artifactPromptGuide = strings.TrimSpace(artifactGuideMD)
 
@@ -39,10 +45,6 @@ var artifactPromptGuide = strings.TrimSpace(artifactGuideMD)
 var commonPromptGuide = strings.TrimSpace(commonGuideMD)
 
 var questPromptGuide = strings.TrimSpace(questGuideMD)
-
-// memoryPromptGuide says where the project memory note is. The project memory
-// block carries it only while memory is on for the session's project.
-var memoryPromptGuide = strings.TrimSpace(memoryGuideMD)
 
 // masterPrompt is the canonical system prompt for master sessions.
 var masterPrompt = strings.TrimRight(masterPromptMD, "\n") + `
@@ -116,16 +118,42 @@ func ClassVoice(class string) string {
 	}, "\n\n")
 }
 
-// projectMemoryBlock frames a session's project memory. While memory is on it
-// leads with the guide to the note, even when the note is blank, and then frames
-// the note. With memory off it adds nothing.
-func projectMemoryBlock(memory ProjectMemory) string {
-	if !memory.On {
+// DefaultInstructions returns the built-in general instructions for role
+// ("master" or "worker"), which apply until the user saves their own. Any other
+// role has none.
+func DefaultInstructions(role string) string {
+	switch role {
+	case "master":
+		return defaultMasterInstructionsMD
+	case "worker":
+		return defaultWorkerInstructionsMD
+	}
+	return ""
+}
+
+// RoleInstructionsBlock frames a launch's instructions: the framing, which holds
+// the guide, the ranking and the editing rules and is present even when every slot is
+// empty, then the slots that have text, each in its own tag: general shared, general
+// for the role, project shared, project for the role. A launch with instructions off
+// adds nothing.
+func RoleInstructionsBlock(role SessionRole, instructions RoleInstructions) string {
+	if !instructions.On {
 		return ""
 	}
-	note := strings.TrimSpace(memory.Note)
-	if note == "" {
-		return memoryPromptGuide
+	name := "master"
+	if role == RoleWorker {
+		name = "worker"
 	}
-	return memoryPromptGuide + "\n\n" + strings.Replace(strings.TrimSpace(projectMemoryMD), "{note}", note, 1)
+	parts := []string{strings.ReplaceAll(strings.TrimSpace(instructionsMD), "{role}", name)}
+	for _, slot := range []struct{ tag, text string }{
+		{"general-shared-instructions", instructions.GeneralShared},
+		{"general-" + name + "-instructions", instructions.GeneralRole},
+		{"project-shared-instructions", instructions.ProjectShared},
+		{"project-" + name + "-instructions", instructions.ProjectRole},
+	} {
+		if text := strings.TrimSpace(slot.text); text != "" {
+			parts = append(parts, "<"+slot.tag+">\n"+text+"\n</"+slot.tag+">")
+		}
+	}
+	return strings.Join(parts, "\n\n")
 }

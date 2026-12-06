@@ -1,0 +1,8 @@
+{
+  "id": "instructions-reset-request",
+  "method": "instructions.reset",
+  "data": {
+    "audience": "worker"
+  },
+  "protocol_version": 4
+}

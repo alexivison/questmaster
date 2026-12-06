@@ -182,7 +182,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 		agentResume = make(map[agent.Role]resumeInfo, len(bindings))
 		manifestAgents = make([]state.AgentManifest, 0, len(bindings))
 		masterClass := s.parentMasterClass(opts.MasterID)
-		projectMemory := s.projectMemoryFor(cwd)
+		instructions := s.instructionsFor(agentRole, cwd)
 
 		for _, binding := range bindings {
 			provider := binding.Agent
@@ -214,7 +214,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				Role:            agentRole,
 				Class:           opts.Class,
 				MasterClass:     masterClass,
-				ProjectMemory:   projectMemory,
+				Instructions:    instructions,
 				StateRoot:       s.Store.Root(),
 				Model:           model,
 				ReasoningEffort: reasoningEffort,

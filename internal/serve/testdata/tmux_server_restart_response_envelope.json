@@ -1,5 +1,5 @@
 {
-  "protocol_version": 3,
+  "protocol_version": 4,
   "type": "response",
   "id": "tmux-server-restart-request",
   "ok": true,

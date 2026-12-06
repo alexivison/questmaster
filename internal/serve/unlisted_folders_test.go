@@ -47,7 +47,7 @@ func (fx unlistedFixture) addSession(t *testing.T, index int, cwd string) {
 // build runs the same pass the tracker payload uses.
 func (fx unlistedFixture) build(t *testing.T) []UnlistedFolderSnapshot {
 	t.Helper()
-	_, unlisted, err := buildProjectSnapshots(fx.store, state.NewProjectResolver(), nil, nil, state.MemorySettings{})
+	_, unlisted, err := buildProjectSnapshots(fx.store, state.NewProjectResolver(), nil, nil)
 	if err != nil {
 		t.Fatalf("build project snapshots: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestAddingAnUnlistedFolderRemovesItFromTheList(t *testing.T) {
 
 	addProjectFolder(t, fx.server(), scratch, "", "")
 
-	projects, unlisted, err := buildProjectSnapshots(fx.store, state.NewProjectResolver(), nil, nil, state.MemorySettings{})
+	projects, unlisted, err := buildProjectSnapshots(fx.store, state.NewProjectResolver(), nil, nil)
 	if err != nil {
 		t.Fatalf("build project snapshots: %v", err)
 	}

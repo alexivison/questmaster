@@ -1,9 +1,0 @@
-{
-  "id": "project-memory-edit-request",
-  "method": "project.memory.edit",
-  "data": {
-    "project_id": "/tmp/questmaster/.git",
-    "session_id": "qm-demo"
-  },
-  "protocol_version": 3
-}

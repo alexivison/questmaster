@@ -1,9 +1,0 @@
-{
-  "id": "project-memory-enable-request",
-  "method": "project.memory.enable",
-  "data": {
-    "project_id": "/tmp/questmaster/.git",
-    "enabled": false
-  },
-  "protocol_version": 3
-}

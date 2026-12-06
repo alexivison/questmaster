@@ -20,7 +20,7 @@ public struct ServeMutationRequest: Equatable {
     public let data: [String: String]
     /// List-valued fields, such as a reorder's project IDs, sent as JSON arrays.
     public let lists: [String: [String]]
-    /// Switch fields, sent as JSON booleans, as the memory switches require.
+    /// Switch fields, sent as JSON booleans.
     public let flags: [String: Bool]
     /// Whole-number fields, sent as JSON numbers, such as the session health limit.
     public let numbers: [String: Int]
@@ -327,31 +327,21 @@ public enum ServeMutationRequests {
         return ServeMutationRequest(method: "project.reorder", lists: ["project_ids": ids])
     }
 
-    /// Deletes a project from the user's view: the backend hides it and forgets its name, order, color and memory switch. It
+    /// Deletes a project from the user's view: the backend hides it and forgets its name, order and color. It
     /// refuses a project the tracker does not list, and one with a session running.
     public static func projectDelete(projectID: String) throws -> ServeMutationRequest {
         ServeMutationRequest(method: "project.delete", data: ["project_id": try required("project_id", projectID)])
     }
 
-    /// Opens the project's memory note in an editor window of the attached session, which may be in any project. The backend
-    /// refuses a project the tracker does not list, and a session it does not know.
-    public static func projectMemoryEdit(projectID: String, sessionID: String) throws -> ServeMutationRequest {
-        ServeMutationRequest(method: "project.memory.edit", data: [
+    /// Opens a project's instructions for one audience (`shared`, `master` or `worker`) in an editor window of the attached
+    /// session, which may be in any project. The backend refuses a project the tracker does not list, an unknown audience and
+    /// a session it does not know.
+    public static func instructionsEdit(audience: String, projectID: String, sessionID: String) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "instructions.edit", data: [
+            "audience": try required("audience", audience),
             "project_id": try required("project_id", projectID),
             "session_id": try required("session_id", sessionID),
         ])
-    }
-
-    /// The global memory switch. Off stops every project's note from being added to a new session.
-    public static func memoryEnable(enabled: Bool) -> ServeMutationRequest {
-        ServeMutationRequest(method: "memory.enable", flags: ["enabled": enabled])
-    }
-
-    /// One project's memory switch. Its note is added to a new session only while this and the global switch are on.
-    public static func projectMemoryEnable(projectID: String, enabled: Bool) throws -> ServeMutationRequest {
-        ServeMutationRequest(method: "project.memory.enable", data: [
-            "project_id": try required("project_id", projectID),
-        ], flags: ["enabled": enabled])
     }
 
     /// The session health hand-off limit, in tokens: the context size at which a session's health reaches 0. The backend

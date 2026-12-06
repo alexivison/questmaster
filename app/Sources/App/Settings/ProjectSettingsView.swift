@@ -1,16 +1,16 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The Project settings page's layout: the display name and colour, edited in place, then the Memory section. A name saves
-/// when its typing ends, and a colour saves as it is picked; the Memory section's switch and Edit memory action sit under them.
+/// The Project settings page's layout: the display name and colour, edited in place, then the Instructions section. A name saves
+/// when its typing ends, and a colour saves as it is picked; the Edit instructions action sits under them.
 enum ProjectSettingsMetrics {
     static let editButtonWidth: CGFloat = 160
-    /// From the name and colour rows to the Memory section, and from the Memory section to the Delete row: a group of blocks apart.
+    /// From the name and colour rows to the Instructions section, and from the Instructions section to the Delete row: a group of blocks apart.
     static let blockGap = Space.group
 }
 
 /// Settings > one project. The Projects list opens it, and the sidebar lists it under Projects. Its breadcrumb goes back to the
-/// list. It edits the project's display name and colour in place, holds the Memory section, and ends with the Delete row.
+/// list. It edits the project's display name and colour in place, holds the Instructions section, and ends with the Delete row.
 struct ProjectSettingsView: View {
     @ObservedObject var model: ProjectSettingsModel
     /// Goes back to the Projects list: the breadcrumb's arrow and its "Projects" link.
@@ -43,11 +43,10 @@ struct ProjectSettingsView: View {
             }
             VStack(alignment: .leading, spacing: Space.section) {
                 SettingsSectionHeading(
-                    title: "Memory",
-                    subtitle: "The note is added to this project's sessions when they start."
+                    title: "Instructions",
+                    subtitle: "Shared instructions are added to this project's sessions when they start."
                 )
-                memoryRow
-                editMemoryRow
+                editInstructionsRow
             }
             deleteRow
         }
@@ -87,32 +86,16 @@ struct ProjectSettingsView: View {
         .background(FocusSink(nonce: model.colorFocus.sinkNonce))
     }
 
-    private var memoryRow: some View {
-        SettingsPageRow(
-            title: "Enable Memory",
-            description: "Disabling memory stops this project's note from being added to its sessions."
-        ) {
-            Toggle("Enable Memory", isOn: Binding(
-                get: { model.project?.memoryDisabled == false },
-                set: { _ in model.toggleMemory() }
-            ))
-            .labelsHidden()
-            .toggleStyle(SettingsSwitchStyle())
-            .settingsSwitchFocusRing(model.focus == .memory)
-            .disabled(model.isSavingMemory)
-        }
-    }
-
     /// The page's one action, in the row where the mock's refresh box sits. It stays disabled, with the reason beside it,
     /// until a Questmaster session is attached.
-    private var editMemoryRow: some View {
-        let availability = model.memoryEdit
-        return SettingsPageRow(title: "Memory note", description: memoryCaption(availability)) {
-            Button("Edit memory", action: model.editMemory)
+    private var editInstructionsRow: some View {
+        let availability = model.instructionsEdit
+        return SettingsPageRow(title: "Shared instructions", description: instructionsCaption(availability)) {
+            Button("Edit instructions", action: model.editInstructions)
                 .buttonStyle(OutlineButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
-                .disabled(!availability.isAvailable || model.isOpeningMemory)
+                .disabled(!availability.isAvailable || model.isOpeningInstructions)
         }
-        .settingsRowHighlight(model.focus == .editMemory ? .highlighted : .rest)
+        .settingsRowHighlight(model.focus == .editInstructions ? .highlighted : .rest)
     }
 
     /// The page's last row: the project's removal, with its one line and a red Delete. Return on the stop, or the button,
@@ -120,7 +103,7 @@ struct ProjectSettingsView: View {
     private var deleteRow: some View {
         SettingsPageRow(
             title: "Delete project",
-            description: "Removes this project from the Projects list and the tracker. Its sessions, quests and memory note are kept."
+            description: "Removes this project from the Projects list and the tracker. Its sessions, quests and instructions are kept."
         ) {
             Button("Delete", action: model.requestDelete)
                 .buttonStyle(DangerButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
@@ -129,14 +112,14 @@ struct ProjectSettingsView: View {
         .settingsRowHighlight(model.focus == .delete ? .highlighted : .rest)
     }
 
-    private func memoryCaption(_ availability: ProjectMemoryEditAvailability) -> String {
+    private func instructionsCaption(_ availability: ProjectInstructionsEditAvailability) -> String {
         switch availability {
         case .available:
-            return "Opens the note in an editor in the attached session's terminal."
+            return "Opens the instructions in an editor in the attached session's terminal."
         case .unavailable(.noProject):
             return "This project is no longer listed."
         case .unavailable(.noAttachedSession):
-            return "Attach a Questmaster session to edit this project's memory."
+            return "Attach a Questmaster session to edit this project's instructions."
         }
     }
 }

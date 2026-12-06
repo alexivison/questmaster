@@ -45,7 +45,7 @@ has been up that long qualifies); and a screen that is not an empty input box.
    wait for the old pane process to exit (killed by PID after 5 s). The flag is left to expire (30 s)
    rather than cleared, since the old process's hook may run after the respawn.
 5. **Launch** `respawnAgent` with mode `headless`: the saved launch (`buildSavedLaunch`) resumes the
-   conversation with the same prompt, memory note, model and effort flags, and records the mode.
+   conversation with the same prompt, instructions, model and effort flags, and records the mode.
 6. **Record**: the row is seeded `starting`, and a `mode` feed entry is written.
 
 A failure after the TUI has stopped leaves the manifest at `tui` with a dead pane, which Continue

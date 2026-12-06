@@ -55,7 +55,7 @@ func useAgentRegistry(t *testing.T, svc *Service, name, cli string) {
 // maxNote returns a note of exactly the 8 KiB limit made of unit repeated. It
 // starts and ends with a visible character, which a stored note is trimmed to.
 func maxNote(unit string) string {
-	n := state.ProjectMemoryNoteLimit
+	n := state.InstructionsLimit
 	return strings.Repeat(unit, n/len(unit)+1)[:n-1] + "."
 }
 
@@ -128,7 +128,7 @@ func runLaunch(t *testing.T, command string) agentRun {
 }
 
 // assertStagedLaunch checks one agent launch, as tmux received it and as the
-// agent receives it. note is the project memory note the launch carries.
+// agent receives it. note is the project's shared instructions the launch carries.
 func assertStagedLaunch(t *testing.T, agentName string, launch callRecord, runtimeDir, cwd, note string, overflows bool) {
 	t.Helper()
 	sent := launch.sent[len(launch.sent)-1]
@@ -175,7 +175,7 @@ func assertStagedLaunch(t *testing.T, agentName string, launch callRecord, runti
 	if direct.env != viaScript.env {
 		t.Fatalf("staged environment differs from the unstaged launch:\n%s", envDiff(direct.env, viaScript.env))
 	}
-	framed := projectMemoryBlockOpen + "\n" + note + "\n</project-memory>"
+	framed := "<project-shared-instructions>\n" + note + "\n</project-shared-instructions>"
 	if agentName == "codex" {
 		// Codex takes the prompt as a TOML string, Go-quoted.
 		quoted := strconv.Quote(framed)
@@ -207,7 +207,7 @@ func equalStrings(a, b []string) bool {
 	return true
 }
 
-// A launch carries the project memory note in its system prompt. With the
+// A launch carries the project's shared instructions in its system prompt. With the
 // largest note, or a note that shell quoting expands, the command passes the
 // size tmux accepts, so every launch goes to tmux as a short command that runs
 // a private script. Masters and workers on each harness.
@@ -225,8 +225,8 @@ func TestStartStagesLaunchCommandsPastTheTmuxLimit(t *testing.T) {
 			for _, note := range stagingNotes() {
 				t.Run(note.name, func(t *testing.T) {
 					masterCwd, workerCwd := t.TempDir(), t.TempDir()
-					addMemoryFolderProject(t, svc.Store.Root(), masterCwd, note.text)
-					addMemoryFolderProject(t, svc.Store.Root(), workerCwd, note.text)
+					addSharedInstructionsProject(t, svc.Store.Root(), masterCwd, note.text)
+					addSharedInstructionsProject(t, svc.Store.Root(), workerCwd, note.text)
 
 					before := len(runner.calls)
 					master, err := svc.Start(t.Context(), StartOpts{Cwd: masterCwd, Class: "paladin"})
@@ -276,7 +276,7 @@ func TestContinueAndRestartStageLaunchCommands(t *testing.T) {
 			svc.Now = uniqueSessionClock()
 			useAgentRegistry(t, svc, "claude", writeFakeAgent(t))
 			cwd := t.TempDir()
-			addMemoryFolderProject(t, svc.Store.Root(), cwd, note)
+			addSharedInstructionsProject(t, svc.Store.Root(), cwd, note)
 			started, err := svc.Start(t.Context(), StartOpts{Cwd: cwd, Class: "paladin", ResumeIDs: map[string]string{"claude": "resume-1"}})
 			if err != nil {
 				t.Fatal(err)
@@ -382,8 +382,8 @@ exec sleep 600
 	ctx := t.Context()
 	masterCwd, workerCwd := t.TempDir(), t.TempDir()
 	masterNote, workerNote := stagingNotes()[2].text, stagingNotes()[1].text
-	addMemoryFolderProject(t, svc.Store.Root(), masterCwd, masterNote)
-	addMemoryFolderProject(t, svc.Store.Root(), workerCwd, workerNote)
+	addSharedInstructionsProject(t, svc.Store.Root(), masterCwd, masterNote)
+	addSharedInstructionsProject(t, svc.Store.Root(), workerCwd, workerNote)
 
 	master, err := svc.Start(ctx, StartOpts{Cwd: masterCwd, Class: "paladin"})
 	if err != nil {
@@ -404,7 +404,7 @@ exec sleep 600
 		if err != nil {
 			t.Fatal(err)
 		}
-		framed := projectMemoryBlockOpen + "\n" + launch.note + "\n</project-memory>"
+		framed := "<project-shared-instructions>\n" + launch.note + "\n</project-shared-instructions>"
 		found := false
 		for _, arg := range strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00") {
 			found = found || strings.Contains(arg, framed)

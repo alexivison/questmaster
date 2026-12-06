@@ -76,8 +76,6 @@ extension SettingsSection {
             return "Models and Reasoning"
         case .projects, .project:
             return "Projects"
-        case .memory:
-            return "Memory"
         case .tmux:
             return "Tmux"
         case .display:
@@ -91,8 +89,6 @@ extension SettingsSection {
             return .settingsModelsBrain
         case .projects, .project:
             return .settingsProjectsFolder
-        case .memory:
-            return .artifactMarkdownNotebook
         case .tmux:
             return .discShellTerminal
         case .display:
@@ -191,8 +187,6 @@ struct SettingsSheetView: View {
                 SettingsProjectsView(model: model.projects)
             case .project:
                 ProjectSettingsView(model: model.projectSettings, onBack: { model.leaveProjectPage() })
-            case .memory:
-                MemoryPageView(model: model.memory)
             case .tmux:
                 TmuxSettingsView(model: model.tmux)
             case .display:
@@ -388,7 +382,6 @@ final class SettingsSheetModel: ObservableObject {
     @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
     let projects: SettingsProjectsModel
     let projectSettings: ProjectSettingsModel
-    let memory: MemoryPageModel
     let health: SessionHealthSettingsModel
     let tmux: TmuxSettingsPageModel
     /// The pages' changes redraw the sheet too, since its error row belongs to the sheet.
@@ -425,19 +418,17 @@ final class SettingsSheetModel: ObservableObject {
         effortRequestIDs = Array(repeating: 0, count: rowCount)
         projects = SettingsProjectsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         projectSettings = ProjectSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
-        memory = MemoryPageModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         health = SessionHealthSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         tmux = TmuxSettingsPageModel(mutationClient: presentation.mutationClient, openEditor: presentation.openTmuxConfig)
         childChanges = [
             projects.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             projectSettings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
-            memory.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             health.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
         ]
         projects.onOpenProject = { [weak self] projectID in
             self?.selectSection(.project(projectID))
         }
-        projectSettings.onMemoryOpened = { [weak self] in
+        projectSettings.onInstructionsOpened = { [weak self] in
             self?.close()
         }
         projectSettings.onDeleted = { [weak self] in
@@ -447,7 +438,7 @@ final class SettingsSheetModel: ObservableObject {
 
     /// A page's failed save, whichever page it came from, shows in the sheet's error row.
     var visibleError: String? {
-        errorMessage ?? projects.errorMessage ?? projectSettings.errorMessage ?? memory.errorMessage ?? health.errorMessage
+        errorMessage ?? projects.errorMessage ?? projectSettings.errorMessage ?? health.errorMessage
     }
 
     var isAvailabilityLoaded: Bool { availability != nil }
@@ -708,7 +699,7 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     /// Every page opens on its first stop, highlighted: Models on its master model, or on its agent switch while the agent is
-    /// off; Projects, Memory and Tmux on their first row or action; Display on its attached sprite size. A project's page
+    /// off; Projects and Tmux on their first row or action; Display on its attached sprite size. A project's page
     /// sets its own.
     private func showFirstStop(of page: SettingsSection) {
         switch page {
@@ -719,8 +710,6 @@ final class SettingsSheetModel: ObservableObject {
             focusedAvailabilityToggleAgent = canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
         case .projects:
             projects.showFirstRow()
-        case .memory:
-            memory.showFirstRow()
         case .tmux:
             tmux.showFirstAction()
         case .display:
@@ -901,7 +890,7 @@ final class SettingsSheetModel: ObservableObject {
             return projectSettings.isEditing
         case .display:
             return reviewerEditing
-        case .projects, .memory, .tmux:
+        case .projects, .tmux:
             return false
         }
     }
@@ -954,8 +943,6 @@ final class SettingsSheetModel: ObservableObject {
             projects.submit()
         case .project:
             projectSettings.activate()
-        case .memory:
-            memory.submit()
         case .display:
             if displayStop == .reviewer {
                 beginReviewerEditing()
@@ -1006,7 +993,7 @@ final class SettingsSheetModel: ObservableObject {
             sinkNonce += 1
         case .display:
             endReviewerEditing()
-        case .projects, .memory, .tmux:
+        case .projects, .tmux:
             break
         }
     }
@@ -1021,8 +1008,6 @@ final class SettingsSheetModel: ObservableObject {
         case .project:
             sinkNonce += 1
             projectSettings.moveStop(by: delta)
-        case .memory:
-            memory.moveHighlight(by: delta)
         case .tmux:
             tmux.moveFocus(delta)
         case .display:
@@ -1045,8 +1030,6 @@ final class SettingsSheetModel: ObservableObject {
             }
         case .project:
             projectSettings.cycleColor(delta)
-        case .memory:
-            memory.cycle(delta)
         case .projects, .tmux:
             break
         }
@@ -1128,7 +1111,7 @@ final class SettingsSheetModel: ObservableObject {
             return handlePickerKey(press)
         case .project:
             return projectSettings.handleColorKey(press)
-        case .projects, .memory, .display, .tmux:
+        case .projects, .display, .tmux:
             return false
         }
     }
