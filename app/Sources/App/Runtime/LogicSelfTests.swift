@@ -9913,11 +9913,11 @@ enum LogicSelfTests {
         client.start(onUpdate: { _ in })
         defer { client.stop() }
 
-        // With the fast 0.01 s delay this window would hold dozens of attempts; the slow delay allows three.
-        Thread.sleep(forTimeInterval: 0.6)
+        // With the fast 0.01 s delay this window would hold dozens of attempts; the slow delay allows at most seven.
+        Thread.sleep(forTimeInterval: 1.5)
         let attempts = connects.value
         try expect(attempts >= 2, "the client should connect again after the slow retry, got \(attempts) connects")
-        try expect(attempts <= 4, "an oversized line should retry only at the slow delay, got \(attempts) connects in 0.6 s")
+        try expect(attempts <= 7, "an oversized line should retry only at the slow delay, got \(attempts) connects in 1.5 s")
     }
 
     /// An ordinary drop (the daemon hangs up) still reconnects on the fast schedule, whatever the oversized delay.
