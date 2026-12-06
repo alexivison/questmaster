@@ -112,6 +112,7 @@ enum LogicSelfTests {
         ("testPanelHeadersSpaceTheirElementsTenAndTwentyUnderTheTitle", testPanelHeadersSpaceTheirElementsTenAndTwentyUnderTheTitle),
         ("testTheAttachedDotSitsBesideTheDiscWholeAndOnTheRightPlate", testTheAttachedDotSitsBesideTheDiscWholeAndOnTheRightPlate),
         ("testTrackerRuntimeProjection", TrackerRuntimeProjectionTests.run),
+        ("testTrackerEventCostFixture", TrackerEventCostBenchmark.testFixtureAndCounts),
         ("testTrackerBandPrecedence", testTrackerBandPrecedence),
         ("testPortraitStatusFollowsTheFilterValues", testPortraitStatusFollowsTheFilterValues),
         ("testPlateAndCircleStatusDrawsOnlyForActiveStatuses", testPlateAndCircleStatusDrawsOnlyForActiveStatuses),
@@ -396,6 +397,16 @@ enum LogicSelfTests {
                 exit(0)
             } catch {
                 fputs("Tracker update benchmark failed: \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
+        if ProcessInfo.processInfo.environment["QUESTMASTER_EVENT_COST_BENCHMARK"] == "1" {
+            do {
+                try TrackerEventCostBenchmark.run()
+                exit(0)
+            } catch {
+                fputs("Tracker event cost benchmark failed: \(error)\n", stderr)
                 exit(1)
             }
         }
