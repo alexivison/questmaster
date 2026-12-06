@@ -1,79 +1,49 @@
 //go:build linux || darwin
 
-package state
+package state_test
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 func BenchmarkDiscoverSessions(b *testing.B) {
-	s := newBenchmarkStore(b, 100)
+	// A sub-benchmark body runs again for each b.N it tries, so a root is built
+	// once, on first use, and owned by the parent, which outlives those runs.
+	parent := b
+	stores := map[int]*state.Store{}
+	for _, count := range []int{100, 500, 2000} {
+		b.Run(fmt.Sprintf("manifests=%d", count), func(b *testing.B) {
+			s := stores[count]
+			if s == nil {
+				s = statetest.SeedStoppedSessions(parent, filepath.Join(parent.TempDir(), "state"), count).Store
+				stores[count] = s
+			}
 
-	b.ReportAllocs()
-	b.ResetTimer()
+			// Freshly written files read slowly the first time (the OS scans
+			// them), which would swamp a one-iteration run. Read them once.
+			if _, err := s.DiscoverSessions(); err != nil {
+				b.Fatalf("DiscoverSessions: %v", err)
+			}
 
-	for i := 0; i < b.N; i++ {
-		sessions, err := s.DiscoverSessions()
-		if err != nil {
-			b.Fatalf("DiscoverSessions: %v", err)
-		}
-		if len(sessions) != 100 {
-			b.Fatalf("session count: got %d, want 100", len(sessions))
-		}
-	}
+			b.ReportAllocs()
+			b.ResetTimer()
 
-	b.StopTimer()
-}
+			for i := 0; i < b.N; i++ {
+				sessions, err := s.DiscoverSessions()
+				if err != nil {
+					b.Fatalf("DiscoverSessions: %v", err)
+				}
+				if len(sessions) != count {
+					b.Fatalf("session count: got %d, want %d", len(sessions), count)
+				}
+			}
 
-func newBenchmarkStore(b *testing.B, count int) *Store {
-	b.Helper()
-
-	root, err := os.MkdirTemp("", "questmaster-state-bench-*")
-	if err != nil {
-		b.Fatalf("MkdirTemp: %v", err)
-	}
-	defer func() {
-		if b.Failed() {
-			os.RemoveAll(root)
-			return
-		}
-		b.Cleanup(func() {
-			os.RemoveAll(root)
+			b.StopTimer()
 		})
-	}()
-
-	s, err := NewStore(root)
-	if err != nil {
-		b.Fatalf("NewStore: %v", err)
 	}
-
-	for i := 0; i < count; i++ {
-		path := filepath.Join(s.root, fmt.Sprintf("qm-%03d.json", i))
-		raw := fmt.Sprintf(`{
-  "session_id": "qm-%03d",
-  "created_at": "2026-03-20T10:00:00Z",
-  "updated_at": "2026-03-20T10:05:00Z",
-  "title": "session-%03d",
-  "cwd": "/tmp/qm-%03d",
-  "window_name": "qm-%03d",
-  "agents": [
-    {"name": "claude", "role": "agent", "cli": "/usr/local/bin/claude", "resume_id": "claude-%03d", "window": 1},
-    {"name": "codex", "role": "secondary", "cli": "/usr/local/bin/codex", "resume_id": "codex-%03d", "window": 0}
-  ],
-  "workers": ["qm-worker-%03d", "qm-worker-%03d"],
-  "feature_flag": true,
-  "retry_count": %d,
-  "metadata": {"index": %d, "labels": ["alpha", "beta"]},
-  "initial_prompt": "benchmark payload"
-}
-`, i, i, i, i, i, i, i, i+1, i%7, i)
-		if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
-			b.Fatalf("WriteFile(%s): %v", path, err)
-		}
-	}
-
-	return s
 }
