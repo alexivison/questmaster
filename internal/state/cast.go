@@ -137,7 +137,21 @@ func MarkRunningToolsWaitedForInput(pane *PaneState) {
 	}
 }
 
+// toolDurationsDir holds the tool-duration samples, their lock and temp file.
+// Every completed tool call rewrites them, so they stay out of the state root
+// itself: the daemon's file watcher watches the root and re-lists it on every
+// change, which costs CPU in proportion to the root's entry count. The watcher
+// does not watch this directory.
+const toolDurationsDir = "tool-stats"
+
 func toolDurationsPath(root string) string {
+	return filepath.Join(root, toolDurationsDir, "tool-durations.json")
+}
+
+// legacyToolDurationsPath is where older builds kept the samples, directly in
+// the state root. It is read when the new file does not exist, never written or
+// removed: an older qm may still write it.
+func legacyToolDurationsPath(root string) string {
 	return filepath.Join(root, "tool-durations.json")
 }
 
@@ -234,6 +248,9 @@ func loadToolDurationSamplesAt(root string) (map[ToolDurationKey][]int64, error)
 func readToolDurationFile(root string) (toolDurationFile, error) {
 	data, err := os.ReadFile(toolDurationsPath(root))
 	if errors.Is(err, os.ErrNotExist) {
+		data, err = os.ReadFile(legacyToolDurationsPath(root))
+	}
+	if errors.Is(err, os.ErrNotExist) {
 		return toolDurationFile{}, nil
 	}
 	if err != nil {
@@ -249,6 +266,9 @@ func readToolDurationFile(root string) (toolDurationFile, error) {
 func withToolDurationLock(ctx context.Context, root string, fn func() error) error {
 	if err := EnsurePrivateStateRoot(root); err != nil {
 		return fmt.Errorf("create state root: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(toolDurationsPath(root)), 0o700); err != nil {
+		return fmt.Errorf("create tool durations dir: %w", err)
 	}
 	return withFileLockContext(ctx, toolDurationsPath(root)+".lock", fn)
 }

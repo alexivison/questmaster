@@ -76,7 +76,7 @@ func TestHookCodexLargeToolEndClosesToolWithoutRetainingResponse(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, sessionID, "hook-errors.log")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected hook-errors.log: %v", err)
 	}
-	durations, err := os.ReadFile(filepath.Join(root, "tool-durations.json"))
+	durations, err := os.ReadFile(filepath.Join(root, "tool-stats", "tool-durations.json"))
 	if err != nil || !bytes.Contains(durations, []byte(`"tool":"Edit"`)) {
 		t.Fatalf("duration was not recorded: %s, %v", durations, err)
 	}
