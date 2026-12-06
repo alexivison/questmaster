@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -606,5 +607,196 @@ func TestPrune_JSONDryRun(t *testing.T) {
 	}
 	if _, err := store.Read("qm-stale"); err != nil {
 		t.Fatalf("dry-run should keep manifest: %v", err)
+	}
+}
+
+// pruneTreeFixture writes a master with workers, each with a state directory
+// and a runtime directory, and returns the master's workers.
+func pruneTreeFixture(t *testing.T, root, master string, masterAge time.Duration, workerAges map[string]time.Duration) []string {
+	t.Helper()
+	var workers []string
+	for id := range workerAges {
+		workers = append(workers, id)
+	}
+	writeManifestFile(t, root, master, map[string]any{"session_id": master, "cwd": "/tmp", "session_type": "master", "agents": []map[string]any{{"name": "claude", "role": "master", "cli": "claude"}}, "workers": workers, "runtime_dir": state.NewRuntimeDir(root, master)}, masterAge)
+	ids := append([]string{master}, workers...)
+	for id, age := range workerAges {
+		writeManifestFile(t, root, id, map[string]any{"session_id": id, "cwd": "/tmp", "parent_session": master, "runtime_dir": state.NewRuntimeDir(root, id)}, age)
+	}
+	for _, id := range ids {
+		if err := os.Mkdir(filepath.Join(root, id), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := state.EnsureRuntimeDir(state.NewRuntimeDir(root, id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return workers
+}
+
+func sessionLeftovers(root string, ids ...string) []string {
+	var left []string
+	for _, id := range ids {
+		for _, p := range []string{filepath.Join(root, id+".json"), filepath.Join(root, id), state.NewRuntimeDir(root, id)} {
+			if _, err := os.Lstat(p); err == nil {
+				left = append(left, p)
+			}
+		}
+	}
+	return left
+}
+
+func TestPruneOneRunRemovesWholeSessionTree(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv(state.StateRootEnv, root)
+	store, err := state.NewStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := 10 * 24 * time.Hour
+	var ids []string
+	for _, m := range []string{"qm-m1", "qm-m2"} {
+		ages := map[string]time.Duration{}
+		for _, w := range []string{"qm-" + m[3:] + "-w1", "qm-" + m[3:] + "-w2", "qm-" + m[3:] + "-w3", "qm-" + m[3:] + "-w4", "qm-" + m[3:] + "-w5"} {
+			ages[w] = old
+		}
+		ids = append(ids, m)
+		for _, w := range pruneTreeFixture(t, root, m, old, ages) {
+			ids = append(ids, w)
+		}
+	}
+	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
+	legacyRoot := filepath.Join(t.TempDir(), "legacy")
+	dry, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, true, legacyRoot, testPruneRouter(store, client))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessionLeftovers(root, ids...)) != 36 {
+		t.Fatalf("dry run changed the tree: %v", sessionLeftovers(root, ids...))
+	}
+	real, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left := sessionLeftovers(root, ids...); len(left) != 0 {
+		t.Fatalf("left after one run: %v", left)
+	}
+	if real.Pruned != 36 || len(real.Paths) != 36 {
+		t.Fatalf("real run pruned %d, paths %d, want 36", real.Pruned, len(real.Paths))
+	}
+	if strings.Join(sorted(dry.Paths), "\n") != strings.Join(sorted(real.Paths), "\n") || dry.Pruned != real.Pruned {
+		t.Fatalf("dry-run paths differ from real run:\n%v\n%v", sorted(dry.Paths), sorted(real.Paths))
+	}
+}
+
+func sorted(in []string) []string {
+	out := append([]string(nil), in...)
+	sort.Strings(out)
+	return out
+}
+
+func TestPruneMasterKeepsRecentWorkerAndModTime(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv(state.StateRootEnv, root)
+	store, err := state.NewStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := 10 * 24 * time.Hour
+	pruneTreeFixture(t, root, "qm-m", old, map[string]time.Duration{"qm-old1": old, "qm-old2": old, "qm-recent": time.Hour})
+	masterPath := filepath.Join(root, "qm-m.json")
+	before, err := os.Stat(masterPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
+	legacyRoot := filepath.Join(t.TempDir(), "legacy")
+	for _, dryRun := range []bool{true, false} {
+		if _, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left := sessionLeftovers(root, "qm-old1", "qm-old2"); len(left) != 0 {
+		t.Fatalf("old workers left: %v", left)
+	}
+	if left := sessionLeftovers(root, "qm-m", "qm-recent"); len(left) != 6 {
+		t.Fatalf("master and recent worker should keep all 6 paths, have %v", left)
+	}
+	after, err := os.Stat(masterPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.ModTime().Equal(before.ModTime()) {
+		t.Fatalf("master mtime changed: %v -> %v", before.ModTime(), after.ModTime())
+	}
+	m, err := store.Read("qm-m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Workers) != 1 || m.Workers[0] != "qm-recent" {
+		t.Fatalf("master workers = %v, want [qm-recent]", m.Workers)
+	}
+}
+
+func TestPruneKeepsLiveSessionTree(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv(state.StateRootEnv, root)
+	store, err := state.NewStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := 10 * 24 * time.Hour
+	pruneTreeFixture(t, root, "qm-live-m", old, map[string]time.Duration{"qm-old": old})
+	pruneTreeFixture(t, root, "qm-dead-m", old, map[string]time.Duration{"qm-live-w": old})
+	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live-m": true, "qm-live-w": true}})
+	legacyRoot := filepath.Join(t.TempDir(), "legacy")
+	if _, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client)); err != nil {
+		t.Fatal(err)
+	}
+	if left := sessionLeftovers(root, "qm-live-m", "qm-live-w", "qm-dead-m"); len(left) != 9 {
+		t.Fatalf("live sessions, and the master of a live worker, must stay whole: %v", left)
+	}
+	if left := sessionLeftovers(root, "qm-old"); len(left) != 0 {
+		t.Fatalf("old worker left: %v", left)
+	}
+}
+
+func TestPruneMasterWithDanglingWorker(t *testing.T) {
+	old := 10 * 24 * time.Hour
+	for _, tc := range []struct {
+		name     string
+		live     map[string]bool
+		wantGone bool
+	}{
+		{name: "dangling not live", live: map[string]bool{}, wantGone: true},
+		{name: "dangling live", live: map[string]bool{"qm-ghost": true}, wantGone: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			t.Setenv(state.StateRootEnv, root)
+			store, err := state.NewStore(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// qm-ghost has no manifest; the master lists it.
+			writeManifestFile(t, root, "qm-m", map[string]any{"session_id": "qm-m", "cwd": "/tmp", "session_type": "master", "agents": []map[string]any{{"name": "claude", "role": "master", "cli": "claude"}}, "workers": []string{"qm-ghost"}}, old)
+			client := tmux.NewClient(&pruneRunner{sessions: tc.live})
+			legacyRoot := filepath.Join(t.TempDir(), "legacy")
+			var paths [2][]string
+			for i, dryRun := range []bool{true, false} {
+				result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client))
+				if err != nil {
+					t.Fatal(err)
+				}
+				paths[i] = result.Paths
+			}
+			if strings.Join(paths[0], "\n") != strings.Join(paths[1], "\n") {
+				t.Fatalf("dry-run paths %v differ from real run %v", paths[0], paths[1])
+			}
+			_, err = os.Lstat(filepath.Join(root, "qm-m.json"))
+			if gone := os.IsNotExist(err); gone != tc.wantGone {
+				t.Fatalf("master removed = %t, want %t (err %v)", gone, tc.wantGone, err)
+			}
+		})
 	}
 }
