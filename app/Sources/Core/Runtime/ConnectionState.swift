@@ -41,11 +41,24 @@ public enum ConnectionState: Equatable {
     }
 }
 
+/// Why a serve connection ended.
+public enum ConnectionLoss: Equatable {
+    /// The connection closed or failed, or a connect did.
+    case dropped
+    /// A line outgrew the client's buffer cap.
+    case lineTooLarge
+}
+
 /// The serve stream's connection state from what its loop has seen: the client feeds it each event and reports
 /// `state`.
 public struct ConnectionStateMachine {
     public private(set) var state: ConnectionState = .connecting
     private var hasTracker = false
+    /// Why the connection was last lost; nil before a loss. The state reads the same for each cause, so this is what
+    /// tells a line too large for the client from a backend that is down.
+    public private(set) var lastLoss: ConnectionLoss?
+    /// How many times a line has outgrown the client's cap.
+    public private(set) var lineTooLargeCount = 0
 
     public init() {}
 
@@ -72,6 +85,15 @@ public struct ConnectionStateMachine {
         guard !isIncompatible else {
             return
         }
+        lastLoss = .dropped
         state = hasTracker ? .reconnecting : .waiting(after: waited)
+    }
+
+    /// A line outgrew the client's cap, so the connection was closed. The state is the one `lost` gives; the loss
+    /// is recorded apart.
+    public mutating func lineTooLarge(after waited: TimeInterval) {
+        lineTooLargeCount += 1
+        lost(after: waited)
+        lastLoss = .lineTooLarge
     }
 }

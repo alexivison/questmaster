@@ -299,6 +299,9 @@ enum LogicSelfTests {
         ("testReadLineReturnsALineSpanningManyReads", testReadLineReturnsALineSpanningManyReads),
         ("testServeStreamJoinsLinesSplitAcrossWrites", testServeStreamJoinsLinesSplitAcrossWrites),
         ("testServeStreamDropsAConnectionWhoseFrameOutgrowsTheCap", testServeStreamDropsAConnectionWhoseFrameOutgrowsTheCap),
+        ("testServeStreamAppliesATrackerLineLargerThanTheOldCap", testServeStreamAppliesATrackerLineLargerThanTheOldCap),
+        ("testServeStreamRetriesAnOversizedLineSlowly", testServeStreamRetriesAnOversizedLineSlowly),
+        ("testServeStreamStillReconnectsFastAfterAnOrdinaryDrop", testServeStreamStillReconnectsFastAfterAnOrdinaryDrop),
         ("testServeStreamStopsReadingAtAMidStreamProtocolMismatch", testServeStreamStopsReadingAtAMidStreamProtocolMismatch),
         ("testServeStreamKeepsTheLastTrackerWhenTheConnectionDrops", testServeStreamKeepsTheLastTrackerWhenTheConnectionDrops),
         ("testServeClientStopEndsAConnectedStream", testServeClientStopEndsAConnectedStream),
@@ -9844,30 +9847,101 @@ enum LogicSelfTests {
     }
 
     /// A line as long as the pending-line cap still arrives; bytes past the cap with no newline drop the connection,
-    /// nothing of that frame reaches the store, and the client connects again.
+    /// nothing of that frame reaches the store, and the client connects again once its slow retry is over.
     private static func testServeStreamDropsAConnectionWhoseFrameOutgrowsTheCap() throws {
-        let harness = try ServeStreamHarness()
+        let cap = 4_096
+        let harness = try ServeStreamHarness(maxBufferedLineBytes: cap, oversizedRetryInterval: 0.01)
         defer { harness.finish() }
         harness.start()
-        let cap = UnixSocketServeClient.maxBufferedLineBytes
         let unpadded = serveTrackerLine("wire-at-cap")
         let atCap = serveTrackerLine("wire-at-cap", padding: cap - unpadded.utf8.count)
         try expect(atCap.utf8.count == cap, "the at-cap line should be exactly \(cap) bytes, got \(atCap.utf8.count)")
-        let stream = Data((serveTrackerLine("wire-before") + "\n" + atCap + "\n").utf8) + Data(repeating: 0x78, count: cap + 16_384)
+        let stream = Data((serveTrackerLine("wire-before") + "\n" + atCap + "\n").utf8) + Data(repeating: 0x78, count: cap + 1_024)
         let daemon = harness.daemon
         let written = DispatchSemaphore(value: 0)
-        // The client hangs up partway through the oversized frame, so this write ends in an error the test expects.
+        // The client hangs up partway through the oversized frame, so this write may end in an error the test expects.
         DispatchQueue.global().async {
             try? UnixSocketIO.write(stream, to: daemon)
             written.signal()
         }
 
         try expect(readsClosed(daemon), "the client should close a connection whose frame outgrows the cap")
-        // The daemon end closes only once the writer is done with it.
         try waitForSemaphore(written, description: "the oversized socket write")
         try waitForMainQueue("a reconnect after the oversized frame", until: { harness.connects >= 2 })
         try waitForMainQueueTurn()
         try expect(harness.wireLabels == ["wire-before", "wire-at-cap"], "only the whole lines should arrive, got \(harness.wireLabels)")
+    }
+
+    /// A tracker line past the old 1 MiB cap arrives whole under the default cap and is applied.
+    private static func testServeStreamAppliesATrackerLineLargerThanTheOldCap() throws {
+        let harness = try ServeStreamHarness()
+        defer { harness.finish() }
+        harness.start()
+        let line = serveTrackerLine("wire-big", padding: 2 * 1_048_576) + "\n"
+        let daemon = harness.daemon
+        DispatchQueue.global().async {
+            try? UnixSocketIO.write(Data(line.utf8), to: daemon)
+        }
+        try waitForMainQueue("the 2 MiB tracker line", until: { harness.wireLabels == ["wire-big"] })
+        try expect(harness.connects == 1, "a line under the cap should not drop the connection, got \(harness.connects) connects")
+        try expect(harness.store.snapshot.connection == .connected, "the store should be connected, got \(harness.store.snapshot.connection)")
+    }
+
+    /// A line over the cap, again and again, makes one connection attempt per slow retry, not one per fast retry.
+    private static func testServeStreamRetriesAnOversizedLineSlowly() throws {
+        let cap = 1_024
+        let connects = ConnectCounter()
+        let daemons = FDList()
+        defer { daemons.closeAll() }
+        let client = UnixSocketServeClient(connect: {
+            _ = connects.increment()
+            var fds: [Int32] = [0, 0]
+            guard socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0 else {
+                throw ServeClientError.connect("could not create socket pair")
+            }
+            var on: Int32 = 1
+            for fd in fds {
+                setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            }
+            daemons.append(fds[1])
+            let daemon = fds[1]
+            DispatchQueue.global().async {
+                try? UnixSocketIO.write(Data(repeating: 0x78, count: cap * 4), to: daemon)
+            }
+            return fds[0]
+        }, invalidate: {}, retryDelays: [0.01], maxBufferedLineBytes: cap, oversizedRetryInterval: 0.25)
+        client.start(onUpdate: { _ in })
+        defer { client.stop() }
+
+        // With the fast 0.01 s delay this window would hold dozens of attempts; the slow delay allows three.
+        Thread.sleep(forTimeInterval: 0.6)
+        let attempts = connects.value
+        try expect(attempts >= 2, "the client should connect again after the slow retry, got \(attempts) connects")
+        try expect(attempts <= 4, "an oversized line should retry only at the slow delay, got \(attempts) connects in 0.6 s")
+    }
+
+    /// An ordinary drop (the daemon hangs up) still reconnects on the fast schedule, whatever the oversized delay.
+    private static func testServeStreamStillReconnectsFastAfterAnOrdinaryDrop() throws {
+        let connects = ConnectCounter()
+        let client = UnixSocketServeClient(connect: {
+            _ = connects.increment()
+            var fds: [Int32] = [0, 0]
+            guard socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0 else {
+                throw ServeClientError.connect("could not create socket pair")
+            }
+            var on: Int32 = 1
+            setsockopt(fds[0], SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            close(fds[1])
+            return fds[0]
+        }, invalidate: {}, retryDelays: [0.01], maxBufferedLineBytes: 1_024, oversizedRetryInterval: 60 * 60)
+        client.start(onUpdate: { _ in })
+        defer { client.stop() }
+
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while connects.value < 4, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        try expect(connects.value >= 4, "an ordinary drop should reconnect on the fast schedule, got \(connects.value) connects")
     }
 
     /// A line with another protocol version ends the read: lines after it on the same connection never reach the store,
@@ -10038,7 +10112,7 @@ enum LogicSelfTests {
 
         var connects: Int { counter.value }
 
-        init() throws {
+        init(maxBufferedLineBytes: Int = UnixSocketServeClient.defaultMaxBufferedLineBytes, oversizedRetryInterval: TimeInterval = UnixSocketServeClient.defaultOversizedRetryInterval) throws {
             var fds: [Int32] = [0, 0]
             guard socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0 else {
                 throw TestFailure("could not create socket pair")
@@ -10058,7 +10132,7 @@ enum LogicSelfTests {
                     throw ServeClientError.connect("the test daemon accepts one connection")
                 }
                 return clientEnd
-            }, invalidate: {}, onRead: { reads.signal() })
+            }, invalidate: {}, onRead: { reads.signal() }, maxBufferedLineBytes: maxBufferedLineBytes, oversizedRetryInterval: oversizedRetryInterval)
         }
 
         func start() {
@@ -10083,6 +10157,23 @@ enum LogicSelfTests {
         func finish() {
             client.stop()
             close(daemon)
+        }
+    }
+
+    /// Socket ends a test opened, closed together once it is done.
+    private final class FDList: @unchecked Sendable {
+        private let lock = NSLock()
+        private var fds: [Int32] = []
+
+        func append(_ fd: Int32) {
+            lock.lock(); defer { lock.unlock() }
+            fds.append(fd)
+        }
+
+        func closeAll() {
+            lock.lock(); defer { lock.unlock() }
+            fds.forEach { close($0) }
+            fds.removeAll()
         }
     }
 

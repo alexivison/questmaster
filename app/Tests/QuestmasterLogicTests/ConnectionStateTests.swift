@@ -7,6 +7,7 @@ struct ConnectionStateTests {
         aLostConnectionAfterATrackerReconnects()
         anIncompatibleBackendHoldsUntilATrackerDecodes()
         eachStateTellsTheTrackerWhatToDraw()
+        anOversizedLineIsRecordedApartFromADroppedConnection()
         aReconnectKeepsTheLastTracker()
         anIncompatibleBackendEmptiesTheTracker()
         aLocalEditKeepsTheConnectionState()
@@ -45,6 +46,21 @@ struct ConnectionStateTests {
         expect(machine.state == .incompatible("expected protocol_version 3, got 1"), "drops and failed connects should not hide the mismatch, got \(machine.state)")
         machine.receivedTracker()
         expect(machine.state == .connected && !machine.isIncompatible, "a tracker that decodes should end the mismatch")
+    }
+
+    private static func anOversizedLineIsRecordedApartFromADroppedConnection() {
+        var machine = ConnectionStateMachine()
+        expect(machine.lastLoss == nil && machine.lineTooLargeCount == 0, "nothing is lost before the first loss")
+        machine.lost(after: 0.1)
+        expect(machine.lastLoss == .dropped, "a drop should read as dropped")
+        machine.lineTooLarge(after: 0.2)
+        expect(machine.lastLoss == .lineTooLarge && machine.lineTooLargeCount == 1, "an oversized line should be recorded as its own loss")
+        expect(machine.state == .connecting, "an oversized line should draw as the ordinary wait, got \(machine.state)")
+        machine.receivedTracker()
+        machine.lineTooLarge(after: 9)
+        expect(machine.state == .reconnecting && machine.lineTooLargeCount == 2, "after a tracker the oversized line should read as a reconnect, got \(machine.state)")
+        machine.lost(after: 9)
+        expect(machine.lastLoss == .dropped, "a later drop should replace the recorded cause")
     }
 
     private static func eachStateTellsTheTrackerWhatToDraw() {
