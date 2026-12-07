@@ -193,8 +193,16 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 			if !dir.IsDir() || !state.IsValidSessionID(id) || liveSet[id] {
 				continue
 			}
-			if _, err := os.Lstat(filepath.Join(root, id+".json")); !os.IsNotExist(err) && !wouldDelete[id] {
-				continue
+			if !wouldDelete[id] {
+				if _, err := os.Lstat(filepath.Join(root, id+".json")); !os.IsNotExist(err) {
+					continue
+				}
+				// With no manifest, a runtime directory goes by age, like a
+				// state directory: a session being created can have one
+				// before its manifest.
+				if info, err := dir.Info(); err != nil || info.ModTime().After(cutoff) {
+					continue
+				}
 			}
 			pruneRuntimePath(&result, seen, filepath.Join(runtimeRoot, id), dryRun)
 		}
