@@ -172,39 +172,6 @@ func TestUpdateRestartsWhenFileChangesOrShrinks(t *testing.T) {
 	}
 }
 
-func TestUpdateKeepsTheSmallestContextAsBaseline(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	claude := filepath.Join(dir, "claude.jsonl")
-	writeLines(t, claude,
-		claudeEntry("msg_1", "req_1", 3, 10, 5000, 0, ""),
-		claudeEntry("msg_2", "req_2", 3, 10, 9000, 0, ""),
-		claudeEntry("msg_3", "req_3", 3, 10, 7000, 0, ""),
-	)
-	var conv state.ConversationState
-	Update("claude", claude, &conv)
-	if conv.BaselineTokens != 5003 {
-		t.Fatalf("claude baseline = %d, want the first request's 5003", conv.BaselineTokens)
-	}
-	// A transcript rewritten shorter is measured afresh, baseline included.
-	writeLines(t, claude, claudeEntry("msg_9", "req_9", 1, 1, 8000, 0, ""))
-	Update("claude", claude, &conv)
-	if conv.BaselineTokens != 8001 {
-		t.Fatalf("baseline after a rewrite = %d, want 8001", conv.BaselineTokens)
-	}
-
-	codex := filepath.Join(dir, "rollout.jsonl")
-	writeLines(t, codex,
-		codexEvent(2000, 0, 50, 2050, 2000, 100000),
-		codexEvent(5000, 1200, 130, 5130, 3000, 100000),
-	)
-	var codexConv state.ConversationState
-	Update("codex", codex, &codexConv)
-	if codexConv.BaselineTokens != 2000 {
-		t.Fatalf("codex baseline = %d, want 2000", codexConv.BaselineTokens)
-	}
-}
-
 func TestUpdateMissingOrUnusableFileChangesNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -340,5 +307,24 @@ func TestUpdateCodexKeepsWindowWhenLaterEventsOmitIt(t *testing.T) {
 	Update("codex", path, &conv)
 	if conv.Size.ContextWindow != 100000 || conv.Size.ContextTokens != 1500 {
 		t.Fatalf("size = %+v", conv.Size)
+	}
+}
+
+func TestUpdateCodexIgnoresTheZeroContextWrittenAfterACompaction(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	writeLines(t, path, codexEvent(5000, 0, 100, 5100, 4000, 200000))
+	var conv state.ConversationState
+	Update("codex", path, &conv)
+	// Codex repeats the cumulative total with a zero last request after a compaction.
+	appendText(t, path, codexEvent(5000, 0, 100, 5100, 0, 200000)+"\n")
+	Update("codex", path, &conv)
+	if conv.Size.ContextTokens != 4000 || conv.Size.Requests != 1 {
+		t.Fatalf("size = %+v, want the context before the zero kept and no new request", conv.Size)
+	}
+	appendText(t, path, codexEvent(6000, 0, 150, 6150, 900, 200000)+"\n")
+	Update("codex", path, &conv)
+	if conv.Size.ContextTokens != 900 || conv.Size.Requests != 2 {
+		t.Fatalf("size = %+v, want the next request's context", conv.Size)
 	}
 }

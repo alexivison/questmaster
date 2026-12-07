@@ -143,10 +143,11 @@ func serveContractFixtures() []contractFixture {
 		CreatedAt:   observedAt.Add(-2 * time.Minute).Format(time.RFC3339),
 		UpdatedAt:   observedAt.Add(-time.Minute).Format(time.RFC3339),
 	}
-	healthScore := 0.2
+	healthScore := 0.52
 	tracker := TrackerSnapshot{
-		ObservedAt:        observedAt,
-		HealthLimitTokens: 250000,
+		ObservedAt:           observedAt,
+		HealthLimitTokens:    250000,
+		HealthBudgetContexts: 4,
 		Current: &CurrentSession{
 			ID:          "qm-demo",
 			Title:       "Serve runtime JSON",
@@ -160,8 +161,9 @@ func serveContractFixtures() []contractFixture {
 			Health: state.SessionHealth{
 				CreatedAt:    observedAt.Add(-4 * time.Hour).Format(time.RFC3339),
 				Score:        &healthScore,
-				ScoreReason:  "context 183K of 250K",
-				BudgetTokens: 250000,
+				ScoreReason:  "1.9 of 4 contexts spent, context 183K of 250K",
+				BudgetTokens: 1000000,
+				SpentTokens:  483000,
 				CacheCold:    true,
 				Conversation: state.ConversationHealth{
 					ObservedSince:             observedAt.Add(-time.Hour),
@@ -170,7 +172,8 @@ func serveContractFixtures() []contractFixture {
 					LastCompactionAt:          observedAt.Add(-10 * time.Minute),
 					AutomaticCompactions:      1,
 					LastAutomaticCompactionAt: observedAt.Add(-10 * time.Minute),
-					BaselineTokens:            30000,
+					SummarisedTokens:          300000,
+					SizedCompactions:          2,
 					Size: state.SessionSize{
 						Requests:      42,
 						ContextTokens: 183000,
@@ -257,11 +260,12 @@ func serveContractFixtures() []contractFixture {
 	// Instructions files: the user replaced the default general worker instructions and
 	// wrote general shared ones, and this project has its one instructions slot.
 	trackerInstructions := TrackerSnapshot{
-		ObservedAt:        observedAt,
-		Sessions:          []SessionSnapshot{},
-		HealthLimitTokens: 175000,
-		Instructions:      &InstructionsSnapshot{Shared: true, Worker: true},
-		InstructionsRevs:  &InstructionsRevsSnapshot{Shared: "3f2a9c41d07be815", Worker: "a1b2c3d4e5f60718"},
+		ObservedAt:           observedAt,
+		Sessions:             []SessionSnapshot{},
+		HealthLimitTokens:    175000,
+		HealthBudgetContexts: 6,
+		Instructions:         &InstructionsSnapshot{Shared: true, Worker: true},
+		InstructionsRevs:     &InstructionsRevsSnapshot{Shared: "3f2a9c41d07be815", Worker: "a1b2c3d4e5f60718"},
 		Projects: []ProjectSnapshot{{
 			ID:               "/tmp/questmaster/.git",
 			Name:             "questmaster",
@@ -501,12 +505,12 @@ func serveContractFixtures() []contractFixture {
 			Type:            "response", ID: json.RawMessage(`"instructions-write-request"`), OK: boolPtr(false),
 			Error: "instructions changed since they were read: reload them and save again", ErrorCode: "instructions_conflict",
 		}},
-		// The session health hand-off limit: the request and the reply that echoes the saved value.
-		{name: "health_settings_request.json", value: Request{ID: json.RawMessage(`"health-settings-request"`), Method: "health.settings", Data: json.RawMessage(`{"context_limit_tokens":175000}`), ProtocolVersion: ServeProtocolVersion}},
+		// The session health hand-off limit and budget: the request and the reply that echoes the saved values.
+		{name: "health_settings_request.json", value: Request{ID: json.RawMessage(`"health-settings-request"`), Method: "health.settings", Data: json.RawMessage(`{"context_limit_tokens":175000,"budget_contexts":6}`), ProtocolVersion: ServeProtocolVersion}},
 		{name: "health_settings_response_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response", ID: json.RawMessage(`"health-settings-request"`), OK: boolPtr(true), Topic: "health.settings",
-			Data: HealthSettingsResult{ContextLimitTokens: 175000},
+			Data: HealthSettingsResult{ContextLimitTokens: 175000, BudgetContexts: 6},
 		}},
 		// Deleting a project hides it: the request, and the reply that names the project.
 		{name: "project_delete_request.json", value: Request{ID: json.RawMessage(`"project-delete-request"`), Method: "project.delete", Data: json.RawMessage(`{"project_id":"/tmp/questmaster/.git"}`), ProtocolVersion: ServeProtocolVersion}},

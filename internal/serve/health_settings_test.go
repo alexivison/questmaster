@@ -9,7 +9,7 @@ import (
 	"github.com/alexivison/questmaster/internal/state"
 )
 
-func TestHealthSettingsMutationSavesTheLimitAndRefusesBadInput(t *testing.T) {
+func TestHealthSettingsMutationSavesEitherSettingAndRefusesBadInput(t *testing.T) {
 	env := seedServeFixture(t)
 	srv := &Server{Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })}
 	root := env.store.Root()
@@ -17,48 +17,68 @@ func TestHealthSettingsMutationSavesTheLimitAndRefusesBadInput(t *testing.T) {
 		t.Helper()
 		return srv.HandleRequest(t.Context(), Request{Method: "health.settings", Data: rawJSON(t, data)})
 	}
+	saved := func(reply Envelope) HealthSettingsResult {
+		t.Helper()
+		if reply.OK == nil || !*reply.OK {
+			t.Fatalf("health.settings failed: %+v", reply)
+		}
+		result, ok := reply.Data.(HealthSettingsResult)
+		if !ok {
+			t.Fatalf("reply data = %#v, want the saved settings", reply.Data)
+		}
+		return result
+	}
 
-	reply := send(map[string]any{"context_limit_tokens": 175000})
-	if reply.OK == nil || !*reply.OK {
-		t.Fatalf("health.settings failed: %+v", reply)
+	if got := saved(send(map[string]any{"context_limit_tokens": 175000})); got != (HealthSettingsResult{175000, state.DefaultBudgetContexts}) {
+		t.Fatalf("limit alone replied %+v", got)
 	}
-	if result, ok := reply.Data.(HealthSettingsResult); !ok || result.ContextLimitTokens != 175000 {
-		t.Fatalf("reply data = %#v, want the saved limit", reply.Data)
+	if got := saved(send(map[string]any{"budget_contexts": 6})); got != (HealthSettingsResult{175000, 6}) {
+		t.Fatalf("budget alone replied %+v, want the limit kept", got)
 	}
-	if got := state.ReadContextLimit(root); got != 175000 {
-		t.Fatalf("saved limit = %d, want 175000", got)
+	if got := saved(send(map[string]any{"context_limit_tokens": 300000, "budget_contexts": 3})); got != (HealthSettingsResult{300000, 3}) {
+		t.Fatalf("both replied %+v", got)
+	}
+	if got := state.ReadHealthSettings(root); got != (state.HealthSettings{ContextLimitTokens: 300000, BudgetContexts: 3}) {
+		t.Fatalf("saved settings = %+v", got)
 	}
 
-	for _, data := range []map[string]any{{}, {"context_limit_tokens": 0}, {"context_limit_tokens": -1}, {"context_limit_tokens": "250000"}, {"context_limit_tokens": nil}, {"context_limit_tokens": 1.5}} {
+	for _, data := range []map[string]any{
+		{},
+		{"context_limit_tokens": 0}, {"context_limit_tokens": -1}, {"context_limit_tokens": "250000"}, {"context_limit_tokens": nil}, {"context_limit_tokens": 1.5},
+		{"budget_contexts": 0}, {"budget_contexts": 11}, {"budget_contexts": -1}, {"budget_contexts": 2.5}, {"budget_contexts": "4"}, {"budget_contexts": nil},
+		{"context_limit_tokens": 200000, "budget_contexts": 0},
+	} {
 		reply := send(data)
 		if reply.OK == nil || *reply.OK || strings.TrimSpace(reply.Error) == "" {
 			t.Errorf("health.settings %#v = %+v, want a validation error", data, reply)
 		}
 	}
-	if got := state.ReadContextLimit(root); got != 175000 {
-		t.Fatalf("a refused request changed the limit to %d", got)
+	if got := state.ReadHealthSettings(root); got != (state.HealthSettings{ContextLimitTokens: 300000, BudgetContexts: 3}) {
+		t.Fatalf("a refused request changed the settings to %+v", got)
 	}
 }
 
-func TestTrackerReportsTheHealthLimitAndScoresWithIt(t *testing.T) {
+func TestTrackerReportsTheHealthSettingsAndScoresWithThem(t *testing.T) {
 	env := seedServeFixture(t)
 	srv := &Server{Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })}
-	limit := func() int64 {
+	settings := func() (int64, int) {
 		t.Helper()
 		tracker, err := srv.Snapshotter.fullTracker()
 		if err != nil {
 			t.Fatalf("fullTracker: %v", err)
 		}
-		return tracker.HealthLimitTokens
+		return tracker.HealthLimitTokens, tracker.HealthBudgetContexts
 	}
-	if got := limit(); got != state.DefaultContextLimitTokens {
-		t.Fatalf("limit = %d, want the default", got)
+	if limit, budget := settings(); limit != state.DefaultContextLimitTokens || budget != state.DefaultBudgetContexts {
+		t.Fatalf("settings = %d, %d, want the defaults", limit, budget)
 	}
-	if err := state.WriteContextLimit(env.store.Root(), 400000); err != nil {
+	limit := int64(400000)
+	budget := 7
+	if _, err := state.WriteHealthSettings(env.store.Root(), &limit, &budget); err != nil {
 		t.Fatal(err)
 	}
-	if got := limit(); got != 400000 {
-		t.Fatalf("limit = %d after a change, want 400000", got)
+	if got, contexts := settings(); got != 400000 || contexts != 7 {
+		t.Fatalf("settings = %d, %d after a change, want 400000, 7", got, contexts)
 	}
 }
 

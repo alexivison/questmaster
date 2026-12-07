@@ -126,9 +126,6 @@ func TestPiBatchedSessionHealth(t *testing.T) {
 	if usage := rec.lastState.Health.ContextUsage; usage.Tokens != 850 || usage.Window != 1000 {
 		t.Fatalf("initial context usage = %+v", usage)
 	}
-	if got := rec.lastState.Health.BaselineTokens; got != 850 {
-		t.Fatalf("initial baseline = %d, want 850", got)
-	}
 	batch(map[string]interface{}{
 		"action": "compacted", "payload": map[string]interface{}{
 			"pi_session_id": "pi-context", "compaction_reason": "overflow",
@@ -138,8 +135,9 @@ func TestPiBatchedSessionHealth(t *testing.T) {
 		!health.ContextUsage.ObservedAt.IsZero() {
 		t.Fatalf("compacted health = %+v", health)
 	}
-	if got := rec.lastState.Health.BaselineTokens; got != 0 {
-		t.Fatalf("baseline after compaction = %d, want it cleared", got)
+	// Pi reported no size for this compaction, so the last sample stands in.
+	if health := rec.lastState.Health; health.SummarisedTokens != 850 || health.SizedCompactions != 1 {
+		t.Fatalf("summarised after a compaction with no size = %d over %d, want 850 over 1", health.SummarisedTokens, health.SizedCompactions)
 	}
 	batch(map[string]interface{}{
 		"action": "turn_end", "payload": map[string]interface{}{
@@ -149,8 +147,22 @@ func TestPiBatchedSessionHealth(t *testing.T) {
 	if health := rec.lastState.Health; health.Compactions != 1 || health.ContextUsage.Tokens != 120 {
 		t.Fatalf("health after new context sample = %+v", health)
 	}
-	if got := rec.lastState.Health.BaselineTokens; got != 120 {
-		t.Fatalf("baseline after compaction and a sample = %d, want 120", got)
+	// Pi's own figure for what a compaction summarised wins over the sample.
+	batch(map[string]interface{}{
+		"action": "compacted", "payload": map[string]interface{}{
+			"pi_session_id": "pi-context", "compaction_reason": "manual", "tokens_before": 400,
+		},
+	})
+	if health := rec.lastState.Health; health.Compactions != 2 || health.SummarisedTokens != 1250 || health.SizedCompactions != 2 {
+		t.Fatalf("health after a compaction with tokens_before = %+v, want 2 compactions summarising 1250", health)
+	}
+	// With no sample and no figure, the compaction's size stays unknown: it is
+	// scored as one full context.
+	batch(map[string]interface{}{
+		"action": "compacted", "payload": map[string]interface{}{"pi_session_id": "pi-context", "compaction_reason": "manual"},
+	})
+	if health := rec.lastState.Health; health.Compactions != 3 || health.SummarisedTokens != 1250 || health.SizedCompactions != 2 {
+		t.Fatalf("health after a compaction of unknown size = %+v", health)
 	}
 }
 
@@ -202,13 +214,13 @@ func TestSessionHealthSizeFollowsTranscript(t *testing.T) {
 				}
 				return ss.Health.Size
 			}
-			baseline := func() int64 {
+			summarised := func() (int64, uint64) {
 				t.Helper()
 				ss, err := state.LoadSessionStateAt(root, id)
 				if err != nil || ss == nil {
 					t.Fatalf("load state: %v", err)
 				}
-				return ss.Health.BaselineTokens
+				return ss.Health.SummarisedTokens, ss.Health.SizedCompactions
 			}
 			transcript := filepath.Join(t.TempDir(), "conversation.jsonl")
 			if err := os.WriteFile(transcript, []byte(tc.line("1", 5000)), 0o600); err != nil {
@@ -227,15 +239,12 @@ func TestSessionHealthSizeFollowsTranscript(t *testing.T) {
 			if got := size(); got.Requests != 1 || got.ContextTokens != 5000 {
 				t.Fatalf("size after start = %+v", got)
 			}
-			if got := baseline(); got != 5000 {
-				t.Fatalf("baseline after start = %d, want the first request's 5000", got)
-			}
 
 			ss, err := state.LoadSessionStateAt(root, id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			scored := state.SessionHealthFromState(tc.agent, "", ss, state.HealthScoring{Now: now, Limit: state.DefaultContextLimitTokens})
+			scored := state.SessionHealthFromState(tc.agent, "", ss, state.HealthScoring{Now: now})
 			if scored.Score == nil || *scored.Score <= 0 || scored.BudgetTokens == 0 || scored.ScoreReason == "" {
 				t.Fatalf("health score = %+v", scored)
 			}
@@ -270,24 +279,19 @@ func TestSessionHealthSizeFollowsTranscript(t *testing.T) {
 			if got := size(); got.Requests != 3 || got.ContextTokens != 9000 {
 				t.Fatalf("size after resume = %+v", got)
 			}
-			if got := baseline(); got != 5000 {
-				t.Fatalf("baseline after larger requests = %d, want 5000", got)
-			}
 			// Compaction clears the context size and keeps the totals.
 			fire("compacted", map[string]interface{}{"session_id": "first", "trigger": "auto", "transcript_path": transcript})
 			if got := size(); got.ContextTokens != 0 || got.Requests != 3 {
 				t.Fatalf("size after compaction = %+v", got)
 			}
-			if got := baseline(); got != 0 {
-				t.Fatalf("baseline after compaction = %d, want it cleared", got)
+			// No boundary entry to read: the last context size recorded stands in.
+			if tokens, sized := summarised(); tokens != 9000 || sized != 1 {
+				t.Fatalf("summarised after compaction = %d over %d compactions, want 9000 over 1", tokens, sized)
 			}
 			appendTranscript(tc.line("4", 3000))
 			fire("tool_end", hook("first"))
 			if got := size(); got.Requests != 4 || got.ContextTokens != 3000 {
 				t.Fatalf("size after the next request = %+v", got)
-			}
-			if got := baseline(); got != 3000 {
-				t.Fatalf("baseline after compaction and a request = %d, want 3000", got)
 			}
 
 			// A handoff's fresh conversation starts new totals from its own file.
@@ -304,8 +308,8 @@ func TestSessionHealthSizeFollowsTranscript(t *testing.T) {
 			if got := size(); got.Requests != 1 || got.ContextTokens != 1200 {
 				t.Fatalf("size after handoff = %+v", got)
 			}
-			if got := baseline(); got != 1200 {
-				t.Fatalf("baseline after handoff = %d, want the new conversation's 1200", got)
+			if tokens, sized := summarised(); tokens != 0 || sized != 0 {
+				t.Fatalf("summarised after handoff = %d over %d, want a fresh conversation's 0", tokens, sized)
 			}
 		})
 	}

@@ -1,28 +1,41 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The Session health section of the Models page: the hand-off limit, one value stop. h and l (and the two buttons) step it
-/// through `HealthLimitSetting.steps`; each step is saved as it is made.
+/// The Session health section of the Models page: the hand-off limit and the budget, each one value stop. h and l (and the
+/// two buttons) step the limit through `HealthLimitSetting.steps` and the budget through `HealthBudgetSetting.range`; each
+/// step is saved as it is made.
 struct SessionHealthSection: View {
     @ObservedObject var model: SettingsSheetModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
             SettingsSectionHeading(title: "Session health")
-            SettingsPageRow(
+            healthRow(
+                .limit,
                 title: "Hand-off limit",
-                description: "Health reaches 0 at this context size."
-            ) {
-                SettingsStepperField(
-                    value: HealthLimitSetting.label(for: model.health.limit),
-                    focused: model.healthLimitFocused,
-                    canDecrease: HealthLimitSetting.stepped(from: model.health.limit, by: -1) != model.health.limit,
-                    canIncrease: HealthLimitSetting.stepped(from: model.health.limit, by: 1) != model.health.limit,
-                    accessibilityLabel: "Hand-off limit",
-                    onStep: model.stepHealthLimit
-                )
-                .frame(width: SettingsMetrics.fieldWidth)
-            }
+                description: "The size of one full context.",
+                value: HealthLimitSetting.label(for: model.health.limit)
+            )
+            healthRow(
+                .budget,
+                title: "Budget",
+                description: "Health reaches 0 after this many full contexts, summarised ones included.",
+                value: "\(model.health.budget)"
+            )
+        }
+    }
+
+    private func healthRow(_ stop: HealthStop, title: String, description: String, value: String) -> some View {
+        SettingsPageRow(title: title, description: description) {
+            SettingsStepperField(
+                value: value,
+                focused: model.healthStop == stop,
+                canDecrease: model.health.stepped(stop, by: -1) != model.health.value(of: stop),
+                canIncrease: model.health.stepped(stop, by: 1) != model.health.value(of: stop),
+                accessibilityLabel: title,
+                onStep: { model.stepHealth(stop, $0) }
+            )
+            .frame(width: SettingsMetrics.fieldWidth)
         }
     }
 }

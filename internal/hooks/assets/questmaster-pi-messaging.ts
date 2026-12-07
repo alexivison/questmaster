@@ -1421,7 +1421,11 @@ export default function (pi: ExtensionAPI) {
 		compacting = false;
 		contextUsage = undefined;
 		scheduleHeldFlush();
-		await emitHook("compacted", { compaction_reason: event?.reason });
+		// tokensBefore is the context size the compaction summarised.
+		await emitHook("compacted", {
+			compaction_reason: event?.reason,
+			tokens_before: cleanNumber(event?.compactionEntry?.tokensBefore),
+		});
 	});
 
 	pi.on("session_compact_failed", () => {

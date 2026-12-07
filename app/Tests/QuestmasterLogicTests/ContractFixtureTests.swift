@@ -43,7 +43,7 @@ struct ContractFixtureTests {
         expect(session.artifacts.first?.label == "Plan", "tracker artifact did not decode")
         expect(session.narration == "It seems that something is still ...", "tracker narration did not decode")
         expect(session.piProgress.isEmpty, "missing Pi progress should decode as empty")
-        expect(session.healthScore == 0.2 && session.healthScoreReason == "context 183K of 250K", "tracker health score and reason did not decode")
+        expect(session.healthScore == 0.52 && session.healthScoreReason == "1.9 of 4 contexts spent, context 183K of 250K", "tracker health score and reason did not decode")
         expect(session.mode == "tui" && session.model.isEmpty && session.reasoningEffort.isEmpty, "a TUI row's mode did not decode, or it gained a model")
         guard let headless = tracker.repos.flatMap(\.sessions).first(where: { $0.id == "qm-claude" }) else {
             fail("headless tracker session missing")
@@ -86,8 +86,8 @@ struct ContractFixtureTests {
         let instructions = try decodeFixture(TrackerSnapshot.self, "tracker_instructions_payload.json")
         expect(instructions.projects.map(\.id) == ["/tmp/questmaster/.git", "/tmp/questmaster/scratch"], "a tracker with instructions rows did not decode its projects")
 
-        expect(tracker.healthLimitTokens == 250_000, "the tracker's health_limit_tokens did not decode")
-        expect(instructions.healthLimitTokens == 175_000, "a saved health limit did not decode")
+        expect(tracker.healthLimitTokens == 250_000 && tracker.healthBudgetContexts == 4, "the tracker's health_limit_tokens and health_budget_contexts did not decode")
+        expect(instructions.healthLimitTokens == 175_000 && instructions.healthBudgetContexts == 6, "a saved health limit and budget did not decode")
 
         let suggestions = try decodeFixture(DirSuggestFixture.self, "dir_suggest_payload.json")
         expect(suggestions.suggestions == ["/tmp/project-app", "/tmp/project-log"], "dir_suggest suggestions did not decode")
@@ -304,13 +304,13 @@ struct ContractFixtureTests {
     }
 
     private static func healthSettingsFixturesMatch() throws {
-        let request = try ServeMutationRequests.healthSettings(contextLimitTokens: 175_000)
+        let request = try ServeMutationRequests.healthSettings(contextLimitTokens: 175_000, budgetContexts: 6)
         let sent = request.jsonObject(id: "health-settings-request")
         let golden = try JSONSerialization.jsonObject(with: fixtureData("health_settings_request.json")) as? [String: Any]
         expect(sent["id"] as? String == golden?["id"] as? String && sent["method"] as? String == golden?["method"] as? String, "health.settings id or method drifted from the golden")
-        expect((sent["data"] as? NSDictionary)?.isEqual(golden?["data"] as? NSDictionary) == true, "health.settings data drifted from the golden: context_limit_tokens must be a JSON number")
+        expect((sent["data"] as? NSDictionary)?.isEqual(golden?["data"] as? NSDictionary) == true, "health.settings data drifted from the golden: context_limit_tokens and budget_contexts must be JSON numbers")
         let reply = try decodeFixture(HealthSettingsEnvelopeFixture.self, "health_settings_response_envelope.json")
-        expect(reply.ok && reply.topic == request.method && reply.data.contextLimitTokens == 175_000, "health.settings reply drifted from the golden")
+        expect(reply.ok && reply.topic == request.method && reply.data.contextLimitTokens == 175_000 && reply.data.budgetContexts == 6, "health.settings reply drifted from the golden")
     }
 
     private static func decodeFixture<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
@@ -417,9 +417,11 @@ private struct ProjectDeleteEnvelopeFixture: Decodable {
 private struct HealthSettingsEnvelopeFixture: Decodable {
     struct Payload: Decodable {
         let contextLimitTokens: Int
+        let budgetContexts: Int
 
         enum CodingKeys: String, CodingKey {
             case contextLimitTokens = "context_limit_tokens"
+            case budgetContexts = "budget_contexts"
         }
     }
 

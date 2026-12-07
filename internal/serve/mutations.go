@@ -95,8 +95,10 @@ type mutationPayload struct {
 	Cwd         string          `json:"cwd"`
 	Agent       string          `json:"agent"`
 	Enabled     json.RawMessage `json:"enabled"`
-	// ContextLimitTokens is the health.settings hand-off limit.
+	// ContextLimitTokens and BudgetContexts are the health.settings hand-off
+	// limit and budget; either may be left out.
 	ContextLimitTokens json.RawMessage `json:"context_limit_tokens"`
+	BudgetContexts     json.RawMessage `json:"budget_contexts"`
 	// Decode only to reject old start/spawn clients explicitly.
 	LegacyPrimary   json.RawMessage `json:"primary"`
 	Role            string          `json:"role"`

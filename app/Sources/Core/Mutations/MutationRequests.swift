@@ -382,13 +382,29 @@ public enum ServeMutationRequests {
         return ServeMutationRequest(method: "instructions.reset", data: data)
     }
 
-    /// The session health hand-off limit, in tokens: the context size at which a session's health reaches 0. The backend
-    /// refuses a value that is not positive, and so does this.
-    public static func healthSettings(contextLimitTokens: Int) throws -> ServeMutationRequest {
-        guard contextLimitTokens > 0 else {
-            throw ServeMutationRequestError.invalid("The health limit must be positive")
+    /// The session health settings: the hand-off limit in tokens (the size of one full context) and the budget in full
+    /// contexts, either alone or both. The backend refuses a limit that is not positive and a budget outside
+    /// `HealthBudgetSetting.range`, and so does this; a request that sets neither is refused too.
+    public static func healthSettings(contextLimitTokens: Int? = nil, budgetContexts: Int? = nil) throws -> ServeMutationRequest {
+        var numbers: [String: Int] = [:]
+        if let contextLimitTokens {
+            guard contextLimitTokens > 0 else {
+                throw ServeMutationRequestError.invalid("The health limit must be positive")
+            }
+            numbers["context_limit_tokens"] = contextLimitTokens
         }
-        return ServeMutationRequest(method: "health.settings", numbers: ["context_limit_tokens": contextLimitTokens])
+        if let budgetContexts {
+            guard HealthBudgetSetting.range.contains(budgetContexts) else {
+                throw ServeMutationRequestError.invalid(
+                    "The health budget must be from \(HealthBudgetSetting.range.lowerBound) to \(HealthBudgetSetting.range.upperBound) contexts"
+                )
+            }
+            numbers["budget_contexts"] = budgetContexts
+        }
+        guard !numbers.isEmpty else {
+            throw ServeMutationRequestError.invalid("Health settings need a limit or a budget")
+        }
+        return ServeMutationRequest(method: "health.settings", numbers: numbers)
     }
 
     public static func startFromQuests(

@@ -82,9 +82,11 @@ type TrackerSnapshot struct {
 	// notices an edit of the text, which Instructions does not show. Omitted while
 	// no file exists.
 	InstructionsRevs *InstructionsRevsSnapshot `json:"instructions_revs,omitempty"`
-	// HealthLimitTokens is the session health hand-off limit: the context size at
-	// which a score reaches 0, before a harness's window caps it.
-	HealthLimitTokens int64 `json:"health_limit_tokens"`
+	// HealthLimitTokens is the session health hand-off limit L: the size of one
+	// full context, before a harness's window caps it. HealthBudgetContexts is K,
+	// how many full contexts a conversation may spend before its score reaches 0.
+	HealthLimitTokens    int64 `json:"health_limit_tokens"`
+	HealthBudgetContexts int   `json:"health_budget_contexts"`
 }
 
 // CurrentSession identifies the session the current process is attached to,
@@ -534,6 +536,7 @@ func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
 	if err != nil {
 		return TrackerSnapshot{}, err
 	}
+	health := state.ReadHealthSettings(s.StateRoot())
 	return s.cacheTracker(TrackerSnapshot{
 		ObservedAt:      observedAt,
 		Current:         currentSessionSnapshot(current),
@@ -546,7 +549,8 @@ func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
 
 		InstructionsRevs: instructionsRevs(state.NewInstructionsStore(s.store.Root()), ""),
 
-		HealthLimitTokens: state.ReadContextLimit(s.StateRoot()),
+		HealthLimitTokens:    health.ContextLimitTokens,
+		HealthBudgetContexts: health.BudgetContexts,
 	}), nil
 }
 
@@ -624,10 +628,10 @@ func trackerSessionIndex(rows []SessionSnapshot, sessionID string) int {
 	return -1
 }
 
-// healthScoring is the clock and hand-off limit a session's health score is
+// healthScoring is the clock and health settings a session's health score is
 // computed with.
 func (s *Snapshotter) healthScoring(now time.Time) state.HealthScoring {
-	return state.HealthScoring{Now: now, Limit: state.ReadContextLimit(s.StateRoot())}
+	return state.HealthScoring{Now: now, Settings: state.ReadHealthSettings(s.StateRoot())}
 }
 
 func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionState, observedAt time.Time, typicalCache *toolTypicalDurationCache) {

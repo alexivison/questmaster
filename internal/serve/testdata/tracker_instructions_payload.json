@@ -29,5 +29,6 @@
     "shared": "3f2a9c41d07be815",
     "worker": "a1b2c3d4e5f60718"
   },
-  "health_limit_tokens": 175000
+  "health_limit_tokens": 175000,
+  "health_budget_contexts": 6
 }

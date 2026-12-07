@@ -7,11 +7,14 @@ import "time"
 type SessionHealth struct {
 	CreatedAt    string             `json:"created_at,omitempty"`
 	Conversation ConversationHealth `json:"conversation,omitzero"`
-	// Score is 0 (hand off) to 1 (fresh), from context pressure and compactions;
-	// absent when nothing has been measured. It is a pointer so 0 is kept.
-	Score        *float64 `json:"score,omitempty"`
-	ScoreReason  string   `json:"score_reason,omitempty"`
-	BudgetTokens int64    `json:"budget_tokens,omitempty"`
+	// Score is 0 (hand off) to 1 (fresh): what is left of the conversation's
+	// budget; absent when nothing has been measured. It is a pointer so 0 is kept.
+	Score       *float64 `json:"score,omitempty"`
+	ScoreReason string   `json:"score_reason,omitempty"`
+	// BudgetTokens is the whole budget, K full contexts of the limit used, and
+	// SpentTokens what the conversation has spent of it.
+	BudgetTokens int64 `json:"budget_tokens,omitempty"`
+	SpentTokens  int64 `json:"spent_tokens,omitempty"`
 	// CacheCold is set when the latest request is over an hour old and the
 	// context is large, so the next turn pays for an uncached re-read. It is
 	// computed at read time and is not part of the score.
@@ -38,10 +41,12 @@ type ConversationHealth struct {
 	LastAutomaticCompactionAt time.Time    `json:"last_automatic_compaction_at,omitzero"`
 	ContextUsage              ContextUsage `json:"context_usage,omitzero"`
 	Size                      SessionSize  `json:"size,omitzero"`
-	// BaselineTokens is the smallest context size seen since the conversation
-	// started or was last compacted: its own starting context. Zero until one is
-	// seen.
-	BaselineTokens int64 `json:"baseline_tokens,omitempty"`
+	// SummarisedTokens is the size of the context each compaction summarised,
+	// summed over the compactions whose size was recorded (SizedCompactions of
+	// the Compactions). Each compaction summarises the previous summary again,
+	// so the sizes add up.
+	SummarisedTokens int64  `json:"summarised_tokens,omitempty"`
+	SizedCompactions uint64 `json:"sized_compactions,omitempty"`
 }
 
 // SessionSize is the conversation's size as its agent's transcript records it

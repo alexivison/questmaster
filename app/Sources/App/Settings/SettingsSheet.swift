@@ -282,7 +282,7 @@ struct SettingsSheetView: View {
     private func roleField(role: String, field: RoleDefaultField, title: String, description: String, isLoading: Bool) -> some View {
         let agent = model.state.selectedAgent
         let focused = !model.isAvailabilityToggleFocused(for: agent)
-            && !model.healthLimitFocused
+            && model.healthStop == nil
             && RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == role
             && model.state.focusedField == field
         let unavailable = !model.canUseAvailability(for: agent)
@@ -391,8 +391,8 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var displayStop = DisplayStop.sprite(.attached)
     @Published private(set) var reviewerEditing = false
     @Published private(set) var reviewerFocusNonce = 0
-    /// The Models page's Session health stop has the keys. No agent field or the agent switch does then.
-    @Published private(set) var healthLimitFocused = false
+    /// The Models page's Session health stop that has the keys, if one does. No agent field or the agent switch does then.
+    @Published private(set) var healthStop: HealthStop?
     @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
     let projects: SettingsProjectsModel
     let projectSettings: ProjectSettingsModel
@@ -729,7 +729,7 @@ final class SettingsSheetModel: ObservableObject {
         case .modelsAndReasoning:
             state.focusedRoleIndex = 0
             state.focusedField = .model
-            healthLimitFocused = false
+            healthStop = nil
             focusedAvailabilityToggleAgent = canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
         case .projects:
             projects.showFirstRow()
@@ -832,7 +832,7 @@ final class SettingsSheetModel: ObservableObject {
             return
         }
         focusedAvailabilityToggleAgent = nil
-        healthLimitFocused = false
+        healthStop = nil
         state.focusedRoleIndex = roleIndex
         state.focusedField = field
     }
@@ -843,10 +843,10 @@ final class SettingsSheetModel: ObservableObject {
         sinkNonce += 1
     }
 
-    /// A new tab keeps the Session health stop when it has the keys, as that stop is the same on every tab. Otherwise a
+    /// A new tab keeps the Session health stop when it has the keys, as those stops are the same on every tab. Otherwise a
     /// disabled agent puts the focus on its switch, and an enabled one on the field it had.
     private func refocusAfterTabChange() {
-        focusedAvailabilityToggleAgent = healthLimitFocused || canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
+        focusedAvailabilityToggleAgent = healthStop != nil || canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
     }
 
     private func moveTab(_ delta: Int) {
@@ -983,7 +983,7 @@ final class SettingsSheetModel: ObservableObject {
         }
         switch section {
         case .modelsAndReasoning:
-            if healthLimitFocused {
+            if healthStop != nil {
                 // A value stop: h and l change it, and Return has nothing to open.
                 return
             }
@@ -1079,8 +1079,8 @@ final class SettingsSheetModel: ObservableObject {
     private func changeValue(_ delta: Int) {
         switch section {
         case .modelsAndReasoning:
-            if healthLimitFocused {
-                health.step(delta)
+            if let stop = healthStop {
+                health.step(stop, delta)
             } else {
                 cycleFocusedValue(delta)
             }
@@ -1101,20 +1101,21 @@ final class SettingsSheetModel: ObservableObject {
     /// A stop on the Models page.
     private enum ModelsStop: Equatable {
         case field(Int)
-        case health
+        case health(HealthStop)
         case agentSwitch
     }
 
     /// The Models stops in the order j walks them, wrapping: the master's model and reasoning, the worker's, the hand-off limit,
-    /// then the agent switch, and round again. A disabled agent has no fields, so only the limit and the switch.
+    /// the budget, then the agent switch, and round again. A disabled agent has no fields, so only the two health stops and
+    /// the switch.
     private func moveModelsFocus(_ delta: Int) {
         state.endPickerSearch()
         let agent = state.selectedAgent
         let fields = canUseAvailability(for: agent) ? (0..<RoleDefaultsSettingsModel.focusableFieldCount).map(ModelsStop.field) : []
-        let stops = fields + [.health, .agentSwitch]
+        let stops = fields + [.health(.limit), .health(.budget), .agentSwitch]
         let current: ModelsStop
-        if healthLimitFocused {
-            current = .health
+        if let stop = healthStop {
+            current = .health(stop)
         } else if focusedAvailabilityToggleAgent == agent {
             current = .agentSwitch
         } else {
@@ -1127,7 +1128,11 @@ final class SettingsSheetModel: ObservableObject {
             // The focus sits on a field the disabled agent no longer has.
             target = delta > 0 ? stops[0] : stops[stops.count - 1]
         }
-        healthLimitFocused = target == .health
+        if case .health(let stop) = target {
+            healthStop = stop
+        } else {
+            healthStop = nil
+        }
         focusedAvailabilityToggleAgent = target == .agentSwitch ? agent : nil
         if case .field(let index) = target {
             state.focusedRoleIndex = index / 2
@@ -1136,13 +1141,13 @@ final class SettingsSheetModel: ObservableObject {
         sinkNonce += 1
     }
 
-    /// The Session health stop's click: the stop is focused, any model search ends, and the limit steps.
-    func stepHealthLimit(_ delta: Int) {
+    /// A Session health stop's click: the stop is focused, any model search ends, and its value steps.
+    func stepHealth(_ stop: HealthStop, _ delta: Int) {
         state.endPickerSearch()
         focusedAvailabilityToggleAgent = nil
-        healthLimitFocused = true
+        healthStop = stop
         sinkNonce += 1
-        health.step(delta)
+        health.step(stop, delta)
     }
 
     /// The Display page's stops in order, wrapping: the two sprite sizes, then the reviewer command. j and k move between them.

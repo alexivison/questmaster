@@ -5,6 +5,7 @@
   "ok": true,
   "topic": "health.settings",
   "data": {
-    "context_limit_tokens": 175000
+    "context_limit_tokens": 175000,
+    "budget_contexts": 6
   }
 }

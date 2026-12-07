@@ -7,9 +7,12 @@ public struct TrackerSnapshot: Decodable, Equatable {
     public var unlistedFolders: [TrackerUnlistedFolder]
     public var artifacts: [ArtifactReference]
     public var quests: [QuestItem]
-    /// The session health hand-off limit in tokens: the context size at which a score reaches 0, before a harness's window
-    /// caps it. Absent means the default.
+    /// The session health hand-off limit in tokens: the size of one full context, before a harness's window caps it. Absent
+    /// means the default.
     public var healthLimitTokens: Int
+    /// The session health budget in full contexts: how many a conversation may spend, the ones its compactions summarised
+    /// included, before its score reaches 0. Absent means the default.
+    public var healthBudgetContexts: Int
     /// The general instructions slots that have a saved file. Absent means none.
     public var instructions: InstructionsPresence
     /// The rev of each general instructions file, which moves when its text does. Absent means no files.
@@ -22,6 +25,7 @@ public struct TrackerSnapshot: Decodable, Equatable {
         artifacts: [ArtifactReference] = [],
         quests: [QuestItem] = [],
         healthLimitTokens: Int = HealthLimitSetting.defaultTokens,
+        healthBudgetContexts: Int = HealthBudgetSetting.defaultContexts,
         instructions: InstructionsPresence = .none,
         instructionsRevs: InstructionsRevs = .none
     ) {
@@ -31,6 +35,7 @@ public struct TrackerSnapshot: Decodable, Equatable {
         self.artifacts = artifacts
         self.quests = quests
         self.healthLimitTokens = healthLimitTokens
+        self.healthBudgetContexts = healthBudgetContexts
         self.instructions = instructions
         self.instructionsRevs = instructionsRevs
     }
@@ -43,6 +48,7 @@ public struct TrackerSnapshot: Decodable, Equatable {
         case artifacts
         case quests
         case healthLimitTokens = "health_limit_tokens"
+        case healthBudgetContexts = "health_budget_contexts"
         case instructions
         case instructionsRevs = "instructions_revs"
     }
@@ -50,6 +56,7 @@ public struct TrackerSnapshot: Decodable, Equatable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         healthLimitTokens = try container.decodeIfPresent(Int.self, forKey: .healthLimitTokens) ?? HealthLimitSetting.defaultTokens
+        healthBudgetContexts = try container.decodeIfPresent(Int.self, forKey: .healthBudgetContexts) ?? HealthBudgetSetting.defaultContexts
         instructions = try container.decodeIfPresent(InstructionsPresence.self, forKey: .instructions) ?? .none
         instructionsRevs = try container.decodeIfPresent(InstructionsRevs.self, forKey: .instructionsRevs) ?? .none
         artifacts = try container.decodeIfPresent([ArtifactReference].self, forKey: .artifacts) ?? []
