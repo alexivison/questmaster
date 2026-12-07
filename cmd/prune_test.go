@@ -800,3 +800,78 @@ func TestPruneMasterWithDanglingWorker(t *testing.T) {
 		})
 	}
 }
+
+func runPruneAuto(t *testing.T, store *state.Store, args ...string) (string, error) {
+	t.Helper()
+	cmd := newPruneCmd(store, nil, nil, nil)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs(append([]string{"auto"}, args...))
+	err := cmd.Execute()
+	var compact bytes.Buffer
+	if json.Compact(&compact, out.Bytes()) != nil {
+		return strings.TrimSpace(out.String()), err
+	}
+	return compact.String(), err
+}
+
+func TestPruneAutoShowsAndSetsSettings(t *testing.T) {
+	t.Parallel()
+	store, err := state.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := []struct {
+		args []string
+		want string
+	}{
+		{nil, `{"enabled":true,"days":30}`},
+		{[]string{"--days", "10"}, `{"enabled":true,"days":10}`},
+		{[]string{"--off"}, `{"enabled":false,"days":10}`},
+		{nil, `{"enabled":false,"days":10}`},
+		{[]string{"--on", "--days", "3"}, `{"enabled":true,"days":3}`},
+	}
+	for _, step := range steps {
+		got, err := runPruneAuto(t, store, step.args...)
+		if err != nil || got != step.want {
+			t.Fatalf("prune auto %v = %q, %v; want %q", step.args, got, err, step.want)
+		}
+	}
+}
+
+func TestPruneAutoRejectsBadInput(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"--on", "--off"}, {"--days", "0"}, {"--days", "-1"}} {
+		store, err := state.NewStore(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := runPruneAuto(t, store, args...); err == nil {
+			t.Fatalf("prune auto %v succeeded: %q", args, got)
+		}
+		if _, err := os.Stat(filepath.Join(store.Root(), state.PruneSettingsFile)); err == nil {
+			t.Fatalf("prune auto %v wrote a settings file", args)
+		}
+	}
+}
+
+func TestPruneAutoLeavesAnUnparsableFile(t *testing.T) {
+	t.Parallel()
+	store, err := state.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(store.Root(), state.PruneSettingsFile)
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{nil, {"--off"}} {
+		if got, err := runPruneAuto(t, store, args...); err == nil {
+			t.Fatalf("prune auto %v succeeded on a broken file: %q", args, got)
+		}
+	}
+	if data, _ := os.ReadFile(path); string(data) != "{" {
+		t.Fatalf("file changed: %q", data)
+	}
+}

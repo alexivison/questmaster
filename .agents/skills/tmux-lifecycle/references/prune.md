@@ -1,6 +1,8 @@
 # qm prune
 
-`cmd/prune.go`. Read it before changing what prune removes.
+`internal/sessionprune` (`Run`, with `Options{Days, DryRun, LegacyRoot, LegacyShims}`) holds the
+logic; `cmd/prune.go` is the flag and output wrapper, which also prunes legacy shims on the real
+state root. Read the package before changing what prune removes.
 
 - A run needs a complete tmux inventory (`AuditInventory`); live sessions are never touched.
 - One run removes everything it may. A pruned manifest takes its state directory
@@ -17,3 +19,20 @@
 - `--dry-run` reports exactly the paths a real run would remove.
 - Lock files (`<id>.json.lock`, `.lifecycle.lock`, `.delivery.lock`, `.handoff.lock`) are not
   pruned.
+
+## Automatic prune (`session-prune`)
+
+- The daemon job `session-prune` (`sessionprune.Job`, registered in `newDaemonConfigWithRouter`)
+  calls the same `Run`, so it removes exactly what `qm prune` would. It runs under `jobs.lock`
+  like the other jobs: one minute after the daemon takes its jobs, then every 24 hours. A failed
+  pass, such as an incomplete or failing tmux inventory, prunes nothing and is retried after an
+  hour. Each removed path is logged to the daemon log. It does not prune legacy shims.
+- `HasWork()` is always false: the job never keeps an idle daemon alive.
+- Settings: `<state root>/prune-settings.json`, `{"enabled": bool, "days": int}`
+  (`state.ReadPruneSettings`). Automatic prune is on at 30 days by default: a missing file or
+  key means enabled and 30. The job reads the file at each pass. A file that is unreadable,
+  over 64 KiB, invalid JSON or sets `days` below 1 counts as the defaults for the job (it logs the
+  fault), and a write refuses to replace it.
+- `qm prune auto` prints the settings as JSON. `--days N` (at least 1), `--on` and `--off` write
+  them and print the result; `--on` with `--off` is an error. On a file that cannot be parsed it
+  errors instead of printing or writing. No socket method, no app UI.
