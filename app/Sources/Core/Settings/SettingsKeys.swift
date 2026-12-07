@@ -141,7 +141,7 @@ public enum SettingsKeys {
         if Keymap.matches(press, .nextSection) {
             return .command(state.arranging ? .moveArrangedRow(1) : .page(1))
         }
-        if state.page == .modelsAndReasoning {
+        if state.page == .agents {
             if Keymap.matches(press, .previousTab) {
                 return .command(.agentTab(-1))
             }

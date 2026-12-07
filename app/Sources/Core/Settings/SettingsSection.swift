@@ -3,7 +3,7 @@ import Foundation
 /// A page the Settings sidebar can show, or a page under one of its entries. A project's detail page sits under Projects: the
 /// sidebar lists no projects, and Projects stays selected while a project's page is open.
 public enum SettingsSection: Hashable {
-    case modelsAndReasoning
+    case agents
     case projects
     /// A project's detail page, by its project ID.
     case project(String)
@@ -29,10 +29,25 @@ public enum SettingsSection: Hashable {
     }
 }
 
+/// A titled run of sidebar entries.
+public struct SettingsSidebarGroup: Equatable {
+    public let title: String
+    public let pages: [SettingsSection]
+}
+
 /// The sidebar's entries in order, and the keys that step through them.
 public enum SettingsSidebar {
-    /// Every sidebar entry in order. Projects lists the projects, and each project's page opens from it.
-    public static let pages: [SettingsSection] = [.display, .modelsAndReasoning, .projects, .instructions, .tmux]
+    /// The sidebar's groups, top to bottom. A new page joins a group.
+    public static let groups: [SettingsSidebarGroup] = [
+        SettingsSidebarGroup(title: "Sessions", pages: [.agents, .instructions]),
+        SettingsSidebarGroup(title: "Workspace", pages: [.projects]),
+        SettingsSidebarGroup(title: "Appearance", pages: [.display]),
+        SettingsSidebarGroup(title: "System", pages: [.tmux]),
+    ]
+
+    /// Every sidebar entry in order, the groups' pages end to end. Projects lists the projects, and each project's page opens
+    /// from it.
+    public static let pages: [SettingsSection] = groups.flatMap(\.pages)
 
     /// The entry `delta` steps from `section`, wrapping at either end. A project's page steps from Projects, the entry it sits
     /// under.

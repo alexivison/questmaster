@@ -27,6 +27,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sessionCoordinator: SessionCoordinator?
     private let menuController = MenuController()
     private let signalHandler = SignalHandler()
+    /// A signal (SIGINT, SIGTERM) ends the app without asking about unsaved instructions: nobody is there to answer.
+    private var quitsWithoutAsking = false
     private let runtimeStore: RuntimeStore
     private var didStartEnvironmentDependentServices = false
     private var isResolvingStartupSession = true
@@ -159,7 +161,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = unsetenv("TMUX_PANE")
         NSApp.setActivationPolicy(.regular)
         PointerHighlight.install()
-        signalHandler.install {
+        signalHandler.install { [weak self] in
+            self?.quitsWithoutAsking = true
             NSApp.terminate(nil)
         }
         menuController.installMainMenu(
@@ -226,6 +229,33 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         shellHandles?.window.makeKeyAndOrderFront(nil)
         focusTerminal()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Quit with unsaved instructions asks first (`QuitPromptSheetView`): the window is brought forward, and the quit waits on the
+    /// answer. With no window to ask in, or after a signal, it goes ahead.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let projects = runtimeStore.snapshot.tracker.projects.map { InstructionsProjectRef(id: $0.id, name: $0.name) }
+        guard !quitsWithoutAsking, settingsPresenter.hasUnsavedInstructions(projects: projects) else {
+            return .terminateNow
+        }
+        guard let window = shellHandles?.window else {
+            return .terminateNow
+        }
+        guard settingsPresenter.quitPrompt == nil else {
+            return .terminateCancel
+        }
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
+        NSApp.unhide(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        settingsPresenter.askBeforeQuit(
+            projects: projects,
+            reply: { quit in NSApp.reply(toApplicationShouldTerminate: quit) },
+            reopen: { [weak self] slot in self?.presentSettings(landingOn: slot.slot) }
+        )
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -1139,6 +1169,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         guard modalCommandRoute(.settings) != .ignored else {
             return
         }
+        presentSettings()
+    }
+
+    private func presentSettings(landingOn landing: InstructionsSlot? = nil) {
         guard let mutationClient else {
             renderSnapshot()
             return
@@ -1164,7 +1198,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                         completion(.failure(error))
                     }
                 }
-            }
+            },
+            landingOn: landing
         )
     }
 

@@ -12,29 +12,33 @@ struct SettingsSidebarTests {
 
     /// Projects is the one entry for projects: the sidebar has no project pages of its own, so no project ID is listed.
     private static func sidebarListsNoProjects() {
-        expect(SettingsSidebar.pages == [.display, .modelsAndReasoning, .projects, .instructions, .tmux],
+        expect(SettingsSidebar.pages == [.agents, .instructions, .projects, .display, .tmux],
                "the sidebar should list only its own pages, got \(SettingsSidebar.pages)")
+        expect(SettingsSidebar.groups.map(\.title) == ["Sessions", "Workspace", "Appearance", "System"],
+               "the sidebar's groups should be Sessions, Workspace, Appearance and System")
+        expect(SettingsSidebar.groups.first?.pages == [.agents, .instructions], "Sessions holds Agents and Instructions")
     }
 
     private static func stepWrapsAtBothEnds() {
-        expect(SettingsSidebar.step(from: .tmux, by: 1) == .display,
+        expect(SettingsSidebar.step(from: .tmux, by: 1) == .agents,
                "J from the last page should wrap to the first")
-        expect(SettingsSidebar.step(from: .display, by: -1) == .tmux,
+        expect(SettingsSidebar.step(from: .agents, by: -1) == .tmux,
                "K from the first page should wrap to the last")
-        expect(SettingsSidebar.step(from: .modelsAndReasoning, by: -1) == .display, "K from Models should reach Display")
-        expect(SettingsSidebar.step(from: .projects, by: 1) == .instructions, "J from Projects should reach Instructions")
-        expect(SettingsSidebar.step(from: .instructions, by: 1) == .tmux, "J from Instructions should reach Tmux")
-        expect(SettingsSidebar.step(from: .tmux, by: -1) == .instructions, "K from Tmux should reach Instructions")
-        expect(SettingsSidebar.step(from: .instructions, by: -1) == .projects, "K from Instructions should reach Projects")
+        expect(SettingsSidebar.step(from: .agents, by: 1) == .instructions, "J from Agents should reach Instructions")
+        expect(SettingsSidebar.step(from: .instructions, by: 1) == .projects, "J from Instructions should reach Projects")
+        expect(SettingsSidebar.step(from: .projects, by: 1) == .display, "J from Projects should reach Display")
+        expect(SettingsSidebar.step(from: .display, by: 1) == .tmux, "J from Display should reach Tmux")
+        expect(SettingsSidebar.step(from: .tmux, by: -1) == .display, "K from Tmux should reach Display")
+        expect(SettingsSidebar.step(from: .projects, by: -1) == .instructions, "K from Projects should reach Instructions")
     }
 
     /// A project's page is not an entry of its own, so K and J from it step as they do from Projects.
     private static func stepFromAProjectPageStepsFromProjects() {
-        expect(SettingsSidebar.step(from: .project("repo-a"), by: 1) == .instructions,
-               "J from a project's page should step past Projects to Instructions")
-        expect(SettingsSidebar.step(from: .project("repo-a"), by: -1) == .modelsAndReasoning,
-               "K from a project's page should step before Projects to Models")
-        expect(SettingsSidebar.step(from: .project("repo-gone"), by: 1) == .instructions,
+        expect(SettingsSidebar.step(from: .project("repo-a"), by: 1) == .display,
+               "J from a project's page should step past Projects to Display")
+        expect(SettingsSidebar.step(from: .project("repo-a"), by: -1) == .instructions,
+               "K from a project's page should step before Projects to Instructions")
+        expect(SettingsSidebar.step(from: .project("repo-gone"), by: 1) == .display,
                "a project's page steps from Projects whether or not the project is still listed")
     }
 

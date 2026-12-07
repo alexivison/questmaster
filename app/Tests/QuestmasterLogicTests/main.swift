@@ -57,6 +57,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("ProjectSettingsTests") { ProjectSettingsTests.run() }
         timed("InstructionsEditTests") { InstructionsEditTests.run() }
         timed("InstructionsSettingsTests") { InstructionsSettingsTests.run() }
+        timed("InstructionsDraftsTests") { InstructionsDraftsTests.run() }
         timed("InstructionsEditorTests") { InstructionsEditorTests.run() }
         timed("SettingsSidebarTests") { SettingsSidebarTests.run() }
         timed("SettingsKeysTests") { SettingsKeysTests.run() }

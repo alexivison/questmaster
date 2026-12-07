@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import QuestmasterCore
 import SwiftUI
 
@@ -19,10 +20,32 @@ final class SettingsProjectsModel: ObservableObject {
 
     private let runtime: RuntimeStore
     private let mutationClient: ServeMutationSending
+    private let instructionsStore: InstructionsEditorStore
+    private var storeChanges: AnyCancellable?
 
-    init(runtime: RuntimeStore, mutationClient: ServeMutationSending) {
+    init(runtime: RuntimeStore, mutationClient: ServeMutationSending, instructionsStore: InstructionsEditorStore) {
         self.runtime = runtime
         self.mutationClient = mutationClient
+        self.instructionsStore = instructionsStore
+        storeChanges = instructionsStore.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+
+    /// The projects whose instructions slot has unsaved text: their rows show the gold dot.
+    var dirtyProjectIDs: Set<String> {
+        InstructionsDrafts.dirtyProjectIDs(instructionsStore.states)
+    }
+
+    /// The meta text at each project row's right end, by project ID.
+    func rowMetas() -> [String: String] {
+        let counts = ProjectRowMeta.sessionCounts(in: runtime.snapshot.tracker.repos)
+        let dirty = dirtyProjectIDs
+        return Dictionary(projectRows.map { project in
+            (project.id, ProjectRowMeta.text(
+                sessionCount: counts[project.id] ?? 0,
+                hasInstructions: project.instructions.shared,
+                hasDraft: dirty.contains(project.id)
+            ))
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     var isArranging: Bool {

@@ -8,13 +8,65 @@ final class SettingsSheetPresenter: ObservableObject {
     @Published var presentation: SettingsSheetPresentation?
     /// Held here, not by a sheet, so unsaved instructions survive closing Settings.
     private var instructionsEditors: InstructionsEditorStore?
+    /// The sheet Quit raises while instructions have unsaved text, shown by the dock over whatever else is open.
+    @Published private(set) var quitPrompt: QuitPromptModel?
+
+    /// Whether Quit has to ask: some instructions slot has unsaved text.
+    func hasUnsavedInstructions(projects: [InstructionsProjectRef]) -> Bool {
+        guard let instructionsEditors else {
+            return false
+        }
+        return !InstructionsDrafts.dirtySlots(instructionsEditors.states, projects: projects).isEmpty
+    }
+
+    /// Asks what to do with the unsaved instructions. `reply` answers the quit (true quits); `reopen` is called after it with the
+    /// first slot Save all could not save, so Settings can open on it.
+    func askBeforeQuit(
+        projects: [InstructionsProjectRef],
+        reply: @escaping (Bool) -> Void,
+        reopen: @escaping (DirtyInstructionsSlot) -> Void
+    ) {
+        guard let store = instructionsEditors, quitPrompt == nil else {
+            reply(true)
+            return
+        }
+        let slots = InstructionsDrafts.dirtySlots(store.states, projects: projects)
+        let model = QuitPromptModel(slots: slots) { _ in }
+        quitPrompt = model
+        model.setDecision { [weak self, weak model] button in
+            guard let self, let model else {
+                return
+            }
+            switch button {
+            case .cancel:
+                self.quitPrompt = nil
+                reply(false)
+            case .discard:
+                self.quitPrompt = nil
+                reply(true)
+            case .saveAll:
+                model.saving = true
+                store.saveAll(slots.map(\.slot)) { [weak self] in
+                    self?.quitPrompt = nil
+                    switch InstructionsDrafts.afterSaveAll(store.states, projects: projects) {
+                    case .terminate:
+                        reply(true)
+                    case .reopen(let failed):
+                        reply(false)
+                        reopen(failed)
+                    }
+                }
+            }
+        }
+    }
 
     func present(
         mutationClient: ServeMutationSending,
         modelClient: ServeModelSuggesting?,
         effortClient: ServeReasoningEffortSuggesting?,
         runtime: RuntimeStore,
-        openTmuxConfig: @escaping TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
+        openTmuxConfig: @escaping TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) },
+        landingOn landing: InstructionsSlot? = nil
     ) {
         if instructionsEditors == nil {
             instructionsEditors = InstructionsEditorStore(runtime: runtime, client: mutationClient)
@@ -25,7 +77,8 @@ final class SettingsSheetPresenter: ObservableObject {
             effortClient: effortClient,
             runtime: runtime,
             instructionsEditors: instructionsEditors,
-            openTmuxConfig: openTmuxConfig
+            openTmuxConfig: openTmuxConfig,
+            landing: landing
         )
     }
 
@@ -44,44 +97,16 @@ struct SettingsSheetPresentation: Identifiable {
     /// The instructions editors, kept across openings of Settings so unsaved text survives. A sheet made without one keeps its own.
     var instructionsEditors: InstructionsEditorStore?
     var openTmuxConfig: TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
-}
-
-/// Settings (Settings (Models and Reasoning).svg), widened to the sheet's 1200 x 940: the sections as pill tabs down the left,
-/// as wide as their longest title, and the selected section on the right: the agent tabs and the availability switch, then a
-/// "Master" and a "Worker" section, each a title and subtitle over a straight rule and separate searchable model and reasoning fields.
-enum SettingsMetrics {
-    static let inset = PanelMetrics.contentInset
-    /// The sidebar is as wide as its longest page title in the pill label font, past the label's lead and a trailing inset,
-    /// rounded up to the 5pt grid. A longer title, or a terminal font with wider characters, widens it.
-    static let sidebarWidth: CGFloat = {
-        let widest = SettingsSidebar.pages
-            .map { ($0.title as NSString).size(withAttributes: [.font: AppFonts.pillTab]).width }
-            .max() ?? 0
-        return ((PillTabMetrics.labelLead + widest + sidebarTrailingInset) / Space.row).rounded(.up) * Space.row
-    }()
-    /// After the longest title: the design leaves about 16 there, and 15 is one item gap and one row step.
-    static let sidebarTrailingInset = Space.item + Space.row
-    static let columnSpacing = Space.section
-    static let columnWidth = SettingsSheetModel.sheetSize.width - 2 * inset - sidebarWidth - columnSpacing
-    static let sidebarSpacing = Space.item
-    /// A section's glyph fills its tab's 20pt icon square. The keylined brain, folder and terminal measure 15 x 15, 15 x 14
-    /// and 15 x 13 there, against the SF symbols' 15.6 x 15, 16.3 x 13.2 and 16.0 x 12.5 that the tab fitted into that square.
-    static let sectionIconSide: CGFloat = PillTabMetrics.iconSide
-    /// A field row's control, at the column's right edge: the design's half-column field, scaled to the 860 column. The row's
-    /// label and description take the rest of the width.
-    static let fieldWidth: CGFloat = 420
-    /// The ghost of the picker's value, and the opacities the whole ghost breathes between.
-    static let skeletonValueWidth: CGFloat = 40
-    static let skeletonPulseFrom = 0.5
-    static let skeletonPulseTo = 0.7
+    /// A slot to open on: its page, with the keys on its field (a failed Save all at quit).
+    var landing: InstructionsSlot?
 }
 
 extension SettingsSection {
     /// The sidebar's label. Only the sidebar's own entries are labelled: a project's page sits under Projects.
     var title: String {
         switch self {
-        case .modelsAndReasoning:
-            return "Models and Reasoning"
+        case .agents:
+            return "Agents"
         case .projects, .project:
             return "Projects"
         case .instructions:
@@ -95,7 +120,7 @@ extension SettingsSection {
 
     var icon: AppIcon {
         switch self {
-        case .modelsAndReasoning:
+        case .agents:
             return .settingsModelsBrain
         case .projects, .project:
             return .settingsProjectsFolder
@@ -109,14 +134,10 @@ extension SettingsSection {
     }
 }
 
+/// Settings: a 1000 x 760 sheet. The sidebar's pages are pill tabs in four labelled groups (`SettingsSidebar.groups`), 200 wide;
+/// the selected page is a 730 wide column beside it. Every page is built from `SettingsPieces`.
 struct SettingsSheetView: View {
     @StateObject private var model: SettingsSheetModel
-
-    /// The Models page's role sections, top to bottom, each with its title and subtitle.
-    private static let roleGroups = [
-        RoleGroup(role: "master", title: "Master", subtitle: "Default settings for master sessions"),
-        RoleGroup(role: "worker", title: "Worker", subtitle: "Default settings for worker sessions"),
-    ]
 
     init(presentation: SettingsSheetPresentation, dismiss: @escaping () -> Void) {
         _model = StateObject(wrappedValue: SettingsSheetModel(presentation: presentation, dismiss: dismiss))
@@ -137,8 +158,7 @@ struct SettingsSheetView: View {
                 sectionColumn
             }
             .padding(.horizontal, SettingsMetrics.inset)
-            // Greedy on height so this area absorbs the sheet's fixed 1200 x 940 footprint and the
-            // content stays pinned to the top.
+            // Greedy on height so this area absorbs the sheet's fixed footprint and the content stays pinned to the top.
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .frame(width: SettingsSheetModel.sheetSize.width, height: SettingsSheetModel.sheetSize.height)
@@ -154,17 +174,25 @@ struct SettingsSheetView: View {
         section.icon.image(glyphSide: SettingsMetrics.sectionIconSide, canvasSide: PillTabMetrics.iconSide, tint: tint)
     }
 
-    /// The sidebar's pages in order. A project's page is open under Projects, which stays selected while it is.
+    /// The sidebar's groups in order, each a small meta label over its tabs. A project's page is open under Projects, which stays
+    /// selected while it is.
     private var sidebar: some View {
         ScrollViewReader { reader in
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: SettingsMetrics.sidebarSpacing) {
-                    ForEach(SettingsSidebar.pages, id: \.self) { page in
-                        sidebarTab(page)
-                            .id(page)
+                VStack(alignment: .leading, spacing: SettingsMetrics.sidebarTabSpacing) {
+                    ForEach(Array(SettingsSidebar.groups.enumerated()), id: \.element.title) { index, group in
+                        Text(group.title)
+                            .font(AppFonts.settingsSidebarGroup.swiftUI)
+                            .foregroundStyle(AppPalette.textMeta.swiftUI)
+                            .padding(.leading, SettingsMetrics.sidebarGroupLabelInset)
+                            .padding(.top, index == 0 ? 0 : SettingsMetrics.sidebarGroupGap)
+                        ForEach(group.pages, id: \.self) { page in
+                            sidebarTab(page)
+                                .id(page)
+                        }
                     }
                 }
-                .frame(width: SettingsMetrics.sidebarWidth)
+                .frame(width: SettingsMetrics.sidebarWidth, alignment: .topLeading)
             }
             .onChange(of: model.section) { _, next in
                 reader.scrollTo(next.sidebarPage)
@@ -184,7 +212,9 @@ struct SettingsSheetView: View {
             look: look,
             selected: selected,
             help: "\(title) settings",
-            accessibilityLabel: "Settings section \(title)"
+            accessibilityLabel: "Settings section \(title)",
+            badge: model.sidebarBadge(for: page),
+            marked: model.sidebarMark(for: page)
         )
         .contentShape(Rectangle())
         .onTapGesture { model.selectSection(page) }
@@ -193,8 +223,8 @@ struct SettingsSheetView: View {
     private var sectionColumn: some View {
         Group {
             switch model.section {
-            case .modelsAndReasoning:
-                modelsColumn
+            case .agents:
+                agentsColumn
             case .projects:
                 SettingsProjectsView(model: model.projects)
             case .project:
@@ -210,34 +240,47 @@ struct SettingsSheetView: View {
         .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
     }
 
-    private var modelsColumn: some View {
-        VStack(alignment: .leading, spacing: Space.section) {
-            PillTabRow(
-                tabs: model.state.agents.map { .agent($0) },
-                selectedID: model.state.selectedAgent,
-                // The sheet's tab keys drive these tabs, so they always have keyboard focus.
-                focused: true,
-                onSelect: { agent in
-                    if let index = model.state.agents.firstIndex(of: agent) {
-                        model.selectTab(index)
+    /// Session health, which every agent shares, then the agent tabs with the selected agent's switch and its role defaults.
+    private var agentsColumn: some View {
+        SettingsPage(scrollID: model.agentsScrollID) {
+            SettingsPageHeader(title: "Agents", subtitle: "Which agents can launch, and the model each role starts with.")
+            SessionHealthSection(model: model)
+            SettingsGroup(title: "Per agent", scope: "Availability and defaults") {
+                PillTabRow(
+                    tabs: model.state.agents.map { agent in
+                        var tab = PillTabRow<String>.Tab.agent(agent)
+                        tab.badge = model.isAvailabilityLoaded && !model.isAgentEnabled(agent) ? "off" : nil
+                        return tab
+                    },
+                    selectedID: model.state.selectedAgent,
+                    // The sheet's tab keys drive these tabs, so they always have keyboard focus.
+                    focused: true,
+                    onSelect: { agent in
+                        if let index = model.state.agents.firstIndex(of: agent) {
+                            model.selectTab(index)
+                        }
                     }
-                }
-            )
-            VStack(alignment: .leading, spacing: Space.group) {
+                )
+                .padding(.top, SettingsMetrics.rowPadding)
+                .padding(.bottom, Space.row)
                 availabilityRow
-                ForEach(Self.roleGroups, id: \.role) { group in
-                    roleSection(group)
-                        .zIndex(RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == group.role ? 1 : 0)
-                }
-                SessionHealthSection(model: model)
+                    .id(AgentsScrollTarget.switch)
+                defaultsGrid
+                    .id(AgentsScrollTarget.defaults)
             }
         }
+        .environment(\.formFieldHeight, SettingsMetrics.fieldHeight)
+        .floatingDropdownHost()
     }
 
     private var availabilityRow: some View {
         let agent = model.state.selectedAgent
         let agentName = AgentKind.displayName(for: agent)
-        return SettingsPageRow(title: "Enable Agent", description: model.availabilityStatusMessage(for: agent)) {
+        return SettingsRow(
+            title: "Enabled",
+            description: model.availabilityStatusMessage(for: agent),
+            cursor: model.isAvailabilityToggleFocused(for: agent)
+        ) {
             Toggle("Enable \(agentName)", isOn: Binding(
                 get: { model.isAgentEnabled(agent) },
                 set: { model.setAgentEnabled(agent, enabled: $0) }
@@ -252,35 +295,51 @@ struct SettingsSheetView: View {
         }
     }
 
-    /// A role's title and subtitle over their rule, then its model and reasoning effort fields, each `Space.section` apart.
-    @ViewBuilder
-    private func roleSection(_ group: RoleGroup) -> some View {
-        if let rowIndex = model.state.index(agent: model.state.selectedAgent, role: group.role) {
-            let row = model.state.rows[rowIndex]
-            let unavailable = !model.canUseAvailability(for: row.agent)
-            VStack(alignment: .leading, spacing: Space.section) {
-                SettingsSectionHeading(title: group.title, subtitle: group.subtitle)
-                roleField(
-                    role: group.role,
-                    field: .model,
-                    title: "Model",
-                    description: "The default \(group.role) model",
-                    isLoading: !row.hasResolvedModelOptions
-                )
-                roleField(
-                    role: group.role,
-                    field: .effort,
-                    title: "Reasoning effort",
-                    description: "The default \(group.role) reasoning effort",
-                    isLoading: !row.hasResolvedEffortOptions
-                )
+    /// One grid for both roles: a header of "Defaults", "Master" and "Worker", then a Model row and a Reasoning effort row with a
+    /// field per role. The roles carry no colour.
+    private var defaultsGrid: some View {
+        let agent = model.state.selectedAgent
+        let dimmed = model.isAvailabilityLoaded && !model.canUseAvailability(for: agent)
+        return Grid(alignment: .leading, horizontalSpacing: SettingsMetrics.gridColumnSpacing, verticalSpacing: 0) {
+            GridRow {
+                gridHeader("Defaults")
+                ForEach(RoleDefaultsSettingsModel.roles, id: \.self) { role in
+                    gridHeader(role.capitalized)
+                }
             }
-            .opacity(model.isAvailabilityLoaded && unavailable ? Token.Opacity.dimmed : 1)
+            gridFieldRow(title: "Model", field: .model)
+            gridFieldRow(title: "Reasoning effort", field: .effort)
+        }
+        .padding(.top, SettingsMetrics.rowPadding)
+        .overlay(alignment: .top) { SettingsRule() }
+        .opacity(dimmed ? Token.Opacity.dimmed : 1)
+    }
+
+    private func gridHeader(_ text: String) -> some View {
+        Text(text)
+            .font(AppFonts.settingsDetail.swiftUI)
+            .foregroundStyle(AppPalette.textMeta.swiftUI)
+            .padding(.bottom, Space.item)
+    }
+
+    private func gridFieldRow(title: String, field: RoleDefaultField) -> some View {
+        GridRow {
+            Text(title)
+                .font(AppFonts.settingsText.swiftUI)
+                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(RoleDefaultsSettingsModel.roles, id: \.self) { role in
+                roleField(role: role, field: field, title: title)
+                    .padding(.vertical, Space.row)
+            }
         }
     }
 
-    private func roleField(role: String, field: RoleDefaultField, title: String, description: String, isLoading: Bool) -> some View {
+    private func roleField(role: String, field: RoleDefaultField, title: String) -> some View {
         let agent = model.state.selectedAgent
+        let rowIndex = model.state.index(agent: agent, role: role)
+        let row = rowIndex.map { model.state.rows[$0] }
+        let isLoading = field == .model ? !(row?.hasResolvedModelOptions ?? false) : !(row?.hasResolvedEffortOptions ?? false)
         let focused = !model.isAvailabilityToggleFocused(for: agent)
             && model.healthStop == nil
             && RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == role
@@ -288,40 +347,43 @@ struct SettingsSheetView: View {
         let unavailable = !model.canUseAvailability(for: agent)
         let disabled = model.isAvailabilityLoaded && unavailable
         let waiting = !model.isAvailabilityLoaded || (!unavailable && isLoading)
-        return SettingsPageRow(title: title, description: description) {
-            Group {
-                if waiting {
-                    SettingsSkeletonControl()
-                } else if disabled {
-                    SettingsSavedDefaultControl(
-                        value: model.savedDefault(agent: agent, role: role, field: field),
-                        accessibilityLabel: "\(role) \(title)"
-                    )
-                } else {
-                    FormTextField(
-                        text: Binding(
-                            get: { model.state.text(role: role, field: field) },
-                            set: { model.typePickerText($0, role: role, field: field) }
-                        ),
-                        placeholder: "Not configured",
-                        focusNonce: model.focusNonce(role: role, field: field),
-                        focused: focused,
-                        onFocusChanged: { editing in
-                            if editing { model.search(role: role, field: field) }
-                        }
-                    )
-                    .accessibilityLabel("\(role) \(title)")
-                    .suggestionDropdown(focused && model.state.showsPickerSuggestions ? SuggestionDropdown(
-                        rows: model.state.pickerSuggestions.map(\.label),
-                        highlightedIndex: model.state.pickerWindow.visibleHighlightIndex,
-                        onSelect: { model.pickSuggestion(visibleRow: $0) }
-                    ) : nil)
-                }
+        return Group {
+            if waiting {
+                SettingsSkeletonControl()
+            } else if disabled {
+                SettingsSavedDefaultControl(
+                    value: model.savedDefault(agent: agent, role: role, field: field),
+                    accessibilityLabel: "\(role) \(title)"
+                )
+            } else {
+                FormTextField(
+                    text: Binding(
+                        get: { model.state.text(role: role, field: field) },
+                        set: { model.typePickerText($0, role: role, field: field) }
+                    ),
+                    placeholder: "Not configured",
+                    focusNonce: model.focusNonce(role: role, field: field),
+                    focused: focused,
+                    onFocusChanged: { editing in
+                        if editing { model.search(role: role, field: field) }
+                    }
+                )
+                .accessibilityLabel("\(role) \(title)")
+                .floatingDropdown(focused && model.state.showsPickerSuggestions ? SuggestionDropdown(
+                    rows: model.state.pickerSuggestions.map(\.label),
+                    highlightedIndex: model.state.pickerWindow.visibleHighlightIndex,
+                    onSelect: { model.pickSuggestion(visibleRow: $0) }
+                ) : nil)
             }
-            .frame(width: SettingsMetrics.fieldWidth, height: ControlHeight.field)
         }
-        .zIndex(model.state.focusedField == field ? 1 : 0)
+        .frame(width: SettingsMetrics.gridFieldWidth, height: SettingsMetrics.fieldHeight)
     }
+}
+
+/// What the Agents page brings into view as the keys move.
+enum AgentsScrollTarget: Hashable {
+    case `switch`
+    case defaults
 }
 
 /// A saved value remains readable when its agent is disabled, while avoiding
@@ -335,7 +397,7 @@ private struct SettingsSavedDefaultControl: View {
             value.isEmpty ? "Not configured" : value,
             font: AppFonts.questLogBody,
             color: value.isEmpty ? AppPalette.textMeta : AppPalette.textBody,
-            baseline: FormFieldMetrics.baseline
+            baseline: FormFieldMetrics.baseline(forHeight: SettingsMetrics.fieldHeight)
         )
         .lineLimit(1)
         .truncationMode(.middle)
@@ -353,13 +415,6 @@ private struct AgentAvailabilitySetAck: Decodable {
     let enabled: Bool
 }
 
-/// A role section on the Models page: its role, and the title and subtitle over its fields.
-private struct RoleGroup {
-    let role: String
-    let title: String
-    let subtitle: String
-}
-
 /// A ghost of the picker, shown in its place until its options resolve: the picker's own field chrome around a ghost of
 /// its value, breathing as the other skeletons do (`SkeletonPulse`).
 private struct SettingsSkeletonControl: View {
@@ -374,12 +429,12 @@ private struct SettingsSkeletonControl: View {
 
 @MainActor
 final class SettingsSheetModel: ObservableObject {
-    /// The sheet's fixed footprint, sized for the sidebar's project pages. A window shorter than it scales the modal down to
-    /// fit (`ModalScaleView`). Content is anchored to the top (`alignment: .top` on the frame below), not centred.
-    nonisolated static let sheetSize = CGSize(width: 1200, height: 940)
+    /// The sheet's fixed footprint. A window shorter than it scales the modal down to fit (`ModalScaleView`). Content is anchored to
+    /// the top, not centred; a long page scrolls inside its column.
+    nonisolated static let sheetSize = CGSize(width: 1000, height: 760)
 
     @Published var state = RoleDefaultsSettingsModel()
-    @Published var section = SettingsSection.modelsAndReasoning
+    @Published var section = SettingsSection.agents
     @Published var errorMessage: String?
     @Published private(set) var availability: AgentAvailability?
     @Published private var availabilityToggleRequestIDs: [String: Int] = [:]
@@ -399,6 +454,8 @@ final class SettingsSheetModel: ObservableObject {
     let instructionsPage: InstructionsPageModel
     let health: SessionHealthSettingsModel
     let tmux: TmuxSettingsPageModel
+    /// The instructions editors, held by the presenter across openings: the sidebar's gold dots read their drafts.
+    private let instructionsStore: InstructionsEditorStore
     /// The pages' changes redraw the sheet too, since its error row belongs to the sheet.
     private var childChanges: [AnyCancellable] = []
 
@@ -431,8 +488,9 @@ final class SettingsSheetModel: ObservableObject {
         let rowCount = RoleDefaultsSettingsModel.defaultAgents.count * RoleDefaultsSettingsModel.roles.count
         modelRequestIDs = Array(repeating: 0, count: rowCount)
         effortRequestIDs = Array(repeating: 0, count: rowCount)
-        projects = SettingsProjectsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         let instructionsStore = presentation.instructionsEditors ?? InstructionsEditorStore(runtime: presentation.runtime, client: presentation.mutationClient)
+        self.instructionsStore = instructionsStore
+        projects = SettingsProjectsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient, instructionsStore: instructionsStore)
         projectSettings = ProjectSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient, instructionsStore: instructionsStore)
         instructionsPage = InstructionsPageModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient, store: instructionsStore)
         health = SessionHealthSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
@@ -443,6 +501,7 @@ final class SettingsSheetModel: ObservableObject {
             instructionsPage.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             instructionsPage.actions.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             health.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
+            instructionsStore.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
         ]
         projects.onOpenProject = { [weak self] projectID in
             self?.selectSection(.project(projectID))
@@ -456,6 +515,21 @@ final class SettingsSheetModel: ObservableObject {
         projectSettings.onDeleted = { [weak self] in
             self?.selectSection(.projects)
         }
+        if let landing = presentation.landing {
+            land(on: landing)
+        }
+    }
+
+    /// Opens the page of an instructions slot, the keys on its field.
+    private func land(on slot: InstructionsSlot) {
+        switch slot.scope {
+        case .general:
+            selectSection(.instructions)
+            instructionsPage.focusField(of: slot.audience)
+        case .project(let id):
+            selectSection(.project(id))
+            projectSettings.focusByClick(.instructions(InstructionsStop(audience: slot.audience)))
+        }
     }
 
     /// A page's failed save, whichever page it came from, shows in the sheet's error row.
@@ -465,6 +539,34 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     var isAvailabilityLoaded: Bool { availability != nil }
+
+    /// The sidebar tab's count at its right end: how many projects Projects lists.
+    func sidebarBadge(for page: SettingsSection) -> String? {
+        guard page == .projects, !projects.projectRows.isEmpty else {
+            return nil
+        }
+        return "\(projects.projectRows.count)"
+    }
+
+    /// The sidebar tab's gold dot: Instructions while a general slot has unsaved text, Projects while a project's does.
+    func sidebarMark(for page: SettingsSection) -> Bool {
+        switch page {
+        case .instructions:
+            return InstructionsDrafts.generalIsDirty(instructionsStore.states)
+        case .projects, .project:
+            return InstructionsDrafts.projectsAreDirty(instructionsStore.states)
+        case .agents, .display, .tmux:
+            return false
+        }
+    }
+
+    /// The piece of the Agents page the keys are on, for the page to scroll to.
+    var agentsScrollID: AnyHashable {
+        if let healthStop {
+            return healthStop
+        }
+        return focusedAvailabilityToggleAgent == nil ? AgentsScrollTarget.defaults : AgentsScrollTarget.switch
+    }
 
     func isAgentEnabled(_ agent: String) -> Bool {
         availability?.agents.first(where: { $0.name == agent })?.enabled ?? false
@@ -491,7 +593,7 @@ final class SettingsSheetModel: ObservableObject {
         if isAvailabilityUnverified(for: agent) {
             return "Status unverified. Close and reopen Settings to reload."
         }
-        return "Turning this off hides the agent from New Session and blocks launches. Running sessions stay available."
+        return "Shown in New Session and allowed to launch. Running sessions stay available."
     }
 
     func availabilityAccessibilityValue(for agent: String) -> String {
@@ -721,16 +823,15 @@ final class SettingsSheetModel: ObservableObject {
         if next == .tmux { tmux.loadIfNeeded() }
     }
 
-    /// Every page opens on its first stop, highlighted: Models on its master model, or on its agent switch while the agent is
-    /// off; Projects, Instructions and Tmux on their first row or action; Display on its attached sprite size. A project's page
-    /// sets its own.
+    /// Every page opens on its first stop, highlighted: Agents on its hand-off limit; Projects, Instructions and Tmux on their first
+    /// row or action; Display on its attached sprite size. A project's page sets its own.
     private func showFirstStop(of page: SettingsSection) {
         switch page {
-        case .modelsAndReasoning:
+        case .agents:
             state.focusedRoleIndex = 0
             state.focusedField = .model
-            healthStop = nil
-            focusedAvailabilityToggleAgent = canUseAvailability(for: state.selectedAgent) ? nil : state.selectedAgent
+            healthStop = .limit
+            focusedAvailabilityToggleAgent = nil
         case .projects:
             projects.showFirstRow()
         case .instructions:
@@ -921,7 +1022,7 @@ final class SettingsSheetModel: ObservableObject {
     /// colour search, or the Display page's command being typed in.
     private var isEditingFocusedStop: Bool {
         switch section {
-        case .modelsAndReasoning:
+        case .agents:
             return state.pickerMode == .search
         case .project:
             return projectSettings.isEditing
@@ -982,7 +1083,7 @@ final class SettingsSheetModel: ObservableObject {
             return
         }
         switch section {
-        case .modelsAndReasoning:
+        case .agents:
             if healthStop != nil {
                 // A value stop: h and l change it, and Return has nothing to open.
                 return
@@ -1041,7 +1142,7 @@ final class SettingsSheetModel: ObservableObject {
             return
         }
         switch section {
-        case .modelsAndReasoning:
+        case .agents:
             applyPickerCommand(.endSearch)
         case .project:
             projectSettings.leaveEditing()
@@ -1059,7 +1160,7 @@ final class SettingsSheetModel: ObservableObject {
     /// j and k (and ⇧⌘J, ⇧⌘K): the next or previous stop on the page.
     private func moveStop(_ delta: Int) {
         switch section {
-        case .modelsAndReasoning:
+        case .agents:
             moveModelsFocus(delta)
         case .projects:
             projects.moveHighlight(by: delta)
@@ -1078,7 +1179,7 @@ final class SettingsSheetModel: ObservableObject {
     /// h and l (and ⇧⌘H, ⇧⌘L): the focused stop's value. A stop with no value takes the key and does nothing.
     private func changeValue(_ delta: Int) {
         switch section {
-        case .modelsAndReasoning:
+        case .agents:
             if let stop = healthStop {
                 health.step(stop, delta)
             } else {
@@ -1105,14 +1206,14 @@ final class SettingsSheetModel: ObservableObject {
         case agentSwitch
     }
 
-    /// The Models stops in the order j walks them, wrapping: the master's model and reasoning, the worker's, the hand-off limit,
-    /// the budget, then the agent switch, and round again. A disabled agent has no fields, so only the two health stops and
-    /// the switch.
+    /// The Agents stops in the order j walks them, which is the order the page draws them, wrapping: the hand-off limit and the
+    /// budget, the agent switch, then the master's model and reasoning and the worker's. A disabled agent has no fields, so only
+    /// the two health stops and the switch.
     private func moveModelsFocus(_ delta: Int) {
         state.endPickerSearch()
         let agent = state.selectedAgent
         let fields = canUseAvailability(for: agent) ? (0..<RoleDefaultsSettingsModel.focusableFieldCount).map(ModelsStop.field) : []
-        let stops = fields + [.health(.limit), .health(.budget), .agentSwitch]
+        let stops: [ModelsStop] = [.health(.limit), .health(.budget), .agentSwitch] + fields
         let current: ModelsStop
         if let stop = healthStop {
             current = .health(stop)
@@ -1175,7 +1276,7 @@ final class SettingsSheetModel: ObservableObject {
     /// A focused search takes its keys before the page's route: a model or reasoning search's, or a colour's.
     private func handleSearchKey(_ press: Keymap.KeyPress) -> Bool {
         switch section {
-        case .modelsAndReasoning:
+        case .agents:
             return handlePickerKey(press)
         case .project:
             return projectSettings.handleColorKey(press)

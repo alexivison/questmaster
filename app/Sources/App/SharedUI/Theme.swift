@@ -38,6 +38,17 @@ enum AppPalette {
     /// The one gold: titles (modal titles included), project headers and marks.
     static let accent = StateColor.accent.color
 
+    /// The text colour of an instructions slot's state chip: meta for empty, body for a saved or built-in text, the accent for
+    /// unsaved text and the git red for a conflict.
+    static func slotChipText(_ tone: InstructionsSlotChip.Tone) -> NSColor {
+        switch tone {
+        case .meta: return textMeta
+        case .body: return textBody
+        case .unsaved: return accent
+        case .conflict: return gitRed
+        }
+    }
+
     static func settingsSwitch(isOn: Bool) -> (track: NSColor, border: NSColor, thumb: NSColor) {
         isOn ? (accent, accent, panel) : (terminal, controlBorder, textBody)
     }
@@ -257,12 +268,15 @@ enum AppFonts {
     static let modalButtonLabel = monospaced(size: 12.5, weight: .semibold)
     /// Sectioned-list group titles (e.g. the repo name above a Tracker group).
     static let sectionTitle = monospaced(size: 11, weight: .semibold)
-    /// Settings' type, regular weight throughout (bold means selected, and no Settings title is selected): a 14pt page
-    /// title; 12pt text for row labels, section titles and a page's subtitle; an 11pt detail for descriptions, a section's
-    /// subtitle and captions. Colour comes from `AppPalette`: titles and labels in `textBody`, subtitles in `textMeta`.
-    static let settingsPageTitle = monospaced(size: 14)
+    /// Settings' type: a 14pt bold page title in the selected text colour; 12pt regular row labels and slot names in `textBody`; a
+    /// 12pt semibold group label in the accent (the tracker's title weight); 11pt for descriptions, a page's subtitle, a group's
+    /// scope and captions in `textMeta`; 11pt semibold for its buttons; and 10pt semibold for the sidebar's group labels.
+    static let settingsPageTitle = monospaced(size: 14, weight: .bold)
     static let settingsText = monospaced(size: 12)
     static let settingsDetail = monospaced(size: 11)
+    static let settingsGroupTitle = monospaced(size: 12, weight: .semibold)
+    static let settingsButton = monospaced(size: 11, weight: .semibold)
+    static let settingsSidebarGroup = monospaced(size: 10, weight: .semibold)
 
     /// Worker chat lines at the design's 12pt.
     static let chat = monospaced(size: 12)

@@ -9,56 +9,51 @@ enum DisplayStop: Equatable {
     static let all: [DisplayStop] = TrackerSpriteSetting.allCases.map(DisplayStop.sprite) + [.reviewer]
 }
 
-/// The Display page: the tracker's sprite size, and the Watcher's reviewer command. Each section is a title over a rule,
-/// and the page's stops run through the size to the command (`DisplayStop`).
+/// The Display page: the tracker's sprite size, and the Watcher's reviewer command, each a group of one row. The page's stops run
+/// through the size to the command (`DisplayStop`).
 struct DisplaySettingsView: View {
     @ObservedObject var model: SettingsSheetModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.group) {
-            VStack(alignment: .leading, spacing: Space.section) {
-                SettingsPageHeading(
-                    title: "Display",
-                    subtitle: "Sprite size in the tracker, and the reviewer command for the Watcher."
+        SettingsPage {
+            SettingsPageHeader(title: "Display", subtitle: "How the tracker and the Watcher look and behave.")
+            SettingsGroup(title: "Tracker") {
+                sizeRow(
+                    .attached,
+                    title: "Attached sprite size",
+                    description: "The figure above the banner. Steps down to fit a short tracker."
                 )
-                VStack(alignment: .leading, spacing: Space.section) {
-                    SettingsSectionHeading(
-                        title: "Tracker",
-                        subtitle: "The size uses whole display pixels and may step down to fit the Tracker."
-                    )
-                    sizeRow(
-                        .attached,
-                        title: "Attached sprite size",
-                        description: "The sprite above the banner, for the attached master or worker."
-                    )
-                }
             }
-            VStack(alignment: .leading, spacing: Space.section) {
-                SettingsSectionHeading(title: "Watcher")
+            SettingsGroup(title: "Watcher") {
                 reviewerRow
             }
         }
+        .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+        .environment(\.formFieldHeight, SettingsMetrics.fieldHeight)
     }
 
     private func sizeRow(_ setting: TrackerSpriteSetting, title: String, description: String) -> some View {
-        SettingsPageRow(title: title, description: description) {
+        let sizes = TrackerSpriteSize.allCases
+        return SettingsRow(title: title, description: description, cursor: model.displayStop == .sprite(setting)) {
             PillTabRow(
-                tabs: TrackerSpriteSize.allCases.map { size in
+                tabs: sizes.map { size in
                     let label = size.rawValue.capitalized
                     return .init(id: size, title: label, icon: nil, help: label, accessibilityLabel: "\(title), \(label)")
                 },
                 selectedID: model.spriteSize(for: setting),
                 focused: model.displayStop == .sprite(setting),
+                spacing: SettingsMetrics.segmentSpacing,
                 onSelect: { model.setSpriteSize($0, for: setting) }
             )
-            .frame(width: SettingsMetrics.fieldWidth)
+            .frame(width: CGFloat(sizes.count) * SettingsMetrics.segmentWidth + CGFloat(sizes.count - 1) * SettingsMetrics.segmentSpacing)
         }
     }
 
     private var reviewerRow: some View {
-        SettingsPageRow(
+        SettingsRow(
             title: "Reviewer command",
-            description: "The PR URL is passed as the final argument. Clear the field to use \(PullRequestReviewerPreference.defaultCommand)."
+            description: "Runs with the PR URL as its last argument.",
+            cursor: model.displayStop == .reviewer
         ) {
             FormTextField(
                 text: Binding(get: { model.reviewerCommand }, set: model.setReviewerCommand),

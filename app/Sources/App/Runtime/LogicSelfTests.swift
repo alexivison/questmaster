@@ -328,6 +328,7 @@ enum LogicSelfTests {
         ("testSettingsProjectsListNeverEditsAProject", testSettingsProjectsListNeverEditsAProject),
         ("testSettingsInstructionsPageEditsSavesAndResetsGeneralSlots", testSettingsInstructionsPageEditsSavesAndResetsGeneralSlots),
         ("testSettingsInstructionsConflictsAreSettledByTheUser", testSettingsInstructionsConflictsAreSettledByTheUser),
+        ("testQuitWithUnsavedInstructionsAsksFirst", testQuitWithUnsavedInstructionsAsksFirst),
         ("testSettingsInstructionsOverLimitTextCannotBeSaved", testSettingsInstructionsOverLimitTextCannotBeSaved),
         ("testSettingsProjectPageEditsAndClearsItsSharedInstructions", testSettingsProjectPageEditsAndClearsItsSharedInstructions),
         ("testDisplaySettingsKeyboardFocusAndCommandPersistence", testDisplaySettingsKeyboardFocusAndCommandPersistence),
@@ -10284,10 +10285,10 @@ enum LogicSelfTests {
         let lineOnly = Set(AppIcon.allCases.filter { !$0.hasFilled })
         let expectedLineOnly: Set<AppIcon> = [
             .dockCloseCross, .dockBackArrow, .dockRefreshCycle,
-            .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown,
+            .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown, .rowOpenChevron,
             .artifactBlockedShield,
         ]
-        try expect(lineOnly == expectedLineOnly, "the line-only icons are the dock's close, back and refresh, the Projects page's five and the viewer's shield")
+        try expect(lineOnly == expectedLineOnly, "the line-only icons are the dock's close, back and refresh, the Projects page's six and the viewer's shield")
         for tool in ["Bash", "Edit", "Read", "WebFetch", "Task", "TodoWrite", "mcp__linear__save_issue"] {
             let name = TrackerCast(tool: tool, startedAt: Date(), typicalMS: 0).iconName
             try expect(AppIcon(rawValue: name) != nil, "the cast icon \(name) for \(tool) has no glyph")
@@ -10805,10 +10806,11 @@ enum LogicSelfTests {
         try expect(PullRequestReviewerPreference.command(in: defaults) == "tuicr pr", "clearing the command should restore tuicr")
 
         let nextSection = try keyEvent("J", keyCode: 38, modifierFlags: [.shift])
-        try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should follow Models")
-        try expect(reopened.handle(nextSection) && reopened.section == .instructions, "Instructions should follow Projects while no project is listed")
-        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Instructions")
-        try expect(reopened.handle(nextSection) && reopened.section == .display, "Display should follow Tmux and wrap to the top")
+        try expect(reopened.handle(nextSection) && reopened.section == .instructions, "Instructions should follow Agents")
+        try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should follow Instructions")
+        try expect(reopened.handle(nextSection) && reopened.section == .display, "Display should follow Projects while no project is listed")
+        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Display")
+        try expect(reopened.handle(nextSection) && reopened.section == .agents, "Agents should follow Tmux and wrap to the top")
     }
 
     private static func testSettingsArrangeMovesAProjectWithShiftJAndK() throws {
@@ -10863,8 +10865,9 @@ enum LogicSelfTests {
 
         model.focus(role: "worker", field: .effort)
         model.selectSection(.projects)
-        model.selectSection(.modelsAndReasoning)
-        try expect(model.state.focusedRoleIndex == 0 && model.state.focusedField == .model, "Models should open on the master model")
+        model.selectSection(.agents)
+        try expect(model.healthStop == .limit && model.state.focusedRoleIndex == 0 && model.state.focusedField == .model,
+                   "Agents should open on its first stop, the hand-off limit")
 
         model.selectSection(.projects)
         try expect(model.handle(down) && model.projects.highlightIndex == 1, "j should move the Projects highlight to beta")
@@ -10879,10 +10882,10 @@ enum LogicSelfTests {
         )
         model.tmux.details = TmuxSettingsModel(status: status)
         model.selectSection(.tmux)
-        try expect(model.handle(down) && model.tmux.details?.focusedAction != TmuxSettingsAction.allCases.first, "j should move the Tmux highlight")
+        try expect(model.handle(down) && model.tmux.details?.focusedAction == .reveal, "j should move the Tmux highlight from Open to Reveal")
         model.selectSection(.display)
         model.selectSection(.tmux)
-        try expect(model.tmux.details?.focusedAction == TmuxSettingsAction.allCases.first, "Tmux should open on its first action")
+        try expect(model.tmux.details?.focusedAction == .openEditor, "Tmux should open on its first action that can run (Restart waits for an empty server)")
     }
 
     /// A backend that keeps instruction files: it answers reads from them, saves a write that is based on the file's rev and
@@ -11090,6 +11093,76 @@ enum LogicSelfTests {
         try expect(client.files["master|"]?.text == "Mine again.\n", "the overwrite should be on disk")
     }
 
+    /// Quit with unsaved instructions raises the sheet: Save all focused first, j and k round the three buttons, Tab and the arrows
+    /// held, Esc cancels. Save all writes every draft and quits; a conflicted draft is not sent, cancels the quit and is named to
+    /// reopen on.
+    private static func testQuitWithUnsavedInstructionsAsksFirst() throws {
+        let runtime = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "qm-m1")
+        runtime.apply(instructionsSnapshot())
+        let client = InstructionsRoutingClient()
+        let presenter = SettingsSheetPresenter()
+        presenter.present(mutationClient: client, modelClient: nil, effortClient: nil, runtime: runtime)
+        guard let store = presenter.presentation?.instructionsEditors else {
+            throw TestFailure("the presenter should hold the instructions store")
+        }
+        let projects = [InstructionsProjectRef(id: "/p/alpha", name: "alpha")]
+        let master = InstructionsSlot(scope: .general, audience: .master)
+        let alpha = InstructionsSlot(scope: .project("/p/alpha"), audience: .shared)
+        store.show(.general)
+        store.show(.project("/p/alpha"))
+        try waitForMainQueue("the reads", until: { store.state(of: master).isLoaded && store.state(of: alpha).isLoaded })
+        try expect(!presenter.hasUnsavedInstructions(projects: projects), "clean slots should not stop a quit")
+
+        store.edit(master, text: "Mine.\n")
+        store.edit(alpha, text: "Alpha, edited.\n")
+        try expect(presenter.hasUnsavedInstructions(projects: projects), "unsaved text should stop a quit")
+
+        // Cancel by Esc, after the keys have moved round the buttons.
+        var replies: [Bool] = []
+        presenter.askBeforeQuit(projects: projects, reply: { replies.append($0) }, reopen: { _ in })
+        guard let prompt = presenter.quitPrompt else {
+            throw TestFailure("the quit sheet should be up")
+        }
+        try expect(prompt.slots.map(\.label) == ["General \u{00B7} Master", "alpha \u{00B7} Shared instructions"], "the sheet lists the unsaved slots, got \(prompt.slots.map(\.label))")
+        try expect(prompt.focus == .saveAll, "Save all starts focused")
+        let presses: [(String, UInt16, QuitPromptButton)] = [
+            ("j", 38, .cancel), ("j", 38, .discard), ("k", 40, .cancel), ("h", 4, .saveAll),
+            ("l", 37, .cancel), ("\t", 48, .cancel), ("\u{F701}", 125, .cancel),
+        ]
+        for (characters, keyCode, expected) in presses {
+            try expect(prompt.handle(try keyEvent(characters, keyCode: keyCode)), "\(characters) should be taken")
+            try expect(prompt.focus == expected, "\(characters) should leave the focus on \(expected), got \(prompt.focus)")
+        }
+        try expect(prompt.handle(try keyEvent("\u{1B}", keyCode: 53)), "Esc should be taken")
+        try expect(replies == [false] && presenter.quitPrompt == nil, "Esc cancels the quit")
+
+        // Discard quits with nothing written.
+        presenter.askBeforeQuit(projects: projects, reply: { replies.append($0) }, reopen: { _ in })
+        presenter.quitPrompt?.press(.discard)
+        try expect(replies == [false, true] && client.writes().isEmpty, "Discard quits and writes nothing")
+
+        // Save all writes every draft, then quits.
+        presenter.askBeforeQuit(projects: projects, reply: { replies.append($0) }, reopen: { _ in })
+        presenter.quitPrompt?.press(.saveAll)
+        try waitForMainQueue("Save all", until: { replies.count == 3 })
+        try expect(replies.last == true && client.writes().count == 2, "Save all writes both drafts and quits")
+        try expect(client.files["master|"]?.text == "Mine.\n" && client.files["shared|/p/alpha"]?.text == "Alpha, edited.\n", "both drafts are on disk")
+
+        // A conflicted draft is not sent: the quit is cancelled and the slot named. The snapshot first catches up with the saves.
+        runtime.apply(instructionsSnapshot(masterRev: "w1", alphaRev: "w2"))
+        try waitForMainQueueTurn()
+        store.edit(master, text: "Again.\n")
+        client.changeBehindTheApp("master", text: "Theirs.\n", rev: "m9")
+        runtime.apply(instructionsSnapshot(masterRev: "m9", alphaRev: "w2"))
+        try waitForMainQueue("the conflict", until: { store.state(of: master).isConflicted })
+        var reopened: [DirtyInstructionsSlot] = []
+        presenter.askBeforeQuit(projects: projects, reply: { replies.append($0) }, reopen: { reopened.append($0) })
+        presenter.quitPrompt?.press(.saveAll)
+        try waitForMainQueue("the failed Save all", until: { replies.count == 4 })
+        try expect(replies.last == false && reopened.map(\.slot) == [master], "a conflicted draft cancels the quit and is reopened, got \(reopened)")
+        try expect(client.writes().count == 2, "a conflicted draft is not sent")
+    }
+
     /// Text over 8 KiB can't be saved: Save is gone, the counter reports bytes, and a refused save shows its reason.
     private static func testSettingsInstructionsOverLimitTextCannotBeSaved() throws {
         let fixture = instructionsFixture()
@@ -11167,10 +11240,10 @@ enum LogicSelfTests {
         try expect(model.section.sidebarPage == .projects, "a project's page should keep Projects selected in the sidebar")
         try expect(model.projectSettings.focus == .name && !model.projectSettings.isEditing, "a project's page should open on its name, not typing")
 
-        try expect(model.handle(try keyEvent("K", keyCode: 40, modifierFlags: .shift)) && model.section == .modelsAndReasoning,
-                   "K on a project's page should step the sidebar from Projects, to Models")
+        try expect(model.handle(try keyEvent("K", keyCode: 40, modifierFlags: .shift)) && model.section == .instructions,
+                   "K on a project's page should step the sidebar from Projects, to Instructions")
         try expect(model.handle(try keyEvent("J", keyCode: 38, modifierFlags: .shift)) && model.section == .projects,
-                   "J from Models should reach Projects")
+                   "J from Instructions should reach Projects")
         try expect(model.projects.highlightIndex == 0,
                    "a sidebar entry to Projects should open on its first row, got \(model.projects.highlightIndex)")
 
@@ -11672,7 +11745,7 @@ enum LogicSelfTests {
         model.typePickerText("unmatched", role: "master", field: .model)
         try expect(!model.handle(try keyEvent("]", keyCode: 30)), "a tab shortcut should type into an active search")
         try expect(!model.handle(try keyEvent("J", keyCode: 38, modifierFlags: .shift)), "a section shortcut should type into an active search")
-        try expect(model.state.selectedAgent == "claude" && model.section == .modelsAndReasoning, "typing must keep the current section and tab")
+        try expect(model.state.selectedAgent == "claude" && model.section == .agents, "typing must keep the current section and tab")
         try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)), "Escape should cancel the search")
         try expect(!dismissed && model.state.pickerMode == .select, "the first Escape should keep Settings open")
         try expect(model.state.text(role: "master", field: .model) == "Standard", "cancel should restore the configured model")

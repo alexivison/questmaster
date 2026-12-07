@@ -1,16 +1,10 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The Project settings page's layout: the display name and colour, edited in place, then the project's one instructions slot. A
-/// name saves when its typing ends, and a colour saves as it is picked; the slot's text saves with its Save button or ⌘S.
-enum ProjectSettingsMetrics {
-    static let editButtonWidth: CGFloat = 160
-    /// From the name and colour rows to the Instructions section, and from the Instructions section to the Delete row: a group of blocks apart.
-    static let blockGap = Space.group
-}
-
 /// Settings > one project. The Projects list opens it, and the sidebar lists it under Projects. Its breadcrumb goes back to the
-/// list. It edits the project's display name and colour in place, holds the project's instructions slot, and ends with the Delete row.
+/// list. It edits the project's display name and colour in place, holds the project's one instructions slot, and ends with the
+/// Delete row. A name saves when its typing ends, and a colour saves as it is picked; the slot's text saves with its Save button
+/// or ⌘S.
 struct ProjectSettingsView: View {
     @ObservedObject var model: ProjectSettingsModel
     /// Goes back to the Projects list: the breadcrumb's arrow and its "Projects" link.
@@ -26,6 +20,7 @@ struct ProjectSettingsView: View {
             }
         }
         .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+        .environment(\.formFieldHeight, SettingsMetrics.fieldHeight)
         .floatingDropdownHost()
         .inWindowSheet(item: $model.deleteConfirmation) { request in
             DestructiveConfirmationSheetView(spec: request.spec) { confirmed in
@@ -36,21 +31,61 @@ struct ProjectSettingsView: View {
     }
 
     private var page: some View {
-        VStack(alignment: .leading, spacing: ProjectSettingsMetrics.blockGap) {
-            VStack(alignment: .leading, spacing: Space.section) {
-                ProjectPageHeading(title: ProjectPageTitle(projectName: model.project?.name ?? ""), onBack: onBack)
+        SettingsPage(scrollID: scrollID) {
+            header
+            SettingsGroup(title: "General") {
                 nameRow
                 colorRow
             }
-            instructionsSlot
+            instructionsGroup
             deleteRow
         }
     }
 
+    /// The stop the keys are on, as the id of the piece to bring into view.
+    private var scrollID: String {
+        switch model.focus {
+        case .name: return "name"
+        case .color: return "color"
+        case .instructions: return "instructions"
+        case .delete: return "delete"
+        }
+    }
+
+    /// The back arrow, then "Projects / <name>" with the name in the project's colour, and the folder under it.
+    private var header: some View {
+        let project = model.project
+        return SettingsPageHeader(
+            subtitle: ProjectPathDisplay.shortened(project?.path ?? "", homeDirectory: NSHomeDirectory()),
+            leading: {
+                ChromeIconButton(glyph: .icon(.dockBackArrow), accessibilityLabel: "Back to Projects", tooltip: "Back (Esc)", action: onBack)
+            },
+            title: {
+                // The link and the separator are one run of text, so the separator sits against the link.
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Button(action: onBack) {
+                        Text(ProjectPageTitle.backLabel)
+                            .fontWeight(.regular)
+                            .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    }
+                    .buttonStyle(.plain)
+                    Text(ProjectPageTitle.separator)
+                        .fontWeight(.regular)
+                        .foregroundStyle(AppPalette.line.swiftUI)
+                    Text(project?.name ?? "")
+                        .foregroundStyle(AppPalette.projectLabel(project?.color ?? "", fallback: AppPalette.text).swiftUI)
+                        .truncationMode(.tail)
+                }
+            },
+            trailing: { EmptyView() }
+        )
+    }
+
     private var nameRow: some View {
-        SettingsPageRow(
+        SettingsRow(
             title: "Display name",
-            description: "Shown in the tracker. Clear it to use the folder's name."
+            description: "Empty uses the folder's name.",
+            cursor: model.focus == .name
         ) {
             FormTextField(
                 text: $model.nameText,
@@ -60,14 +95,17 @@ struct ProjectSettingsView: View {
                 onFocusChanged: model.nameFocusChanged
             )
             .accessibilityLabel("Display name")
-            .frame(width: SettingsMetrics.fieldWidth, height: ControlHeight.field)
+            .frame(width: SettingsMetrics.fieldWidth)
         }
+        .id("name")
     }
 
     private var colorRow: some View {
-        SettingsPageRow(
-            title: "Color",
-            description: "The color shown for this project in the tracker."
+        SettingsRow(
+            title: "Colour",
+            description: "The project's colour in the tracker.",
+            divided: true,
+            cursor: model.focus == .color
         ) {
             ModalColorInput(
                 color: $model.color,
@@ -76,74 +114,54 @@ struct ProjectSettingsView: View {
                 onFocus: { model.focusByClick(.color) },
                 onChange: model.colorPickedByClick
             )
-            .frame(width: SettingsMetrics.fieldWidth, height: ControlHeight.field)
+            .frame(width: SettingsMetrics.fieldWidth)
         }
         .background(FocusSink(nonce: model.colorFocus.sinkNonce))
+        .id("color")
     }
 
-    /// The project's one slot, for both roles. Open in editor stays disabled, with the reason under the row, until a Questmaster
+    /// The project's one slot, for both roles. Open in editor stays disabled, with the reason under the slot, until a Questmaster
     /// session is attached.
-    private var instructionsSlot: some View {
+    private var instructionsGroup: some View {
         let actions = model.instructions
         let availability = actions.editAvailability(of: model.instructionsScope)
         let row = model.instructionsRow
-        return VStack(alignment: .leading, spacing: Space.item) {
-            InstructionsRowView(
-                row: row,
-                editor: actions.state(of: row.audience, scope: model.instructionsScope),
-                parts: model.instructionsParts(of: row.audience),
-                focusedPart: model.focusedInstructionsPart,
-                focusNonce: actions.focusNonces[row.audience] ?? 0,
-                isBusy: actions.isBusy,
-                onPart: { model.performInstructions(InstructionsStop(audience: row.audience, part: $0)) },
-                onText: { actions.setText($0, audience: row.audience, scope: model.instructionsScope) },
-                onFieldFocus: { model.instructionsFieldFocusChanged(editing: $0) }
-            )
-            Text(InstructionsSettings.caption(scope: model.instructionsScope, edit: availability))
-                .font(Font(AppFonts.settingsDetail))
-                .foregroundStyle(AppPalette.textMeta.swiftUI)
-        }
+        let editor = actions.state(of: row.audience, scope: model.instructionsScope)
+        return SettingsGroup(
+            title: "Shared instructions",
+            note: "This project's masters and workers, after the general ones",
+            accessory: { SettingsStateChip(chip: InstructionsSlotChip(row: row, editor: editor)) },
+            content: {
+                InstructionsSlotView(
+                    row: row,
+                    editor: editor,
+                    parts: model.instructionsParts(of: row.audience),
+                    focusedPart: model.focusedInstructionsPart,
+                    focusNonce: actions.focusNonces[row.audience] ?? 0,
+                    isBusy: actions.isBusy,
+                    showsHeader: false,
+                    onPart: { model.performInstructions(InstructionsStop(audience: row.audience, part: $0)) },
+                    onText: { actions.setText($0, audience: row.audience, scope: model.instructionsScope) },
+                    onFieldFocus: { model.instructionsFieldFocusChanged(editing: $0) }
+                )
+                SettingsFootnote(text: InstructionsSettings.caption(scope: model.instructionsScope, edit: availability))
+            }
+        )
+        .id("instructions")
     }
 
     /// The page's last row: the project's removal, with its one line and a red Delete. Return on the stop, or the button,
     /// asks first, and the confirmation names the project.
     private var deleteRow: some View {
-        SettingsPageRow(
+        SettingsRow(
             title: "Delete project",
-            description: "Removes this project from the Projects list and the tracker. Its sessions, quests and instructions are kept."
+            description: "Hides it from Projects and the tracker. Sessions, quests and instructions are kept.",
+            cursor: model.focus == .delete
         ) {
             Button("Delete", action: model.requestDelete)
-                .buttonStyle(DangerButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
+                .buttonStyle(DangerButtonStyle(compact: true))
                 .disabled(model.isDeleting)
         }
-        .settingsRowHighlight(model.focus == .delete ? .highlighted : .rest)
-    }
-}
-
-/// The page's breadcrumb over the rule: a back arrow, then "Projects - <name>". The arrow and "Projects" both go back
-/// to the Projects list, with a click as the keys' Esc does. The title is the page title, 14pt regular.
-private struct ProjectPageHeading: View {
-    let title: ProjectPageTitle
-    let onBack: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.item) {
-            HStack(alignment: .center, spacing: Space.item) {
-                ChromeIconButton(glyph: .icon(.dockBackArrow), accessibilityLabel: "Back to Projects", tooltip: "Back (Esc)", action: onBack)
-                // The link and the separator are one run of text, so the separator sits against the link.
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Button(action: onBack) {
-                        Text(ProjectPageTitle.backLabel)
-                    }
-                    .buttonStyle(.plain)
-                    Text(ProjectPageTitle.separator + title.projectName)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .font(Font(AppFonts.settingsPageTitle))
-                .foregroundStyle(AppPalette.textBody.swiftUI)
-            }
-            SettingsRule()
-        }
+        .id("delete")
     }
 }

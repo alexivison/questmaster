@@ -47,3 +47,30 @@ extension TrackerUnlistedFolder {
         sessionCount == 1 ? "1 session" : "\(sessionCount) sessions"
     }
 }
+
+/// The meta text at a project row's right end: what waits on its instructions, its session count and whether it has instructions.
+/// "unsaved instructions · 1 session", "6 sessions · instructions", "—" for a project with nothing to say.
+public enum ProjectRowMeta {
+    public static func text(sessionCount: Int, hasInstructions: Bool, hasDraft: Bool) -> String {
+        var parts: [String] = []
+        if hasDraft {
+            parts.append(InstructionsDrafts.projectRowLabel)
+        }
+        if sessionCount > 0 {
+            parts.append(sessionCount == 1 ? "1 session" : "\(sessionCount) sessions")
+        }
+        if hasInstructions, !hasDraft {
+            parts.append("instructions")
+        }
+        return parts.isEmpty ? "\u{2014}" : parts.joined(separator: " \u{00B7} ")
+    }
+
+    /// The sessions each project holds, by project ID, from the tracker's session rows.
+    public static func sessionCounts(in repos: [TrackerRepo]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for session in repos.flatMap(\.sessions) where !session.repoIdentity.isEmpty {
+            counts[session.repoIdentity, default: 0] += 1
+        }
+        return counts
+    }
+}

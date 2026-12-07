@@ -81,6 +81,7 @@ public struct TmuxSettingsModel {
 
     public init(status: TmuxConfigStatus) {
         self.status = status
+        focusedActionIndex = TmuxSettingsAction.allCases.firstIndex(where: canPerform) ?? 0
     }
 
     public var canReload: Bool { status.running }
@@ -106,12 +107,18 @@ public struct TmuxSettingsModel {
     public var showsEnforcedPending: Bool { status.enforcedPending }
     public var showsNewerTemplate: Bool { status.builtinTemplateVersion > status.templateVersion }
 
-    public var serverCaption: String {
-        guard status.running else { return "Not running: the next session start reads the file" }
+    /// The Server group's status word.
+    public var statusTitle: String {
+        status.running ? "Running" : "Not running"
+    }
+
+    /// The Server group's detail line: the server's label, and since when it has run with how many sessions, or when the config loads.
+    public var statusDetail: String {
+        guard status.running else { return "\(status.effectiveLabel) \u{00B7} the next session start reads the file" }
         let started = Date(timeIntervalSince1970: TimeInterval(status.startedUnix))
             .formatted(date: .abbreviated, time: .shortened)
         let noun = status.sessions == 1 ? "session" : "sessions"
-        return "Running since \(started), \(status.sessions) \(noun)"
+        return "\(status.effectiveLabel) \u{00B7} since \(started) \u{00B7} \(status.sessions) \(noun)"
     }
 
     public var reloadCaption: String {
@@ -128,7 +135,8 @@ public struct TmuxSettingsModel {
 }
 
 public enum TmuxSettingsAction: CaseIterable {
-    case openEditor, reveal, check, reload, restart
+    /// In the order the page draws them, so j and k follow what is seen: the Server group's Restart, then the Config group's.
+    case restart, openEditor, reveal, check, reload
 }
 
 private struct TmuxConfigResponse<Payload: Decodable>: Decodable {

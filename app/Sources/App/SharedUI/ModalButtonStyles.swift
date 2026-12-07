@@ -3,18 +3,22 @@ import SwiftUI
 /// The primary action button: the Quest Log's "Send forth".
 struct GoldButtonStyle: ButtonStyle {
     var width: CGFloat?
+    /// The 25-high button Settings' rows use, in the 11pt button font.
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        AngledButton(fill: .gold, width: width, configuration: configuration)
+        AngledButton(fill: .gold, width: width, compact: compact, configuration: configuration)
     }
 }
 
 /// The secondary button (e.g. "Cancel"): the Quest Log's "Edit".
 struct OutlineButtonStyle: ButtonStyle {
     var width: CGFloat?
+    /// The 25-high button Settings' rows use, in the 11pt button font.
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        AngledButton(fill: .plain, width: width, configuration: configuration)
+        AngledButton(fill: .plain, width: width, compact: compact, configuration: configuration)
     }
 }
 
@@ -22,9 +26,11 @@ struct OutlineButtonStyle: ButtonStyle {
 /// destructive action keeps its "this is dangerous" signal.
 struct DangerButtonStyle: ButtonStyle {
     var width: CGFloat?
+    /// The 25-high button Settings' rows use, in the 11pt button font.
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        AngledButton(fill: .danger, width: width, configuration: configuration)
+        AngledButton(fill: .danger, width: width, compact: compact, configuration: configuration)
     }
 }
 
@@ -45,6 +51,10 @@ private enum AngledButtonMetrics {
     static let goldGradientOpacity = 0.4
     static let goldGradientShadow = 0.4
     static let pressedOpacity = 0.8
+    /// The compact button: a pill tab's height, its label's baseline 2.5 up with the centre, and a narrower floor.
+    static let compactHeight = ControlHeight.compact
+    static let compactBaseline = baseline - (height - compactHeight) / 2
+    static let compactMinWidth: CGFloat = 80
 }
 
 private struct AngledButton: View {
@@ -56,19 +66,20 @@ private struct AngledButton: View {
 
     let fill: Fill
     let width: CGFloat?
+    let compact: Bool
     let configuration: ButtonStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         configuration.label
-            .font(AppFonts.questLogButton.swiftUI)
+            .font((compact ? AppFonts.settingsButton : AppFonts.questLogButton).swiftUI)
             .foregroundStyle((isEnabled ? AppPalette.textBody : AppPalette.item).swiftUI)
             .lineLimit(1)
             .fixedSize()
-            .alignmentGuide(.top) { $0[.firstTextBaseline] - AngledButtonMetrics.baseline }
+            .alignmentGuide(.top) { $0[.firstTextBaseline] - (compact ? AngledButtonMetrics.compactBaseline : AngledButtonMetrics.baseline) }
             .padding(.horizontal, AngledButtonMetrics.labelInset)
-            .frame(minWidth: width ?? AngledButtonMetrics.minWidth, maxHeight: .infinity, alignment: .top)
-            .frame(width: width, height: AngledButtonMetrics.height)
+            .frame(minWidth: width ?? (compact ? AngledButtonMetrics.compactMinWidth : AngledButtonMetrics.minWidth), maxHeight: .infinity, alignment: .top)
+            .frame(width: width, height: compact ? AngledButtonMetrics.compactHeight : AngledButtonMetrics.height)
             .background(background)
             .overlay(AngledButtonShape().stroke((isEnabled ? AppPalette.line : AppPalette.item).swiftUI, lineWidth: AngledButtonMetrics.borderStrokeWidth))
             .clipShape(AngledButtonShape())

@@ -18,13 +18,17 @@ struct PillTab: View {
     let help: String
     let accessibilityLabel: String
     var width: CGFloat?
+    /// A short meta word or count at the pill's right end ("off", a project count). A tab with a disc only.
+    var badge: String?
+    /// A gold dot at the pill's right end, before the badge: something here waits (unsaved instructions).
+    var marked = false
 
     var body: some View {
         tab
             .help(help)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
-            .accessibilityValue(selected ? "Selected" : "")
+            .accessibilityValue([selected ? "Selected" : nil, marked ? "Unsaved instructions" : nil].compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -61,9 +65,32 @@ struct PillTab: View {
             BaselineText(title, font: AppFonts.pillTab, color: labelColor, baseline: PillTabMetrics.labelBaseline + PillTabMetrics.discOverhang)
                 .lineLimit(1)
                 .offset(x: PillTabMetrics.labelLead)
+            trailingMarks
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .frame(height: PillTabMetrics.height)
+                .padding(.trailing, PillTabMetrics.trailingInset)
+                .offset(y: PillTabMetrics.discOverhang)
         }
         .frame(maxWidth: .infinity, minHeight: PillTabMetrics.rowHeight, maxHeight: PillTabMetrics.rowHeight, alignment: .topLeading)
         .contentShape(PillTabShape())
+    }
+
+    /// The dot, then the badge, at the pill's right end.
+    private var trailingMarks: some View {
+        HStack(spacing: PillTabMetrics.markGap) {
+            if marked {
+                Circle()
+                    .fill(AppPalette.accent.swiftUI)
+                    .frame(width: PillTabMetrics.markDiameter, height: PillTabMetrics.markDiameter)
+                    .accessibilityHidden(true)
+            }
+            if let badge {
+                Text(badge)
+                    .font(AppFonts.pillTab.swiftUI)
+                    .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    .lineLimit(1)
+            }
+        }
     }
 
     private var borderColor: NSColor {
@@ -97,15 +124,18 @@ struct PillTabRow<ID: Hashable>: View {
         let icon: NSImage?
         let help: String
         let accessibilityLabel: String
+        /// A short meta word at the pill's right end: "off" on a disabled agent's tab.
+        var badge: String?
     }
 
     let tabs: [Tab]
     let selectedID: ID
     let focused: Bool
+    var spacing = PillTabMetrics.spacing
     var onSelect: (ID) -> Void
 
     var body: some View {
-        HStack(spacing: PillTabMetrics.spacing) {
+        HStack(spacing: spacing) {
             ForEach(tabs, id: \.id) { tab in
                 PillTab(
                     title: tab.title,
@@ -113,7 +143,8 @@ struct PillTabRow<ID: Hashable>: View {
                     look: .tab(selected: tab.id == selectedID, areaFocused: focused),
                     selected: tab.id == selectedID,
                     help: tab.help,
-                    accessibilityLabel: tab.accessibilityLabel
+                    accessibilityLabel: tab.accessibilityLabel,
+                    badge: tab.badge
                 )
                 .onTapGesture { onSelect(tab.id) }
             }
@@ -150,6 +181,11 @@ enum PillTabMetrics {
     /// The design's 17, moved up with the pill's centre.
     static let labelBaseline: CGFloat = 16.5
     static let spacing = Space.item
+    /// A badge or dot's distance from the pill's right end.
+    static let trailingInset = Space.item
+    /// The gold mark for waiting work, and its gap to a badge.
+    static let markDiameter: CGFloat = 6
+    static let markGap = Space.row
 
     /// Pi's mark is a solid block, so at the line-drawn marks' 20pt it reads far larger (an ink area of
     /// about 245 against Claude's 140 and Codex's 155): it is drawn to about their ink area instead, a 15pt

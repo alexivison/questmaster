@@ -55,11 +55,10 @@ final class TmuxSettingsPageModel: ObservableObject {
         details?.moveFocus(delta)
     }
 
-    /// Opening the page puts the highlight on its first action.
+    /// Opening the page puts the highlight on its first action that can run: Restart waits for an empty server.
     func showFirstAction() {
-        if let first = TmuxSettingsAction.allCases.first {
-            details?.focus(first)
-        }
+        guard let details, let first = TmuxSettingsAction.allCases.first(where: details.canPerform) else { return }
+        self.details?.focus(first)
     }
 
     func performFocused() {
@@ -126,90 +125,145 @@ final class TmuxSettingsPageModel: ObservableObject {
     }
 }
 
+/// Settings > Tmux: the server's status first, then the config it loads. Each action is a stop (`TmuxSettingsAction`, in the order
+/// drawn); its row or button takes the key cursor. A result shows beside the action that made it.
 struct TmuxSettingsView: View {
     @ObservedObject var model: TmuxSettingsPageModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.section) {
-                SettingsPageHeading(title: "Tmux")
-                if let details = model.details {
-                    status(details)
-                    actions(details)
-                    results
-                } else if let error = model.errorMessage {
-                    Text(error)
-                        .font(Font(AppFonts.settingsText))
-                        .foregroundStyle(AppPalette.textBody.swiftUI)
+        SettingsPage(scrollID: model.details?.focusedAction) {
+            SettingsPageHeader(title: "Tmux", subtitle: "Questmaster's own tmux server and the config it loads.")
+            if let details = model.details {
+                serverGroup(details)
+                configGroup(details)
+                if let message = model.message {
+                    SettingsFootnote(text: message)
+                }
+                if let error = model.errorMessage {
+                    SettingsFootnote(text: error)
+                }
+            } else if let error = model.errorMessage {
+                SettingsFootnote(text: error)
+            }
+        }
+        .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+    }
+
+    private func serverGroup(_ details: TmuxSettingsModel) -> some View {
+        SettingsGroup(title: "Server") {
+            SettingsRow(
+                description: details.statusDetail,
+                cursor: details.focusedAction == .restart,
+                label: {
+                    HStack(spacing: Space.row) {
+                        Circle()
+                            .fill((details.status.running ? AppPalette.gitGreen : AppPalette.inert).swiftUI)
+                            .frame(width: SettingsMetrics.statusDotDiameter, height: SettingsMetrics.statusDotDiameter)
+                        Text(details.statusTitle)
+                            .foregroundStyle(AppPalette.text.swiftUI)
+                    }
+                },
+                control: { actionButton(.restart, title: "Restart", details: details) }
+            )
+            .id(TmuxSettingsAction.restart)
+            if !details.canRestart {
+                SettingsFootnote(text: details.restartCaption)
+                    .padding(.bottom, SettingsMetrics.rowPadding)
+            }
+        }
+    }
+
+    private func configGroup(_ details: TmuxSettingsModel) -> some View {
+        SettingsGroup(title: "Config") {
+            SettingsRow(
+                label: {
+                    Text(details.status.config)
+                        .textSelection(.enabled)
+                        .foregroundStyle(AppPalette.text.swiftUI)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                },
+                control: {
+                    actionButton(.openEditor, title: "Open", details: details)
+                    actionButton(.reveal, title: "Reveal", details: details)
+                }
+            )
+            .id(TmuxSettingsAction.openEditor)
+            notices(details)
+            SettingsRow(
+                title: "Check",
+                description: "Validates the config without applying it.",
+                divided: true,
+                cursor: details.focusedAction == .check
+            ) {
+                if let result = checkResult {
+                    Text(result)
+                        .font(AppFonts.settingsDetail.swiftUI)
+                        .foregroundStyle(AppPalette.gitGreen.swiftUI)
+                }
+                actionButton(.check, title: "Check", details: details)
+            }
+            .id(TmuxSettingsAction.check)
+            errors
+            SettingsRow(
+                title: "Reload",
+                description: details.reloadCaption,
+                divided: true,
+                cursor: details.focusedAction == .reload
+            ) {
+                actionButton(.reload, title: "Reload", details: details)
+            }
+            .id(TmuxSettingsAction.reload)
+        }
+    }
+
+    /// What the last Check found: "✓ Valid" for a good config. A bad one lists its errors under the row.
+    private var checkResult: String? {
+        guard let check = model.checkResult, check.ok else { return nil }
+        return "\u{2713} Valid"
+    }
+
+    /// The warnings and the note under the config path, divided from it.
+    @ViewBuilder
+    private func notices(_ details: TmuxSettingsModel) -> some View {
+        if details.showsEditedSinceStart || details.showsEnforcedPending || details.showsNewerTemplate {
+            VStack(alignment: .leading, spacing: Space.row) {
+                if details.showsEditedSinceStart {
+                    SettingsNotice(kind: .warning) { Text("Edited since the server started. Reload to apply.") }
+                }
+                if details.showsEnforcedPending {
+                    SettingsNotice(kind: .warning) { Text("A Questmaster settings change is pending.") }
+                }
+                if details.showsNewerTemplate {
+                    SettingsNotice(kind: .info) {
+                        Text("A newer built-in template exists. ")
+                            + Text("qm tmux config template").foregroundColor(AppPalette.text.swiftUI)
+                            + Text(" prints it.")
+                    }
                 }
             }
-            .frame(width: SettingsMetrics.columnWidth, alignment: .leading)
-        }
-        .frame(width: SettingsMetrics.columnWidth)
-    }
-
-    private func status(_ details: TmuxSettingsModel) -> some View {
-        VStack(alignment: .leading, spacing: Space.item) {
-            Text(details.status.config)
-                .textSelection(.enabled)
-                .font(Font(AppFonts.settingsText))
-                .foregroundStyle(AppPalette.textBody.swiftUI)
-            Text("Server \(details.status.effectiveLabel) · \(details.serverCaption)")
-            if details.showsEditedSinceStart { Text("Edited since the server started") }
-            if details.showsEnforcedPending { Text("Questmaster settings change pending") }
-            if details.showsNewerTemplate { Text("A newer built-in template is available. qm tmux config template prints it.") }
-        }
-        .font(Font(AppFonts.settingsDetail))
-        .foregroundStyle(AppPalette.textMeta.swiftUI)
-    }
-
-    private func actions(_ details: TmuxSettingsModel) -> some View {
-        VStack(alignment: .leading, spacing: Space.item) {
-            action(.openEditor, title: "Open in editor", caption: nil, details: details)
-            action(.reveal, title: "Reveal in Finder", caption: nil, details: details)
-            action(.check, title: "Check", caption: "Checks the config before applying it.", details: details)
-            action(.reload, title: "Reload", caption: details.reloadCaption, details: details)
-            action(.restart, title: "Restart server", caption: details.restartCaption, details: details)
+            .padding(.vertical, Space.row)
+            .overlay(alignment: .top) { SettingsRule() }
         }
     }
 
-    private func action(_ action: TmuxSettingsAction, title: String, caption: String?, details: TmuxSettingsModel) -> some View {
-        let selected = details.focusedAction == action
-        let look: RowLook = selected ? .highlighted : .rest
-        return HStack(alignment: .top, spacing: Space.item) {
-            Button(title) { model.perform(action) }
-                .buttonStyle(OutlineButtonStyle(width: 160))
-                .disabled(!details.canPerform(action) || model.isBusy)
-            if let caption {
-                Text(caption)
-                    .font(Font(AppFonts.settingsDetail))
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.perform(action) }
-            }
-        }
-        .padding(Space.row)
-        .stateRow(look, cornerRadius: Space.row)
-    }
-
+    /// A failed check's or reload's errors, in the deleted red under the row that ran it.
     @ViewBuilder
-    private var results: some View {
-        if let message = model.message {
-            Text(message)
-                .font(Font(AppFonts.settingsText))
-                .foregroundStyle(AppPalette.textBody.swiftUI)
-        }
-        if let error = model.errorMessage {
-            Text(error)
-                .font(Font(AppFonts.settingsText))
-                .foregroundStyle(AppPalette.textBody.swiftUI)
-        }
+    private var errors: some View {
         ForEach(Array((model.checkResult?.errors ?? model.operationErrors).enumerated()), id: \.offset) { _, error in
             Text(error)
                 .textSelection(.enabled)
-                .font(Font(AppFonts.settingsText))
-                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .font(AppFonts.settingsDetail.swiftUI)
+                .foregroundStyle(AppPalette.deleted.swiftUI)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, Space.row)
         }
+    }
+
+    private func actionButton(_ action: TmuxSettingsAction, title: String, details: TmuxSettingsModel) -> some View {
+        Button(title) { model.perform(action) }
+            .buttonStyle(OutlineButtonStyle(compact: true))
+            .disabled(!details.canPerform(action) || model.isBusy)
+            .settingsControlCursor(details.focusedAction == action && (action == .openEditor || action == .reveal))
     }
 }

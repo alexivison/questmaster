@@ -377,6 +377,8 @@ enum RenderPreview {
         render(projectsSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects.png")
         render(projectsSettingsView(arranging: true), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-arrange.png")
         render(projectsSettingsView(folders: settingsUnlistedFolders), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-folders.png")
+        let projectsDirty = projectsDirtyView()
+        renderView(NSHostingView(rootView: projectsDirty.view), size: SettingsSheetModel.sheetSize, afterSettle: projectsDirty.settle, to: "\(outputDir)/settings-projects-dirty.png")
         for (state, name) in [(InstructionsPreviewState.clean, ""), (.dirty, "-dirty"), (.conflict, "-conflict")] {
             let project = projectSettingsView(state)
             renderView(NSHostingView(rootView: project.view), size: SettingsSheetModel.sheetSize, afterSettle: project.settle, to: "\(outputDir)/settings-project\(name).png")
@@ -384,6 +386,12 @@ enum RenderPreview {
             renderView(NSHostingView(rootView: instructions.view), size: SettingsSheetModel.sheetSize, afterSettle: instructions.settle, to: "\(outputDir)/settings-instructions\(name).png")
         }
         render(settingsSectionView(.display), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-display.png")
+        let quitSlots = [
+            DirtyInstructionsSlot(slot: InstructionsSlot(scope: .general, audience: .master), label: "General \u{00B7} Master"),
+            DirtyInstructionsSlot(slot: InstructionsSlot(scope: .project(settingsProjects[2].id), audience: .shared), label: "\(settingsProjects[2].name) \u{00B7} Shared instructions"),
+        ]
+        render(QuitPromptSheetView(model: QuitPromptModel(slots: quitSlots)), size: CGSize(width: QuitPromptMetrics.width, height: 270), to: "\(outputDir)/settings-quit.png")
+        renderView(modalWindowView(QuitPromptSheetView(model: QuitPromptModel(slots: quitSlots))), size: CGSize(width: 1400, height: 900), to: "\(outputDir)/modal-quit-window.png")
         render(projectEditView(), size: projectEditSize(fields: 3), to: "\(outputDir)/settings-project-add.png")
         print("RenderPreview: done")
         exit(0)
@@ -3492,6 +3500,27 @@ enum RenderPreview {
                 client.masterChangedOnDisk()
                 apply(instructionsPreviewSnapshot(masterRev: "m2", projectRev: "p1"), to: runtime)
             }
+        }
+        return (SettingsSheetView(model: model), settle)
+    }
+
+    /// The Projects list while a project's instructions have unsaved text: the gold dot on its row and on the Projects tab.
+    @MainActor
+    private static func projectsDirtyView() -> (view: some View, settle: (NSView) -> Void) {
+        let client = InstructionsPreviewClient()
+        let runtime = instructionsPreviewRuntime()
+        let model = SettingsSheetModel(
+            presentation: SettingsSheetPresentation(mutationClient: client, modelClient: nil, effortClient: nil, runtime: runtime),
+            dismiss: {}
+        )
+        // The slot is read when its page opens; the text is typed over it, and the list shown, once the read has landed.
+        model.selectSection(.project(settingsProjects[2].id))
+        let settle: (NSView) -> Void = { _ in
+            model.projectSettings.instructions.setText(
+                InstructionsPreviewClient.projectText + "Open draft PRs only.\n", audience: .shared, scope: model.projectSettings.instructionsScope
+            )
+            model.selectSection(.projects)
+            model.projects.highlightRow(1)
         }
         return (SettingsSheetView(model: model), settle)
     }

@@ -39,6 +39,12 @@ final class InstructionsPageModel: ObservableObject {
         actions.show(scope)
     }
 
+    /// The keys on a row's field, as a landing from outside the page puts them.
+    func focusField(of audience: InstructionsAudience) {
+        actions.endTyping()
+        focus = InstructionsStop(audience: audience)
+    }
+
     /// j and k: the row up or down.
     func moveStop(by delta: Int) {
         actions.endTyping()

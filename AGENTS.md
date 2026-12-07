@@ -232,6 +232,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
 - Views mutate state only through store methods; mutations go over the daemon's Unix
   socket (`App/Runtime/ServeMutationClient.swift`), not by CLI invocation.
 - The terminal's child env **strips `TMUX`/`TMUX_PANE`/`TMUX_TMPDIR`**.
+- **Settings** pages are built from `SettingsPieces` (page, header, group, row), never per-page variants. Unsaved
+  instructions show gold dots, and Quit asks first (`QuitPromptModel`, `app-ui` `modal-keys.md`).
 - **Style every view from the shared token layer** (`Token`, `AppPalette`, `AppFonts`,
   `Space`, `ControlHeight`, `MotionStep`): no raw hex, radii, spacing or durations.
   Shared app/tmux colours live in `internal/palette/palette.json`; run

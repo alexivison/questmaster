@@ -32,7 +32,7 @@ struct SettingsKeysTests {
     }
 
     /// Every page the sidebar or Projects opens, with a project's page among them.
-    private static let pages: [SettingsSection] = [.display, .modelsAndReasoning, .projects, .project("repo-a"), .tmux]
+    private static let pages: [SettingsSection] = [.display, .agents, .projects, .project("repo-a"), .tmux]
 
     private static func press(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
         Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
@@ -104,9 +104,9 @@ struct SettingsKeysTests {
     /// [ and ] switch the agent tabs on Models. On every other page they do nothing, so Tmux's keys never reach the hidden
     /// Models tab.
     private static func bracketsSwitchAgentTabsOnModelsOnly() {
-        expect(route(press("[", keyCode: 33), on: .modelsAndReasoning) == .command(.agentTab(-1)), "[ should switch to the previous agent tab")
-        expect(route(press("]", keyCode: 30), on: .modelsAndReasoning) == .command(.agentTab(1)), "] should switch to the next agent tab")
-        for page in pages where page != .modelsAndReasoning {
+        expect(route(press("[", keyCode: 33), on: .agents) == .command(.agentTab(-1)), "[ should switch to the previous agent tab")
+        expect(route(press("]", keyCode: 30), on: .agents) == .command(.agentTab(1)), "] should switch to the next agent tab")
+        for page in pages where page != .agents {
             expect(route(press("[", keyCode: 33), on: page) == .consumed, "[ should do nothing on \(page)")
             expect(route(press("]", keyCode: 30), on: page) == .consumed, "] should do nothing on \(page)")
         }
@@ -227,7 +227,7 @@ struct SettingsKeysTests {
             expect(page == .project("repo-a"), "only a project's page should have a parent, got \(page)")
         }
         expect(SettingsSection.projects.parentPage == nil, "Projects is a top-level page, so Esc closes Settings from it")
-        expect(SettingsSection.modelsAndReasoning.parentPage == nil, "Models is a top-level page")
+        expect(SettingsSection.agents.parentPage == nil, "Models is a top-level page")
     }
 
     private static func projectPageStopsOpenOnTheNameAndWrap() {

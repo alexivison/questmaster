@@ -9,7 +9,9 @@ enum ProjectRowMetrics {
     static let nameBaseline: CGFloat = 18.5
     static let pathBaseline: CGFloat = 39.5
     static let textInset = ListItemMetrics.textInset
-    /// The arrow column: 30 wide, its divider at its right edge, the text 10 past the divider.
+    /// The colour bar, then the text 15 on from it.
+    static let barToText = ListItemMetrics.textInset
+    /// The arrow column: 30 wide, its divider at its right edge, the bar 10 past the divider.
     static let arrowColumnWidth: CGFloat = 30
     static let arrangedTextInset = arrowColumnWidth + Space.item
     static let dividerTop: CGFloat = 5
@@ -21,8 +23,6 @@ enum ProjectRowMetrics {
     /// hit square. The folder row's `+` sits in it.
     static let glyphSide = SettingsMetrics.sectionIconSide
     static let trailingInset = ListItemMetrics.textInset
-    /// The session count clears the `+`'s square and a `Space.item` gap.
-    static let folderCountTrailingInset = trailingInset + glyphSide + Space.item
 }
 
 /// A glyph in the row's trailing square, drawn at the Settings icon side. The square is its hit area, so a tap anywhere in it
@@ -42,12 +42,69 @@ struct ProjectRowGlyph: View {
     }
 }
 
-/// One project in the Projects list: its name in the project's colour, or the row look's own text without one, and its
-/// folder under it. At rest a click on the row opens its settings page; Return does the same from the highlight. Arranging
-/// puts the arrow column on its left, and a click only highlights the row.
+/// The row's text: a name and a path under it, `ProjectRowMetrics` baselines apart, in a frame the row gives it.
+private struct ProjectRowText: View {
+    let name: String
+    let nameColor: NSColor
+    let path: String
+    let metaColor: NSColor
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            BaselineText(name, font: AppFonts.questLogBody, color: nameColor, baseline: ProjectRowMetrics.nameBaseline)
+                .lineLimit(1)
+            BaselineText(ProjectPathDisplay.shortened(path, homeDirectory: NSHomeDirectory()), font: AppFonts.questLogBody, color: metaColor, baseline: ProjectRowMetrics.pathBaseline)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// A row's colour bar, 5 wide and 30 tall: the project's colour, or the line colour for a folder.
+private struct ProjectRowBar: View {
+    let color: NSColor
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: Token.Radius.dot)
+            .fill(color.swiftUI)
+            .frame(width: SettingsMetrics.projectBarWidth, height: SettingsMetrics.projectBarHeight)
+    }
+}
+
+/// The meta text at a row's right end, 11pt in the row look's meta colour, with the gold dot before it when a draft waits.
+private struct ProjectRowTrailing: View {
+    let meta: String
+    let marked: Bool
+    let color: NSColor
+
+    var body: some View {
+        HStack(spacing: Space.item) {
+            if marked {
+                Circle()
+                    .fill(AppPalette.accent.swiftUI)
+                    .frame(width: PillTabMetrics.markDiameter, height: PillTabMetrics.markDiameter)
+                    .accessibilityHidden(true)
+            }
+            Text(meta)
+                .font(AppFonts.settingsDetail.swiftUI)
+                .foregroundStyle(color.swiftUI)
+                .lineLimit(1)
+            ProjectRowGlyph(icon: .rowOpenChevron, color: color)
+        }
+    }
+}
+
+/// One project in the Projects list: a bar and its name in the project's colour, or the row look's own text without one, and its
+/// folder under it; at the right its sessions and instructions, with a gold dot while its instructions have unsaved text. At rest
+/// a click on the row opens its settings page; Return does the same from the highlight. Arranging puts the arrow column on its
+/// left, and a click only highlights the row.
 struct SettingsProjectRow: View {
     let project: TrackerProject
     let look: RowLook
+    let meta: String
+    /// Unsaved instructions wait on this project: the gold dot.
+    let hasDraft: Bool
     let arranging: Bool
     let onSelect: () -> Void
     let onOpen: () -> Void
@@ -58,7 +115,14 @@ struct SettingsProjectRow: View {
             if arranging {
                 arrowColumn
             }
-            nameAndPath
+            HStack(alignment: .center, spacing: ProjectRowMetrics.barToText) {
+                ProjectRowBar(color: AppPalette.projectLabel(project.color, fallback: AppPalette.line))
+                ProjectRowText(name: project.name, nameColor: nameColor, path: project.path, metaColor: look.meta.color)
+                ProjectRowTrailing(meta: meta, marked: hasDraft, color: look.meta.color)
+            }
+            .padding(.leading, arranging ? ProjectRowMetrics.arrangedTextInset : ProjectRowMetrics.textInset)
+            .padding(.trailing, ProjectRowMetrics.trailingInset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, minHeight: ProjectRowMetrics.height, maxHeight: ProjectRowMetrics.height, alignment: .topLeading)
         .stateRow(look, scoopRadius: ListItemMetrics.scoopRadius)
@@ -70,21 +134,7 @@ struct SettingsProjectRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Project \(project.name)")
-    }
-
-    private var nameAndPath: some View {
-        let inset = arranging ? ProjectRowMetrics.arrangedTextInset : ProjectRowMetrics.textInset
-        return ZStack(alignment: .topLeading) {
-            BaselineText(project.name, font: AppFonts.questLogBody, color: nameColor, baseline: ProjectRowMetrics.nameBaseline)
-                .lineLimit(1)
-            BaselineText(ProjectPathDisplay.shortened(project.path, homeDirectory: NSHomeDirectory()), font: AppFonts.questLogBody, color: look.meta.color, baseline: ProjectRowMetrics.pathBaseline)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .padding(.leading, inset)
-        .padding(.trailing, ProjectRowMetrics.trailingInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityLabel("Project \(project.name), \(meta)")
     }
 
     /// A project's colour tints its name the way the tracker tints a project's bar; no colour leaves the row's text.
@@ -123,9 +173,8 @@ struct SettingsProjectRow: View {
     }
 }
 
-/// A folder without a project, in the project row's shape and dimmed: its name and its path in meta text, the session
-/// count on the name's line, and a `+` where the quill sits. The `+` and Return (or n) open Add Project with the path
-/// filled in.
+/// A folder without a project, in the project row's shape and dimmed: a line-coloured bar, its name and its path in meta text, the
+/// session count at the right, and the Add link. The link and Return (or n) open Add Project with the path filled in.
 struct SettingsFolderRow: View {
     let folder: TrackerUnlistedFolder
     let look: RowLook
@@ -133,35 +182,35 @@ struct SettingsFolderRow: View {
     let onAdd: () -> Void
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            nameAndPath
-            ProjectRowGlyph(icon: .settingsAddPlus, color: look.icon.color)
-                .onTapGesture(perform: onAdd)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                .padding(.trailing, ProjectRowMetrics.trailingInset)
+        HStack(alignment: .center, spacing: ProjectRowMetrics.barToText) {
+            ProjectRowBar(color: AppPalette.line)
+            ProjectRowText(
+                name: URL(fileURLWithPath: folder.path).lastPathComponent,
+                nameColor: look.text.color,
+                path: folder.path,
+                metaColor: look.meta.color
+            )
+            Text(folder.sessionLabel)
+                .font(AppFonts.settingsDetail.swiftUI)
+                .foregroundStyle(look.meta.color.swiftUI)
+                .lineLimit(1)
+            Button(action: onAdd) {
+                HStack(spacing: Space.row) {
+                    ProjectRowGlyph(icon: .settingsAddPlus, color: look.icon.color)
+                    Text("Add")
+                        .font(AppFonts.settingsDetail.swiftUI)
+                        .foregroundStyle(look.meta.color.swiftUI)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add \(folder.path) as a project")
         }
+        .padding(.leading, ProjectRowMetrics.textInset)
+        .padding(.trailing, ProjectRowMetrics.trailingInset)
         .frame(maxWidth: .infinity, minHeight: ProjectRowMetrics.height, maxHeight: ProjectRowMetrics.height, alignment: .topLeading)
         .stateRow(look, scoopRadius: ListItemMetrics.scoopRadius)
         .onTapGesture(perform: onSelect)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Folder \(folder.path), \(folder.sessionLabel)")
-    }
-
-    private var nameAndPath: some View {
-        ZStack(alignment: .topLeading) {
-            BaselineText(URL(fileURLWithPath: folder.path).lastPathComponent, font: AppFonts.questLogBody, color: look.text.color, baseline: ProjectRowMetrics.nameBaseline)
-                .lineLimit(1)
-                .padding(.trailing, ProjectRowMetrics.glyphSide)
-            BaselineText(folder.sessionLabel, font: AppFonts.monoSmall, color: look.meta.color, baseline: ProjectRowMetrics.nameBaseline)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, ProjectRowMetrics.folderCountTrailingInset)
-            BaselineText(ProjectPathDisplay.shortened(folder.path, homeDirectory: NSHomeDirectory()), font: AppFonts.questLogBody, color: look.meta.color, baseline: ProjectRowMetrics.pathBaseline)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.trailing, ProjectRowMetrics.glyphSide)
-        }
-        .padding(.leading, ProjectRowMetrics.textInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

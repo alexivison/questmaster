@@ -1,75 +1,79 @@
+import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The layout of an instructions row: its text field, and the controls under it.
-enum InstructionsRowMetrics {
-    /// Room for about eight lines of 12pt text; longer text scrolls inside the field.
-    static let fieldHeight: CGFloat = 160
-    static let buttonWidth: CGFloat = 100
-    /// A conflict's two choices are longer words than the other buttons'.
-    static let choiceWidth: CGFloat = 120
-    static let pressedOpacity = 0.8
-}
+/// The text field's measure: how tall the laid-out text is, for the field to grow with it (`InstructionsFieldHeight`).
+enum InstructionsSlotMetrics {
+    /// The field's text width: the column, less the border and the text's inset on each side.
+    static let textWidth = SettingsMetrics.columnWidth - 2 * (FormTextAreaMetrics.inset.width + Token.Size.divider)
 
-/// "Open in editor": the row's secondary action, a text button one step under the main buttons' height.
-private struct InstructionsLinkButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(AppFonts.settingsDetail.swiftUI)
-            .foregroundStyle(AppPalette.textMeta.swiftUI)
-            .padding(.horizontal, Space.item)
-            .frame(height: ControlHeight.compact)
-            .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? InstructionsRowMetrics.pressedOpacity : 1)
+    static func contentHeight(of text: String) -> CGFloat {
+        let font = FormTextAreaMetrics.font
+        let measured = (text as NSString).boundingRect(
+            with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font]
+        )
+        let lineHeight = (font.ascender - font.descender + font.leading).rounded(.up)
+        // A trailing line break opens a line the measure leaves out.
+        let trailing = text.hasSuffix("\n") ? lineHeight : 0
+        return measured.height.rounded(.up) + trailing + 2 * FormTextAreaMetrics.inset.height
     }
 }
 
-/// One slot's row, for the General page and a project's page alike: its name, what it is added to and its state, then the text in
-/// an editable field, then the byte counter and the actions. The part the keys are on takes the highlight. The page owns the keys,
-/// the requests and the confirmation; the row renders and reports a click or a change of text.
-struct InstructionsRowView: View {
+/// One instructions slot, for the General page and a project's page alike: its name and state chip, its text in an editable
+/// field that grows with it, then a line of the byte counter and the actions that apply. A conflict adds a bar of its two choices
+/// over that line, and a refusal a red line under the field. The part the keys are on takes the cursor. The page owns the keys,
+/// the requests and the confirmation; the slot renders and reports a click or a change of text.
+struct InstructionsSlotView: View {
     let row: InstructionsSlotRow
     let editor: InstructionsEditorState
-    /// The row's parts now, in order: the field, then the buttons that apply.
+    /// The slot's parts now, in order: the field, then the buttons that apply.
     let parts: [InstructionsPart]
-    /// The part the keys are on in this row, nil when they are on another row.
+    /// The part the keys are on in this slot, nil when they are on another.
     let focusedPart: InstructionsPart?
     /// A change focuses the text field.
     let focusNonce: Int
     let isBusy: Bool
+    /// A project's page has the slot's name and chip in its group label instead.
+    var showsHeader = true
     let onPart: (InstructionsPart) -> Void
     let onText: (String) -> Void
     let onFieldFocus: (Bool) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.item) {
-            header
+        VStack(alignment: .leading, spacing: 0) {
+            if showsHeader {
+                header
+                    .padding(.bottom, Space.item)
+            }
             field
-            footer
+            if editor.isConflicted {
+                conflictBar
+                    .padding(.top, Space.item)
+            }
+            if let message {
+                Text(message)
+                    .font(AppFonts.settingsDetail.swiftUI)
+                    .foregroundStyle(AppPalette.deleted.swiftUI)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Space.row)
+            }
+            actions
+                .padding(.top, Space.item)
         }
+        .padding(.top, showsHeader ? SettingsMetrics.rowPadding : Space.row)
+        .padding(.bottom, SettingsMetrics.rowPadding)
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.section) {
-            VStack(alignment: .leading, spacing: Space.row) {
-                Text(row.title)
-                    .font(Font(AppFonts.settingsText))
-                    .foregroundStyle(AppPalette.textBody.swiftUI)
-                Text(row.description)
-                    .font(Font(AppFonts.settingsDetail))
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(statusText)
-                .font(Font(AppFonts.settingsDetail))
-                .foregroundStyle(AppPalette.textMeta.swiftUI)
+        HStack(alignment: .center, spacing: Space.item) {
+            Text(row.title)
+                .font(AppFonts.settingsText.swiftUI)
+                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            SettingsStateChip(chip: InstructionsSlotChip(row: row, editor: editor))
         }
-    }
-
-    /// The slot's state and what is pending on its text: "custom · unsaved".
-    private var statusText: String {
-        [row.stateLabel, editor.pendingLabel].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var field: some View {
@@ -79,71 +83,69 @@ struct InstructionsRowView: View {
             focusNonce: focusNonce,
             focused: focusedPart == .field,
             isEditable: editor.isLoaded && !editor.isSaving,
+            invalid: editor.isOverLimit || editor.validationError != nil,
             onFocusChanged: onFieldFocus
         )
-        .frame(height: InstructionsRowMetrics.fieldHeight)
+        .frame(height: InstructionsFieldHeight.height(contentHeight: InstructionsSlotMetrics.contentHeight(of: editor.text)))
         .accessibilityLabel("\(row.title) instructions")
     }
 
-    private var footer: some View {
+    /// Why the unsaved text can't be saved, or a failure, in the deleted red under the field.
+    private var message: String? {
+        editor.validationError ?? editor.error
+    }
+
+    private var conflictBar: some View {
+        HStack(spacing: Space.item) {
+            Text("!")
+                .foregroundStyle(AppPalette.gitRed.swiftUI)
+            Text("The file changed while you were editing.")
+                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            button("Load file", .loadFile)
+            button("Overwrite", .overwrite)
+        }
+        .font(AppFonts.settingsDetail.swiftUI)
+        .padding(.vertical, Space.row)
+        .padding(.leading, Space.item)
+        .padding(.trailing, Space.row)
+        .background(RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius).fill(AppPalette.item.swiftUI))
+        .overlay(RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius).strokeBorder(AppPalette.line.swiftUI, lineWidth: Token.Size.divider))
+    }
+
+    private var actions: some View {
         HStack(alignment: .center, spacing: Space.item) {
-            notes
-            if editor.isConflicted {
-                button("Load file", .loadFile, width: InstructionsRowMetrics.choiceWidth)
-                button("Overwrite", .overwrite, width: InstructionsRowMetrics.choiceWidth)
-            } else if editor.isDirty {
-                button("Revert", .revert, width: InstructionsRowMetrics.buttonWidth)
+            Text(editor.counterText)
+                .font(AppFonts.settingsDetail.swiftUI)
+                .foregroundStyle((editor.isOverLimit ? AppPalette.deleted : AppPalette.textMeta).swiftUI)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !editor.isConflicted, editor.isDirty {
+                button("Revert", .revert)
                 saveButton
             }
             if row.hasFile {
-                button(row.removeLabel, .remove, width: InstructionsRowMetrics.buttonWidth)
+                button(row.removeLabel, .remove)
             }
             Button("Open in editor") { onPart(.openEditor) }
-                .buttonStyle(InstructionsLinkButtonStyle())
+                .buttonStyle(SettingsLinkButtonStyle(glyph: .discShellTerminal))
                 .disabled(!parts.contains(.openEditor) || isBusy)
-                .settingsRowHighlight(focusedPart == .openEditor ? .highlighted : .rest)
+                .settingsControlCursor(focusedPart == .openEditor)
         }
-    }
-
-    /// The byte counter, then whatever needs saying about the text: why it can't be saved, that the file changed, or a failure.
-    private var notes: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.item) {
-            Text(editor.counterText)
-                .foregroundStyle(counterColor)
-            if let message {
-                Text(message)
-                    .foregroundStyle(AppPalette.deleted.swiftUI)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .font(Font(AppFonts.settingsDetail))
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var counterColor: Color {
-        (editor.isOverLimit ? AppPalette.deleted : AppPalette.textMeta).swiftUI
-    }
-
-    private var message: String? {
-        if editor.isConflicted {
-            return "The file changed on disk. Load its text, or save yours over it."
-        }
-        return editor.validationError ?? editor.error
+        .frame(minHeight: ControlHeight.compact)
     }
 
     private var saveButton: some View {
         Button("Save") { onPart(.save) }
-            .buttonStyle(GoldButtonStyle(width: InstructionsRowMetrics.buttonWidth))
+            .buttonStyle(GoldButtonStyle(compact: true))
             .disabled(!parts.contains(.save) || isBusy)
-            .settingsRowHighlight(focusedPart == .save ? .highlighted : .rest)
+            .settingsControlCursor(focusedPart == .save)
     }
 
-    private func button(_ title: String, _ part: InstructionsPart, width: CGFloat) -> some View {
+    private func button(_ title: String, _ part: InstructionsPart) -> some View {
         Button(title) { onPart(part) }
-            .buttonStyle(OutlineButtonStyle(width: width))
+            .buttonStyle(OutlineButtonStyle(compact: true))
             .disabled(!parts.contains(part) || isBusy)
-            .settingsRowHighlight(focusedPart == part ? .highlighted : .rest)
+            .settingsControlCursor(focusedPart == part)
     }
 }
 

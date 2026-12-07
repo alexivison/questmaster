@@ -23,6 +23,9 @@ struct TmuxSettingsModelTests {
         empty.builtinTemplateVersion = empty.templateVersion + 1
         model = TmuxSettingsModel(status: empty)
         try expect(model.canRestart, "a running empty server can restart")
+        try expect(model.statusTitle == "Running" && model.statusDetail.contains("0 sessions"), "a running server says since when and how many sessions")
+        try expect(model.focusedAction == .restart, "the page leads with Restart when it can run")
+        try expect(TmuxSettingsAction.allCases == [.restart, .openEditor, .reveal, .check, .reload], "the actions follow the page's order: Server, then Config")
         try expect(model.showsEnforcedPending, "pending flag should follow status")
         try expect(model.showsNewerTemplate, "a newer built-in template should be announced")
 
@@ -30,7 +33,7 @@ struct TmuxSettingsModelTests {
         stopped.running = false
         model = TmuxSettingsModel(status: stopped)
         try expect(!model.canReload && !model.canRestart, "a stopped server has no live actions")
-        try expect(model.serverCaption.contains("next session start"), "stopped state should explain when config loads")
+        try expect(model.statusTitle == "Not running" && model.statusDetail.contains("next session start"), "stopped state should explain when config loads")
         try expect(model.restartCaption.contains("not running"), "restart should explain why it is disabled")
 
         let checked = try TmuxConfigCheck.decodeResponse(fixture("tmux_config_check_response_envelope.json"))

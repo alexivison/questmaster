@@ -36,7 +36,7 @@ struct ProjectSettingsTests {
         let title = ProjectPageTitle(projectName: "Questmaster")
         expect(ProjectPageTitle.backLabel == "Projects", "the breadcrumb should link back to Projects")
         expect(title.projectName == "Questmaster", "the breadcrumb should carry the project's name")
-        expect(title.text == "Projects - Questmaster", "the breadcrumb should read Projects - <name>, got \(title.text)")
+        expect(title.text == "Projects / Questmaster", "the breadcrumb should read Projects / <name>, got \(title.text)")
     }
 
     private static func cursorMovesAndHoldsAtTheEnds() {
