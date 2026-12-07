@@ -255,7 +255,7 @@ func serveContractFixtures() []contractFixture {
 		Quests:    []QuestSnapshot{activeQuest, secondQuest},
 	}
 	// Instructions files: the user replaced the default general worker instructions and
-	// wrote general shared ones, and this project has shared and master project instructions.
+	// wrote general shared ones, and this project has its one instructions slot.
 	trackerInstructions := TrackerSnapshot{
 		ObservedAt:        observedAt,
 		Sessions:          []SessionSnapshot{},
@@ -267,8 +267,8 @@ func serveContractFixtures() []contractFixture {
 			Name:             "questmaster",
 			DefaultName:      "questmaster",
 			Path:             "/tmp/questmaster",
-			Instructions:     &InstructionsSnapshot{Shared: true, Master: true},
-			InstructionsRevs: &InstructionsRevsSnapshot{Shared: "0123456789abcdef", Master: "fedcba9876543210"},
+			Instructions:     &InstructionsSnapshot{Shared: true},
+			InstructionsRevs: &InstructionsRevsSnapshot{Shared: "0123456789abcdef"},
 		}, {
 			ID:          "/tmp/questmaster/scratch",
 			Name:        "Scratch notes",

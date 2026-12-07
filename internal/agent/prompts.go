@@ -134,7 +134,7 @@ func DefaultInstructions(role string) string {
 // RoleInstructionsBlock frames a launch's instructions: the framing, which holds
 // the guide, the ranking and the editing rules and is present even when every slot is
 // empty, then the slots that have text, each in its own tag: general shared, general
-// for the role, project shared, project for the role. A launch with instructions off
+// for the role, then the project's. A launch with instructions off
 // adds nothing.
 func RoleInstructionsBlock(role SessionRole, instructions RoleInstructions) string {
 	if !instructions.On {
@@ -148,8 +148,7 @@ func RoleInstructionsBlock(role SessionRole, instructions RoleInstructions) stri
 	for _, slot := range []struct{ tag, text string }{
 		{"general-shared-instructions", instructions.GeneralShared},
 		{"general-" + name + "-instructions", instructions.GeneralRole},
-		{"project-shared-instructions", instructions.ProjectShared},
-		{"project-" + name + "-instructions", instructions.ProjectRole},
+		{"project-instructions", instructions.Project},
 	} {
 		if text := strings.TrimSpace(slot.text); text != "" {
 			parts = append(parts, "<"+slot.tag+">\n"+text+"\n</"+slot.tag+">")

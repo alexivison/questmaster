@@ -9,10 +9,13 @@ message tags, alerts, polling ban, PR watch, quests, artifacts, the worker guard
 memory, the earlier per-project note, is now the shared slot of a project's instructions; there are no
 memory switches.
 
-- **Slots and storage** (`state.InstructionsStore`): scope × audience. The general scope is
-  `<state root>/instructions/<audience>.md`, the project scope
-  `<state root>/instructions/<project key>/<audience>.md` with `project.json` beside the files naming
-  the project. The audience is `shared` (every role), `master` or `worker`. Each text is capped at
+- **Slots and storage** (`state.InstructionsStore`): four slots. The general scope has three,
+  `<state root>/instructions/<audience>.md`, the audience `shared` (every role), `master` or `worker`.
+  A project has one, for both roles: `<state root>/instructions/<project key>/shared.md` with
+  `project.json` beside it naming the project. It is addressed as the `shared` audience with a
+  project, and every store method, the CLI and the socket refuse `master` or `worker` with a project
+  (`state.ParseInstructionSlot`, `ErrInstructionsProjectSlot`: "a project has one instructions slot,
+  for both roles"). Each text is capped at
   8 KiB, UTF-8 with tabs and line breaks as the only control characters; writes are atomic and
   private, under a flock per directory. Only the general `master` and `worker` slots have a default
   (`prompts/instruction_defaults/{master,worker}.md`, `agent.DefaultInstructions`,
@@ -21,8 +24,8 @@ memory switches.
   and blank text removes its file. Reset removes the file. An empty slot is the off switch.
 - **Prompt order** (`systemPromptForRole`): the role's mechanics, the instructions block
   (`instructions.md` framing, then the non-empty slots, each in its own tag: `<general-shared-instructions>`,
-  `<general-master-instructions>` or `<general-worker-instructions>`, `<project-shared-instructions>`,
-  `<project-master-instructions>` or `<project-worker-instructions>`), the master's class voice, the
+  `<general-master-instructions>` or `<general-worker-instructions>`, then `<project-instructions>`),
+  the master's class voice, the
   worker's parent brief. The framing is present even when every slot is empty: it carries the guide
   (`questmaster instructions show`, the `questmaster-write-instructions` skill), the cross-source order
   (the user's messages, repository rules, instructions, the user's global instruction files, the
@@ -38,8 +41,9 @@ memory switches.
   `--append-system-prompt` value, so a resumed Pi session follows whatever Pi does with a changed one
   (a labelled update). Compaction keeps them on Codex and Pi by source, and on Claude by its binary;
   Claude is not yet live-tested.
-- **CLI** `questmaster instructions show|edit|reset [--audience shared|master|worker]`, with `--global`
-  for the general scope, otherwise `--project <path>` or the current directory's project. `show` prints
+- **CLI** `questmaster instructions show|edit|reset`, with `--global [--audience shared|master|worker]`
+  for the general scope, otherwise `--project <path>` or the current directory's project, whose one
+  slot is the shared one (`--audience master|worker` with a project is an error). `show` prints
   JSON (`audience`, `scope`, `project_*`, `text`, `exists`, `default`, `bytes`, `limit_bytes`) or
   `--text`; a general `master` or `worker` slot with no file shows the default with `default: true`.
   `edit` opens `$VISUAL`, then `$EDITOR`, then `vi` on a private copy (a general master or worker slot
@@ -65,7 +69,7 @@ memory switches.
   file's bytes in hex (16 digits), `""` with no file; `read`, `write` and the snapshot share
   `state.InstructionsRevOf`. The snapshot's top-level `instructions` (general) and each project row's
   `instructions` are `{shared?, master?, worker?: true}`: the slots with a file (customized, for a
-  general master or worker slot), omitted when none. Beside them, `instructions_revs` is
+  general master or worker slot; a project row only ever carries `shared`), omitted when none. Beside them, `instructions_revs` is
   `{shared?, master?, worker?: "<rev>"}` for the same slots, so a client sees a content edit, not just
   a new file. The rebuild keeps a rev cache keyed on size, mtime and inode (`InstructionsStore.Rev`),
   so only a changed file is read again. The file watcher covers `instructions/` and its project folders.

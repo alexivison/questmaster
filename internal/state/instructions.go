@@ -19,18 +19,18 @@ import (
 
 // Instructions are the user's local guidance for the agents Questmaster launches. They
 // stay on this machine, outside the repository, and join the system prompt of a
-// master or worker launch. There are two scopes and three audiences. General
-// instructions apply in every project; project instructions apply only in one project.
-// Shared instructions are for every role; master and worker instructions are for that
-// role only. A launch carries its own role's slots: shared and role, general first,
-// then the project's. Files live under <state root>/instructions:
+// master or worker launch. There are two scopes. General instructions apply in every
+// project and have three audiences: shared (every role), master and worker (that role
+// only). A project has one slot, for both roles: its file is the shared one. A launch
+// carries the general shared slot, the general slot for its own role, then the
+// project's slot. Files live under <state root>/instructions:
 //
 //	instructions/<audience>.md                       general instructions
-//	instructions/<project key>/<audience>.md         that project's instructions
+//	instructions/<project key>/shared.md             that project's instructions
 //	instructions/<project key>/project.json          the project ID, so the directory maps back
 //	instructions/.lock, instructions/<project key>/.lock   the flock held while a directory changes
 //
-// <audience> is shared, master or worker. The project key is ProjectStorageKey, so
+// <audience> is shared, master or worker; a project has only shared. The project key is ProjectStorageKey, so
 // every worktree of a repo shares one set. The general master and worker slots start
 // from the built-in default text (held by the agent package) when their file is
 // missing, and a saved file replaces that default entirely, even when blank. Every
@@ -63,6 +63,9 @@ var (
 	// ErrInstructionsConflict marks a checked write whose base rev no longer matches the
 	// file: someone else changed or created it since it was read.
 	ErrInstructionsConflict = errors.New("instructions changed since they were read")
+	// ErrInstructionsProjectSlot marks an audience other than shared asked of a project: a
+	// project has one slot, for both roles.
+	ErrInstructionsProjectSlot = errors.New("a project has one instructions slot, for both roles")
 	// ErrInstructionAudience marks an audience other than shared, master or worker.
 	ErrInstructionAudience = errors.New("instructions audience must be shared, master or worker")
 )
@@ -79,6 +82,19 @@ func ParseInstructionAudience(audience string) (string, error) {
 		return audience, nil
 	}
 	return "", fmt.Errorf("%w, got %q", ErrInstructionAudience, audience)
+}
+
+// ParseInstructionSlot validates a slot's audience and scope: an audience that is shared,
+// master or worker, and for a project (projectID not "") the shared audience only.
+func ParseInstructionSlot(audience, projectID string) (string, error) {
+	audience, err := ParseInstructionAudience(audience)
+	if err != nil {
+		return "", err
+	}
+	if projectID != "" && audience != InstructionAudienceShared {
+		return "", fmt.Errorf("%w; use the shared audience (got %q)", ErrInstructionsProjectSlot, audience)
+	}
+	return audience, nil
 }
 
 // DefaultedInstructionSlot reports whether a missing file in the scope means the
@@ -157,7 +173,7 @@ func (s *InstructionsStore) Read(audience, projectID string) (string, bool, erro
 // ReadWithRev is Read plus the rev of the bytes it read, so the text and its rev
 // cannot come from two different versions of the file. The rev is "" without a file.
 func (s *InstructionsStore) ReadWithRev(audience, projectID string) (string, bool, string, error) {
-	if _, err := ParseInstructionAudience(audience); err != nil {
+	if _, err := ParseInstructionSlot(audience, projectID); err != nil {
 		return "", false, "", err
 	}
 	path := s.Path(audience, projectID)
@@ -221,7 +237,7 @@ var (
 // so a file whose size, modification time and inode are unchanged keeps its cached
 // rev instead of being read again.
 func (s *InstructionsStore) Rev(audience, projectID string) string {
-	if _, err := ParseInstructionAudience(audience); err != nil {
+	if _, err := ParseInstructionSlot(audience, projectID); err != nil {
 		return ""
 	}
 	path := s.Path(audience, projectID)
@@ -256,7 +272,7 @@ func (s *InstructionsStore) Rev(audience, projectID string) string {
 // Exists reports whether a file holds the audience's instructions in the scope. It does
 // not read the file, so an unreadable or oversized file still counts.
 func (s *InstructionsStore) Exists(audience, projectID string) bool {
-	if _, err := ParseInstructionAudience(audience); err != nil {
+	if _, err := ParseInstructionSlot(audience, projectID); err != nil {
 		return false
 	}
 	info, err := os.Stat(s.Path(audience, projectID))
@@ -282,7 +298,7 @@ func (s *InstructionsStore) WriteIfRev(audience, projectID, text, baseRev string
 }
 
 func (s *InstructionsStore) write(audience, projectID, text string, baseRev *string) (string, error) {
-	if _, err := ParseInstructionAudience(audience); err != nil {
+	if _, err := ParseInstructionSlot(audience, projectID); err != nil {
 		return "", err
 	}
 	if len(text) > InstructionsLimit {
@@ -350,7 +366,7 @@ func (s *InstructionsStore) Reset(audience, projectID string) error {
 }
 
 func (s *InstructionsStore) reset(audience, projectID string, baseRev *string) error {
-	if _, err := ParseInstructionAudience(audience); err != nil {
+	if _, err := ParseInstructionSlot(audience, projectID); err != nil {
 		return err
 	}
 	dir := s.dir(projectID)
