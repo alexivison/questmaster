@@ -43,6 +43,7 @@ struct DisplaySettingsView: View {
                 selectedID: model.spriteSize(for: setting),
                 focused: model.displayStop == .sprite(setting),
                 spacing: SettingsMetrics.segmentSpacing,
+                size: .large,
                 onSelect: { model.setSpriteSize($0, for: setting) }
             )
             .frame(width: CGFloat(sizes.count) * SettingsMetrics.segmentWidth + CGFloat(sizes.count - 1) * SettingsMetrics.segmentSpacing)

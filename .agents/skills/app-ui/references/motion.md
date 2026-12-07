@@ -38,6 +38,8 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   exactly that column; everything under a group's label is inset `SettingsMetrics.contentInset` (`settingsContentInset()`, built
   into `SettingsRow`, `SettingsSubheading`, `SettingsFootnote` and `SettingsNotice`), while the header, a group's label and its
   rule span the column. The sidebar's first label is `sidebarFirstLabelTop` down so its cap tops share a line with the title's.
+  Settings' pill tabs (sidebar, agent tabs, Display's segments) take `PillTabMetrics.Size.large`: a 30 pill, 35 disc and 12pt
+  label, the page's text size; every other pill tab keeps `.regular`.
 - **Sequencing** is a step too: `Motion.animation(.standard, after: .fast)` starts one step late (the Quest Log's paper
   unrolls as the modal's fade-in ends, then the ink follows).
 - **One-shot only.** The terminal shares the main thread, so a transition runs once and nothing keeps running. Prefer
