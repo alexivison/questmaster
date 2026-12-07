@@ -7,6 +7,7 @@ public enum SettingsSection: Hashable {
     case projects
     /// A project's detail page, by its project ID.
     case project(String)
+    case instructions
     case display
     case tmux
 
@@ -31,7 +32,7 @@ public enum SettingsSection: Hashable {
 /// The sidebar's entries in order, and the keys that step through them.
 public enum SettingsSidebar {
     /// Every sidebar entry in order. Projects lists the projects, and each project's page opens from it.
-    public static let pages: [SettingsSection] = [.display, .modelsAndReasoning, .projects, .tmux]
+    public static let pages: [SettingsSection] = [.display, .modelsAndReasoning, .projects, .instructions, .tmux]
 
     /// The entry `delta` steps from `section`, wrapping at either end. A project's page steps from Projects, the entry it sits
     /// under.
@@ -41,23 +42,43 @@ public enum SettingsSidebar {
     }
 }
 
-/// The focus stops on a project's page, top to bottom: the order j and k move through them. A page opens on its name. Return on
-/// `delete` asks to delete the project, and the confirmation it opens names it.
-public enum ProjectPageStop: CaseIterable, Equatable {
+/// The focus stops on a project's page, top to bottom: the order j and k move through them. A page opens on its name. The three
+/// instructions rows each hold a stop, on Edit or on Clear (h and l switch). Return on `delete` asks to delete the project, and
+/// the confirmation it opens names it.
+public enum ProjectPageStop: Hashable {
     case name
     case color
-    case editInstructions
+    case instructions(InstructionsStop)
     case delete
 
     /// The stop a page opens on.
     public static var first: ProjectPageStop {
-        allCases[0]
+        .name
     }
 
-    /// The stop `delta` steps away, wrapping at either end.
-    public func moved(by delta: Int) -> ProjectPageStop {
-        let stops = Self.allCases
-        let index = stops.firstIndex(of: self) ?? 0
-        return stops[((index + delta) % stops.count + stops.count) % stops.count]
+    /// The stop `delta` steps away, wrapping at either end. Landing on an instructions row keeps the action when the row has
+    /// it, else its Edit.
+    public func moved(by delta: Int, presence: InstructionsPresence) -> ProjectPageStop {
+        let stops = Self.order
+        let index = stops.firstIndex { $0.position == position } ?? 0
+        let next = stops[((index + delta) % stops.count + stops.count) % stops.count]
+        guard case .instructions(let landing) = next else {
+            return next
+        }
+        if case .instructions(let current) = self {
+            return .instructions(InstructionsStop(audience: landing.audience, action: current.action).resolved(presence: presence))
+        }
+        return next
     }
+
+    /// The stop with its action reduced to its row, so equal rows compare equal whichever action holds the keys.
+    private var position: ProjectPageStop {
+        if case .instructions(let stop) = self {
+            return .instructions(InstructionsStop(audience: stop.audience))
+        }
+        return self
+    }
+
+    private static let order: [ProjectPageStop] =
+        [.name, .color] + InstructionsAudience.allCases.map { .instructions(InstructionsStop(audience: $0)) } + [.delete]
 }

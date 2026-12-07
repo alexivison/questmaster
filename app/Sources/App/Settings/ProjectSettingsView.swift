@@ -2,7 +2,7 @@ import QuestmasterCore
 import SwiftUI
 
 /// The Project settings page's layout: the display name and colour, edited in place, then the Instructions section. A name saves
-/// when its typing ends, and a colour saves as it is picked; the Edit instructions action sits under them.
+/// when its typing ends, and a colour saves as it is picked; the project's three instructions rows sit under them.
 enum ProjectSettingsMetrics {
     static let editButtonWidth: CGFloat = 160
     /// From the name and colour rows to the Instructions section, and from the Instructions section to the Delete row: a group of blocks apart.
@@ -32,6 +32,7 @@ struct ProjectSettingsView: View {
                 model.finishDelete(request, confirmed: confirmed)
             }
         }
+        .instructionsRemoveConfirmation(model.instructions)
     }
 
     private var page: some View {
@@ -44,9 +45,9 @@ struct ProjectSettingsView: View {
             VStack(alignment: .leading, spacing: Space.section) {
                 SettingsSectionHeading(
                     title: "Instructions",
-                    subtitle: "Shared instructions are added to this project's sessions when they start."
+                    subtitle: "This project: added to its sessions when they start, after the general instructions."
                 )
-                editInstructionsRow
+                instructionsRows
             }
             deleteRow
         }
@@ -86,16 +87,24 @@ struct ProjectSettingsView: View {
         .background(FocusSink(nonce: model.colorFocus.sinkNonce))
     }
 
-    /// The page's one action, in the row where the mock's refresh box sits. It stays disabled, with the reason beside it,
-    /// until a Questmaster session is attached.
-    private var editInstructionsRow: some View {
-        let availability = model.instructionsEdit
-        return SettingsPageRow(title: "Shared instructions", description: instructionsCaption(availability)) {
-            Button("Edit instructions", action: model.editInstructions)
-                .buttonStyle(OutlineButtonStyle(width: ProjectSettingsMetrics.editButtonWidth))
-                .disabled(!availability.isAvailable || model.isOpeningInstructions)
+    /// The project's three slots. Edit stays disabled, with the reason under the rows, until a Questmaster session is attached.
+    private var instructionsRows: some View {
+        let actions = model.instructions
+        let availability = actions.editAvailability(of: model.instructionsScope)
+        return VStack(alignment: .leading, spacing: Space.group) {
+            ForEach(InstructionsSettings.rows(scope: model.instructionsScope, presence: model.instructionsPresence)) { row in
+                InstructionsRowView(
+                    row: row,
+                    focusedAction: model.focusedInstructionsStop(for: row.audience),
+                    canEdit: availability.isAvailable,
+                    isBusy: actions.isBusy,
+                    onAction: { model.performInstructions(InstructionsStop(audience: row.audience, action: $0)) }
+                )
+            }
+            Text(InstructionsSettings.caption(scope: model.instructionsScope, edit: availability))
+                .font(Font(AppFonts.settingsDetail))
+                .foregroundStyle(AppPalette.textMeta.swiftUI)
         }
-        .settingsRowHighlight(model.focus == .editInstructions ? .highlighted : .rest)
     }
 
     /// The page's last row: the project's removal, with its one line and a red Delete. Return on the stop, or the button,
@@ -110,17 +119,6 @@ struct ProjectSettingsView: View {
                 .disabled(model.isDeleting)
         }
         .settingsRowHighlight(model.focus == .delete ? .highlighted : .rest)
-    }
-
-    private func instructionsCaption(_ availability: ProjectInstructionsEditAvailability) -> String {
-        switch availability {
-        case .available:
-            return "Opens the instructions in an editor in the attached session's terminal."
-        case .unavailable(.noProject):
-            return "This project is no longer listed."
-        case .unavailable(.noAttachedSession):
-            return "Attach a Questmaster session to edit this project's instructions."
-        }
     }
 }
 

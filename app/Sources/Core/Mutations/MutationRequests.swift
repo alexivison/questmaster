@@ -333,15 +333,26 @@ public enum ServeMutationRequests {
         ServeMutationRequest(method: "project.delete", data: ["project_id": try required("project_id", projectID)])
     }
 
-    /// Opens a project's instructions for one audience (`shared`, `master` or `worker`) in an editor window of the attached
-    /// session, which may be in any project. The backend refuses a project the tracker does not list, an unknown audience and
-    /// a session it does not know.
-    public static func instructionsEdit(audience: String, projectID: String, sessionID: String) throws -> ServeMutationRequest {
-        ServeMutationRequest(method: "instructions.edit", data: [
-            "audience": try required("audience", audience),
-            "project_id": try required("project_id", projectID),
-            "session_id": try required("session_id", sessionID),
-        ])
+    /// Opens one audience's instructions in an editor window of the attached session, which may be in any project. A nil
+    /// `projectID` edits the general instructions; a project's must name one. The backend refuses a project the tracker does
+    /// not list, an unknown audience and a session it does not know.
+    public static func instructionsEdit(audience: String, projectID: String?, sessionID: String) throws -> ServeMutationRequest {
+        var data = ["audience": try required("audience", audience)]
+        if let projectID {
+            data["project_id"] = try required("project_id", projectID)
+        }
+        data["session_id"] = try required("session_id", sessionID)
+        return ServeMutationRequest(method: "instructions.edit", data: data)
+    }
+
+    /// Removes one audience's saved instructions file: a general master or worker slot returns to its default, any other slot
+    /// becomes empty. A nil `projectID` resets the general slot.
+    public static func instructionsReset(audience: String, projectID: String?) throws -> ServeMutationRequest {
+        var data = ["audience": try required("audience", audience)]
+        if let projectID {
+            data["project_id"] = try required("project_id", projectID)
+        }
+        return ServeMutationRequest(method: "instructions.reset", data: data)
     }
 
     /// The session health hand-off limit, in tokens: the context size at which a session's health reaches 0. The backend

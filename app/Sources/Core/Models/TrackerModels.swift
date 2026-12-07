@@ -10,6 +10,8 @@ public struct TrackerSnapshot: Decodable, Equatable {
     /// The session health hand-off limit in tokens: the context size at which a score reaches 0, before a harness's window
     /// caps it. Absent means the default.
     public var healthLimitTokens: Int
+    /// The general instructions slots that have a saved file. Absent means none.
+    public var instructions: InstructionsPresence
 
     public init(
         repos: [TrackerRepo],
@@ -17,7 +19,8 @@ public struct TrackerSnapshot: Decodable, Equatable {
         unlistedFolders: [TrackerUnlistedFolder] = [],
         artifacts: [ArtifactReference] = [],
         quests: [QuestItem] = [],
-        healthLimitTokens: Int = HealthLimitSetting.defaultTokens
+        healthLimitTokens: Int = HealthLimitSetting.defaultTokens,
+        instructions: InstructionsPresence = .none
     ) {
         self.repos = repos
         self.projects = projects
@@ -25,6 +28,7 @@ public struct TrackerSnapshot: Decodable, Equatable {
         self.artifacts = artifacts
         self.quests = quests
         self.healthLimitTokens = healthLimitTokens
+        self.instructions = instructions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -35,11 +39,13 @@ public struct TrackerSnapshot: Decodable, Equatable {
         case artifacts
         case quests
         case healthLimitTokens = "health_limit_tokens"
+        case instructions
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         healthLimitTokens = try container.decodeIfPresent(Int.self, forKey: .healthLimitTokens) ?? HealthLimitSetting.defaultTokens
+        instructions = try container.decodeIfPresent(InstructionsPresence.self, forKey: .instructions) ?? .none
         artifacts = try container.decodeIfPresent([ArtifactReference].self, forKey: .artifacts) ?? []
         quests = try container.decodeIfPresent([QuestItem].self, forKey: .quests) ?? []
         projects = try container.decodeIfPresent([TrackerProject].self, forKey: .projects) ?? []
@@ -61,13 +67,16 @@ public struct TrackerProject: Decodable, Equatable, Identifiable {
     public var defaultName: String
     public var path: String
     public var color: String
+    /// This project's instructions slots that have a saved file. Absent means none.
+    public var instructions: InstructionsPresence
 
-    public init(id: String, name: String, defaultName: String? = nil, path: String = "", color: String = "") {
+    public init(id: String, name: String, defaultName: String? = nil, path: String = "", color: String = "", instructions: InstructionsPresence = .none) {
         self.id = id
         self.name = name
         self.defaultName = defaultName ?? name
         self.path = path
         self.color = color
+        self.instructions = instructions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -77,6 +86,7 @@ public struct TrackerProject: Decodable, Equatable, Identifiable {
         case defaultName = "default_name"
         case path
         case color
+        case instructions
     }
 
     public init(from decoder: Decoder) throws {
@@ -88,6 +98,7 @@ public struct TrackerProject: Decodable, Equatable, Identifiable {
         defaultName = try container.decodeIfPresent(String.self, forKey: .defaultName) ?? name
         path = try container.decodeIfPresent(String.self, forKey: .path) ?? ""
         color = try container.decodeIfPresent(String.self, forKey: .color) ?? ""
+        instructions = try container.decodeIfPresent(InstructionsPresence.self, forKey: .instructions) ?? .none
     }
 }
 

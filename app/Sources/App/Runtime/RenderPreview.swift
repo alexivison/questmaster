@@ -375,6 +375,7 @@ enum RenderPreview {
         render(projectsSettingsView(arranging: true), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-arrange.png")
         render(projectsSettingsView(folders: settingsUnlistedFolders), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-folders.png")
         render(projectSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-project.png")
+        render(instructionsSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-instructions.png")
         render(settingsSectionView(.display), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-display.png")
         render(projectEditView(), size: projectEditSize(fields: 3), to: "\(outputDir)/settings-project-add.png")
         print("RenderPreview: done")
@@ -3375,17 +3376,59 @@ enum RenderPreview {
         return SettingsSheetView(model: model)
     }
 
-    /// A project's settings page, with the third project open. No session is attached, so Edit instructions shows its reason.
+    /// A runtime for the instructions pages: one master attached, so Edit is enabled, a general Master file, and the third
+    /// project with a Shared and a Worker file.
     @MainActor
-    private static func projectSettingsView() -> some View {
-        let runtime = RuntimeStore(sourceLabel: "preview")
-        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [], projects: settingsProjects, unlistedFolders: [])))
+    private static func instructionsPreviewRuntime() -> RuntimeStore {
+        let runtime = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "qm-m1")
+        let master = TrackerSession(id: "qm-m1", title: "Main", repoName: "example-app", role: "master", parentID: "")
+        let projects = settingsProjects.enumerated().map { index, project in
+            TrackerProject(
+                id: project.id,
+                name: project.name,
+                defaultName: project.defaultName,
+                path: project.path,
+                color: project.color,
+                instructions: index == 2 ? InstructionsPresence(shared: true, worker: true) : .none
+            )
+        }
+        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(
+            repos: [TrackerRepo(id: "example-app", name: "example-app", color: "indigo", sessions: [master])],
+            projects: projects,
+            unlistedFolders: [],
+            instructions: InstructionsPresence(master: true)
+        )))
+        return runtime
+    }
+
+    /// Settings > Instructions: the general slots, with the Master file's Reset focused.
+    @MainActor
+    private static func instructionsSettingsView() -> some View {
         let model = SettingsSheetModel(
             presentation: SettingsSheetPresentation(
                 mutationClient: SettingsPreviewMutationClient(),
                 modelClient: nil,
                 effortClient: nil,
-                runtime: runtime
+                runtime: instructionsPreviewRuntime()
+            ),
+            dismiss: {}
+        )
+        model.selectSection(.instructions)
+        model.instructionsPage.moveStop(by: 1)
+        model.instructionsPage.changeValue(by: 1)
+        return SettingsSheetView(model: model)
+    }
+
+    /// A project's settings page, with the third project open and a Questmaster session attached, so its Instructions rows show
+    /// a set slot with Clear, an empty slot, and Edit enabled.
+    @MainActor
+    private static func projectSettingsView() -> some View {
+        let model = SettingsSheetModel(
+            presentation: SettingsSheetPresentation(
+                mutationClient: SettingsPreviewMutationClient(),
+                modelClient: nil,
+                effortClient: nil,
+                runtime: instructionsPreviewRuntime()
             ),
             dismiss: {}
         )
