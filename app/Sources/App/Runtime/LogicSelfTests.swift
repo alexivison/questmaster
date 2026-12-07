@@ -10771,16 +10771,20 @@ enum LogicSelfTests {
                    "tmux section should fit inside Settings, got \(size)")
     }
 
-    /// The sheet takes the room its window gives it, never less than today's size and never more than the maximum, and the page's
-    /// column stops at its cap with the extra width left as margin.
+    /// The sheet is 71% of its window's width and 88% of its height, never less than today's size and never more than the room;
+    /// the page's column stops at its cap with the extra width left as margin.
     private static func testSettingsSheetFollowsTheWindowsRoomWithinItsLimits() throws {
         let minimum = SettingsSheetLayout.minimumSize
-        let maximum = SettingsSheetLayout.maximumSize
+        let margins = 2 * InWindowModal.margin
+        func room(forWindow window: CGSize) -> CGSize {
+            CGSize(width: window.width - margins, height: window.height - margins)
+        }
         let cases: [(room: CGSize?, expected: CGSize)] = [
             (nil, minimum),
-            (CGSize(width: 800, height: 600), minimum),
-            (CGSize(width: 1200, height: 900), CGSize(width: 1200, height: 900)),
-            (CGSize(width: 2500, height: 1395), maximum),
+            (room(forWindow: CGSize(width: 800, height: 600)), minimum),
+            (room(forWindow: CGSize(width: 1000, height: 700)), minimum),
+            (room(forWindow: CGSize(width: 1440, height: 900)), CGSize(width: 1022, height: 792)),
+            (room(forWindow: CGSize(width: 2560, height: 1415)), CGSize(width: 1817, height: 1245)),
         ]
         for (room, expected) in cases {
             let layout = SettingsSheetLayout(room: room)
@@ -10788,13 +10792,12 @@ enum LogicSelfTests {
             try expect(layout.columnWidth <= SettingsSheetLayout.maxColumnWidth, "the column should stop at its cap, got \(layout.columnWidth)")
         }
         try expect(SettingsSheetLayout(room: nil).columnWidth == 730, "the minimum sheet keeps its 730 wide column")
-        try expect(SettingsSheetLayout(room: CGSize(width: 2500, height: 1395)).columnWidth == SettingsSheetLayout.maxColumnWidth,
-                   "a wide sheet's column should be capped")
+        let wide = room(forWindow: CGSize(width: 2560, height: 1415))
+        try expect(SettingsSheetLayout(room: wide).columnWidth == SettingsSheetLayout.maxColumnWidth, "a wide sheet's column should be capped")
 
         let settings = settingsSheetModel(mutationClient: StubMutationClient(result: .success(ServeMutationAck(data: nil))))
-        let big = CGSize(width: 2500, height: 1395)
-        let size = try fittingSize(of: SettingsSheetView(model: settings).environment(\.modalRoom, big))
-        try expect(size == maximum, "the sheet should take the room, capped at \(maximum), got \(size)")
+        let size = try fittingSize(of: SettingsSheetView(model: settings).environment(\.modalRoom, wide))
+        try expect(size == CGSize(width: 1817, height: 1245), "the sheet should take its share of the window, got \(size)")
         let fixed = try fittingSize(of: SettingsSheetView(model: settings))
         try expect(fixed == minimum, "the sheet without a room should be \(minimum), got \(fixed)")
     }
