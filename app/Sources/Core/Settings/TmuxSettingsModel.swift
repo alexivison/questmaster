@@ -81,7 +81,6 @@ public struct TmuxSettingsModel {
 
     public init(status: TmuxConfigStatus) {
         self.status = status
-        focusedActionIndex = TmuxSettingsAction.allCases.firstIndex(where: canPerform) ?? 0
     }
 
     public var canReload: Bool { status.running }

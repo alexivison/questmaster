@@ -265,7 +265,7 @@ struct SettingsSheetView: View {
                 .padding(.bottom, Space.row)
                 availabilityRow
                     .id(AgentsScrollTarget.switch)
-                defaultsGrid
+                roleDefaults
                     .id(AgentsScrollTarget.defaults)
             }
         }
@@ -295,44 +295,38 @@ struct SettingsSheetView: View {
         }
     }
 
-    /// One grid for both roles: a header of "Defaults", "Master" and "Worker", then a Model row and a Reasoning effort row with a
-    /// field per role. The roles carry no colour.
-    private var defaultsGrid: some View {
+    /// The role defaults, one block per role, stacked: the role's name, then its Model and Reasoning effort rows with a field
+    /// each. The roles carry no colour.
+    private var roleDefaults: some View {
         let agent = model.state.selectedAgent
         let dimmed = model.isAvailabilityLoaded && !model.canUseAvailability(for: agent)
-        return Grid(alignment: .leading, horizontalSpacing: SettingsMetrics.gridColumnSpacing, verticalSpacing: 0) {
-            GridRow {
-                gridHeader("Defaults")
-                ForEach(RoleDefaultsSettingsModel.roles, id: \.self) { role in
-                    gridHeader(role.capitalized)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(RoleDefaultsSettingsModel.roles, id: \.self) { role in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(role.capitalized)
+                        .font(AppFonts.settingsDetail.swiftUI)
+                        .foregroundStyle(AppPalette.textMeta.swiftUI)
+                        .padding(.top, SettingsMetrics.rowPadding)
+                    roleRow(role: role, field: .model, title: "Model")
+                    roleRow(role: role, field: .effort, title: "Reasoning effort")
                 }
+                .overlay(alignment: .top) { SettingsRule() }
             }
-            gridFieldRow(title: "Model", field: .model)
-            gridFieldRow(title: "Reasoning effort", field: .effort)
         }
-        .padding(.top, SettingsMetrics.rowPadding)
-        .overlay(alignment: .top) { SettingsRule() }
         .opacity(dimmed ? Token.Opacity.dimmed : 1)
     }
 
-    private func gridHeader(_ text: String) -> some View {
-        Text(text)
-            .font(AppFonts.settingsDetail.swiftUI)
-            .foregroundStyle(AppPalette.textMeta.swiftUI)
-            .padding(.bottom, Space.item)
+    private func roleRow(role: String, field: RoleDefaultField, title: String) -> some View {
+        SettingsRow(title: title, cursor: isRoleFieldFocused(role: role, field: field)) {
+            roleField(role: role, field: field, title: title)
+        }
     }
 
-    private func gridFieldRow(title: String, field: RoleDefaultField) -> some View {
-        GridRow {
-            Text(title)
-                .font(AppFonts.settingsText.swiftUI)
-                .foregroundStyle(AppPalette.textBody.swiftUI)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(RoleDefaultsSettingsModel.roles, id: \.self) { role in
-                roleField(role: role, field: field, title: title)
-                    .padding(.vertical, Space.row)
-            }
-        }
+    private func isRoleFieldFocused(role: String, field: RoleDefaultField) -> Bool {
+        !model.isAvailabilityToggleFocused(for: model.state.selectedAgent)
+            && model.healthStop == nil
+            && RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == role
+            && model.state.focusedField == field
     }
 
     private func roleField(role: String, field: RoleDefaultField, title: String) -> some View {
@@ -340,10 +334,7 @@ struct SettingsSheetView: View {
         let rowIndex = model.state.index(agent: agent, role: role)
         let row = rowIndex.map { model.state.rows[$0] }
         let isLoading = field == .model ? !(row?.hasResolvedModelOptions ?? false) : !(row?.hasResolvedEffortOptions ?? false)
-        let focused = !model.isAvailabilityToggleFocused(for: agent)
-            && model.healthStop == nil
-            && RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == role
-            && model.state.focusedField == field
+        let focused = isRoleFieldFocused(role: role, field: field)
         let unavailable = !model.canUseAvailability(for: agent)
         let disabled = model.isAvailabilityLoaded && unavailable
         let waiting = !model.isAvailabilityLoaded || (!unavailable && isLoading)
@@ -376,7 +367,7 @@ struct SettingsSheetView: View {
                 ) : nil)
             }
         }
-        .frame(width: SettingsMetrics.gridFieldWidth, height: SettingsMetrics.fieldHeight)
+        .frame(width: SettingsMetrics.fieldWidth, height: SettingsMetrics.fieldHeight)
     }
 }
 
@@ -447,7 +438,7 @@ final class SettingsSheetModel: ObservableObject {
     @Published private(set) var reviewerEditing = false
     @Published private(set) var reviewerFocusNonce = 0
     /// The Models page's Session health stop that has the keys, if one does. No agent field or the agent switch does then.
-    @Published private(set) var healthStop: HealthStop?
+    @Published private(set) var healthStop: HealthStop? = .limit
     @Published private var spriteSizes: [TrackerSpriteSetting: TrackerSpriteSize]
     let projects: SettingsProjectsModel
     let projectSettings: ProjectSettingsModel

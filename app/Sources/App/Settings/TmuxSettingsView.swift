@@ -57,7 +57,7 @@ final class TmuxSettingsPageModel: ObservableObject {
 
     /// Opening the page puts the highlight on its first action that can run: Restart waits for an empty server.
     func showFirstAction() {
-        guard let details, let first = TmuxSettingsAction.allCases.first(where: details.canPerform) else { return }
+        guard details != nil, let first = TmuxSettingsAction.allCases.first else { return }
         self.details?.focus(first)
     }
 
