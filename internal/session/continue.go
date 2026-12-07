@@ -44,7 +44,7 @@ func (s *Service) Continue(ctx context.Context, sessionID string) (ContinueResul
 	var result ContinueResult
 	err := s.locked(ctx, []string{parent, sessionID}, func(ctx context.Context) error {
 		var err error
-		if err = s.Store.RequireNoHandoff(handoffMasterForSession(parent, sessionID)); err == nil {
+		if err = s.Store.RequireNoHandoffFor(handoffMasterForSession(parent, sessionID), sessionID); err == nil {
 			result, err = s.continueLocked(ctx, sessionID, "")
 		}
 		return err

@@ -150,7 +150,7 @@ func (s *Service) headlessPrecheck(m state.Manifest) error {
 	if !spec.Runtime.Headless {
 		return refuse("worker %s runs %s, which has no headless mode", m.SessionID, spec.DisplayName)
 	}
-	if err := s.Store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
+	if err := s.Store.RequireNoHandoffFor(m.HandoffMasterID(), m.SessionID); err != nil {
 		return err
 	}
 	note, err := s.continueHandoffNote(m)

@@ -25,8 +25,10 @@ const (
 )
 
 // QueueHandoff snapshots the exact panes to be replaced. The queue also holds
-// message delivery while the calling master finishes its current turn.
-func (s *Service) QueueHandoff(ctx context.Context, masterID string, notes map[string]string) (state.Handoff, error) {
+// message delivery while the calling master finishes its current turn. With
+// workersOnly the notes name only workers of the master: the master and the
+// other workers are not members, and only the members are held.
+func (s *Service) QueueHandoff(ctx context.Context, masterID string, notes map[string]string, workersOnly bool) (state.Handoff, error) {
 	if err := validateSessionID(masterID); err != nil {
 		return state.Handoff{}, err
 	}
@@ -53,11 +55,11 @@ func (s *Service) QueueHandoff(ctx context.Context, masterID string, notes map[s
 		if err != nil {
 			return err
 		}
-		members, err := s.handoffMembers(ctx, master, notes)
+		members, err := s.handoffMembers(ctx, master, notes, workersOnly)
 		if err != nil {
 			return err
 		}
-		h = state.Handoff{ID: rand.Text(), MasterID: masterID, Status: state.HandoffQueued, QueuedAt: time.Now().UTC(), Members: members}
+		h = state.Handoff{ID: rand.Text(), MasterID: masterID, Status: state.HandoffQueued, QueuedAt: time.Now().UTC(), WorkersOnly: workersOnly, Members: members}
 		return s.Store.WithHandoffLock(ctx, masterID, true, func() error {
 			return s.Store.SaveHandoff(h)
 		})
@@ -65,21 +67,30 @@ func (s *Service) QueueHandoff(ctx context.Context, masterID string, notes map[s
 	return h.WithoutNotes(), err
 }
 
-func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, notes map[string]string) ([]state.HandoffMember, error) {
-	if master.AgentSessionType() != "master" || !agent.IsBuiltin(master.AgentName()) {
+func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, notes map[string]string, workersOnly bool) ([]state.HandoffMember, error) {
+	if master.AgentSessionType() != "master" || !workersOnly && !agent.IsBuiltin(master.AgentName()) {
 		return nil, fmt.Errorf("%s must be a managed master", master.SessionID)
 	}
-	if len(master.Workers) >= state.MaxHandoffMembers {
+	candidates := append([]string{master.SessionID}, master.Workers...)
+	if workersOnly {
+		if _, named := notes[master.SessionID]; named {
+			return nil, fmt.Errorf("a worker-only handoff takes no note for master %s; leave the master out or hand off the whole group", master.SessionID)
+		}
+		candidates = master.Workers
+	} else if len(master.Workers) >= state.MaxHandoffMembers {
 		return nil, fmt.Errorf("handoff accepts at most %d sessions", state.MaxHandoffMembers)
 	}
 	seen := map[string]bool{}
 	liveByServer := map[string]map[string]bool{}
-	members := make([]state.HandoffMember, 0, len(master.Workers)+1)
-	for _, id := range append([]string{master.SessionID}, master.Workers...) {
+	members := make([]state.HandoffMember, 0, len(candidates))
+	for _, id := range candidates {
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
+		if workersOnly && notes[id] == "" {
+			continue
+		}
 		m := master
 		if id != master.SessionID {
 			var err error
@@ -166,6 +177,9 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 	}
 	for id := range notes {
 		if !seen[id] {
+			if workersOnly {
+				return nil, fmt.Errorf("%s is not a worker of master %s", id, master.SessionID)
+			}
 			return nil, fmt.Errorf("%s is outside master %s's handoff group", id, master.SessionID)
 		}
 	}
@@ -195,7 +209,7 @@ func (s *Service) advanceHandoff(ctx context.Context, h state.Handoff) error {
 		member := &h.Members[i]
 		switch member.Status {
 		case state.HandoffWaiting, state.HandoffStopping, state.HandoffStarting:
-			if i > 0 && h.Members[0].Status != state.HandoffReady {
+			if i > 0 && h.MasterLed() && h.Members[0].Status != state.HandoffReady {
 				member.Status = state.HandoffFailed
 				member.Error = "master did not start a verified conversation"
 				continue
@@ -228,7 +242,7 @@ func (s *Service) beginHandoff(ctx context.Context, h state.Handoff) error {
 			return s.rejectHandoff(h, fmt.Errorf("%s did not reach an idle turn boundary", member.SessionID))
 		}
 	}
-	members, err := s.handoffMembers(ctx, master, notes)
+	members, err := s.handoffMembers(ctx, master, notes, h.WorkersOnly)
 	if err != nil {
 		return s.rejectHandoff(h, err)
 	}
@@ -509,14 +523,17 @@ func (s *Service) rejectHandoff(h state.Handoff, err error) error {
 func (s *Service) finishHandoff(h state.Handoff) error {
 	if h.Status == state.HandoffRunning {
 		h.Status = state.HandoffComplete
+		failed := 0
 		for _, member := range h.Members {
 			if member.Status == state.HandoffFailed {
 				h.Status = state.HandoffPartial
-				if h.Members[0].Status != state.HandoffReady {
-					h.Status = state.HandoffFailed
-				}
-				break
+				failed++
 			}
+		}
+		// A full handoff with no new master, or a worker-only one with no new
+		// worker, did nothing worth calling partial.
+		if h.MasterLed() && h.Members[0].Status != state.HandoffReady || failed == len(h.Members) {
+			h.Status = state.HandoffFailed
 		}
 	}
 	return s.Store.FinishHandoff(h)

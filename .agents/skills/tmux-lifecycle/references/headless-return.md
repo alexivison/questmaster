@@ -18,7 +18,7 @@ comes before the delivery lock, so the switch keeps the session's launch ID
 (`respawnAgent(..., rotateLaunch=false)`).
 
 Refusals (`session.ErrReturnRefused`, each with its reason): a master or plain terminal; a worker
-that is already headless; a harness with no headless mode; a pending handoff or a staged handoff
+that is already headless; a harness with no headless mode; a pending handoff that holds the worker or a staged handoff
 note; a stopped worker (Continue resumes it as a TUI); a state that is not `idle` or `done` (a
 `starting` row that has been quiet for 15 s counts as idle, as the tracker folds it, so a TUI that
 has been up that long qualifies); and a screen that is not an empty input box.

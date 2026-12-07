@@ -114,6 +114,9 @@ func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message str
 	}
 	client := handle.Client()
 	sender, _ := s.store.Read(senderID)
+	if err := s.requireSenderFree(sender); err != nil {
+		return "", err
+	}
 	if err := client.EnsureSessionRunning(ctx, targetID, "worker"); err != nil {
 		return "", err
 	}
@@ -159,14 +162,14 @@ func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxrout
 	})
 }
 
-// withDeliveryLock runs send while no handoff cuts over and no switch from
-// headless to TUI is under way for the session. send gets the manifest as it is
+// withDeliveryLock runs send while no handoff holds the session or cuts over
+// and no switch from headless to TUI is under way for it. send gets the manifest as it is
 // once the locks are held: a message that waited out a switch must see the mode
 // the switch left, not the one the caller read before waiting.
 func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func(current state.Manifest) (Delivery, error)) (Delivery, error) {
 	var delivered Delivery
 	err := s.store.WithHandoffLock(ctx, m.HandoffMasterID(), false, func() error {
-		if err := s.store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
+		if err := s.store.RequireNoHandoffFor(m.HandoffMasterID(), m.SessionID); err != nil {
 			return err
 		}
 		return s.store.WithDeliveryLock(ctx, m.SessionID, func() error {
@@ -280,6 +283,9 @@ func (s *Service) BroadcastFrom(ctx context.Context, senderID, masterID, message
 	}
 
 	sender, _ := s.store.Read(senderID)
+	if err := s.requireSenderFree(sender); err != nil {
+		return BroadcastResult{}, err
+	}
 	return s.broadcastTo(ctx, workers, senderID, sender, message)
 }
 
@@ -464,6 +470,17 @@ func tailEntries(entries []workerfeed.Entry, max int) []workerfeed.Entry {
 	return entries
 }
 
+// requireSenderFree refuses a message from a session a pending handoff holds.
+// The recipient's own check covers a full handoff; a worker-only one holds just
+// its members, so their messages to a free master or peer need this one. A
+// sender with no manifest is external and never held.
+func (s *Service) requireSenderFree(sender state.Manifest) error {
+	if sender.SessionID == "" {
+		return nil
+	}
+	return s.store.RequireNoHandoffFor(sender.HandoffMasterID(), sender.SessionID)
+}
+
 // Report sends a report-back message from a worker to its master's agent pane.
 func (s *Service) Report(ctx context.Context, sessionID, message string) (Delivery, error) {
 	m, err := s.store.Read(sessionID)
@@ -474,6 +491,9 @@ func (s *Service) Report(ctx context.Context, sessionID, message string) (Delive
 	parent := m.ExtraString("parent_session")
 	if parent == "" {
 		return "", fmt.Errorf("session %q has no parent_session — not a worker", sessionID)
+	}
+	if err := s.requireSenderFree(m); err != nil {
+		return "", err
 	}
 	parentManifest, handle, err := s.recipient(parent)
 	if err != nil {

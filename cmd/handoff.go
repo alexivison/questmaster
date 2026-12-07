@@ -18,17 +18,26 @@ import (
 
 func newHandoffCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router) *cobra.Command {
 	var notesFile string
-	var status bool
+	var status, workersOnly bool
 	cmd := &cobra.Command{
-		Use:   "handoff [master-id] --notes-file <file>",
-		Short: "Start fresh conversations for a master and its workers",
+		Use:   "handoff [master-id] [--workers] --notes-file <file>",
+		Short: "Start fresh conversations for a master and its workers, or for some workers",
 		Long: `Queue a handoff for a master and its live workers. Notes are a JSON object
 mapping each session ID to a non-blank startup prompt. Include the master and
 every live worker. A note for a stopped worker is staged for its next Continue.
 
+With --workers, hand off only the workers named in the notes. The notes name
+workers of this master and no one else: a note for the master is refused, and
+workers left out keep their conversations. Each named worker keeps its session
+ID, working directory and PR watches, and starts a fresh conversation from its
+note. Only the named workers are held while the handoff is pending: the master
+and the other workers keep messaging and working. A master has at most one
+pending handoff.
+
 The command returns after queuing. The daemon waits for idle turn boundaries and
 replaces the agent processes in their recorded panes. Use --status to inspect
-the pending or latest handoff. Omit master-id when running from the master.`,
+the pending or latest handoff (a worker-only one shows "workers_only": true).
+Omit master-id when running from the master.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -43,8 +52,8 @@ the pending or latest handoff. Omit master-id when running from the master.`,
 				}
 			}
 			if status {
-				if notesFile != "" {
-					return errors.New("--status and --notes-file cannot be used together")
+				if notesFile != "" || workersOnly {
+					return errors.New("--status cannot be used with --notes-file or --workers")
 				}
 				h, err := store.PendingHandoff(masterID)
 				if errors.Is(err, os.ErrNotExist) {
@@ -64,7 +73,7 @@ the pending or latest handoff. Omit master-id when running from the master.`,
 			}
 			service := session.NewService(store, client, repoRoot)
 			service.Router = router
-			h, err := service.QueueHandoff(ctx, masterID, notes)
+			h, err := service.QueueHandoff(ctx, masterID, notes, workersOnly)
 			if err != nil {
 				return err
 			}
@@ -72,6 +81,7 @@ the pending or latest handoff. Omit master-id when running from the master.`,
 		},
 	}
 	cmd.Flags().StringVar(&notesFile, "notes-file", "", "JSON map of session IDs to notes, or '-' for stdin")
+	cmd.Flags().BoolVar(&workersOnly, "workers", false, "hand off only the workers named in the notes; the master and other workers keep running")
 	cmd.Flags().BoolVar(&status, "status", false, "show the pending or latest handoff")
 	return cmd
 }

@@ -78,8 +78,12 @@ func (j *HandoffJob) advance(ctx context.Context, masterID string) error {
 				return s.advanceHandoff(ctx, h)
 			})
 		}
-		if h.Status == state.HandoffRunning && len(h.Members) > 0 && h.Members[0].Status == state.HandoffReady {
-			for _, member := range h.Members[1:] {
+		if h.Status == state.HandoffRunning && (!h.MasterLed() || h.Members[0].Status == state.HandoffReady) {
+			workers := h.Members
+			if h.MasterLed() {
+				workers = workers[1:]
+			}
+			for _, member := range workers {
 				switch member.Status {
 				case state.HandoffWaiting, state.HandoffStopping, state.HandoffStarting:
 					return s.Store.WithLifecycleLockContext(ctx, member.SessionID, step)

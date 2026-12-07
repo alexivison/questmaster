@@ -19,14 +19,22 @@ import (
 func TestIntegrationHandoffRefreshesMasterAndWorkers(t *testing.T) {
 	tmuxtest.RequireIntegration(t)
 	t.Run("all replacements start", func(t *testing.T) {
-		testHandoffGroup(t, false)
+		testHandoffGroup(t, false, false)
 	})
 	t.Run("one worker fails to start", func(t *testing.T) {
-		testHandoffGroup(t, true)
+		testHandoffGroup(t, true, false)
+	})
+	t.Run("workers only leaves the master running", func(t *testing.T) {
+		testHandoffGroup(t, false, true)
+	})
+	t.Run("workers only, one worker fails to start", func(t *testing.T) {
+		testHandoffGroup(t, true, true)
 	})
 }
 
-func testHandoffGroup(t *testing.T, workerFails bool) {
+// testHandoffGroup hands off a master with a live and a stopped worker, or with
+// workersOnly just the two workers while the master keeps working.
+func testHandoffGroup(t *testing.T, workerFails, workersOnly bool) {
 	t.Helper()
 	runner := baseIndexOneRunner(t)
 	// A worker starts headless, so its first pane runs the launcher. A stub
@@ -88,9 +96,11 @@ exec sleep 600
 	if err := svc.Client.KillSession(ctx, stopped.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.QueueHandoff(ctx, master.SessionID, map[string]string{master.SessionID: "master note"}); err == nil ||
-		!strings.Contains(err.Error(), worker.SessionID) {
-		t.Fatalf("queue without the worker note returned %v", err)
+	if !workersOnly {
+		if _, err := svc.QueueHandoff(ctx, master.SessionID, map[string]string{master.SessionID: "master note"}, false); err == nil ||
+			!strings.Contains(err.Error(), worker.SessionID) {
+			t.Fatalf("queue without the worker note returned %v", err)
+		}
 	}
 
 	mark := func(id, activity, launchID string) {
@@ -118,19 +128,35 @@ exec sleep 600
 	if workerFails {
 		noteText[worker.SessionID] = "worker cannot start"
 	}
-	queued, err := svc.QueueHandoff(ctx, master.SessionID, noteText)
+	wantMembers := 3
+	if workersOnly {
+		delete(noteText, master.SessionID)
+		wantMembers = 2
+	}
+	queued, err := svc.QueueHandoff(ctx, master.SessionID, noteText, workersOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if queued.Status != state.HandoffQueued || len(queued.Members) != 3 || queued.Members[0].Note != "" {
+	if queued.Status != state.HandoffQueued || len(queued.Members) != wantMembers || queued.Members[0].Note != "" || queued.WorkersOnly != workersOnly {
 		t.Fatalf("queued = %+v", queued)
+	}
+	if err := svc.Store.RequireNoHandoffFor(master.SessionID, master.SessionID); errors.Is(err, state.ErrHandoffInProgress) != !workersOnly {
+		t.Fatalf("master hold = %v, want held only for a full handoff", err)
+	}
+	masterBefore, err := svc.Store.Read(master.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	masterPaneBefore, err := svc.Client.RolePane(ctx, master.SessionID, tmux.RoleAgent)
+	if err != nil {
+		t.Fatal(err)
 	}
 	job := &HandoffJob{service: svc}
 	if err := job.advance(ctx, master.SessionID); err != nil {
 		t.Fatal(err)
 	}
 	pending, err := svc.Store.PendingHandoff(master.SessionID)
-	if err != nil || pending.Status != state.HandoffQueued {
+	if !workersOnly && (err != nil || pending.Status != state.HandoffQueued) {
 		t.Fatalf("handoff advanced while master was working: %+v, %v", pending, err)
 	}
 	msg := message.NewServiceWithRouter(svc.Store, svc.router())
@@ -138,7 +164,9 @@ exec sleep 600
 		t.Fatalf("notification during handoff = %q, %v", delivered, err)
 	}
 
-	mark(master.SessionID, "done", "")
+	if !workersOnly {
+		mark(master.SessionID, "done", "")
+	}
 	cwds := map[string]string{master.SessionID: master.Cwd, worker.SessionID: worker.Cwd}
 	for deadline := time.Now().Add(sessionIntegrationWaitTimeout); ; {
 		if time.Now().After(deadline) {
@@ -181,7 +209,11 @@ exec sleep 600
 	if err != nil || result.Status != wantStatus {
 		t.Fatalf("completed = %+v, %v", result.WithoutNotes(), err)
 	}
-	for i, member := range result.Members[:2] {
+	replaced := result.Members[:2]
+	if workersOnly {
+		replaced = result.Members[:1]
+	}
+	for i, member := range replaced {
 		pane, err := svc.Client.RolePane(ctx, member.SessionID, tmux.RoleAgent)
 		if workerFails && member.SessionID == worker.SessionID {
 			if err != nil || !pane.Dead || pane.ID != queued.Members[i].Pane || member.Status != state.HandoffFailed {
@@ -198,6 +230,14 @@ exec sleep 600
 		}
 		if err != nil || pane.Dead || pane.ID != queued.Members[i].Pane || member.ConversationID != "new-"+member.SessionID {
 			t.Fatalf("replacement for %s = %+v, %+v, %v", member.SessionID, pane, member, err)
+		}
+	}
+	if workersOnly {
+		masterAfter, err := svc.Store.Read(master.SessionID)
+		masterPane, paneErr := svc.Client.RolePane(ctx, master.SessionID, tmux.RoleAgent)
+		if err != nil || paneErr != nil || masterAfter.AgentLaunchID != masterBefore.AgentLaunchID || activeResumeID(masterAfter) != "old-master" ||
+			masterPane.ID != masterPaneBefore.ID || masterPane.Dead {
+			t.Fatalf("master was disturbed: %+v, %+v, %v, %v", masterAfter.Agents, masterPane, err, paneErr)
 		}
 	}
 	workers, err := svc.Store.GetWorkers(master.SessionID)

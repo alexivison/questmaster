@@ -371,7 +371,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 	// launch; claimSessionID adds the new session's own.
 	if err := s.locked(ctx, []string{opts.MasterID}, func(ctx context.Context) error {
 		if opts.MasterID != "" {
-			if err := s.Store.RequireNoHandoff(opts.MasterID); err != nil {
+			if err := s.Store.RequireNoHandoffFor(opts.MasterID, opts.MasterID); err != nil {
 				return err
 			}
 			// The master's lifecycle lock orders this check against every other
