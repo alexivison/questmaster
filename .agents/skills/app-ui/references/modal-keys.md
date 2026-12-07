@@ -30,6 +30,10 @@ fields (`ModalKeyContext.hasTextFields`), and the focused part decides the rest:
   On Projects, r arranges and n adds; while arranging, K and J move the row.
 - Space, ↑, ↓, Tab, ⇧Tab, ⌃J and ⌃K take nothing outside a field. Inside one, Tab, ⇧Tab, ⌃J and ⌃K are swallowed, and typed
   letters belong to the field. No letter starts a search from the normal state.
+- **Instructions text fields** are multi-line (`SettingsKeyState.multiline`): Return types a line break, Esc (or ⌘Return)
+  leaves the field keeping its unsaved text, and ⌘S saves the focused field on the Instructions page and a project's page.
+  Between fields, j and k move rows and h and l move along a row's buttons (Revert, Save, Load file, Overwrite, Clear or
+  Reset, Open in editor).
 - Each page opens on its first stop: Models on the master model, Projects and Memory on their first row, Tmux on its first
   action, a project's page on its name. Esc from a project's page returns to Projects with that project's row highlighted.
 - **The Quest Log** applies the rule per focused part: its filter is a text field, its list is a list

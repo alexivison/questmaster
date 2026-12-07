@@ -110,7 +110,7 @@ func TestInstructionsEditOpensWindowOnTheSessionsServer(t *testing.T) {
 		project  bool
 	}{
 		{name: "general instructions start in the session's folder", audience: "worker"},
-		{name: "project instructions start in the project's folder", audience: "master", project: true},
+		{name: "project instructions start in the project's folder", audience: "shared", project: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -172,11 +172,15 @@ func TestInstructionsMutationsRefuseBadInput(t *testing.T) {
 	}{
 		{name: "edit: unknown audience", method: "instructions.edit", data: map[string]any{"audience": "shell", "session_id": "qm-demo"}, wantErr: "audience must be shared, master or worker"},
 		{name: "edit: no audience", method: "instructions.edit", data: map[string]any{"session_id": "qm-demo"}, wantErr: "audience must be shared, master or worker"},
-		{name: "edit: unknown project", method: "instructions.edit", data: map[string]any{"audience": "master", "project_id": "/example/other/.git", "session_id": "qm-demo"}, wantErr: `project "/example/other/.git" not found`},
+		{name: "edit: unknown project", method: "instructions.edit", data: map[string]any{"audience": "shared", "project_id": "/example/other/.git", "session_id": "qm-demo"}, wantErr: `project "/example/other/.git" not found`},
 		{name: "edit: unknown session", method: "instructions.edit", data: map[string]any{"audience": "master", "session_id": "qm-missing"}, wantErr: `session "qm-missing" not found`},
 		{name: "edit: no session", method: "instructions.edit", data: map[string]any{"audience": "master"}, wantErr: "session_id is required"},
+		{name: "edit: a project has no master slot", method: "instructions.edit", data: map[string]any{"audience": "master", "project_id": f.projectID, "session_id": "qm-demo"}, wantErr: "a project has one instructions slot, for both roles"},
+		{name: "reset: a project has no worker slot", method: "instructions.reset", data: map[string]any{"audience": "worker", "project_id": f.projectID}, wantErr: "a project has one instructions slot, for both roles"},
+		{name: "read: a project has no master slot", method: "instructions.read", data: map[string]any{"audience": "master", "project_id": f.projectID}, wantErr: "a project has one instructions slot, for both roles"},
+		{name: "write: a project has no worker slot", method: "instructions.write", data: map[string]any{"audience": "worker", "project_id": f.projectID, "text": "x", "base_rev": ""}, wantErr: "a project has one instructions slot, for both roles"},
 		{name: "reset: unknown audience", method: "instructions.reset", data: map[string]any{"audience": "reviewer"}, wantErr: "audience must be shared, master or worker"},
-		{name: "reset: unknown project", method: "instructions.reset", data: map[string]any{"audience": "master", "project_id": "/example/other/.git"}, wantErr: `project "/example/other/.git" not found`},
+		{name: "reset: unknown project", method: "instructions.reset", data: map[string]any{"audience": "shared", "project_id": "/example/other/.git"}, wantErr: `project "/example/other/.git" not found`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -201,21 +205,21 @@ func TestInstructionsResetRemovesTheSavedFile(t *testing.T) {
 	if err := files.Write("master", "", "General."); err != nil {
 		t.Fatal(err)
 	}
-	if err := files.Write("master", f.projectID, "Project."); err != nil {
+	if err := files.Write("shared", f.projectID, "Project."); err != nil {
 		t.Fatal(err)
 	}
 	if err := files.Write("worker", "", "Other audience."); err != nil {
 		t.Fatal(err)
 	}
 
-	resp := f.srv.HandleRequest(t.Context(), instructionsTestRequest(t, "instructions.reset", map[string]any{"audience": "master", "project_id": f.projectID}))
+	resp := f.srv.HandleRequest(t.Context(), instructionsTestRequest(t, "instructions.reset", map[string]any{"audience": "shared", "project_id": f.projectID}))
 	if resp.OK == nil || !*resp.OK {
 		t.Fatalf("instructions.reset project: %s", resp.Error)
 	}
-	if encoded, _ := json.Marshal(resp.Data); string(encoded) != `{"audience":"master","project_id":"`+f.projectID+`"}` {
+	if encoded, _ := json.Marshal(resp.Data); string(encoded) != `{"audience":"shared","project_id":"`+f.projectID+`"}` {
 		t.Fatalf("project reset reply = %s", encoded)
 	}
-	if files.Exists("master", f.projectID) || !files.Exists("master", "") {
+	if files.Exists("shared", f.projectID) || !files.Exists("master", "") {
 		t.Fatal("a project reset must clear only the project's file")
 	}
 
@@ -275,17 +279,14 @@ func TestTrackerReportsInstructionsPresence(t *testing.T) {
 	if err := files.Write("shared", project.ID, "Project shared text."); err != nil {
 		t.Fatal(err)
 	}
-	if err := files.Write("master", project.ID, "Project master text."); err != nil {
-		t.Fatal(err)
-	}
 	tracker, encoded = snapshot()
 	if tracker.Instructions == nil || *tracker.Instructions != (InstructionsSnapshot{Worker: true}) {
 		t.Fatalf("general presence = %+v, want worker only", tracker.Instructions)
 	}
-	if got := projectRow(tracker).Instructions; got == nil || *got != (InstructionsSnapshot{Shared: true, Master: true}) {
-		t.Fatalf("project presence = %+v, want shared and master", got)
+	if got := projectRow(tracker).Instructions; got == nil || *got != (InstructionsSnapshot{Shared: true}) {
+		t.Fatalf("project presence = %+v, want shared only", got)
 	}
-	if !strings.Contains(encoded, `"instructions":{"worker":true}`) || !strings.Contains(encoded, `"instructions":{"shared":true,"master":true}`) {
+	if !strings.Contains(encoded, `"instructions":{"worker":true}`) || !strings.Contains(encoded, `"instructions":{"shared":true}`) {
 		t.Fatalf("encoded tracker = %s", encoded)
 	}
 
@@ -393,8 +394,8 @@ func TestInstructionsReadReturnsTextAndRev(t *testing.T) {
 	if got := read("shared", ""); got.Default || got.Exists || got.Text != "" || got.Rev != "" || got.Bytes != 0 {
 		t.Fatalf("missing general shared = %+v", got)
 	}
-	if got := read("master", f.projectID); got.Default || got.Exists || got.Text != "" || got.ProjectID != f.projectID {
-		t.Fatalf("missing project master = %+v", got)
+	if got := read("shared", f.projectID); got.Default || got.Exists || got.Text != "" || got.ProjectID != f.projectID {
+		t.Fatalf("missing project slot = %+v", got)
 	}
 
 	// A saved file replaces the default, and a blank one replaces it with nothing.

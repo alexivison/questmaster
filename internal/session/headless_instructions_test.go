@@ -192,13 +192,13 @@ func requireWorkerPrompt(t *testing.T, harness, cmd string, note, absent string)
 	}
 	end := framing
 	if note == "" {
-		if strings.Contains(prompt, "<project-shared-instructions>") {
+		if strings.Contains(prompt, "<project-instructions>") {
 			t.Fatalf("prompt carries project instructions it should not: %q", prompt)
 		}
 	} else {
-		block := "<project-shared-instructions>\n" + note + "\n</project-shared-instructions>"
+		block := "<project-instructions>\n" + note + "\n</project-instructions>"
 		at := strings.Index(prompt, block)
-		if at < framing || strings.Count(prompt, "<project-shared-instructions>") != 1 {
+		if at < framing || strings.Count(prompt, "<project-instructions>") != 1 {
 			t.Fatalf("prompt lacks exactly one project block after the framing (at %d, framing at %d): %q", at, framing, prompt)
 		}
 		end = at

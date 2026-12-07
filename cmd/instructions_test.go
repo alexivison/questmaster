@@ -114,40 +114,63 @@ func TestInstructionsProjectScope(t *testing.T) {
 	id := addTestFolder(t, store, folder)
 	files := state.NewInstructionsStore(store.Root())
 
-	got := decodeInstructions(t, runCmd(t, store, allPassRunner(), "instructions", "show", "--audience", "worker", "--project", folder))
+	got := decodeInstructions(t, runCmd(t, store, allPassRunner(), "instructions", "show", "--project", folder))
 	if got.Scope != "project" || got.ProjectID != id || got.ProjectPath != filepath.Clean(folder) || got.Text != "" || got.Exists || got.Default {
-		t.Fatalf("show with none = %+v, want empty project instructions with no default", got)
+		t.Fatalf("show with none = %+v, want the empty project slot with no default", got)
 	}
 
 	const text = "Use the scratch folder here.\n"
-	out, err := runCmdInputErr(t, store, allPassRunner(), strings.NewReader(text), "instructions", "edit", "--audience", "worker", "--project", folder, "--file", "-")
+	out, err := runCmdInputErr(t, store, allPassRunner(), strings.NewReader(text), "instructions", "edit", "--project", folder, "--file", "-")
 	if err != nil {
 		t.Fatalf("instructions edit: %v", err)
 	}
 	if got := decodeInstructions(t, out); got.Text != text || !got.Exists || got.ProjectID != id {
 		t.Fatalf("edit printed %+v", got)
 	}
-	if stored, _, _ := files.Read("worker", id); stored != text {
+	if stored, _, _ := files.Read("shared", id); stored != text {
 		t.Fatalf("stored = %q", stored)
 	}
-	if files.Exists("worker", "") || files.Exists("master", id) {
-		t.Fatal("a project edit touched another scope or role")
+	if files.Exists("shared", "") || files.Exists("master", "") || files.Exists("worker", "") {
+		t.Fatal("a project edit touched the general scope")
 	}
 
 	// Blank text clears the project's instructions.
-	runCmd(t, store, allPassRunner(), "instructions", "edit", "--audience", "worker", "--project", folder, "--file", writeTestFile(t, " \n"))
-	if files.Exists("worker", id) {
+	runCmd(t, store, allPassRunner(), "instructions", "edit", "--project", folder, "--file", writeTestFile(t, " \n"))
+	if files.Exists("shared", id) {
 		t.Fatal("blank project text left the file")
 	}
 
-	if err := files.Write("worker", id, text); err != nil {
+	if err := files.Write("shared", id, text); err != nil {
 		t.Fatal(err)
 	}
-	if got := decodeInstructions(t, runCmd(t, store, allPassRunner(), "instructions", "reset", "--audience", "worker", "--project", folder)); got.Exists || got.Text != "" {
+	if got := decodeInstructions(t, runCmd(t, store, allPassRunner(), "instructions", "reset", "--project", folder)); got.Exists || got.Text != "" {
 		t.Fatalf("reset printed %+v", got)
 	}
-	if files.Exists("worker", id) {
+	if files.Exists("shared", id) {
 		t.Fatal("reset left the project file")
+	}
+}
+
+// A project has one slot, for both roles: --project means the shared slot, and master or worker with a project is an error.
+func TestInstructionsProjectHasOneSlot(t *testing.T) {
+	t.Parallel()
+
+	store := setupStore(t)
+	folder := t.TempDir()
+	addTestFolder(t, store, folder)
+	for _, audience := range []string{"master", "worker"} {
+		for _, sub := range [][]string{{"show"}, {"reset"}, {"edit", "--file", writeTestFile(t, "Text.\n")}} {
+			args := append([]string{"instructions", sub[0], "--audience", audience, "--project", folder}, sub[1:]...)
+			if _, err := runCmdInputErr(t, store, allPassRunner(), strings.NewReader(""), args...); err == nil || !strings.Contains(err.Error(), "a project has one instructions slot, for both roles") {
+				t.Fatalf("%v error = %v, want the one-slot refusal", args, err)
+			}
+		}
+	}
+	if got := decodeInstructions(t, runCmd(t, store, allPassRunner(), "instructions", "show", "--audience", "shared", "--project", folder)); got.Audience != "shared" || got.Scope != "project" {
+		t.Fatalf("explicit shared with a project = %+v", got)
+	}
+	if state.NewInstructionsStore(store.Root()).Exists("master", "") {
+		t.Fatal("a refused edit created a general file")
 	}
 }
 

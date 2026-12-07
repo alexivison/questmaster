@@ -175,7 +175,7 @@ func assertStagedLaunch(t *testing.T, agentName string, launch callRecord, runti
 	if direct.env != viaScript.env {
 		t.Fatalf("staged environment differs from the unstaged launch:\n%s", envDiff(direct.env, viaScript.env))
 	}
-	framed := "<project-shared-instructions>\n" + note + "\n</project-shared-instructions>"
+	framed := "<project-instructions>\n" + note + "\n</project-instructions>"
 	if agentName == "codex" {
 		// Codex takes the prompt as a TOML string, Go-quoted.
 		quoted := strconv.Quote(framed)
@@ -404,7 +404,7 @@ exec sleep 600
 		if err != nil {
 			t.Fatal(err)
 		}
-		framed := "<project-shared-instructions>\n" + launch.note + "\n</project-shared-instructions>"
+		framed := "<project-instructions>\n" + launch.note + "\n</project-instructions>"
 		found := false
 		for _, arg := range strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00") {
 			found = found || strings.Contains(arg, framed)

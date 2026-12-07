@@ -9,10 +9,10 @@ import (
 )
 
 // instructionsFor returns the instructions a launch of role in cwd carries: the
-// slots for its own role, shared and role, in the general scope and then the
-// cwd's project. The general master and worker slots are the user's file, or the
-// built-in default when they have none; a saved file replaces the default entirely.
-// Every other slot is empty when its file is missing, and the project slots are
+// general shared slot, the general slot for its own role, then the cwd's project slot,
+// which is one slot for both roles. The general master and worker slots are the user's
+// file, or the built-in default when they have none; a saved file replaces the default
+// entirely. Every other slot is empty when its file is missing, and the project slot is
 // empty for a folder outside any project. A file that cannot be read is logged and
 // skipped: a general role slot falls back to its default and the rest to empty.
 // None of this fails a launch.
@@ -40,8 +40,7 @@ func (s *Service) instructionsFor(role agent.SessionRole, cwd string) agent.Role
 		GeneralRole:   read(name, "", agent.DefaultInstructions(name)),
 	}
 	if projectID := state.ProjectIDAt(root, cwd); projectID != "" {
-		instructions.ProjectShared = read(state.InstructionAudienceShared, projectID, "")
-		instructions.ProjectRole = read(name, projectID, "")
+		instructions.Project = read(state.InstructionAudienceShared, projectID, "")
 	}
 	return instructions
 }

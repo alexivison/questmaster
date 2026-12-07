@@ -42,9 +42,9 @@ public enum SettingsSidebar {
     }
 }
 
-/// The focus stops on a project's page, top to bottom: the order j and k move through them. A page opens on its name. The three
-/// instructions rows each hold a stop, on Edit or on Clear (h and l switch). Return on `delete` asks to delete the project, and
-/// the confirmation it opens names it.
+/// The focus stops on a project's page, top to bottom: the order j and k move through them. A page opens on its name. The
+/// instructions row, the project's one slot, holds a stop on its field or one of its buttons (h and l switch). Return on
+/// `delete` asks to delete the project, and the confirmation it opens names it.
 public enum ProjectPageStop: Hashable {
     case name
     case color
@@ -56,9 +56,9 @@ public enum ProjectPageStop: Hashable {
         .name
     }
 
-    /// The stop `delta` steps away, wrapping at either end. Landing on an instructions row keeps the action when the row has
-    /// it, else its Edit.
-    public func moved(by delta: Int, presence: InstructionsPresence) -> ProjectPageStop {
+    /// The stop `delta` steps away, wrapping at either end. Landing on the instructions row keeps the part when the row has
+    /// it, else its field. `parts` gives the row's current parts.
+    public func moved(by delta: Int, parts: (InstructionsAudience) -> [InstructionsPart]) -> ProjectPageStop {
         let stops = Self.order
         let index = stops.firstIndex { $0.position == position } ?? 0
         let next = stops[((index + delta) % stops.count + stops.count) % stops.count]
@@ -66,12 +66,12 @@ public enum ProjectPageStop: Hashable {
             return next
         }
         if case .instructions(let current) = self {
-            return .instructions(InstructionsStop(audience: landing.audience, action: current.action).resolved(presence: presence))
+            return .instructions(InstructionsStop(audience: landing.audience, part: current.part).resolved(parts: parts(landing.audience)))
         }
         return next
     }
 
-    /// The stop with its action reduced to its row, so equal rows compare equal whichever action holds the keys.
+    /// The stop with its part reduced to its row, so equal rows compare equal whichever part holds the keys.
     private var position: ProjectPageStop {
         if case .instructions(let stop) = self {
             return .instructions(InstructionsStop(audience: stop.audience))
@@ -80,5 +80,5 @@ public enum ProjectPageStop: Hashable {
     }
 
     private static let order: [ProjectPageStop] =
-        [.name, .color] + InstructionsAudience.allCases.map { .instructions(InstructionsStop(audience: $0)) } + [.delete]
+        [.name, .color, .instructions(InstructionsStop(audience: .shared)), .delete]
 }

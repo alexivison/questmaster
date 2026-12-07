@@ -68,8 +68,8 @@ func projectInstructions(args []string) string {
 		if args[i] != "--append-system-prompt" {
 			continue
 		}
-		if _, rest, ok := strings.Cut(args[i+1], "<project-shared-instructions>\n"); ok {
-			note, _, _ := strings.Cut(rest, "\n</project-shared-instructions>")
+		if _, rest, ok := strings.Cut(args[i+1], "<project-instructions>\n"); ok {
+			note, _, _ := strings.Cut(rest, "\n</project-instructions>")
 			return note
 		}
 	}

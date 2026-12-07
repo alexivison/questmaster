@@ -27,7 +27,7 @@ func TestInstructionsStoreRoundTripAndLayout(t *testing.T) {
 	if err := store.Write("master", "", "General master text.\n\t- café ✓\r\n"); err != nil {
 		t.Fatalf("Write general: %v", err)
 	}
-	if err := store.Write("worker", instructionsTestProject, "Project worker text."); err != nil {
+	if err := store.Write("shared", instructionsTestProject, "Project text."); err != nil {
 		t.Fatalf("Write project: %v", err)
 	}
 
@@ -35,7 +35,7 @@ func TestInstructionsStoreRoundTripAndLayout(t *testing.T) {
 		role, project, want, path string
 	}{
 		{"master", "", "General master text.\n\t- café ✓\r\n", filepath.Join(root, InstructionsDir, "master.md")},
-		{"worker", instructionsTestProject, "Project worker text.", filepath.Join(root, InstructionsDir, key, "worker.md")},
+		{"shared", instructionsTestProject, "Project text.", filepath.Join(root, InstructionsDir, key, "shared.md")},
 	} {
 		got, exists, err := store.Read(tc.role, tc.project)
 		if err != nil || !exists || got != tc.want {
@@ -53,10 +53,10 @@ func TestInstructionsStoreRoundTripAndLayout(t *testing.T) {
 	if _, exists, _ := store.Read("worker", ""); exists {
 		t.Fatal("a worker general file appeared")
 	}
-	if _, exists, _ := store.Read("master", instructionsTestProject); exists {
-		t.Fatal("a master project file appeared")
+	if _, exists, _ := store.Read("shared", ""); exists {
+		t.Fatal("a general shared file appeared")
 	}
-	if !store.Exists("master", "") || !store.Exists("worker", instructionsTestProject) || store.Exists("worker", "") {
+	if !store.Exists("master", "") || !store.Exists("shared", instructionsTestProject) || store.Exists("worker", "") {
 		t.Fatal("Exists disagrees with the files")
 	}
 	// The project directory maps back to the project, as project memory's does.
@@ -102,13 +102,13 @@ func TestInstructionsStoreBlankText(t *testing.T) {
 	if store.Exists("shared", "") {
 		t.Fatal("blank general shared text left the file")
 	}
-	if err := store.Write("master", instructionsTestProject, "Project text."); err != nil {
+	if err := store.Write("shared", instructionsTestProject, "Project text."); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Write("master", instructionsTestProject, "\n\t "); err != nil {
+	if err := store.Write("shared", instructionsTestProject, "\n\t "); err != nil {
 		t.Fatal(err)
 	}
-	if store.Exists("master", instructionsTestProject) {
+	if store.Exists("shared", instructionsTestProject) {
 		t.Fatal("blank project text left the file")
 	}
 	if !DefaultedInstructionSlot("master", "") || !DefaultedInstructionSlot("worker", "") || DefaultedInstructionSlot("shared", "") || DefaultedInstructionSlot("master", instructionsTestProject) {
@@ -116,7 +116,7 @@ func TestInstructionsStoreBlankText(t *testing.T) {
 	}
 	// Clearing a project that has no directory creates nothing.
 	empty := NewInstructionsStore(t.TempDir())
-	if err := empty.Write("worker", instructionsTestProject, ""); err != nil {
+	if err := empty.Write("shared", instructionsTestProject, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(empty.base()); !os.IsNotExist(err) {
@@ -131,19 +131,65 @@ func TestInstructionsStoreReset(t *testing.T) {
 	if err := store.Reset("master", ""); err != nil {
 		t.Fatalf("Reset with nothing saved: %v", err)
 	}
-	for _, scope := range []string{"", instructionsTestProject} {
-		if err := store.Write("master", scope, "Text."); err != nil {
-			t.Fatal(err)
+	if err := store.Write("master", "", "Text."); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write("worker", "", "Text."); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Reset("master", ""); err != nil {
+		t.Fatalf("Reset(master): %v", err)
+	}
+	if store.Exists("master", "") || !store.Exists("worker", "") {
+		t.Fatal("Reset(master) must remove only that role's file")
+	}
+	// A project's one slot is reset on its own, and leaves the general shared file.
+	if err := store.Write("shared", "", "General."); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write("shared", instructionsTestProject, "Project."); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Reset("shared", instructionsTestProject); err != nil {
+		t.Fatalf("Reset(shared, project): %v", err)
+	}
+	if store.Exists("shared", instructionsTestProject) || !store.Exists("shared", "") {
+		t.Fatal("Reset(shared, project) must remove only the project's file")
+	}
+}
+
+func TestInstructionsProjectHasOneSlot(t *testing.T) {
+	t.Parallel()
+
+	store := NewInstructionsStore(t.TempDir())
+	for _, audience := range []string{"master", "worker"} {
+		if _, err := ParseInstructionSlot(audience, instructionsTestProject); !errors.Is(err, ErrInstructionsProjectSlot) {
+			t.Fatalf("ParseInstructionSlot(%s, project) error = %v, want the one-slot refusal", audience, err)
 		}
-		if err := store.Write("worker", scope, "Text."); err != nil {
-			t.Fatal(err)
+		if _, err := ParseInstructionSlot(audience, ""); err != nil {
+			t.Fatalf("ParseInstructionSlot(%s, general): %v", audience, err)
 		}
-		if err := store.Reset("master", scope); err != nil {
-			t.Fatalf("Reset(master, %q): %v", scope, err)
+		if err := store.Write(audience, instructionsTestProject, "Text."); !errors.Is(err, ErrInstructionsProjectSlot) {
+			t.Fatalf("Write(%s, project) error = %v, want the one-slot refusal", audience, err)
 		}
-		if store.Exists("master", scope) || !store.Exists("worker", scope) {
-			t.Fatalf("Reset(master, %q) must remove only that role's file", scope)
+		if _, err := store.WriteIfRev(audience, instructionsTestProject, "Text.", ""); !errors.Is(err, ErrInstructionsProjectSlot) {
+			t.Fatalf("WriteIfRev(%s, project) error = %v, want the one-slot refusal", audience, err)
 		}
+		if _, _, err := store.Read(audience, instructionsTestProject); !errors.Is(err, ErrInstructionsProjectSlot) {
+			t.Fatalf("Read(%s, project) error = %v, want the one-slot refusal", audience, err)
+		}
+		if err := store.Reset(audience, instructionsTestProject); !errors.Is(err, ErrInstructionsProjectSlot) {
+			t.Fatalf("Reset(%s, project) error = %v, want the one-slot refusal", audience, err)
+		}
+		if store.Exists(audience, instructionsTestProject) || store.Rev(audience, instructionsTestProject) != "" {
+			t.Fatalf("a project %s slot exists", audience)
+		}
+	}
+	if _, err := ParseInstructionSlot("shared", instructionsTestProject); err != nil {
+		t.Fatalf("ParseInstructionSlot(shared, project): %v", err)
+	}
+	if _, err := os.Stat(store.base()); !os.IsNotExist(err) {
+		t.Fatalf("a refused write created %s", store.base())
 	}
 }
 

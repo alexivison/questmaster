@@ -24,13 +24,16 @@ public struct ServeMutationRequest: Equatable {
     public let flags: [String: Bool]
     /// Whole-number fields, sent as JSON numbers, such as the session health limit.
     public let numbers: [String: Int]
+    /// Text fields sent exactly as given, with no trimming: a document's text keeps its leading and trailing whitespace.
+    public let verbatim: [String: String]
 
     public init(
         method: String,
         data: [String: String] = [:],
         lists: [String: [String]] = [:],
         flags: [String: Bool] = [:],
-        numbers: [String: Int] = [:]
+        numbers: [String: Int] = [:],
+        verbatim: [String: String] = [:]
     ) {
         self.method = method
         self.data = data.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -40,6 +43,7 @@ public struct ServeMutationRequest: Equatable {
         self.lists = normalizedLists
         self.flags = flags
         self.numbers = numbers
+        self.verbatim = verbatim
     }
 
     /// How long to wait for this request's reply.
@@ -61,6 +65,9 @@ public struct ServeMutationRequest: Equatable {
         }
         for (key, number) in numbers {
             payload[key] = number
+        }
+        for (key, text) in verbatim {
+            payload[key] = text
         }
         if !payload.isEmpty {
             object["data"] = payload
@@ -343,6 +350,26 @@ public enum ServeMutationRequests {
         }
         data["session_id"] = try required("session_id", sessionID)
         return ServeMutationRequest(method: "instructions.edit", data: data)
+    }
+
+    /// Reads one slot's text, its rev and whether the text is the built-in default. A nil `projectID` reads the general slot.
+    public static func instructionsRead(audience: String, projectID: String?) throws -> ServeMutationRequest {
+        var data = ["audience": try required("audience", audience)]
+        if let projectID {
+            data["project_id"] = try required("project_id", projectID)
+        }
+        return ServeMutationRequest(method: "instructions.read", data: data)
+    }
+
+    /// Saves one slot's text if its file still has `baseRev`, the rev the text was read at ("" when it had no file). The text
+    /// is sent as typed; the backend refuses a changed file with the `instructions_conflict` code, and text over 8 KiB or with
+    /// control characters.
+    public static func instructionsWrite(audience: String, projectID: String?, text: String, baseRev: String) throws -> ServeMutationRequest {
+        var data = ["audience": try required("audience", audience)]
+        if let projectID {
+            data["project_id"] = try required("project_id", projectID)
+        }
+        return ServeMutationRequest(method: "instructions.write", data: data, verbatim: ["text": text, "base_rev": baseRev])
     }
 
     /// Removes one audience's saved instructions file: a general master or worker slot returns to its default, any other slot

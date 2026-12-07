@@ -377,8 +377,12 @@ enum RenderPreview {
         render(projectsSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects.png")
         render(projectsSettingsView(arranging: true), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-arrange.png")
         render(projectsSettingsView(folders: settingsUnlistedFolders), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-folders.png")
-        render(projectSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-project.png")
-        render(instructionsSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-instructions.png")
+        for (state, name) in [(InstructionsPreviewState.clean, ""), (.dirty, "-dirty"), (.conflict, "-conflict")] {
+            let project = projectSettingsView(state)
+            renderView(NSHostingView(rootView: project.view), size: SettingsSheetModel.sheetSize, afterSettle: project.settle, to: "\(outputDir)/settings-project\(name).png")
+            let instructions = instructionsSettingsView(state)
+            renderView(NSHostingView(rootView: instructions.view), size: SettingsSheetModel.sheetSize, afterSettle: instructions.settle, to: "\(outputDir)/settings-instructions\(name).png")
+        }
         render(settingsSectionView(.display), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-display.png")
         render(projectEditView(), size: projectEditSize(fields: 3), to: "\(outputDir)/settings-project-add.png")
         print("RenderPreview: done")
@@ -3420,11 +3424,32 @@ enum RenderPreview {
         return SettingsSheetView(model: model)
     }
 
-    /// A runtime for the instructions pages: one master attached, so Edit is enabled, a general Master file, and the third
-    /// project with a Shared and a Worker file.
+    /// The states the instructions pages are rendered in.
+    enum InstructionsPreviewState {
+        /// Files read, nothing typed.
+        case clean
+        /// Text typed over the file, not saved.
+        case dirty
+        /// Text typed over a file that then changed on disk.
+        case conflict
+    }
+
+    /// A runtime for the instructions pages: one master attached, so Open in editor is enabled, a general Master file, and the
+    /// third project with a shared file. The revs say which text the files hold.
     @MainActor
-    private static func instructionsPreviewRuntime() -> RuntimeStore {
+    private static func instructionsPreviewRuntime(masterRev: String = "m1", projectRev: String = "p1") -> RuntimeStore {
         let runtime = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "qm-m1")
+        apply(instructionsPreviewSnapshot(masterRev: masterRev, projectRev: projectRev), to: runtime)
+        return runtime
+    }
+
+    @MainActor
+    private static func apply(_ update: RuntimeUpdate, to runtime: RuntimeStore) {
+        runtime.apply(update)
+    }
+
+    @MainActor
+    private static func instructionsPreviewSnapshot(masterRev: String, projectRev: String) -> RuntimeUpdate {
         let master = TrackerSession(id: "qm-m1", title: "Main", repoName: "example-app", role: "master", parentID: "")
         let projects = settingsProjects.enumerated().map { index, project in
             TrackerProject(
@@ -3433,51 +3458,68 @@ enum RenderPreview {
                 defaultName: project.defaultName,
                 path: project.path,
                 color: project.color,
-                instructions: index == 2 ? InstructionsPresence(shared: true, worker: true) : .none
+                instructions: index == 2 ? InstructionsPresence(shared: true) : .none,
+                instructionsRevs: index == 2 ? InstructionsRevs(shared: projectRev) : .none
             )
         }
-        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(
+        return RuntimeUpdate(tracker: TrackerSnapshot(
             repos: [TrackerRepo(id: "example-app", name: "example-app", color: "indigo", sessions: [master])],
             projects: projects,
             unlistedFolders: [],
-            instructions: InstructionsPresence(master: true)
-        )))
-        return runtime
+            instructions: InstructionsPresence(master: true),
+            instructionsRevs: InstructionsRevs(master: masterRev)
+        ))
     }
 
-    /// Settings > Instructions: the general slots, with the Master file's Reset focused.
+    /// Settings > Instructions: the three general slots, the keys on the Master field. `dirty` has unsaved text typed over the
+    /// Master file; `conflict` has the Master file changed on disk under that text.
     @MainActor
-    private static func instructionsSettingsView() -> some View {
+    private static func instructionsSettingsView(_ state: InstructionsPreviewState = .clean) -> (view: some View, settle: (NSView) -> Void) {
+        let client = InstructionsPreviewClient()
+        let runtime = instructionsPreviewRuntime()
         let model = SettingsSheetModel(
-            presentation: SettingsSheetPresentation(
-                mutationClient: SettingsPreviewMutationClient(),
-                modelClient: nil,
-                effortClient: nil,
-                runtime: instructionsPreviewRuntime()
-            ),
+            presentation: SettingsSheetPresentation(mutationClient: client, modelClient: nil, effortClient: nil, runtime: runtime),
             dismiss: {}
         )
         model.selectSection(.instructions)
         model.instructionsPage.moveStop(by: 1)
-        model.instructionsPage.changeValue(by: 1)
-        return SettingsSheetView(model: model)
+        let settle: (NSView) -> Void = { _ in
+            guard state != .clean else {
+                return
+            }
+            model.instructionsPage.actions.setText(InstructionsPreviewClient.masterText + "Prefer a failing test first.\n", audience: .master, scope: .general)
+            if state == .conflict {
+                client.masterChangedOnDisk()
+                apply(instructionsPreviewSnapshot(masterRev: "m2", projectRev: "p1"), to: runtime)
+            }
+        }
+        return (SettingsSheetView(model: model), settle)
     }
 
-    /// A project's settings page, with the third project open and a Questmaster session attached, so its Instructions rows show
-    /// a set slot with Clear, an empty slot, and Edit enabled.
+    /// A project's settings page, with the third project open: its one Shared instructions field, with the keys on it.
     @MainActor
-    private static func projectSettingsView() -> some View {
+    private static func projectSettingsView(_ state: InstructionsPreviewState = .clean) -> (view: some View, settle: (NSView) -> Void) {
+        let client = InstructionsPreviewClient()
+        let runtime = instructionsPreviewRuntime()
         let model = SettingsSheetModel(
-            presentation: SettingsSheetPresentation(
-                mutationClient: SettingsPreviewMutationClient(),
-                modelClient: nil,
-                effortClient: nil,
-                runtime: instructionsPreviewRuntime()
-            ),
+            presentation: SettingsSheetPresentation(mutationClient: client, modelClient: nil, effortClient: nil, runtime: runtime),
             dismiss: {}
         )
         model.selectSection(.project(settingsProjects[2].id))
-        return SettingsSheetView(model: model)
+        model.projectSettings.moveStop(by: 2)
+        let settle: (NSView) -> Void = { _ in
+            guard state != .clean else {
+                return
+            }
+            model.projectSettings.instructions.setText(
+                InstructionsPreviewClient.projectText + "Open draft PRs only.\n", audience: .shared, scope: model.projectSettings.instructionsScope
+            )
+            if state == .conflict {
+                client.projectChangedOnDisk()
+                apply(instructionsPreviewSnapshot(masterRev: "m1", projectRev: "p2"), to: runtime)
+            }
+        }
+        return (SettingsSheetView(model: model), settle)
     }
 
     /// The Add Project sheet, with no path typed yet.
@@ -4122,6 +4164,52 @@ private final class SettingsPreviewMutationClient: ServeMutationSending {
         default:
             completion(.success(ServeMutationAck(data: nil)))
         }
+    }
+}
+
+/// The instructions pages' backend: it answers reads with invented text and rev, and a write with a new rev.
+/// `masterChangedOnDisk` and `projectChangedOnDisk` change a file the way another writer would.
+private final class InstructionsPreviewClient: ServeMutationSending {
+    static let masterText = "Prefer small, reviewable changes.\nAsk the master before choosing a design.\n"
+    static let projectText = "This project builds with Go and SwiftUI.\nRun the linters before opening a PR.\n"
+    private static let workerDefault = "Work only the assigned task.\nReport the result and the checks you ran.\n"
+
+    private var master = (text: InstructionsPreviewClient.masterText, rev: "m1")
+    private var project = (text: InstructionsPreviewClient.projectText, rev: "p1")
+    private let fallback = SettingsPreviewMutationClient()
+
+    func masterChangedOnDisk() {
+        master = (text: "Prefer small, reviewable changes.\nAsk the master before choosing a design.\nKeep commits focused.\n", rev: "m2")
+    }
+
+    func projectChangedOnDisk() {
+        project = (text: "This project builds with Go and SwiftUI.\nRun the linters and the tests before opening a PR.\n", rev: "p2")
+    }
+
+    func send(_ request: ServeMutationRequest, completion: @escaping (Result<ServeMutationAck, Error>) -> Void) {
+        guard request.method == "instructions.read" else {
+            fallback.send(request, completion: completion)
+            return
+        }
+        let audience = request.data["audience"] ?? ""
+        var text = ""
+        var rev = ""
+        var isDefault = false
+        switch (audience, request.data["project_id"]) {
+        case ("master", nil):
+            (text, rev) = master
+        case ("worker", nil):
+            text = Self.workerDefault
+            isDefault = true
+        case ("shared", .some):
+            (text, rev) = project
+        default:
+            break
+        }
+        completion(.success(ServeMutationAck(data: [
+            "audience": audience, "text": text, "exists": !rev.isEmpty, "default": isDefault,
+            "rev": rev, "bytes": text.utf8.count, "limit_bytes": 8192,
+        ])))
     }
 }
 

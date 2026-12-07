@@ -91,16 +91,15 @@ func joinSystemPrompt(base, brief string) string {
 	return base + "\n\n" + brief
 }
 
-// RoleInstructions is a launch's instructions: the slots for its own role and
-// project. On is true for a master or worker launch, which then carries the framing
+// RoleInstructions is a launch's instructions: the general shared slot, the general
+// slot for its own role, and the project's one slot, for both roles. On is true for a master or worker launch, which then carries the framing
 // and guide even when every slot is empty. The general role slot is already
 // resolved: the user's text, or the built-in default when they have none.
 type RoleInstructions struct {
 	On            bool
 	GeneralShared string
 	GeneralRole   string
-	ProjectShared string
-	ProjectRole   string
+	Project       string
 }
 
 // systemPromptForRole assembles a launch's system prompt: the role's mechanics, then

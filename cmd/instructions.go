@@ -99,7 +99,7 @@ type instructionsFlags struct {
 }
 
 func (f *instructionsFlags) add(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&f.audience, "audience", state.InstructionAudienceShared, "who the instructions are for: shared (every role), master or worker")
+	cmd.Flags().StringVar(&f.audience, "audience", state.InstructionAudienceShared, "who the general instructions are for: shared (every role), master or worker; a project's one slot is shared")
 	cmd.Flags().BoolVar(&f.global, "global", false, "act on the general instructions that apply in every project")
 	cmd.Flags().StringVar(&f.project, "project", "", "project path (defaults to the current directory)")
 }
@@ -116,6 +116,10 @@ func (f instructionsFlags) slot(store *state.Store, cmd *cobra.Command) (instruc
 			return instructionSlot{}, fmt.Errorf("--global names the general instructions, so it cannot be combined with --project")
 		}
 		return instructionSlot{audience: audience}, nil
+	}
+	// A project has one slot, for both roles: --audience is shared, its default.
+	if audience != state.InstructionAudienceShared {
+		return instructionSlot{}, fmt.Errorf("%w: --audience %s applies to --global only", state.ErrInstructionsProjectSlot, audience)
 	}
 	meta, err := instructionsProject(store, cmd, f.project)
 	if err != nil {
@@ -148,7 +152,7 @@ func newInstructionsCmd(store *state.Store) *cobra.Command {
 		Short: "Show, edit or reset the user's instructions for agent sessions",
 		Long: `Instructions are the user's local guidance for the agents Questmaster launches: how they want work done and facts about the project that the repository does not hold. They are kept on this machine and are not part of the repository. Questmaster's own mechanics (CLI usage, message tags, alerts, the worker guard) stay in code and are not editable.
 
-There are two scopes and three audiences, six slots in all. General instructions apply in every project (--global); project instructions apply only in one project, the one --project names or the current directory's. Shared instructions are for every role (--audience shared, the default); master and worker instructions are for that role only. A fresh master or worker launch carries its own role's slots: general shared, general for the role, project shared, project for the role. Shells carry none.
+There are two scopes, four slots in all. General instructions apply in every project (--global) and have three audiences: shared, for every role (--audience shared, the default); master and worker, for that role only. A project has one slot, for both roles, which applies only in that project: the one --project names or the current directory's (--audience master or worker with a project is an error). A fresh master or worker launch carries the general shared slot, the general slot for its role, then the project's slot. Shells carry none.
 
 The general master and worker slots start from a built-in default, and a saved file replaces the default entirely. Every other slot starts empty. Reset removes the file: a general master or worker slot returns to its default and any other slot becomes empty. An empty slot is how instructions are switched off; there is no other switch.
 

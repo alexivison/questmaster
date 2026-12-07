@@ -961,7 +961,7 @@ func TestHeadlessLauncherWaitsForAPreviousOneToLetGo(t *testing.T) {
 // settings.
 func TestHeadlessServerAndTUIGetTheSessionConfig(t *testing.T) {
 	t.Parallel()
-	const instructions = `developer_instructions="Worker text.\n\n<project-shared-instructions>\nUse \"make check\".\n</project-shared-instructions>"`
+	const instructions = `developer_instructions="Worker text.\n\n<project-instructions>\nUse \"make check\".\n</project-instructions>"`
 	for _, resuming := range []bool{false, true} {
 		name := "new thread"
 		if resuming {
