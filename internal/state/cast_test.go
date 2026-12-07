@@ -3,6 +3,7 @@
 package state
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -191,7 +192,7 @@ func TestToolDurationWriteRecoversFromCorruptFile(t *testing.T) {
 		t.Run(data.name, func(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
-			if err := os.WriteFile(toolDurationsPath(root), data.file, 0o600); err != nil {
+			if err := os.WriteFile(legacyToolDurationsPath(root), data.file, 0o600); err != nil {
 				t.Fatalf("write corrupt file: %v", err)
 			}
 			if err := RecordToolDurationAt(t.Context(), root, "claude", "Bash", "go test", 42*time.Millisecond); err != nil {
@@ -259,7 +260,7 @@ func TestToolDurationEvictsLeastRecentlyUpdatedPair(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal seeded entries: %v", err)
 	}
-	if err := os.WriteFile(toolDurationsPath(root), data, 0o600); err != nil {
+	if err := os.WriteFile(legacyToolDurationsPath(root), data, 0o600); err != nil {
 		t.Fatalf("write seeded entries: %v", err)
 	}
 	if err := RecordToolDurationAt(t.Context(), root, "new-agent", "bash", "sleep", 500*time.Millisecond); err != nil {
@@ -308,7 +309,7 @@ func TestToolDurationEvictionKeepsToolPairBeingUpdated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal seeded entries: %v", err)
 	}
-	if err := os.WriteFile(toolDurationsPath(root), data, 0o600); err != nil {
+	if err := os.WriteFile(legacyToolDurationsPath(root), data, 0o600); err != nil {
 		t.Fatalf("write seeded entries: %v", err)
 	}
 	if err := RecordToolDurationAt(t.Context(), root, "claude", "Bash", "sleep", 500*time.Millisecond); err != nil {
@@ -324,5 +325,40 @@ func TestToolDurationEvictionKeepsToolPairBeingUpdated(t *testing.T) {
 	}
 	if got := samples[ToolDurationKey{Agent: "claude", Tool: "Bash", Command: "sleep"}]; !reflect.DeepEqual(got, []int64{500}) {
 		t.Fatalf("command samples = %v, want [500]", got)
+	}
+}
+
+func TestToolDurationsFallBackToTheLegacyRootFile(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	legacy, err := json.Marshal(toolDurationFile{Entries: []toolDurationEntry{
+		{Agent: "claude", Tool: "Bash", Samples: []int64{10, 20, 30}, UpdatedAt: time.Now().UTC()},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyToolDurationsPath(root), legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key := ToolDurationKey{Agent: "claude", Tool: "Bash"}
+	typical, err := LoadToolTypicalDurationsAt(root)
+	if err != nil || typical[key] != 20 {
+		t.Fatalf("legacy-only root: typical = %v, err = %v; want median 20", typical, err)
+	}
+
+	// The first write carries the legacy samples over, then the new file wins
+	// and the legacy one is left as it was for an older qm.
+	if err := RecordToolDurationAt(t.Context(), root, "claude", "Bash", "", 40*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	samples, err := loadToolDurationSamplesAt(root)
+	if err != nil || !reflect.DeepEqual(samples[key], []int64{10, 20, 30, 40}) {
+		t.Fatalf("after a write: samples = %v, err = %v", samples[key], err)
+	}
+	if after, err := os.ReadFile(legacyToolDurationsPath(root)); err != nil || !bytes.Equal(after, legacy) {
+		t.Fatalf("legacy file changed: %s, %v", after, err)
+	}
+	if _, err := os.Stat(toolDurationsPath(root)); err != nil {
+		t.Fatalf("new file missing: %v", err)
 	}
 }
