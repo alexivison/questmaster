@@ -257,6 +257,9 @@ enum RenderPreview {
         render(workerTagDesignView(), size: CGSize(width: 283, height: 58), to: "\(outputDir)/worker-tag.png")
         render(workerTagDesignView(mode: "headless"), size: CGSize(width: 283, height: 58), to: "\(outputDir)/worker-tag-headless.png")
         renderView(workerLogFocusView(), size: CGSize(width: 480, height: 1015), to: "\(outputDir)/worker-log-worker-focus.png")
+        // The v3 design's two frames: `Worker Chat (All).png` (three agents, 2 2 1) and `Worker Chat (Worker Focus).png`, over the same five workers.
+        renderView(workerLogV3View(selectsWorker: false), size: CGSize(width: 482, height: 1020), to: "\(outputDir)/worker-log-v3-all.png")
+        renderView(workerLogV3View(selectsWorker: true), size: CGSize(width: 480, height: 1015), to: "\(outputDir)/worker-log-v3-focus.png")
         // The worker item's health pips at 10, 5 and 1 filled, on the Worker Log's panel.
         render(
             VStack(spacing: Space.item) {
@@ -1627,6 +1630,47 @@ enum RenderPreview {
         return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
     }
 
+    /// The Worker Log as the v3 design draws it: five workers of a Sorcerer's company on three agents (two Claude, two Codex, one Pi), the first
+    /// on Claude Sonnet at xhigh with a health score, their lines under the Action chip, and either the All tab or the first worker's.
+    @MainActor
+    private static func workerLogV3View(selectsWorker: Bool) -> DockShellView {
+        let store = WorkerChatStore()
+        let named = [("Implement ABC-123", "codex"), ("Fix UI Bug", "claude"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "pi")]
+        let ids = (1...named.count).map { "qm-12345678\(90 + $0)" }
+        let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+            + named.enumerated().map { index, worker in
+                TrackerSession(
+                    id: ids[index], title: worker.0, repoName: "Repo", sessionClass: "sorcerer", agent: worker.1, role: "worker",
+                    state: index == 0 ? "working" : "idle", parentID: "m", elapsedSince: Date().addingTimeInterval(-80),
+                    healthScore: index == 0 ? 0.55 : nil, mode: "headless", model: index == 0 ? "claude-sonnet-5-5" : "", reasoningEffort: index == 0 ? "xhigh" : ""
+                )
+            }
+        if let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) {
+            let entries = [
+                entry(20, 0, ids[0], "status", "working"),
+                entry(20, 5, ids[0], "say", "Understood. I will start by looking at the ticket and the related files."),
+                entry(20, 10, ids[1], "say", "Hmm, it seems the changes would revert the previous fix from yesterday. I will confirm with the master."),
+                entry(20, 20, ids[0], "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
+                entry(20, 30, ids[2], "say", "I will check ABC-123 against the API contract and flag any breaking changes."),
+                entry(20, 40, ids[4], "say", "I will document the new behavior and update the migration notes for ABC-123."),
+                entry(20, 45, ids[0], "report", "Found a contradiction in the referenced files."),
+                entry(20, 52, ids[3], "status", "working"),
+                entry(20, 55, ids[0], "say", "Sent a message to the master. Awaiting response."),
+                entry(20, 59, ids[0], "status", "done"),
+                entry(21, 5, ids[1], "action", "Bash"),
+                entry(21, 9, ids[1], "action", "Read"),
+                entry(21, 30, ids[4], "status", "done"),
+            ]
+            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        }
+        tick([.message, .status, .summon], in: store)
+        if selectsWorker {
+            store.selectWorker(ids[0])
+        }
+        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
+        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+    }
+
     /// The dropdown of `Chat Filter.svg` without its worker section: the keyboard cursor on the first row, every Action
     /// box checked but Cast and Thinking (the design predates Thinking, which sits last).
     @MainActor
@@ -2071,7 +2115,7 @@ enum RenderPreview {
                         showsCursor: PlateBand.showsCursor(highlighted: state.highlighted, areaFocused: state.focused),
                         isRecoloring: state.recoloring,
                         statusColor: state.status,
-                        ring: state.status == nil ? .none : (state.status == status("blocked") ? .steady : .spinning(nil)),
+                        ring: state.status == nil ? .none : (state.status == status("blocked") ? .steady : .spinning),
                         text: EmptyView()
                     )
                     TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: TrackerMasterPlate.portraitDiameter, logoSide: TrackerMasterPlate.logoSide)

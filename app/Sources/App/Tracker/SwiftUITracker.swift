@@ -764,7 +764,7 @@ struct TrackerWorkerSummaryRow: View {
             ForEach(Array(TrackerWorkerSummary.circles(for: workers).enumerated()), id: \.offset) { _, circle in
                 switch circle {
                 case .worker(let worker):
-                    TrackerWorkerCircle(status: worker.status, cast: worker.session.cast) {
+                    TrackerWorkerCircle(status: worker.status) {
                         TrackerAgentMark(
                             agent: worker.session.agent,
                             shortcutNumber: nil,
@@ -773,7 +773,7 @@ struct TrackerWorkerSummaryRow: View {
                         )
                     }
                 case .overflow(let hiddenWorkers):
-                    TrackerWorkerCircle(status: nil, cast: nil) {
+                    TrackerWorkerCircle(status: nil) {
                         TrackerPlateLine(
                             text: "+\(hiddenWorkers)",
                             font: AppFonts.monoSmall,
@@ -816,8 +816,6 @@ enum TrackerWorkerSummary {
 /// frame.
 private struct TrackerWorkerCircle<Content: View>: View {
     let status: TrackerStatusStyle?
-    /// A worker has no cast row, so its ring carries its cast: the round cast fill.
-    let cast: TrackerCast?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -833,7 +831,7 @@ private struct TrackerWorkerCircle<Content: View>: View {
                 TrackerPortraitStatus(
                     geometry: TrackerPlateDesign.workerCircleStatus,
                     color: status.color,
-                    ring: .ring(status: status.kind, cast: cast),
+                    ring: .ring(status: status.kind),
                     finishColor: status.finishColor
                 )
             }
@@ -1513,8 +1511,7 @@ private struct TrackerSessionRow: View {
                     pointerOver: pointerOver,
                     isRecoloring: rendered.recolorEditHint != nil,
                     statusColor: rendered.status.color,
-                    // The plate's cast row shows its cast, so its ring only spins while it works.
-                    ring: .ring(status: rendered.status.kind, cast: nil),
+                    ring: .ring(status: rendered.status.kind),
                     finishColor: rendered.status.finishColor,
                     portrait: portrait,
                     showsAttachedDot: showsAttachedDot,
@@ -1644,20 +1641,32 @@ struct TrackerShortcutNumber: View {
 
 /// The agent's badge at a portrait's bottom-left, from `Portrait.svg`: the disc's fill, a 1pt `lineSoftSubtle` border and the
 /// agent's logo in the mark tint (Claude's and Pi's keep their own colours).
-private struct TrackerAgentBadge: View {
+/// A master's badge is `TrackerPlateDesign.badgeDiameter` across; the worker item's is smaller (`WorkerItemMetrics`) and the Worker Log's agent
+/// stack draws the same disc with its own ring.
+struct TrackerAgentBadge: View {
     let agent: String
+    var diameter = TrackerPlateDesign.badgeDiameter
+    var border = AppPalette.lineSoftSubtle
+    /// Pi's side where it differs: its mark is a solid block inset in its box, so at `logoShare` of the disc it reads far smaller than the
+    /// line-drawn marks.
+    var piLogoSide: CGFloat?
+
+    /// The logo's side: `TrackerPlateDesign.logoShare` of the diameter.
+    private var logoSide: CGFloat {
+        (AgentKind(name: agent) == .pi ? piLogoSide : nil) ?? diameter * TrackerPlateDesign.logoShare
+    }
 
     var body: some View {
         ZStack {
             Circle()
                 .fill(TrackerPlateDesign.discFill.swiftUI)
             Circle()
-                .strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider)
-            if let image = TrackerAgentMark.image(for: agent, side: TrackerPlateDesign.badgeLogoSide, tint: AppPalette.agentMarkTint) {
+                .strokeBorder(border.swiftUI, lineWidth: Token.Size.divider)
+            if let image = TrackerAgentMark.image(for: agent, side: logoSide, tint: AppPalette.agentMarkTint) {
                 Image(nsImage: image)
             }
         }
-        .frame(width: TrackerPlateDesign.badgeDiameter, height: TrackerPlateDesign.badgeDiameter)
+        .frame(width: diameter, height: diameter)
     }
 }
 
@@ -1753,7 +1762,7 @@ private struct TrackerSkeletonPlaceholder: View {
                     plate
                     HStack(spacing: TrackerPlateDesign.workerCircleGap) {
                         ForEach(0..<2, id: \.self) { _ in
-                            TrackerWorkerCircle(status: nil, cast: nil) { EmptyView() }
+                            TrackerWorkerCircle(status: nil) { EmptyView() }
                         }
                     }
                     .padding(.leading, TrackerMasterPlate.circlesX)

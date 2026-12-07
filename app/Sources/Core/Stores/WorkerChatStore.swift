@@ -82,6 +82,8 @@ public final class WorkerChatStore {
     public private(set) var workerRows: [TrackerSession] = []
     /// Whether the tab row shows: from two workers on. The view, the dropdown's room and the tab keys all follow this.
     public var showsTabs: Bool { WorkerLogFilter.showsTabs(for: workers) }
+    /// The All tab's marker: one disc per agent with workers under the attached master, each with its count.
+    public var agentStack: [WorkerLogAgentStack.Entry] { WorkerLogAgentStack.entries(agents: workerRows.map(\.agent)) }
     /// The worker tag under the Action chip: the selected tab's worker, or a master's only worker. Nil on the All tab, and
     /// with no worker attached. It follows the worker's row, so it changes as the worker's state, model and turn do.
     public private(set) var tag: WorkerTag?
@@ -545,7 +547,9 @@ public final class WorkerChatStore {
             setLines(allLines, replaced: replaced)
             return
         }
-        let shown = WorkerChatLineBuilder.build(from: kept.filter(filter.allows), names: names, agents: agents, calendar: calendar, home: homeDirectory)
+        let shown = WorkerChatLineBuilder.build(
+            from: kept.filter(filter.allows), names: names, agents: agents, calendar: calendar, home: homeDirectory, showsNames: filter.workerID == nil
+        )
         shownSources = shown.sources
         setLines(shown.lines, replaced: replaced)
     }

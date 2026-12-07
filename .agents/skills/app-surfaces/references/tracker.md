@@ -84,7 +84,7 @@ nothing attached or an unknown id, so neither banner nor avatar slot appears. A 
 draws over the list; the banner draws in front of the sprite, keeping its raised shadow; art hanging below the sole shows in the gap.
 `SelectedSessionPanel` remains for its standalone previews and self-tests. An attached worker's slot draws its master's class's familiar
 in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`). A master's workers' familiars no longer
-stand beside it here: they stand on the Worker Log's pill tabs ([worker-log](worker-log.md)). The slot, banner and plate list stay put.
+stand beside it here: they stand over the Worker Log's text tabs ([worker-log](worker-log.md)). The slot, banner and plate list stay put.
 
 Master plates are `TrackerPlateDesign.plateWidth` (250pt). Worker discs keep their 20-60pt column and their plates
 and cast bars end flush with the masters at x250. The straight SVG runs set the width and preserve the shapes of

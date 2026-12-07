@@ -41,7 +41,8 @@ struct WorkerLogFilterTests {
         filterKeysResolveOnlyWhatTheMenuStateAllows()
         returnAttachesTheOnlyOrSelectedWorkerOutsideTheMenu()
         sessionKeysActOnTheSelectedWorkerTabOnly()
-        aPillMenuActsOnItsOwnLiveWorker()
+        aTabMenuActsOnItsOwnLiveWorker()
+        aWorkersOwnTabDropsTheNameAndTheLogoFromItsLines()
         returningToTheMasterRestoresItsWorkerTab()
         hiddenThinkingNeverSplitsACastRun()
         shownThinkingAndCastLinesAlternateInOrder()
@@ -626,11 +627,38 @@ struct WorkerLogFilterTests {
         expect(store.sessionAction(for: .edit) == nil, "while viewing a worker the log has no target")
     }
 
-    /// A right-click on a pill acts on that pill's worker, whichever tab is selected; the All pill and a leaving pill have none.
-    private static func aPillMenuActsOnItsOwnLiveWorker() {
-        expect(WorkerLogSessionAction.contextMenuTarget(pillID: "w2", isLeaving: false) == "w2", "a worker's pill targets its worker")
-        expect(WorkerLogSessionAction.contextMenuTarget(pillID: nil, isLeaving: false) == nil, "the All pill has no menu")
-        expect(WorkerLogSessionAction.contextMenuTarget(pillID: "w2", isLeaving: true) == nil, "a leaving pill has no menu")
+    /// On a worker's own tab every line is that worker's, so a line shows its time and its text: no name segment, no logo, and the text's first
+    /// run loses the space the name would have been followed by. The All tab keeps both, and so does a lone worker's log (no tab selected).
+    private static func aWorkersOwnTabDropsTheNameAndTheLogoFromItsLines() {
+        let entries = [
+            entry(0, "w1", "status", "working"),
+            entry(60, "w1", "say", "Reading the failing test."),
+            entry(120, "w1", "action", "Bash"),
+            entry(180, "w2", "say", "Checking the API."),
+        ]
+        let (store, _) = openStore(entries: entries)
+        expect(store.lines.allSatisfy(\.showsName), "the All tab shows every line's name and logo")
+        expect(store.lines.allSatisfy { $0.segments.first?.style == .name }, "and leads each line with the name, got \(store.lines.map(\.segments))")
+        store.selectWorker("w1")
+        expect(store.lines.count == 3 && store.lines.allSatisfy { !$0.showsName }, "a worker's tab shows its three lines with no name or logo, got \(store.lines.map(\.showsName))")
+        expect(
+            store.lines.map(\.segments) == [
+                [WorkerChatSegment("Started ", .muted), WorkerChatSegment("[Working]", .working)],
+                [WorkerChatSegment("Reading the failing test.", .normal)],
+                [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash]", .rarity(.common))],
+            ],
+            "the lines lead with their verb or text, not a space, got \(store.lines.map(\.segments))"
+        )
+        store.selectWorker(nil)
+        expect(store.lines.allSatisfy(\.showsName), "back on All the names and logos return")
+        expect(store.lines.allSatisfy { $0.segments.first?.style == .name }, "with the name leading each line again")
+    }
+
+    /// A right-click on a tab acts on that tab's worker, whichever tab is selected; the All tab and a leaving tab have none.
+    private static func aTabMenuActsOnItsOwnLiveWorker() {
+        expect(WorkerLogSessionAction.contextMenuTarget(tabID: "w2", isLeaving: false) == "w2", "a worker's tab targets its worker")
+        expect(WorkerLogSessionAction.contextMenuTarget(tabID: nil, isLeaving: false) == nil, "the All tab has no menu")
+        expect(WorkerLogSessionAction.contextMenuTarget(tabID: "w2", isLeaving: true) == nil, "a leaving tab has no menu")
     }
 
     private static func returningToTheMasterRestoresItsWorkerTab() {

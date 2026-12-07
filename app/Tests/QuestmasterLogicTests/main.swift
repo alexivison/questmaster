@@ -79,6 +79,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("TrackerSpriteSizeTests") { TrackerSpriteSizeTests.run() }
         timed("TrackerAvatarEntranceTests") { TrackerAvatarEntranceTests.run() }
         timed("WorkerLogSpritesTests") { WorkerLogSpritesTests.run() }
+        timed("WorkerLogAgentStackTests") { WorkerLogAgentStackTests.run() }
         timed("TrackerAvatarDirectorTests") { TrackerAvatarDirectorTests.run() }
         timed("TrackerAvatarEventsTests") { TrackerAvatarEventsTests.run() }
         timed("TrackerShellCommandTests") { TrackerShellCommandTests.run() }

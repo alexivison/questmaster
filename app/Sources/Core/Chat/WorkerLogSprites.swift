@@ -2,11 +2,11 @@ import CoreGraphics
 import Foundation
 
 /// The size a worker's familiar draws at in the Worker Log. A familiar's small art comes in sizes (`company/1.5x`, `1.25x`, `1x`), ordered
-/// largest first. On the All tab each familiar stands on its pill at the smallest, and beside the worker tag it stands at the largest.
+/// largest first. On the All tab each familiar stands on its tab at the smallest, and beside the worker tag it stands at the largest.
 public enum WorkerLogSpriteSize: Equatable, Sendable {
     case tab
     case focus
-    /// One of the designed sizes by its place in the order, largest (0) first: a familiar on its way between its pill and the tag steps
+    /// One of the designed sizes by its place in the order, largest (0) first: a familiar on its way between its tab and the tag steps
     /// through them.
     case step(Int)
 
@@ -23,30 +23,31 @@ public enum WorkerLogSpriteSize: Equatable, Sendable {
     }
 }
 
-/// How the Worker Log's pill tabs lie on the row: each pill is as wide as its label and never narrower than the familiar standing on it,
+/// How the Worker Log's text tabs lie on the row: each tab is as wide as its label and never narrower than the familiar standing on it,
 /// so neighbours never overlap.
 public enum WorkerLogTabLayout {
     public struct Tab: Equatable, Sendable {
-        /// The pill's left edge in the row, and its width.
+        /// The tab's left edge in the row, and its width.
         public let x: Double
         public let width: Double
 
         public var centre: Double { x + width / 2 }
     }
 
-    /// The pills in order, `gap` apart. `labelWidths` are the labels' text widths and `minimumWidths` what each pill must hold (a familiar's
-    /// resting width, or the master's marker over the All pill); a pill is its label plus `labelPadding` on each side, or the minimum if that is wider.
-    public static func tabs(labelWidths: [Double], minimumWidths: [Double], labelPadding: Double, gap: Double) -> [Tab] {
+    /// The tabs in order, `gap` apart (the separator's span: what lies between two labels). `labelWidths` are the labels' text widths and
+    /// `minimumWidths` what each tab must hold (a familiar's resting width, or the agent stack over the All tab); a tab is its label, or the
+    /// minimum if that is wider.
+    public static func tabs(labelWidths: [Double], minimumWidths: [Double], gap: Double) -> [Tab] {
         var x = 0.0
         return labelWidths.enumerated().map { index, label in
             let minimum = minimumWidths.indices.contains(index) ? minimumWidths[index] : 0
-            let width = max(label + 2 * labelPadding, minimum).rounded(.up)
+            let width = max(label, minimum).rounded(.up)
             defer { x += width + gap }
             return Tab(x: x, width: width)
         }
     }
 
-    /// The row's width: the right edge of its last pill.
+    /// The row's width: the right edge of its last tab.
     public static func contentWidth(of tabs: [Tab]) -> Double {
         tabs.last.map { $0.x + $0.width } ?? 0
     }
@@ -66,16 +67,16 @@ public enum WorkerLogSprite {
         max(reach - band, 0)
     }
 
-    /// Whether a click on a familiar's resting box selects its worker's tab. Only a familiar standing on its pill does: not one beside the tag,
-    /// on its way there, or hidden, and not one whose pill is fading out. The click area is the resting box alone, never the art's headroom
+    /// Whether a click on a familiar's resting box selects its worker's tab. Only a familiar standing on its tab does: not one beside the tag,
+    /// on its way there, or hidden, and not one whose tab is fading out. The click area is the resting box alone, never the art's headroom
     /// above it, where a click belongs to the feed (the view puts the target on the box).
     public static func takesClick(place: WorkerLogSpritePlace, isLeaving: Bool) -> Bool {
         place == .tab && !isLeaving
     }
 
-    /// The height of the band above the pill row: exactly as tall as the highest thing in it, so the feed's last line stands `feedGap` above
+    /// The height of the band above the tab row: exactly as tall as the highest thing in it, so the feed's last line stands `feedGap` above
     /// that thing's top and nothing more. On a worker's tab (and for a lone worker) that is the plate's disc or the familiar beside it,
-    /// whichever is higher. On the All tab it is the highest resting familiar at the tab size, or the master's marker over the All pill
+    /// whichever is higher. On the All tab it is the highest resting familiar at the tab size, or the master's marker over the All tab
     /// when that is higher; a figure's bubble and idle effects draw past their box and do not count. With no art the All tab has no band.
     public static func bandHeight(showsTag: Bool, tagHeight: Double, focusFigureHeight: Double?, tabFigureHeight: Double?, markerHeight: Double) -> Double {
         if showsTag {
@@ -112,7 +113,7 @@ extension TrackerAvatarAnimation {
     }
 }
 
-/// Where a worker's familiar stands: on its pill, beside the worker tag, on its way between the two, or nowhere.
+/// Where a worker's familiar stands: on its tab, beside the worker tag, on its way between the two, or nowhere.
 public enum WorkerLogSpritePlace: Equatable, Sendable {
     case tab
     case focus
@@ -120,10 +121,10 @@ public enum WorkerLogSpritePlace: Equatable, Sendable {
     case hidden
 }
 
-/// Where each familiar stands as the selection changes, and the slide of the one that moves between its pill and the worker tag.
+/// Where each familiar stands as the selection changes, and the slide of the one that moves between its tab and the worker tag.
 public struct WorkerLogSpriteMotion: Equatable, Sendable {
-    /// One familiar's slide from its pill to the place beside the tag, when the Worker Log goes from the All tab to a worker's tab. It eases out
-    /// over `MotionStep.fast`, quick because the feed switches to the worker's lines at once. Nothing slides the other way: a familiar back on All is simply on its pill.
+    /// One familiar's slide from its tab to the place beside the tag, when the Worker Log goes from the All tab to a worker's tab. It eases out
+    /// over `MotionStep.fast`, quick because the feed switches to the worker's lines at once. Nothing slides the other way: a familiar back on All is simply on its tab.
     public struct Slide: Equatable, Sendable {
         public let workerID: String
         public let start: TimeInterval
@@ -140,7 +141,7 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
         }
 
         /// The designed size a familiar draws at `now`, as an index into `sizeCount` sizes ordered largest first. It steps through every size
-        /// in equal shares of the slide's progress, from the pill's size to the tag's, so no size pops in.
+        /// in equal shares of the slide's progress, from the tab's size to the tag's, so no size pops in.
         public func artIndex(sizeCount: Int, at now: TimeInterval) -> Int {
             guard sizeCount > 1 else {
                 return 0
@@ -149,7 +150,7 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
             return sizeCount - 1 - share
         }
 
-        /// Where a familiar is at `now` between `tab` (its pill's place) and `focus` (beside the tag), snapped to the device grid so its
+        /// Where a familiar is at `now` between `tab` (its tab's place) and `focus` (beside the tag), snapped to the device grid so its
         /// pixels stay crisp.
         public func position(tab: CGPoint, focus: CGPoint, at now: TimeInterval, displayScale: CGFloat) -> CGPoint {
             let progress = CGFloat(self.progress(at: now))
@@ -180,9 +181,9 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
 
     /// Takes the attached master, the selected tab and the master's workers. The first one seen is the baseline, so opening the log slides
     /// nothing, and neither does a change of master (it restores that master's saved tab). Otherwise a slide plays only from the All tab to
-    /// a worker: when nothing was focused and a worker's tag now shows, that worker's familiar slides from its pill to the tag, if it stood on
+    /// a worker: when nothing was focused and a worker's tag now shows, that worker's familiar slides from its tab to the tag, if it stood on
     /// one (a worker that has just joined, a master's first, never did). Every other change moves no familiar: a return to All puts it on its
-    /// pill, a move from one worker's tab to another's puts the new one beside the tag, and a selection that falls back to All because its worker
+    /// tab, a move from one worker's tab to another's puts the new one beside the tag, and a selection that falls back to All because its worker
     /// went away, or a tab that gives way to a lone worker, leaves things as they are. A change of focus ends a slide in flight. `animated` is
     /// false under Reduce Motion.
     public mutating func observe(master nextMaster: String?, selectedID next: String?, workerIDs: [String], animated: Bool, at now: TimeInterval) {
@@ -219,9 +220,9 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
         selectedID ?? (workerIDs.count == 1 ? workerIDs.first : nil)
     }
 
-    /// Where `workerID`'s familiar stands at `now`. With two or more workers the pills show familiars on the All tab only; the tab's worker
+    /// Where `workerID`'s familiar stands at `now`. With two or more workers the tabs show familiars on the All tab only; the tab's worker
     /// stands beside the tag, and the others are gone. A lone worker stands beside its tag, with no tabs. The answer is total: it follows from
-    /// the state and the time alone, so on the All tab every familiar is on its pill whatever slide came before, and a slide only ever moves
+    /// the state and the time alone, so on the All tab every familiar is on its tab whatever slide came before, and a slide only ever moves
     /// the focused worker's familiar, only while it is under way, and never decides the answer after it is over, however late a view asks.
     public func place(of workerID: String, workerIDs: [String], at now: TimeInterval) -> WorkerLogSpritePlace {
         guard let focused = Self.focusedID(selectedID: selectedID, workerIDs: workerIDs) else {
@@ -234,7 +235,7 @@ public struct WorkerLogSpriteMotion: Equatable, Sendable {
     }
 }
 
-/// What a pill's band, or the place beside the worker tag, draws for a worker's familiar.
+/// What a tab's band, or the place beside the worker tag, draws for a worker's familiar.
 public enum WorkerLogFamiliarDraw: Equatable, Sendable {
     case hidden
     case standing
@@ -243,10 +244,10 @@ public enum WorkerLogFamiliarDraw: Equatable, Sendable {
 }
 
 extension WorkerLogSpriteMotion {
-    /// What `id`'s pill shows for its familiar at `now`. Pills show familiars on the All tab only: on a worker's tab none does, a worker
-    /// whose pill is fading out included, and a familiar on its way to the tag (or standing beside it) is not on its pill. On All the answer
-    /// does not depend on `now` at all. A joined familiar waits for its pill to land (`phase`), then plays its entrance.
-    public func pillFamiliar(
+    /// What `id`'s tab shows for its familiar at `now`. Tabs show familiars on the All tab only: on a worker's tab none does, a worker
+    /// whose tab is fading out included, and a familiar on its way to the tag (or standing beside it) is not on its tab. On All the answer
+    /// does not depend on `now` at all. A joined familiar waits for its tab to land (`phase`), then plays its entrance.
+    public func tabFamiliar(
         of id: String, isLeaving: Bool, phase: WorkerLogTabsMotion.Phase?, workerIDs: [String], at now: TimeInterval
     ) -> WorkerLogFamiliarDraw {
         guard selectedID == nil else {
@@ -262,8 +263,8 @@ extension WorkerLogSpriteMotion {
     }
 
     /// What the familiar beside the worker tag draws for `id` at `now`: nothing unless it stands there (on the All tab with two or more workers
-    /// it is on its pill, and on another worker's tab it is gone, and while it slides the slide draws it). A lone worker's joins at once, so its
-    /// entrance plays beside the tag from the moment its plate shows; a familiar whose pill is still landing (`phase` waiting) is not drawn yet.
+    /// it is on its tab, and on another worker's tab it is gone, and while it slides the slide draws it). A lone worker's joins at once, so its
+    /// entrance plays beside the tag from the moment its plate shows; a familiar whose tab is still landing (`phase` waiting) is not drawn yet.
     public func focusFamiliar(of id: String, phase: WorkerLogTabsMotion.Phase?, workerIDs: [String], at now: TimeInterval) -> WorkerLogFamiliarDraw {
         place(of: id, workerIDs: workerIDs, at: now) == .focus ? Self.draw(phase) : .hidden
     }
@@ -276,26 +277,26 @@ extension WorkerLogSpriteMotion {
         }
     }
 
-    /// Whether the master's count and portrait stand over the All pill: on the All tab, where the band's other corner is empty. On a worker's
+    /// Whether the master's count and portrait stand over the All tab: on the All tab, where the band's other corner is empty. On a worker's
     /// tab that corner holds the worker's familiar.
     public static func showsAllMarker(selectedID: String?) -> Bool {
         selectedID == nil
     }
 }
 
-/// How the Worker Log's pills come and go. A worker that joins the attached master's row fades its pill in while the row opens room for it (the
-/// pills after it slide over), then its familiar's entrance plays on the landed pill, so the pedestal comes first. A worker that leaves fades its
-/// pill and familiar out while the row closes the gap. Each runs over `MotionStep.standard`.
+/// How the Worker Log's tabs come and go. A worker that joins the attached master's row fades its tab in while the row opens room for it (the
+/// tabs after it slide over), then its familiar's entrance plays on the landed tab, so the pedestal comes first. A worker that leaves fades its
+/// tab and familiar out while the row closes the gap. Each runs over `MotionStep.standard`.
 ///
-/// A worker that joins alone (the row it joins holds no one else) has no pill to land: its plate shows at once, so its entrance plays beside
+/// A worker that joins alone (the row it joins holds no one else) has no tab to land: its plate shows at once, so its entrance plays beside
 /// the plate from the join. That entrance belongs to the join, not to a place: if a second worker joins mid-entrance, the first one's familiar
-/// moves to its pill and plays out the rest of it there, and if the others leave, the survivor plays out the rest beside the plate. Nothing
+/// moves to its tab and plays out the rest of it there, and if the others leave, the survivor plays out the rest beside the plate. Nothing
 /// replays what has played: only a join starts an entrance.
 ///
 /// Nothing plays when the row is first seen, when the attached master changes (the baseline), when several workers appear in a row that had
 /// none, or under Reduce Motion: the row is simply what it is. Pure: the App feeds each update's live workers and draws what this says.
 public struct WorkerLogTabsMotion: Equatable, Sendable {
-    /// Where a joined familiar's entrance stands: waiting for its pill to land (it is not drawn yet), or playing its entrance `elapsed` seconds in.
+    /// Where a joined familiar's entrance stands: waiting for its tab to land (it is not drawn yet), or playing its entrance `elapsed` seconds in.
     public enum Phase: Equatable, Sendable {
         case waiting
         case entering(elapsed: TimeInterval)
@@ -312,19 +313,19 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
         }
     }
 
-    /// The pill's fade and the row's slide: one step.
+    /// The tab's fade and the row's slide: one step.
     public static let step = MotionStep.standard
 
     private struct Join: Equatable, Sendable {
         let start: TimeInterval
-        /// Whether the pill fades in first, with the entrance starting at its landing. False for a worker that joined alone: no pill shows.
-        let fadesPill: Bool
-        /// How long the familiar's entrance plays (nil when its art has none: it pops in on the landed pill).
+        /// Whether the tab fades in first, with the entrance starting at its landing. False for a worker that joined alone: no tab shows.
+        let fadesTab: Bool
+        /// How long the familiar's entrance plays (nil when its art has none: it pops in on the landed tab).
         let entranceSeconds: TimeInterval?
 
-        /// When the entrance starts: at the pill's landing, or at the join.
+        /// When the entrance starts: at the tab's landing, or at the join.
         var entranceStart: TimeInterval {
-            start + (fadesPill ? WorkerLogTabsMotion.step.seconds : 0)
+            start + (fadesTab ? WorkerLogTabsMotion.step.seconds : 0)
         }
 
         var end: TimeInterval {
@@ -338,7 +339,7 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
 
     private struct Leave: Equatable, Sendable {
         let start: TimeInterval
-        /// How present the pill was when it left: a pill still fading in leaves from where it had got to.
+        /// How present the tab was when it left: a tab still fading in leaves from where it had got to.
         let from: Double
         let after: String?
         /// Where it stood in the row it left, to keep several leavers in order.
@@ -370,7 +371,7 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
         let before = self.live
         let current = Set(live)
         for id in live where !before.contains(id) {
-            joins[id] = Join(start: now, fadesPill: live.count > 1, entranceSeconds: entranceSeconds[id])
+            joins[id] = Join(start: now, fadesTab: live.count > 1, entranceSeconds: entranceSeconds[id])
             leaves[id] = nil
         }
         for (index, id) in before.enumerated() where !current.contains(id) {
@@ -383,10 +384,10 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
         leaves = leaves.filter { !$0.value.isOver(at: now) }
     }
 
-    /// How much of its pill's place `id` takes at `now`, from 0 to 1: a joined pill opens its room (and fades in) as this rises, a leaving one
-    /// closes it (and fades out) as this falls. 1 for a worker standing in the row, and for one that joined alone, which has no pill to fade.
+    /// How much of its tab's place `id` takes at `now`, from 0 to 1: a joined tab opens its room (and fades in) as this rises, a leaving one
+    /// closes it (and fades out) as this falls. 1 for a worker standing in the row, and for one that joined alone, which has no tab to fade.
     public func presence(of id: String, at now: TimeInterval) -> Double {
-        if let join = joins[id], join.fadesPill {
+        if let join = joins[id], join.fadesTab {
             return MotionEasing.eased((now - join.start) / Self.step.seconds)
         }
         if let leave = leaves[id] {
@@ -395,7 +396,7 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
         return 1
     }
 
-    /// Where a joined familiar's entrance stands at `now`: waiting for its pill to land, or playing with the seconds in. Nil when it did not
+    /// Where a joined familiar's entrance stands at `now`: waiting for its tab to land, or playing with the seconds in. Nil when it did not
     /// join, or its entrance is over (or it has none) and it stands on its pose.
     public func phase(of id: String, at now: TimeInterval) -> Phase? {
         guard let join = joins[id], !join.isOver(at: now) else {
@@ -428,7 +429,7 @@ public struct WorkerLogTabsMotion: Equatable, Sendable {
         return ids
     }
 
-    /// Whether a pill or an entrance is still in motion at `now`.
+    /// Whether a tab or an entrance is still in motion at `now`.
     public func isActive(at now: TimeInterval) -> Bool {
         endTime.map { now < $0 } ?? false
     }

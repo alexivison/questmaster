@@ -25,17 +25,17 @@ final class WorkerLogSpriteStage {
     /// Every worker of the attached master, familiar or not, in the tracker's order: a lone worker stands beside its tag.
     private(set) var workerIDs: [String] = []
     private(set) var motion = WorkerLogSpriteMotion()
-    /// Whether a familiar is on its way from its pill to the tag: the views redraw when it begins and when it ends.
+    /// Whether a familiar is on its way from its tab to the tag: the views redraw when it begins and when it ends.
     private(set) var isSliding = false
     /// The attached master's tabs, with their names.
     private(set) var tabs: [WorkerLogWorker] = []
-    /// How the pills come and go, and the familiars' entrances.
+    /// How the tabs come and go, and the familiars' entrances.
     private(set) var tabsMotion = WorkerLogTabsMotion()
-    /// Whether a pill is joining or leaving, or an entrance is playing (on a pill or beside the tag): the tab row, and the block when it holds a
+    /// Whether a tab is joining or leaving, or an entrance is playing (on a tab or beside the tag): the tab row, and the block when it holds a
     /// lone worker's entrance, redraw on every frame while it is.
     private(set) var isAnimatingTabs = false
 
-    /// One pill in the row: a live worker's, or one fading out.
+    /// One tab in the row: a live worker's, or one fading out.
     struct Entry: Identifiable, Equatable {
         let worker: WorkerLogWorker
         let familiar: Familiar?
@@ -49,7 +49,7 @@ final class WorkerLogSpriteStage {
     @ObservationIgnored private var selectedID: String?
     @ObservationIgnored private let clock: () -> TimeInterval
     @ObservationIgnored private var wakeTimer: Timer?
-    /// The workers that left, as they stood: they are drawn until their pill has faded out.
+    /// The workers that left, as they stood: they are drawn until their tab has faded out.
     @ObservationIgnored private var departed: [String: Entry] = [:]
 
     init(clock: @escaping () -> TimeInterval = { Date().timeIntervalSince1970 }) {
@@ -102,7 +102,7 @@ final class WorkerLogSpriteStage {
         )
     }
 
-    /// The pills in the row at `now`: the live workers' and any still fading out, each with its familiar.
+    /// The tabs in the row at `now`: the live workers' and any still fading out, each with its familiar.
     func entries(at now: TimeInterval) -> [Entry] {
         let live = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return tabsMotion.row(at: now).compactMap { id in
@@ -148,10 +148,10 @@ final class WorkerLogSpriteStage {
         return motion.place(of: id, workerIDs: workerIDs, at: now)
     }
 
-    /// What `entry`'s pill shows for its familiar at `now`; Core decides.
-    func pillFamiliar(of entry: Entry, phase: WorkerLogTabsMotion.Phase?, at now: TimeInterval) -> WorkerLogFamiliarDraw {
+    /// What `entry`'s tab shows for its familiar at `now`; Core decides.
+    func tabFamiliar(of entry: Entry, phase: WorkerLogTabsMotion.Phase?, at now: TimeInterval) -> WorkerLogFamiliarDraw {
         _ = isSliding
-        return motion.pillFamiliar(of: entry.id, isLeaving: entry.isLeaving, phase: phase, workerIDs: workerIDs, at: now)
+        return motion.tabFamiliar(of: entry.id, isLeaving: entry.isLeaving, phase: phase, workerIDs: workerIDs, at: now)
     }
 
     /// What the place beside the worker tag shows for `id`'s familiar at `now`: it stands there, or plays the entrance of the worker's join.
@@ -206,7 +206,7 @@ final class WorkerLogSpriteStage {
         if let slide {
             nextChange = min(nextChange ?? .infinity, slide.start + WorkerLogSpriteMotion.Slide.step.seconds)
         }
-        // The tab row redraws on every frame while a pill or an entrance is in motion; this wakes it once more for the frame it is over.
+        // The tab row redraws on every frame while a tab or an entrance is in motion; this wakes it once more for the frame it is over.
         let animatingTabs = tabsMotion.isActive(at: now)
         if animatingTabs != isAnimatingTabs {
             isAnimatingTabs = animatingTabs

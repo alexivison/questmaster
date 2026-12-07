@@ -143,20 +143,17 @@ public enum TrackerCastPhase: Equatable {
     }
 }
 
-/// What a portrait's ring shows. A working session's ring mirrors its cast bar: it fills around the disc toward the
-/// tool's learned duration, or spins while the session works with no tool or one with no learned duration. Blocked,
-/// needs-input and error sessions show a still ring in their status colour; the rest show none.
+/// What a portrait's ring shows: a working session's ring spins; blocked, needs-input and error sessions show a still ring in their
+/// status colour; the rest show none. The ring never shows a cast: the cast row is the master plate's.
 public enum TrackerPortraitRing: Equatable {
     case none
     case steady
-    case spinning(TrackerCast?)
-    case filling(TrackerCast)
+    case spinning
 
-    public static func ring(status: TrackerStatusKind, cast: TrackerCast?) -> TrackerPortraitRing {
+    public static func ring(status: TrackerStatusKind) -> TrackerPortraitRing {
         switch status {
         case .working:
-            guard let cast, cast.typicalDuration != nil else { return .spinning(cast) }
-            return .filling(cast)
+            return .spinning
         case .blocked, .needsInput, .error:
             return .steady
         case .done, .idle, .stopped:
@@ -164,23 +161,8 @@ public enum TrackerPortraitRing: Equatable {
         }
     }
 
-    /// Whether the ring is a working one: filling or spinning. Leaving it for no ring plays the ring's exit; leaving it
-    /// for a steady ring crossfades.
-    public var isWorking: Bool {
-        switch self {
-        case .spinning, .filling: true
-        case .none, .steady: false
-        }
-    }
-
-    /// The cast the ring is showing, if any. When it goes or changes, the ring flashes the finish like the cast bar.
-    public var cast: TrackerCast? {
-        switch self {
-        case .spinning(let cast): cast
-        case .filling(let cast): cast
-        case .none, .steady: nil
-        }
-    }
+    /// Whether the ring is a working one: spinning. Leaving it for no ring plays the ring's exit; leaving it for a steady ring crossfades.
+    public var isWorking: Bool { self == .spinning }
 }
 
 /// The cast row's bar: the cast it draws and whether it shows that cast's finish.

@@ -57,8 +57,8 @@ struct TextTabRow: View {
 
 /// A strip of tabs that scrolls sideways with no scroller when it is wider than its frame, and fades out each side that has tabs hidden
 /// past it. Each tab carries `.id(index)`; a change of `selectedIndex` scrolls that tab to the middle, so the selected tab is never left
-/// under a fade. The text tabs and the Worker Log's pill tabs use it. A strip narrower than its frame sits at `alignment`: centred for the
-/// text tabs, leading for the Worker Log, so a joining worker's pill never moves the others.
+/// under a fade. The text tabs and the Worker Log's tabs use it. A strip narrower than its frame sits at `alignment`: centred for the
+/// other text tabs, leading for the Worker Log, so a joining worker's tab never moves the others.
 ///
 /// A scroll view clips to its bounds, and so does the edge mask over it. `topOverflow` opens the top of both, by that many points, so
 /// what a tab draws above the strip (the Worker Log's familiars: effects, a bubble, an entrance) shows over whatever stands above it. Only
@@ -146,12 +146,14 @@ private final class ScrollClipOpenerView: NSView {
     }
 }
 
-/// One tab: its label in a `TextTabLook`, centred on the row's baseline. A click selects it.
-private struct TextTab: View {
+/// One tab: its label in a `TextTabLook`, centred on the row's baseline. A click selects it. A tab given a `width` wider than its label
+/// centres the label in it (the Worker Log's tab with a familiar over it) and takes clicks across the whole width.
+struct TextTab: View {
     let title: String
     let selected: Bool
     let areaFocused: Bool
     let previewHovered: Bool
+    var width: CGFloat?
     let onSelect: () -> Void
 
     @State private var pointerOver = false
@@ -161,7 +163,7 @@ private struct TextTab: View {
         BaselineText(title, font: look.bold ? AppFonts.workerTabSelected : AppFonts.workerTab, color: look.label.color, baseline: TextTabMetrics.labelBaseline)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .frame(height: TextTabMetrics.height)
+            .frame(width: width, height: TextTabMetrics.height)
             .contentShape(Rectangle())
             .onHover { pointerOver = $0 }
             .onTapGesture(perform: onSelect)
@@ -173,7 +175,7 @@ private struct TextTab: View {
 }
 
 /// The diamond between two tabs: the design's #444C56, now the `line` colour #474F59.
-private struct TextTabSeparator: View {
+struct TextTabSeparator: View {
     var body: some View {
         Color.clear
             .frame(width: TextTabMetrics.svgDiamondDiagonal, height: TextTabMetrics.height)

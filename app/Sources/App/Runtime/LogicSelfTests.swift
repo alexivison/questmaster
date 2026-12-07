@@ -649,60 +649,32 @@ enum LogicSelfTests {
         try expect(TrackerRenderer.shellTint(for: inheriting) == nil && TrackerRenderer.shellTint(for: none) == nil, "no own colour tints nothing")
     }
 
-    /// The ring in Core Animation: a steady ring is still, a spinning one turns, a filling one sweeps to full and then
-    /// pulses, an ended cast flashes, a new learned duration only re-targets the fill; reduce motion keeps the fill but
-    /// stills the rest, and nothing animates outside a window, nor keeps exiting once out of one.
+    /// The ring in Core Animation: a steady ring is still, a spinning one turns (with no cast on any ring), reduce motion holds a full ring,
+    /// and nothing animates outside a window, nor keeps exiting once out of one.
     private static func testPortraitRingAnimatesByItsMode() throws {
         let window = HeadlessWindow(size: CGSize(width: 80, height: 80))
         let geometry = TrackerPlateDesign.workerCircleStatus
-        let now = Date(timeIntervalSinceReferenceDate: 1_800_000_000)
-        let bash = TrackerCast(tool: "Bash", startedAt: now.addingTimeInterval(-2), typicalMS: 6000)
 
         let outside = TrackerPortraitStatusNSView(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
-        outside.now = { now }
-        outside.configure(geometry: geometry, color: AppPalette.accent, ring: .filling(bash), reduceMotion: false)
-        try expect(outside.fillAnimation == nil && outside.pulseAnimation == nil, "a ring outside a window should not animate")
+        outside.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning, reduceMotion: false)
+        try expect(outside.spinAnimation == nil, "a ring outside a window should not animate")
 
         let status = TrackerPortraitStatusNSView(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
-        status.now = { now }
         window.contentView = status
         status.configure(geometry: geometry, color: AppPalette.trackerBlocked, ring: .steady, reduceMotion: false)
-        try expect(status.fillAnimation == nil && status.spinAnimation == nil && status.pulseAnimation == nil, "a steady ring should not move")
+        try expect(status.spinAnimation == nil, "a steady ring should not move")
 
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: false)
-        guard let spin = status.spinAnimation else { throw TestFailure("working with no tool should spin the ring") }
+        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning, reduceMotion: false)
+        guard let spin = status.spinAnimation else { throw TestFailure("a working ring should spin") }
         try expect(spin.duration == WorkingSpinner.period && spin.repeatCount == .infinity, "the spinner should orbit once every 1.2s, for good")
 
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .filling(bash), reduceMotion: false)
-        guard let fill = status.fillAnimation, let pulse = status.pulseAnimation else { throw TestFailure("a cast with a learned duration should fill the ring, then pulse") }
-        try expect(abs(fill.duration - 4) < 0.1 && (fill.toValue as? CGFloat) == 1, "2s into a 6s tool the ring should fill to full in 4s, got \(fill.duration)")
-        try expect(abs(pulse.beginTime - fill.beginTime - fill.duration) < 0.01, "the pulse should start when the ring is full")
-        try expect(pulse.timingFunction === Motion.breathingTimingFunction, "the ring's pulse should breathe on the breathing easing")
-        try expect(status.spinAnimation == nil, "a filling ring should not spin")
-
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: false)
-        try expect(status.flashAnimation != nil && status.spinAnimation != nil, "an ended cast should flash, then spin while still working")
-        try expect(status.flashAnimation?.duration == MotionStep.standard.seconds * Motion.slowdown, "the flash should fade over a standard step, got \(String(describing: status.flashAnimation?.duration))")
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .steady, reduceMotion: false)
-        try expect(status.flashAnimation == nil, "a ring with no cast to end should not flash")
-
-        let relearned = TrackerCast(tool: bash.tool, startedAt: bash.startedAt, typicalMS: 9000)
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .filling(relearned), reduceMotion: false)
-        try expect(status.flashAnimation == nil && status.fillAnimation != nil, "a new typical for the same call should re-target the fill, not flash")
-        let unlearned = TrackerCast(tool: bash.tool, startedAt: bash.startedAt, typicalMS: 0)
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning(unlearned), reduceMotion: false)
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .filling(bash), reduceMotion: false)
-        try expect(status.flashAnimation == nil && status.fillAnimation != nil, "a duration learned mid-call should start the fill, not flash")
-
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .filling(bash), reduceMotion: true)
-        try expect(status.fillAnimation != nil && status.pulseAnimation == nil, "reduce motion should keep the fill, with no pulse")
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: true)
-        try expect(status.spinAnimation == nil && status.flashAnimation == nil, "reduce motion should hold a full ring, with no flash")
+        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning, reduceMotion: true)
+        try expect(status.spinAnimation == nil, "reduce motion should hold a full ring")
         status.configure(geometry: geometry, color: AppPalette.trackerDone, ring: .none, finishColor: AppPalette.trackerDone, reduceMotion: true)
         try expect(status.exitAnimation == nil, "under reduce motion the ring should just go, with no exit")
 
         // Leaving work: the ring completes, flashes and fades into no ring; into a steady status it crossfades.
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: false)
+        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning, reduceMotion: false)
         try expect(status.exitAnimation == nil, "a working ring should not be exiting")
         status.configure(geometry: geometry, color: AppPalette.trackerDone, ring: .none, finishColor: AppPalette.trackerDone, reduceMotion: false)
         guard let exit = status.exitAnimation as? CAKeyframeAnimation else { throw TestFailure("a ring that stops working should play its exit") }
@@ -713,11 +685,11 @@ enum LogicSelfTests {
         try expect(status.spinAnimation == nil, "the spinner should stop as the ring exits")
         status.configure(geometry: geometry, color: AppPalette.trackerBlocked, ring: .steady, reduceMotion: false)
         try expect(status.exitAnimation == nil, "a ring with nothing to exit from should not play the exit")
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: false)
+        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning, reduceMotion: false)
         status.configure(geometry: geometry, color: AppPalette.trackerBlocked, ring: .steady, reduceMotion: false)
         try expect(status.layer?.animation(forKey: kCATransition)?.duration == step, "working into a steady status should crossfade over a standard step")
 
-        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: false)
+        status.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning, reduceMotion: false)
         status.configure(geometry: geometry, color: AppPalette.trackerDone, ring: .none, finishColor: AppPalette.trackerDone, reduceMotion: false)
         try expect(status.exitAnimation != nil, "the exit should be playing")
         window.contentView = nil
@@ -802,7 +774,7 @@ enum LogicSelfTests {
         func host<V: View>(_ subject: V, _ description: String) throws -> (subject: [TrackerPortraitStatusNSView], control: TrackerPortraitStatusNSView) {
             let hosting = NSHostingView(rootView: VStack {
                 subject
-                TrackerPortraitStatus(geometry: controlGeometry, color: AppPalette.accent, ring: .spinning(nil))
+                TrackerPortraitStatus(geometry: controlGeometry, color: AppPalette.accent, ring: .spinning)
             })
             hosting.frame = NSRect(x: 0, y: 0, width: 320, height: 240)
             let window = HeadlessWindow(size: CGSize(width: 320, height: 240))
@@ -828,14 +800,14 @@ enum LogicSelfTests {
         func plate(status: NSColor?, showsCursor: Bool = false) -> some View {
             TrackerNameplateBackground(
                 artwork: TrackerMasterPlate.artwork, rowHeight: TrackerMasterPlate.canvasSize.height, color: AppPalette.accent, showsCursor: showsCursor, isRecoloring: false,
-                statusColor: status, ring: status == nil ? .none : .spinning(nil), text: EmptyView()
+                statusColor: status, ring: status == nil ? .none : .spinning, text: EmptyView()
             )
         }
         let working = AppPalette.trackerWorking
         try expect(try host(plate(status: nil), "an idle plate").subject.isEmpty, "a plate with no active status should draw no status")
         let resting = try host(plate(status: working), "a working plate")
         try expect(resting.subject.count == 1, "a working plate should draw one status, got \(resting.subject.count)")
-        try expect(resting.subject[0].ringMode == .spinning(nil), "a working plate with no tool should spin its ring")
+        try expect(resting.subject[0].ringMode == .spinning, "a working plate should spin its ring")
         try expect(try host(plate(status: working, showsCursor: true), "a working plate under the cursor").subject.count == 1, "the cursor should not hide the status")
 
         func worker(_ id: String, state: String) -> TrackerRenderedSession {
@@ -5417,7 +5389,7 @@ enum LogicSelfTests {
 
         let status = TrackerPortraitStatusNSView(frame: NSRect(x: 40, y: 0, width: 40, height: 40))
         container.addSubview(status)
-        status.configure(geometry: TrackerPlateDesign.workerCircleStatus, color: AppPalette.accent, ring: .spinning(nil), reduceMotion: false)
+        status.configure(geometry: TrackerPlateDesign.workerCircleStatus, color: AppPalette.accent, ring: .spinning, reduceMotion: false)
         guard let trackerTurn = status.spinAnimation else {
             throw TestFailure("the tracker's working ring should turn")
         }
@@ -12442,15 +12414,29 @@ enum LogicSelfTests {
             AppPalette.chatPossession, notLike: AppPalette.trackerWorking, "the TUI badge"
         )
         for mode in ["headless", "", "future"] {
+            // The session id stands at the strip's right end instead: its ink is the meta colour, never the badge's teal.
             let bare = try tag(mode: mode)
-            try expect(inkEdges(bare, scale: scale, columns: badge, rows: rows, over: AppPalette.panel) == nil, "a worker in mode \"\(mode)\" should show no badge")
+            try expectInkColor(
+                brightestInk(bare, scale: scale, columns: CGFloat(badge.lowerBound)..<CGFloat(badge.upperBound)),
+                AppPalette.textMeta, notLike: AppPalette.chatPossession, "the strip's right end of a worker in mode \"\(mode)\""
+            )
         }
 
+        // The strip's right end, from the right: the TUI badge, `textGap`, the session id, `textGap`, the model line.
+        let idWidth = Int(WorkerItemMetrics.idWidth("w1"))
+        let gapWidth = Int(WorkerItemMetrics.textGap)
         let long = try tag(mode: "tui", model: String(repeating: "m", count: 80))
-        let gap = badgeStart - Int(WorkerItemMetrics.textGap) + 2..<badgeStart
-        try expect(inkEdges(long, scale: scale, columns: gap, rows: rows, over: AppPalette.panel) == nil, "the model line should stop \(WorkerItemMetrics.textGap) short of the badge")
+        let idRight = Int(rightEdge - WorkerItemMetrics.modeWidth) - gapWidth
+        let idLeft = idRight - idWidth
+        try expect(inkEdges(long, scale: scale, columns: idLeft..<idRight, rows: rows, over: AppPalette.panel) != nil, "a TUI worker's id should stand left of the badge")
+        try expect(inkEdges(long, scale: scale, columns: idRight + 2..<badgeStart, rows: rows, over: AppPalette.panel) == nil, "the id should stop \(gapWidth) short of the badge")
+        try expect(inkEdges(long, scale: scale, columns: idLeft - gapWidth + 2..<idLeft, rows: rows, over: AppPalette.panel) == nil, "the model line should stop \(gapWidth) short of the id")
+        try expect(inkEdges(long, scale: scale, columns: idLeft - gapWidth - 14..<idLeft - gapWidth, rows: rows, over: AppPalette.panel) != nil, "and run up to that gap")
         let bareLong = try tag(mode: "headless", model: String(repeating: "m", count: 80))
-        try expect(inkEdges(bareLong, scale: scale, columns: gap, rows: rows, over: AppPalette.panel) != nil, "with no badge the model line should run on into that gap")
+        let bareIdLeft = Int(rightEdge) - idWidth
+        try expect(inkEdges(bareLong, scale: scale, columns: bareIdLeft..<Int(rightEdge), rows: rows, over: AppPalette.panel) != nil, "with no badge the id stands at the strip's right end")
+        try expect(inkEdges(bareLong, scale: scale, columns: bareIdLeft - gapWidth + 2..<bareIdLeft, rows: rows, over: AppPalette.panel) == nil, "and the model line stops \(gapWidth) short of it")
+        try expect(inkEdges(bareLong, scale: scale, columns: idLeft - gapWidth - 14..<idLeft - gapWidth, rows: rows, over: AppPalette.panel) != nil, "with no badge the model line runs on past where the badge's id would stand")
     }
 
     /// The tag stands in the bottom block, `inset` over the panel's bottom, and the feed ends where the block begins, so its lines never run
@@ -12500,7 +12486,7 @@ enum LogicSelfTests {
         try expect(chippedFeed.map { abs($0.top - chipHeight) <= 0.5 } == true,
                    "the feed should start under the chip row (\(chipHeight) down), got \(String(describing: chippedFeed))")
         // The band is as tall as the tag or the focused familiar, whichever is taller, and the feed ends over it.
-        try expect(chippedFeed.map { $0.fromBottom >= WorkerPlateDesign.height + WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset - 0.5 } == true,
+        try expect(chippedFeed.map { $0.fromBottom >= WorkerPlateDesign.height + WorkerLogTabMetrics.bandGap + TextTabMetrics.height + WorkerLogTabMetrics.bottomInset - 0.5 } == true,
                    "the feed should end over the tag and the pill row, got \(String(describing: chippedFeed))")
 
         let bare = try host(chip: false)
@@ -12516,7 +12502,7 @@ enum LogicSelfTests {
         func height(_ size: WorkerLogSpriteSize) -> CGFloat {
             WorkerLogFamiliarMetrics(classID: "wizard", size: size, displayScale: scale)?.height ?? 0
         }
-        let rest = WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset
+        let rest = WorkerLogTabMetrics.bandGap + TextTabMetrics.height + WorkerLogTabMetrics.bottomInset
         let focusBand = max(WorkerPlateDesign.height, height(.focus))
         try expect(chippedFeed.map { abs($0.fromBottom - (focusBand + rest)) <= 0.5 } == true,
                    "on a worker's tab the feed should end \(focusBand + rest) above the panel's bottom, exactly over the plate or the familiar, got \(String(describing: chippedFeed))")
@@ -12580,8 +12566,8 @@ enum LogicSelfTests {
             throw TestFailure("the wizard's familiar should have art")
         }
         let band = max(tab.height, WorkerLogTabMetrics.markerHeight)
-        try expect(abs(rect(strip).height - (band + WorkerLogTabMetrics.bandGap + PillTabMetrics.height)) <= 0.5,
-                   "the strip should stay as tall as the band, the gap and the pills (\(band + WorkerLogTabMetrics.bandGap + PillTabMetrics.height)), got \(rect(strip).height)")
+        try expect(abs(rect(strip).height - (band + WorkerLogTabMetrics.bandGap + TextTabMetrics.height)) <= 0.5,
+                   "the strip should stay as tall as the band, the gap and the pills (\(band + WorkerLogTabMetrics.bandGap + TextTabMetrics.height)), got \(rect(strip).height)")
         // Open at the top: the scroll view, its clip view and its document cut nothing; the mask cuts the sides.
         try expect(!strip.clipsToBounds && !strip.contentView.clipsToBounds && strip.documentView?.clipsToBounds == false, "the strip's scroll view should be open at the top")
         let reach = tab.reach
@@ -12680,7 +12666,7 @@ enum LogicSelfTests {
         func height(_ size: WorkerLogSpriteSize) -> CGFloat {
             WorkerLogFamiliarMetrics(classID: "wizard", size: size, displayScale: scale)?.height ?? 0
         }
-        let rest = WorkerLogTabMetrics.bandGap + PillTabMetrics.height + WorkerLogTabMetrics.bottomInset
+        let rest = WorkerLogTabMetrics.bandGap + TextTabMetrics.height + WorkerLogTabMetrics.bottomInset
         let allBand = max(height(.tab), WorkerLogTabMetrics.markerHeight)
         let focusBand = max(WorkerPlateDesign.height, height(.focus))
         try expect(focusBand > allBand, "the worker tab's band should be taller than All's here, or the test sees nothing")
@@ -12732,7 +12718,7 @@ enum LogicSelfTests {
         try expect(isEntering(stage.focusFamiliar(of: "a", at: clock.now), at: seconds / 2), "and plays on with the clock")
         observe(["a", "b"])
         let first = WorkerLogSpriteStage.Entry(worker: WorkerLogWorker(id: "a", name: "a"), familiar: nil, isLeaving: false)
-        try expect(isEntering(stage.pillFamiliar(of: first, phase: stage.tabsMotion.phase(of: "a", at: clock.now), at: clock.now), at: seconds / 2),
+        try expect(isEntering(stage.tabFamiliar(of: first, phase: stage.tabsMotion.phase(of: "a", at: clock.now), at: clock.now), at: seconds / 2),
                    "a second worker's arrival takes the rest of it to the first familiar's pill")
         try expect(stage.focusFamiliar(of: "a", at: clock.now) == .hidden, "and nothing stands beside the tag")
         clock.now += seconds + MotionStep.standard.seconds
@@ -12751,7 +12737,7 @@ enum LogicSelfTests {
 
     /// The pill row alone (no band over it) at the panel's width, over the panel fill, selecting `selected`. Assign `rootView` to change it.
     private static func tabRowHost(workers: [WorkerLogWorker], selected: String?) throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, size: CGSize) {
-        let size = CGSize(width: DockWidthPreference.panelWidth, height: PillTabMetrics.height)
+        let size = CGSize(width: DockWidthPreference.panelWidth, height: TextTabMetrics.height)
         let hosting = NSHostingView(rootView: tabRow(workers: workers, selected: selected))
         hosting.frame = NSRect(origin: .zero, size: size)
         let window = HeadlessWindow(size: size)
@@ -12769,7 +12755,7 @@ enum LogicSelfTests {
         return AnyView(
             WorkerLogTabRow(
                 workers: workers, selectedID: selected, areaFocused: true, stage: stage, bandHeight: 0,
-                masterPortrait: nil, positions: WorkerLogTabPositions(), onSelect: { _ in }
+                agentStack: [], positions: WorkerLogTabPositions(), onSelect: { _ in }
             ).background(AppPalette.panel.swiftUI)
         )
     }
@@ -12987,7 +12973,7 @@ enum LogicSelfTests {
         }
         let frames = all.map(frame).sorted { $0.minY < $1.minY }
         let (row, feed) = (frames[0], frames[1])
-        try expect(row.height == PillTabMetrics.height, "the tab row should be \(PillTabMetrics.height) high with no familiars over it, got \(row.height)")
+        try expect(row.height == TextTabMetrics.height, "the tab row should be \(TextTabMetrics.height) high with no familiars over it, got \(row.height)")
         try expect(abs(row.minY - WorkerLogTabMetrics.bottomInset) < 0.5, "the row should end \(WorkerLogTabMetrics.bottomInset) above the panel's bottom, got \(row.minY)")
         try expect(abs(feed.minY - row.maxY) < 0.5, "the feed should end where the row begins, got its bottom at \(feed.minY) over the row's top at \(row.maxY)")
         try expect(feed.width == DockWidthPreference.panelWidth, "the feed should span the panel, got \(feed.width)")

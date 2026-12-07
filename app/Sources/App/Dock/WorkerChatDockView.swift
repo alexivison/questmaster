@@ -19,8 +19,11 @@ enum WorkerChatMetrics {
     static let logoSide: CGFloat = 15
     /// Wrapped lines start this far in from the item's left edge, under the time.
     static let wrapIndent = Space.item
-    /// Where the name starts on the first line, measured from the wrapped lines' left edge.
-    static let nameLead: CGFloat = timeColumnWidth + logoColumnWidth - wrapIndent
+    /// Where the text starts on the first line of a line with no name (a worker's own tab), measured from the wrapped lines' left edge:
+    /// the column the logo stands in when there is one.
+    static let textLead: CGFloat = timeColumnWidth - wrapIndent
+    /// Where the name starts on the first line, measured from the wrapped lines' left edge: past the logo.
+    static let nameLead: CGFloat = textLead + logoColumnWidth
     /// The design sets the time about half a point above the name's baseline.
     static let timeLift: CGFloat = 0.5
 
@@ -73,14 +76,14 @@ enum WorkerChatMetrics {
 }
 
 /// The worker log dock: the filter's chip, a chronological feed, newest at the bottom, then the bottom block: the worker tag with its
-/// familiar beside it (with a worker's tab selected, or a master's only worker) and the pill tabs, each worker's familiar standing on its
-/// pill on the All tab. The filter's dropdown hangs `Space.row` under the top bar at the right, over the chip and the feed; a click on
+/// familiar beside it (with a worker's tab selected, or a master's only worker) and the tab tabs, each worker's familiar standing on its
+/// tab on the All tab. The filter's dropdown hangs `Space.row` under the top bar at the right, over the chip and the feed; a click on
 /// either closes it.
 struct WorkerChatDockView: View {
     let store: WorkerChatStore
     /// Whether the panel has the keys, which the selected tab follows.
     let areaFocused: Bool
-    /// Runs a session action on a worker; the pill's context menu asks for Edit Session.
+    /// Runs a session action on a worker; the tab's context menu asks for Edit Session.
     let onSessionAction: (WorkerLogSessionAction, String) -> Bool
 
     @State private var stage: WorkerLogSpriteStage
@@ -166,7 +169,7 @@ struct WorkerChatDockView: View {
 
     private var focusMetrics: WorkerLogFamiliarMetrics? { familiarMetrics(.focus) }
 
-    /// The band over the pill row: exactly as tall as the highest thing in it, so the feed's last line stands `WorkerChatMetrics.inset` (the feed's
+    /// The band over the tab row: exactly as tall as the highest thing in it, so the feed's last line stands `WorkerChatMetrics.inset` (the feed's
     /// own bottom padding, 20) above that thing's top. On a worker's tab (or for a lone worker) the plate's disc or the focus-size familiar beside
     /// it; on All the resting familiars at the tab size, or the master's marker (`WorkerLogSprite.bandHeight`, Core).
     private func bandHeight(showsTag: Bool) -> CGFloat {
@@ -198,7 +201,7 @@ struct WorkerChatDockView: View {
         guard store.showsTabs else {
             return band
         }
-        return band + (band > 0 ? WorkerLogTabMetrics.bandGap : 0) + PillTabMetrics.height
+        return band + (band > 0 ? WorkerLogTabMetrics.bandGap : 0) + TextTabMetrics.height
     }
 
     private var bottomInset: CGFloat {
@@ -231,14 +234,16 @@ struct WorkerChatDockView: View {
                             areaFocused: areaFocused,
                             stage: stage,
                             bandHeight: band,
-                            masterPortrait: stage.familiars.first.flatMap { SessionClass(id: $0.classID) }.map(SessionPortrait.familiar),
+                            agentStack: store.agentStack,
                             positions: positions,
                             onSelect: store.selectWorker,
                             onEditSession: { _ = onSessionAction(.edit, $0) }
                         )
                         .padding(.horizontal, WorkerLogTabMetrics.sideInset)
                     }
-                    focusLayer(band: band, at: now)
+                    // The tag stands under both familiars, so their art draws over it.
+                    tagLayer(band: band)
+                    focusFamiliarLayer(band: band, at: now)
                     movingFamiliar(band: band, at: now)
                 }
                 .coordinateSpace(name: WorkerLogTabMetrics.space)
@@ -249,23 +254,14 @@ struct WorkerChatDockView: View {
         }
     }
 
-    /// The worker tag with its familiar left of it, in the top of the band.
+    /// The worker tag, in the top of the band, a familiar's column (`focusColumn`) from the left edge when its familiar stands beside it. The
+    /// familiar itself is `focusFamiliarLayer`, drawn over the tag.
     @ViewBuilder
-    private func focusLayer(band: CGFloat, at now: TimeInterval) -> some View {
+    private func tagLayer(band: CGFloat) -> some View {
         if let tag = store.tag {
             HStack(alignment: .top, spacing: WorkerLogTabMetrics.familiarToPlate) {
                 if focusColumn > 0 {
-                    Color.clear
-                        .frame(width: focusColumn, height: band)
-                        .overlay(alignment: .bottom) {
-                            if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }) {
-                                switch stage.focusFamiliar(of: tag.worker.id, at: now) {
-                                case .hidden: EmptyView()
-                                case .standing: WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale)
-                                case .entering(let elapsed): WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale, entrance: elapsed)
-                                }
-                            }
-                        }
+                    Color.clear.frame(width: focusColumn, height: band)
                 }
                 // One view per worker: switching workers shows the new worker's ring as it is, with no exit or crossfade
                 // carried over from the worker shown before, as switching tabs does.
@@ -278,7 +274,29 @@ struct WorkerChatDockView: View {
         }
     }
 
-    /// The familiar on its way from its pill to the tag, drawn over the block. It leaves its pill where the pill stood when the tab was
+    /// The familiar beside the tag, in its column and standing on the band's bottom. It draws in front of the tag, so a bubble, an effect or an
+    /// entrance that reaches over the plate is on top of it, and takes no hits, so a click on the plate under it reaches the plate.
+    @ViewBuilder
+    private func focusFamiliarLayer(band: CGFloat, at now: TimeInterval) -> some View {
+        if let tag = store.tag, focusColumn > 0 {
+            Color.clear
+                .frame(width: focusColumn, height: band)
+                .overlay(alignment: .bottom) {
+                    if let familiar = stage.familiars.first(where: { $0.id == tag.worker.id }) {
+                        switch stage.focusFamiliar(of: tag.worker.id, at: now) {
+                        case .hidden: EmptyView()
+                        case .standing: WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale)
+                        case .entering(let elapsed): WorkerLogFamiliarView(familiar: familiar, size: .focus, displayScale: displayScale, entrance: elapsed)
+                        }
+                    }
+                }
+                .padding(.leading, WorkerLogTabMetrics.familiarLeading)
+                .frame(maxWidth: .infinity, minHeight: band, maxHeight: band, alignment: .topLeading)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// The familiar on its way from its tab to the tag, drawn over the block (the tag included) and taking no hits. It leaves its tab where the tab stood when the tab was
     /// selected, and it steps through the designed sizes along the way (`Slide.artIndex`). Its feet stand on the band's bottom, which rises with it.
     @ViewBuilder
     private func movingFamiliar(band: CGFloat, at now: TimeInterval) -> some View {
@@ -292,6 +310,7 @@ struct WorkerChatDockView: View {
                 )
                 WorkerLogFamiliarView(familiar: familiar, size: size, displayScale: displayScale)
                     .offset(x: point.x - metrics.width / 2, y: point.y - metrics.height)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -586,7 +605,11 @@ struct WorkerChatLineView: View {
             .padding(.leading, WorkerChatMetrics.wrapIndent)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topLeading) { time }
-            .overlay(alignment: .topLeading) { logo }
+            .overlay(alignment: .topLeading) {
+                if line.showsName {
+                    logo
+                }
+            }
             .contentShape(Rectangle())
             .onTapGesture {
                 if opensOnClick {
@@ -602,11 +625,12 @@ struct WorkerChatLineView: View {
             .offset(y: -WorkerChatMetrics.timeLift)
     }
 
-    /// A space kerned out to the name leads the first line. It sits on the first line only, so wrapped lines
-    /// start at the block's left edge and run under the time. The kerning tops the space up to the full lead.
+    /// A space kerned out to the name (or, with no name, to the text's column) leads the first line. It sits on the first line only, so
+    /// wrapped lines start at the block's left edge and run under the time. The kerning tops the space up to the full lead.
     private var text: Text {
-        line.segments.reduce(
-            Text(" ").font(chatFont.swiftUI).kerning(WorkerChatMetrics.nameLead - spaceAdvance)
+        let lead = line.showsName ? WorkerChatMetrics.nameLead : WorkerChatMetrics.textLead
+        return line.segments.reduce(
+            Text(" ").font(chatFont.swiftUI).kerning(lead - spaceAdvance)
         ) { text, segment in
             text + Text(segment.text)
                 .font(font(for: segment.style).swiftUI)

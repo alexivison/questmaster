@@ -53,7 +53,7 @@ public enum WorkerChatLineKind: Equatable, Sendable {
     }
 }
 
-/// One feed entry: its HH:MM time, the agent whose logo it shows, and its text runs. `workerID` and `action` are what
+/// One feed entry: its HH:MM time, the agent whose logo it shows (unless `showsName` is off), and its text runs. `workerID` and `action` are what
 /// the log filter matches, and `kind` is what the compact view cuts by; a line drawn outside the store (a fixture) leaves
 /// them at their defaults.
 public struct WorkerChatLine: Identifiable, Equatable {
@@ -64,6 +64,9 @@ public struct WorkerChatLine: Identifiable, Equatable {
     public let workerID: String
     public let action: WorkerLogAction
     public let kind: WorkerChatLineKind
+    /// Whether the line leads with its agent's logo and the worker's name. False on a worker's own tab: every line there is that
+    /// worker's, so the line shows its time and its text, and the text starts where the logo would.
+    public let showsName: Bool
 
     public init(
         id: String,
@@ -72,7 +75,8 @@ public struct WorkerChatLine: Identifiable, Equatable {
         segments: [WorkerChatSegment],
         workerID: String = "",
         action: WorkerLogAction = .message,
-        kind: WorkerChatLineKind = .speech
+        kind: WorkerChatLineKind = .speech,
+        showsName: Bool = true
     ) {
         self.id = id
         self.time = time
@@ -81,6 +85,7 @@ public struct WorkerChatLine: Identifiable, Equatable {
         self.workerID = workerID
         self.action = action
         self.kind = kind
+        self.showsName = showsName
     }
 }
 
@@ -197,13 +202,15 @@ public enum WorkerChatLineBuilder {
     /// the two show as one line; other workers' lines in between leave the fold open, and any other record of the
     /// worker, a status other than working included, closes it. A blocked call (`guardBlock`) is an ordinary non-action
     /// line: it closes the worker's fold and breaks another worker's run, as a status line does.
-    /// `home` is the folder every line shows as `~`.
+    /// `home` is the folder every line shows as `~`. `showsNames` is false on a worker's own tab, where every line is that worker's:
+    /// a line then leads with its verb or text, not the worker's name.
     static func build(
         from records: [WorkerChatRecord],
         names: [String: String],
         agents: [String: String],
         calendar: Calendar,
-        home: String
+        home: String,
+        showsNames: Bool = true
     ) -> WorkerChatLineBuild {
         var drafts: [Draft] = []
         var openRuns: [String: Int] = [:]
@@ -246,16 +253,29 @@ public enum WorkerChatLineBuilder {
                     time: timeLabel(draft.timestamp, calendar: calendar),
                     agent: agents[draft.workerID] ?? "",
                     segments: abbreviatingHome(
-                        [WorkerChatSegment(displayName(names[draft.workerID] ?? draft.workerID) + ":", .name)] + segments(for: draft.body),
+                        lead(name: displayName(names[draft.workerID] ?? draft.workerID), shown: showsNames, then: segments(for: draft.body)),
                         home: home
                     ),
                     workerID: draft.workerID,
                     action: draft.action,
-                    kind: draft.kind
+                    kind: draft.kind,
+                    showsName: showsNames
                 )
             },
             sources: drafts.map(\.sources)
         )
+    }
+
+    /// The line's segments: the worker's name, then `body`, or with no name `body` alone, whose first run drops the space the name
+    /// would have been followed by.
+    private static func lead(name: String, shown: Bool, then body: [WorkerChatSegment]) -> [WorkerChatSegment] {
+        guard !shown else {
+            return [WorkerChatSegment(name + ":", .name)] + body
+        }
+        guard let first = body.first, first.text.hasPrefix(" ") else {
+            return body
+        }
+        return [WorkerChatSegment(String(first.text.dropFirst()), first.style)] + body.dropFirst()
     }
 
     private static func recordDraft(_ record: WorkerChatRecord) -> Draft {

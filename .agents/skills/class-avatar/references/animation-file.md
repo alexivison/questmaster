@@ -20,7 +20,7 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   and the effects export, copying each PNG byte for byte under the app's frame names. Fire and Lightning Elementals ship without effect
   layers until their export arrives. Its top-level `scale` is its size in percent of one art pixel per point, decimals allowed (50 when absent; the designed familiars
   are 46.5 to 82, the War Hound 82). The sprite converter (private sprites repo) still
-  emits a `company` object (`{"pitch", "capacity"}`) and a class's `head` box; the app reads neither (the Worker Log sizes a pill from the
+  emits a `company` object (`{"pitch", "capacity"}`) and a class's `head` box; the app reads neither (the Worker Log sizes a tab from the
   figure's own resting box), so they are stripped from the bundled files, and copying converter output back in needs them stripped again. Each familiar has a `company/` folder with one subfolder per
   small size, `1.5x`, `1.25x` and `1x` (the designed size), which the Worker Log draws (the folder keeps its old name). Each subfolder holds the same frame names on the 2x device grid at that size's
   scale (each frame `round(260 x 2 x scale)` by `round(188 x 2 x scale)` pixels, palette-snapped) and its own `animation.json`, whose
@@ -38,7 +38,7 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   poses. Effect layers and the
   attached worker use their original frames. A class's file omits `scale`.
 - **Entrance:** a familiar's small size (`company/<size>/animation.json`) may carry `entrance`, the animation it plays when a worker
-  joins the Worker Log (`TrackerAvatarEntrance`, Core; the log plays the 1x size's on a pill and the 1.5x size's beside a lone worker's plate). `tick` is the authored 0.05 s; the app divides it by `playbackSpeed` (1.15) as it reads the file, as it divides every step's seconds, so a
+  joins the Worker Log (`TrackerAvatarEntrance`, Core; the log plays the 1x size's on a tab and the 1.5x size's beside a lone worker's plate). `tick` is the authored 0.05 s; the app divides it by `playbackSpeed` (1.15) as it reads the file, as it divides every step's seconds, so a
   tick plays at about 0.043 s. `parts` names the figure's drawn parts, each a track of
   one step per tick: `null` hides the part that tick, or an object with `image` (a PNG in the size's folder, `01-idle-f1.png` when absent), `dx`
   and `dy` (the image's top left on the canvas in device pixels, even so the moves stay on the 1 pt grid) and `rect` (`[x0, y0, x1, y1]`, the
