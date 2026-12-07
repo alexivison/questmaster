@@ -33,8 +33,10 @@ type Options struct {
 	Days   int
 	DryRun bool
 	// LegacyRoot is the parent of old-layout runtime directories (/tmp for the
-	// real state root); empty skips them. Tests leave it empty so they never scan
-	// or remove real /tmp paths.
+	// real state root); empty skips them. It is never scanned: only the
+	// <LegacyRoot>/<id> of a manifest pruned in this run, one that records no
+	// runtime_dir, is removed. Tests leave it empty or point it at a temporary
+	// directory so they never remove real /tmp paths.
 	LegacyRoot string
 	// LegacyShims also prunes app-authored legacy shim directories that no live
 	// manifest uses.
@@ -175,29 +177,16 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 			}
 		}
 	}
-	for _, parent := range []struct {
-		path   string
-		legacy bool
-	}{
-		{path: filepath.Join(root, "runtime")},
-		{path: legacyRoot, legacy: true},
-	} {
-		if parent.path == "" {
-			continue
-		}
-		var info os.FileInfo
-		if parent.legacy {
-			// /tmp is a symlink on macOS; only this parent may be followed.
-			info, err = os.Stat(parent.path)
-		} else {
-			info, err = os.Lstat(parent.path)
-		}
-		if err != nil || !info.IsDir() {
-			continue
-		}
-		dirs, err := os.ReadDir(parent.path)
+	// Runtime directories with no manifest are pruned only under the state
+	// root's own runtime directory. The legacy root (/tmp) is never scanned:
+	// any qm-* name passes IsValidSessionID there, including the daemon's own
+	// socket directory and other tools' scratch directories. A legacy runtime
+	// directory goes only with the manifest that records it
+	// (pruneRecordedRuntimeDir).
+	if runtimeRoot := filepath.Join(root, "runtime"); isDir(runtimeRoot) {
+		dirs, err := os.ReadDir(runtimeRoot)
 		if err != nil {
-			return result, fmt.Errorf("read runtime dir %s: %w", parent.path, err)
+			return result, fmt.Errorf("read runtime dir %s: %w", runtimeRoot, err)
 		}
 		for _, dir := range dirs {
 			id := dir.Name()
@@ -207,7 +196,7 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 			if _, err := os.Lstat(filepath.Join(root, id+".json")); !os.IsNotExist(err) && !wouldDelete[id] {
 				continue
 			}
-			pruneRuntimePath(&result, seen, filepath.Join(parent.path, id), dryRun)
+			pruneRuntimePath(&result, seen, filepath.Join(runtimeRoot, id), dryRun)
 		}
 	}
 	result.DroppedWatches, err = state.DropPullRequestWatches(root, func(id string) bool {
@@ -321,4 +310,10 @@ func pruneRuntimePath(result *Result, seen map[string]bool, path string, dryRun 
 		result.Paths = append(result.Paths, path)
 		result.Pruned++
 	}
+}
+
+// isDir reports whether path is a directory, without following a final symlink.
+func isDir(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
 }
