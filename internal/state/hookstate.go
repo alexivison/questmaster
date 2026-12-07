@@ -1670,42 +1670,110 @@ func lockFile(ctx context.Context, lockPath string) (func(), error) {
 	return lockFileMode(ctx, lockPath, syscall.LOCK_EX)
 }
 
+// lockFileMode is lockFile with the flock mode chosen. It creates the file.
 func lockFileMode(ctx context.Context, lockPath string, mode int) (func(), error) {
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		return nil, fmt.Errorf("open: %w", err)
-	}
-	fd := int(f.Fd())
-	unlock := func() {
-		syscall.Flock(fd, syscall.LOCK_UN) //nolint:errcheck
-		f.Close()
-	}
+	return openLock(ctx, lockPath, mode, true)
+}
+
+// openLock takes a flock of mode on lockPath, creating the file only when
+// create is set (without it a missing file is an error wrapping
+// os.ErrNotExist). The lock is only ever returned on the file that is at
+// lockPath: removeLockFile deletes lock files, and a caller that was blocked
+// on the old file while it was removed would otherwise hold a lock nobody else
+// can see, beside a newcomer that created a fresh file. acquireLock retries
+// onto the new file instead.
+func openLock(ctx context.Context, lockPath string, mode int, create bool) (func(), error) {
 	if _, bounded := ctx.Deadline(); !bounded {
-		if err := syscall.Flock(fd, mode); err != nil {
-			f.Close()
-			return nil, err
-		}
-		return unlock, nil
-	}
-	granted := make(chan error, 1)
-	go func() { granted <- syscall.Flock(fd, mode) }()
-	select {
-	case err := <-granted:
+		f, err := acquireLock(lockPath, mode, create)
 		if err != nil {
-			f.Close()
 			return nil, err
 		}
-		return unlock, nil
+		return func() { unlockFile(f) }, nil
+	}
+	type result struct {
+		f   *os.File
+		err error
+	}
+	granted := make(chan result, 1)
+	go func() {
+		f, err := acquireLock(lockPath, mode, create)
+		granted <- result{f, err}
+	}()
+	select {
+	case r := <-granted:
+		if r.err != nil {
+			return nil, r.err
+		}
+		return func() { unlockFile(r.f) }, nil
 	case <-ctx.Done():
 		go func() {
-			if <-granted == nil {
-				unlock()
-				return
+			if r := <-granted; r.err == nil {
+				unlockFile(r.f)
 			}
-			f.Close()
 		}()
 		return nil, ctx.Err()
 	}
+}
+
+// acquireLock opens lockPath and flocks it, starting again whenever the
+// locked file is no longer the one at the path (it was removed, or removed and
+// recreated, while this call waited).
+func acquireLock(lockPath string, mode int, create bool) (*os.File, error) {
+	flags := os.O_RDWR
+	if create {
+		flags |= os.O_CREATE
+	}
+	for {
+		f, err := os.OpenFile(lockPath, flags, 0o644)
+		if err != nil {
+			return nil, fmt.Errorf("open: %w", err)
+		}
+		if err := syscall.Flock(int(f.Fd()), mode); err != nil {
+			f.Close()
+			return nil, err
+		}
+		if lockFileIsAtPath(f, lockPath) {
+			return f, nil
+		}
+		unlockFile(f)
+	}
+}
+
+func lockFileIsAtPath(f *os.File, lockPath string) bool {
+	held, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	atPath, err := os.Stat(lockPath)
+	return err == nil && os.SameFile(held, atPath)
+}
+
+func unlockFile(f *os.File) {
+	syscall.Flock(int(f.Fd()), syscall.LOCK_UN) //nolint:errcheck
+	f.Close()
+}
+
+// removeLockFile removes lockPath while holding an exclusive lock on it, but
+// only when removable, called under that lock, says so. A missing file is not
+// an error. Anyone waiting on the file finds it gone once granted and reopens
+// the path (acquireLock), so two holders never share one lock name. ctx bounds
+// the wait for a lock someone else holds.
+func removeLockFile(ctx context.Context, lockPath string, removable func() bool) (bool, error) {
+	unlock, err := openLock(ctx, lockPath, syscall.LOCK_EX, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	if !removable() {
+		return false, nil
+	}
+	if err := os.Remove(lockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	return true, nil
 }
 
 // withStateLock runs fn holding the per-session state lock, however long the

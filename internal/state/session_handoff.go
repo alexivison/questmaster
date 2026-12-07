@@ -91,7 +91,7 @@ func (s *Store) WithHandoffLock(ctx context.Context, masterID string, exclusive 
 	if exclusive {
 		mode = syscall.LOCK_EX
 	}
-	unlock, err := lockFileMode(ctx, filepath.Join(s.root, masterID+".handoff.lock"), mode)
+	unlock, err := lockFileMode(ctx, s.handoffLockPath(masterID), mode)
 	if err != nil {
 		return fmt.Errorf("lock handoff for %s: %w", masterID, err)
 	}

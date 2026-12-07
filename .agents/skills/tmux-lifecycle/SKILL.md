@@ -263,8 +263,8 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   ended while its answer was being written (Pi timed the dialog out, the run was
   stopping) has nothing to take the answer, so the reply is `answered: false` and
   the text is delivered as an ordinary message.
-- **Delivery lock** (`Store.WithDeliveryLock`, `<id>.delivery.lock`, never
-  removed) serializes one worker's deliveries against its switch to the TUI. It is
+- **Delivery lock** (`Store.WithDeliveryLock`, `<id>.delivery.lock`, removed
+  only with its session, `references/prune.md`) serializes one worker's deliveries against its switch to the TUI. It is
   the innermost lock: after the handoff lock (shared for deliveries) and the
   lifecycle lock. `message` takes it around every send and re-reads the manifest
   once it holds it, so a message that waited out a switch sees the mode the switch

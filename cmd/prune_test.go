@@ -158,7 +158,7 @@ func TestClassBackfillPreservesOldManifestRecencyForPrune(t *testing.T) {
 	if err != nil {
 		t.Fatalf("prune old manifest: %v", err)
 	}
-	if result.Pruned != 1 || len(result.Paths) != 1 || result.Paths[0] != manifestPath {
+	if result.Pruned != 2 || len(result.Paths) != 2 || result.Paths[0] != manifestPath || result.Paths[1] != manifestPath+".lock" {
 		t.Fatalf("prune result = %#v, want old manifest candidate", result)
 	}
 }
@@ -602,7 +602,7 @@ func TestPrune_JSONDryRun(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("prune output is not JSON: %v\n%s", err, out)
 	}
-	if got.Days != defaultPruneDays || !got.DryRun || got.Pruned != 1 || len(got.Paths) != 1 {
+	if got.Days != defaultPruneDays || !got.DryRun || got.Pruned != 2 || len(got.Paths) != 2 {
 		t.Fatalf("prune JSON mismatch: %#v", got)
 	}
 	if _, err := store.Read("qm-stale"); err != nil {
@@ -873,5 +873,72 @@ func TestPruneAutoLeavesAnUnparsableFile(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != "{" {
 		t.Fatalf("file changed: %q", data)
+	}
+}
+
+func writeLockFiles(t *testing.T, store *state.Store, id string) []string {
+	t.Helper()
+	paths := store.SessionLockPaths(id)
+	for _, p := range paths {
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return paths
+}
+
+func TestPruneRemovesLockFilesOfSessionsWithoutManifest(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv(state.StateRootEnv, root)
+	store, err := state.NewStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := 10 * 24 * time.Hour
+	gone := writeLockFiles(t, store, "qm-gone") // deleted long ago
+	for _, p := range gone {
+		if err := os.Chtimes(p, time.Now().Add(-old), time.Now().Add(-old)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh := writeLockFiles(t, store, "qm-fresh")   // no manifest yet, locks younger than the cutoff
+	live := writeLockFiles(t, store, "qm-live")     // no manifest, but tmux has it
+	recent := writeLockFiles(t, store, "qm-recent") // manifest too young to prune
+	pruned := writeLockFiles(t, store, "qm-pruned") // manifest pruned in this run
+	writeManifestFile(t, root, "qm-recent", map[string]any{"session_id": "qm-recent", "cwd": "/tmp"}, time.Hour)
+	writeManifestFile(t, root, "qm-pruned", map[string]any{"session_id": "qm-pruned", "cwd": "/tmp"}, old)
+	if err := os.WriteFile(filepath.Join(root, "notes.lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live": true}})
+	legacyRoot := filepath.Join(t.TempDir(), "legacy")
+
+	dry, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, true, legacyRoot, testPruneRouter(store, client))
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range append(append([]string(nil), gone...), pruned...) {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s should be removed: %v", p, err)
+		}
+	}
+	for _, p := range append(append(append(append([]string(nil), live...), recent...), fresh...), filepath.Join(root, "notes.lock")) {
+		if _, err := os.Lstat(p); err != nil {
+			t.Fatalf("%s must stay: %v", p, err)
+		}
+	}
+	want := append(append([]string{filepath.Join(root, "qm-pruned.json")}, gone...), pruned...)
+	if strings.Join(sorted(real.Paths), "\n") != strings.Join(sorted(want), "\n") || real.Pruned != len(want) {
+		t.Fatalf("real run paths:\n%v\nwant:\n%v", sorted(real.Paths), sorted(want))
+	}
+	if strings.Join(sorted(dry.Paths), "\n") != strings.Join(sorted(real.Paths), "\n") || dry.Pruned != real.Pruned {
+		t.Fatalf("dry-run paths differ from real run:\n%v\n%v", sorted(dry.Paths), sorted(real.Paths))
+	}
+	if again, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client)); err != nil || again.Pruned != 0 {
+		t.Fatalf("second run = %#v, %v", again, err)
 	}
 }

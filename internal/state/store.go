@@ -69,9 +69,10 @@ func (s *Store) manifestPath(sessionID string) string {
 	return filepath.Join(s.root, sessionID+".json")
 }
 
-// Lock files are never removed. flock locks the open file, not the path: a
-// caller blocked on a removed file and a newcomer that creates a fresh one
-// would both hold the lock.
+// A session's four lock files (see SessionLockPaths) are removed only by
+// RemoveSessionLocks. flock locks the open file, not the path, so every lock
+// goes through lockFileMode, which retries when the file it locked is no longer
+// the one at the path.
 func (s *Store) lockPath(sessionID string) string {
 	return filepath.Join(s.root, sessionID+".json.lock")
 }
@@ -98,6 +99,10 @@ func (s *Store) WithLifecycleLockContext(ctx context.Context, sessionID string, 
 	return withFileLockContext(ctx, s.lifecycleLockPath(sessionID), fn)
 }
 
+func (s *Store) handoffLockPath(sessionID string) string {
+	return filepath.Join(s.root, sessionID+".handoff.lock")
+}
+
 func (s *Store) deliveryLockPath(sessionID string) string {
 	return filepath.Join(s.root, sessionID+".delivery.lock")
 }
@@ -115,6 +120,74 @@ func (s *Store) WithDeliveryLock(ctx context.Context, sessionID string, fn func(
 		return fmt.Errorf("create state root: %w", err)
 	}
 	return withFileLockContext(ctx, s.deliveryLockPath(sessionID), fn)
+}
+
+// SessionLockPaths lists the lock files a session can leave in the state root,
+// in the order RemoveSessionLocks takes them: lifecycle, handoff, delivery, then
+// the manifest lock. The files that exist are a subset.
+func (s *Store) SessionLockPaths(sessionID string) []string {
+	return []string{
+		s.lifecycleLockPath(sessionID),
+		s.handoffLockPath(sessionID),
+		s.deliveryLockPath(sessionID),
+		s.lockPath(sessionID),
+	}
+}
+
+// ExistingSessionLocks returns the paths from SessionLockPaths that exist and
+// whose modification time is not after notAfter (the zero time sets no limit).
+func (s *Store) ExistingSessionLocks(sessionID string, notAfter time.Time) []string {
+	var found []string
+	for _, path := range s.SessionLockPaths(sessionID) {
+		if info, err := os.Lstat(path); err == nil && lockOldEnough(info, notAfter) {
+			found = append(found, path)
+		}
+	}
+	return found
+}
+
+func lockOldEnough(info os.FileInfo, notAfter time.Time) bool {
+	return notAfter.IsZero() || !info.ModTime().After(notAfter)
+}
+
+// RemoveSessionLocks removes the session's lock files that exist and returns
+// their paths. A file modified after notAfter stays (the zero time sets no
+// limit), a margin for a session being created. Each file is removed while the
+// remover holds its lock, and only if the session still has no manifest and the
+// file is old enough (removeLockFile), so a waiter or a
+// newcomer never ends up with a different file for the same lock. It creates
+// no file. A lock someone else holds past ctx's deadline stays, and the first
+// error ends the pass.
+//
+// The caller guarantees the session is not live in tmux. An older binary that
+// does not retry on a removed file could still hold such a lock, and a live
+// session is the only thing that would be using one. The caller must not hold
+// any of the session's locks: the removal waits on them.
+func (s *Store) RemoveSessionLocks(ctx context.Context, sessionID string, notAfter time.Time) ([]string, error) {
+	if err := s.validateID(sessionID); err != nil {
+		return nil, err
+	}
+	var removed []string
+	for _, path := range s.SessionLockPaths(sessionID) {
+		removable := func() bool {
+			if _, err := os.Lstat(s.manifestPath(sessionID)); !errors.Is(err, os.ErrNotExist) {
+				return false
+			}
+			info, err := os.Lstat(path)
+			return err == nil && lockOldEnough(info, notAfter)
+		}
+		ok, err := removeLockFile(ctx, path, removable)
+		if err != nil {
+			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				continue
+			}
+			return removed, fmt.Errorf("remove lock %s: %w", filepath.Base(path), err)
+		}
+		if ok {
+			removed = append(removed, path)
+		}
+	}
+	return removed, nil
 }
 
 // Create writes a new manifest. Returns an error if it already exists.
@@ -159,7 +232,7 @@ func (s *Store) Update(sessionID string, fn func(*Manifest)) error {
 	})
 }
 
-// Delete removes a manifest file. Its lock file stays (see lockPath).
+// Delete removes a manifest file. Its lock files stay until RemoveSessionLocks.
 func (s *Store) Delete(sessionID string) error {
 	if err := s.validateID(sessionID); err != nil {
 		return err
@@ -301,17 +374,11 @@ func (s *Store) withLock(sessionID string, fn func() error) error {
 	if err := EnsurePrivateStateRoot(s.root); err != nil {
 		return fmt.Errorf("create state root: %w", err)
 	}
-	lockPath := s.lockPath(sessionID)
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
+	unlock, err := lockFile(context.Background(), s.lockPath(sessionID))
 	if err != nil {
-		return fmt.Errorf("open lock file: %w", err)
-	}
-	defer f.Close()
-
-	if err := acquireFlock(f); err != nil {
 		return fmt.Errorf("acquire lock for %s: %w", sessionID, err)
 	}
-	defer releaseFlock(f)
+	defer unlock()
 
 	return fn()
 }
