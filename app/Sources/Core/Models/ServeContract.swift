@@ -192,10 +192,15 @@ public enum ServeClientError: LocalizedError {
     /// The backend speaks another protocol version.
     case protocolMismatch(String)
     case write(String)
+    /// The backend rejected a request and named the failure in `error_code`, for a client that acts on it (an instructions
+    /// save refused because the file changed).
+    case coded(message: String, code: String)
 
     public var errorDescription: String? {
         switch self {
         case .connect(let message), .protocolError(let message), .serverRejected(let message), .protocolMismatch(let message), .write(let message):
+            return message
+        case .coded(let message, _):
             return message
         case .unknownMethod(let method):
             return "unknown method \"\(method)\""
@@ -214,6 +219,14 @@ public enum ServeClientError: LocalizedError {
         return .unknownMethod(method)
     }
 
+    /// The `error_code` a rejection carried, or nil for any other error.
+    public var code: String? {
+        if case .coded(_, let code) = self {
+            return code
+        }
+        return nil
+    }
+
     /// Mutation responses use `ok: false` to report a definite rejection.
     /// Keep stream-envelope protocol errors on `responseError`'s stricter path.
     public static func mutationResponseError(_ message: String) -> ServeClientError {
@@ -228,7 +241,7 @@ public enum ServeClientError: LocalizedError {
     /// rejected. Transport and protocol failures do not prove whether it ran.
     public var isDefiniteServerRejection: Bool {
         switch self {
-        case .serverRejected, .unknownMethod:
+        case .serverRejected, .unknownMethod, .coded:
             return true
         case .connect, .protocolError, .protocolMismatch, .write:
             return false

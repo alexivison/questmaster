@@ -8,12 +8,10 @@
       "default_name": "questmaster",
       "path": "/tmp/questmaster",
       "instructions": {
-        "shared": true,
-        "master": true
+        "shared": true
       },
       "instructions_revs": {
-        "shared": "0123456789abcdef",
-        "master": "fedcba9876543210"
+        "shared": "0123456789abcdef"
       }
     },
     {

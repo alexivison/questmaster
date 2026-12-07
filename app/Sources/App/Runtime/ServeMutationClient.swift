@@ -174,7 +174,11 @@ final class UnixSocketMutationClient: ServeMutationSending {
             CFGetTypeID($0) == CFBooleanGetTypeID() ? nil : $0 as? Int
         })
         if object["type"] as? String == "response", object["ok"] as? Bool == false {
-            throw ServeClientError.mutationResponseError(object["error"] as? String ?? "mutation failed")
+            let message = object["error"] as? String ?? "mutation failed"
+            if let code = object["error_code"] as? String, !code.isEmpty {
+                throw ServeClientError.coded(message: message, code: code)
+            }
+            throw ServeClientError.mutationResponseError(message)
         }
         guard object["type"] as? String == "response", object["ok"] as? Bool == true else {
             throw ServeClientError.protocolError("mutation response was not an ok response")

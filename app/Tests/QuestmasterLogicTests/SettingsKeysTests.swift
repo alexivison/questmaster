@@ -25,7 +25,9 @@ struct SettingsKeysTests {
         commandKeysBelongToTheMenu()
         escFromAProjectPageGoesBackToProjects()
         projectPageStopsOpenOnTheNameAndWrap()
-        projectPageStopsKeepTheClearActionWhereTheNextRowHasAFile()
+        projectPageStopsKeepThePartWhereTheRowHasIt()
+        instructionsFieldsTakeReturnAsALineBreak()
+        commandSSavesTheFocusedDocument()
         print("SettingsKeysTests: all tests passed")
     }
 
@@ -229,32 +231,53 @@ struct SettingsKeysTests {
     }
 
     private static func projectPageStopsOpenOnTheNameAndWrap() {
-        let none = InstructionsPresence.none
+        let parts: (InstructionsAudience) -> [InstructionsPart] = { _ in [.field, .openEditor] }
         let shared = ProjectPageStop.instructions(InstructionsStop(audience: .shared))
-        let master = ProjectPageStop.instructions(InstructionsStop(audience: .master))
-        let worker = ProjectPageStop.instructions(InstructionsStop(audience: .worker))
         expect(ProjectPageStop.first == .name, "a project's page should open on its name")
-        expect(ProjectPageStop.name.moved(by: 1, presence: none) == .color, "j from the name should reach the colour")
-        expect(ProjectPageStop.color.moved(by: 1, presence: none) == shared, "j from the colour should reach the Shared row's Edit")
-        expect(shared.moved(by: 1, presence: none) == master, "j from Shared should reach Master")
-        expect(master.moved(by: 1, presence: none) == worker, "j from Master should reach Worker")
-        expect(worker.moved(by: 1, presence: none) == .delete, "j from Worker should reach the Delete row")
-        expect(ProjectPageStop.delete.moved(by: 1, presence: none) == .name, "j from the Delete row should wrap to the name")
-        expect(ProjectPageStop.name.moved(by: -1, presence: none) == .delete, "k from the name should wrap to the Delete row")
-        expect(ProjectPageStop.delete.moved(by: -1, presence: none) == worker, "k from the Delete row should reach the Worker row")
-        expect(shared.moved(by: -1, presence: none) == .color, "k from Shared should reach the colour")
-        expect(ProjectPageStop.color.moved(by: -1, presence: none) == .name, "k from the colour should reach the name")
+        expect(ProjectPageStop.name.moved(by: 1, parts: parts) == .color, "j from the name should reach the colour")
+        expect(ProjectPageStop.color.moved(by: 1, parts: parts) == shared, "j from the colour should reach the Shared instructions field")
+        expect(shared.moved(by: 1, parts: parts) == .delete, "j from Shared instructions should reach the Delete row")
+        expect(ProjectPageStop.delete.moved(by: 1, parts: parts) == .name, "j from the Delete row should wrap to the name")
+        expect(ProjectPageStop.name.moved(by: -1, parts: parts) == .delete, "k from the name should wrap to the Delete row")
+        expect(ProjectPageStop.delete.moved(by: -1, parts: parts) == shared, "k from the Delete row should reach Shared instructions")
+        expect(shared.moved(by: -1, parts: parts) == .color, "k from Shared instructions should reach the colour")
+        expect(ProjectPageStop.color.moved(by: -1, parts: parts) == .name, "k from the colour should reach the name")
     }
 
-    /// j and k between instructions rows keep the Clear action while the next row has a file, else land on its Edit.
-    private static func projectPageStopsKeepTheClearActionWhereTheNextRowHasAFile() {
-        let clearShared = ProjectPageStop.instructions(InstructionsStop(audience: .shared, action: .clear))
-        let both = InstructionsPresence(shared: true, master: true)
-        expect(clearShared.moved(by: 1, presence: both) == .instructions(InstructionsStop(audience: .master, action: .clear)),
-               "j from Shared's Clear should stay on Clear when Master has a file")
-        let sharedOnly = InstructionsPresence(shared: true)
-        expect(clearShared.moved(by: 1, presence: sharedOnly) == .instructions(InstructionsStop(audience: .master)),
-               "j from Shared's Clear should land on Master's Edit when Master has no file")
+    /// j and k into the instructions row keep the button the keys were on, else land on its field.
+    private static func projectPageStopsKeepThePartWhereTheRowHasIt() {
+        let open = ProjectPageStop.instructions(InstructionsStop(audience: .shared, part: .openEditor))
+        expect(ProjectPageStop.delete.moved(by: -1, parts: { _ in [.field, .openEditor] }) == .instructions(InstructionsStop(audience: .shared)),
+               "k from the Delete row lands on the field: only a move from the row itself keeps a part")
+        expect(open.moved(by: 1, parts: { _ in [.field, .openEditor] }) == .delete, "j from a button should leave the row")
+    }
+
+    /// An instructions text field is multi-line: Return types a line break there, and only Esc (or ⌘Return) ends the typing. Every
+    /// other typed text keeps Return as its end.
+    private static func instructionsFieldsTakeReturnAsALineBreak() {
+        for page in [SettingsSection.instructions, .project("repo-a")] {
+            let state = SettingsKeyState(page: page, editing: true, multiline: true)
+            expect(SettingsKeys.route(press("\r", keyCode: 36), in: state) == .typed, "Return should type a line break in a multi-line field on \(page)")
+            expect(SettingsKeys.route(press("\u{1B}", keyCode: 53), in: state) == .command(.back), "Esc should end a multi-line field on \(page)")
+            expect(SettingsKeys.route(press("\r", [.command], keyCode: 36), in: state) == .command(.activate), "⌘Return should end a multi-line field on \(page)")
+            expect(SettingsKeys.route(press("a", keyCode: 0), in: state) == .typed, "letters should be typed in a multi-line field on \(page)")
+            expect(SettingsKeys.route(press("\t", keyCode: 48), in: state) == .consumed, "Tab should be swallowed in a multi-line field on \(page)")
+        }
+        let single = SettingsKeyState(page: .project("repo-a"), editing: true)
+        expect(SettingsKeys.route(press("\r", keyCode: 36), in: single) == .command(.activate), "Return should still end a single-line field")
+    }
+
+    /// ⌘S saves in any state, typing or not, and no other ⌘ chord is taken by it.
+    private static func commandSSavesTheFocusedDocument() {
+        for editing in [false, true] {
+            let state = SettingsKeyState(page: .instructions, editing: editing, multiline: editing)
+            expect(SettingsKeys.route(press("s", [.command], keyCode: 1), in: state) == .command(.save), "⌘S should save (editing: \(editing))")
+        }
+        expect(SettingsKeys.route(press("s", keyCode: 1), in: SettingsKeyState(page: .instructions)) == .passThrough
+            || SettingsKeys.route(press("s", keyCode: 1), in: SettingsKeyState(page: .instructions)) == .consumed,
+               "a bare s should not save")
+        expect(SettingsKeys.route(press("k", [.command], keyCode: 40), in: SettingsKeyState(page: .instructions, editing: true, multiline: true)) == .passThrough,
+               "⌘K should still reach the menu from a multi-line field")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

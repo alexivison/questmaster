@@ -47,11 +47,13 @@
   at 0.6 of it, ringed in `line` as the disc is (the shared `TrackerAgentBadge`), its left edge and its bottom edge `badgeOverhang` (5) outside the
   disc's (the mock measured 4 and 5). It hangs past the plate's frame on the left and under it, over the band's gap, and draws over the disc. A
   worker with no class has the logo on the disc and no badge.
-  A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a TUI badge at the narration
-  strip's right end: the `disc-shell-terminal` line icon through `AppIcon` (`WorkerItemMetrics.modeGlyphSide`, 10, the strip's height), `modeGap` (5),
-  then "TUI" in the tracker's time font, the glyph and the text both in `AppPalette.chatPossession`, the Possession teal (`#2bb8a3`, its own
-  token and used for nothing else but the mode line's tag below), the label on the narration's baseline. The badge shows whatever the worker is
-  doing, working or not. It sits at the strip's right end and the session id stands left of it, `textGap` between, with the model line short of the id.
+  A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a TUI badge on the title
+  strip (moved there from the narration strip, 2026-12-07): the `disc-shell-terminal` line icon through `AppIcon` (`WorkerItemMetrics.modeGlyphSide`,
+  10), `modeGap` (5), then "TUI" in the tracker's time font, the glyph and the text both in `AppPalette.chatPossession`, the Possession teal
+  (`#2bb8a3`, its own token and used for nothing else but the mode line's tag below), the label on the time's baseline. The badge shows whatever
+  the worker is doing, working or not. It sits at the title strip's right end, or `textGap` short of the turn's time while the worker works; the
+  title ends `TrackerPlateTextLayout.titleTimeGap` short of it (`TrackerPlateTitleRow`'s `titleEnd`) and truncates there. The narration strip
+  keeps only the model line and the session id.
 - A worker's switch between headless and a TUI is a feed entry of kind `mode`: its text is exactly `tui` or `headless`, and
   an optional `reason` is `jump`, `manual` or `idle` (`WorkerFeedEntry.reason`). The line is drawn like the summon and
   dismiss lines, a muted verb and a bracketed coloured tag: "Possessed by [Summoner's Will]" for a switch to the TUI and

@@ -198,19 +198,20 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   secret-reading actions unless its master approved that exact call once. A guardrail, not a
   security boundary; keep the three harnesses in step.
 - **Instructions** are the user's local Markdown for the agents Questmaster launches: how they want
-  work done and project facts the repository lacks. Six slots, scope × audience: general
-  (`<state root>/instructions/<audience>.md`) or project (`instructions/<project key>/<audience>.md`,
-  with `project.json`), audience `shared`, `master` or `worker`. A fresh master or worker launch
-  (headless too) gets its own role's slots, general first (shared, then role), in one system-prompt
-  block after the mechanics (`internal/agent/prompts/instructions.md`); shells get none. General
+  work done and project facts the repository lacks. Four slots: general (`<state root>/instructions/<audience>.md`),
+  audience `shared`, `master` or `worker`, and one per project (`instructions/<project key>/shared.md`,
+  with `project.json`) for both roles, so a project takes the `shared` audience only (the CLI, socket
+  and store refuse another). A fresh master or worker launch (headless too) gets general shared,
+  general for its role, then the project's, in one system-prompt block after the mechanics
+  (`internal/agent/prompts/instructions.md`); shells get none. General
   `master` and `worker` start from the embedded `prompts/instruction_defaults/` text, which a saved
   file replaces; every other slot starts empty, and an empty slot is the off switch (there are no
   switches). No slot outranks another: a clash is settled by what the text says, else by asking the
   user. The framing ranks the cross-source order: the user's messages, repository rules, instructions,
   global instruction files, the agent's own memory, with the global safety rules over instructions.
   Agents change instructions only on the user's ask or yes, via the `questmaster-write-instructions`
-  skill. `questmaster instructions show|edit|reset [--audience shared|master|worker]
-  [--global|--project <path>]`. The old project memory note moves to a project's `shared.md` once
+  skill. `questmaster instructions show|edit|reset [--global [--audience shared|master|worker] |
+  --project <path>]`. The old project memory note moves to a project's `shared.md` once
   (`state.MigrateMemory`, run at CLI start). Socket (protocol 4): `instructions.edit {audience,
   project_id?, session_id}` opens an `instructions` editor window and replies `{audience,
   project_id?, session_id, window_id}`; `instructions.reset {audience, project_id?}` removes the file;
@@ -218,8 +219,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   `instructions.write {audience, project_id?, text, base_rev}` saves only while the file still has
   `base_rev`, else error code `instructions_conflict`. All refuse an unknown audience or project.
   The snapshot's top-level `instructions` and each project row's `instructions` are
-  `{shared?, master?, worker?: true}` for the slots with a file, and `instructions_revs` holds each
-  file's `rev` (omitted when none). Detail: `tmux-lifecycle` `references/instructions.md`.
+  `{shared?, master?, worker?: true}` for the slots with a file (a project's only `shared`), and
+  `instructions_revs` holds each file's `rev` (omitted when none). Detail: `tmux-lifecycle` `references/instructions.md`.
 
 ## Swift app
 

@@ -84,10 +84,11 @@ func decodeInstructionsPayload(raw json.RawMessage) (instructionsPayload, error)
 }
 
 // instructionsScope validates the audience and the optional project of an
-// instructions mutation. A project must be one the tracker lists; without one the
-// scope is general. It returns the project's folder, or "" for general.
+// instructions request. A project must be one the tracker lists, and has one slot,
+// addressed as the shared audience; without one the scope is general. It returns the
+// project's folder, or "" for general.
 func (s *Server) instructionsScope(payload instructionsPayload) (audience, projectPath string, err error) {
-	audience, err = state.ParseInstructionAudience(payload.Audience)
+	audience, err = state.ParseInstructionSlot(payload.Audience, payload.ProjectID)
 	if err != nil {
 		return "", "", err
 	}

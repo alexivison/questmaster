@@ -353,7 +353,7 @@ func TestALaunchGivesUpWhileAnotherLauncherRuns(t *testing.T) {
 // conversation is not left without it.
 func TestSystemPromptReachesHeadlessClaudeAndTheTUI(t *testing.T) {
 	t.Parallel()
-	const prompt = "Worker text.\n\n<project-shared-instructions>\nUse 'make check' and \"fmt\".\n</project-shared-instructions>"
+	const prompt = "Worker text.\n\n<project-instructions>\nUse 'make check' and \"fmt\".\n</project-instructions>"
 	h := newHarness(t, "idle")
 	h.opts.Args = []string{"--append-system-prompt", prompt, "--model", "haiku", "--effort", "low"}
 	h.opts.Prompt = "go"

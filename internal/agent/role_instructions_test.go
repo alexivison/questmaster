@@ -43,35 +43,34 @@ func TestRoleInstructionsBlock(t *testing.T) {
 		{
 			name:         "off adds nothing",
 			role:         RoleMaster,
-			instructions: RoleInstructions{GeneralShared: "general", ProjectRole: "project"},
+			instructions: RoleInstructions{GeneralShared: "general", Project: "project"},
 			unwanted:     []string{"general", "project"},
 		},
 		{
 			name: "master slots in order",
 			role: RoleMaster,
 			instructions: RoleInstructions{On: true,
-				GeneralShared: "\n Gs.\n\n", GeneralRole: "Gr.", ProjectShared: "Ps.\n", ProjectRole: "Pr."},
+				GeneralShared: "\n Gs.\n\n", GeneralRole: "Gr.", Project: "Pr.\n"},
 			want: []string{
 				"this master session",
 				"<general-shared-instructions>\nGs.\n</general-shared-instructions>\n\n" +
 					"<general-master-instructions>\nGr.\n</general-master-instructions>\n\n" +
-					"<project-shared-instructions>\nPs.\n</project-shared-instructions>\n\n" +
-					"<project-master-instructions>\nPr.\n</project-master-instructions>",
+					"<project-instructions>\nPr.\n</project-instructions>",
 			},
 		},
 		{
 			name:         "worker names its role",
 			role:         RoleWorker,
-			instructions: RoleInstructions{On: true, GeneralRole: "Gr.", ProjectRole: "Pr."},
-			want:         []string{"this worker session", "<general-worker-instructions>\nGr.\n</general-worker-instructions>", "<project-worker-instructions>\nPr.\n</project-worker-instructions>"},
+			instructions: RoleInstructions{On: true, GeneralRole: "Gr.", Project: "Pr."},
+			want:         []string{"this worker session", "<general-worker-instructions>\nGr.\n</general-worker-instructions>", "<project-instructions>\nPr.\n</project-instructions>"},
 			unwanted:     []string{"-shared-instructions>", "this master session"},
 		},
 		{
 			name:         "blank slots are omitted",
 			role:         RoleMaster,
-			instructions: RoleInstructions{On: true, GeneralShared: " \n", ProjectShared: "Ps."},
-			want:         []string{"<project-shared-instructions>\nPs.\n</project-shared-instructions>"},
-			unwanted:     []string{"<general-shared-instructions>", "<general-master-instructions>", "<project-master-instructions>"},
+			instructions: RoleInstructions{On: true, GeneralShared: " \n", Project: "Ps."},
+			want:         []string{"<project-instructions>\nPs.\n</project-instructions>"},
+			unwanted:     []string{"<general-shared-instructions>", "<general-master-instructions>"},
 		},
 		{
 			name:         "every slot empty keeps the guide",
@@ -108,8 +107,8 @@ func TestInstructionsFraming(t *testing.T) {
 	t.Parallel()
 	framing := RoleInstructionsBlock(RoleMaster, RoleInstructions{On: true})
 	for _, want := range []string{
-		"General instructions apply in every project, and project instructions only in this project",
-		"Shared instructions are for every role",
+		"General instructions apply in every project: the shared ones are for every role, and the master ones for this role only",
+		"The project instructions apply only in this project, for every role",
 		"if two clash, follow what the text itself says about which holds",
 		"if it says nothing, ask the user",
 		"Order, highest first: what the user says in this conversation; the repository's own rules (such as AGENTS.md or CLAUDE.md); these instructions; the user's global instruction files; memories you saved yourself.",
@@ -131,7 +130,7 @@ func TestSystemPromptForRoleInstructionsOrder(t *testing.T) {
 	t.Parallel()
 
 	const master, worker, brief = "master mechanics", "worker mechanics", "worker brief"
-	instructions := RoleInstructions{On: true, GeneralShared: "Gs.", GeneralRole: "Gr.", ProjectShared: "Ps.", ProjectRole: "Pr."}
+	instructions := RoleInstructions{On: true, GeneralShared: "Gs.", GeneralRole: "Gr.", Project: "Pr."}
 	voice := ClassVoice("wizard")
 
 	got := systemPromptForRole(RoleMaster, "wizard", master, worker, brief, instructions)
@@ -169,7 +168,7 @@ func TestBuildCmdCarriesInstructions(t *testing.T) {
 		}},
 		{"pi", NewPi(AgentConfig{}), "/opt/homebrew/bin/pi", func(p string) string { return "--append-system-prompt " + configShellQuote(p) }},
 	}
-	instructions := RoleInstructions{On: true, GeneralShared: "Gs.", GeneralRole: "Gr.", ProjectShared: "Ps.", ProjectRole: "Pr."}
+	instructions := RoleInstructions{On: true, GeneralShared: "Gs.", GeneralRole: "Gr.", Project: "Pr."}
 	for _, h := range harnesses {
 		t.Run(h.name, func(t *testing.T) {
 			t.Parallel()
@@ -209,7 +208,7 @@ func TestHeadlessLaunchDeliversTheTUIsPromptWithInstructions(t *testing.T) {
 	t.Parallel()
 
 	const brief = "Your parent master session ID is qm-example."
-	instructions := RoleInstructions{On: true, GeneralShared: shellHostileNote, GeneralRole: "Only workers.", ProjectShared: "Only here.", ProjectRole: "Only workers here."}
+	instructions := RoleInstructions{On: true, GeneralShared: shellHostileNote, GeneralRole: "Only workers.", Project: "Only here."}
 	harnesses := []struct {
 		name string
 		a    Agent
@@ -245,8 +244,7 @@ func TestHeadlessLaunchDeliversTheTUIsPromptWithInstructions(t *testing.T) {
 					strings.Index(prompt, "Instructions: the user"),
 					strings.Index(prompt, "<general-shared-instructions>\n"+shellHostileNote+"\n</general-shared-instructions>"),
 					strings.Index(prompt, "<general-worker-instructions>\nOnly workers.\n"),
-					strings.Index(prompt, "<project-shared-instructions>\nOnly here.\n"),
-					strings.Index(prompt, "<project-worker-instructions>\nOnly workers here.\n"),
+					strings.Index(prompt, "<project-instructions>\nOnly here.\n"),
 					strings.Index(prompt, brief),
 				}
 				if positions[0] != 0 {

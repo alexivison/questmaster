@@ -1,45 +1,149 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The layout of an instructions row's controls: the state word, then Edit, then Clear or Reset. Clear's place stays reserved
-/// while the slot has no file, so Edit stays where it is.
+/// The layout of an instructions row: its text field, and the controls under it.
 enum InstructionsRowMetrics {
-    static let stateWidth: CGFloat = 80
+    /// Room for about eight lines of 12pt text; longer text scrolls inside the field.
+    static let fieldHeight: CGFloat = 160
     static let buttonWidth: CGFloat = 100
+    /// A conflict's two choices are longer words than the other buttons'.
+    static let choiceWidth: CGFloat = 120
+    static let pressedOpacity = 0.8
 }
 
-/// One slot's row, for the General page and a project's page alike: its audience and what it is added to, its state, and its
-/// actions. The action the keys are on takes the highlight. The page owns the keys, the requests and the confirmation; the row
-/// renders and reports a click.
+/// "Open in editor": the row's secondary action, a text button one step under the main buttons' height.
+private struct InstructionsLinkButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(AppFonts.settingsDetail.swiftUI)
+            .foregroundStyle(AppPalette.textMeta.swiftUI)
+            .padding(.horizontal, Space.item)
+            .frame(height: ControlHeight.compact)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? InstructionsRowMetrics.pressedOpacity : 1)
+    }
+}
+
+/// One slot's row, for the General page and a project's page alike: its name, what it is added to and its state, then the text in
+/// an editable field, then the byte counter and the actions. The part the keys are on takes the highlight. The page owns the keys,
+/// the requests and the confirmation; the row renders and reports a click or a change of text.
 struct InstructionsRowView: View {
     let row: InstructionsSlotRow
-    /// The action the keys are on in this row, nil when they are on another row.
-    let focusedAction: InstructionsAction?
-    let canEdit: Bool
+    let editor: InstructionsEditorState
+    /// The row's parts now, in order: the field, then the buttons that apply.
+    let parts: [InstructionsPart]
+    /// The part the keys are on in this row, nil when they are on another row.
+    let focusedPart: InstructionsPart?
+    /// A change focuses the text field.
+    let focusNonce: Int
     let isBusy: Bool
-    let onAction: (InstructionsAction) -> Void
+    let onPart: (InstructionsPart) -> Void
+    let onText: (String) -> Void
+    let onFieldFocus: (Bool) -> Void
 
     var body: some View {
-        SettingsPageRow(title: row.title, description: row.description) {
-            HStack(spacing: Space.item) {
-                Text(row.stateLabel)
+        VStack(alignment: .leading, spacing: Space.item) {
+            header
+            field
+            footer
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.section) {
+            VStack(alignment: .leading, spacing: Space.row) {
+                Text(row.title)
+                    .font(Font(AppFonts.settingsText))
+                    .foregroundStyle(AppPalette.textBody.swiftUI)
+                Text(row.description)
                     .font(Font(AppFonts.settingsDetail))
                     .foregroundStyle(AppPalette.textMeta.swiftUI)
-                    .frame(width: InstructionsRowMetrics.stateWidth, alignment: .leading)
-                Button("Edit") { onAction(.edit) }
-                    .buttonStyle(OutlineButtonStyle(width: InstructionsRowMetrics.buttonWidth))
-                    .disabled(!canEdit || isBusy)
-                    .settingsRowHighlight(focusedAction == .edit ? .highlighted : .rest)
-                if row.hasFile {
-                    Button(row.removeLabel) { onAction(.clear) }
-                        .buttonStyle(OutlineButtonStyle(width: InstructionsRowMetrics.buttonWidth))
-                        .disabled(isBusy)
-                        .settingsRowHighlight(focusedAction == .clear ? .highlighted : .rest)
-                } else {
-                    Color.clear.frame(width: InstructionsRowMetrics.buttonWidth, height: ControlHeight.control)
-                }
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(statusText)
+                .font(Font(AppFonts.settingsDetail))
+                .foregroundStyle(AppPalette.textMeta.swiftUI)
+        }
+    }
+
+    /// The slot's state and what is pending on its text: "custom · unsaved".
+    private var statusText: String {
+        [row.stateLabel, editor.pendingLabel].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var field: some View {
+        FormTextArea(
+            text: Binding(get: { editor.text }, set: onText),
+            placeholder: editor.isLoaded ? "No instructions." : "Loading…",
+            focusNonce: focusNonce,
+            focused: focusedPart == .field,
+            isEditable: editor.isLoaded && !editor.isSaving,
+            onFocusChanged: onFieldFocus
+        )
+        .frame(height: InstructionsRowMetrics.fieldHeight)
+        .accessibilityLabel("\(row.title) instructions")
+    }
+
+    private var footer: some View {
+        HStack(alignment: .center, spacing: Space.item) {
+            notes
+            if editor.isConflicted {
+                button("Load file", .loadFile, width: InstructionsRowMetrics.choiceWidth)
+                button("Overwrite", .overwrite, width: InstructionsRowMetrics.choiceWidth)
+            } else if editor.isDirty {
+                button("Revert", .revert, width: InstructionsRowMetrics.buttonWidth)
+                saveButton
+            }
+            if row.hasFile {
+                button(row.removeLabel, .remove, width: InstructionsRowMetrics.buttonWidth)
+            }
+            Button("Open in editor") { onPart(.openEditor) }
+                .buttonStyle(InstructionsLinkButtonStyle())
+                .disabled(!parts.contains(.openEditor) || isBusy)
+                .settingsRowHighlight(focusedPart == .openEditor ? .highlighted : .rest)
+        }
+    }
+
+    /// The byte counter, then whatever needs saying about the text: why it can't be saved, that the file changed, or a failure.
+    private var notes: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.item) {
+            Text(editor.counterText)
+                .foregroundStyle(counterColor)
+            if let message {
+                Text(message)
+                    .foregroundStyle(AppPalette.deleted.swiftUI)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .font(Font(AppFonts.settingsDetail))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var counterColor: Color {
+        (editor.isOverLimit ? AppPalette.deleted : AppPalette.textMeta).swiftUI
+    }
+
+    private var message: String? {
+        if editor.isConflicted {
+            return "The file changed on disk. Load its text, or save yours over it."
+        }
+        return editor.validationError ?? editor.error
+    }
+
+    private var saveButton: some View {
+        Button("Save") { onPart(.save) }
+            .buttonStyle(GoldButtonStyle(width: InstructionsRowMetrics.buttonWidth))
+            .disabled(!parts.contains(.save) || isBusy)
+            .settingsRowHighlight(focusedPart == .save ? .highlighted : .rest)
+    }
+
+    private func button(_ title: String, _ part: InstructionsPart, width: CGFloat) -> some View {
+        Button(title) { onPart(part) }
+            .buttonStyle(OutlineButtonStyle(width: width))
+            .disabled(!parts.contains(part) || isBusy)
+            .settingsRowHighlight(focusedPart == part ? .highlighted : .rest)
     }
 }
 

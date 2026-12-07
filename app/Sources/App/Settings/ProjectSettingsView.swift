@@ -1,8 +1,8 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The Project settings page's layout: the display name and colour, edited in place, then the Instructions section. A name saves
-/// when its typing ends, and a colour saves as it is picked; the project's three instructions rows sit under them.
+/// The Project settings page's layout: the display name and colour, edited in place, then the project's one instructions slot. A
+/// name saves when its typing ends, and a colour saves as it is picked; the slot's text saves with its Save button or ⌘S.
 enum ProjectSettingsMetrics {
     static let editButtonWidth: CGFloat = 160
     /// From the name and colour rows to the Instructions section, and from the Instructions section to the Delete row: a group of blocks apart.
@@ -10,7 +10,7 @@ enum ProjectSettingsMetrics {
 }
 
 /// Settings > one project. The Projects list opens it, and the sidebar lists it under Projects. Its breadcrumb goes back to the
-/// list. It edits the project's display name and colour in place, holds the Instructions section, and ends with the Delete row.
+/// list. It edits the project's display name and colour in place, holds the project's instructions slot, and ends with the Delete row.
 struct ProjectSettingsView: View {
     @ObservedObject var model: ProjectSettingsModel
     /// Goes back to the Projects list: the breadcrumb's arrow and its "Projects" link.
@@ -42,13 +42,7 @@ struct ProjectSettingsView: View {
                 nameRow
                 colorRow
             }
-            VStack(alignment: .leading, spacing: Space.section) {
-                SettingsSectionHeading(
-                    title: "Instructions",
-                    subtitle: "This project: added to its sessions when they start, after the general instructions."
-                )
-                instructionsRows
-            }
+            instructionsSlot
             deleteRow
         }
     }
@@ -87,20 +81,24 @@ struct ProjectSettingsView: View {
         .background(FocusSink(nonce: model.colorFocus.sinkNonce))
     }
 
-    /// The project's three slots. Edit stays disabled, with the reason under the rows, until a Questmaster session is attached.
-    private var instructionsRows: some View {
+    /// The project's one slot, for both roles. Open in editor stays disabled, with the reason under the row, until a Questmaster
+    /// session is attached.
+    private var instructionsSlot: some View {
         let actions = model.instructions
         let availability = actions.editAvailability(of: model.instructionsScope)
-        return VStack(alignment: .leading, spacing: Space.group) {
-            ForEach(InstructionsSettings.rows(scope: model.instructionsScope, presence: model.instructionsPresence)) { row in
-                InstructionsRowView(
-                    row: row,
-                    focusedAction: model.focusedInstructionsStop(for: row.audience),
-                    canEdit: availability.isAvailable,
-                    isBusy: actions.isBusy,
-                    onAction: { model.performInstructions(InstructionsStop(audience: row.audience, action: $0)) }
-                )
-            }
+        let row = model.instructionsRow
+        return VStack(alignment: .leading, spacing: Space.item) {
+            InstructionsRowView(
+                row: row,
+                editor: actions.state(of: row.audience, scope: model.instructionsScope),
+                parts: model.instructionsParts(of: row.audience),
+                focusedPart: model.focusedInstructionsPart,
+                focusNonce: actions.focusNonces[row.audience] ?? 0,
+                isBusy: actions.isBusy,
+                onPart: { model.performInstructions(InstructionsStop(audience: row.audience, part: $0)) },
+                onText: { actions.setText($0, audience: row.audience, scope: model.instructionsScope) },
+                onFieldFocus: { model.instructionsFieldFocusChanged(editing: $0) }
+            )
             Text(InstructionsSettings.caption(scope: model.instructionsScope, edit: availability))
                 .font(Font(AppFonts.settingsDetail))
                 .foregroundStyle(AppPalette.textMeta.swiftUI)

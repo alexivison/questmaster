@@ -22,22 +22,23 @@ nothing until the user says yes.
 
 ## Slots
 
-There are six slots: a scope times an audience.
+There are four slots: three general ones and one per project.
 
-- Scope: general (`--global`) applies in every project; project (`--project <path>`, or the current
-  directory's project when both flags are left out) applies in one project.
-- Audience (`--audience`): `shared` (the default) is read by every role; `master` and `worker` are
-  read by that role only.
-- A launch carries its own role's slots in this order: general shared, general for the role, project
-  shared, project for the role. Nothing outranks anything else. If two slots clash, the text itself
-  must say which holds ("In this project, this replaces the general rule about worktrees"); when it
-  does not, the agent asks the user.
+- General (`--global`) applies in every project, and has three audiences (`--audience`): `shared`
+  (the default) is read by every role; `master` and `worker` are read by that role only.
+- A project (`--project <path>`, or the current directory's project when both flags are left out)
+  has one slot, for both roles. It is the shared slot: `--audience master` or `worker` with a
+  project is an error.
+- A launch carries them in this order: general shared, general for the role, then the project's.
+  Nothing outranks anything else. If two slots clash, the text itself must say which holds ("In this
+  project, this replaces the general rule about worktrees"); when it does not, the agent asks the
+  user.
 - The general master and worker slots start from a built-in default, and a saved text replaces the
   default entirely, so keep the parts the user still wants. Every other slot starts empty. An empty
   slot is how instructions are switched off; there is no other switch.
-- Pick the slot from what the user says. A fact or preference about "this repo" for every role is
-  project shared. How masters coordinate goes in master, how workers do their task in worker. "Always"
-  is general. When it is unclear, ask.
+- Pick the slot from what the user says. A fact or preference about "this repo", for every role, is
+  the project's slot. How masters coordinate goes in general master, how workers do their task in
+  general worker. "Always" is general shared. When it is unclear, ask.
 
 ## What belongs
 
@@ -58,7 +59,7 @@ There are six slots: a scope times an audience.
 
 ## Read
 
-- `questmaster instructions show [--audience <a>] [--global | --project <path>] --text` prints the
+- `questmaster instructions show [--global [--audience <a>] | --project <path>] --text` prints the
   slot's text. The JSON form, without `--text`, also says whether it is the built-in default
   (`default: true`) or a saved file (`exists: true`).
 - Empty output means the slot has no text.
@@ -76,7 +77,7 @@ There are six slots: a scope times an audience.
 5. Read once more and confirm the new text is there.
 
 ```sh
-questmaster instructions edit --audience shared --project /path/to/project --file - <<'INSTRUCTIONS'
+questmaster instructions edit --project /path/to/project --file - <<'INSTRUCTIONS'
 <the whole text: existing text unchanged, new line added>
 INSTRUCTIONS
 ```
@@ -85,10 +86,10 @@ If a save is rejected, the stored text is unchanged. Report the reason to the us
 
 ## Reset
 
-`questmaster instructions reset [--audience <a>] [--global | --project <path>]` removes the saved
+`questmaster instructions reset [--global [--audience <a>] | --project <path>]` removes the saved
 file. A general master or worker slot returns to its built-in default; any other slot becomes empty.
-Reset only when the user asks. Blank text sent to `edit` clears a project or shared slot the same
-way; for a general master or worker slot it is saved as an empty text that replaces the default, so
+Reset only when the user asks. Blank text sent to `edit` clears a project or general shared slot the
+same way; for a general master or worker slot it is saved as an empty text that replaces the default, so
 send one only when the user asks for no instructions there.
 
 ## Limits

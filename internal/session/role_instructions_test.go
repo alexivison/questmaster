@@ -70,19 +70,17 @@ func TestInstructionsForResolvesDefaultOverrideAndProject(t *testing.T) {
 		{"shared", "", "General shared."},
 		{"master", "", "General master."},
 		{"worker", "", "General worker."},
-		{"shared", projectID, "Project shared."},
-		{"master", projectID, "Project master."},
-		{"worker", projectID, "Project worker."},
+		{"shared", projectID, "Project text."},
 	} {
 		if err := store.Write(w.audience, w.project, w.text); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// A launch gets its own role's slots only, a saved general file replacing the default.
-	if got, want := svc.instructionsFor(agent.RoleMaster, cwd), (agent.RoleInstructions{On: true, GeneralShared: "General shared.", GeneralRole: "General master.", ProjectShared: "Project shared.", ProjectRole: "Project master."}); got != want {
+	// A launch gets the general shared slot, its own role's general slot and the one project slot, a saved general file replacing the default.
+	if got, want := svc.instructionsFor(agent.RoleMaster, cwd), (agent.RoleInstructions{On: true, GeneralShared: "General shared.", GeneralRole: "General master.", Project: "Project text."}); got != want {
 		t.Fatalf("master instructions = %+v, want %+v", got, want)
 	}
-	if got, want := svc.instructionsFor(agent.RoleWorker, cwd), (agent.RoleInstructions{On: true, GeneralShared: "General shared.", GeneralRole: "General worker.", ProjectShared: "Project shared.", ProjectRole: "Project worker."}); got != want {
+	if got, want := svc.instructionsFor(agent.RoleWorker, cwd), (agent.RoleInstructions{On: true, GeneralShared: "General shared.", GeneralRole: "General worker.", Project: "Project text."}); got != want {
 		t.Fatalf("worker instructions = %+v, want %+v", got, want)
 	}
 	// A folder outside any project gets the general slots and no project slots.
@@ -95,9 +93,9 @@ func TestInstructionsForResolvesDefaultOverrideAndProject(t *testing.T) {
 		if err := store.Reset(audience, ""); err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Reset(audience, projectID); err != nil {
-			t.Fatal(err)
-		}
+	}
+	if err := store.Reset("shared", projectID); err != nil {
+		t.Fatal(err)
 	}
 	if got := svc.instructionsFor(agent.RoleMaster, cwd); got != want {
 		t.Fatalf("reset master instructions = %+v, want %+v", got, want)
@@ -148,9 +146,7 @@ func TestStartLaunchCarriesInstructions(t *testing.T) {
 	addInstructionsProject(t, svc.Store.Root(), workerCwd)
 	store := state.NewInstructionsStore(svc.Store.Root())
 	for _, w := range []struct{ audience, project, text string }{
-		{"shared", masterProject, "Master project shared rule."},
-		{"master", masterProject, "Master project master rule."},
-		{"worker", masterProject, "Worker rule in the master's project."},
+		{"shared", masterProject, "Master project rule."},
 		{"worker", "", "Edited general worker rule."},
 	} {
 		if err := store.Write(w.audience, w.project, w.text); err != nil {
@@ -168,12 +164,12 @@ func TestStartLaunchCarriesInstructions(t *testing.T) {
 	}
 
 	masterLaunch := findLaunchArgContaining(runner, masterMarker)
-	for _, want := range []string{instructionsFramingLead, "<general-master-instructions>", "consider giving the coding assignment", "<project-shared-instructions>\nMaster project shared rule.\n", "<project-master-instructions>\nMaster project master rule.\n"} {
+	for _, want := range []string{instructionsFramingLead, "<general-master-instructions>", "consider giving the coding assignment", "<project-instructions>\nMaster project rule.\n"} {
 		if !strings.Contains(masterLaunch, want) {
 			t.Errorf("master launch missing %q: %q", want, masterLaunch)
 		}
 	}
-	for _, unwanted := range []string{"Edited general worker rule.", "Worker rule in the master", "<general-shared-instructions>"} {
+	for _, unwanted := range []string{"Edited general worker rule.", "project-master-instructions", "<general-shared-instructions>"} {
 		if strings.Contains(masterLaunch, unwanted) {
 			t.Errorf("master launch carries %q: %q", unwanted, masterLaunch)
 		}
@@ -272,7 +268,7 @@ func TestContinueLaunchCarriesCurrentInstructions(t *testing.T) {
 			if strings.Contains(launch, tt.stale) {
 				t.Fatalf("continued launch kept the stale text: %q", launch)
 			}
-			if !strings.Contains(launch, "<project-shared-instructions>\n"+tt.current+"\n") || !strings.Contains(launch, "<general-"+tt.name+"-instructions>") {
+			if !strings.Contains(launch, "<project-instructions>\n"+tt.current+"\n") || !strings.Contains(launch, "<general-"+tt.name+"-instructions>") {
 				t.Fatalf("continued launch missing the current instructions: %q", launch)
 			}
 			// A worker's own default carries the worker policy, a master's the master's.

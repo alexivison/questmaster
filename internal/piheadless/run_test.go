@@ -1153,7 +1153,7 @@ func TestPromptRecordedReadsOnlyUserMessages(t *testing.T) {
 // from these flags on every start, so a resumed conversation depends on it.
 func TestSystemPromptReachesHeadlessPiAndTheTUI(t *testing.T) {
 	t.Parallel()
-	const prompt = "Worker text.\n\n<project-shared-instructions>\nUse 'make check' and \"fmt\".\n</project-shared-instructions>"
+	const prompt = "Worker text.\n\n<project-instructions>\nUse 'make check' and \"fmt\".\n</project-instructions>"
 	h := newHarness(t, "idle")
 	h.opts.Args = []string{"--append-system-prompt", prompt, "--model", "m", "--thinking", "low"}
 	execs := h.captureExec()
