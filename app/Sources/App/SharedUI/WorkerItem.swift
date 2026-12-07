@@ -138,7 +138,7 @@ struct WorkerItemView: View {
                     )
                     .offset(x: WorkerPlateDesign.portraitOrigin.x, y: WorkerPlateDesign.portraitOrigin.y)
                 } else {
-                    TrackerAgentBadge(agent: worker.agent, diameter: WorkerItemMetrics.badgeDiameter, border: AppPalette.line)
+                    TrackerAgentBadge(agent: worker.agent, diameter: WorkerItemMetrics.badgeDiameter)
                         .offset(x: WorkerItemMetrics.badgeOrigin.x, y: WorkerItemMetrics.badgeOrigin.y)
                 }
             }
@@ -185,7 +185,8 @@ private struct WorkerItemText: View {
                 TrackerPlateLine(
                     text: strip,
                     font: AppFonts.workerStrip,
-                    color: AppPalette.textMeta,
+                    // The model line takes the title's colour; the session id beside it stays meta.
+                    color: RowLook.pick(highlighted: false, areaFocused: true).text.color,
                     x: WorkerPlateDesign.textX,
                     width: max(rightEdge - idWidth - WorkerItemMetrics.textGap - WorkerPlateDesign.textX, 0),
                     baseline: WorkerPlateDesign.narrationBaseline,
