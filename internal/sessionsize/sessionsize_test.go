@@ -310,66 +310,6 @@ func TestUpdateCodexKeepsWindowWhenLaterEventsOmitIt(t *testing.T) {
 	}
 }
 
-// boundaryEntry is a Claude Code compact_boundary entry with invented content.
-func boundaryEntry(uuid string, preTokens int64) string {
-	return fmt.Sprintf(`{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","uuid":%q,"timestamp":"2026-01-02T03:04:07.000Z","compactMetadata":{"trigger":"auto","preTokens":%d,"preCompactDiscoveredTools":["Example"]}}`, uuid, preTokens)
-}
-
-func TestLastCompactBoundaryFindsTheLatestInTheTail(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "conv.jsonl")
-	writeLines(t, path,
-		claudeEntry("msg_1", "req_1", 3, 10, 500, 0, ""),
-		boundaryEntry("boundary-1", 120_000),
-		claudeEntry("msg_2", "req_2", 3, 10, 600, 0, ""),
-		// A tool result quoting the marker is not a boundary.
-		`{"type":"user","message":{"content":"grep said \"compact_boundary\" in a file"}}`,
-		boundaryEntry("boundary-2", 250_000),
-		claudeEntry("msg_3", "req_3", 3, 10, 700, 0, ""),
-	)
-	got, ok := LastCompactBoundary(path)
-	if !ok || got.ID != "boundary-2" || got.PreTokens != 250_000 {
-		t.Fatalf("boundary = %+v, %v, want boundary-2 with 250000", got, ok)
-	}
-}
-
-func TestLastCompactBoundaryReadsOnlyTheTail(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "conv.jsonl")
-	filler := claudeEntry("msg_f", "req_f", 3, 10, 500, 0, `,"pad":"`+strings.Repeat("x", 1000)+`"`)
-	lines := []string{boundaryEntry("too-old", 1)}
-	for range chunkSize/len(filler) + 10 {
-		lines = append(lines, filler)
-	}
-	writeLines(t, path, lines...)
-	if got, ok := LastCompactBoundary(path); ok {
-		t.Fatalf("boundary = %+v, want none: it is older than the tail that is read", got)
-	}
-	appendText(t, path, boundaryEntry("recent", 300_000)+"\n")
-	if got, ok := LastCompactBoundary(path); !ok || got.ID != "recent" || got.PreTokens != 300_000 {
-		t.Fatalf("boundary = %+v, %v, want the recent one", got, ok)
-	}
-}
-
-func TestLastCompactBoundaryUnusableInput(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	empty := filepath.Join(dir, "empty.jsonl")
-	writeLines(t, empty)
-	none := filepath.Join(dir, "none.jsonl")
-	writeLines(t, none, claudeEntry("msg_1", "req_1", 3, 10, 500, 0, ""))
-	noID := filepath.Join(dir, "noid.jsonl")
-	writeLines(t, noID, `{"type":"system","subtype":"compact_boundary","compactMetadata":{"preTokens":5}}`)
-	for name, path := range map[string]string{
-		"empty file": empty, "no boundary": none, "no id": noID,
-		"missing": filepath.Join(dir, "missing.jsonl"), "relative": "conv.jsonl", "not jsonl": filepath.Join(dir, "conv.txt"),
-	} {
-		if got, ok := LastCompactBoundary(path); ok {
-			t.Errorf("%s: boundary = %+v, want none", name, got)
-		}
-	}
-}
-
 func TestUpdateCodexIgnoresTheZeroContextWrittenAfterACompaction(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "rollout.jsonl")

@@ -81,9 +81,6 @@ type TranscriptCursor struct {
 	Path     string `json:"path"`
 	Offset   int64  `json:"offset"`
 	Skipping bool   `json:"skipping,omitempty"`
-	// CompactBoundary is the ID of the latest Claude compact_boundary entry
-	// already counted, so a compaction never counts the previous one's size.
-	CompactBoundary string `json:"compact_boundary,omitempty"`
 	// LastKey and LastRequest let a repeated entry of one Claude request
 	// replace that request's usage instead of adding it again.
 	LastKey     string     `json:"last_key,omitempty"`

@@ -84,22 +84,13 @@ func (o healthObservation) apply(ss *state.SessionState) bool {
 	return *current != previous
 }
 
-// compactionSize is the size of the context a compaction summarised, in order:
-// what the harness reports (Claude's compact_boundary preTokens, Pi's
-// tokensBefore), else the last context size recorded before the compaction (the
-// latest transcript request, or Pi's sample), else 0, which scores as one full
-// context. It runs before the compaction clears the record.
+// compactionSize is the size of the context a compaction summarised: what the
+// harness reports (Pi's tokensBefore), else the last context size recorded
+// before the compaction (the latest transcript request for Claude Code and
+// Codex, or Pi's sample), else 0, which scores as one full context. Claude Code
+// writes its compact_boundary entry after PostCompact runs, so its transcript
+// cannot supply the size. It runs before the compaction clears the record.
 func (o healthObservation) compactionSize(current *state.ConversationState) int64 {
-	if o.agent == "claude" && o.transcript != "" {
-		// Reads the transcript's tail. A boundary already counted belongs to the
-		// previous compaction, so the new one's is not written yet.
-		if boundary, ok := sessionsize.LastCompactBoundary(o.transcript); ok && boundary.ID != current.Transcript.CompactBoundary {
-			current.Transcript.CompactBoundary = boundary.ID
-			if boundary.PreTokens > 0 {
-				return boundary.PreTokens
-			}
-		}
-	}
 	if o.tokensBefore > 0 {
 		return o.tokensBefore
 	}
