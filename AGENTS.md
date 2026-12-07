@@ -213,9 +213,12 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   (`state.MigrateMemory`, run at CLI start). Socket (protocol 4): `instructions.edit {audience,
   project_id?, session_id}` opens an `instructions` editor window and replies `{audience,
   project_id?, session_id, window_id}`; `instructions.reset {audience, project_id?}` removes the file;
-  both refuse an unknown audience, project or session. The snapshot's top-level `instructions` and
-  each project row's `instructions` are `{shared?, master?, worker?: true}` for the slots with a
-  file, omitted when none. Detail: `tmux-lifecycle` `references/instructions.md`.
+  `instructions.read {audience, project_id?}` returns the text, `rev` and `default`;
+  `instructions.write {audience, project_id?, text, base_rev}` saves only while the file still has
+  `base_rev`, else error code `instructions_conflict`. All refuse an unknown audience or project.
+  The snapshot's top-level `instructions` and each project row's `instructions` are
+  `{shared?, master?, worker?: true}` for the slots with a file, and `instructions_revs` holds each
+  file's `rev` (omitted when none). Detail: `tmux-lifecycle` `references/instructions.md`.
 
 ## Swift app
 

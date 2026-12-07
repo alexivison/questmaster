@@ -1,0 +1,9 @@
+{
+  "id": "instructions-read-request",
+  "method": "instructions.read",
+  "data": {
+    "audience": "shared",
+    "project_id": "/tmp/questmaster/.git"
+  },
+  "protocol_version": 4
+}

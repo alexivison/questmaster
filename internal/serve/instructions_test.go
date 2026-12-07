@@ -358,3 +358,211 @@ func TestFileChangeSourceWatchesInstructions(t *testing.T) {
 		t.Fatal("a project folder created later is not watched")
 	}
 }
+
+func instructionsOK(t *testing.T, f instructionsFixture, method string, data map[string]any) Envelope {
+	t.Helper()
+	resp := f.srv.HandleRequest(t.Context(), instructionsTestRequest(t, method, data))
+	if resp.OK == nil || !*resp.OK {
+		t.Fatalf("%s: %s", method, resp.Error)
+	}
+	return resp
+}
+
+func TestInstructionsReadReturnsTextAndRev(t *testing.T) {
+	f := newInstructionsFixture(t)
+	files := state.NewInstructionsStore(f.store.Root())
+	read := func(audience, project string) InstructionsReadResult {
+		t.Helper()
+		data := map[string]any{"audience": audience}
+		if project != "" {
+			data["project_id"] = project
+		}
+		got, ok := instructionsOK(t, f, "instructions.read", data).Data.(InstructionsReadResult)
+		if !ok {
+			t.Fatal("instructions.read did not reply with an InstructionsReadResult")
+		}
+		return got
+	}
+
+	// A general master slot with no file is the built-in default.
+	got := read("master", "")
+	if !got.Default || got.Exists || got.Rev != "" || got.Text == "" || got.Bytes != len(got.Text) || got.LimitBytes != state.InstructionsLimit {
+		t.Fatalf("default master = %+v", got)
+	}
+	// A slot without a default and without a file is empty.
+	if got := read("shared", ""); got.Default || got.Exists || got.Text != "" || got.Rev != "" || got.Bytes != 0 {
+		t.Fatalf("missing general shared = %+v", got)
+	}
+	if got := read("master", f.projectID); got.Default || got.Exists || got.Text != "" || got.ProjectID != f.projectID {
+		t.Fatalf("missing project master = %+v", got)
+	}
+
+	// A saved file replaces the default, and a blank one replaces it with nothing.
+	if err := files.Write("worker", "", "My worker text.\n"); err != nil {
+		t.Fatal(err)
+	}
+	got = read("worker", "")
+	if got.Default || !got.Exists || got.Text != "My worker text.\n" || got.Rev != state.InstructionsRevOf([]byte("My worker text.\n")) || got.Bytes != 16 {
+		t.Fatalf("custom worker = %+v", got)
+	}
+	if err := files.Write("master", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("master", ""); got.Default || !got.Exists || got.Text != "" {
+		t.Fatalf("blank master = %+v", got)
+	}
+	if err := files.Write("shared", f.projectID, "Project text."); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("shared", f.projectID); !got.Exists || got.Text != "Project text." || got.ProjectID != f.projectID {
+		t.Fatalf("project shared = %+v", got)
+	}
+
+	// A damaged file is an error that says why, not an empty slot.
+	if err := os.WriteFile(files.Path("shared", ""), []byte(strings.Repeat("a", state.InstructionsLimit+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resp := f.srv.HandleRequest(t.Context(), instructionsTestRequest(t, "instructions.read", map[string]any{"audience": "shared"}))
+	if resp.OK == nil || *resp.OK || resp.ErrorCode != "instructions_too_large" {
+		t.Fatalf("oversized file reply = %+v, want an instructions_too_large error", resp)
+	}
+}
+
+func TestInstructionsWriteChecksTheBaseRev(t *testing.T) {
+	f := newInstructionsFixture(t)
+	files := state.NewInstructionsStore(f.store.Root())
+	write := func(data map[string]any) Envelope {
+		t.Helper()
+		return f.srv.HandleRequest(t.Context(), instructionsTestRequest(t, "instructions.write", data))
+	}
+
+	// Create at base_rev "" for a slot with no file.
+	resp := write(map[string]any{"audience": "shared", "project_id": f.projectID, "text": "First.", "base_rev": ""})
+	created, ok := resp.Data.(InstructionsWriteResult)
+	if resp.OK == nil || !*resp.OK || !ok || created.Rev != state.InstructionsRevOf([]byte("First.")) || created.ProjectID != f.projectID || created.Audience != "shared" {
+		t.Fatalf("create reply = %+v", resp)
+	}
+	if text, _, _ := files.Read("shared", f.projectID); text != "First." {
+		t.Fatalf("file after create = %q", text)
+	}
+
+	// Another writer (an agent through the CLI, or the editor window) changes the file.
+	if err := files.Write("shared", f.projectID, "Changed elsewhere."); err != nil {
+		t.Fatal(err)
+	}
+	resp = write(map[string]any{"audience": "shared", "project_id": f.projectID, "text": "Mine.", "base_rev": created.Rev})
+	if resp.OK == nil || *resp.OK || resp.ErrorCode != "instructions_conflict" || !strings.Contains(resp.Error, "changed since") {
+		t.Fatalf("stale write reply = %+v, want an instructions_conflict error", resp)
+	}
+	if text, _, _ := files.Read("shared", f.projectID); text != "Changed elsewhere." {
+		t.Fatalf("a refused write changed the file to %q", text)
+	}
+
+	// Reading the new rev and writing at it replaces the file; this is the overwrite path.
+	current := instructionsOK(t, f, "instructions.read", map[string]any{"audience": "shared", "project_id": f.projectID}).Data.(InstructionsReadResult)
+	resp = write(map[string]any{"audience": "shared", "project_id": f.projectID, "text": "Mine.", "base_rev": current.Rev})
+	if replaced, ok := resp.Data.(InstructionsWriteResult); resp.OK == nil || !*resp.OK || !ok || replaced.Rev != state.InstructionsRevOf([]byte("Mine.")) {
+		t.Fatalf("replace reply = %+v", resp)
+	}
+
+	// General master: the first save creates the user's copy from base_rev "".
+	resp = write(map[string]any{"audience": "master", "text": "My master.", "base_rev": ""})
+	if resp.OK == nil || !*resp.OK || !files.Exists("master", "") {
+		t.Fatalf("general master save = %+v", resp)
+	}
+}
+
+func TestInstructionsWriteRefusesBadInput(t *testing.T) {
+	f := newInstructionsFixture(t)
+	tests := []struct {
+		name     string
+		data     map[string]any
+		wantErr  string
+		wantCode string
+	}{
+		{name: "unknown audience", data: map[string]any{"audience": "reviewer", "text": "x", "base_rev": ""}, wantErr: "audience must be shared, master or worker"},
+		{name: "unknown project", data: map[string]any{"audience": "shared", "project_id": "/example/other/.git", "text": "x", "base_rev": ""}, wantErr: `project "/example/other/.git" not found`},
+		{name: "no text", data: map[string]any{"audience": "shared", "base_rev": ""}, wantErr: "text is required"},
+		{name: "no base_rev", data: map[string]any{"audience": "shared", "text": "x"}, wantErr: "base_rev is required"},
+		{name: "too large", data: map[string]any{"audience": "shared", "text": strings.Repeat("a", state.InstructionsLimit+1), "base_rev": ""}, wantErr: "too large", wantCode: "instructions_too_large"},
+		{name: "control character", data: map[string]any{"audience": "shared", "text": "bad\u0000text", "base_rev": ""}, wantErr: "control character", wantCode: "instructions_invalid"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := f.srv.HandleRequest(t.Context(), instructionsTestRequest(t, "instructions.write", tt.data))
+			if resp.OK == nil || *resp.OK {
+				t.Fatalf("write accepted %v", tt.data)
+			}
+			if !strings.Contains(resp.Error, tt.wantErr) || resp.ErrorCode != tt.wantCode {
+				t.Fatalf("error = %q (%q), want %q (%q)", resp.Error, resp.ErrorCode, tt.wantErr, tt.wantCode)
+			}
+		})
+	}
+	if state.NewInstructionsStore(f.store.Root()).Exists("shared", "") {
+		t.Fatal("a refused write created the file")
+	}
+}
+
+func TestTrackerReportsInstructionsRevs(t *testing.T) {
+	env := seedServeFixture(t)
+	srv := &Server{Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })}
+	project := addProjectFolder(t, srv, t.TempDir(), "app", "")
+	files := state.NewInstructionsStore(env.store.Root())
+	tracker := func() (TrackerSnapshot, string) {
+		t.Helper()
+		snap, err := srv.Snapshotter.fullTracker()
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, _ := json.Marshal(snap)
+		return snap, string(encoded)
+	}
+	projectRevs := func(snap TrackerSnapshot) *InstructionsRevsSnapshot {
+		for _, p := range snap.Projects {
+			if p.ID == project.ID {
+				return p.InstructionsRevs
+			}
+		}
+		t.Fatalf("project %s missing", project.ID)
+		return nil
+	}
+
+	snap, encoded := tracker()
+	if snap.InstructionsRevs != nil || projectRevs(snap) != nil || strings.Contains(encoded, "instructions_revs") {
+		t.Fatalf("no files: revs present in %s", encoded)
+	}
+
+	if err := files.Write("worker", "", "Worker v1."); err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Write("shared", project.ID, "Project v1."); err != nil {
+		t.Fatal(err)
+	}
+	snap, encoded = tracker()
+	want := InstructionsRevsSnapshot{Worker: state.InstructionsRevOf([]byte("Worker v1."))}
+	if snap.InstructionsRevs == nil || *snap.InstructionsRevs != want {
+		t.Fatalf("general revs = %+v, want %+v", snap.InstructionsRevs, want)
+	}
+	wantProject := InstructionsRevsSnapshot{Shared: state.InstructionsRevOf([]byte("Project v1."))}
+	if got := projectRevs(snap); got == nil || *got != wantProject {
+		t.Fatalf("project revs = %+v, want %+v", got, wantProject)
+	}
+	if !strings.Contains(encoded, `"instructions_revs":{"worker":"`+want.Worker+`"}`) {
+		t.Fatalf("encoded tracker = %s", encoded)
+	}
+
+	// An edit of the text moves the rev while the presence object stays the same.
+	if err := files.Write("worker", "", "Worker v2."); err != nil {
+		t.Fatal(err)
+	}
+	next, _ := tracker()
+	if next.InstructionsRevs == nil || next.InstructionsRevs.Worker == want.Worker || *next.Instructions != *snap.Instructions {
+		t.Fatalf("after an edit: revs %+v, presence %+v", next.InstructionsRevs, next.Instructions)
+	}
+	if err := files.Reset("worker", ""); err != nil {
+		t.Fatal(err)
+	}
+	if next, _ = tracker(); next.InstructionsRevs != nil {
+		t.Fatalf("after a reset: revs %+v, want none", next.InstructionsRevs)
+	}
+}

@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/alexivison/questmaster/internal/dirsuggest"
 	"github.com/alexivison/questmaster/internal/prstatus"
+	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
@@ -26,6 +28,7 @@ const (
 	topicReasoningEfforts  = "reasoning_efforts"
 	topicWorkerFeed        = "worker_feed"
 	topicPullRequests      = "pull_requests"
+	topicInstructionsRead  = "instructions.read"
 )
 
 // Request is one JSON line sent by a client.
@@ -46,6 +49,8 @@ type Envelope struct {
 	Topic           string          `json:"topic,omitempty"`
 	Data            any             `json:"data,omitempty"`
 	Error           string          `json:"error,omitempty"`
+	// ErrorCode names a failure a client acts on beyond showing Error. Omitted for others.
+	ErrorCode string `json:"error_code,omitempty"`
 }
 
 // Server handles daemon snapshots, subscriptions, and mutations.
@@ -96,6 +101,8 @@ func (s *Server) HandleRequest(ctx context.Context, req Request) Envelope {
 		data, err = s.workerFeed(req)
 	case topicPullRequests:
 		data, err = s.pullRequests(req)
+	case topicInstructionsRead:
+		data, err = s.instructionsRead(req)
 	case "pr.refresh":
 		data, err = s.refreshPullRequests(ctx, req)
 	case "tmux.routes":
@@ -219,7 +226,20 @@ func WriteEnvelope(enc *json.Encoder, env Envelope) error {
 }
 
 func errorEnvelope(id json.RawMessage, err error) Envelope {
-	return Envelope{Type: "response", ID: id, OK: boolPtr(false), Error: err.Error()}
+	return Envelope{Type: "response", ID: id, OK: boolPtr(false), Error: err.Error(), ErrorCode: errorCode(err)}
+}
+
+// errorCode returns the code a client can act on for err, or "".
+func errorCode(err error) string {
+	switch {
+	case errors.Is(err, state.ErrInstructionsConflict):
+		return "instructions_conflict"
+	case errors.Is(err, state.ErrInstructionsTooLarge):
+		return "instructions_too_large"
+	case errors.Is(err, state.ErrInstructionsInvalid):
+		return "instructions_invalid"
+	}
+	return ""
 }
 
 func boolPtr(v bool) *bool { return &v }

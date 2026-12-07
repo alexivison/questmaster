@@ -1,0 +1,8 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "instructions-write-request",
+  "ok": false,
+  "error": "instructions changed since they were read: reload them and save again",
+  "error_code": "instructions_conflict"
+}

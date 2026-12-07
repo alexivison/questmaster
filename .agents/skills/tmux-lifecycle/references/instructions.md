@@ -51,11 +51,24 @@ memory switches.
   unset, so `EDITOR` and `VISUAL` exported in `.zshrc` or `.bashrc` are seen), and replies
   `{audience, project_id?, session_id, window_id}`; no `project_id` edits the general slot.
   `instructions.reset {audience, project_id?}` removes the file and replies `{audience, project_id?}`.
-  Both refuse an unknown audience or project (and `edit` an unknown session). The snapshot's top-level
-  `instructions` (general) and each project row's `instructions` are `{shared?, master?, worker?: true}`:
-  the slots with a file (customized, for a general master or worker slot), omitted when none. The text
-  is read with the CLI, never over the socket. The file watcher covers `instructions/` and its project
-  folders.
+  Both refuse an unknown audience or project (and `edit` an unknown session).
+  `instructions.read {audience, project_id?}` replies `{audience, project_id?, text, exists, default,
+  rev, bytes, limit_bytes}`: `default` is true when `text` is the built-in default (a general master or
+  worker slot with no file), `bytes` is the text's length. An oversized or non-text file is an error.
+  `instructions.write {audience, project_id?, text, base_rev}` replies `{audience, project_id?, rev}`;
+  `text` and `base_rev` are both required. It runs the CLI's checks (8 KiB, UTF-8, tabs and line breaks
+  only; blank text clears a slot without a default) and refuses with error code `instructions_conflict`
+  when the file's rev is not `base_rev` (`""` means the file did not exist), the check and write both
+  under the directory lock (`InstructionsStore.WriteIfRev`). The other codes are
+  `instructions_too_large` and `instructions_invalid`; the response envelope carries the code in an
+  optional `error_code` beside `error` (additive). A rev is the first 8 bytes of the SHA-256 of the
+  file's bytes in hex (16 digits), `""` with no file; `read`, `write` and the snapshot share
+  `state.InstructionsRevOf`. The snapshot's top-level `instructions` (general) and each project row's
+  `instructions` are `{shared?, master?, worker?: true}`: the slots with a file (customized, for a
+  general master or worker slot), omitted when none. Beside them, `instructions_revs` is
+  `{shared?, master?, worker?: "<rev>"}` for the same slots, so a client sees a content edit, not just
+  a new file. The rebuild keeps a rev cache keyed on size, mtime and inode (`InstructionsStore.Rev`),
+  so only a changed file is read again. The file watcher covers `instructions/` and its project folders.
 - **Migration** (`state.MigrateMemory`, called when the CLI opens the live state root): the old
   `memory/<project key>/note.md` moves to `instructions/<key>/shared.md` with its `project.json`, unless
   that file already exists (the old note then stays, and the log says so). `memory/settings.json` is

@@ -1,0 +1,12 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "instructions-write-request",
+  "ok": true,
+  "topic": "instructions.write",
+  "data": {
+    "audience": "shared",
+    "project_id": "/tmp/questmaster/.git",
+    "rev": "0123456789abcdef"
+  }
+}

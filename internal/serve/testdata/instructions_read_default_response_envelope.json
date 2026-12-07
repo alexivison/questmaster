@@ -1,0 +1,16 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "instructions-read-default-request",
+  "ok": true,
+  "topic": "instructions.read",
+  "data": {
+    "audience": "worker",
+    "text": "Ask the master before choosing.\n",
+    "exists": false,
+    "default": true,
+    "rev": "",
+    "bytes": 32,
+    "limit_bytes": 8192
+  }
+}

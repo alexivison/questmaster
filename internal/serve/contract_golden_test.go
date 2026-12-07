@@ -261,12 +261,14 @@ func serveContractFixtures() []contractFixture {
 		Sessions:          []SessionSnapshot{},
 		HealthLimitTokens: 175000,
 		Instructions:      &InstructionsSnapshot{Shared: true, Worker: true},
+		InstructionsRevs:  &InstructionsRevsSnapshot{Shared: "3f2a9c41d07be815", Worker: "a1b2c3d4e5f60718"},
 		Projects: []ProjectSnapshot{{
-			ID:           "/tmp/questmaster/.git",
-			Name:         "questmaster",
-			DefaultName:  "questmaster",
-			Path:         "/tmp/questmaster",
-			Instructions: &InstructionsSnapshot{Shared: true, Master: true},
+			ID:               "/tmp/questmaster/.git",
+			Name:             "questmaster",
+			DefaultName:      "questmaster",
+			Path:             "/tmp/questmaster",
+			Instructions:     &InstructionsSnapshot{Shared: true, Master: true},
+			InstructionsRevs: &InstructionsRevsSnapshot{Shared: "0123456789abcdef", Master: "fedcba9876543210"},
 		}, {
 			ID:          "/tmp/questmaster/scratch",
 			Name:        "Scratch notes",
@@ -475,6 +477,29 @@ func serveContractFixtures() []contractFixture {
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response", ID: json.RawMessage(`"instructions-reset-request"`), OK: boolPtr(true), Topic: "instructions.reset",
 			Data: InstructionsResetResult{Audience: "worker"},
+		}},
+		// Reading and writing one slot's text: a project's shared slot read, a write at a base rev, and a write refused because the file changed.
+		{name: "instructions_read_request.json", value: Request{ID: json.RawMessage(`"instructions-read-request"`), Method: "instructions.read", Data: json.RawMessage(`{"audience":"shared","project_id":"/tmp/questmaster/.git"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "instructions_read_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"instructions-read-request"`), OK: boolPtr(true), Topic: "instructions.read",
+			Data: InstructionsReadResult{Audience: "shared", ProjectID: "/tmp/questmaster/.git", Text: "Run go test with nice.\n", Exists: true, Rev: "0123456789abcdef", Bytes: 23, LimitBytes: 8192},
+		}},
+		{name: "instructions_read_default_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"instructions-read-default-request"`), OK: boolPtr(true), Topic: "instructions.read",
+			Data: InstructionsReadResult{Audience: "worker", Text: "Ask the master before choosing.\n", Default: true, Bytes: 32, LimitBytes: 8192},
+		}},
+		{name: "instructions_write_request.json", value: Request{ID: json.RawMessage(`"instructions-write-request"`), Method: "instructions.write", Data: json.RawMessage(`{"audience":"shared","project_id":"/tmp/questmaster/.git","text":"Run go test with nice.\n","base_rev":"fedcba9876543210"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "instructions_write_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"instructions-write-request"`), OK: boolPtr(true), Topic: "instructions.write",
+			Data: InstructionsWriteResult{Audience: "shared", ProjectID: "/tmp/questmaster/.git", Rev: "0123456789abcdef"},
+		}},
+		{name: "instructions_write_conflict_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"instructions-write-request"`), OK: boolPtr(false),
+			Error: "instructions changed since they were read: reload them and save again", ErrorCode: "instructions_conflict",
 		}},
 		// The session health hand-off limit: the request and the reply that echoes the saved value.
 		{name: "health_settings_request.json", value: Request{ID: json.RawMessage(`"health-settings-request"`), Method: "health.settings", Data: json.RawMessage(`{"context_limit_tokens":175000}`), ProtocolVersion: ServeProtocolVersion}},
