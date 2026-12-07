@@ -152,7 +152,8 @@ struct TmuxSettingsView: View {
     private func serverGroup(_ details: TmuxSettingsModel) -> some View {
         SettingsGroup(title: "Server") {
             SettingsRow(
-                description: details.statusDetail,
+                // The restart caption is the row's own text, so the cursor fill covers it.
+                description: details.canRestart ? details.statusDetail : "\(details.statusDetail)\n\(details.restartCaption)",
                 cursor: details.focusedAction == .restart,
                 label: {
                     HStack(spacing: Space.row) {
@@ -166,10 +167,6 @@ struct TmuxSettingsView: View {
                 control: { actionButton(.restart, title: "Restart", details: details) }
             )
             .id(TmuxSettingsAction.restart)
-            if !details.canRestart {
-                SettingsFootnote(text: details.restartCaption)
-                    .padding(.bottom, SettingsMetrics.rowPadding)
-            }
         }
     }
 
