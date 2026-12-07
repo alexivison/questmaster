@@ -22,6 +22,8 @@ struct PillTab: View {
     var badge: String?
     /// A gold dot at the pill's right end, before the badge: something here waits (unsaved instructions).
     var marked = false
+    /// The pill, disc and label sizes: `.regular` everywhere but Settings, whose tabs use `.large`.
+    var size = PillTabMetrics.Size.regular
 
     var body: some View {
         tab
@@ -37,7 +39,7 @@ struct PillTab: View {
         if icon == nil {
             pill
                 .overlay {
-                    BaselineText(title, font: AppFonts.pillTab, color: labelColor, baseline: PillTabMetrics.labelBaseline)
+                    BaselineText(title, font: size.font, color: labelColor, baseline: size.labelBaseline)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: width == nil ? .infinity : nil)
@@ -53,25 +55,25 @@ struct PillTab: View {
             .fill(look.fill?.color.swiftUI ?? Color.clear)
             .overlay(PillTabShape().stroke(borderColor.swiftUI, lineWidth: 2 * Token.Size.divider))
             .clipShape(PillTabShape())
-            .frame(height: PillTabMetrics.height)
+            .frame(height: size.height)
     }
 
     private var withDisc: some View {
         ZStack(alignment: .topLeading) {
             pill
-                .offset(y: PillTabMetrics.discOverhang)
+                .offset(y: size.discOverhang)
             disc
                 .offset(x: PillTabMetrics.discLead)
-            BaselineText(title, font: AppFonts.pillTab, color: labelColor, baseline: PillTabMetrics.labelBaseline + PillTabMetrics.discOverhang)
+            BaselineText(title, font: size.font, color: labelColor, baseline: size.labelBaseline + size.discOverhang)
                 .lineLimit(1)
-                .offset(x: PillTabMetrics.labelLead)
+                .offset(x: size.labelLead)
             trailingMarks
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .frame(height: PillTabMetrics.height)
+                .frame(height: size.height)
                 .padding(.trailing, PillTabMetrics.trailingInset)
-                .offset(y: PillTabMetrics.discOverhang)
+                .offset(y: size.discOverhang)
         }
-        .frame(maxWidth: .infinity, minHeight: PillTabMetrics.rowHeight, maxHeight: PillTabMetrics.rowHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: size.discDiameter, maxHeight: size.discDiameter, alignment: .topLeading)
         .contentShape(PillTabShape())
     }
 
@@ -86,7 +88,7 @@ struct PillTab: View {
             }
             if let badge {
                 Text(badge)
-                    .font(AppFonts.pillTab.swiftUI)
+                    .font(size.font.swiftUI)
                     .foregroundStyle(AppPalette.textMeta.swiftUI)
                     .lineLimit(1)
             }
@@ -111,7 +113,7 @@ struct PillTab: View {
                 Image(nsImage: icon)
             }
         }
-        .frame(width: PillTabMetrics.discDiameter, height: PillTabMetrics.discDiameter)
+        .frame(width: size.discDiameter, height: size.discDiameter)
     }
 }
 
@@ -132,6 +134,7 @@ struct PillTabRow<ID: Hashable>: View {
     let selectedID: ID
     let focused: Bool
     var spacing = PillTabMetrics.spacing
+    var size = PillTabMetrics.Size.regular
     var onSelect: (ID) -> Void
 
     var body: some View {
@@ -144,7 +147,8 @@ struct PillTabRow<ID: Hashable>: View {
                     selected: tab.id == selectedID,
                     help: tab.help,
                     accessibilityLabel: tab.accessibilityLabel,
-                    badge: tab.badge
+                    badge: tab.badge,
+                    size: size
                 )
                 .onTapGesture { onSelect(tab.id) }
             }
@@ -191,6 +195,32 @@ enum PillTabMetrics {
     /// about 245 against Claude's 140 and Codex's 155): it is drawn to about their ink area instead, a 15pt
     /// square. Its SVG pads that ink to 470 of 800 units.
     static let piLogoInkSide: CGFloat = 15
+
+    /// A pill tab's size. `regular` is the design's (the values above); `large` is Settings', a step up on every
+    /// part so its tabs read at the page's 12pt text: a 30-high pill, a 35pt disc, the label 5 further in and on the pill's centre.
+    struct Size {
+        let height: CGFloat
+        let discDiameter: CGFloat
+        let labelLead: CGFloat
+        let labelBaseline: CGFloat
+        let font: NSFont
+
+        /// The disc stands this far above the pill (and as far or 1 more below), held on whole points.
+        var discOverhang: CGFloat { ((discDiameter - height) / 2).rounded(.down) }
+
+        static let regular = Size(
+            height: PillTabMetrics.height, discDiameter: PillTabMetrics.discDiameter, labelLead: PillTabMetrics.labelLead,
+            labelBaseline: PillTabMetrics.labelBaseline, font: AppFonts.pillTab
+        )
+        static let large: Size = {
+            let height = ControlHeight.control
+            let font = AppFonts.pillTabLarge
+            return Size(
+                height: height, discDiameter: ControlHeight.field, labelLead: PillTabMetrics.labelLead + Space.row,
+                labelBaseline: ((height + font.capHeight) / 2 * 2).rounded() / 2, font: font
+            )
+        }()
+    }
 
     /// The side each mark's image is drawn at for its ink to read at the same size: Claude's and Codex's
     /// SVGs fill their box. Pi's uses the inset described above.

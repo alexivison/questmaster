@@ -219,7 +219,8 @@ struct SettingsSheetView: View {
             help: "\(title) settings",
             accessibilityLabel: "Settings section \(title)",
             badge: model.sidebarBadge(for: page),
-            marked: model.sidebarMark(for: page)
+            marked: model.sidebarMark(for: page),
+            size: .large
         )
         .contentShape(Rectangle())
         .onTapGesture { model.selectSection(page) }
@@ -260,6 +261,7 @@ struct SettingsSheetView: View {
                     selectedID: model.state.selectedAgent,
                     // The sheet's tab keys drive these tabs, so they always have keyboard focus.
                     focused: true,
+                    size: .large,
                     onSelect: { agent in
                         if let index = model.state.agents.firstIndex(of: agent) {
                             model.selectTab(index)

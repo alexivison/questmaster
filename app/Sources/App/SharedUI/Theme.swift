@@ -280,7 +280,7 @@ enum AppFonts {
     static let settingsGroupTitle = monospaced(size: 12, weight: .semibold)
     static let settingsSubheading = monospaced(size: 12, weight: .semibold)
     static let settingsButton = monospaced(size: 11, weight: .semibold)
-    static let settingsSidebarGroup = monospaced(size: 10, weight: .semibold)
+    static let settingsSidebarGroup = monospaced(size: 11, weight: .semibold)
 
     /// Worker chat lines at the design's 12pt.
     static let chat = monospaced(size: 12)
@@ -312,6 +312,8 @@ enum AppFonts {
     static let chipValue = monospaced(size: 12, weight: .bold)
     /// The pill tabs' labels.
     static let pillTab = monospaced(size: 10)
+    /// The Settings sidebar's tabs, at the page's text size.
+    static let pillTabLarge = monospaced(size: 12)
     /// The Worker Log's worker tabs in the feed's own chat font, 12pt; bold when selected, which keeps the advance.
     static let workerTab = chat
     static let workerTabSelected = chatName
