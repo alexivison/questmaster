@@ -25,6 +25,7 @@ struct SettingsKeysTests {
         commandKeysBelongToTheMenu()
         escFromAProjectPageGoesBackToProjects()
         projectPageStopsOpenOnTheNameAndWrap()
+        projectPageStopsKeepTheClearActionWhereTheNextRowHasAFile()
         print("SettingsKeysTests: all tests passed")
     }
 
@@ -228,14 +229,32 @@ struct SettingsKeysTests {
     }
 
     private static func projectPageStopsOpenOnTheNameAndWrap() {
+        let none = InstructionsPresence.none
+        let shared = ProjectPageStop.instructions(InstructionsStop(audience: .shared))
+        let master = ProjectPageStop.instructions(InstructionsStop(audience: .master))
+        let worker = ProjectPageStop.instructions(InstructionsStop(audience: .worker))
         expect(ProjectPageStop.first == .name, "a project's page should open on its name")
-        expect(ProjectPageStop.name.moved(by: 1) == .color, "j from the name should reach the colour")
-        expect(ProjectPageStop.color.moved(by: 1) == .editInstructions, "j from the colour should reach Edit instructions")
-        expect(ProjectPageStop.editInstructions.moved(by: 1) == .delete, "j from Edit instructions should reach the Delete row")
-        expect(ProjectPageStop.delete.moved(by: 1) == .name, "j from the Delete row should wrap to the name")
-        expect(ProjectPageStop.name.moved(by: -1) == .delete, "k from the name should wrap to the Delete row")
-        expect(ProjectPageStop.delete.moved(by: -1) == .editInstructions, "k from the Delete row should reach Edit instructions")
-        expect(ProjectPageStop.color.moved(by: -1) == .name, "k from the colour should reach the name")
+        expect(ProjectPageStop.name.moved(by: 1, presence: none) == .color, "j from the name should reach the colour")
+        expect(ProjectPageStop.color.moved(by: 1, presence: none) == shared, "j from the colour should reach the Shared row's Edit")
+        expect(shared.moved(by: 1, presence: none) == master, "j from Shared should reach Master")
+        expect(master.moved(by: 1, presence: none) == worker, "j from Master should reach Worker")
+        expect(worker.moved(by: 1, presence: none) == .delete, "j from Worker should reach the Delete row")
+        expect(ProjectPageStop.delete.moved(by: 1, presence: none) == .name, "j from the Delete row should wrap to the name")
+        expect(ProjectPageStop.name.moved(by: -1, presence: none) == .delete, "k from the name should wrap to the Delete row")
+        expect(ProjectPageStop.delete.moved(by: -1, presence: none) == worker, "k from the Delete row should reach the Worker row")
+        expect(shared.moved(by: -1, presence: none) == .color, "k from Shared should reach the colour")
+        expect(ProjectPageStop.color.moved(by: -1, presence: none) == .name, "k from the colour should reach the name")
+    }
+
+    /// j and k between instructions rows keep the Clear action while the next row has a file, else land on its Edit.
+    private static func projectPageStopsKeepTheClearActionWhereTheNextRowHasAFile() {
+        let clearShared = ProjectPageStop.instructions(InstructionsStop(audience: .shared, action: .clear))
+        let both = InstructionsPresence(shared: true, master: true)
+        expect(clearShared.moved(by: 1, presence: both) == .instructions(InstructionsStop(audience: .master, action: .clear)),
+               "j from Shared's Clear should stay on Clear when Master has a file")
+        let sharedOnly = InstructionsPresence(shared: true)
+        expect(clearShared.moved(by: 1, presence: sharedOnly) == .instructions(InstructionsStop(audience: .master)),
+               "j from Shared's Clear should land on Master's Edit when Master has no file")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

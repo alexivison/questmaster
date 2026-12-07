@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import QuestmasterCore
 import SwiftUI
 
@@ -10,7 +11,7 @@ struct ProjectDeleteConfirmation: Identifiable {
     let spec: DestructiveConfirmation
 }
 
-/// One project's settings page: its display name and colour, edited in place, and the Edit instructions action. The page reads its project from the runtime store, so it follows each snapshot. The sheet selects a
+/// One project's settings page: its display name and colour, edited in place, and its Instructions rows. The page reads its project from the runtime store, so it follows each snapshot. The sheet selects a
 /// project with `show`, and `leave` saves what was typed before another page takes the sheet.
 ///
 /// The keys are `SettingsKeys`, applied to the focused stop (`ProjectPageStop`): j and k move between the stops, h and l cycle
@@ -30,10 +31,8 @@ final class ProjectSettingsModel: ObservableObject {
     @Published private(set) var isTypingName = false
     @Published var nameNonce = 0
     @Published var errorMessage: String?
-    /// True from the Edit instructions send until its reply, so a second press can't open a second editor window.
-    @Published private(set) var isOpeningInstructions = false
-    /// Closes Settings once the instructions editor's window is open, so the terminal shows it. The sheet sets it.
-    var onInstructionsOpened: (() -> Void)?
+    /// The Instructions rows' actions: Edit opens a slot's editor, Clear removes its file.
+    let instructions: InstructionsActionsModel
     /// The Delete row's confirmation, a child modal over the page until it is answered.
     @Published var deleteConfirmation: ProjectDeleteConfirmation?
     /// True from a confirmed delete's send until its reply, so a second Return can't send a second delete.
@@ -43,10 +42,50 @@ final class ProjectSettingsModel: ObservableObject {
 
     private let runtime: RuntimeStore
     private let mutationClient: ServeMutationSending
+    private var instructionsChanges: AnyCancellable?
 
     init(runtime: RuntimeStore, mutationClient: ServeMutationSending) {
         self.runtime = runtime
         self.mutationClient = mutationClient
+        instructions = InstructionsActionsModel(runtime: runtime, mutationClient: mutationClient)
+        instructionsChanges = instructions.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        instructions.onRemoved = { [weak self] audience in
+            // The slot has no file now, so its Clear is gone: the keys stay on its Edit.
+            self?.focus = .instructions(InstructionsStop(audience: audience))
+        }
+    }
+
+    /// The page's instructions scope: its project's slots.
+    var instructionsScope: InstructionsScope {
+        .project(projectID ?? "")
+    }
+
+    /// The project's slots that have a file.
+    var instructionsPresence: InstructionsPresence {
+        project?.instructions ?? .none
+    }
+
+    /// The instructions action the keys are on, nil when they are on another stop.
+    func focusedInstructionsStop(for audience: InstructionsAudience) -> InstructionsAction? {
+        guard case .instructions(let stop) = focus, stop.audience == audience else {
+            return nil
+        }
+        return stop.resolved(presence: instructionsPresence).action
+    }
+
+    /// An instructions row's action: the keys go to it, and it acts.
+    func performInstructions(_ stop: InstructionsStop) {
+        focusByClick(.instructions(stop))
+        act(on: stop)
+    }
+
+    private func act(on stop: InstructionsStop) {
+        switch stop.action {
+        case .edit:
+            instructions.edit(stop.audience, scope: instructionsScope)
+        case .clear:
+            instructions.requestRemove(stop.audience, scope: instructionsScope, projectName: project?.name)
+        }
     }
 
     /// The page's project as the snapshot lists it: nil once it is no longer listed.
@@ -60,15 +99,6 @@ final class ProjectSettingsModel: ObservableObject {
     /// Whether the focused stop takes typed text: the name while it is typed in, or the colour's search.
     var isEditing: Bool {
         isTypingName || color.mode == .search
-    }
-
-    /// The Edit instructions action's availability for this project and the attached session.
-    var instructionsEdit: ProjectInstructionsEditAvailability {
-        ProjectInstructionsEdit.availability(
-            projectID: projectID,
-            attachedSessionID: runtime.avatarAttachedSessionID,
-            sessions: runtime.snapshot.tracker.repos.flatMap(\.sessions)
-        )
     }
 
     /// Shows a project's page: its fields start from the project's values, its name is the focused stop, and no text takes the
@@ -129,11 +159,11 @@ final class ProjectSettingsModel: ObservableObject {
 
     /// j and k: the next or previous stop. The sheet has already ended any typing a navigation chord would leave.
     func moveStop(by delta: Int) {
-        focus = focus.moved(by: delta)
+        focus = focus.moved(by: delta, presence: instructionsPresence)
     }
 
-    /// Return on the focused stop: the name enters typing, the colour starts its search, and Edit instructions
-    /// opens the project's shared instructions.
+    /// Return on the focused stop: the name enters typing, the colour starts its search, an Instructions row runs its Edit or
+    /// Clear, and Delete asks first.
     func activate() {
         switch focus {
         case .name:
@@ -143,8 +173,8 @@ final class ProjectSettingsModel: ObservableObject {
             let before = color.mode
             color.startSearch(.editCurrent)
             colorFocus.follow(from: before, to: color.mode)
-        case .editInstructions:
-            editInstructions()
+        case .instructions(let stop):
+            act(on: stop.resolved(presence: instructionsPresence))
         case .delete:
             requestDelete()
         }
@@ -224,38 +254,17 @@ final class ProjectSettingsModel: ObservableObject {
         commitColor()
     }
 
+    /// h and l on an Instructions row: its other action, Clear when the slot has a file. Nothing on another stop.
+    func shiftInstructionsAction(_ step: Int) {
+        guard case .instructions(let stop) = focus else {
+            return
+        }
+        focus = .instructions(stop.shifted(by: step, presence: instructionsPresence))
+    }
+
     /// A click on the colour's swatch cycled it: the pick saves, as a key's would.
     func colorPickedByClick() {
         commitColor()
-    }
-
-    /// Opens the project's shared instructions in the attached session's terminal, then closes Settings so the editor's
-    /// window shows. A failure shows in the sheet's error row.
-    func editInstructions() {
-        guard case .available(let target) = instructionsEdit, !isOpeningInstructions else {
-            return
-        }
-        errorMessage = nil
-        do {
-            let request = try ServeMutationRequests.instructionsEdit(audience: "shared", projectID: target.projectID, sessionID: target.sessionID)
-            isOpeningInstructions = true
-            mutationClient.send(request) { [weak self] result in
-                DispatchQueue.main.async {
-                    guard let self else {
-                        return
-                    }
-                    self.isOpeningInstructions = false
-                    switch result {
-                    case .success:
-                        self.onInstructionsOpened?()
-                    case .failure(let error):
-                        self.errorMessage = error.localizedDescription
-                    }
-                }
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
     }
 
     /// Saves the name field's text as the project's name. An empty name clears the override, back to the folder's name.

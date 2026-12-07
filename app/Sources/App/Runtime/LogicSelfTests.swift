@@ -325,6 +325,8 @@ enum LogicSelfTests {
         ("testSettingsPagesOpenOnTheirFirstStop", testSettingsPagesOpenOnTheirFirstStop),
         ("testSettingsProjectPageStepsBackToProjects", testSettingsProjectPageStepsBackToProjects),
         ("testSettingsProjectsListNeverEditsAProject", testSettingsProjectsListNeverEditsAProject),
+        ("testSettingsInstructionsPageEditsAndResetsGeneralSlots", testSettingsInstructionsPageEditsAndResetsGeneralSlots),
+        ("testSettingsProjectPageEditsAndClearsItsSlots", testSettingsProjectPageEditsAndClearsItsSlots),
         ("testDisplaySettingsKeyboardFocusAndCommandPersistence", testDisplaySettingsKeyboardFocusAndCommandPersistence),
         ("testTrackerSettingsApplyAndPersistSpriteSizes", testTrackerSettingsApplyAndPersistSpriteSizes),
         ("testTmuxSettingsRendersAtSheetSize", testTmuxSettingsRendersAtSheetSize),
@@ -10829,7 +10831,8 @@ enum LogicSelfTests {
 
         let nextSection = try keyEvent("J", keyCode: 38, modifierFlags: [.shift])
         try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should follow Models")
-        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Projects while no project is listed")
+        try expect(reopened.handle(nextSection) && reopened.section == .instructions, "Instructions should follow Projects while no project is listed")
+        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Instructions")
         try expect(reopened.handle(nextSection) && reopened.section == .display, "Display should follow Tmux and wrap to the top")
     }
 
@@ -10905,6 +10908,98 @@ enum LogicSelfTests {
         model.selectSection(.display)
         model.selectSection(.tmux)
         try expect(model.tmux.details?.focusedAction == TmuxSettingsAction.allCases.first, "Tmux should open on its first action")
+    }
+
+    /// A runtime with one attached master, a project with a saved shared file, and a general master file.
+    private static func instructionsFixture() -> (runtime: RuntimeStore, client: StubMutationClient, model: SettingsSheetModel, dismissed: () -> Bool) {
+        let runtime = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "qm-m1")
+        let master = TrackerSession(id: "qm-m1", title: "Main", repoName: "Alpha", role: "master", parentID: "")
+        let alpha = TrackerProject(id: "/p/alpha", name: "alpha", path: "/p/alpha", instructions: InstructionsPresence(shared: true))
+        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(
+            repos: [TrackerRepo(id: "/p/alpha", name: "Alpha", color: "indigo", sessions: [master])],
+            projects: [alpha],
+            instructions: InstructionsPresence(master: true)
+        )))
+        let client = StubMutationClient(result: .success(ServeMutationAck(data: nil)))
+        var dismissed = false
+        let model = SettingsSheetModel(
+            presentation: SettingsSheetPresentation(mutationClient: client, modelClient: nil, effortClient: nil, runtime: runtime),
+            dismiss: { dismissed = true }
+        )
+        return (runtime, client, model, { dismissed })
+    }
+
+    /// The Instructions page opens on Shared's Edit. j moves to a row, l to its Clear or Reset when the slot has a file, and
+    /// Return on it asks first: nothing is sent until the confirmation is answered. Edit opens the editor in the attached
+    /// session and closes Settings.
+    private static func testSettingsInstructionsPageEditsAndResetsGeneralSlots() throws {
+        let fixture = instructionsFixture()
+        let model = fixture.model
+        let page = model.instructionsPage
+        model.selectSection(.instructions)
+        try expect(page.focus == .first, "the Instructions page should open on Shared's Edit")
+        try expect(page.rows.map(\.stateLabel) == ["empty", "custom", "default"], "the general rows should read the snapshot, got \(page.rows.map(\.stateLabel))")
+
+        try expect(model.handle(try keyEvent("l", keyCode: 37)) && page.focus == .first, "l on a row with no file should stay on Edit")
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && page.focus.audience == .master, "j should move to the Master row")
+        try expect(model.handle(try keyEvent("l", keyCode: 37)) && page.focus.action == .clear, "l should reach Reset on a row with a file")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should act on Reset")
+        try expect(fixture.client.sentRequests.isEmpty, "Reset should wait for its confirmation")
+        guard let confirmation = page.actions.confirmation else {
+            throw TestFailure("Return on Reset should open the confirmation")
+        }
+        try expect(confirmation.spec.action == .resetInstructions, "the general master slot should confirm a reset")
+        page.actions.finishRemove(confirmation, confirmed: false)
+        try expect(fixture.client.sentRequests.isEmpty, "a declined confirmation should send nothing")
+
+        page.actions.requestRemove(.master, scope: .general, projectName: nil)
+        guard let accepted = page.actions.confirmation else {
+            throw TestFailure("the confirmation should open again")
+        }
+        page.actions.finishRemove(accepted, confirmed: true)
+        try pumpOneMainRunLoopTurn()
+        try expect(fixture.client.sentRequests.map(\.method) == ["instructions.reset"], "an accepted reset should send instructions.reset")
+        try expect(fixture.client.sentRequests.first?.data == ["audience": "master"], "a general reset should name the audience alone")
+        try expect(page.focus == InstructionsStop(audience: .master), "after a reset the keys should stay on the row's Edit")
+
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should act on Edit")
+        try pumpOneMainRunLoopTurn()
+        try expect(fixture.client.sentRequests.last?.method == "instructions.edit", "Edit should send instructions.edit")
+        try expect(fixture.client.sentRequests.last?.data == ["audience": "master", "session_id": "qm-m1"], "a general edit should name the audience and the attached session")
+        try expect(fixture.dismissed(), "an opened editor should close Settings")
+    }
+
+    /// A project's page holds its three slots between the colour and the Delete row, with the same keys and confirmation.
+    private static func testSettingsProjectPageEditsAndClearsItsSlots() throws {
+        let fixture = instructionsFixture()
+        let model = fixture.model
+        let settings = model.projectSettings
+        model.selectSection(.project("/p/alpha"))
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && settings.focus == .color, "j should reach the colour")
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && settings.focus == .instructions(InstructionsStop(audience: .shared)), "j should reach Shared's Edit")
+        try expect(model.handle(try keyEvent("l", keyCode: 37)) && settings.focus == .instructions(InstructionsStop(audience: .shared, action: .clear)),
+                   "l should reach Clear on a slot with a file")
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && settings.focus == .instructions(InstructionsStop(audience: .master)),
+                   "j should land on Master's Edit, which has no file")
+        try expect(model.handle(try keyEvent("k", keyCode: 40)) && settings.focus == .instructions(InstructionsStop(audience: .shared)), "k should return to Shared's Edit")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should act on Edit")
+        try pumpOneMainRunLoopTurn()
+        try expect(fixture.client.sentRequests.last?.data == ["audience": "shared", "project_id": "/p/alpha", "session_id": "qm-m1"],
+                   "a project edit should name the audience, project and session")
+
+        settings.performInstructions(InstructionsStop(audience: .shared, action: .clear))
+        guard let confirmation = settings.instructions.confirmation else {
+            throw TestFailure("Clear should open the confirmation")
+        }
+        try expect(confirmation.spec.action == .clearInstructions && confirmation.spec.title == "Clear alpha's shared instructions?", "the confirmation should name the project's slot, got \(confirmation.spec.title)")
+        settings.instructions.finishRemove(confirmation, confirmed: true)
+        try pumpOneMainRunLoopTurn()
+        try expect(fixture.client.sentRequests.last?.method == "instructions.reset" && fixture.client.sentRequests.last?.data == ["audience": "shared", "project_id": "/p/alpha"],
+                   "an accepted clear should send instructions.reset with the project")
+
+        let noFile = InstructionsStop(audience: .worker, action: .clear)
+        settings.performInstructions(noFile)
+        try expect(settings.instructions.confirmation == nil, "a slot with no file has nothing to clear")
     }
 
     /// Return opens a project's page from the list, and the sidebar keeps Projects selected while it is open. Esc goes back to

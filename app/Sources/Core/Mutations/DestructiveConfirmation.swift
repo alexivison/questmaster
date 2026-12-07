@@ -7,6 +7,8 @@ public enum DestructiveConfirmationAction: Equatable {
     case deleteQuests
     case removeQuestAttachment
     case deleteProject
+    case clearInstructions
+    case resetInstructions
 }
 
 public struct DestructiveConfirmation: Equatable {
@@ -86,6 +88,23 @@ public struct DestructiveConfirmation: Equatable {
             title: "Delete project \(name)?",
             message: "Its name, color and order are forgotten. Its sessions, quests, artifacts and instructions are kept. Adding the folder again shows the project.",
             confirmLabel: "Delete",
+            cancelLabel: "Cancel"
+        )
+    }
+
+    /// Clearing or resetting a slot removes its saved file. The copy names the slot and what is left: an empty slot, or the
+    /// built-in default for a general master or worker slot. `projectName` is nil for the general instructions.
+    public static func removeInstructions(row: InstructionsSlotRow, projectName: String?) -> DestructiveConfirmation {
+        let slot = row.audience.rawValue
+        let isReset = row.removeLabel == "Reset"
+        let subject = projectName.map { "\(cleaned($0))'s" } ?? "the general"
+        let left = isReset ? "The built-in default is used again." : "The slot is empty afterwards."
+        return DestructiveConfirmation(
+            action: isReset ? .resetInstructions : .clearInstructions,
+            subjectID: slot,
+            title: "\(row.removeLabel) \(subject) \(slot) instructions?",
+            message: "The saved text is removed. \(left) This can't be undone.",
+            confirmLabel: row.removeLabel,
             cancelLabel: "Cancel"
         )
     }

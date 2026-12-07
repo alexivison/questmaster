@@ -8,7 +8,21 @@ struct DestructiveConfirmationTests {
         deleteArtifactsRemoveFilesAndLinks()
         deleteQuestsCopyIsExplicit()
         deleteProjectNamesItAndSaysWhatIsKept()
+        removeInstructionsNamesTheSlotAndWhatIsLeft()
         print("DestructiveConfirmationTests: all tests passed")
+    }
+
+    private static func removeInstructionsNamesTheSlotAndWhatIsLeft() {
+        let reset = DestructiveConfirmation.removeInstructions(row: InstructionsSlotRow(audience: .master, scope: .general, hasFile: true), projectName: nil)
+        expect(reset.action == .resetInstructions, "a general master slot should reset")
+        expect(reset.title == "Reset the general master instructions?", "general reset title mismatch: \(reset.title)")
+        expect(reset.message.contains("The built-in default is used again."), "a reset should say the default returns")
+        expect(reset.confirmLabel == "Reset" && reset.cancelLabel == "Cancel", "reset labels mismatch")
+        let clear = DestructiveConfirmation.removeInstructions(row: InstructionsSlotRow(audience: .shared, scope: .project("/tmp/example-app/.git"), hasFile: true), projectName: " example-app ")
+        expect(clear.action == .clearInstructions, "a project slot should clear")
+        expect(clear.title == "Clear example-app's shared instructions?", "project clear title mismatch: \(clear.title)")
+        expect(clear.message.contains("The slot is empty afterwards."), "a clear should say the slot is empty")
+        expect(clear.confirmLabel == "Clear", "clear label mismatch")
     }
 
     private static func deleteProjectNamesItAndSaysWhatIsKept() {
