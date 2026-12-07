@@ -258,10 +258,8 @@ struct WorkerLogFilterTests {
         let (store, request) = openStore(entries: [], workers: 2)
         store.selectWorker("w1")
         _ = store.sync(selectedSessionID: "m", sessions: tracker(workers: 3), isVisible: true)
-        let retry = store.receive(WorkerFeedPayload(entries: [entry(0, "w1", "say", "from one"), entry(1, "w3", "say", "stale hidden response")]), for: request)
-        expect(retry != nil, "the changed initial budget should be read again")
-        expect(store.lines.isEmpty, "the first response should be discarded when the shared budget changes")
-        _ = store.receive(WorkerFeedPayload(entries: [entry(0, "w1", "say", "from one"), entry(1, "w3", "say", "from three")]), for: retry!)
+        let cursors = ["w1", "w2", "w3"].reduce(into: [String: WorkerFeedCursor]()) { $0[$1] = WorkerFeedCursor(offset: 10, fileID: "\($1)-file") }
+        _ = store.receive(WorkerFeedPayload(entries: [entry(0, "w1", "say", "from one"), entry(1, "w3", "say", "from three")], cursors: cursors), for: request)
         expect(store.lines.map(\.workerID) == ["w1"], "the new worker is not under another worker's tab, got \(store.lines.map(\.workerID))")
         expect(store.workers.map(\.id) == ["w1", "w2", "w3"], "but it has a tab")
         store.selectWorker("w3")

@@ -57,7 +57,7 @@ struct WorkerChatTests {
         unreadableWorkerShowsANoticeAndRetries()
         manyUnreadableWorkersShareOneBoundedNotice()
         removedWorkerHidesItsChatLines()
-        removedWorkerDuringInitialPullRereadsRemainingVisibleHistory()
+        removedWorkerDuringInitialPullKeepsTheRemainingResults()
         membershipChangesWhilePullingDoNotQueueRequests()
         departedReadErrorsStayHiddenUntilReadded()
         removeAndReAddDuringPullKeepsHistory()
@@ -754,9 +754,9 @@ struct WorkerChatTests {
         expect(state?["w1"]?["offset"] as? Int64 == 128, "and the state cursor should not be replaced by it, got \(String(describing: state))")
     }
 
-    /// A worker added while a pull is in flight changes the shared first-load budget, so every initial worker is read afresh:
-    /// the thinking cursors go with the state cursors and thinking is read again with the history, then the reread's
-    /// cursors are kept. Another master starts with none.
+    /// A worker added while a pull is in flight was read under the hidden budget, and the hidden cap was reached, so it is read again: its thinking cursors go
+    /// with its state cursor and thinking is read again with its history. The workers already visible keep their cursors,
+    /// and the reread's cursors are kept. Another master starts with none.
     private static func thinkingCursorsFollowAWorkerThroughARereadAndAMasterSwitch() {
         let store = makeStore()
         let first = open(store)
@@ -764,31 +764,32 @@ struct WorkerChatTests {
         expanded.append(TrackerSession(id: "w3", title: "Worker Three", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"))
         expect(store.sync(selectedSessionID: "m", sessions: expanded, isVisible: true) == nil, "an added worker should wait for the current pull to finish")
 
+        let w1State = WorkerFeedCursor(offset: 10, fileID: "w1-file")
         let w1Thinking = WorkerFeedCursor(offset: 20, fileID: "w1-thinking")
         let retry = store.receive(
             WorkerFeedPayload(
-                entries: [entry(1, "w1", "thinking", "kept"), entry(2, "w3", "thinking", "stale hidden thinking")],
-                cursors: ["w1": WorkerFeedCursor(offset: 10, fileID: "w1-file"), "w3": WorkerFeedCursor(offset: 5, fileID: "w3-file")],
+                entries: [entry(1, "w1", "thinking", "kept")] + (0..<150).map { entry(2, "w3", "thinking", "stale hidden thinking \($0)") },
+                cursors: ["w1": w1State, "w3": WorkerFeedCursor(offset: 5, fileID: "w3-file")],
                 thinkingCursors: ["w1": w1Thinking, "w3": WorkerFeedCursor(offset: 6, fileID: "w3-thinking")]
             ),
             for: first
         )
         expect(retry != nil, "the added worker should be read again with the visible budget")
-        expect(retry?.thinkingCursors.isEmpty == true, "the retry should reread every initial worker's thinking too, got \(String(describing: retry?.thinkingCursors))")
-        expect(retry?.cursors.isEmpty == true, "along with its state log, got \(String(describing: retry?.cursors))")
-        expect(store.lines.isEmpty, "and the first response's thinking should be discarded with the rest")
+        expect(retry?.thinkingCursors == ["w1": w1Thinking], "the retry should keep the visible worker's thinking cursor and read the added worker's thinking again, got \(String(describing: retry?.thinkingCursors))")
+        expect(retry?.cursors == ["w1": w1State], "along with its state log, got \(String(describing: retry?.cursors))")
+        expect(store.lines.map { $0.segments.last?.text } == [" kept"], "the first response's thinking should be kept for the visible worker only, got \(store.lines.map { $0.segments.last?.text })")
 
         let w3Thinking = WorkerFeedCursor(offset: 6, fileID: "w3-thinking")
         let complete = store.receive(
             WorkerFeedPayload(
-                entries: [entry(1, "w1", "thinking", "kept after reread"), entry(2, "w3", "thinking", "visible thinking")],
-                cursors: ["w1": WorkerFeedCursor(offset: 10, fileID: "w1-file")],
+                entries: [entry(2, "w3", "thinking", "visible thinking")],
+                cursors: ["w1": w1State, "w3": WorkerFeedCursor(offset: 5, fileID: "w3-file")],
                 thinkingCursors: ["w1": w1Thinking, "w3": w3Thinking]
             ),
             for: retry!
         )
         expect(complete == nil, "a complete reread should not queue another request")
-        expect(store.lines.map { $0.segments.last?.text } == [" kept after reread", " visible thinking"], "the reread should show each worker's thinking once, got \(store.lines.map { $0.segments.last?.text })")
+        expect(store.lines.map { $0.segments.last?.text } == [" kept", " visible thinking"], "the reread should show each worker's thinking once, got \(store.lines.map { $0.segments.last?.text })")
         var changed = expanded
         changed[1].lastChatAt = base(5)
         let next = store.sync(selectedSessionID: "m", sessions: changed, isVisible: true)
@@ -813,7 +814,7 @@ struct WorkerChatTests {
         let staleHiddenCursor = WorkerFeedCursor(offset: 20, fileID: "w3-file")
         let retry = store.receive(
             WorkerFeedPayload(
-                entries: [entry(1, "w1", "say", "kept"), entry(2, "w3", "say", "stale hidden entry")],
+                entries: [entry(1, "w1", "say", "kept")] + (0..<150).map { entry(2, "w3", "say", "stale hidden entry \($0)") },
                 cursors: ["w1": w1Cursor, "w2": w2Cursor, "w3": staleHiddenCursor],
                 hasMore: ["w3": true]
             ),
@@ -822,18 +823,18 @@ struct WorkerChatTests {
 
         expect(retry != nil, "an added worker should trigger a follow-up read")
         expect(retry?.visibleWorkerIDs == ["w1", "w2", "w3"], "the follow-up should use the updated visible worker set")
-        expect(retry?.cursors.isEmpty == true, "the retry should reread every initial worker after the shared budget changes")
-        expect(store.lines.isEmpty, "the first response's initial selection should be discarded after the visible set changes")
+        expect(retry?.cursors == ["w1": w1Cursor, "w2": w2Cursor], "only the worker read under the hidden budget should be read again, got \(String(describing: retry?.cursors))")
+        expect(store.lines.map { $0.segments.last?.text } == [" kept"], "the visible workers' first results should stay and the added worker's hidden-budget result should go")
 
         let complete = store.receive(
             WorkerFeedPayload(
-                entries: [entry(1, "w1", "say", "kept after reread"), entry(2, "w3", "say", "visible report")],
+                entries: [entry(2, "w3", "say", "visible report")],
                 cursors: ["w1": w1Cursor, "w2": w2Cursor, "w3": staleHiddenCursor]
             ),
             for: retry!
         )
         expect(complete == nil, "a complete reread should not queue another request")
-        expect(store.lines.contains { $0.segments.last?.text == " kept after reread" }, "the reread should retain history from the existing visible workers")
+        expect(store.lines.contains { $0.segments.last?.text == " kept" }, "the existing visible workers' history should be retained")
         expect(store.lines.contains { $0.segments.last?.text == " visible report" }, "the new visible worker's initial history should be shown after rereading")
     }
 
@@ -1099,7 +1100,9 @@ struct WorkerChatTests {
         expect(store.readNotice == nil, "removed worker read errors should disappear")
     }
 
-    private static func removedWorkerDuringInitialPullRereadsRemainingVisibleHistory() {
+    /// A worker read as visible keeps its first result when it leaves the set before the response: the client trims it to
+    /// the hidden cap, and nothing is read again.
+    private static func removedWorkerDuringInitialPullKeepsTheRemainingResults() {
         let store = makeStore()
         let first = open(store)
         let remainingGroup = group().filter { $0.id != "w1" }
@@ -1111,7 +1114,7 @@ struct WorkerChatTests {
         let displacedEntries = (0..<WorkerChatStore.maxRecords).map { entry(TimeInterval($0 + 1), "w1", "say", "newer \($0)") }
         let followUp = store.receive(
             WorkerFeedPayload(
-                entries: displacedEntries,
+                entries: displacedEntries + [entry(0, "w2", "report", "remaining visible report")],
                 cursors: ["w1": w1Cursor, "w2": w2Cursor],
                 hasMore: ["w1": true],
                 errors: ["w1": "permission denied"]
@@ -1119,19 +1122,11 @@ struct WorkerChatTests {
             for: first
         )
 
-        expect(followUp != nil, "the changed visible budget should be reread")
-        expect(followUp?.visibleWorkerIDs == ["w2"], "the reread should use the remaining visible worker set")
-        expect(followUp?.cursors.isEmpty == true, "the old initial cursors should not be consumed")
-        expect(store.lines.isEmpty, "entries selected using the old shared budget should be discarded")
+        expect(followUp?.cursors == ["w1": w1Cursor, "w2": w2Cursor], "the first results should be kept, so the has_more pull continues from their cursors, got \(String(describing: followUp?.cursors))")
+        expect(followUp?.visibleWorkerIDs == ["w2"], "the follow-up should use the remaining visible worker set")
+        expect(store.lines.contains { $0.workerID == "w2" && $0.action == .status }, "the remaining worker's report should show without a reread")
+        expect(!store.lines.contains { $0.workerID == "w1" }, "the removed worker's lines should be hidden")
         expect(store.readNotice == nil, "removed worker read errors should be dropped")
-
-        let report = store.receive(
-            WorkerFeedPayload(entries: [entry(0, "w2", "report", "remaining visible report")], cursors: ["w1": w1Cursor, "w2": w2Cursor]),
-            for: followUp!
-        )
-        expect(report == nil, "the refreshed initial response should complete the pull")
-        expect(store.lines.contains { $0.workerID == "w2" && $0.action == .status }, "the remaining worker's displaced report should be recovered")
-        expect(store.sync(selectedSessionID: "m", sessions: remainingGroup, isVisible: true) == nil, "the completed feed should not request another pull")
     }
 
     private static func membershipChangesWhilePullingDoNotQueueRequests() {
@@ -1142,23 +1137,20 @@ struct WorkerChatTests {
         expect(store.sync(selectedSessionID: "m", sessions: group(), isVisible: true) == nil, "re-adding a worker should not queue another pull")
         expect(store.sync(selectedSessionID: "m", sessions: remainingGroup, isVisible: true) == nil, "repeated membership changes should not queue pulls")
 
+        let w1Cursor = WorkerFeedCursor(offset: 9, fileID: "w1-file")
         let w2Cursor = WorkerFeedCursor(offset: 10, fileID: "w2-file")
         let followUp = store.receive(
             WorkerFeedPayload(
-                entries: [entry(0, "w1", "say", "stale removed"), entry(1, "w2", "say", "stale kept")],
-                cursors: ["w1": WorkerFeedCursor(offset: 9, fileID: "w1-file"), "w2": w2Cursor],
+                entries: [entry(0, "w1", "say", "removed"), entry(1, "w2", "say", "kept")],
+                cursors: ["w1": w1Cursor, "w2": w2Cursor],
                 errors: ["w1": "permission denied"]
             ),
             for: first
         )
-        expect(followUp?.cursors.isEmpty == true, "the completed initial pull should reread entries selected under the old visibility set")
+        expect(followUp?.cursors == ["w1": w1Cursor, "w2": w2Cursor], "the pull wanted by the membership changes should continue from the first results, not reread them, got \(String(describing: followUp?.cursors))")
+        expect(followUp.flatMap { store.receive(WorkerFeedPayload(cursors: ["w1": w1Cursor, "w2": w2Cursor], errors: ["w1": "permission denied"]), for: $0) } == nil, "a hidden worker's error should not retry")
         expect(!store.lines.contains { $0.segments.first?.text == "Worker One:" }, "the final group should not show the removed worker")
-        expect(!store.lines.contains { $0.segments.last?.text == " stale kept" }, "the stale selection should not appear before the reread")
-        _ = store.receive(
-            WorkerFeedPayload(entries: [entry(2, "w2", "say", "kept")], cursors: ["w1": WorkerFeedCursor(offset: 10, fileID: "w1-file"), "w2": w2Cursor], errors: ["w1": "permission denied"]),
-            for: followUp!
-        )
-        expect(store.lines.contains { $0.segments.last?.text == " kept" }, "the remaining worker should appear after the reread")
+        expect(store.lines.contains { $0.segments.last?.text == " kept" }, "the remaining worker should show its first result")
         expect(store.readNotice == nil, "the removed worker error should stay hidden")
         expect(store.sync(selectedSessionID: "m", sessions: remainingGroup, isVisible: true) == nil, "a hidden worker error should not trigger retries")
     }

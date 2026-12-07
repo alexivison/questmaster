@@ -57,6 +57,9 @@ public final class WorkerChatStore {
     /// adding lines; this bounds each rebuild even when no line trim fires. Twice `maxLines`, so one-line
     /// entries still reach the line trim first.
     public static let maxRecords = 2 * maxLines
+    /// The hidden workers' share of one response's first reads, as the backend caps it (`workerfeed.InitialHiddenEntryLimit`).
+    /// A response with fewer hidden entries lost none to that cap.
+    static let initialHiddenEntryLimit = 150
 
     /// The lines of the records `filter` allows, folded as if the others did not exist.
     public private(set) var lines: [WorkerChatLine] = []
@@ -111,6 +114,9 @@ public final class WorkerChatStore {
     /// The position in each worker's thinking log, kept apart from `cursors` as the backend does.
     @ObservationIgnored private var thinkingCursors: [String: WorkerFeedCursor] = [:]
     @ObservationIgnored private var records: [WorkerChatRecord] = []
+    /// Workers first read as hidden that were still hidden when merged. One that is visible when a response arrives is read
+    /// again, since the hidden cap and the client's own hidden trim may have cut its history.
+    @ObservationIgnored private var hiddenInitialWorkers: Set<String> = []
     /// The records behind each line of `allLines`, in line order.
     @ObservationIgnored private var lineSources: [[Int]] = []
     /// The records behind each line of `lines`, in line order, so a rebuild can tell when a shown line is gone.
@@ -322,23 +328,29 @@ public final class WorkerChatStore {
             return nil
         }
         inFlight = false
-        let currentVisibleWorkers = Set(workerOrder)
-        let requestVisibleWorkers = Set(request.visibleWorkerIDs)
-        var initialWorkersToReread = Set<String>()
-        if currentVisibleWorkers != requestVisibleWorkers {
-            // A membership change shifts the shared visible or hidden cap. Initial results for any worker may
-            // have displaced history from the new groups, so reread them together. Incremental entries are
-            // independent of those caps and remain safe to apply with their existing cursors.
-            var responseWorkerIDs = Set(payload.cursors.keys)
-            responseWorkerIDs.formUnion(payload.entries.map(\.workerID))
-            responseWorkerIDs.formUnion(payload.hasMore.keys)
-            responseWorkerIDs.formUnion((payload.errors ?? [:]).keys)
-            initialWorkersToReread = Set(responseWorkerIDs.filter { workerID in
-                guard let fileID = request.cursors[workerID]?.fileID else {
-                    return true
-                }
-                return fileID.isEmpty
-            })
+        // A worker's first read draws on the backend's shared history budget: 400 entries across the visible workers
+        // read beside it, 150 across the hidden ones. Each result holds that worker's own newest entries and the client
+        // trims to the same caps after every merge, so separate first reads give what one joint read would. Only a
+        // worker read under the hidden budget that is visible now can have got less than it is owed. It is read again
+        // when the hidden cap may have cut its history: this response's hidden entries reached it, or the worker was
+        // read hidden and stayed hidden (the client trims hidden records too).
+        let visibleWorkers = Set(workerOrder)
+        let visibleAtRequest = Set(request.visibleWorkerIDs)
+        let readFromStart = Set(payload.cursors.filter { workerID, cursor in
+            Self.isInitial(request.cursors[workerID]) && !Self.isInitial(cursor)
+        }.keys)
+        let hiddenEntries = payload.entries.reduce(0) { visibleAtRequest.contains($1.workerID) ? $0 : $0 + 1 }
+        var initialWorkersToReread = hiddenInitialWorkers.intersection(visibleWorkers)
+        if hiddenEntries >= Self.initialHiddenEntryLimit {
+            initialWorkersToReread.formUnion(readFromStart.subtracting(visibleAtRequest).intersection(visibleWorkers))
+        }
+        hiddenInitialWorkers.subtract(initialWorkersToReread)
+        for workerID in readFromStart.subtracting(initialWorkersToReread) {
+            if visibleAtRequest.contains(workerID) || visibleWorkers.contains(workerID) {
+                hiddenInitialWorkers.remove(workerID)
+            } else {
+                hiddenInitialWorkers.insert(workerID)
+            }
         }
         if !initialWorkersToReread.isEmpty {
             cursors = cursors.filter { !initialWorkersToReread.contains($0.key) }
@@ -378,6 +390,10 @@ public final class WorkerChatStore {
         return nextRequest()
     }
 
+    private static func isInitial(_ cursor: WorkerFeedCursor?) -> Bool {
+        cursor?.fileID?.isEmpty ?? true
+    }
+
     /// A failed pull is retried by the next `sync`.
     public func fail(_ request: WorkerFeedRequest) {
         guard request.generation == generation else {
@@ -415,6 +431,7 @@ public final class WorkerChatStore {
         cursors = [:]
         thinkingCursors = [:]
         records = []
+        hiddenInitialWorkers = []
         feedNames = [:]
         readErrorWorkerIDs = []
         readNotice = nil
