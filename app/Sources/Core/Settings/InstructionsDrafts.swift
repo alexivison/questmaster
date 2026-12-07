@@ -55,6 +55,18 @@ public enum QuitPromptButton: CaseIterable, Equatable {
     }
 }
 
+/// Whether leaving the app (Quit, or closing the window that would quit it) asks about unsaved instructions first.
+public enum QuitGate: Equatable {
+    case proceed
+    case ask
+
+    /// Asks only when a draft waits and someone can answer: not after a signal, and only with a window that is on screen, minimised
+    /// or hidden with the app (all of which are brought forward). A window that is closed or ordered out is no window to ask in.
+    public static func decide(hasDrafts: Bool, fromSignal: Bool, windowCanShow: Bool) -> QuitGate {
+        hasDrafts && !fromSignal && windowCanShow ? .ask : .proceed
+    }
+}
+
 /// Which instructions drafts are waiting, and what the app does about them. Pure decisions over the editor store's states: where
 /// the gold dots show (the Instructions tab, the Projects tab, a project's row), what the quit sheet lists, and where a failed Save
 /// all sends the user. A draft is any text differing from its file, a conflicted one included.

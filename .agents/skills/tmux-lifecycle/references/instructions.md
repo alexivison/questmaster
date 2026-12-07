@@ -89,7 +89,9 @@ memory switches.
   a conflicted one included. A gold dot shows on the Instructions tab while a general slot is dirty, on the Projects tab while
   any project's is, and on that project's row. Quitting with a dirty slot raises "Unsaved instructions" (Cancel, Discard, Save
   all; `AppDelegate.applicationShouldTerminate` answers `.terminateLater` and replies when it is decided). A signal (SIGINT,
-  SIGTERM) quits without asking, and so does a quit with no window; a hidden or minimised window is brought forward first.
+  SIGTERM) quits without asking, and so does a quit with no window on screen (`QuitGate`); a hidden or minimised window is brought
+  forward first. Closing the shell window quits too, so `windowShouldClose` runs the same prompt and returns false: Cancel keeps
+  the window, Discard or a good Save all closes it.
   Save all sends a write for each slot that `canSave`, waits for every reply, then quits if nothing is dirty. Otherwise the quit
   is cancelled and Settings opens on the first slot still dirty (general Shared, Master, Worker, then projects in tracker order);
   a conflicted, over-limit or invalid slot is never sent.

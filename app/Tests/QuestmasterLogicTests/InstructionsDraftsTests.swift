@@ -17,6 +17,7 @@ struct InstructionsDraftsTests {
         theFieldGrowsWithItsTextBetweenItsLimits()
         aProjectRowSaysWhatWaitsAndHowManySessions()
         theQuitSheetsFocusWrapsAndStartsOnSaveAll()
+        quitAsksOnlyWhenADraftWaitsAndSomeoneCanAnswer()
         print("InstructionsDraftsTests: all tests passed")
     }
 
@@ -171,6 +172,13 @@ struct InstructionsDraftsTests {
         expect(QuitPromptButton.cancel.moved(by: -1) == .saveAll, "back wraps to Save all")
         expect(QuitPromptButton.cancel.moved(by: 1) == .discard && QuitPromptButton.discard.moved(by: 1) == .saveAll, "forward goes Cancel, Discard, Save all")
         expect(QuitPromptButton.allCases.map(\.title) == ["Cancel", "Discard", "Save all"], "the buttons' labels")
+    }
+
+    private static func quitAsksOnlyWhenADraftWaitsAndSomeoneCanAnswer() {
+        expect(QuitGate.decide(hasDrafts: true, fromSignal: false, windowCanShow: true) == .ask, "a draft and a window ask")
+        expect(QuitGate.decide(hasDrafts: false, fromSignal: false, windowCanShow: true) == .proceed, "no draft goes ahead")
+        expect(QuitGate.decide(hasDrafts: true, fromSignal: true, windowCanShow: true) == .proceed, "a signal goes ahead")
+        expect(QuitGate.decide(hasDrafts: true, fromSignal: false, windowCanShow: false) == .proceed, "no window to ask in goes ahead")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
