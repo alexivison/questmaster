@@ -202,13 +202,12 @@ extension SettingsPageHeader where Title == Text, Leading == EmptyView, Trailing
     }
 }
 
-/// A group: its label in the accent (12 semibold) with an optional meta note after it, a meta scope and an accessory at the right,
+/// A group: its label in the accent (12 semibold) with an optional meta note after it and a meta scope at the right,
 /// over a `lineSoftSubtle` rule, then its rows or slots. `groupGap` under it.
-struct SettingsGroup<Accessory: View, Content: View>: View {
+struct SettingsGroup<Content: View>: View {
     let title: String
     var note: String?
     var scope: String?
-    @ViewBuilder var accessory: () -> Accessory
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -229,19 +228,12 @@ struct SettingsGroup<Accessory: View, Content: View>: View {
                         .font(AppFonts.settingsDetail.swiftUI)
                         .foregroundStyle(AppPalette.textMeta.swiftUI)
                 }
-                accessory()
             }
             .padding(.bottom, Space.item)
             SettingsRule()
             content()
         }
         .padding(.bottom, SettingsMetrics.groupGap)
-    }
-}
-
-extension SettingsGroup where Accessory == EmptyView {
-    init(title: String, note: String? = nil, scope: String? = nil, @ViewBuilder content: @escaping () -> Content) {
-        self.init(title: title, note: note, scope: scope, accessory: { EmptyView() }, content: content)
     }
 }
 

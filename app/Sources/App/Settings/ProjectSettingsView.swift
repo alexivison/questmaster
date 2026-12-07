@@ -129,9 +129,8 @@ struct ProjectSettingsView: View {
         let row = model.instructionsRow
         let editor = actions.state(of: row.audience, scope: model.instructionsScope)
         return SettingsGroup(
-            title: "Shared instructions",
-            note: "This project's masters and workers, after the general ones",
-            accessory: { SettingsStateChip(chip: InstructionsSlotChip(row: row, editor: editor)) },
+            title: "Instructions",
+            scope: "This project",
             content: {
                 InstructionsSlotView(
                     row: row,
@@ -140,7 +139,6 @@ struct ProjectSettingsView: View {
                     focusedPart: model.focusedInstructionsPart,
                     focusNonce: actions.focusNonces[row.audience] ?? 0,
                     isBusy: actions.isBusy,
-                    showsHeader: false,
                     onPart: { model.performInstructions(InstructionsStop(audience: row.audience, part: $0)) },
                     onText: { actions.setText($0, audience: row.audience, scope: model.instructionsScope) },
                     onFieldFocus: { model.instructionsFieldFocusChanged(editing: $0) }
