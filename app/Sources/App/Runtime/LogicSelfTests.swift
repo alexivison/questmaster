@@ -12545,7 +12545,7 @@ enum LogicSelfTests {
     }
 
     /// Lines: the title and the live time on the title strip, `model · effort` as the narration on the strip under it. Each stands on the plate's
-    /// own baseline, the title and the narration in the tracker's colours (body and meta); an idle worker shows no time.
+    /// own baseline; the title and the model line in the body colour, the session id in meta; an idle worker shows no time.
     private static func testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours() throws {
         let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
         let size = CGSize(width: width, height: WorkerPlateDesign.height)
@@ -12573,7 +12573,12 @@ enum LogicSelfTests {
         )
         try expect(abs((bottom(model, columns: textColumns, rows: narrationRows) ?? -1) - TagGeometry.narrationBaseline) <= slack,
                    "the model line should end on the narration's baseline \(TagGeometry.narrationBaseline), got \(String(describing: bottom(model, columns: textColumns, rows: narrationRows)))")
-        try expectInkColor(brightestInk(model, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the model line")
+        try expectInkColor(brightestInk(model, scale: scale, columns: CGFloat(textColumns.lowerBound)..<CGFloat(textColumns.upperBound)), AppPalette.textBody, notLike: AppPalette.textMeta, "the model line, in the title's colour")
+        let idColumns = Int(TagGeometry.rightEdge(width: width) - WorkerItemMetrics.idWidth("w1"))..<Int(TagGeometry.rightEdge(width: width)) + 1
+        try expectInkColor(
+            brightestInk(model, scale: scale, columns: CGFloat(idColumns.lowerBound)..<CGFloat(idColumns.upperBound), rows: CGFloat(narrationRows.lowerBound)..<CGFloat(narrationRows.upperBound)),
+            AppPalette.textMeta, notLike: AppPalette.textBody, "the session id, still meta"
+        )
         let bare = try drawnBitmap(workerTagItem(workerTagRow(state: "idle"), title: ""), size: size, scale: scale)
         try expect(bottom(bare, columns: textColumns, rows: narrationRows) == nil, "a worker with no model or effort known leaves the narration strip bare")
 

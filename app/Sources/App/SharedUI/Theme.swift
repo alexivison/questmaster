@@ -66,6 +66,9 @@ enum AppPalette {
     /// Worker free text in the chat feed (say and message lines): a pale khaki. The nearest existing token
     /// (`text`) is about 43 RGB units away, so it gets its own token.
     static let chatSpeech = NSColor(hex: 0xd9dbb8)
+    /// The Worker Log's HH:MM times: a step dimmer than `controlBorder` (`#768390`, which they used until 2026-12-07), between it and
+    /// `line`, so the time recedes behind the line's text.
+    static let chatTime = NSColor(hex: 0x6a7682)
     /// The chat design's Working tag amber. It was borrowed from `trackerNeedsInput` until that became blue.
     static let chatWorking = NSColor(hex: 0xe8b34a)
     /// The black the tracker plates and the selected-session panel shade with, always at a partial opacity.

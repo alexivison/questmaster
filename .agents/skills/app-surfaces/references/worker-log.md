@@ -36,15 +36,15 @@
   shows its agent's logo on it and no badge; one with a class has the agent's logo in a badge, below), the title strip and the narration strip. The title is the worker's whole title, not the capped
   name the tabs and lines draw, on the title strip, with the current turn's time right-aligned on its row: the tracker's live time
   (`TrackerElapsedTime`, counting each second on the duration clock), shown only while the worker works, so an idle, stopped, blocked or done
-  worker has none. The narration strip says `model · effort` upright (`AppFonts.workerStrip`, 11, the tracker's narration size without its italic; `textMeta`) over the health pips: model and
+  worker has none. The narration strip says `model · effort` upright (`AppFonts.workerStrip`, 11, the tracker's narration size without its italic) in the title's colour (2026-12-07; it was `textMeta`) over the health pips: model and
   effort are what the harness reported (`model`, `reasoning_effort`), else what the worker was launched with (`requested_model`,
   `requested_reasoning_effort`), each on its own; with neither known the strip is bare. With a health score (`WorkerTag.healthScore`, the
   tracker row's `health`) the strip carries the plate's ten pips with the reserve pip behind the disc, as the tracker's worker strip draws them
   (`TrackerHealthPips`, `AppPalette.health`); with none it is the strip alone. Sub-agent chips are not drawn.
-  **The session id** (`qm-1234567898`, `worker.id`) stands right-aligned at the strip's right end in the same font and colour. The model line ends
+  **The session id** (`qm-1234567898`, `worker.id`) stands right-aligned at the strip's right end in the same font, in `textMeta`. The model line ends
   `textGap` short of it and truncates there; the id itself truncates only when the plate is narrower than the two. The accessibility label carries
   the id. **The agent badge** (`WorkerItemMetrics`, from the Worker Focus mock): a dark round badge `badgeDiameter` (20) across, the agent's logo
-  at 0.6 of it, ringed in `line` as the disc is (the shared `TrackerAgentBadge`), its left edge and its bottom edge `badgeOverhang` (5) outside the
+  at 0.6 of it, ringed in `lineSoftSubtle` as the disc and the plate are (the shared `TrackerAgentBadge`'s default; 2026-12-07, it was `line`), its left edge and its bottom edge `badgeOverhang` (5) outside the
   disc's (the mock measured 4 and 5). It hangs past the plate's frame on the left and under it, over the band's gap, and draws over the disc. A
   worker with no class has the logo on the disc and no badge.
   A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a TUI badge on the title
@@ -119,6 +119,8 @@
   and its text, which starts where the logo stood (`WorkerChatMetrics.textLead`), and a line's first run loses the space the name would have been
   followed by. The All tab, and a lone worker's log (no tab selected), keep the logo and the name. Core decides it (`WorkerChatLineBuilder.build`'s
   `showsNames`, off when `filter.workerID` is set, and `WorkerChatLine.showsName`); wrapped lines are unchanged.
+- Each line opens with its HH:MM time in `AppPalette.chatTime` (a step dimmer than `controlBorder`, 2026-12-07), on the text's own baseline (the
+  half-point lift the design gave it over the bold name is gone, so the time lines up with a worker tab's nameless text).
 - Every line but speech follows one formula: a muted past-tense verb, one bracketed tag (a Cast line's may hold several), then
   optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message, plain; thinking, muted) have no
   verb or tag. The lines as drawn: "Started [Working]", "Became [Done]" and "Became [Blocked]" (the tag in the status's
@@ -170,7 +172,7 @@
   badge's look in `line`, with the `raised` shadow), overlapping left to right, the leftmost in front, and that agent's worker count as a small
   number (`monoSmall`, `textBody`) centred over each disc. Which discs and in what order is Core's (`WorkerLogAgentStack.entries`, from
   `WorkerChatStore.agentStack`): a fixed order, Claude, Codex, Pi, then unknown agents together as one last disc, and only agents with at least
-  one worker. Measured from `Worker Chat All Tab.png`: discs 26 across stepping 11, snapped to `markerDiameter` 25 and `markerStep` 10; the count's
+  one worker. Measured from `Worker Chat All Tab.png`: discs 26 across stepping 11, snapped to `markerDiameter` 25 and `markerStep` 10, then widened to 15 on the user's ask (2026-12-07) so the discs overlap less; the count's
   baseline 4 over the disc's top (`countRow` 15, `countBaseline` 11); Pi's block mark drawn at 23 (`markerPiLogoSide`) so its ink reads as large as
   the design's. The stack's height (`markerHeight`, 40) is what the band takes on All when higher than the figures. Only the All tab shows it, and a
   click selects All. The art is the familiar's small art (`Resources/Familiars/<class>/company/<size>`): 1x on a tab, 1.5x beside the tag

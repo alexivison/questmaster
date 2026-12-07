@@ -17,11 +17,11 @@ enum WorkerLogTabMetrics {
     /// What lies between two tab labels: the separator's gap on each side of its diamond.
     static let separatorSpan = 2 * TextTabMetrics.separatorGap + TextTabMetrics.svgDiamondDiagonal
     /// The agent stack over the All tab (`Worker Chat All Tab.png`): one disc per agent, `TrackerPlateDesign.badgeDiameter` across (the design's
-    /// 26 snapped to the scale), each `markerStep` right of the one before it (the design's 11) and behind it, with the agent's worker count in
+    /// 26 snapped to the scale), each `markerStep` right of the one before it (the design's 11, widened to 15 on the user's ask, 2026-12-07, so the discs overlap less) and behind it, with the agent's worker count in
     /// a row over it. The row is `countRow` high and the count's baseline stands `countBaseline` down in it, 4 over the discs' tops as the
     /// design has it. The whole is as tall as the discs and the row.
     static let markerDiameter = TrackerPlateDesign.badgeDiameter
-    static let markerStep = Space.item
+    static let markerStep = Space.item + Space.row
     /// Pi's mark in the stack: its ink is about 14 high in the design, which is 23 of its box (the ink fills 0.59 of it), 2 less than the disc.
     static let markerPiLogoSide = markerDiameter - 2
     static let countRow = ControlHeight.chip

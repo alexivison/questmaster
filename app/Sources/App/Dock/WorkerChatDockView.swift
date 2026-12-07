@@ -24,8 +24,6 @@ enum WorkerChatMetrics {
     static let textLead: CGFloat = timeColumnWidth - wrapIndent
     /// Where the name starts on the first line, measured from the wrapped lines' left edge: past the logo.
     static let nameLead: CGFloat = textLead + logoColumnWidth
-    /// The design sets the time about half a point above the name's baseline.
-    static let timeLift: CGFloat = 0.5
 
     /// SwiftUI sizes a text line at the font's ceiled height (JetBrains Mono 12: 15.84 → 16). Any
     /// shortfall to `lineHeight` (a smaller fallback font) is added between wrapped lines and
@@ -42,7 +40,7 @@ enum WorkerChatMetrics {
         static let text = AppPalette.text
         static let speech = AppPalette.chatSpeech
         static let muted = AppPalette.dim
-        static let time = AppPalette.controlBorder
+        static let time = AppPalette.chatTime
         static let common = AppPalette.text
         static let rare = AppPalette.rarityRare
         static let epic = AppPalette.rarityEpic
@@ -622,7 +620,6 @@ struct WorkerChatLineView: View {
         Text(line.time)
             .font(chatFont.swiftUI)
             .foregroundStyle(WorkerChatMetrics.Color.time.swiftUI)
-            .offset(y: -WorkerChatMetrics.timeLift)
     }
 
     /// A space kerned out to the name (or, with no name, to the text's column) leads the first line. It sits on the first line only, so
