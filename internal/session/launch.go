@@ -124,8 +124,8 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 const launchScriptName = "launch.sh"
 
 // stageLaunchCommand keeps an agent launch command out of tmux's bounded
-// command message. The command carries the whole system prompt, project memory
-// note included, and shell quoting can multiply a quote-heavy note fourfold, so
+// command message. The command carries the whole system prompt, instructions
+// included, and shell quoting can multiply quote-heavy instructions fourfold, so
 // it can pass the roughly 16 KB tmux accepts in one argument. The command goes
 // to a private script in the session's runtime directory, and tmux gets the
 // short command that runs it. Every agent launch stages (Start, Continue, the

@@ -9,11 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/alexivison/questmaster/internal/state"
 )
 
-// shellHostileNote is a project note the shell would mangle if the launch
+// shellHostileNote is instructions text the shell would mangle if the launch
 // command quoted it wrongly: quotes of both kinds, a variable, a command
 // substitution, a backslash, a blank line, non-ASCII text and a line ending
 // with a space.
@@ -81,96 +79,4 @@ func systemPromptArgs(t *testing.T, harness string, argv []string) []string {
 		}
 	}
 	return prompts
-}
-
-// A headless worker's prompt crosses the same shell the TUI's does, and then the
-// launcher, which hands it on untouched. The prompt must arrive byte for byte,
-// equal to the TUI launch's, carrying the project note once and in its place:
-// after the worker's own text and before the parent brief.
-func TestHeadlessLaunchDeliversTheTUIsPromptWithProjectMemory(t *testing.T) {
-	t.Parallel()
-
-	const brief = "Your parent master session ID is qm-example."
-	harnesses := []struct {
-		name string
-		a    Agent
-	}{
-		{"claude", NewClaude(AgentConfig{})},
-		{"pi", NewPi(AgentConfig{})},
-		{"codex", NewCodex(AgentConfig{})},
-	}
-	for _, h := range harnesses {
-		for _, resuming := range []bool{false, true} {
-			name := h.name + " fresh"
-			if resuming {
-				name = h.name + " resumed"
-			}
-			t.Run(name, func(t *testing.T) {
-				t.Parallel()
-				opts := CmdOpts{Role: RoleWorker, Class: "wizard", SystemBrief: brief, ProjectMemory: ProjectMemory{On: true, Note: shellHostileNote}, Title: "example worker", Prompt: "do the example task"}
-				if resuming {
-					opts.ResumeID, opts.Continuing = "example-conversation", true
-				}
-				tui := systemPromptArgs(t, h.name, runLaunchCommand(t, h.a, opts))
-				opts.Mode = state.ModeHeadless
-				headlessArgv := runLaunchCommand(t, h.a, opts)
-				headless := systemPromptArgs(t, h.name, headlessArgv)
-
-				if len(headless) != 1 || len(tui) != 1 {
-					t.Fatalf("system prompts: headless %d, TUI %d, want one each", len(headless), len(tui))
-				}
-				if headless[0] != tui[0] {
-					t.Fatalf("headless prompt differs from the TUI's:\nheadless: %q\nTUI:      %q", headless[0], tui[0])
-				}
-				prompt := headless[0]
-				block := "<project-memory>\n" + shellHostileNote + "\n</project-memory>"
-				worker, guide, note, parent := strings.Index(prompt, h.a.WorkerPrompt()), strings.Index(prompt, memoryPromptGuide), strings.Index(prompt, block), strings.Index(prompt, brief)
-				if worker != 0 || guide <= worker || note <= guide || parent <= note {
-					t.Fatalf("prompt order: worker text at %d, memory guide at %d, project note at %d, parent brief at %d, want them in that order from 0:\n%s", worker, guide, note, parent, prompt)
-				}
-				if strings.Count(prompt, "<project-memory>") != 1 || strings.Count(prompt, memoryPromptGuide) != 1 {
-					t.Fatalf("project note appears %d times and the guide %d, want once each", strings.Count(prompt, "<project-memory>"), strings.Count(prompt, memoryPromptGuide))
-				}
-				if strings.Contains(prompt, ClassVoice("wizard")) {
-					t.Fatalf("a worker carries its class voice, which only masters get")
-				}
-			})
-		}
-	}
-}
-
-// With memory off a headless worker's prompt has no memory text. With memory on
-// and a blank note it has the guide to the note and no framed note, as a TUI's.
-func TestHeadlessLaunchWithoutAProjectNote(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name      string
-		memory    ProjectMemory
-		wantGuide bool
-	}{
-		{"memory off", ProjectMemory{}, false},
-		{"memory off with a note", ProjectMemory{Note: "ignored"}, false},
-		{"memory on, blank note", ProjectMemory{On: true, Note: " \n\t"}, true},
-	}
-	for _, a := range []Agent{NewClaude(AgentConfig{}), NewPi(AgentConfig{}), NewCodex(AgentConfig{})} {
-		for _, c := range cases {
-			t.Run(a.Name()+" "+c.name, func(t *testing.T) {
-				t.Parallel()
-				opts := CmdOpts{Role: RoleWorker, ProjectMemory: c.memory}
-				tui := systemPromptArgs(t, a.Name(), runLaunchCommand(t, a, opts))
-				opts.Mode = state.ModeHeadless
-				prompts := systemPromptArgs(t, a.Name(), runLaunchCommand(t, a, opts))
-				if len(prompts) != 1 || len(tui) != 1 || prompts[0] != tui[0] {
-					t.Fatalf("prompts = %q, TUI = %q, want one identical worker prompt each", prompts, tui)
-				}
-				if strings.Contains(prompts[0], "<project-memory>") || strings.Contains(prompts[0], "ignored") {
-					t.Fatalf("prompt carries a framed note: %q", prompts[0])
-				}
-				if got := strings.Contains(prompts[0], memoryPromptGuide); got != c.wantGuide {
-					t.Fatalf("prompt carries the memory guide = %v, want %v", got, c.wantGuide)
-				}
-			})
-		}
-	}
 }

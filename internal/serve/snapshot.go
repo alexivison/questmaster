@@ -74,9 +74,10 @@ type TrackerSnapshot struct {
 	UnlistedFolders []UnlistedFolderSnapshot `json:"unlisted_folders,omitempty"`
 	Artifacts       []ArtifactSnapshot       `json:"artifacts,omitempty"`
 	Quests          []QuestSnapshot          `json:"quests,omitempty"`
-	// MemoryDisabled is set while the global memory switch is off. It is omitted
-	// when memory is on.
-	MemoryDisabled bool `json:"memory_disabled,omitempty"`
+	// Instructions marks the audiences that have a general instructions file.
+	// For the master and worker audiences that means customized: the saved file
+	// replaces the built-in default. Omitted while no file exists.
+	Instructions *InstructionsSnapshot `json:"instructions,omitempty"`
 	// HealthLimitTokens is the session health hand-off limit: the context size at
 	// which a score reaches 0, before a harness's window caps it.
 	HealthLimitTokens int64 `json:"health_limit_tokens"`
@@ -113,9 +114,33 @@ type ProjectSnapshot struct {
 	DefaultName string `json:"default_name,omitempty"`
 	Path        string `json:"path,omitempty"`
 	Color       string `json:"color,omitempty"`
-	// MemoryDisabled is set while this project's own memory switch is off. It is
-	// omitted when memory is on for the project.
-	MemoryDisabled bool `json:"memory_disabled,omitempty"`
+	// Instructions marks the audiences that have a project instructions file for
+	// this project. Omitted when it has none.
+	Instructions *InstructionsSnapshot `json:"instructions,omitempty"`
+}
+
+// InstructionsSnapshot says, per audience, whether a file of instructions exists
+// in one scope. At the top level the scope is general; on a project row it is that
+// project. An audience is omitted while it has no file. The text itself is read with
+// the instructions command, never over the socket.
+type InstructionsSnapshot struct {
+	Shared bool `json:"shared,omitempty"`
+	Master bool `json:"master,omitempty"`
+	Worker bool `json:"worker,omitempty"`
+}
+
+// instructionsPresence reads which audiences have a file in the scope (projectID ""
+// is general), or nil when none does.
+func instructionsPresence(store *state.InstructionsStore, projectID string) *InstructionsSnapshot {
+	presence := InstructionsSnapshot{
+		Shared: store.Exists(state.InstructionAudienceShared, projectID),
+		Master: store.Exists(state.InstructionAudienceMaster, projectID),
+		Worker: store.Exists(state.InstructionAudienceWorker, projectID),
+	}
+	if presence == (InstructionsSnapshot{}) {
+		return nil
+	}
+	return &presence
 }
 
 // UnlistedFolderSnapshot is a folder that holds sessions but belongs to no
@@ -473,9 +498,7 @@ func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
 	statuses, _ := state.LoadPullRequestStatuses(s.store.Root())
 	state.AttachPullRequestStatuses(prs, statuses)
 	s.observeTrackerRows(snap.Sessions, observedAt)
-	// An unreadable settings file reads as its defaults, which keep memory on.
-	memory, _ := state.NewMemorySettingsStore(s.store.Root()).Read()
-	projects, unlisted, err := buildProjectSnapshots(s.store, s.projects, artifacts, quests, memory)
+	projects, unlisted, err := buildProjectSnapshots(s.store, s.projects, artifacts, quests)
 	if err != nil {
 		return TrackerSnapshot{}, err
 	}
@@ -487,7 +510,7 @@ func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
 		UnlistedFolders: unlisted,
 		Artifacts:       artifactSnapshots(artifacts),
 		Quests:          questSnapshots(quests),
-		MemoryDisabled:  !memory.GlobalEnabled(),
+		Instructions:    instructionsPresence(state.NewInstructionsStore(s.store.Root()), ""),
 
 		HealthLimitTokens: state.ReadContextLimit(s.StateRoot()),
 	}), nil
@@ -524,8 +547,20 @@ func cloneTrackerSnapshot(snapshot TrackerSnapshot) TrackerSnapshot {
 		snapshot.Quests[i].Types = append([]string(nil), snapshot.Quests[i].Types...)
 	}
 	snapshot.Projects = append([]ProjectSnapshot(nil), snapshot.Projects...)
+	for i := range snapshot.Projects {
+		snapshot.Projects[i].Instructions = cloneInstructionsSnapshot(snapshot.Projects[i].Instructions)
+	}
+	snapshot.Instructions = cloneInstructionsSnapshot(snapshot.Instructions)
 	snapshot.UnlistedFolders = append([]UnlistedFolderSnapshot(nil), snapshot.UnlistedFolders...)
 	return snapshot
+}
+
+func cloneInstructionsSnapshot(instructions *InstructionsSnapshot) *InstructionsSnapshot {
+	if instructions == nil {
+		return nil
+	}
+	cloned := *instructions
+	return &cloned
 }
 
 func cloneArtifactSnapshots(artifacts []ArtifactSnapshot) []ArtifactSnapshot {
@@ -788,7 +823,7 @@ func (s *Snapshotter) globalQuests() []state.Quest {
 // order, and the session folders that belong to none. A project is found from
 // a session cwd, a repo color, an artifact, or a quest. An added folder is
 // listed even when nothing lives in it yet.
-func buildProjectSnapshots(store *state.Store, resolver *state.ProjectResolver, artifacts []state.Artifact, quests []state.Quest, memory state.MemorySettings) ([]ProjectSnapshot, []UnlistedFolderSnapshot, error) {
+func buildProjectSnapshots(store *state.Store, resolver *state.ProjectResolver, artifacts []state.Artifact, quests []state.Quest) ([]ProjectSnapshot, []UnlistedFolderSnapshot, error) {
 	manifests, err := store.DiscoverSessions()
 	if err != nil {
 		return nil, nil, err
@@ -838,15 +873,16 @@ func buildProjectSnapshots(store *state.Store, resolver *state.ProjectResolver, 
 		return nil, unlisted, nil
 	}
 
+	instructions := state.NewInstructionsStore(store.Root())
 	out := make([]ProjectSnapshot, 0, len(found))
 	for _, project := range found {
 		out = append(out, ProjectSnapshot{
-			ID:             project.ID,
-			Name:           project.Name,
-			DefaultName:    project.DefaultName,
-			Path:           project.Path,
-			Color:          colors[project.ID].Color,
-			MemoryDisabled: !memory.ProjectEnabled(project.ID),
+			ID:           project.ID,
+			Name:         project.Name,
+			DefaultName:  project.DefaultName,
+			Path:         project.Path,
+			Color:        colors[project.ID].Color,
+			Instructions: instructionsPresence(instructions, project.ID),
 		})
 	}
 	ranks := state.NewProjectOrder(registry.Order)

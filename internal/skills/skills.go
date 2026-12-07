@@ -27,7 +27,12 @@ type Asset struct {
 //go:embed assets/questmaster-*/SKILL.md
 var assetFS embed.FS
 
-var assetNames = []string{"questmaster-handoff", "questmaster-watch-pr", "questmaster-write-memory", "questmaster-write-quest"}
+var assetNames = []string{"questmaster-handoff", "questmaster-watch-pr", "questmaster-write-instructions", "questmaster-write-quest"}
+
+// retiredNames are bundled skills that no longer ship. Install removes an installed
+// copy of one that is still byte-for-byte what Questmaster wrote (its ownership
+// record matches); a copy the user edited, or that Questmaster did not write, stays.
+var retiredNames = []string{"questmaster-write-memory"}
 
 // Bundled returns the embedded skills in stable name order.
 func Bundled() []Asset {
@@ -148,7 +153,32 @@ func (i *Installer) Install(dryRun bool) ([]Report, error) {
 			return reports, err
 		}
 	}
-	return reports, nil
+	return reports, i.removeRetired()
+}
+
+// removeRetired removes the owned, unmodified copies of retired skills.
+func (i *Installer) removeRetired() error {
+	seen := make(map[string]struct{})
+	for _, dest := range i.destinations {
+		root, err := resolvePath(dest.root)
+		if err != nil {
+			return fmt.Errorf("resolve %s skills directory: %w", dest.name, err)
+		}
+		for _, name := range retiredNames {
+			dir := filepath.Join(root, name)
+			if _, ok := seen[dir]; ok {
+				continue
+			}
+			seen[dir] = struct{}{}
+			if verifyOwnedCopy(filepath.Join(dir, "SKILL.md"), filepath.Join(dir, ownerFileName), name) != nil {
+				continue
+			}
+			if err := uninstallOne(Report{Skill: name, UserPath: filepath.Join(dest.root, name, "SKILL.md"), root: root}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Uninstall preflights every managed pair before removing verified owned

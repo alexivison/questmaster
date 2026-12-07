@@ -39,11 +39,11 @@ struct ConnectionStateTests {
     private static func anIncompatibleBackendHoldsUntilATrackerDecodes() {
         var machine = ConnectionStateMachine()
         machine.receivedTracker()
-        machine.incompatible("expected protocol_version 3, got 1")
+        machine.incompatible("expected protocol_version 4, got 1")
         expect(machine.isIncompatible, "a mismatch should make the backend incompatible")
         machine.lost(after: 0.1)
         machine.lost(after: 60)
-        expect(machine.state == .incompatible("expected protocol_version 3, got 1"), "drops and failed connects should not hide the mismatch, got \(machine.state)")
+        expect(machine.state == .incompatible("expected protocol_version 4, got 1"), "drops and failed connects should not hide the mismatch, got \(machine.state)")
         machine.receivedTracker()
         expect(machine.state == .connected && !machine.isIncompatible, "a tracker that decodes should end the mismatch")
     }

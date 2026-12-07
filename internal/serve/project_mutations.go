@@ -12,7 +12,7 @@ import (
 )
 
 // ProjectDeleteResult is the reply to project.delete. The project is hidden, not
-// removed: its sessions, quests, artifacts and memory note stay where they are.
+// removed: its sessions, quests, artifacts and instructions stay where they are.
 type ProjectDeleteResult struct {
 	ProjectID string `json:"project_id"`
 	Deleted   bool   `json:"deleted"`
@@ -97,7 +97,7 @@ func (s *Server) mutateProjectUpdate(raw json.RawMessage) (any, error) {
 
 // mutateProjectDelete deletes a project from the user's view. The project's name,
 // colour, order entry and memory switch are forgotten; its sessions, quests,
-// artifacts and memory note stay. It is refused while a session in the project is
+// artifacts and instructions stay. It is refused while a session in the project is
 // running, and an unknown project is refused as the other project mutations refuse it.
 // The colour and memory switch are cleared before the project is hidden, so a failed
 // delete leaves the project listed and a retry finds it.
@@ -114,9 +114,6 @@ func (s *Server) mutateProjectDelete(ctx context.Context, payload mutationPayloa
 		return nil, err
 	}
 	if err := state.NewRepoColorStore(store.Root()).Set(id, ""); err != nil {
-		return nil, err
-	}
-	if err := state.NewMemorySettingsStore(store.Root()).ClearProject(id); err != nil {
 		return nil, err
 	}
 	if err := state.NewProjectStore(store.Root()).Update(func(reg *state.ProjectRegistry) error {
@@ -251,8 +248,6 @@ func (s *Server) knownProjects() ([]ProjectSnapshot, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load quests: %w", err)
 	}
-	// An unreadable settings file reads as its defaults, which keep memory on.
-	memory, _ := state.NewMemorySettingsStore(store.Root()).Read()
-	projects, _, err := buildProjectSnapshots(store, state.NewProjectResolver(), artifacts, quests, memory)
+	projects, _, err := buildProjectSnapshots(store, state.NewProjectResolver(), artifacts, quests)
 	return projects, err
 }

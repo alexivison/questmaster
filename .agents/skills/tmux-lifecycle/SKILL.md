@@ -52,7 +52,7 @@ The always-needed tmux rules (name the server and the exact session on every cal
   script**, `launch.sh` in the runtime dir (`stageLaunchCommand`): Start,
   Continue, the restart of an exited agent and handoff, masters and workers,
   TUI and headless. The launch command carries the whole system prompt with the
-  project memory note, and shell quoting can quadruple a note full of
+  instructions, and shell quoting can quadruple a text full of
   apostrophes, so it can pass the roughly 16 KB tmux accepts in one argument
   ("command too long"). A launch path that calls `RespawnPane` for the agent
   stages first. The launch shell opens the script, unlinks it, then runs the
@@ -173,14 +173,14 @@ launcher lets go of the runtime directory within about 13.5 s (1.5 s interrupt, 
 drain, 5 s close, two 2 s kills), which the 15 s wait covers. `Start`
 refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
 
-- **System prompt and project memory.** A launcher's session flags (after `--`) are the
-  TUI's from the same `BuildCmd`: the worker prompt, the memory guide and the framed project
-  memory note (both only while memory is on) and the parent brief are one `--append-system-prompt` value (Claude, Pi), or Codex's
-  `developer_instructions` on the app-server's `-c`, which `thread/start` and
+- **System prompt and instructions.** A launcher's session flags (after `--`) are the
+  TUI's from the same `BuildCmd`: the role's prompt, the instructions block (the role's own slots,
+  always present), the class voice and the parent brief are one `--append-system-prompt` value
+  (Claude, Pi), or Codex's `developer_instructions` on the app-server's `-c`, which `thread/start` and
   `thread/resume` never override. The launcher gives them to the headless harness and
   again to the TUI a jump execs, so every launch kind (spawn, Continue, restart, handoff,
-  the jump of a stopped worker) reads the note and both switches exactly as a TUI worker
-  does. Masters, and so the class voice, are never headless.
+  the jump of a stopped worker) reads the instructions exactly as a TUI worker
+  does. Storage, prompt order and the wire: `references/instructions.md`. Masters, and so the class voice, are never headless.
 - **Mode** is `agents[].mode`, `headless` or `tui`; empty means `tui`
   (`Manifest.AgentMode`; `RecordedAgentMode` is the raw value). Start sets `headless` for a
   worker whose harness opts in.

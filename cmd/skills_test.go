@@ -57,8 +57,8 @@ func TestSkillsCheckDryRunAndUninstallDryRun(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(config, "skills", "questmaster-write-quest", "SKILL.md")); err != nil {
 		t.Fatalf("Claude config override was not used: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(config, "skills", "questmaster-write-memory", "SKILL.md")); err != nil {
-		t.Fatalf("bundled memory skill was not installed: %v", err)
+	if _, err := os.Stat(filepath.Join(config, "skills", "questmaster-write-instructions", "SKILL.md")); err != nil {
+		t.Fatalf("bundled instructions skill was not installed: %v", err)
 	}
 
 	root, out, _ = newSkillsTestRoot()
@@ -81,8 +81,8 @@ func TestSkillsCheckDryRunAndUninstallDryRun(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(config, "skills", "questmaster-write-quest", "SKILL.md")); err != nil {
 		t.Fatalf("uninstall dry-run removed skill: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(config, "skills", "questmaster-write-memory", "SKILL.md")); err != nil {
-		t.Fatalf("uninstall dry-run removed memory skill: %v", err)
+	if _, err := os.Stat(filepath.Join(config, "skills", "questmaster-write-instructions", "SKILL.md")); err != nil {
+		t.Fatalf("uninstall dry-run removed instructions skill: %v", err)
 	}
 }
 

@@ -14,7 +14,7 @@ struct RuntimeDecoderTests {
 
     private static func serveContractDecodesTrackerTopic() {
         let trackerLine = """
-        {"protocol_version":3,"type":"event","topic":"tracker","data":{"observed_at":"tracker-observed","sessions":[{"id":"s-1","title":"Tracker row","status":"active","state":"working","elapsed_ms":0,"worker_count":0,"repo":{"identity":"repo-1","name":"Repo One"}}]}}
+        {"protocol_version":4,"type":"event","topic":"tracker","data":{"observed_at":"tracker-observed","sessions":[{"id":"s-1","title":"Tracker row","status":"active","state":"working","elapsed_ms":0,"worker_count":0,"repo":{"identity":"repo-1","name":"Repo One"}}]}}
         """
 
         do {

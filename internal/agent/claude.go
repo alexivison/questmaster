@@ -59,7 +59,7 @@ func (c *Claude) BuildCmd(opts CmdOpts) string {
 	if opts.Model != "" {
 		flags += " --model " + config.ShellQuote(opts.Model)
 	}
-	systemPrompt := systemPromptForRole(opts.Role, opts.Class, c.MasterPrompt(), c.WorkerPrompt(), opts.SystemBrief, opts.ProjectMemory)
+	systemPrompt := systemPromptForRole(opts.Role, opts.Class, c.MasterPrompt(), c.WorkerPrompt(), opts.SystemBrief, opts.Instructions)
 	if systemPrompt != "" {
 		flags += " --append-system-prompt " + config.ShellQuote(systemPrompt)
 	}

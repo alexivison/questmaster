@@ -174,14 +174,11 @@ var mutationRegistry = map[string]mutationHandler{
 		result, err := s.mutateProjectDelete(ctx, payload)
 		return s.syncThemeAfter(ctx, result, err)
 	},
-	"project.memory.edit": func(s *Server, ctx context.Context, req Request, _ mutationPayload) (any, error) {
-		return s.mutateProjectMemoryEdit(ctx, req.Data)
+	"instructions.edit": func(s *Server, ctx context.Context, req Request, _ mutationPayload) (any, error) {
+		return s.mutateInstructionsEdit(ctx, req.Data)
 	},
-	"memory.enable": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
-		return s.mutateMemoryEnable(payload)
-	},
-	"project.memory.enable": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
-		return s.mutateProjectMemoryEnable(payload)
+	"instructions.reset": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
+		return s.mutateInstructionsReset(req.Data)
 	},
 	"health.settings": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateHealthSettings(payload)

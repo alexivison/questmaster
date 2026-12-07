@@ -15,16 +15,16 @@ import (
 )
 
 // A headless worker's launch is built by the same code as a TUI worker's, so the
-// project note and the prompt the harness gets must be the same. These tests run
+// project instructions and the prompt the harness gets must be the same. These tests run
 // every way a worker is launched (spawn, Continue of a stopped worker, restart of
 // an exited agent, handoff and the jump to the TUI), for each harness that runs
 // headless, and read the system prompt out of the command tmux is given.
 
-// headlessMemoryNote carries characters a launch command must quote.
-const headlessMemoryNote = "Use 'make check' before \"done\"; keep $HOME out of logs.\nSecond line."
+// headlessInstructionsText carries characters a launch command must quote.
+const headlessInstructionsText = "Use 'make check' before \"done\"; keep $HOME out of logs.\nSecond line."
 
-// headlessMemoryHarness is one harness that runs workers headless.
-type headlessMemoryHarness struct {
+// headlessInstructionsHarness is one harness that runs workers headless.
+type headlessInstructionsHarness struct {
 	name string
 	// launcherMarker is in a command that runs the agent under a launcher;
 	// tuiMarker is in one that runs it as a TUI.
@@ -32,8 +32,8 @@ type headlessMemoryHarness struct {
 	tuiMarker      func(cmd string) bool
 }
 
-func headlessMemoryHarnesses() []headlessMemoryHarness {
-	return []headlessMemoryHarness{
+func headlessInstructionsHarnesses() []headlessInstructionsHarness {
+	return []headlessInstructionsHarness{
 		{
 			name:           "claude",
 			launcherMarker: func() string { return " agent claude --binary '/bin/sh'" },
@@ -55,8 +55,8 @@ func headlessMemoryHarnesses() []headlessMemoryHarness {
 	}
 }
 
-// headlessMemoryService is setupService with the harness as the worker's agent.
-func headlessMemoryService(t *testing.T, harness string) (*Service, *mockRunner) {
+// headlessInstructionsService is setupService with the harness as the worker's agent.
+func headlessInstructionsService(t *testing.T, harness string) (*Service, *mockRunner) {
 	t.Helper()
 	store, err := state.NewStore(shortTempDir(t))
 	if err != nil {
@@ -157,17 +157,17 @@ func lastCommandWith(runner *mockRunner, match func(string) bool) string {
 }
 
 // requireWorkerPrompt checks a worker launch's system prompt: the worker's own
-// text, no class voice, and the memory guide exactly when memory is on, then the
-// project note when note is not empty, all after the worker's text and before
-// the parent brief. With memory off the prompt has neither.
-func requireWorkerPrompt(t *testing.T, harness, cmd string, memoryOn bool, note, absent string) {
+// text, no class voice, the instructions framing exactly once, the project's shared
+// instructions when note is not empty, all after the worker's text and before the
+// parent brief.
+func requireWorkerPrompt(t *testing.T, harness, cmd string, note, absent string) {
 	t.Helper()
 	prompts := launchSystemPrompts(t, harness, cmd)
 	if len(prompts) != 1 {
 		t.Fatalf("launch has %d system prompts, want 1: %s", len(prompts), cmd)
 	}
 	prompt := prompts[0]
-	worker := strings.Index(prompt, projectMemoryWorkerMarker)
+	worker := strings.Index(prompt, workerMarker)
 	if worker < 0 {
 		t.Fatalf("prompt lacks the worker text: %q", prompt)
 	}
@@ -182,47 +182,45 @@ func requireWorkerPrompt(t *testing.T, harness, cmd string, memoryOn bool, note,
 	if absent != "" && strings.Contains(prompt, absent) {
 		t.Fatalf("prompt still carries %q: %q", absent, prompt)
 	}
-	guide := strings.Index(prompt, projectMemoryGuideLead)
-	if !memoryOn {
-		if guide >= 0 || strings.Contains(prompt, projectMemoryBlockOpen) {
-			t.Fatalf("prompt carries project memory while memory is off: %q", prompt)
-		}
-		return
+	framing := strings.Index(prompt, instructionsFramingLead)
+	if framing < worker || strings.Count(prompt, instructionsFramingLead) != 1 {
+		t.Fatalf("prompt lacks exactly one instructions framing after the worker text (at %d, worker at %d): %q", framing, worker, prompt)
 	}
-	if guide < worker || strings.Count(prompt, projectMemoryGuideLead) != 1 {
-		t.Fatalf("prompt lacks exactly one memory guide after the worker text (at %d, worker at %d): %q", guide, worker, prompt)
+	// The worker's built-in general instructions are there until the user replaces them.
+	if general := strings.Index(prompt, "<general-worker-instructions>"); general < framing {
+		t.Fatalf("prompt lacks the general worker instructions after the framing: %q", prompt)
 	}
-	end := guide
+	end := framing
 	if note == "" {
-		if strings.Contains(prompt, projectMemoryBlockOpen) {
-			t.Fatalf("prompt carries a project note it should not: %q", prompt)
+		if strings.Contains(prompt, "<project-shared-instructions>") {
+			t.Fatalf("prompt carries project instructions it should not: %q", prompt)
 		}
 	} else {
-		block := projectMemoryBlockOpen + "\n" + note + "\n</project-memory>"
+		block := "<project-shared-instructions>\n" + note + "\n</project-shared-instructions>"
 		at := strings.Index(prompt, block)
-		if at < guide || strings.Count(prompt, projectMemoryBlockOpen) != 1 {
-			t.Fatalf("prompt lacks exactly one project note after the guide (at %d, guide at %d): %q", at, guide, prompt)
+		if at < framing || strings.Count(prompt, "<project-shared-instructions>") != 1 {
+			t.Fatalf("prompt lacks exactly one project block after the framing (at %d, framing at %d): %q", at, framing, prompt)
 		}
 		end = at
 	}
 	if brief := strings.Index(prompt, "Your parent master session ID is"); brief >= 0 && brief < end {
-		t.Fatalf("the parent brief (at %d) must come after the memory text (at %d): %q", brief, end, prompt)
+		t.Fatalf("the parent brief (at %d) must come after the instructions (at %d): %q", brief, end, prompt)
 	}
 }
 
-// memoryWorker starts a master and a headless worker in a project folder and
+// instructionsWorker starts a master and a headless worker in a project folder and
 // returns the worker's ID and the folder. Tests that call it set environment
 // variables and so are not parallel.
-func memoryWorker(t *testing.T, svc *Service, note string) (id, cwd string) {
+func instructionsWorker(t *testing.T, svc *Service, note string) (id, cwd string) {
 	t.Helper()
 	setTestStateRoot(t, t.TempDir())
 	svc.Now = uniqueSessionClock()
 	createTestManifest(t, svc.Store, "qm-master", "master", t.TempDir(), "master")
 	cwd = t.TempDir()
 	if note != "" {
-		addMemoryFolderProject(t, svc.Store.Root(), cwd, note)
+		addSharedInstructionsProject(t, svc.Store.Root(), cwd, note)
 	}
-	result, err := svc.Start(t.Context(), StartOpts{Cwd: cwd, MasterID: "qm-master", Title: "memory worker", Prompt: "do the thing"})
+	result, err := svc.Start(t.Context(), StartOpts{Cwd: cwd, MasterID: "qm-master", Title: "Worker", Prompt: "do the thing"})
 	if err != nil {
 		t.Fatalf("Start worker: %v", err)
 	}
@@ -240,12 +238,12 @@ func stopWithConversation(t *testing.T, svc *Service, runner *mockRunner, id str
 	runner.calls = nil // what the test asserts on is what the next launch does
 }
 
-func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
-	for _, h := range headlessMemoryHarnesses() {
+func TestHeadlessWorkerLaunchKindsCarryInstructions(t *testing.T) {
+	for _, h := range headlessInstructionsHarnesses() {
 		t.Run(h.name, func(t *testing.T) {
 			t.Run("spawn", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				id, _ := memoryWorker(t, svc, headlessMemoryNote)
+				svc, runner := headlessInstructionsService(t, h.name)
+				id, _ := instructionsWorker(t, svc, headlessInstructionsText)
 				if got := agentOf(t, svc.Store, id).Mode; got != state.ModeHeadless {
 					t.Fatalf("worker mode = %q, want headless", got)
 				}
@@ -253,14 +251,14 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" {
 					t.Fatalf("worker was not launched under the %s launcher; calls=%v", h.name, runner.calls)
 				}
-				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "")
+				requireWorkerPrompt(t, h.name, cmd, headlessInstructionsText, "")
 			})
 
-			t.Run("continue launches the current note", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				id, cwd := memoryWorker(t, svc, "Stale note from the first launch.")
+			t.Run("continue launches the current instructions", func(t *testing.T) {
+				svc, runner := headlessInstructionsService(t, h.name)
+				id, cwd := instructionsWorker(t, svc, "Stale text from the first launch.")
 				projectID := state.ProjectIDAt(svc.Store.Root(), cwd)
-				if err := state.NewProjectMemoryStore(svc.Store.Root()).Write(projectID, headlessMemoryNote); err != nil {
+				if err := state.NewInstructionsStore(svc.Store.Root()).Write("shared", projectID, headlessInstructionsText); err != nil {
 					t.Fatal(err)
 				}
 				stopWithConversation(t, svc, runner, id)
@@ -271,14 +269,14 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" || !strings.Contains(cmd, "--resume 'conversation-1'") {
 					t.Fatalf("worker was not resumed under the launcher: %q", cmd)
 				}
-				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "Stale note")
+				requireWorkerPrompt(t, h.name, cmd, headlessInstructionsText, "Stale text")
 			})
 
-			t.Run("continue after the note was cleared", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				id, cwd := memoryWorker(t, svc, headlessMemoryNote)
+			t.Run("continue after the project instructions were cleared", func(t *testing.T) {
+				svc, runner := headlessInstructionsService(t, h.name)
+				id, cwd := instructionsWorker(t, svc, headlessInstructionsText)
 				projectID := state.ProjectIDAt(svc.Store.Root(), cwd)
-				if err := state.NewProjectMemoryStore(svc.Store.Root()).Write(projectID, ""); err != nil {
+				if err := state.NewInstructionsStore(svc.Store.Root()).Write("shared", projectID, ""); err != nil {
 					t.Fatal(err)
 				}
 				stopWithConversation(t, svc, runner, id)
@@ -289,12 +287,12 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" {
 					t.Fatalf("worker was not resumed under the launcher; calls=%v", runner.calls)
 				}
-				requireWorkerPrompt(t, h.name, cmd, true, "", "Use 'make check'")
+				requireWorkerPrompt(t, h.name, cmd, "", "Use 'make check'")
 			})
 
 			t.Run("restart of an exited agent", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				id, _ := memoryWorker(t, svc, headlessMemoryNote)
+				svc, runner := headlessInstructionsService(t, h.name)
+				id, _ := instructionsWorker(t, svc, headlessInstructionsText)
 				if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].ResumeID = "conversation-1" }); err != nil {
 					t.Fatal(err)
 				}
@@ -309,12 +307,12 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" {
 					t.Fatalf("agent was not respawned under the launcher; calls=%v", runner.calls)
 				}
-				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "")
+				requireWorkerPrompt(t, h.name, cmd, headlessInstructionsText, "")
 			})
 
-			t.Run("handoff starts a fresh conversation with the note", func(t *testing.T) {
-				svc, _ := headlessMemoryService(t, h.name)
-				id, _ := memoryWorker(t, svc, headlessMemoryNote)
+			t.Run("handoff starts a fresh conversation with the instructions", func(t *testing.T) {
+				svc, _ := headlessInstructionsService(t, h.name)
+				id, _ := instructionsWorker(t, svc, headlessInstructionsText)
 				m, err := svc.Store.Read(id)
 				if err != nil {
 					t.Fatal(err)
@@ -326,19 +324,19 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				cmd := launch.agentCmds[agent.RoleAgent]
 				if !strings.Contains(cmd, h.launcherMarker()) || strings.Contains(cmd, "--resume") ||
 					!strings.Contains(cmd, "Handoff from the previous conversation.") {
-					t.Fatalf("handoff launch should be a fresh headless conversation carrying the note: %s", cmd)
+					t.Fatalf("handoff launch should be a fresh headless conversation carrying the instructions: %s", cmd)
 				}
-				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "")
+				requireWorkerPrompt(t, h.name, cmd, headlessInstructionsText, "")
 				if got := launch.manifestAgents[0].Mode; got != state.ModeHeadless {
 					t.Fatalf("handoff mode = %q, want headless kept", got)
 				}
 			})
 
-			t.Run("jump of a stopped worker resumes as a TUI with the note", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				id, cwd := memoryWorker(t, svc, "Stale note from the first launch.")
+			t.Run("jump of a stopped worker resumes as a TUI with the instructions", func(t *testing.T) {
+				svc, runner := headlessInstructionsService(t, h.name)
+				id, cwd := instructionsWorker(t, svc, "Stale text from the first launch.")
 				projectID := state.ProjectIDAt(svc.Store.Root(), cwd)
-				if err := state.NewProjectMemoryStore(svc.Store.Root()).Write(projectID, headlessMemoryNote); err != nil {
+				if err := state.NewInstructionsStore(svc.Store.Root()).Write("shared", projectID, headlessInstructionsText); err != nil {
 					t.Fatal(err)
 				}
 				stopWithConversation(t, svc, runner, id)
@@ -350,76 +348,9 @@ func TestHeadlessWorkerLaunchKindsCarryProjectMemory(t *testing.T) {
 				if cmd == "" || strings.Contains(cmd, h.launcherMarker()) {
 					t.Fatalf("worker was not relaunched as a TUI; calls=%v", runner.calls)
 				}
-				requireWorkerPrompt(t, h.name, cmd, true, headlessMemoryNote, "Stale note")
+				requireWorkerPrompt(t, h.name, cmd, headlessInstructionsText, "Stale text")
 			})
 		})
-	}
-}
-
-// Both switches apply to a headless worker as they do to any launch: the global
-// one and its project's own.
-func TestHeadlessWorkerLaunchesRespectBothMemorySwitches(t *testing.T) {
-	cases := []struct {
-		name     string
-		apply    func(t *testing.T, root, projectID string)
-		wantNote bool
-	}{
-		{name: "both on", wantNote: true},
-		{name: "global switch off", apply: func(t *testing.T, root, _ string) {
-			if err := state.NewMemorySettingsStore(root).SetEnabled(false); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{name: "project switch off", apply: func(t *testing.T, root, projectID string) {
-			if err := state.NewMemorySettingsStore(root).SetProjectEnabled(projectID, false); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{name: "another project off", wantNote: true, apply: func(t *testing.T, root, _ string) {
-			if err := state.NewMemorySettingsStore(root).SetProjectEnabled("/example/other/.git", false); err != nil {
-				t.Fatal(err)
-			}
-		}},
-	}
-	for _, h := range headlessMemoryHarnesses() {
-		for _, tc := range cases {
-			t.Run(h.name+"/"+tc.name, func(t *testing.T) {
-				note := ""
-				if tc.wantNote {
-					note = headlessMemoryNote
-				}
-				svc, runner := headlessMemoryService(t, h.name)
-				setTestStateRoot(t, t.TempDir())
-				svc.Now = uniqueSessionClock()
-				createTestManifest(t, svc.Store, "qm-master", "master", t.TempDir(), "master")
-				cwd := t.TempDir()
-				projectID := addMemoryFolderProject(t, svc.Store.Root(), cwd, headlessMemoryNote)
-				if tc.apply != nil {
-					tc.apply(t, svc.Store.Root(), projectID)
-				}
-
-				// A spawn and then a Continue of the same worker follow the switches.
-				result, err := svc.Start(t.Context(), StartOpts{Cwd: cwd, MasterID: "qm-master", Title: "memory worker", Prompt: "do the thing"})
-				if err != nil {
-					t.Fatalf("Start worker: %v", err)
-				}
-				cmd := findLaunchArgContaining(runner, h.launcherMarker())
-				if cmd == "" {
-					t.Fatalf("worker was not launched under the %s launcher", h.name)
-				}
-				requireWorkerPrompt(t, h.name, cmd, tc.wantNote, note, "")
-
-				stopWithConversation(t, svc, runner, result.SessionID)
-				if _, err := svc.Continue(t.Context(), result.SessionID); err != nil {
-					t.Fatalf("Continue: %v", err)
-				}
-				cmd = findLaunchArgContaining(runner, h.launcherMarker())
-				if cmd == "" {
-					t.Fatalf("worker was not resumed under the %s launcher", h.name)
-				}
-				requireWorkerPrompt(t, h.name, cmd, tc.wantNote, note, "")
-			})
-		}
 	}
 }
 
@@ -449,22 +380,22 @@ func requireStagedLaunch(t *testing.T, call callRecord) {
 		t.Fatalf("tmux received a %d byte command, over the %d byte budget", len(sent), tmuxCommandLimit)
 	}
 	if full := call.args[len(call.args)-1]; len(full) <= tmuxCommandLimit {
-		t.Fatalf("the unstaged launch is %d bytes, under the %d byte limit: the note no longer exercises staging", len(full), tmuxCommandLimit)
+		t.Fatalf("the unstaged launch is %d bytes, under the %d byte limit: the text no longer exercises staging", len(full), tmuxCommandLimit)
 	}
 }
 
 // A headless worker's launch command carries the same system prompt as a TUI
-// worker's, so it passes the size tmux accepts when the project note is large.
+// worker's, so it passes the size tmux accepts when the project instructions are large.
 // Every launch kind sends tmux the short staged command: spawn, Continue of a
 // stopped worker, restart of an exited agent and the jump of a stopped worker.
 // (A handoff stages in respawnHandoffAgent, with the same stageLaunchCommand.)
 func TestHeadlessWorkerLaunchesAreStaged(t *testing.T) {
 	note := maxNote("'") // shell quoting makes every apostrophe four bytes
-	for _, h := range headlessMemoryHarnesses() {
+	for _, h := range headlessInstructionsHarnesses() {
 		t.Run(h.name, func(t *testing.T) {
 			t.Run("spawn", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				memoryWorker(t, svc, note)
+				svc, runner := headlessInstructionsService(t, h.name)
+				instructionsWorker(t, svc, note)
 				call, ok := launchCallMatching(runner, func(c string) bool { return strings.Contains(c, h.launcherMarker()) })
 				if !ok {
 					t.Fatalf("worker was not launched under the %s launcher", h.name)
@@ -472,8 +403,8 @@ func TestHeadlessWorkerLaunchesAreStaged(t *testing.T) {
 				requireStagedLaunch(t, call)
 			})
 			t.Run("continue", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				id, _ := memoryWorker(t, svc, note)
+				svc, runner := headlessInstructionsService(t, h.name)
+				id, _ := instructionsWorker(t, svc, note)
 				stopWithConversation(t, svc, runner, id)
 				if _, err := svc.Continue(t.Context(), id); err != nil {
 					t.Fatalf("Continue: %v", err)
@@ -485,8 +416,8 @@ func TestHeadlessWorkerLaunchesAreStaged(t *testing.T) {
 				requireStagedLaunch(t, call)
 			})
 			t.Run("restart of an exited agent", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				id, _ := memoryWorker(t, svc, note)
+				svc, runner := headlessInstructionsService(t, h.name)
+				id, _ := instructionsWorker(t, svc, note)
 				if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].ResumeID = "conversation-1" }); err != nil {
 					t.Fatal(err)
 				}
@@ -502,8 +433,8 @@ func TestHeadlessWorkerLaunchesAreStaged(t *testing.T) {
 				requireStagedLaunch(t, call)
 			})
 			t.Run("jump of a stopped worker", func(t *testing.T) {
-				svc, runner := headlessMemoryService(t, h.name)
-				id, _ := memoryWorker(t, svc, note)
+				svc, runner := headlessInstructionsService(t, h.name)
+				id, _ := instructionsWorker(t, svc, note)
 				stopWithConversation(t, svc, runner, id)
 				if result, err := svc.SwitchToTUI(t.Context(), id); err != nil || !result.Switched || result.Mode != state.ModeTUI {
 					t.Fatalf("SwitchToTUI = %+v, %v", result, err)

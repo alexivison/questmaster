@@ -359,7 +359,7 @@ func TestEmbeddedAssetsHaveNamespacedTriggerDescriptions(t *testing.T) {
 	if len(assets) != 4 {
 		t.Fatalf("embedded assets = %d, want 4", len(assets))
 	}
-	want := map[string]bool{"questmaster-handoff": false, "questmaster-write-quest": false, "questmaster-watch-pr": false, "questmaster-write-memory": false}
+	want := map[string]bool{"questmaster-handoff": false, "questmaster-write-quest": false, "questmaster-watch-pr": false, "questmaster-write-instructions": false}
 	for _, asset := range assets {
 		if _, ok := want[asset.Name]; !ok {
 			t.Errorf("unexpected asset %q", asset.Name)
@@ -435,4 +435,34 @@ func assertFile(t *testing.T, path, want string) {
 	if string(body) != want {
 		t.Fatalf("%s = %q, want %q", path, body, want)
 	}
+}
+
+func TestInstallRemovesAnOwnedRetiredSkill(t *testing.T) {
+	installer, _, _ := testInstaller(t)
+	retired := Asset{Name: retiredNames[0], Body: []byte("---\nname: retired\n---\nold\n")}
+	copies := func() []string {
+		var dirs []string
+		for _, dest := range installer.destinations {
+			dirs = append(dirs, filepath.Join(dest.root, retired.Name))
+		}
+		return dirs
+	}
+	for _, dest := range installer.destinations {
+		report := Report{Skill: retired.Name, Status: NotInstalled, UserPath: dest.root, root: dest.root}
+		if err := installOne(report, retired); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Claude's copy was edited by the user: it stays. The other is untouched: it goes.
+	edited := filepath.Join(copies()[1], "SKILL.md")
+	if err := os.WriteFile(edited, []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installer.Install(false); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if _, err := os.Stat(copies()[0]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("owned retired copy still there (stat error %v)", err)
+	}
+	assertFile(t, edited, "mine\n")
 }

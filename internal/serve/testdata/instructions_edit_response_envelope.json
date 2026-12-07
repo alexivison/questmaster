@@ -1,10 +1,11 @@
 {
-  "protocol_version": 3,
+  "protocol_version": 4,
   "type": "response",
-  "id": "project-memory-edit-request",
+  "id": "instructions-edit-request",
   "ok": true,
-  "topic": "project.memory.edit",
+  "topic": "instructions.edit",
   "data": {
+    "audience": "shared",
     "project_id": "/tmp/questmaster/.git",
     "session_id": "qm-demo",
     "window_id": "@7"

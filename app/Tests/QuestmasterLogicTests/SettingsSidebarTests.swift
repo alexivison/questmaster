@@ -12,7 +12,7 @@ struct SettingsSidebarTests {
 
     /// Projects is the one entry for projects: the sidebar has no project pages of its own, so no project ID is listed.
     private static func sidebarListsNoProjects() {
-        expect(SettingsSidebar.pages == [.display, .modelsAndReasoning, .projects, .memory, .tmux],
+        expect(SettingsSidebar.pages == [.display, .modelsAndReasoning, .projects, .tmux],
                "the sidebar should list only its own pages, got \(SettingsSidebar.pages)")
     }
 
@@ -22,17 +22,17 @@ struct SettingsSidebarTests {
         expect(SettingsSidebar.step(from: .display, by: -1) == .tmux,
                "K from the first page should wrap to the last")
         expect(SettingsSidebar.step(from: .modelsAndReasoning, by: -1) == .display, "K from Models should reach Display")
-        expect(SettingsSidebar.step(from: .projects, by: 1) == .memory, "J from Projects should reach Memory")
-        expect(SettingsSidebar.step(from: .memory, by: -1) == .projects, "K from Memory should reach Projects")
+        expect(SettingsSidebar.step(from: .projects, by: 1) == .tmux, "J from Projects should reach Tmux")
+        expect(SettingsSidebar.step(from: .tmux, by: -1) == .projects, "K from Tmux should reach Projects")
     }
 
     /// A project's page is not an entry of its own, so K and J from it step as they do from Projects.
     private static func stepFromAProjectPageStepsFromProjects() {
-        expect(SettingsSidebar.step(from: .project("repo-a"), by: 1) == .memory,
-               "J from a project's page should step past Projects to Memory")
+        expect(SettingsSidebar.step(from: .project("repo-a"), by: 1) == .tmux,
+               "J from a project's page should step past Projects to Tmux")
         expect(SettingsSidebar.step(from: .project("repo-a"), by: -1) == .modelsAndReasoning,
                "K from a project's page should step before Projects to Models")
-        expect(SettingsSidebar.step(from: .project("repo-gone"), by: 1) == .memory,
+        expect(SettingsSidebar.step(from: .project("repo-gone"), by: 1) == .tmux,
                "a project's page steps from Projects whether or not the project is still listed")
     }
 

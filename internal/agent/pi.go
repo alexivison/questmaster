@@ -51,7 +51,7 @@ func (p *Pi) BuildCmd(opts CmdOpts) string {
 	if opts.Title != "" {
 		flags += " --name " + config.ShellQuote(opts.Title)
 	}
-	systemPrompt := systemPromptForRole(opts.Role, opts.Class, p.MasterPrompt(), p.WorkerPrompt(), opts.SystemBrief, opts.ProjectMemory)
+	systemPrompt := systemPromptForRole(opts.Role, opts.Class, p.MasterPrompt(), p.WorkerPrompt(), opts.SystemBrief, opts.Instructions)
 	if systemPrompt != "" {
 		flags += " --append-system-prompt " + config.ShellQuote(systemPrompt)
 	}

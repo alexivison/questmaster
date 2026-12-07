@@ -4460,7 +4460,7 @@ enum LogicSelfTests {
     }
 
     private static func testUnknownMethodFailsAttach() throws {
-        let response = #"{"protocol_version":3,"type":"response","ok":false,"error":"unknown method \"tmux.routes\""}"#
+        let response = #"{"protocol_version":4,"type":"response","ok":false,"error":"unknown method \"tmux.routes\""}"#
         let decodedError: Error
         do {
             _ = try UnixSocketMutationClient.decodeAck(Data(response.utf8))
@@ -9707,7 +9707,7 @@ enum LogicSelfTests {
                 }
             }
         }
-        _ = try UnixSocketMutationClient.decodeAck(Data("{\"protocol_version\":3,\"type\":\"response\",\"ok\":true,\"data\":{}}".utf8))
+        _ = try UnixSocketMutationClient.decodeAck(Data("{\"protocol_version\":4,\"type\":\"response\",\"ok\":true,\"data\":{}}".utf8))
     }
 
     private static func testServeStreamReconnectsAfterProtocolMismatch() throws {
@@ -9728,7 +9728,7 @@ enum LogicSelfTests {
         let padding = String(repeating: "x", count: 100_000)
         let lines = [
             "{\"protocol_version\":1,\"type\":\"event\",\"topic\":\"tracker\",\"data\":{\"observed_at\":\"wrong\",\"sessions\":[]}}\n",
-            "{\"protocol_version\":3,\"type\":\"event\",\"topic\":\"tracker\",\"data\":{\"observed_at\":\"recovered\",\"sessions\":[],\"padding\":\"\(padding)\"}}\n",
+            "{\"protocol_version\":4,\"type\":\"event\",\"topic\":\"tracker\",\"data\":{\"observed_at\":\"recovered\",\"sessions\":[],\"padding\":\"\(padding)\"}}\n",
         ]
         DispatchQueue.global().async {
             for line in lines {
@@ -9737,7 +9737,7 @@ enum LogicSelfTests {
                 let peer = Darwin.accept(listener, nil, nil)
                 guard peer >= 0 else { return }
                 try? UnixSocketIO.setReadTimeout(on: peer, seconds: 5)
-                let hello = "{\"root\":\"\(fixture.stateRoot.path)\",\"identity\":\"canonical\",\"protocol_version\":3,\"accepting\":true}\n"
+                let hello = "{\"root\":\"\(fixture.stateRoot.path)\",\"identity\":\"canonical\",\"protocol_version\":4,\"accepting\":true}\n"
                 try? UnixSocketIO.write(Data(hello.utf8), to: peer)
                 var requestBytes = [UInt8](repeating: 0, count: 4096)
                 var requestLines = 0
@@ -10829,8 +10829,7 @@ enum LogicSelfTests {
 
         let nextSection = try keyEvent("J", keyCode: 38, modifierFlags: [.shift])
         try expect(reopened.handle(nextSection) && reopened.section == .projects, "Projects should follow Models")
-        try expect(reopened.handle(nextSection) && reopened.section == .memory, "Memory should follow Projects while no project is listed")
-        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Memory")
+        try expect(reopened.handle(nextSection) && reopened.section == .tmux, "Tmux should follow Projects while no project is listed")
         try expect(reopened.handle(nextSection) && reopened.section == .display, "Display should follow Tmux and wrap to the top")
     }
 
@@ -10867,7 +10866,7 @@ enum LogicSelfTests {
         try expect(model.projects.projectRows.map(\.name) == ["alpha", "beta", "gamma"], "K should move beta back up, got \(model.projects.projectRows.map(\.name))")
     }
 
-    /// Each page opens on its first stop: Models on the master model, Projects and Memory on their first row, Tmux on its first
+    /// Each page opens on its first stop: Models on the master model, Projects on its first row, Tmux on its first
     /// action. A page's highlight moves with j and comes back to the top when the page is opened again.
     private static func testSettingsPagesOpenOnTheirFirstStop() throws {
         let runtime = RuntimeStore(sourceLabel: "test")
@@ -10891,15 +10890,9 @@ enum LogicSelfTests {
 
         model.selectSection(.projects)
         try expect(model.handle(down) && model.projects.highlightIndex == 1, "j should move the Projects highlight to beta")
-        model.selectSection(.memory)
+        model.selectSection(.tmux)
         model.selectSection(.projects)
         try expect(model.projects.highlightIndex == 0, "Projects should open on its first row")
-
-        model.selectSection(.memory)
-        try expect(model.handle(down) && model.memory.highlighted != .globalSwitch, "j should move the Memory highlight off the global switch")
-        model.selectSection(.display)
-        model.selectSection(.memory)
-        try expect(model.memory.highlighted == .globalSwitch, "Memory should open on the global switch")
 
         let status = TmuxConfigStatus(
             config: "/tmp/example/tmux/questmaster.conf", enforced: "/tmp/example/tmux/enforced.questmaster.conf",

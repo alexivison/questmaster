@@ -7,7 +7,10 @@
       "name": "questmaster",
       "default_name": "questmaster",
       "path": "/tmp/questmaster",
-      "memory_disabled": true
+      "instructions": {
+        "shared": true,
+        "master": true
+      }
     },
     {
       "id": "/tmp/questmaster/scratch",
@@ -16,6 +19,9 @@
       "path": "/tmp/questmaster/scratch"
     }
   ],
-  "memory_disabled": true,
+  "instructions": {
+    "shared": true,
+    "worker": true
+  },
   "health_limit_tokens": 175000
 }

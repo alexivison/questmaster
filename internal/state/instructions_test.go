@@ -1,0 +1,343 @@
+//go:build linux || darwin
+
+package state
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const instructionsTestProject = "/example/workspace/example-app/.git"
+
+func TestInstructionsStoreRoundTripAndLayout(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	store := NewInstructionsStore(root)
+	key := ProjectStorageKey(instructionsTestProject)
+
+	if text, exists, err := store.Read("master", ""); err != nil || exists || text != "" {
+		t.Fatalf("Read with no file = %q, %t, %v; want blank, missing, no error", text, exists, err)
+	}
+	if err := store.Write("master", "", "General master text.\n\t- café ✓\r\n"); err != nil {
+		t.Fatalf("Write general: %v", err)
+	}
+	if err := store.Write("worker", instructionsTestProject, "Project worker text."); err != nil {
+		t.Fatalf("Write project: %v", err)
+	}
+
+	for _, tc := range []struct {
+		role, project, want, path string
+	}{
+		{"master", "", "General master text.\n\t- café ✓\r\n", filepath.Join(root, InstructionsDir, "master.md")},
+		{"worker", instructionsTestProject, "Project worker text.", filepath.Join(root, InstructionsDir, key, "worker.md")},
+	} {
+		got, exists, err := store.Read(tc.role, tc.project)
+		if err != nil || !exists || got != tc.want {
+			t.Fatalf("Read(%s, %q) = %q, %t, %v; want %q", tc.role, tc.project, got, exists, err, tc.want)
+		}
+		if path := store.Path(tc.role, tc.project); path != tc.path {
+			t.Fatalf("Path(%s, %q) = %q, want %q", tc.role, tc.project, path, tc.path)
+		}
+		info, err := os.Stat(tc.path)
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("stat %s = %v, %v; want a private file", tc.path, info, err)
+		}
+	}
+	// The other role and the other scope stay empty.
+	if _, exists, _ := store.Read("worker", ""); exists {
+		t.Fatal("a worker general file appeared")
+	}
+	if _, exists, _ := store.Read("master", instructionsTestProject); exists {
+		t.Fatal("a master project file appeared")
+	}
+	if !store.Exists("master", "") || !store.Exists("worker", instructionsTestProject) || store.Exists("worker", "") {
+		t.Fatal("Exists disagrees with the files")
+	}
+	// The project directory maps back to the project, as project memory's does.
+	raw, err := os.ReadFile(filepath.Join(root, InstructionsDir, key, InstructionsMetaFile))
+	if err != nil {
+		t.Fatalf("read project.json: %v", err)
+	}
+	var meta struct {
+		ProjectID string `json:"project_id"`
+	}
+	if err := json.Unmarshal(raw, &meta); err != nil || meta.ProjectID != instructionsTestProject {
+		t.Fatalf("project.json = %s (%v), want the project ID", raw, err)
+	}
+	for _, dir := range []string{filepath.Join(root, InstructionsDir), filepath.Join(root, InstructionsDir, key)} {
+		if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+			t.Fatalf("stat %s = %v, %v; want a private directory", dir, info, err)
+		}
+	}
+	// Instructions do not touch the memory directory.
+	if _, err := os.Stat(filepath.Join(root, "memory")); !os.IsNotExist(err) {
+		t.Fatalf("instructions created the memory directory: %v", err)
+	}
+}
+
+func TestInstructionsStoreBlankText(t *testing.T) {
+	t.Parallel()
+
+	store := NewInstructionsStore(t.TempDir())
+	// Blank text in a slot with a default replaces the default with nothing, so the file stays.
+	if err := store.Write("master", "", " \n"); err != nil {
+		t.Fatal(err)
+	}
+	if text, exists, err := store.Read("master", ""); err != nil || !exists || text != " \n" {
+		t.Fatalf("blank general file = %q, %t, %v; want it stored", text, exists, err)
+	}
+	// Blank text anywhere else clears the slot.
+	if err := store.Write("shared", "", "General."); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write("shared", "", " "); err != nil {
+		t.Fatal(err)
+	}
+	if store.Exists("shared", "") {
+		t.Fatal("blank general shared text left the file")
+	}
+	if err := store.Write("master", instructionsTestProject, "Project text."); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write("master", instructionsTestProject, "\n\t "); err != nil {
+		t.Fatal(err)
+	}
+	if store.Exists("master", instructionsTestProject) {
+		t.Fatal("blank project text left the file")
+	}
+	if !DefaultedInstructionSlot("master", "") || !DefaultedInstructionSlot("worker", "") || DefaultedInstructionSlot("shared", "") || DefaultedInstructionSlot("master", instructionsTestProject) {
+		t.Fatal("only the general master and worker slots have a default")
+	}
+	// Clearing a project that has no directory creates nothing.
+	empty := NewInstructionsStore(t.TempDir())
+	if err := empty.Write("worker", instructionsTestProject, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(empty.base()); !os.IsNotExist(err) {
+		t.Fatalf("clearing a missing project created %s", empty.base())
+	}
+}
+
+func TestInstructionsStoreReset(t *testing.T) {
+	t.Parallel()
+
+	store := NewInstructionsStore(t.TempDir())
+	if err := store.Reset("master", ""); err != nil {
+		t.Fatalf("Reset with nothing saved: %v", err)
+	}
+	for _, scope := range []string{"", instructionsTestProject} {
+		if err := store.Write("master", scope, "Text."); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Write("worker", scope, "Text."); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Reset("master", scope); err != nil {
+			t.Fatalf("Reset(master, %q): %v", scope, err)
+		}
+		if store.Exists("master", scope) || !store.Exists("worker", scope) {
+			t.Fatalf("Reset(master, %q) must remove only that role's file", scope)
+		}
+	}
+}
+
+func TestInstructionsValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		text    string
+		wantErr error
+	}{
+		{name: "limit exactly", text: strings.Repeat("a", InstructionsLimit)},
+		{name: "one byte over the limit", text: strings.Repeat("a", InstructionsLimit+1), wantErr: ErrInstructionsTooLarge},
+		{name: "invalid UTF-8", text: "bad \xff text", wantErr: ErrInstructionsInvalid},
+		{name: "NUL", text: "bad \x00 text", wantErr: ErrInstructionsInvalid},
+		{name: "escape", text: "bad \x1b[0m text", wantErr: ErrInstructionsInvalid},
+		{name: "delete", text: "bad \x7f text", wantErr: ErrInstructionsInvalid},
+		{name: "tabs and line breaks are fine", text: "a\tb\nc\r\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if err := ValidateInstructions(tt.text); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ValidateInstructions = %v, want %v", err, tt.wantErr)
+			}
+			store := NewInstructionsStore(t.TempDir())
+			err := store.Write("worker", "", tt.text)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Write = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr != nil && store.Exists("worker", "") {
+				t.Fatal("a rejected write left a file")
+			}
+		})
+	}
+}
+
+func TestInstructionsStoreReadRejectsDamagedFiles(t *testing.T) {
+	t.Parallel()
+
+	store := NewInstructionsStore(t.TempDir())
+	if err := os.MkdirAll(store.base(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		content string
+		wantErr error
+	}{
+		{"oversized", strings.Repeat("a", InstructionsLimit+1), ErrInstructionsTooLarge},
+		{"control character", "bad \x00", ErrInstructionsInvalid},
+	} {
+		if err := os.WriteFile(store.Path("master", ""), []byte(tc.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, exists, err := store.Read("master", "")
+		if !errors.Is(err, tc.wantErr) || exists || !strings.Contains(err.Error(), "master.md") {
+			t.Fatalf("%s: Read = %t, %v; want %v naming the file", tc.name, exists, err, tc.wantErr)
+		}
+	}
+}
+
+func TestInstructionsAudiences(t *testing.T) {
+	t.Parallel()
+
+	for _, role := range InstructionAudiences() {
+		if got, err := ParseInstructionAudience(role); err != nil || got != role {
+			t.Fatalf("ParseInstructionAudience(%q) = %q, %v", role, got, err)
+		}
+	}
+	for _, role := range []string{"", "shell", "Master", "reviewer", "../master", "project"} {
+		if _, err := ParseInstructionAudience(role); !errors.Is(err, ErrInstructionAudience) {
+			t.Fatalf("ParseInstructionAudience(%q) = %v, want ErrInstructionAudience", role, err)
+		}
+	}
+	store := NewInstructionsStore(t.TempDir())
+	if err := store.Write("../escape", "", "x"); !errors.Is(err, ErrInstructionAudience) {
+		t.Fatalf("Write with a path-like role = %v, want ErrInstructionAudience", err)
+	}
+	if _, _, err := store.Read("shell", ""); !errors.Is(err, ErrInstructionAudience) {
+		t.Fatalf("Read with an unknown role = %v", err)
+	}
+	if err := store.Reset("shell", ""); !errors.Is(err, ErrInstructionAudience) {
+		t.Fatalf("Reset with an unknown role = %v", err)
+	}
+}
+
+func TestMigrateMemoryMovesNotesAndDropsSwitches(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	key := ProjectStorageKey(instructionsTestProject)
+	oldDir := filepath.Join(root, "memory", key)
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const meta = "{\n  \"project_id\": \"" + instructionsTestProject + "\"\n}\n"
+	for name, content := range map[string]string{
+		filepath.Join(root, "memory", "settings.json"): `{"enabled":false}`,
+		filepath.Join(root, "memory", ".lock"):         "",
+		filepath.Join(oldDir, "note.md"):               "Prefer table-driven tests.\n",
+		filepath.Join(oldDir, "project.json"):          meta,
+		filepath.Join(oldDir, ".lock"):                 "",
+	} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var log strings.Builder
+	if err := MigrateMemory(root, &log); err != nil {
+		t.Fatalf("MigrateMemory: %v", err)
+	}
+	store := NewInstructionsStore(root)
+	if text, exists, err := store.Read("shared", instructionsTestProject); err != nil || !exists || text != "Prefer table-driven tests.\n" {
+		t.Fatalf("migrated shared slot = %q, %t, %v", text, exists, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, InstructionsDir, key, InstructionsMetaFile))
+	if err != nil || string(raw) != meta {
+		t.Fatalf("migrated project.json = %q, %v", raw, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "memory")); !os.IsNotExist(err) {
+		t.Fatalf("the memory directory is still there: %v", err)
+	}
+	if !strings.Contains(log.String(), "moved the project memory note") || !strings.Contains(log.String(), "dropped the memory switches") {
+		t.Fatalf("log = %q, want the move and the dropped switches", log.String())
+	}
+	// A second run finds nothing and says nothing.
+	log.Reset()
+	if err := MigrateMemory(root, &log); err != nil || log.Len() != 0 {
+		t.Fatalf("second MigrateMemory = %v, log %q; want a quiet no-op", err, log.String())
+	}
+}
+
+func TestMigrateMemoryKeepsAnExistingSharedFile(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	key := ProjectStorageKey(instructionsTestProject)
+	oldDir := filepath.Join(root, "memory", key)
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "note.md"), []byte("Old note."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := NewInstructionsStore(root)
+	if err := store.Write("shared", instructionsTestProject, "Newer instructions."); err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	if err := MigrateMemory(root, &log); err != nil {
+		t.Fatalf("MigrateMemory: %v", err)
+	}
+	if text, _, _ := store.Read("shared", instructionsTestProject); text != "Newer instructions." {
+		t.Fatalf("shared slot = %q, want the existing file kept", text)
+	}
+	if raw, err := os.ReadFile(filepath.Join(oldDir, "note.md")); err != nil || string(raw) != "Old note." {
+		t.Fatalf("old note = %q, %v; want it left in place", raw, err)
+	}
+	if !strings.Contains(log.String(), "kept the old project memory note") {
+		t.Fatalf("log = %q", log.String())
+	}
+}
+
+func TestMigrateMemoryWithNothingToMove(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := MigrateMemory(root, io.Discard); err != nil {
+		t.Fatalf("no memory directory: %v", err)
+	}
+	// A project directory with no note, and one stray file, are cleaned or left as they are.
+	key := ProjectStorageKey(instructionsTestProject)
+	dir := filepath.Join(root, "memory", key)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "project.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stray := filepath.Join(root, "memory", "notes-from-the-user.txt")
+	if err := os.WriteFile(stray, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateMemory(root, io.Discard); err != nil {
+		t.Fatalf("MigrateMemory: %v", err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("the empty project directory was not removed")
+	}
+	if _, err := os.Stat(stray); err != nil {
+		t.Fatalf("an unrecognised file was removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, InstructionsDir)); !os.IsNotExist(err) {
+		t.Fatal("a migration with no note created the instructions directory")
+	}
+}

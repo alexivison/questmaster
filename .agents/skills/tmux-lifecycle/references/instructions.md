@@ -1,0 +1,63 @@
+# Instructions
+
+Detail behind the AGENTS.md bullet. When this file and the live code disagree, trust the code.
+
+**Instructions** are the user's local Markdown for the agents Questmaster launches: how they want work
+done, and facts about a project that the repository does not hold. Questmaster's mechanics (CLI usage,
+message tags, alerts, polling ban, PR watch, quests, artifacts, the worker guard) stay in
+`internal/agent/prompts/{master,worker}.md` and the shared guides, and are not editable. Project
+memory, the earlier per-project note, is now the shared slot of a project's instructions; there are no
+memory switches.
+
+- **Slots and storage** (`state.InstructionsStore`): scope × audience. The general scope is
+  `<state root>/instructions/<audience>.md`, the project scope
+  `<state root>/instructions/<project key>/<audience>.md` with `project.json` beside the files naming
+  the project. The audience is `shared` (every role), `master` or `worker`. Each text is capped at
+  8 KiB, UTF-8 with tabs and line breaks as the only control characters; writes are atomic and
+  private, under a flock per directory. Only the general `master` and `worker` slots have a default
+  (`prompts/instruction_defaults/{master,worker}.md`, `agent.DefaultInstructions`,
+  `state.DefaultedInstructionSlot`): a missing file means the default, a saved file replaces it
+  entirely, and a saved blank file means nothing. Every other slot is empty when its file is missing,
+  and blank text removes its file. Reset removes the file. An empty slot is the off switch.
+- **Prompt order** (`systemPromptForRole`): the role's mechanics, the instructions block
+  (`instructions.md` framing, then the non-empty slots, each in its own tag: `<general-shared-instructions>`,
+  `<general-master-instructions>` or `<general-worker-instructions>`, `<project-shared-instructions>`,
+  `<project-master-instructions>` or `<project-worker-instructions>`), the master's class voice, the
+  worker's parent brief. The framing is present even when every slot is empty: it carries the guide
+  (`questmaster instructions show`, the `questmaster-write-instructions` skill), the cross-source order
+  (the user's messages, repository rules, instructions, the user's global instruction files, the
+  agent's own memory, with the global safety rules over instructions), and the clash rules. It gives no
+  ranking between slots: a clash is settled by what the text says, else by asking the user. Agents
+  change instructions only on the user's ask or yes. Shells get nothing. `CmdOpts.Instructions` is
+  filled by `Service.instructionsFor` in Start and Continue (restart, handoff and the TUI jump build it
+  the same way); an unreadable file is logged and skipped (a general role slot falls back to its
+  default), never a failed launch. Every harness, headless or not, goes through `systemPromptForRole`.
+- **Continue and compaction.** A fresh launch picks up changed instructions. Continue and restart
+  resume the recorded conversation instead: Claude and Codex keep the instructions they recorded until
+  compaction. Questmaster has no Pi-side code for a change: instructions ride in the same
+  `--append-system-prompt` value, so a resumed Pi session follows whatever Pi does with a changed one
+  (a labelled update). Compaction keeps them on Codex and Pi by source, and on Claude by its binary;
+  Claude is not yet live-tested.
+- **CLI** `questmaster instructions show|edit|reset [--audience shared|master|worker]`, with `--global`
+  for the general scope, otherwise `--project <path>` or the current directory's project. `show` prints
+  JSON (`audience`, `scope`, `project_*`, `text`, `exists`, `default`, `bytes`, `limit_bytes`) or
+  `--text`; a general `master` or `worker` slot with no file shows the default with `default: true`.
+  `edit` opens `$VISUAL`, then `$EDITOR`, then `vi` on a private copy (a general master or worker slot
+  with no file starts from the default) and saves when the editor exits; `--file <path|->` replaces
+  without an editor, for scripts and agents.
+- **Socket** (`ServeProtocolVersion` 4): `instructions.edit {audience, project_id?, session_id}`
+  opens a window named `instructions` in the attached session (a master, a worker or a plain shell, in
+  any project) running the same edit in an interactive shell (`$SHELL -i`, or `/bin/sh` when `SHELL` is
+  unset, so `EDITOR` and `VISUAL` exported in `.zshrc` or `.bashrc` are seen), and replies
+  `{audience, project_id?, session_id, window_id}`; no `project_id` edits the general slot.
+  `instructions.reset {audience, project_id?}` removes the file and replies `{audience, project_id?}`.
+  Both refuse an unknown audience or project (and `edit` an unknown session). The snapshot's top-level
+  `instructions` (general) and each project row's `instructions` are `{shared?, master?, worker?: true}`:
+  the slots with a file (customized, for a general master or worker slot), omitted when none. The text
+  is read with the CLI, never over the socket. The file watcher covers `instructions/` and its project
+  folders.
+- **Migration** (`state.MigrateMemory`, called when the CLI opens the live state root): the old
+  `memory/<project key>/note.md` moves to `instructions/<key>/shared.md` with its `project.json`, unless
+  that file already exists (the old note then stays, and the log says so). `memory/settings.json` is
+  dropped, and the old directories are removed once empty. It is idempotent, logs each move to stderr,
+  and a failure is a warning, never a failed command.

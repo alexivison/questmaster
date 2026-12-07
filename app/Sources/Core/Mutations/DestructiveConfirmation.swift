@@ -84,7 +84,7 @@ public struct DestructiveConfirmation: Equatable {
             action: .deleteProject,
             subjectID: cleaned(projectID),
             title: "Delete project \(name)?",
-            message: "Its name, color, order and memory switch are forgotten. Its sessions, quests, artifacts and memory note are kept. Adding the folder again shows the project.",
+            message: "Its name, color and order are forgotten. Its sessions, quests, artifacts and instructions are kept. Adding the folder again shows the project.",
             confirmLabel: "Delete",
             cancelLabel: "Cancel"
         )

@@ -55,8 +55,8 @@ func TestProjectDeleteHidesADiscoveredProjectAndForgetsItsSettings(t *testing.T)
 	if _, err := server.mutateProjectUpdate(mustProjectJSON(t, map[string]any{"project_id": identity, "name": "Dots"})); err != nil {
 		t.Fatalf("seed name: %v", err)
 	}
-	if err := state.NewMemorySettingsStore(store.Root()).SetProjectEnabled(identity, false); err != nil {
-		t.Fatalf("seed memory switch: %v", err)
+	if err := state.NewInstructionsStore(store.Root()).Write("shared", identity, "Keep the API stable."); err != nil {
+		t.Fatalf("seed instructions: %v", err)
 	}
 	if err := state.NewProjectStore(store.Root()).Update(func(reg *state.ProjectRegistry) error {
 		reg.Order = []string{identity}
@@ -77,9 +77,9 @@ func TestProjectDeleteHidesADiscoveredProjectAndForgetsItsSettings(t *testing.T)
 	if _, ok, err := state.NewRepoColorStore(store.Root()).Get(identity); err != nil || ok {
 		t.Fatalf("color after delete: ok=%v err=%v, want none", ok, err)
 	}
-	memory, err := state.NewMemorySettingsStore(store.Root()).Read()
-	if err != nil || !memory.ProjectEnabled(identity) {
-		t.Fatalf("memory switch after delete: enabled=%v err=%v, want on", memory.ProjectEnabled(identity), err)
+	// The project's instructions are the user's text, so a delete keeps them.
+	if text, exists, err := state.NewInstructionsStore(store.Root()).Read("shared", identity); err != nil || !exists || text != "Keep the API stable." {
+		t.Fatalf("instructions after delete = %q, %v, %v; want them kept", text, exists, err)
 	}
 	reg, err := state.NewProjectStore(store.Root()).Load()
 	if err != nil {
@@ -97,7 +97,7 @@ func TestProjectDeleteHidesADiscoveredProjectAndForgetsItsSettings(t *testing.T)
 	if _, err := store.Read("qm-stopped"); err != nil {
 		t.Fatalf("session after delete: %v, want it kept", err)
 	}
-	_, unlisted, err := buildProjectSnapshots(store, state.NewProjectResolver(), nil, nil, state.MemorySettings{})
+	_, unlisted, err := buildProjectSnapshots(store, state.NewProjectResolver(), nil, nil)
 	if err != nil {
 		t.Fatalf("build projects: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestProjectAddShowsADeletedFolderAgainWithItsNameAndColorForgotten(t *testi
 	if ids := projectIDs(t, server); len(ids) != 0 {
 		t.Fatalf("known projects after delete = %v, want none", ids)
 	}
-	_, unlisted, err := buildProjectSnapshots(store, state.NewProjectResolver(), nil, nil, state.MemorySettings{})
+	_, unlisted, err := buildProjectSnapshots(store, state.NewProjectResolver(), nil, nil)
 	if err != nil {
 		t.Fatalf("build projects: %v", err)
 	}

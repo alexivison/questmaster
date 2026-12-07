@@ -31,10 +31,25 @@ func TestMasterPromptDescribesSpawnCWD(t *testing.T) {
 	}
 }
 
-func TestMasterPromptSuggestsWorkersAndLeavesWorkflowChoicesOpen(t *testing.T) {
-	got := masterPrompt
-	if !strings.Contains(got, "consider giving the coding assignment to a Questmaster worker") {
-		t.Fatal("master prompt should suggest considering a worker for implementation")
+// Delegation and worktree policy is an editable instruction, not a fixed rule.
+func TestMasterPolicyIsInstructionsNotMechanics(t *testing.T) {
+	defaults := DefaultInstructions("master")
+	for _, want := range []string{
+		"consider giving the coding assignment to a Questmaster worker",
+		"Give each worker a bounded assignment, relevant context, and acceptance criteria",
+		"repository worktree policy",
+		"Do not have concurrent editing sessions share a worktree",
+		"Do not pass `--model` or `--reasoning-effort` to spawn on your own judgment",
+		"A user who names the model or effort themselves has already confirmed it",
+		"You own integration",
+		"Do not edit a worker worktree while it runs",
+	} {
+		if !strings.Contains(defaults, want) {
+			t.Errorf("default master instructions missing %q:\n%s", want, defaults)
+		}
+		if strings.Contains(masterPrompt, want) {
+			t.Errorf("master mechanics carry the instruction %q", want)
+		}
 	}
 	for _, unwanted := range []string{
 		"Delegate multi-step implementation",
@@ -42,8 +57,8 @@ func TestMasterPromptSuggestsWorkersAndLeavesWorkflowChoicesOpen(t *testing.T) {
 		"Use in-agent sub-agents only",
 		"Set --agent only when another harness",
 	} {
-		if strings.Contains(got, unwanted) {
-			t.Fatalf("master prompt dictates workflow with %q:\n%s", unwanted, got)
+		if strings.Contains(defaults, unwanted) || strings.Contains(masterPrompt, unwanted) {
+			t.Fatalf("master text dictates workflow with %q", unwanted)
 		}
 	}
 }
@@ -75,15 +90,29 @@ func TestWorkerPromptKeepsOrchestrationWithMaster(t *testing.T) {
 	}
 }
 
-func TestWorkerPromptLeavesDecisionsToMaster(t *testing.T) {
+// The decision policy is an editable instruction. The mechanics of asking stay fixed.
+func TestWorkerDecisionPolicyIsInstructionsNotMechanics(t *testing.T) {
+	defaults := DefaultInstructions("worker")
 	for _, want := range []string{
 		"Leave non-trivial decisions to the master",
 		"do not choose for yourself",
-		`questmaster send master "<the question, the options, your recommendation and relevant context>"`,
 		"report that instead of reinterpreting it",
+		"Settle local implementation details, such as naming and code structure, yourself by following nearby code.",
+	} {
+		if !strings.Contains(defaults, want) {
+			t.Errorf("default worker instructions missing %q:\n%s", want, defaults)
+		}
+		if strings.Contains(workerPrompt, want) {
+			t.Errorf("worker mechanics carry the instruction %q", want)
+		}
+	}
+	for _, want := range []string{
+		`questmaster send master "<the question, the options, your recommendation and relevant context>"`,
+		"Do not use ask-user tools",
+		"end your turn and wait for the master's reply",
 	} {
 		if !strings.Contains(workerPrompt, want) {
-			t.Fatalf("worker prompt missing decision rule %q:\n%s", want, workerPrompt)
+			t.Errorf("worker prompt missing asking mechanic %q:\n%s", want, workerPrompt)
 		}
 	}
 	if !strings.Contains(masterPrompt, "non-trivial decisions they leave to you") {
@@ -221,7 +250,7 @@ func TestSystemPromptForRoleClassVoice(t *testing.T) {
 	for _, class := range classVoiceClasses() {
 		t.Run(class, func(t *testing.T) {
 			t.Parallel()
-			if got, want := systemPromptForRole(RoleMaster, class, master, worker, "", ProjectMemory{}), master+"\n\n"+ClassVoice(class); got != want {
+			if got, want := systemPromptForRole(RoleMaster, class, master, worker, "", RoleInstructions{}), master+"\n\n"+ClassVoice(class); got != want {
 				t.Fatalf("master systemPromptForRole(%q) = %q, want %q", class, got, want)
 			}
 		})
@@ -229,14 +258,14 @@ func TestSystemPromptForRoleClassVoice(t *testing.T) {
 	t.Run("worker ignores class", func(t *testing.T) {
 		t.Parallel()
 		for _, class := range classVoiceClasses() {
-			if got, want := systemPromptForRole(RoleWorker, class, master, worker, "worker brief", ProjectMemory{}), worker+"\n\nworker brief"; got != want {
+			if got, want := systemPromptForRole(RoleWorker, class, master, worker, "worker brief", RoleInstructions{}), worker+"\n\nworker brief"; got != want {
 				t.Fatalf("worker systemPromptForRole(%q) = %q, want %q", class, got, want)
 			}
 		}
 	})
 	t.Run("classless master", func(t *testing.T) {
 		t.Parallel()
-		if got := systemPromptForRole(RoleMaster, "", master, worker, "", ProjectMemory{}); got != master {
+		if got := systemPromptForRole(RoleMaster, "", master, worker, "", RoleInstructions{}); got != master {
 			t.Fatalf("classless master systemPromptForRole() = %q, want %q", got, master)
 		}
 	})
