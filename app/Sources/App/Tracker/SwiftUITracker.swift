@@ -1371,16 +1371,19 @@ struct TrackerPlateTitleRow: View {
     let time: String
     let layout: TrackerPlateTextLayout
     let color: NSColor
+    /// Where the title must end at the latest, short of something else on the strip (the worker item's TUI badge); nil for the layout's own end.
+    var titleEnd: CGFloat?
 
     var body: some View {
         let timeWidth = TrackerPlateTextLayout.timeWidth(for: time)
+        let titleWidth = min(layout.titleWidth(time: time), titleEnd.map { $0 - layout.titleX } ?? .infinity)
         return ZStack(alignment: .topLeading) {
             TrackerPlateLine(
                 text: title,
                 font: AppFonts.trackerTitle,
                 color: color,
                 x: layout.titleX,
-                width: layout.titleWidth(time: time),
+                width: max(titleWidth, 0),
                 baseline: layout.titleBaseline,
                 castsShadow: true
             )

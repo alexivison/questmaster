@@ -57,9 +57,9 @@ enum WorkerPlateDesign {
     }
 }
 
-/// The worker item's own geometry: the agent badge on the disc, and the narration strip's right end (the session id, then the TUI badge).
+/// The worker item's own geometry: the agent badge on the disc, the TUI badge on the title strip, and the session id at the narration strip's right end.
 enum WorkerItemMetrics {
-    /// The narration line ends this far short of the session id, and the id this far short of the TUI badge.
+    /// The narration line ends this far short of the session id, and the TUI badge this far short of the turn's time.
     static let textGap = Space.item
 
     /// The agent badge on a class portrait's disc (`Type=Worker`'s Focus mock): a round badge `badgeDiameter` across holding the agent's logo, ringed like the disc, its left edge and its bottom edge `badgeOverhang` outside the disc's (the mock measured 4 and 5).
@@ -76,8 +76,8 @@ enum WorkerItemMetrics {
         (id as NSString).size(withAttributes: [.font: AppFonts.workerStrip]).width.rounded(.up)
     }
 
-    /// The TUI badge: the terminal glyph, `modeGap`, then the label, both in the Possession teal. The glyph
-    /// fills the strip (`modeGlyphSide`) and its centre stands `modeGlyphLift` above the label's baseline, level with the capitals.
+    /// The TUI badge on the title strip: the terminal glyph, `modeGap`, then the label in the time's font, both in the Possession teal. The
+    /// label stands on the time's baseline and the glyph's centre `modeGlyphLift` above it, level with the capitals.
     static let modeLabel = "TUI"
     static let modeGlyphSide = Space.item
     static let modeGap = Space.row
@@ -97,8 +97,8 @@ enum WorkerItemMetrics {
 /// worker's plate from `Type=Worker.svg`: the disc overlapping the slim plate's left end with the status ring and the class portrait and,
 /// at its bottom-left, the agent's logo in a badge (a worker with no known class shows its agent's logo on the disc itself, and no badge),
 /// the raised shadow, the title strip with the worker's title and, while it works, the time its current turn has run (the tracker's live
-/// `TrackerElapsedTime`), and the narration strip with `strip` over the worker's health pips, then the session id at its right end (left of
-/// the TUI badge when the worker runs as a TUI). It fills the width it is given, from the disc's left
+/// `TrackerElapsedTime`) with the TUI badge left of it when the worker runs as a TUI, and the narration strip with `strip` over the
+/// worker's health pips, then the session id at its right end. It fills the width it is given, from the disc's left
 /// edge, and is `WorkerPlateDesign.height` high. Everything it shows comes from `worker` except what differs by place:
 ///
 /// - `title`: the worker's whole title (the item truncates it by width).
@@ -151,7 +151,8 @@ struct WorkerItemView: View {
 }
 
 /// The item's text, in the plate's canvas as the master plate's is: the title and the live time on the title strip (the time only while the
-/// worker works), then `strip` on the strip under it and the worker's session id at the strip's right end, left of the TUI badge when there is one.
+/// worker works), with the TUI badge at the strip's right end, left of the time when there is one; then `strip` on the strip under it and the
+/// worker's session id at that strip's right end.
 private struct WorkerItemText: View {
     let worker: TrackerSession
     let title: String
@@ -161,17 +162,24 @@ private struct WorkerItemText: View {
     let rightEdge: CGFloat
 
     var body: some View {
-        // The strip's right end, from the right: the TUI badge, then the session id, each `textGap` apart; the model line ends short of the id.
-        let badgeSpace = runsAsTUI ? WorkerItemMetrics.modeWidth + WorkerItemMetrics.textGap : 0
-        let idRight = rightEdge - badgeSpace
+        // The narration strip's right end holds the session id; the model line ends `textGap` short of it.
         let id = worker.id.trimmingCharacters(in: .whitespacesAndNewlines)
-        let idWidth = min(WorkerItemMetrics.idWidth(id), max(idRight - WorkerPlateDesign.textX, 0))
+        let idWidth = min(WorkerItemMetrics.idWidth(id), max(rightEdge - WorkerPlateDesign.textX, 0))
         ZStack(alignment: .topLeading) {
             TrackerElapsedTime(session: worker) { time in
-                TrackerPlateTitleRow(
-                    title: title, time: time, layout: WorkerPlateDesign.textLayout(rightEdge: rightEdge),
-                    color: RowLook.pick(highlighted: false, areaFocused: true).text.color
-                )
+                // The title strip's right end, from the right: the time (while the worker works), then the TUI badge `textGap` short of it;
+                // the title ends the title row's own gap short of the badge.
+                let badgeRight = time.isEmpty ? rightEdge : rightEdge - TrackerPlateTextLayout.timeWidth(for: time) - WorkerItemMetrics.textGap
+                ZStack(alignment: .topLeading) {
+                    TrackerPlateTitleRow(
+                        title: title, time: time, layout: WorkerPlateDesign.textLayout(rightEdge: rightEdge),
+                        color: RowLook.pick(highlighted: false, areaFocused: true).text.color,
+                        titleEnd: runsAsTUI ? badgeRight - WorkerItemMetrics.modeWidth - TrackerPlateTextLayout.titleTimeGap : nil
+                    )
+                    if runsAsTUI {
+                        WorkerItemModeBadge(rightEdge: badgeRight, baseline: WorkerPlateDesign.timeBaseline)
+                    }
+                }
             }
             if !strip.isEmpty {
                 TrackerPlateLine(
@@ -179,7 +187,7 @@ private struct WorkerItemText: View {
                     font: AppFonts.workerStrip,
                     color: AppPalette.textMeta,
                     x: WorkerPlateDesign.textX,
-                    width: max(idRight - idWidth - WorkerItemMetrics.textGap - WorkerPlateDesign.textX, 0),
+                    width: max(rightEdge - idWidth - WorkerItemMetrics.textGap - WorkerPlateDesign.textX, 0),
                     baseline: WorkerPlateDesign.narrationBaseline,
                     castsShadow: true
                 )
@@ -189,22 +197,20 @@ private struct WorkerItemText: View {
                     text: id,
                     font: AppFonts.workerStrip,
                     color: AppPalette.textMeta,
-                    x: idRight - idWidth,
+                    x: rightEdge - idWidth,
                     width: idWidth,
                     baseline: WorkerPlateDesign.narrationBaseline,
                     alignment: .trailing,
                     castsShadow: true
                 )
             }
-            if runsAsTUI {
-                WorkerItemModeBadge(rightEdge: rightEdge, baseline: WorkerPlateDesign.narrationBaseline)
-            }
         }
     }
 }
 
-/// The TUI badge: the terminal glyph and "TUI" in the Possession teal, on the narration strip's right end, shown while the worker runs as a TUI.
-/// The label stands on the narration's baseline (drawn as a plate line, so it snaps as the narration does) and the glyph's centre sits
+/// The TUI badge: the terminal glyph and "TUI" in the Possession teal, on the title strip's right end (left of the turn's time while there is
+/// one), shown while the worker runs as a TUI. The label stands on the time's baseline (drawn as a plate line, so it snaps as the time does)
+/// and the glyph's centre sits
 /// `modeGlyphLift` above it, on the device grid.
 private struct WorkerItemModeBadge: View {
     let rightEdge: CGFloat

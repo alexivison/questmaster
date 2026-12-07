@@ -370,7 +370,7 @@ enum LogicSelfTests {
         ("testWorkerLogChipShowsOnlyWhileAMasterIsAttached", testWorkerLogChipShowsOnlyWhileAMasterIsAttached),
         ("testWorkerItemIsThePlateRowHighAndStartsAtTheDisc", testWorkerItemIsThePlateRowHighAndStartsAtTheDisc),
         ("testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours", testWorkerTagSetsItsLinesOnThePlatesBaselinesAndColours),
-        ("testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt", testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt),
+        ("testWorkerTagShowsTheTUIBadgeOnTheTitleStripLeftOfTheTime", testWorkerTagShowsTheTUIBadgeOnTheTitleStripLeftOfTheTime),
         ("testWorkerTagSitsUnderTheFeed", testWorkerTagSitsUnderTheFeed),
         ("testWorkerLogBlockAtTheSlidesEndIsTheFinalOne", testWorkerLogBlockAtTheSlidesEndIsTheFinalOne),
         ("testALoneWorkersFamiliarPlaysItsEntranceBesideItsPlate", testALoneWorkersFamiliarPlaysItsEntranceBesideItsPlate),
@@ -12205,11 +12205,12 @@ enum LogicSelfTests {
         return try snapshot(hosting, size: size, scale: scale)
     }
 
-    /// The brightest pixel in the points `columns`: the glyphs' fullest ink.
-    private static func brightestInk(_ bitmap: NSBitmapImageRep, scale: CGFloat, columns: Range<CGFloat>) -> NSColor? {
+    /// The brightest pixel in the points `columns` (and `rows`, else every row): the glyphs' fullest ink.
+    private static func brightestInk(_ bitmap: NSBitmapImageRep, scale: CGFloat, columns: Range<CGFloat>, rows: Range<CGFloat>? = nil) -> NSColor? {
         var best: (sum: CGFloat, color: NSColor)?
+        let ys = rows.map { max(Int($0.lowerBound * scale), 0)..<min(Int($0.upperBound * scale), bitmap.pixelsHigh) } ?? 0..<bitmap.pixelsHigh
         for x in Int(columns.lowerBound * scale)..<Int(columns.upperBound * scale) {
-            for y in 0..<bitmap.pixelsHigh {
+            for y in ys {
                 guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
                     continue
                 }
@@ -12387,56 +12388,63 @@ enum LogicSelfTests {
         try expectInkColor(brightestInk(working, scale: scale, columns: CGFloat(timeColumns.lowerBound)..<CGFloat(timeColumns.upperBound)), AppPalette.textMeta, notLike: AppPalette.textBody, "the time")
     }
 
-    /// A TUI worker's tag carries the terminal glyph and "TUI" in the Possession teal at the narration strip's right end, the label on the
-    /// narration's baseline. A headless worker or one with no mode shows none, and the model line ends `textGap` short of the badge instead of
-    /// running under it.
-    private static func testWorkerTagShowsTheTUIBadgeAtTheNarrationStripsEndAndTheModelLineStopsShortOfIt() throws {
+    /// A TUI worker's tag carries the terminal glyph and "TUI" in the Possession teal on the title strip: at its right end while the worker is
+    /// idle, `textGap` short of the turn's time while it works, the label on the time's baseline. The title ends `titleTimeGap` short of the
+    /// badge. A headless worker or one with no mode shows none, and the narration strip keeps the session id at its right end either way.
+    private static func testWorkerTagShowsTheTUIBadgeOnTheTitleStripLeftOfTheTime() throws {
         let width = DockWidthPreference.panelWidth - 2 * WorkerChatMetrics.inset
         let size = CGSize(width: width, height: WorkerPlateDesign.height)
         let scale: CGFloat = 2
         let slack: CGFloat = 1
         let rightEdge = TagGeometry.rightEdge(width: width)
-        let badgeStart = Int(rightEdge - WorkerItemMetrics.modeWidth)
-        let badge = badgeStart - 1..<Int(rightEdge) + 1
-        let labelStart = Int(rightEdge - WorkerItemMetrics.modeLabelWidth)
-        let rows = TagGeometry.narrationRows
+        let titleRows = 8..<Int(TagGeometry.titleBaseline) + 4
+        let narrationRows = TagGeometry.narrationRows
+        let gapWidth = Int(WorkerItemMetrics.textGap)
 
-        func tag(mode: String, model: String = "claude-haiku-5-5") throws -> NSBitmapImageRep {
-            try drawnBitmap(workerTagItem(workerTagRow(state: "idle", mode: mode, model: model, effort: "max"), title: ""), size: size, scale: scale)
+        func tag(state: String = "idle", since: Date? = nil, mode: String, title: String = "") throws -> NSBitmapImageRep {
+            try drawnBitmap(workerTagItem(workerTagRow(state: state, since: since, mode: mode, model: "claude-haiku-5-5", effort: "max"), title: title), size: size, scale: scale)
+        }
+        /// The badge's columns with its right edge at `right`: the glyph's, and the label's.
+        func badge(right: CGFloat) -> (all: Range<Int>, glyph: Range<Int>, label: Range<Int>) {
+            let start = Int(right - WorkerItemMetrics.modeWidth)
+            return (start - 1..<Int(right) + 1, start..<start + Int(WorkerItemMetrics.modeGlyphSide), Int(right - WorkerItemMetrics.modeLabelWidth)..<Int(right) + 1)
         }
 
+        // Idle: the badge stands at the title strip's right end.
+        let idle = badge(right: rightEdge)
         let tui = try tag(mode: "tui")
-        try expect(inkEdges(tui, scale: scale, columns: badgeStart..<badgeStart + Int(WorkerItemMetrics.modeGlyphSide), rows: rows, over: AppPalette.panel) != nil, "a TUI worker's tag should draw the terminal glyph")
-        let label = inkEdges(tui, scale: scale, columns: labelStart..<Int(rightEdge) + 1, rows: rows, over: AppPalette.panel)
-        try expect(abs((label?.bottom ?? -1) - TagGeometry.narrationBaseline) <= slack, "the badge's label should end on the narration's baseline \(TagGeometry.narrationBaseline), got \(String(describing: label?.bottom))")
+        try expect(inkEdges(tui, scale: scale, columns: idle.glyph, rows: titleRows, over: AppPalette.panel) != nil, "a TUI worker's tag should draw the terminal glyph on the title strip")
+        let label = inkEdges(tui, scale: scale, columns: idle.label, rows: titleRows, over: AppPalette.panel)
+        try expect(abs((label?.bottom ?? -1) - TagGeometry.timeBaseline) <= slack, "the badge's label should end on the time's baseline \(TagGeometry.timeBaseline), got \(String(describing: label?.bottom))")
         try expectInkColor(
-            brightestInk(tui, scale: scale, columns: CGFloat(badge.lowerBound)..<CGFloat(badge.upperBound)),
+            brightestInk(tui, scale: scale, columns: CGFloat(idle.all.lowerBound)..<CGFloat(idle.all.upperBound), rows: CGFloat(titleRows.lowerBound)..<CGFloat(titleRows.upperBound)),
             AppPalette.chatPossession, notLike: AppPalette.trackerWorking, "the TUI badge"
         )
+        try expect(inkEdges(tui, scale: scale, columns: idle.all, rows: narrationRows, over: AppPalette.panel) != nil, "the narration strip's right end keeps the session id under the badge")
+        try expectInkColor(
+            brightestInk(tui, scale: scale, columns: CGFloat(idle.all.lowerBound)..<CGFloat(idle.all.upperBound), rows: CGFloat(narrationRows.lowerBound)..<CGFloat(narrationRows.upperBound)),
+            AppPalette.textMeta, notLike: AppPalette.chatPossession, "the session id on a TUI worker's narration strip"
+        )
         for mode in ["headless", "", "future"] {
-            // The session id stands at the strip's right end instead: its ink is the meta colour, never the badge's teal.
-            let bare = try tag(mode: mode)
-            try expectInkColor(
-                brightestInk(bare, scale: scale, columns: CGFloat(badge.lowerBound)..<CGFloat(badge.upperBound)),
-                AppPalette.textMeta, notLike: AppPalette.chatPossession, "the strip's right end of a worker in mode \"\(mode)\""
-            )
+            try expect(inkEdges(try tag(mode: mode), scale: scale, columns: idle.all, rows: titleRows, over: AppPalette.panel) == nil, "a worker in mode \"\(mode)\" shows no badge on the title strip")
         }
 
-        // The strip's right end, from the right: the TUI badge, `textGap`, the session id, `textGap`, the model line.
-        let idWidth = Int(WorkerItemMetrics.idWidth("w1"))
-        let gapWidth = Int(WorkerItemMetrics.textGap)
-        let long = try tag(mode: "tui", model: String(repeating: "m", count: 80))
-        let idRight = Int(rightEdge - WorkerItemMetrics.modeWidth) - gapWidth
-        let idLeft = idRight - idWidth
-        try expect(inkEdges(long, scale: scale, columns: idLeft..<idRight, rows: rows, over: AppPalette.panel) != nil, "a TUI worker's id should stand left of the badge")
-        try expect(inkEdges(long, scale: scale, columns: idRight + 2..<badgeStart, rows: rows, over: AppPalette.panel) == nil, "the id should stop \(gapWidth) short of the badge")
-        try expect(inkEdges(long, scale: scale, columns: idLeft - gapWidth + 2..<idLeft, rows: rows, over: AppPalette.panel) == nil, "the model line should stop \(gapWidth) short of the id")
-        try expect(inkEdges(long, scale: scale, columns: idLeft - gapWidth - 14..<idLeft - gapWidth, rows: rows, over: AppPalette.panel) != nil, "and run up to that gap")
-        let bareLong = try tag(mode: "headless", model: String(repeating: "m", count: 80))
-        let bareIdLeft = Int(rightEdge) - idWidth
-        try expect(inkEdges(bareLong, scale: scale, columns: bareIdLeft..<Int(rightEdge), rows: rows, over: AppPalette.panel) != nil, "with no badge the id stands at the strip's right end")
-        try expect(inkEdges(bareLong, scale: scale, columns: bareIdLeft - gapWidth + 2..<bareIdLeft, rows: rows, over: AppPalette.panel) == nil, "and the model line stops \(gapWidth) short of it")
-        try expect(inkEdges(bareLong, scale: scale, columns: idLeft - gapWidth - 14..<idLeft - gapWidth, rows: rows, over: AppPalette.panel) != nil, "with no badge the model line runs on past where the badge's id would stand")
+        // Working: the time holds the right end and the badge stands `textGap` short of it.
+        let timeWidth = TrackerPlateTextLayout.timeWidth(for: "12m56s")
+        let working = badge(right: rightEdge - timeWidth - WorkerItemMetrics.textGap)
+        let busy = try tag(state: "working", since: Date().addingTimeInterval(-776), mode: "tui")
+        try expect(inkEdges(busy, scale: scale, columns: working.glyph, rows: titleRows, over: AppPalette.panel) != nil, "a working TUI worker's glyph should stand left of the time")
+        try expect(inkEdges(busy, scale: scale, columns: working.all.upperBound + 1..<Int(rightEdge - timeWidth) - 1, rows: titleRows, over: AppPalette.panel) == nil, "the badge should stop \(gapWidth) short of the time")
+        try expectInkColor(
+            brightestInk(busy, scale: scale, columns: CGFloat(Int(rightEdge - timeWidth))..<CGFloat(Int(rightEdge) + 1), rows: CGFloat(titleRows.lowerBound)..<CGFloat(titleRows.upperBound)),
+            AppPalette.textMeta, notLike: AppPalette.chatPossession, "the time right of the badge"
+        )
+
+        // A long title ends `titleTimeGap` short of the badge.
+        let long = try tag(mode: "tui", title: String(repeating: "t", count: 80))
+        let titleGap = Int(TrackerPlateTextLayout.titleTimeGap)
+        try expect(inkEdges(long, scale: scale, columns: idle.all.lowerBound - titleGap + 2..<idle.all.lowerBound, rows: titleRows, over: AppPalette.panel) == nil, "the title should stop \(titleGap) short of the badge")
+        try expect(inkEdges(long, scale: scale, columns: idle.all.lowerBound - titleGap - 14..<idle.all.lowerBound - titleGap, rows: titleRows, over: AppPalette.panel) != nil, "and run up to that gap")
     }
 
     /// The tag stands in the bottom block, `inset` over the panel's bottom, and the feed ends where the block begins, so its lines never run
