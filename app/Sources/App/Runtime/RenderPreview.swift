@@ -368,24 +368,24 @@ enum RenderPreview {
         renderView(dockFrameView(focused: true), size: CGSize(width: 384, height: 440), to: "\(outputDir)/dock-frame-focused.png")
         renderView(dockFrameView(focused: false), size: CGSize(width: 384, height: 440), to: "\(outputDir)/dock-frame-unfocused.png")
         render(ToastBanner(message: "Copied qm-1783901769").background(AppPalette.window.swiftUI), size: CGSize(width: 400, height: 100), to: "\(outputDir)/toast.png")
-        render(settingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings.png")
-        render(settingsView(disabledAgent: "claude"), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-agent-disabled.png")
-        render(settingsView(searchField: .model), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-model-search.png")
-        render(settingsView(searchField: .effort), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-reasoning-search.png")
-        render(settingsView(loading: true), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-skeleton.png")
-        render(tmuxSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-tmux.png")
-        render(projectsSettingsView(), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects.png")
-        render(projectsSettingsView(arranging: true), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-arrange.png")
-        render(projectsSettingsView(folders: settingsUnlistedFolders), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-projects-folders.png")
+        render(settingsView(), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings.png")
+        render(settingsView(disabledAgent: "claude"), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-agent-disabled.png")
+        render(settingsView(searchField: .model), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-model-search.png")
+        render(settingsView(searchField: .effort), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-reasoning-search.png")
+        render(settingsView(loading: true), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-skeleton.png")
+        render(tmuxSettingsView(), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-tmux.png")
+        render(projectsSettingsView(), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-projects.png")
+        render(projectsSettingsView(arranging: true), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-projects-arrange.png")
+        render(projectsSettingsView(folders: settingsUnlistedFolders), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-projects-folders.png")
         let projectsDirty = projectsDirtyView()
-        renderView(NSHostingView(rootView: projectsDirty.view), size: SettingsSheetModel.sheetSize, afterSettle: projectsDirty.settle, to: "\(outputDir)/settings-projects-dirty.png")
+        renderView(NSHostingView(rootView: projectsDirty.view), size: SettingsSheetLayout.minimumSize, afterSettle: projectsDirty.settle, to: "\(outputDir)/settings-projects-dirty.png")
         for (state, name) in [(InstructionsPreviewState.clean, ""), (.dirty, "-dirty"), (.conflict, "-conflict")] {
             let project = projectSettingsView(state)
-            renderView(NSHostingView(rootView: project.view), size: SettingsSheetModel.sheetSize, afterSettle: project.settle, to: "\(outputDir)/settings-project\(name).png")
+            renderView(NSHostingView(rootView: project.view), size: SettingsSheetLayout.minimumSize, afterSettle: project.settle, to: "\(outputDir)/settings-project\(name).png")
             let instructions = instructionsSettingsView(state)
-            renderView(NSHostingView(rootView: instructions.view), size: SettingsSheetModel.sheetSize, afterSettle: instructions.settle, to: "\(outputDir)/settings-instructions\(name).png")
+            renderView(NSHostingView(rootView: instructions.view), size: SettingsSheetLayout.minimumSize, afterSettle: instructions.settle, to: "\(outputDir)/settings-instructions\(name).png")
         }
-        render(settingsSectionView(.display), size: SettingsSheetModel.sheetSize, to: "\(outputDir)/settings-display.png")
+        render(settingsSectionView(.display), size: SettingsSheetLayout.minimumSize, to: "\(outputDir)/settings-display.png")
         let quitSlots = [
             DirtyInstructionsSlot(slot: InstructionsSlot(scope: .general, audience: .master), label: "General \u{00B7} Master"),
             DirtyInstructionsSlot(slot: InstructionsSlot(scope: .project(settingsProjects[2].id), audience: .shared), label: "\(settingsProjects[2].name) \u{00B7} Shared instructions"),
@@ -393,6 +393,15 @@ enum RenderPreview {
         render(QuitPromptSheetView(model: QuitPromptModel(slots: quitSlots)), size: CGSize(width: QuitPromptMetrics.width, height: 270), to: "\(outputDir)/settings-quit.png")
         renderView(modalWindowView(QuitPromptSheetView(model: QuitPromptModel(slots: quitSlots))), size: CGSize(width: 1400, height: 900), to: "\(outputDir)/modal-quit-window.png")
         render(projectEditView(), size: projectEditSize(fields: 3), to: "\(outputDir)/settings-project-add.png")
+        // Settings in the main window, through the modal host, at the window sizes that matter: one that forces the fit (1000 x 700), one just
+        // above the minimum sheet, a laptop and
+        // a full 2560 x 1440 screen less its menu bar.
+        for window in [CGSize(width: 1000, height: 700), CGSize(width: 1100, height: 800), CGSize(width: 1440, height: 900), CGSize(width: 2560, height: 1415)] {
+            let name = "\(Int(window.width))x\(Int(window.height))"
+            renderView(modalWindowView(size: window, settingsView()), size: window, to: "\(outputDir)/settings-window-\(name).png")
+            renderView(modalWindowView(size: window, instructionsSettingsView().view), size: window, to: "\(outputDir)/settings-window-instructions-\(name).png")
+            renderView(modalWindowView(size: window, tmuxSettingsView()), size: window, to: "\(outputDir)/settings-window-tmux-\(name).png")
+        }
         print("RenderPreview: done")
         exit(0)
     }
@@ -4000,8 +4009,7 @@ enum RenderPreview {
     /// The real window with `modal` presented the way the app presents it: the shell and the in-window modal
     /// host, with `modal` on top of the stack (pushed after the Quest Log when `overQuestLog`).
     @MainActor
-    private static func modalWindowView(overQuestLog: Bool = false, _ modal: some View) -> NSView {
-        let size = CGSize(width: 1400, height: 900)
+    private static func modalWindowView(size: CGSize = CGSize(width: 1400, height: 900), overQuestLog: Bool = false, _ modal: some View) -> NSView {
         let shell = shellWithHeaderView(size: size, trackerVisible: true, dockVisible: true)
         let stack = InWindowModalStack()
         if overQuestLog {

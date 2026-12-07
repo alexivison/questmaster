@@ -24,7 +24,7 @@ struct SettingsProjectsView: View {
             }
             projectList
         }
-        .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+        .settingsColumnFrame()
         .inWindowSheet(item: $model.editing) { presentation in
             ProjectEditSheetView(presentation: presentation) {
                 model.editing = nil
@@ -48,7 +48,8 @@ struct SettingsProjectsView: View {
     private var projectList: some View {
         if model.entries.isEmpty {
             EmptyState()
-                .frame(width: SettingsMetrics.columnWidth, height: SettingsProjectsMetrics.emptyHeight)
+                .frame(maxWidth: .infinity)
+                .frame(height: SettingsProjectsMetrics.emptyHeight)
         } else {
             let metas = model.rowMetas()
             let dirty = model.dirtyProjectIDs
@@ -71,7 +72,7 @@ struct SettingsProjectsView: View {
                 .padding(.bottom, SettingsMetrics.groupGap)
                 folderSection
             }
-            .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+            .settingsColumnFrame()
         }
     }
 
