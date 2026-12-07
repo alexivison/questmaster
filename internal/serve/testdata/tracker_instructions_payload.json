@@ -10,6 +10,10 @@
       "instructions": {
         "shared": true,
         "master": true
+      },
+      "instructions_revs": {
+        "shared": "0123456789abcdef",
+        "master": "fedcba9876543210"
       }
     },
     {
@@ -22,6 +26,10 @@
   "instructions": {
     "shared": true,
     "worker": true
+  },
+  "instructions_revs": {
+    "shared": "3f2a9c41d07be815",
+    "worker": "a1b2c3d4e5f60718"
   },
   "health_limit_tokens": 175000
 }

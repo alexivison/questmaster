@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/state"
 )
@@ -36,11 +37,39 @@ type InstructionsResetResult struct {
 	ProjectID string `json:"project_id,omitempty"`
 }
 
-// instructionsPayload is the data of instructions.edit and instructions.reset.
-type instructionsPayload struct {
+// InstructionsReadResult is the reply to instructions.read: one slot's text and what
+// the app needs to edit it. Exists says a file holds the text; Default says the text is
+// the built-in default, shown for a general master or worker slot with no file. Rev is
+// the file's content hash ("" with no file); a write names it as base_rev. Bytes is the
+// text's length against LimitBytes.
+type InstructionsReadResult struct {
+	Audience   string `json:"audience"`
+	ProjectID  string `json:"project_id,omitempty"`
+	Text       string `json:"text"`
+	Exists     bool   `json:"exists"`
+	Default    bool   `json:"default"`
+	Rev        string `json:"rev"`
+	Bytes      int    `json:"bytes"`
+	LimitBytes int    `json:"limit_bytes"`
+}
+
+// InstructionsWriteResult is the reply to instructions.write. Rev is the rev now on
+// disk, "" when blank text cleared a slot that has no built-in default.
+type InstructionsWriteResult struct {
 	Audience  string `json:"audience"`
-	ProjectID string `json:"project_id"`
-	SessionID string `json:"session_id"`
+	ProjectID string `json:"project_id,omitempty"`
+	Rev       string `json:"rev"`
+}
+
+// instructionsPayload is the data of the instructions methods. Text and BaseRev are
+// those of instructions.write only; they are pointers so a missing field is refused
+// rather than read as blank text or a file that did not exist.
+type instructionsPayload struct {
+	Audience  string  `json:"audience"`
+	ProjectID string  `json:"project_id"`
+	SessionID string  `json:"session_id"`
+	Text      *string `json:"text"`
+	BaseRev   *string `json:"base_rev"`
 }
 
 func decodeInstructionsPayload(raw json.RawMessage) (instructionsPayload, error) {
@@ -175,4 +204,61 @@ func (s *Server) mutateInstructionsReset(raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return InstructionsResetResult{Audience: audience, ProjectID: payload.ProjectID}, nil
+}
+
+// instructionsRead returns one slot's text and rev. A general master or worker slot with
+// no file returns the built-in default, marked default. A slot whose file is oversized
+// or not plain text is an error that names the file.
+func (s *Server) instructionsRead(req Request) (any, error) {
+	payload, err := decodeInstructionsPayload(req.Data)
+	if err != nil {
+		return nil, err
+	}
+	audience, _, err := s.instructionsScope(payload)
+	if err != nil {
+		return nil, err
+	}
+	text, exists, rev, err := state.NewInstructionsStore(s.mutationStore().Root()).ReadWithRev(audience, payload.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	isDefault := !exists && state.DefaultedInstructionSlot(audience, payload.ProjectID)
+	if isDefault {
+		text = agent.DefaultInstructions(audience)
+	}
+	return InstructionsReadResult{
+		Audience:   audience,
+		ProjectID:  payload.ProjectID,
+		Text:       text,
+		Exists:     exists,
+		Default:    isDefault,
+		Rev:        rev,
+		Bytes:      len(text),
+		LimitBytes: state.InstructionsLimit,
+	}, nil
+}
+
+// mutateInstructionsWrite replaces one slot's text if its file is still at base_rev
+// (see InstructionsStore.WriteIfRev). The checks are the CLI's: 8 KiB, UTF-8, tabs and
+// line breaks only. A changed file is refused with the instructions_conflict error code.
+func (s *Server) mutateInstructionsWrite(raw json.RawMessage) (any, error) {
+	payload, err := decodeInstructionsPayload(raw)
+	if err != nil {
+		return nil, err
+	}
+	if payload.Text == nil {
+		return nil, errors.New("text is required")
+	}
+	if payload.BaseRev == nil {
+		return nil, errors.New("base_rev is required")
+	}
+	audience, _, err := s.instructionsScope(payload)
+	if err != nil {
+		return nil, err
+	}
+	rev, err := state.NewInstructionsStore(s.mutationStore().Root()).WriteIfRev(audience, payload.ProjectID, *payload.Text, *payload.BaseRev)
+	if err != nil {
+		return nil, err
+	}
+	return InstructionsWriteResult{Audience: audience, ProjectID: payload.ProjectID, Rev: rev}, nil
 }

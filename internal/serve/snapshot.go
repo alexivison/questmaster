@@ -78,6 +78,10 @@ type TrackerSnapshot struct {
 	// For the master and worker audiences that means customized: the saved file
 	// replaces the built-in default. Omitted while no file exists.
 	Instructions *InstructionsSnapshot `json:"instructions,omitempty"`
+	// InstructionsRevs holds the rev of each general instructions file, so a client
+	// notices an edit of the text, which Instructions does not show. Omitted while
+	// no file exists.
+	InstructionsRevs *InstructionsRevsSnapshot `json:"instructions_revs,omitempty"`
 	// HealthLimitTokens is the session health hand-off limit: the context size at
 	// which a score reaches 0, before a harness's window caps it.
 	HealthLimitTokens int64 `json:"health_limit_tokens"`
@@ -117,6 +121,9 @@ type ProjectSnapshot struct {
 	// Instructions marks the audiences that have a project instructions file for
 	// this project. Omitted when it has none.
 	Instructions *InstructionsSnapshot `json:"instructions,omitempty"`
+	// InstructionsRevs holds the rev of each of this project's instructions files.
+	// Omitted when it has none.
+	InstructionsRevs *InstructionsRevsSnapshot `json:"instructions_revs,omitempty"`
 }
 
 // InstructionsSnapshot says, per audience, whether a file of instructions exists
@@ -141,6 +148,31 @@ func instructionsPresence(store *state.InstructionsStore, projectID string) *Ins
 		return nil
 	}
 	return &presence
+}
+
+// InstructionsRevsSnapshot holds the content rev (a short hash, as instructions.read
+// reports it) of each audience's file in one scope, omitting an audience without a
+// file. A changed rev tells a client that the text changed, not only that a file exists.
+type InstructionsRevsSnapshot struct {
+	Shared string `json:"shared,omitempty"`
+	Master string `json:"master,omitempty"`
+	Worker string `json:"worker,omitempty"`
+}
+
+// instructionsRevs reads the rev of each audience's file in the scope (projectID ""
+// is general), or nil when none has a file. Revs of unchanged files come from a
+// cache keyed on size, modification time and inode, so a rebuild reads only files
+// that changed.
+func instructionsRevs(store *state.InstructionsStore, projectID string) *InstructionsRevsSnapshot {
+	revs := InstructionsRevsSnapshot{
+		Shared: store.Rev(state.InstructionAudienceShared, projectID),
+		Master: store.Rev(state.InstructionAudienceMaster, projectID),
+		Worker: store.Rev(state.InstructionAudienceWorker, projectID),
+	}
+	if revs == (InstructionsRevsSnapshot{}) {
+		return nil
+	}
+	return &revs
 }
 
 // UnlistedFolderSnapshot is a folder that holds sessions but belongs to no
@@ -512,6 +544,8 @@ func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
 		Quests:          questSnapshots(quests),
 		Instructions:    instructionsPresence(state.NewInstructionsStore(s.store.Root()), ""),
 
+		InstructionsRevs: instructionsRevs(state.NewInstructionsStore(s.store.Root()), ""),
+
 		HealthLimitTokens: state.ReadContextLimit(s.StateRoot()),
 	}), nil
 }
@@ -549,8 +583,10 @@ func cloneTrackerSnapshot(snapshot TrackerSnapshot) TrackerSnapshot {
 	snapshot.Projects = append([]ProjectSnapshot(nil), snapshot.Projects...)
 	for i := range snapshot.Projects {
 		snapshot.Projects[i].Instructions = cloneInstructionsSnapshot(snapshot.Projects[i].Instructions)
+		snapshot.Projects[i].InstructionsRevs = cloneInstructionsRevs(snapshot.Projects[i].InstructionsRevs)
 	}
 	snapshot.Instructions = cloneInstructionsSnapshot(snapshot.Instructions)
+	snapshot.InstructionsRevs = cloneInstructionsRevs(snapshot.InstructionsRevs)
 	snapshot.UnlistedFolders = append([]UnlistedFolderSnapshot(nil), snapshot.UnlistedFolders...)
 	return snapshot
 }
@@ -560,6 +596,14 @@ func cloneInstructionsSnapshot(instructions *InstructionsSnapshot) *Instructions
 		return nil
 	}
 	cloned := *instructions
+	return &cloned
+}
+
+func cloneInstructionsRevs(revs *InstructionsRevsSnapshot) *InstructionsRevsSnapshot {
+	if revs == nil {
+		return nil
+	}
+	cloned := *revs
 	return &cloned
 }
 
@@ -883,6 +927,8 @@ func buildProjectSnapshots(store *state.Store, resolver *state.ProjectResolver, 
 			Path:         project.Path,
 			Color:        colors[project.ID].Color,
 			Instructions: instructionsPresence(instructions, project.ID),
+
+			InstructionsRevs: instructionsRevs(instructions, project.ID),
 		})
 	}
 	ranks := state.NewProjectOrder(registry.Order)

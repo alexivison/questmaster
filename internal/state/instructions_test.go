@@ -341,3 +341,119 @@ func TestMigrateMemoryWithNothingToMove(t *testing.T) {
 		t.Fatal("a migration with no note created the instructions directory")
 	}
 }
+
+func TestInstructionsRevIsAStableContentHash(t *testing.T) {
+	t.Parallel()
+
+	store := NewInstructionsStore(t.TempDir())
+	if rev := store.Rev("shared", ""); rev != "" {
+		t.Fatalf("Rev with no file = %q, want blank", rev)
+	}
+	if err := store.Write("shared", "", "Same text.\n"); err != nil {
+		t.Fatal(err)
+	}
+	rev := store.Rev("shared", "")
+	if len(rev) != 16 || rev != InstructionsRevOf([]byte("Same text.\n")) {
+		t.Fatalf("Rev = %q, want the 16-digit hash of the file's bytes", rev)
+	}
+	if again := store.Rev("shared", ""); again != rev {
+		t.Fatalf("Rev changed with the file: %q then %q", rev, again)
+	}
+	text, exists, readRev, err := store.ReadWithRev("shared", "")
+	if err != nil || !exists || text != "Same text.\n" || readRev != rev {
+		t.Fatalf("ReadWithRev = %q, %t, %q, %v; want the text and rev %q", text, exists, readRev, err, rev)
+	}
+	// Rewriting the same text leaves the rev alone; different text of the same size changes it,
+	// which the cache keyed on size, mtime and inode must not hide.
+	if err := store.Write("shared", "", "Same text.\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Rev("shared", ""); got != rev {
+		t.Fatalf("Rev after rewriting the same text = %q, want %q", got, rev)
+	}
+	if err := store.Write("shared", "", "Some text.\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Rev("shared", ""); got == rev || got != InstructionsRevOf([]byte("Some text.\n")) {
+		t.Fatalf("Rev after an edit of equal size = %q, want a new hash", got)
+	}
+	if err := store.Reset("shared", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Rev("shared", ""); got != "" {
+		t.Fatalf("Rev after a reset = %q, want blank", got)
+	}
+	if got := store.Rev("reviewer", ""); got != "" {
+		t.Fatalf("Rev of an unknown audience = %q, want blank", got)
+	}
+}
+
+func TestInstructionsWriteIfRev(t *testing.T) {
+	t.Parallel()
+
+	store := NewInstructionsStore(t.TempDir())
+	readText := func(audience, project string) string {
+		t.Helper()
+		text, _, err := store.Read(audience, project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
+
+	// A file that does not exist has the rev "", so that creates it.
+	rev, err := store.WriteIfRev("shared", instructionsTestProject, "First.", "")
+	if err != nil || rev != InstructionsRevOf([]byte("First.")) {
+		t.Fatalf("create = %q, %v; want the new text's rev", rev, err)
+	}
+	// Creating again from "" is a conflict: the file exists now.
+	if _, err := store.WriteIfRev("shared", instructionsTestProject, "Second.", ""); !errors.Is(err, ErrInstructionsConflict) {
+		t.Fatalf("create over an existing file error = %v, want a conflict", err)
+	}
+	// A stale rev is refused and the file is untouched.
+	if _, err := store.WriteIfRev("shared", instructionsTestProject, "Second.", "0000000000000000"); !errors.Is(err, ErrInstructionsConflict) {
+		t.Fatalf("stale rev error = %v, want a conflict", err)
+	}
+	if got := readText("shared", instructionsTestProject); got != "First." {
+		t.Fatalf("a refused write changed the file to %q", got)
+	}
+	// The current rev replaces it.
+	next, err := store.WriteIfRev("shared", instructionsTestProject, "Second.", rev)
+	if err != nil || next != InstructionsRevOf([]byte("Second.")) || readText("shared", instructionsTestProject) != "Second." {
+		t.Fatalf("replace = %q, %v", next, err)
+	}
+
+	// Blank text clears a slot without a default, under the same check, and reports rev "".
+	if _, err := store.WriteIfRev("shared", instructionsTestProject, " ", rev); !errors.Is(err, ErrInstructionsConflict) {
+		t.Fatalf("clear with a stale rev error = %v, want a conflict", err)
+	}
+	if cleared, err := store.WriteIfRev("shared", instructionsTestProject, " ", next); err != nil || cleared != "" || store.Exists("shared", instructionsTestProject) {
+		t.Fatalf("clear = %q, %v, exists %t", cleared, err, store.Exists("shared", instructionsTestProject))
+	}
+	// Clearing what does not exist needs the rev "".
+	missing := NewInstructionsStore(t.TempDir())
+	if _, err := missing.WriteIfRev("shared", instructionsTestProject, "", "abc"); !errors.Is(err, ErrInstructionsConflict) {
+		t.Fatalf("clear of a missing project with a rev error = %v, want a conflict", err)
+	}
+	if _, err := missing.WriteIfRev("shared", instructionsTestProject, "", ""); err != nil {
+		t.Fatalf("clear of a missing project: %v", err)
+	}
+
+	// A general master slot stores blank text, and its default has no file: rev "".
+	if blank, err := store.WriteIfRev("master", "", "", ""); err != nil || blank != InstructionsRevOf(nil) || !store.Exists("master", "") {
+		t.Fatalf("blank general master = %q, %v", blank, err)
+	}
+
+	// The same checks as Write run first and leave the file alone.
+	for name, text := range map[string]string{"too large": strings.Repeat("a", InstructionsLimit+1), "control": "bad\x00text", "not utf-8": "bad\xff"} {
+		if _, err := store.WriteIfRev("worker", "", text, ""); err == nil || errors.Is(err, ErrInstructionsConflict) {
+			t.Fatalf("%s: error = %v, want a validation error", name, err)
+		}
+	}
+	if store.Exists("worker", "") {
+		t.Fatal("a refused write created the file")
+	}
+	if _, err := store.WriteIfRev("reviewer", "", "text", ""); !errors.Is(err, ErrInstructionAudience) {
+		t.Fatalf("unknown audience error = %v", err)
+	}
+}

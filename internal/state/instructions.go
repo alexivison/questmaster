@@ -3,6 +3,8 @@
 package state
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"unicode/utf8"
 )
 
@@ -56,6 +60,9 @@ var (
 	// ErrInstructionsInvalid marks instructions that are not UTF-8 text, or hold a
 	// control character other than tab, line feed or carriage return.
 	ErrInstructionsInvalid = errors.New("instructions are not plain text")
+	// ErrInstructionsConflict marks a checked write whose base rev no longer matches the
+	// file: someone else changed or created it since it was read.
+	ErrInstructionsConflict = errors.New("instructions changed since they were read")
 	// ErrInstructionAudience marks an audience other than shared, master or worker.
 	ErrInstructionAudience = errors.New("instructions audience must be shared, master or worker")
 )
@@ -143,32 +150,107 @@ func (s *InstructionsStore) Path(audience, projectID string) string {
 // Read returns the audience's instructions in the scope and whether a file exists. A file
 // larger than the limit or not plain text is an error that names the file.
 func (s *InstructionsStore) Read(audience, projectID string) (string, bool, error) {
+	text, exists, _, err := s.ReadWithRev(audience, projectID)
+	return text, exists, err
+}
+
+// ReadWithRev is Read plus the rev of the bytes it read, so the text and its rev
+// cannot come from two different versions of the file. The rev is "" without a file.
+func (s *InstructionsStore) ReadWithRev(audience, projectID string) (string, bool, string, error) {
 	if _, err := ParseInstructionAudience(audience); err != nil {
-		return "", false, err
+		return "", false, "", err
 	}
 	path := s.Path(audience, projectID)
-	f, err := os.Open(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", false, nil
-		}
-		return "", false, fmt.Errorf("read instructions: %w", err)
-	}
-	defer f.Close()
-	// One byte past the limit is enough to recognise an oversized file without
-	// reading all of it.
-	data, err := io.ReadAll(io.LimitReader(f, InstructionsLimit+1))
-	if err != nil {
-		return "", false, fmt.Errorf("read instructions: %w", err)
+	data, exists, err := readInstructionsFile(path)
+	if err != nil || !exists {
+		return "", false, "", err
 	}
 	if len(data) > InstructionsLimit {
-		return "", false, fmt.Errorf("%s: %w: larger than %d bytes", path, ErrInstructionsTooLarge, InstructionsLimit)
+		return "", false, "", fmt.Errorf("%s: %w: larger than %d bytes", path, ErrInstructionsTooLarge, InstructionsLimit)
 	}
 	text := string(data)
 	if err := ValidateInstructions(text); err != nil {
-		return "", false, fmt.Errorf("%s: %w", path, err)
+		return "", false, "", fmt.Errorf("%s: %w", path, err)
 	}
-	return text, true, nil
+	return text, true, InstructionsRevOf(data), nil
+}
+
+// readInstructionsFile reads at most one byte past the limit, which is enough to
+// recognise an oversized file without reading all of it.
+func readInstructionsFile(path string) ([]byte, bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("read instructions: %w", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, InstructionsLimit+1))
+	if err != nil {
+		return nil, false, fmt.Errorf("read instructions: %w", err)
+	}
+	return data, true, nil
+}
+
+// InstructionsRevOf is the rev of a file's bytes: a short content hash. A missing
+// file has the rev "", which no content hashes to.
+func InstructionsRevOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
+}
+
+// instructionsRevStamp identifies one version of a file cheaply: a rewrite changes the
+// size, the modification time or, for the atomic rename Write uses, the inode.
+type instructionsRevStamp struct {
+	size  int64
+	mtime int64
+	inode uint64
+	rev   string
+}
+
+const instructionsRevCacheMax = 512
+
+var (
+	instructionsRevMu    sync.Mutex
+	instructionsRevCache = map[string]instructionsRevStamp{}
+)
+
+// Rev returns the rev of the audience's file in the scope, or "" when there is no
+// file or it cannot be read. The snapshot calls it for every slot on each rebuild,
+// so a file whose size, modification time and inode are unchanged keeps its cached
+// rev instead of being read again.
+func (s *InstructionsStore) Rev(audience, projectID string) string {
+	if _, err := ParseInstructionAudience(audience); err != nil {
+		return ""
+	}
+	path := s.Path(audience, projectID)
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	stamp := instructionsRevStamp{size: info.Size(), mtime: info.ModTime().UnixNano()}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		stamp.inode = uint64(st.Ino)
+	}
+	instructionsRevMu.Lock()
+	cached, ok := instructionsRevCache[path]
+	instructionsRevMu.Unlock()
+	if ok && cached.size == stamp.size && cached.mtime == stamp.mtime && cached.inode == stamp.inode {
+		return cached.rev
+	}
+	data, exists, err := readInstructionsFile(path)
+	if err != nil || !exists {
+		return ""
+	}
+	stamp.rev = InstructionsRevOf(data)
+	instructionsRevMu.Lock()
+	if len(instructionsRevCache) >= instructionsRevCacheMax {
+		clear(instructionsRevCache)
+	}
+	instructionsRevCache[path] = stamp
+	instructionsRevMu.Unlock()
+	return stamp.rev
 }
 
 // Exists reports whether a file holds the audience's instructions in the scope. It does
@@ -186,26 +268,43 @@ func (s *InstructionsStore) Exists(audience, projectID string) bool {
 // (after trimming) clears a slot, as Reset does, except in a slot that has a
 // built-in default: there a blank file is stored, and replaces the default with nothing.
 func (s *InstructionsStore) Write(audience, projectID, text string) error {
+	_, err := s.write(audience, projectID, text, nil)
+	return err
+}
+
+// WriteIfRev is Write for a caller that read the slot earlier: it replaces the slot
+// only while the file's rev is still baseRev ("" meaning the file did not exist), and
+// otherwise returns ErrInstructionsConflict with nothing changed. The check and the
+// write happen under the directory lock, so another writer cannot slip in between.
+// It returns the rev now on disk, "" when blank text cleared the slot.
+func (s *InstructionsStore) WriteIfRev(audience, projectID, text, baseRev string) (string, error) {
+	return s.write(audience, projectID, text, &baseRev)
+}
+
+func (s *InstructionsStore) write(audience, projectID, text string, baseRev *string) (string, error) {
 	if _, err := ParseInstructionAudience(audience); err != nil {
-		return err
+		return "", err
 	}
 	if len(text) > InstructionsLimit {
-		return instructionsTooLarge(len(text))
+		return "", instructionsTooLarge(len(text))
 	}
 	if !DefaultedInstructionSlot(audience, projectID) && strings.TrimSpace(text) == "" {
-		return s.Reset(audience, projectID)
+		return "", s.reset(audience, projectID, baseRev)
 	}
 	if err := ValidateInstructions(text); err != nil {
-		return err
+		return "", err
 	}
 	dir := s.dir(projectID)
 	if err := EnsurePrivateStateRoot(s.base()); err != nil {
-		return fmt.Errorf("create instructions directory: %w", err)
+		return "", fmt.Errorf("create instructions directory: %w", err)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create instructions directory: %w", err)
+		return "", fmt.Errorf("create instructions directory: %w", err)
 	}
-	return withFileLock(filepath.Join(dir, instructionsLockFile), func() error {
+	err := withFileLock(filepath.Join(dir, instructionsLockFile), func() error {
+		if err := s.checkRev(audience, projectID, baseRev); err != nil {
+			return err
+		}
 		if projectID != "" {
 			meta, err := json.MarshalIndent(instructionsMeta{ProjectID: projectID}, "", "  ")
 			if err != nil {
@@ -217,23 +316,58 @@ func (s *InstructionsStore) Write(audience, projectID, text string) error {
 		}
 		return writeFileAtomically(s.Path(audience, projectID), []byte(text))
 	})
+	if err != nil {
+		return "", err
+	}
+	return InstructionsRevOf([]byte(text)), nil
+}
+
+// checkRev returns ErrInstructionsConflict when baseRev is set and differs from the
+// rev of the file on disk. Callers hold the directory lock.
+func (s *InstructionsStore) checkRev(audience, projectID string, baseRev *string) error {
+	if baseRev == nil {
+		return nil
+	}
+	current := ""
+	data, exists, err := readInstructionsFile(s.Path(audience, projectID))
+	if err != nil {
+		return err
+	}
+	if exists {
+		current = InstructionsRevOf(data)
+	}
+	if current != *baseRev {
+		return fmt.Errorf("%w: reload them and save again", ErrInstructionsConflict)
+	}
+	return nil
 }
 
 // Reset removes the audience's file in the scope: a general master or worker slot
 // returns to its default, and every other slot becomes empty. A missing file is not an error,
 // and nothing is created for it.
 func (s *InstructionsStore) Reset(audience, projectID string) error {
+	return s.reset(audience, projectID, nil)
+}
+
+func (s *InstructionsStore) reset(audience, projectID string, baseRev *string) error {
 	if _, err := ParseInstructionAudience(audience); err != nil {
 		return err
 	}
 	dir := s.dir(projectID)
 	if _, err := os.Stat(dir); err != nil {
 		if os.IsNotExist(err) {
+			// No directory means no file, whose rev is "".
+			if baseRev != nil && *baseRev != "" {
+				return fmt.Errorf("%w: reload them and save again", ErrInstructionsConflict)
+			}
 			return nil
 		}
 		return fmt.Errorf("reset instructions: %w", err)
 	}
 	return withFileLock(filepath.Join(dir, instructionsLockFile), func() error {
+		if err := s.checkRev(audience, projectID, baseRev); err != nil {
+			return err
+		}
 		if err := os.Remove(s.Path(audience, projectID)); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("reset instructions: %w", err)
 		}

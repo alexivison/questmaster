@@ -177,6 +177,9 @@ var mutationRegistry = map[string]mutationHandler{
 	"instructions.edit": func(s *Server, ctx context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateInstructionsEdit(ctx, req.Data)
 	},
+	"instructions.write": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
+		return s.mutateInstructionsWrite(req.Data)
+	},
 	"instructions.reset": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateInstructionsReset(req.Data)
 	},

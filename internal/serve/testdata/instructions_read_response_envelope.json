@@ -1,0 +1,17 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "instructions-read-request",
+  "ok": true,
+  "topic": "instructions.read",
+  "data": {
+    "audience": "shared",
+    "project_id": "/tmp/questmaster/.git",
+    "text": "Run go test with nice.\n",
+    "exists": true,
+    "default": false,
+    "rev": "0123456789abcdef",
+    "bytes": 23,
+    "limit_bytes": 8192
+  }
+}

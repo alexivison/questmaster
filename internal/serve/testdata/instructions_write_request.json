@@ -1,0 +1,11 @@
+{
+  "id": "instructions-write-request",
+  "method": "instructions.write",
+  "data": {
+    "audience": "shared",
+    "project_id": "/tmp/questmaster/.git",
+    "text": "Run go test with nice.\n",
+    "base_rev": "fedcba9876543210"
+  },
+  "protocol_version": 4
+}
