@@ -26,6 +26,79 @@ const (
 	maxChunks = 8
 )
 
+// CompactBoundary is a Claude Code compaction as its transcript records it.
+type CompactBoundary struct {
+	// ID identifies the entry, so one compaction is counted once.
+	ID string
+	// PreTokens is the context size the compaction summarised.
+	PreTokens int64
+}
+
+// LastCompactBoundary returns the latest compact_boundary entry in the last
+// chunkSize bytes of a Claude Code transcript. It reads the tail only, never
+// the whole file.
+func LastCompactBoundary(path string) (CompactBoundary, bool) {
+	if !filepath.IsAbs(path) || filepath.Ext(path) != ".jsonl" {
+		return CompactBoundary{}, false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return CompactBoundary{}, false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return CompactBoundary{}, false
+	}
+	start := max(info.Size()-chunkSize, 0)
+	buf := make([]byte, info.Size()-start)
+	n, _ := f.ReadAt(buf, start)
+	buf = buf[:n]
+	if start > 0 {
+		// The first line is probably cut off.
+		newline := bytes.IndexByte(buf, '\n')
+		if newline < 0 {
+			return CompactBoundary{}, false
+		}
+		buf = buf[newline+1:]
+	}
+	for len(buf) > 0 {
+		line := bytes.TrimRight(buf, "\n")
+		if newline := bytes.LastIndexByte(line, '\n'); newline >= 0 {
+			buf, line = line[:newline+1], line[newline+1:]
+		} else {
+			buf = nil
+		}
+		if boundary, ok := parseCompactBoundary(line); ok {
+			return boundary, true
+		}
+	}
+	return CompactBoundary{}, false
+}
+
+func parseCompactBoundary(line []byte) (CompactBoundary, bool) {
+	if !bytes.Contains(line, []byte(`"compact_boundary"`)) {
+		return CompactBoundary{}, false
+	}
+	var entry struct {
+		Type            string `json:"type"`
+		Subtype         string `json:"subtype"`
+		UUID            string `json:"uuid"`
+		Timestamp       string `json:"timestamp"`
+		CompactMetadata struct {
+			PreTokens int64 `json:"preTokens"`
+		} `json:"compactMetadata"`
+	}
+	if json.Unmarshal(line, &entry) != nil || entry.Type != "system" || entry.Subtype != "compact_boundary" {
+		return CompactBoundary{}, false
+	}
+	id := entry.UUID
+	if id == "" {
+		id = entry.Timestamp
+	}
+	return CompactBoundary{ID: id, PreTokens: max(entry.CompactMetadata.PreTokens, 0)}, id != ""
+}
+
 // Update folds the transcript lines written since the last call into
 // conv.Size and moves conv.Transcript on. It reports whether conv changed.
 func Update(agent, path string, conv *state.ConversationState) bool {
@@ -56,7 +129,6 @@ func Update(agent, path string, conv *state.ConversationState) bool {
 	if cursor.Path != path || info.Size() < cursor.Offset {
 		// Another file, or the same one rewritten shorter: measure it afresh.
 		conv.Size = state.SessionSize{}
-		conv.BaselineTokens = 0
 		*cursor = state.TranscriptCursor{Path: path}
 	}
 	var buf []byte
@@ -170,7 +242,6 @@ func parseClaudeLine(line []byte, conv *state.ConversationState) {
 	}
 	size.Totals = addUsage(size.Totals, usage)
 	size.ContextTokens = usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens
-	conv.NoteContext(size.ContextTokens)
 	cursor.LastKey, cursor.LastRequest = key, usage
 	if at := parseTime(entry.Timestamp); !at.IsZero() {
 		size.ObservedAt = at
@@ -239,8 +310,12 @@ func parseCodexLine(line []byte, conv *state.ConversationState) {
 		InputTokens: total.Input - total.Cached, OutputTokens: total.Output,
 		CacheReadTokens: total.Cached, CacheWriteTokens: total.CacheWrite,
 	}
-	size.ContextTokens = last.Input
-	conv.NoteContext(size.ContextTokens)
+	if last.Input > 0 {
+		// Codex writes a token_count with a zero last request right after a
+		// compaction. Ignoring it keeps the size the compaction summarised until
+		// PostCompact has recorded it; the next request reports the new size.
+		size.ContextTokens = last.Input
+	}
 	if info.Window > 0 {
 		size.ContextWindow = info.Window
 	}

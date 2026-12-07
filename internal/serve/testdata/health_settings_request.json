@@ -2,7 +2,8 @@
   "id": "health-settings-request",
   "method": "health.settings",
   "data": {
-    "context_limit_tokens": 175000
+    "context_limit_tokens": 175000,
+    "budget_contexts": 6
   },
   "protocol_version": 4
 }

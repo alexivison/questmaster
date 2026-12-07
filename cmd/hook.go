@@ -2950,6 +2950,7 @@ type piPayload struct {
 	PiSessionID           string                  `json:"pi_session_id"`
 	StartReason           string                  `json:"start_reason"`
 	CompactionReason      string                  `json:"compaction_reason"`
+	TokensBefore          int64                   `json:"tokens_before"`
 	SessionFile           string                  `json:"session_file"`
 	Recent                []string                `json:"recent"`
 	Snippet               string                  `json:"snippet"`
@@ -3163,7 +3164,8 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	if opts.action == "compacted" {
 		health := healthObservation{
 			agent: agentName, conversation: piSessionID, launchID: opts.launchID, at: occurredAt, compacted: true,
-			automatic: payload.CompactionReason == "threshold" || payload.CompactionReason == "overflow",
+			automatic:    payload.CompactionReason == "threshold" || payload.CompactionReason == "overflow",
+			tokensBefore: max(payload.TokensBefore, 0),
 		}
 		return preparedPiEvent{
 			event:  &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action, Kind: "session_compact"},

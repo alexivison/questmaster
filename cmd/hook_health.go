@@ -19,6 +19,9 @@ type healthObservation struct {
 	started      bool
 	compacted    bool
 	automatic    bool
+	// tokensBefore is the context size the harness says a compaction summarised
+	// (Pi reports it); zero when it does not.
+	tokensBefore int64
 	sampleUsage  bool
 	usage        state.ContextUsage
 	// transcript is the agent's transcript file, read for the conversation's
@@ -59,10 +62,9 @@ func (o healthObservation) apply(ss *state.SessionState) bool {
 		sessionsize.Update(o.agent, o.transcript, current)
 	}
 	if o.compacted {
+		current.NoteCompaction(o.compactionSize(current))
 		// The next request supplies the size of the compacted context.
 		current.Size.ContextTokens = 0
-		current.BaselineTokens = 0
-		current.Compactions++
 		if !overtaken(o.at, current.LastCompactionAt) {
 			current.LastCompactionAt = o.at
 		}
@@ -78,9 +80,33 @@ func (o healthObservation) apply(ss *state.SessionState) bool {
 	}
 	if o.sampleUsage && !overtaken(o.at, current.LastCompactionAt) && !overtaken(o.at, current.ContextUsage.ObservedAt) {
 		current.ContextUsage = o.usage
-		current.NoteContext(o.usage.Tokens)
 	}
 	return *current != previous
+}
+
+// compactionSize is the size of the context a compaction summarised, in order:
+// what the harness reports (Claude's compact_boundary preTokens, Pi's
+// tokensBefore), else the last context size recorded before the compaction (the
+// latest transcript request, or Pi's sample), else 0, which scores as one full
+// context. It runs before the compaction clears the record.
+func (o healthObservation) compactionSize(current *state.ConversationState) int64 {
+	if o.agent == "claude" && o.transcript != "" {
+		// Reads the transcript's tail. A boundary already counted belongs to the
+		// previous compaction, so the new one's is not written yet.
+		if boundary, ok := sessionsize.LastCompactBoundary(o.transcript); ok && boundary.ID != current.Transcript.CompactBoundary {
+			current.Transcript.CompactBoundary = boundary.ID
+			if boundary.PreTokens > 0 {
+				return boundary.PreTokens
+			}
+		}
+	}
+	if o.tokensBefore > 0 {
+		return o.tokensBefore
+	}
+	if current.Size.ContextTokens > 0 {
+		return current.Size.ContextTokens
+	}
+	return current.ContextUsage.Tokens
 }
 
 func (o healthObservation) with(mutate func(*state.SessionState) bool) func(*state.SessionState) bool {

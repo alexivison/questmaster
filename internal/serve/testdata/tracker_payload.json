@@ -111,11 +111,13 @@
             },
             "observed_at": "2026-06-19T04:19:00Z"
           },
-          "baseline_tokens": 30000
+          "summarised_tokens": 300000,
+          "sized_compactions": 2
         },
-        "score": 0.2,
-        "score_reason": "context 183K of 250K",
-        "budget_tokens": 250000,
+        "score": 0.52,
+        "score_reason": "1.9 of 4 contexts spent, context 183K of 250K",
+        "budget_tokens": 1000000,
+        "spent_tokens": 483000,
         "cache_cold": true
       }
     },
@@ -269,5 +271,6 @@
       "updated_at": "2026-06-19T04:19:00Z"
     }
   ],
-  "health_limit_tokens": 250000
+  "health_limit_tokens": 250000,
+  "health_budget_contexts": 4
 }

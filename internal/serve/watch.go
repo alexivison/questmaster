@@ -439,8 +439,8 @@ func (s *FileChangeSource) classify(path string) Change {
 			}
 		}
 		if base == state.HealthSettingsFile {
-			// The hand-off limit sets every session's score and the snapshot's
-			// own health_limit_tokens.
+			// The hand-off limit and budget set every session's score and the
+			// snapshot's own health_limit_tokens and health_budget_contexts.
 			change := topicChange(topicTracker)
 			change.BroadTracker = true
 			return change
