@@ -98,7 +98,7 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 			pruneStateDir(&result, filepath.Join(root, sessionID), dryRun)
 		}
 		pruneRecordedRuntimeDir(&result, seen, m, readErr, sessionID, legacyRoot, dryRun)
-		pruneLocks(ctx, &result, store, lockedAtStart, sessionID, dryRun)
+		pruneLocks(ctx, &result, store, lockedAtStart, sessionID, time.Time{}, dryRun)
 		return true
 	}
 
@@ -163,13 +163,15 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 		pruneStateDir(&result, filepath.Join(root, name), dryRun)
 	}
 	// Lock files of sessions with no manifest, such as those deleted long ago.
-	// A manifest pruned in this run already took its locks.
+	// A manifest pruned in this run already took its locks. A lock file younger
+	// than the cutoff stays, like a directory: a session being created can have
+	// one before its manifest.
 	orphans := map[string]bool{}
 	for _, e := range entries {
 		if id, ok := lockFileSessionID(e.Name()); ok && !e.IsDir() && !liveSet[id] && !wouldDelete[id] && !orphans[id] {
 			if _, err := os.Lstat(filepath.Join(root, id+".json")); os.IsNotExist(err) {
 				orphans[id] = true
-				pruneLocks(ctx, &result, store, lockedAtStart, id, dryRun)
+				pruneLocks(ctx, &result, store, lockedAtStart, id, cutoff, dryRun)
 			}
 		}
 	}
@@ -264,15 +266,15 @@ const lockRemovalTimeout = 2 * time.Second
 // pruneLocks removes a session's lock files, or in a dry run lists those it
 // would, as paths in the root at the start of the run (lockedAtStart). The caller
 // has checked that the session is not live and has no manifest (or is pruning
-// it in this run).
-func pruneLocks(ctx context.Context, result *Result, store *state.Store, lockedAtStart map[string]bool, sessionID string, dryRun bool) {
+// it in this run). A lock modified after notAfter stays; the zero time sets no limit.
+func pruneLocks(ctx context.Context, result *Result, store *state.Store, lockedAtStart map[string]bool, sessionID string, notAfter time.Time, dryRun bool) {
 	var paths []string
 	if dryRun {
-		paths = store.ExistingSessionLocks(sessionID)
+		paths = store.ExistingSessionLocks(sessionID, notAfter)
 	} else {
 		lockCtx, cancel := context.WithTimeout(ctx, lockRemovalTimeout)
 		defer cancel()
-		paths, _ = store.RemoveSessionLocks(lockCtx, sessionID)
+		paths, _ = store.RemoveSessionLocks(lockCtx, sessionID, notAfter)
 	}
 	for _, path := range paths {
 		if lockedAtStart[path] {

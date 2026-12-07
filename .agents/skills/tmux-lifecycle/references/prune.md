@@ -32,11 +32,15 @@ a newcomer who creates a fresh file both hold "the same" lock.
   file: it holds the lock, asks `removable` under it, and unlinks. It never creates the file.
 - `Store.RemoveSessionLocks` removes a session's locks only while the session has no manifest
   (checked under each lock). The caller guarantees the session is not live in tmux and holds
-  none of its locks. A lock held past 2 s stays. An older `qm`, such as the one in an installed
+  none of its locks. `notAfter` keeps a lock modified after it (zero: no limit). A lock held past
+  2 s stays. An older `qm`, such as the one in an installed
   app, lacks the retry above: that is why only a session nothing should still be locking is
   touched.
 - `qm prune` removes the locks of each manifest it prunes, and the locks of any session with no
-  manifest that tmux does not list, however old (sessions deleted long ago). A run reports only
+  manifest that tmux does not list. The second kind goes only when the lock file's own mtime is
+  older than the cutoff, like an orphan directory: a session being created can hold a lock before
+  its manifest exists, and an older `qm` has no retry, so age is the margin. A manifest pruned in
+  this run takes its locks at once. A run reports only
   lock files that existed when it started (removing a worker briefly creates its master's lock),
   so `--dry-run` lists the same paths. Each removed lock counts in `pruned` like a directory.
   Other `*.lock` files (`theme.lock`, the PR registry) are not session locks and stay.

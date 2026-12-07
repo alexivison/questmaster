@@ -78,7 +78,7 @@ func (s *Service) removeLockFiles(ctx context.Context, ids []string) {
 		if !state.IsValidSessionID(id) {
 			continue
 		}
-		_, _ = s.Store.RemoveSessionLocks(ctx, id)
+		_, _ = s.Store.RemoveSessionLocks(ctx, id, time.Time{})
 	}
 }
 

@@ -143,11 +143,11 @@ func TestDeleteRemovesLockFilesOfDeletedSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{masterID, workerID} {
-		if left := store.ExistingSessionLocks(id); len(left) != 0 {
+		if left := store.ExistingSessionLocks(id, time.Time{}); len(left) != 0 {
 			t.Fatalf("locks of deleted %s left: %v", id, left)
 		}
 	}
-	if left := store.ExistingSessionLocks(otherID); len(left) != 4 {
+	if left := store.ExistingSessionLocks(otherID, time.Time{}); len(left) != 4 {
 		t.Fatalf("an untouched session lost locks: %v", left)
 	}
 }
@@ -167,7 +167,7 @@ func TestDeleteOfUnknownSessionCreatesNoLockFiles(t *testing.T) {
 	if _, err := svc.Delete(t.Context(), "qm-never-existed"); err != nil {
 		t.Fatal(err)
 	}
-	if left := store.ExistingSessionLocks("qm-never-existed"); len(left) != 0 {
+	if left := store.ExistingSessionLocks("qm-never-existed", time.Time{}); len(left) != 0 {
 		t.Fatalf("delete of an unknown ID left session lock files: %v", left)
 	}
 }

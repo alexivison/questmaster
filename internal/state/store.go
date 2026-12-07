@@ -134,20 +134,27 @@ func (s *Store) SessionLockPaths(sessionID string) []string {
 	}
 }
 
-// ExistingSessionLocks returns the paths from SessionLockPaths that exist.
-func (s *Store) ExistingSessionLocks(sessionID string) []string {
+// ExistingSessionLocks returns the paths from SessionLockPaths that exist and
+// whose modification time is not after notAfter (the zero time sets no limit).
+func (s *Store) ExistingSessionLocks(sessionID string, notAfter time.Time) []string {
 	var found []string
 	for _, path := range s.SessionLockPaths(sessionID) {
-		if _, err := os.Lstat(path); err == nil {
+		if info, err := os.Lstat(path); err == nil && lockOldEnough(info, notAfter) {
 			found = append(found, path)
 		}
 	}
 	return found
 }
 
+func lockOldEnough(info os.FileInfo, notAfter time.Time) bool {
+	return notAfter.IsZero() || !info.ModTime().After(notAfter)
+}
+
 // RemoveSessionLocks removes the session's lock files that exist and returns
-// their paths. Each file is removed while the remover holds its lock, and only
-// if the session still has no manifest (removeLockFile), so a waiter or a
+// their paths. A file modified after notAfter stays (the zero time sets no
+// limit), a margin for a session being created. Each file is removed while the
+// remover holds its lock, and only if the session still has no manifest and the
+// file is old enough (removeLockFile), so a waiter or a
 // newcomer never ends up with a different file for the same lock. It creates
 // no file. A lock someone else holds past ctx's deadline stays, and the first
 // error ends the pass.
@@ -156,17 +163,20 @@ func (s *Store) ExistingSessionLocks(sessionID string) []string {
 // does not retry on a removed file could still hold such a lock, and a live
 // session is the only thing that would be using one. The caller must not hold
 // any of the session's locks: the removal waits on them.
-func (s *Store) RemoveSessionLocks(ctx context.Context, sessionID string) ([]string, error) {
+func (s *Store) RemoveSessionLocks(ctx context.Context, sessionID string, notAfter time.Time) ([]string, error) {
 	if err := s.validateID(sessionID); err != nil {
 		return nil, err
 	}
-	noManifest := func() bool {
-		_, err := os.Lstat(s.manifestPath(sessionID))
-		return errors.Is(err, os.ErrNotExist)
-	}
 	var removed []string
 	for _, path := range s.SessionLockPaths(sessionID) {
-		ok, err := removeLockFile(ctx, path, noManifest)
+		removable := func() bool {
+			if _, err := os.Lstat(s.manifestPath(sessionID)); !errors.Is(err, os.ErrNotExist) {
+				return false
+			}
+			info, err := os.Lstat(path)
+			return err == nil && lockOldEnough(info, notAfter)
+		}
+		ok, err := removeLockFile(ctx, path, removable)
 		if err != nil {
 			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 				continue

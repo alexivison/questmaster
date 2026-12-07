@@ -895,7 +895,13 @@ func TestPruneRemovesLockFilesOfSessionsWithoutManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := 10 * 24 * time.Hour
-	gone := writeLockFiles(t, store, "qm-gone")     // deleted long ago
+	gone := writeLockFiles(t, store, "qm-gone") // deleted long ago
+	for _, p := range gone {
+		if err := os.Chtimes(p, time.Now().Add(-old), time.Now().Add(-old)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh := writeLockFiles(t, store, "qm-fresh")   // no manifest yet, locks younger than the cutoff
 	live := writeLockFiles(t, store, "qm-live")     // no manifest, but tmux has it
 	recent := writeLockFiles(t, store, "qm-recent") // manifest too young to prune
 	pruned := writeLockFiles(t, store, "qm-pruned") // manifest pruned in this run
@@ -920,7 +926,7 @@ func TestPruneRemovesLockFilesOfSessionsWithoutManifest(t *testing.T) {
 			t.Fatalf("%s should be removed: %v", p, err)
 		}
 	}
-	for _, p := range append(append(append([]string(nil), live...), recent...), filepath.Join(root, "notes.lock")) {
+	for _, p := range append(append(append(append([]string(nil), live...), recent...), fresh...), filepath.Join(root, "notes.lock")) {
 		if _, err := os.Lstat(p); err != nil {
 			t.Fatalf("%s must stay: %v", p, err)
 		}
