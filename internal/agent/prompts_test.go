@@ -31,18 +31,14 @@ func TestMasterPromptDescribesSpawnCWD(t *testing.T) {
 	}
 }
 
-// Delegation and worktree policy is an editable instruction, not a fixed rule.
+// Delegation, briefing and review policy is an editable instruction, not a fixed rule.
 func TestMasterPolicyIsInstructionsNotMechanics(t *testing.T) {
 	defaults := DefaultInstructions("master")
 	for _, want := range []string{
 		"consider giving the coding assignment to a Questmaster worker",
 		"Give each worker a bounded assignment, relevant context, and acceptance criteria",
 		"repository worktree policy",
-		"Do not have concurrent editing sessions share a worktree",
-		"Do not pass `--model` or `--reasoning-effort` to spawn on your own judgment",
-		"A user who names the model or effort themselves has already confirmed it",
-		"You own integration",
-		"Do not edit a worker worktree while it runs",
+		"Follow the task and repository review requirements",
 	} {
 		if !strings.Contains(defaults, want) {
 			t.Errorf("default master instructions missing %q:\n%s", want, defaults)
@@ -59,6 +55,26 @@ func TestMasterPolicyIsInstructionsNotMechanics(t *testing.T) {
 	} {
 		if strings.Contains(defaults, unwanted) || strings.Contains(masterPrompt, unwanted) {
 			t.Fatalf("master text dictates workflow with %q", unwanted)
+		}
+	}
+}
+
+// Rules whose break causes damage (concurrent edits, overriding the user's Settings,
+// unchecked results) are fixed mechanics: an edit to the instructions cannot drop them.
+func TestMasterSafetyRulesAreMechanicsNotInstructions(t *testing.T) {
+	defaults := DefaultInstructions("master")
+	for _, want := range []string{
+		"Do not have concurrent editing sessions share a worktree",
+		"do not edit a worker worktree while it runs",
+		"Do not pass `--model` or `--reasoning-effort` to spawn on your own judgment",
+		"A user who names the model or effort themselves has already confirmed it",
+		"You own integration: check each worker result against its assignment before reporting it as complete",
+	} {
+		if !strings.Contains(masterPrompt, want) {
+			t.Errorf("master mechanics missing the fixed rule %q:\n%s", want, masterPrompt)
+		}
+		if strings.Contains(strings.ToLower(defaults), strings.ToLower(want)) {
+			t.Errorf("default master instructions repeat the fixed rule %q", want)
 		}
 	}
 }
