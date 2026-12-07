@@ -2,25 +2,23 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The Projects section's own layout: the empty list's room and the gap before the folders.
+/// The Projects section's own layout: the empty list's room.
 enum SettingsProjectsMetrics {
-    /// The empty list's room, under the rule.
+    /// The empty list's room, under the header.
     static let emptyHeight: CGFloat = 300
-    /// From the last project row to the folders' heading: a group of blocks apart.
-    static let folderSectionGap = Space.group
 }
 
-/// Settings > Projects (Settings (Projects).svg): the page heading with its subtitle and rule, then the projects in the user's
-/// order. The heading's icons arrange the list and add a project; arranging swaps them for cancel and save. A project opens its
-/// settings page from a click or Return, and nothing in the list edits it; Add Project is a child modal over Settings.
+/// Settings > Projects: the page header with its subtitle and icons, then the projects in the user's order. The header's icons
+/// arrange the list and add a project; arranging swaps them for cancel and save. A project opens its settings page from a click or
+/// Return, and nothing in the list edits it; Add Project is a child modal over Settings.
 struct SettingsProjectsView: View {
     @ObservedObject var model: SettingsProjectsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.section) {
-            SettingsPageHeading(
+        SettingsPage(scrollID: model.highlightIndex) {
+            SettingsPageHeader(
                 title: "Projects",
-                subtitle: "Edit and rearrange projects. For project specific settings, refer to details"
+                subtitle: "Order and colour of the tracker's projects. Open one for its own settings."
             ) {
                 headerIcons
             }
@@ -52,19 +50,25 @@ struct SettingsProjectsView: View {
             EmptyState()
                 .frame(width: SettingsMetrics.columnWidth, height: SettingsProjectsMetrics.emptyHeight)
         } else {
+            let metas = model.rowMetas()
+            let dirty = model.dirtyProjectIDs
             VStack(alignment: .leading, spacing: 0) {
                 VStack(spacing: ProjectRowMetrics.rowSpacing) {
                     ForEach(Array(model.projectRows.enumerated()), id: \.element.id) { index, project in
                         SettingsProjectRow(
                             project: project,
                             look: .project(highlighted: index == model.highlightIndex),
+                            meta: metas[project.id] ?? "",
+                            hasDraft: dirty.contains(project.id),
                             arranging: model.isArranging,
                             onSelect: { model.highlightRow(index) },
                             onOpen: { model.editRow(at: index) },
                             onMove: { model.moveArrangedRow(at: index, by: $0) }
                         )
+                        .id(index)
                     }
                 }
+                .padding(.bottom, SettingsMetrics.groupGap)
                 folderSection
             }
             .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
@@ -77,8 +81,7 @@ struct SettingsProjectsView: View {
     private var folderSection: some View {
         let folders = model.folderRows
         if !folders.isEmpty {
-            VStack(alignment: .leading, spacing: Space.section) {
-                SettingsSectionHeading(title: "Folders without a project")
+            SettingsGroup(title: "Folders without a project", note: "Sessions ran here") {
                 VStack(spacing: ProjectRowMetrics.rowSpacing) {
                     ForEach(Array(folders.enumerated()), id: \.element.id) { offset, folder in
                         let index = model.projectRows.count + offset
@@ -88,10 +91,11 @@ struct SettingsProjectsView: View {
                             onSelect: { model.highlightRow(index) },
                             onAdd: { model.editRow(at: index) }
                         )
+                        .id(index)
                     }
                 }
+                .padding(.top, Space.item)
             }
-            .padding(.top, SettingsProjectsMetrics.folderSectionGap)
         }
     }
 }

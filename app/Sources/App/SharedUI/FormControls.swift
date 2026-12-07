@@ -12,6 +12,10 @@ enum FormFieldMetrics {
     static let raisedCornerRadius: CGFloat = 4.5
     static let textInset = Space.item
     static let baseline: CGFloat = 21.5
+    /// The baseline for a field of another height: the design's, moved with the field's centre.
+    static func baseline(forHeight fieldHeight: CGFloat) -> CGFloat {
+        baseline - (height - fieldHeight) / 2
+    }
     /// NSTextField draws its text 1 in from its frame, and its first baseline sits `editorBaseline` down
     /// a frame as tall as the font's line (KeyTextField); the field is placed so the text lands on
     /// `textInset` and `baseline`. The baseline is the font's ascent rounded up: 13 for the 12pt JetBrains Mono,
@@ -54,13 +58,27 @@ struct FormFieldSegment: View {
 
 extension View {
     /// A text field's box, as the Quest Log filter draws it: window fill and a 1pt border in the field's state
-    /// look. Colour only: no ornaments, glow or size change.
-    func fieldChrome(focused: Bool, cornerRadius: CGFloat = FormFieldMetrics.cornerRadius) -> some View {
-        background(RoundedRectangle(cornerRadius: cornerRadius).fill(AppPalette.window.swiftUI))
+    /// look, or the deleted red when `invalid`. Colour only: no ornaments, glow or size change.
+    func fieldChrome(focused: Bool, invalid: Bool = false, cornerRadius: CGFloat = FormFieldMetrics.cornerRadius) -> some View {
+        let border = invalid ? AppPalette.deleted : OutlineLook.field(focused: focused).border.color
+        return background(RoundedRectangle(cornerRadius: cornerRadius).fill(AppPalette.window.swiftUI))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius)
-                    .strokeBorder(OutlineLook.field(focused: focused).border.color.swiftUI, lineWidth: Token.Size.divider)
+                    .strokeBorder(border.swiftUI, lineWidth: Token.Size.divider)
             )
+    }
+}
+
+private struct FormFieldHeightKey: EnvironmentKey {
+    static let defaultValue = FormFieldMetrics.height
+}
+
+extension EnvironmentValues {
+    /// The height of the one-line fields drawn here: `FormFieldMetrics.height`, or the one a page sets for all its fields (Settings'
+    /// rows hold 30-high fields). The text keeps its place relative to the field's centre.
+    var formFieldHeight: CGFloat {
+        get { self[FormFieldHeightKey.self] }
+        set { self[FormFieldHeightKey.self] = newValue }
     }
 }
 
@@ -74,8 +92,10 @@ struct FormTextField<Trailing: View>: View {
     let focused: Bool
     var onFocusChanged: (Bool) -> Void = { _ in }
     @ViewBuilder var trailing: () -> Trailing
+    @Environment(\.formFieldHeight) private var height
 
     var body: some View {
+        let baseline = FormFieldMetrics.baseline(forHeight: height)
         HStack(spacing: 0) {
             CommandTextField(
                 text: $text,
@@ -88,12 +108,12 @@ struct FormTextField<Trailing: View>: View {
                 textColor: AppPalette.textBody,
                 placeholderColor: AppPalette.textMeta
             )
-            .alignmentGuide(.top) { _ in FormFieldMetrics.editorBaseline - FormFieldMetrics.baseline }
+            .alignmentGuide(.top) { _ in FormFieldMetrics.editorBaseline - baseline }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.leading, FormFieldMetrics.textInset - FormFieldMetrics.editorLead)
             trailing()
         }
-        .frame(height: FormFieldMetrics.height)
+        .frame(height: height)
         .fieldChrome(focused: focused)
     }
 }
@@ -234,10 +254,19 @@ extension View {
     /// Hangs `dropdown` under this field, over whatever follows it. The field needs a zIndex above its
     /// later siblings for the dropdown to draw over them.
     func suggestionDropdown(_ dropdown: SuggestionDropdown?) -> some View {
-        overlay(alignment: .topLeading) {
+        modifier(SuggestionDropdownModifier(dropdown: dropdown))
+    }
+}
+
+private struct SuggestionDropdownModifier: ViewModifier {
+    let dropdown: SuggestionDropdown?
+    @Environment(\.formFieldHeight) private var height
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .topLeading) {
             if let dropdown {
                 dropdown
-                    .offset(y: FormFieldMetrics.height + FormFieldMetrics.suggestionsGap)
+                    .offset(y: height + FormFieldMetrics.suggestionsGap)
             }
         }
     }

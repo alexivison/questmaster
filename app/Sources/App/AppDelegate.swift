@@ -10,7 +10,7 @@ enum TerminalSessionChipResolver {
 }
 
 @MainActor
-private final class AppDelegate: NSObject, NSApplicationDelegate {
+private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let config: LaunchConfiguration
     private let daemonConnection: DaemonConnection
     private var shellHandles: ShellWindowController.Handles?
@@ -27,6 +27,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sessionCoordinator: SessionCoordinator?
     private let menuController = MenuController()
     private let signalHandler = SignalHandler()
+    /// A signal (SIGINT, SIGTERM) ends the app without asking about unsaved instructions: nobody is there to answer. The close
+    /// that follows an answered prompt sets it too, so the quit after the window closes does not ask again.
+    private var quitsWithoutAsking = false
     private let runtimeStore: RuntimeStore
     private var didStartEnvironmentDependentServices = false
     private var isResolvingStartupSession = true
@@ -159,7 +162,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = unsetenv("TMUX_PANE")
         NSApp.setActivationPolicy(.regular)
         PointerHighlight.install()
-        signalHandler.install {
+        signalHandler.install { [weak self] in
+            self?.quitsWithoutAsking = true
             NSApp.terminate(nil)
         }
         menuController.installMainMenu(
@@ -228,6 +232,64 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Quit with unsaved instructions asks first (`QuitPromptSheetView`): the window is brought forward, and the quit waits on the
+    /// answer. With no window to ask in (none, or one that is closed), or after a signal, it goes ahead.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let window = shellHandles?.window
+        let gate = QuitGate.decide(
+            hasDrafts: settingsPresenter.hasUnsavedInstructions(projects: instructionsProjects()),
+            fromSignal: quitsWithoutAsking,
+            windowCanShow: window.map { $0.isVisible || $0.isMiniaturized || NSApp.isHidden } ?? false
+        )
+        guard gate == .ask, let window else {
+            return .terminateNow
+        }
+        guard settingsPresenter.quitPrompt == nil else {
+            return .terminateCancel
+        }
+        askAboutUnsavedInstructions(in: window) { quit in NSApp.reply(toApplicationShouldTerminate: quit) }
+        return .terminateLater
+    }
+
+    /// Closing the shell window quits the app, so it asks the same question first. Cancel keeps the window; Discard, or a Save all
+    /// that succeeds, closes it, and the quit that follows has nothing left to ask.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        let drafts = settingsPresenter.hasUnsavedInstructions(projects: instructionsProjects())
+        guard QuitGate.decide(hasDrafts: drafts, fromSignal: quitsWithoutAsking, windowCanShow: true) == .ask else {
+            return true
+        }
+        if settingsPresenter.quitPrompt == nil {
+            askAboutUnsavedInstructions(in: sender) { [weak self, weak sender] close in
+                guard close, let sender else {
+                    return
+                }
+                self?.quitsWithoutAsking = true
+                sender.close()
+            }
+        }
+        return false
+    }
+
+    private func instructionsProjects() -> [InstructionsProjectRef] {
+        runtimeStore.snapshot.tracker.projects.map { InstructionsProjectRef(id: $0.id, name: $0.name) }
+    }
+
+    /// Brings the window forward and raises the quit sheet; `decided` is told whether to go ahead. A Save all that leaves a slot
+    /// unsaved says no and opens Settings on it.
+    private func askAboutUnsavedInstructions(in window: NSWindow, decided: @escaping (Bool) -> Void) {
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
+        NSApp.unhide(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        settingsPresenter.askBeforeQuit(
+            projects: instructionsProjects(),
+            reply: decided,
+            reopen: { [weak self] slot in self?.presentSettings(landingOn: slot.slot) }
+        )
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         runtimeConnectionController.stop()
         caffeineController.stop()
@@ -246,6 +308,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             self.makeTrackerEffectExecutor(window: window)
         }
         shellHandles = handles
+        handles.window.delegate = self
 
         handles.splitView.onDockFractionCommitted = { [weak self] fraction in
             guard let self else {
@@ -1139,6 +1202,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         guard modalCommandRoute(.settings) != .ignored else {
             return
         }
+        presentSettings()
+    }
+
+    private func presentSettings(landingOn landing: InstructionsSlot? = nil) {
         guard let mutationClient else {
             renderSnapshot()
             return
@@ -1164,7 +1231,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                         completion(.failure(error))
                     }
                 }
-            }
+            },
+            landingOn: landing
         )
     }
 

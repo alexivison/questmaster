@@ -1,15 +1,14 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The Session health section of the Models page: the hand-off limit and the budget, each one value stop. h and l (and the
-/// two buttons) step the limit through `HealthLimitSetting.steps` and the budget through `HealthBudgetSetting.range`; each
-/// step is saved as it is made.
+/// The Session health group of the Agents page: the hand-off limit and the budget, each one value stop. h and l (and the two
+/// buttons) step the limit through `HealthLimitSetting.steps` and the budget through `HealthBudgetSetting.range`; each step is saved
+/// as it is made. It applies to every agent, so it sits above the agent tabs.
 struct SessionHealthSection: View {
     @ObservedObject var model: SettingsSheetModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.section) {
-            SettingsSectionHeading(title: "Session health")
+        SettingsGroup(title: "Session health", scope: "All agents") {
             healthRow(
                 .limit,
                 title: "Hand-off limit",
@@ -20,13 +19,14 @@ struct SessionHealthSection: View {
                 .budget,
                 title: "Budget",
                 description: "Health reaches 0 after this many full contexts, summarised ones included.",
-                value: "\(model.health.budget)"
+                value: "\(model.health.budget)",
+                divided: true
             )
         }
     }
 
-    private func healthRow(_ stop: HealthStop, title: String, description: String, value: String) -> some View {
-        SettingsPageRow(title: title, description: description) {
+    private func healthRow(_ stop: HealthStop, title: String, description: String, value: String, divided: Bool = false) -> some View {
+        SettingsRow(title: title, description: description, divided: divided, cursor: model.healthStop == stop) {
             SettingsStepperField(
                 value: value,
                 focused: model.healthStop == stop,
@@ -35,8 +35,9 @@ struct SessionHealthSection: View {
                 accessibilityLabel: title,
                 onStep: { model.stepHealth(stop, $0) }
             )
-            .frame(width: SettingsMetrics.fieldWidth)
+            .frame(width: SettingsMetrics.stepperWidth)
         }
+        .id(stop)
     }
 }
 
@@ -50,14 +51,16 @@ struct SettingsStepperField: View {
     let accessibilityLabel: String
     var onStep: (Int) -> Void
 
+    private var baseline: CGFloat { FormFieldMetrics.baseline(forHeight: SettingsMetrics.fieldHeight) }
+
     var body: some View {
         HStack(spacing: 0) {
             stepButton("\u{2212}", delta: -1, enabled: canDecrease)
-            BaselineText(value, font: AppFonts.questLogBody, color: AppPalette.textBody, baseline: FormFieldMetrics.baseline)
+            BaselineText(value, font: AppFonts.questLogBody, color: AppPalette.textBody, baseline: baseline)
                 .frame(maxWidth: .infinity)
             stepButton("+", delta: 1, enabled: canIncrease)
         }
-        .frame(height: ControlHeight.field)
+        .frame(height: SettingsMetrics.fieldHeight)
         .fieldChrome(focused: focused)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
@@ -72,8 +75,8 @@ struct SettingsStepperField: View {
     }
 
     private func stepButton(_ glyph: String, delta: Int, enabled: Bool) -> some View {
-        BaselineText(glyph, font: AppFonts.questLogBody, color: AppPalette.textMeta, baseline: FormFieldMetrics.baseline)
-            .frame(width: ControlHeight.field)
+        BaselineText(glyph, font: AppFonts.questLogBody, color: AppPalette.textMeta, baseline: baseline)
+            .frame(width: SettingsMetrics.fieldHeight)
             .stateRow(.rest, cornerRadius: FormFieldMetrics.cornerRadius)
             .opacity(enabled ? 1 : Token.Opacity.dimmed)
             .onTapGesture {

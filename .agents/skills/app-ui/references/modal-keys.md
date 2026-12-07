@@ -17,6 +17,12 @@ fields (`ModalKeyContext.hasTextFields`), and the focused part decides the rest:
 - **Unchanged**: ⇧⌘J and ⇧⌘K move in every modal; ←/→ and h/l cycle a select; ⇧⌘H and ⇧⌘L as before; Return and Esc as
   before; in a search, printable keys type, and Tab or Return picks a suggestion. ⌥k is no field key.
 
+**The quit sheet** ("Unsaved instructions", raised by Quit while an instructions slot has unsaved text) is a modal with no
+text field: its three buttons, Cancel, Discard and Save all, are the focus ring's stops. j, k, h and l (and ⇧⌘J, ⇧⌘K, ⇧⌘H,
+⇧⌘L) move it round them, wrapping; Tab, ⇧Tab, ⌃J, ⌃K and the arrows take the press and do nothing; Return acts on the focused
+button; Esc is Cancel. It opens on Save all, never on Discard. While Save all waits on its writes every key is held.
+(`QuitPromptModel`; the decisions are `InstructionsDrafts` and `QuitPromptButton` in Core.)
+
 **Settings** is not a modal: it has its own key model, the same on every page (`Core/Settings/SettingsKeys.swift`, routed by
 `SettingsSheetModel.handle`). It takes no `ModalKeys`.
 
@@ -26,16 +32,19 @@ fields (`ModalKeyContext.hasTextFields`), and the focused part decides the rest:
   is taking typing ends it.
 - Esc leaves the focused field or search, cancels arranging, goes from a project's page back to Projects, and otherwise
   closes Settings.
-- K and J step the sidebar's pages; from a project's page they step from Projects. [ and ] switch agent tabs on Models only.
-  On Projects, r arranges and n adds; while arranging, K and J move the row.
+- K and J step the sidebar's pages in its visual order (Agents, Instructions, Projects, Display, Tmux); from a project's page
+  they step from Projects. [ and ] switch agent tabs on Agents only. On Projects, r arranges and n adds; while arranging, K
+  and J move the row.
 - Space, ↑, ↓, Tab, ⇧Tab, ⌃J and ⌃K take nothing outside a field. Inside one, Tab, ⇧Tab, ⌃J and ⌃K are swallowed, and typed
   letters belong to the field. No letter starts a search from the normal state.
 - **Instructions text fields** are multi-line (`SettingsKeyState.multiline`): Return types a line break, Esc (or ⌘Return)
   leaves the field keeping its unsaved text, and ⌘S saves the focused field on the Instructions page and a project's page.
   Between fields, j and k move rows and h and l move along a row's buttons (Revert, Save, Load file, Overwrite, Clear or
   Reset, Open in editor).
-- Each page opens on its first stop: Models on the master model, Projects and Memory on their first row, Tmux on its first
-  action, a project's page on its name. Esc from a project's page returns to Projects with that project's row highlighted.
+- Each page opens on its first stop: Agents on the hand-off limit, Instructions and Projects on their first row, Tmux on its
+  first performable action, a project's page on its name. j and k follow the page top to bottom: on Agents the limit, the
+  budget, the Enabled switch, then the Master and Worker model and effort fields; on Tmux Restart, Open, Reveal, Check, Reload.
+  Esc from a project's page returns to Projects with that project's row highlighted.
 - **The Quest Log** applies the rule per focused part: its filter is a text field, its list is a list
   (`ListCapabilities.modalMoves`). With no suggestion showing, the filter's ↑/↓ are the caret's (`FilterFieldKey`'s
   `arrowsMoveList` is off there), while ⌃p and ⌃n still move the list, as vim's previous and next do.

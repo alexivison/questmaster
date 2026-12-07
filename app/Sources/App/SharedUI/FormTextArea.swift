@@ -19,6 +19,8 @@ struct FormTextArea: View {
     /// Draws the focused border: the page's keys are on this field.
     let focused: Bool
     var isEditable = true
+    /// The text can't be saved: the border is the deleted red.
+    var invalid = false
     /// The field gained or lost the keyboard, as a click or the page's keys do.
     var onFocusChanged: (Bool) -> Void = { _ in }
 
@@ -30,7 +32,7 @@ struct FormTextArea: View {
             isEditable: isEditable,
             onFocusChanged: onFocusChanged
         )
-        .fieldChrome(focused: focused)
+        .fieldChrome(focused: focused, invalid: invalid)
     }
 }
 

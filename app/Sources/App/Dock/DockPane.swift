@@ -368,6 +368,11 @@ final class SwiftUIDockPane: NSHostingView<DockRootView> {
 }
 
 struct DockRootView: View {
+    /// The quit sheet is the presenter's to set, so the sheet modifier reads it through a read-only binding.
+    private var quitPrompt: Binding<QuitPromptModel?> {
+        Binding(get: { settingsPresenter.quitPrompt }, set: { _ in })
+    }
+
     let store: RuntimeStore
     let workerChatStore: WorkerChatStore
     @ObservedObject var model: DockPaneModel
@@ -409,6 +414,9 @@ struct DockRootView: View {
             SettingsSheetView(presentation: presentation) {
                 settingsPresenter.dismiss()
             }
+        }
+        .inWindowSheet(item: quitPrompt) { prompt in
+            QuitPromptSheetView(model: prompt)
         }
     }
 }

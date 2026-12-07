@@ -13,6 +13,9 @@ final class InstructionsEditorStore: ObservableObject {
     private let runtime: RuntimeStore
     private let client: ServeMutationSending
     private var observation: RuntimeStoreObservation?
+    /// A Save all in flight: the slots it covers, and what runs once none of them is still saving.
+    private var saveAllSlots: [InstructionsSlot] = []
+    private var saveAllCompletion: (() -> Void)?
 
     init(runtime: RuntimeStore, client: ServeMutationSending) {
         self.runtime = runtime
@@ -106,6 +109,26 @@ final class InstructionsEditorStore: ObservableObject {
         }
     }
 
+    /// Saves every slot in `slots` that can be saved (a conflicted, over-limit or invalid one is left as it is), and runs
+    /// `completion` once every request sent has been answered.
+    func saveAll(_ slots: [InstructionsSlot], completion: @escaping () -> Void) {
+        for slot in slots where InstructionsDrafts.savable(state(of: slot)) {
+            save(slot)
+        }
+        saveAllSlots = slots
+        saveAllCompletion = completion
+        finishSaveAllIfIdle()
+    }
+
+    private func finishSaveAllIfIdle() {
+        guard let completion = saveAllCompletion, !saveAllSlots.contains(where: { state(of: $0).isSaving }) else {
+            return
+        }
+        saveAllCompletion = nil
+        saveAllSlots = []
+        completion()
+    }
+
     /// A conflict's first choice: take the file's text.
     func loadFile(_ slot: InstructionsSlot) {
         update(slot) { $0.loadFileText() }
@@ -156,6 +179,7 @@ final class InstructionsEditorStore: ObservableObject {
                 } else {
                     self.readIfNeeded(slot, initial: false)
                 }
+                self.finishSaveAllIfIdle()
             }
         }
     }

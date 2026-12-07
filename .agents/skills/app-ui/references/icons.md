@@ -2,7 +2,7 @@
 
 Every decided glyph is drawn through `AppIcon` (`app/Sources/App/SharedUI/AppIcon.swift`), from the SVGs in
 `app/Sources/App/Resources/Icons/line` (one per glyph) and `Resources/Icons/filled` (the filled drawing, where it has one;
-the dock's close, back and refresh, the Projects page's five and the viewer's shield are line-only). The SVGs are the source of truth and are bundled unchanged. `AppIcon`
+the dock's close, back and refresh, the Projects page's six and the viewer's shield are line-only). The SVGs are the source of truth and are bundled unchanged. `AppIcon`
 reads each as a coverage mask and fills it with the caller's tint, so a glyph takes any colour and its stroke scales with
 its size.
 

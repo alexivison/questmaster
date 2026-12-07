@@ -5,7 +5,7 @@ enum AppGlyph {
     case icon(AppIcon)
 }
 
-/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (40) and `Resources/Icons/filled`
+/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (41) and `Resources/Icons/filled`
 /// (31) are the source of truth, bundled unchanged. Each is 24 units with a 1.5 stroke, round caps and joins, `#000000` for
 /// ink and `#ffffff` for a knock-out that shows the tile through. The raw value is the drawing's file name.
 ///
@@ -46,6 +46,8 @@ enum AppIcon: String, CaseIterable {
     case settingsAddPlus = "settings-add-plus"
     case rowMoveUp = "row-move-up"
     case rowMoveDown = "row-move-down"
+    /// A project row's trailing mark: its page opens from the row.
+    case rowOpenChevron = "row-open-chevron"
     // The dock's top bars.
     case dockFilterFunnel = "dock-filter-funnel"
     case dockCloseCross = "dock-close-cross"
@@ -66,10 +68,10 @@ enum AppIcon: String, CaseIterable {
     case emptyIdleMoon = "empty-idle-moon"
     case emptyNoMatchShrug = "empty-no-match-shrug"
 
-    /// The glyphs with no filled drawing: the dock's close, back and refresh, the Projects page's five, and the viewer's shield.
+    /// The glyphs with no filled drawing: the dock's close, back and refresh, the Projects page's six, and the viewer's shield.
     private static let lineOnly: Set<AppIcon> = [
         .dockCloseCross, .dockBackArrow, .dockRefreshCycle,
-        .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown,
+        .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown, .rowOpenChevron,
         .artifactBlockedShield,
     ]
     private static let bundle = AppSymbolStyle.resourceBundle()

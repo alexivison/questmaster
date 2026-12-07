@@ -199,3 +199,14 @@ public enum InstructionsSettings {
         }
     }
 }
+
+/// How tall an instructions text field is: it starts at `minimum`, grows with its text, and scrolls past `maximum`.
+public enum InstructionsFieldHeight {
+    public static let minimum: CGFloat = 100
+    public static let maximum: CGFloat = 200
+
+    /// The field's height for text whose laid-out height, insets included, is `contentHeight`.
+    public static func height(contentHeight: CGFloat) -> CGFloat {
+        min(max(contentHeight, minimum), maximum)
+    }
+}
