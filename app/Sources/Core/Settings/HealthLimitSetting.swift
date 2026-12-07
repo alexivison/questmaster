@@ -1,7 +1,8 @@
 import Foundation
 
-/// The session health hand-off limit the Settings page sets: the context size, in tokens, at which a session's health
-/// reaches 0. The backend scores with it (`internal/state/health_score.go`) and reports it in the tracker snapshot.
+/// The session health hand-off limit the Settings page sets: the size, in tokens, of one full context. A session's health
+/// reaches 0 once it has spent a budget (`HealthBudgetSetting`) of them. The backend scores with it
+/// (`internal/state/health_score.go`) and reports it in the tracker snapshot.
 public enum HealthLimitSetting {
     /// What the backend uses when no limit is saved.
     public static let defaultTokens = 250_000

@@ -102,7 +102,7 @@ enum TrackerEventFixture {
             row["last_chat_at"] = instant(1_000)
             row["narration"] = "Pinning the retry seed."
             row["requested_model"] = "sonnet"
-            row["health"] = ["score": 0.7, "score_reason": "context 75K of 250K", "budget_tokens": 250_000] as [String: Any]
+            row["health"] = ["score": 0.7, "score_reason": "0.3 of 4 contexts spent, context 75K of 250K", "budget_tokens": 1_000_000, "spent_tokens": 300_000] as [String: Any]
             if index % 2 == 0 {
                 row["cast"] = ["tool": "Bash", "started_at": "2026-12-05T09:59:48.529Z", "typical_ms": 6000] as [String: Any]
             }
