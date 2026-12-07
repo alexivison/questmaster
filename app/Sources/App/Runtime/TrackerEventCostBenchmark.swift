@@ -408,6 +408,7 @@ enum TrackerEventCostBenchmark {
         try require(settled.initialReads == 12, "each worker's log should be read from the start once, read \(settled.initialReads) times")
         let overlapped = addWorkersOneAtATime(workers: 12, entriesPerWorker: 5, overlapped: true)
         try require(overlapped.requests >= 12 && overlapped.initialReads >= 12, "an overlapped burst cannot read less than the settled one")
+        try require(overlapped.requests <= 12 && overlapped.initialReads <= 24, "a burst should not repeat first reads (at most twice a worker), took \(overlapped.requests) requests and \(overlapped.initialReads) first reads")
     }
 
     private static func require(_ condition: Bool, _ message: String) throws {

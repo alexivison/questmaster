@@ -85,6 +85,19 @@
   know the field sends no thinking and no cursor. A worker read afresh drops both cursors. Goldens:
   `worker_feed_thinking_request.json` and `worker_feed_thinking_response_envelope.json`. A worker's thinking, from Claude, Pi or Codex, moves
   `last_chat_at` and so arrives at once.
+- A worker's first read (no `cursors` entry) draws on one budget the backend shares across the workers it reads that way in
+  a request: the newest 400 entries for the workers in `visible_worker_ids`, the newest 150 for the rest
+  (`workerfeed.InitialEntryLimit`, `InitialHiddenEntryLimit`; each worker's own tail bytes besides). Each result holds that
+  worker's newest entries, and the store trims to the same caps after every merge (`maxRecords`, hidden records to
+  `trimTarget`), so first reads made apart, whatever the visible set did meanwhile, merge to what one joint read gives.
+  The store keeps them. It reads a worker again only when its first read can have got less than it is owed
+  (`WorkerChatStore.receive`): the worker was not in the request's visible set, is visible now, and either the response's
+  entries from workers outside that set reached the hidden cap (`WorkerChatStore.initialHiddenEntryLimit`, a mirror of the
+  backend's), or it was read hidden and stayed hidden when merged (`hiddenInitialWorkers`; the store trims hidden records too).
+  A worker read as visible that leaves the set keeps its result, trimmed as hidden. So a spawn burst reads each worker
+  from the start about once (12 workers joining while each pull is in flight: 12 first reads, 1,200 entries; it was 89 and
+  8,900), and twice for a worker with a long history that the backend listed before the tracker did. Keep the two constants
+  in step with `internal/workerfeed`. `WorkerLogBurstReadTests` holds a fake backend that applies these budgets.
 - The filter cuts the records before they are folded, so a line it hides never splits a fold (`WorkerChatStore.setShown`
   builds the shown lines from the records `WorkerLogFilter.allows(_: WorkerChatRecord)` lets through). With Thinking unticked
   a Cast run folds across the thinking between its calls, as it did before thinking existed; with it shown, Cast and thinking
@@ -238,8 +251,8 @@
   `WorkerChatLine.opensOnClick`). Only that line opens; a click on a line that fits its limit changes nothing on screen.
   Opened lines are `openedLineIDs`, in memory only. A line's id is its first record's, so a pull that folds into it (a
   working status into its orders, a later call of a cast run) keeps it open, and a filter that hides it keeps it open too.
-  An id leaves the set when its line leaves the history (`pruneOpenedLines`). A re-read after a worker joins or leaves the
-  visible set renumbers its records, so their open lines close.
+  An id leaves the set when its line leaves the history (`pruneOpenedLines`). A re-read of a worker that joined the visible
+  set with too little history renumbers its records, so their open lines close.
 - Every switch and every open or close re-lays the lines out as a replacement (`relayout`: no fade-in and no glide), as a
   filter change does.
 - The home folder shows as `~` in every line's text, in both modes (`WorkerChatHomePath.abbreviate`, with the store's
