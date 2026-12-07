@@ -66,6 +66,14 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 		return result, fmt.Errorf("read state dir: %w", err)
 	}
 	cutoff := time.Now().Add(-time.Duration(maxDays) * 24 * time.Hour)
+	// Lock files in the root now. A run reports only these: removing a worker
+	// takes its master's lock, which creates the file for a moment.
+	lockedAtStart := map[string]bool{}
+	for _, e := range entries {
+		if _, ok := lockFileSessionID(e.Name()); ok && !e.IsDir() {
+			lockedAtStart[filepath.Join(root, e.Name())] = true
+		}
+	}
 	wouldDelete := map[string]bool{} // manifests pruned (or, in a dry run, to be pruned) in this run
 	seen := map[string]bool{}        // paths already reported, so a dry run lists each once
 
@@ -90,6 +98,7 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 			pruneStateDir(&result, filepath.Join(root, sessionID), dryRun)
 		}
 		pruneRecordedRuntimeDir(&result, seen, m, readErr, sessionID, legacyRoot, dryRun)
+		pruneLocks(ctx, &result, store, lockedAtStart, sessionID, dryRun)
 		return true
 	}
 
@@ -152,6 +161,17 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 			continue
 		}
 		pruneStateDir(&result, filepath.Join(root, name), dryRun)
+	}
+	// Lock files of sessions with no manifest, such as those deleted long ago.
+	// A manifest pruned in this run already took its locks.
+	orphans := map[string]bool{}
+	for _, e := range entries {
+		if id, ok := lockFileSessionID(e.Name()); ok && !e.IsDir() && !liveSet[id] && !wouldDelete[id] && !orphans[id] {
+			if _, err := os.Lstat(filepath.Join(root, id+".json")); os.IsNotExist(err) {
+				orphans[id] = true
+				pruneLocks(ctx, &result, store, lockedAtStart, id, dryRun)
+			}
+		}
 	}
 	for _, parent := range []struct {
 		path   string
@@ -225,6 +245,41 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 		result.Pruned += len(paths)
 	}
 	return result, nil
+}
+
+// lockFileSessionID returns the session a state root lock file name belongs
+// to: <id>.json.lock, <id>.lifecycle.lock, <id>.delivery.lock or <id>.handoff.lock.
+func lockFileSessionID(name string) (string, bool) {
+	for _, suffix := range []string{".json.lock", ".lifecycle.lock", ".delivery.lock", ".handoff.lock"} {
+		if id, ok := strings.CutSuffix(name, suffix); ok && state.IsValidSessionID(id) {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// lockRemovalTimeout bounds the wait on one lock file; a held one stays.
+const lockRemovalTimeout = 2 * time.Second
+
+// pruneLocks removes a session's lock files, or in a dry run lists those it
+// would, as paths in the root at the start of the run (lockedAtStart). The caller
+// has checked that the session is not live and has no manifest (or is pruning
+// it in this run).
+func pruneLocks(ctx context.Context, result *Result, store *state.Store, lockedAtStart map[string]bool, sessionID string, dryRun bool) {
+	var paths []string
+	if dryRun {
+		paths = store.ExistingSessionLocks(sessionID)
+	} else {
+		lockCtx, cancel := context.WithTimeout(ctx, lockRemovalTimeout)
+		defer cancel()
+		paths, _ = store.RemoveSessionLocks(lockCtx, sessionID)
+	}
+	for _, path := range paths {
+		if lockedAtStart[path] {
+			result.Paths = append(result.Paths, path)
+			result.Pruned++
+		}
+	}
 }
 
 func pruneStateDir(result *Result, path string, dryRun bool) {

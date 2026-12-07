@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
 )
@@ -23,6 +24,7 @@ func (s *Service) Delete(ctx context.Context, sessionID string) (int, error) {
 		}
 	}
 	dropped := 0
+	deleted := []string{sessionID}
 	err := s.locked(ctx, []string{parent, sessionID}, func(ctx context.Context) error {
 		if err := s.Store.RequireNoHandoff(handoffMasterForSession(parent, sessionID)); err != nil {
 			return err
@@ -34,6 +36,7 @@ func (s *Service) Delete(ctx context.Context, sessionID string) (int, error) {
 			}
 		}
 		if readErr == nil && m.AgentSessionType() == "master" {
+			deleted = append(deleted, m.Workers...)
 			for _, workerID := range m.Workers {
 				if err := s.locked(ctx, []string{workerID}, func(ctx context.Context) error {
 					if err := s.killRecordedOrOrphan(ctx, workerID); err != nil {
@@ -57,7 +60,26 @@ func (s *Service) Delete(ctx context.Context, sessionID string) (int, error) {
 		dropped += count
 		return err
 	})
+	s.removeLockFiles(ctx, deleted)
 	return dropped, err
+}
+
+// lockRemovalTimeout bounds how long Delete waits on one lock file it removes.
+const lockRemovalTimeout = 2 * time.Second
+
+// removeLockFiles removes the lock files of deleted sessions that no longer
+// have a manifest. It runs after the lifecycle locks Delete held are released,
+// since it waits on them. A session that is still there keeps its locks, and a
+// lock that cannot be removed is left: it is only a stray file.
+func (s *Service) removeLockFiles(ctx context.Context, ids []string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lockRemovalTimeout)
+	defer cancel()
+	for _, id := range ids {
+		if !state.IsValidSessionID(id) {
+			continue
+		}
+		_, _ = s.Store.RemoveSessionLocks(ctx, id)
+	}
 }
 
 // killRecordedOrOrphan uses a manifest's route when present. Without one,

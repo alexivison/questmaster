@@ -17,8 +17,31 @@ state root. Read the package before changing what prune removes.
   master manifest's mtime and `updated_at` stay, so its age does not restart. The ordinary
   `Store.RemoveWorker` (delete) still bumps them.
 - `--dry-run` reports exactly the paths a real run would remove.
-- Lock files (`<id>.json.lock`, `.lifecycle.lock`, `.delivery.lock`, `.handoff.lock`) are not
-  pruned.
+- Lock files: see below.
+
+## Lock files
+
+A session leaves up to four lock files in the state root: `<id>.json.lock` (manifest),
+`.lifecycle.lock`, `.handoff.lock` and `.delivery.lock` (`Store.SessionLockPaths`). flock locks
+the open file, not the path, so removing a file a caller is blocked on would let that caller and
+a newcomer who creates a fresh file both hold "the same" lock.
+
+- Every one of the four goes through `lockFileMode` (the manifest lock too, `Store.withLock`).
+  After `flock` is granted it compares the open file with the file now at the path; if the path
+  is gone or is another inode it closes and starts again. Only `removeLockFile` deletes a lock
+  file: it holds the lock, asks `removable` under it, and unlinks. It never creates the file.
+- `Store.RemoveSessionLocks` removes a session's locks only while the session has no manifest
+  (checked under each lock). The caller guarantees the session is not live in tmux and holds
+  none of its locks. A lock held past 2 s stays. An older `qm`, such as the one in an installed
+  app, lacks the retry above: that is why only a session nothing should still be locking is
+  touched.
+- `qm prune` removes the locks of each manifest it prunes, and the locks of any session with no
+  manifest that tmux does not list, however old (sessions deleted long ago). A run reports only
+  lock files that existed when it started (removing a worker briefly creates its master's lock),
+  so `--dry-run` lists the same paths. Each removed lock counts in `pruned` like a directory.
+  Other `*.lock` files (`theme.lock`, the PR registry) are not session locks and stay.
+- `qm delete` removes the locks of the sessions it deleted (a master and its workers) after it
+  releases the lifecycle locks it held, and of an unknown ID, so deleting one leaves none.
 
 ## Automatic prune (`session-prune`)
 

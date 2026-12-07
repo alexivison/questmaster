@@ -11,6 +11,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
 // W2: Delete should propagate manifest deletion errors.
@@ -106,4 +107,67 @@ func noopKillRunner() *testRunner {
 		}
 		return "", nil
 	}}
+}
+
+func TestDeleteRemovesLockFilesOfDeletedSessions(t *testing.T) {
+	stateRoot := t.TempDir()
+	t.Setenv(state.StateRootEnv, stateRoot)
+	store, err := state.NewStore(stateRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	masterID := uniqueRuntimeSessionID(t, "qm-master")
+	workerID := uniqueRuntimeSessionID(t, "qm-worker")
+	otherID := uniqueRuntimeSessionID(t, "qm-other")
+	if err := store.Create(state.Manifest{TmuxServer: "questmaster", SessionID: masterID, Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}, Workers: []string{workerID}}); err != nil {
+		t.Fatal(err)
+	}
+	worker := state.Manifest{TmuxServer: "questmaster", SessionID: workerID}
+	worker.SetExtra("parent_session", masterID)
+	if err := store.Create(worker); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(state.Manifest{TmuxServer: "questmaster", SessionID: otherID}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{masterID, workerID, otherID} {
+		for _, p := range store.SessionLockPaths(id) {
+			if err := os.WriteFile(p, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	svc := &Service{Store: store, Client: tmux.NewClient(noopKillRunner())}
+	if _, err := svc.Delete(t.Context(), masterID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{masterID, workerID} {
+		if left := store.ExistingSessionLocks(id); len(left) != 0 {
+			t.Fatalf("locks of deleted %s left: %v", id, left)
+		}
+	}
+	if left := store.ExistingSessionLocks(otherID); len(left) != 4 {
+		t.Fatalf("an untouched session lost locks: %v", left)
+	}
+}
+
+func TestDeleteOfUnknownSessionCreatesNoLockFiles(t *testing.T) {
+	stateRoot := t.TempDir()
+	t.Setenv(state.StateRootEnv, stateRoot)
+	store, err := state.NewStore(stateRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := tmux.NewClient(&testRunner{fn: func(_ context.Context, args ...string) (string, error) {
+		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
+	}})
+	router := tmuxroute.New(store, map[string]*tmux.Client{"default": client, "test_named": client}, func() string { return "test_named" }, nil)
+	svc := &Service{Store: store, Client: client, Router: router}
+	if _, err := svc.Delete(t.Context(), "qm-never-existed"); err != nil {
+		t.Fatal(err)
+	}
+	if left := store.ExistingSessionLocks("qm-never-existed"); len(left) != 0 {
+		t.Fatalf("delete of an unknown ID left session lock files: %v", left)
+	}
 }

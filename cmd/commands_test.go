@@ -608,8 +608,8 @@ func TestPrune_RemovesStaleManifests(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &pruned); err != nil {
 		t.Fatalf("prune output is not JSON: %v\n%s", err, out)
 	}
-	if pruned.Pruned != 1 {
-		t.Fatalf("pruned = %d, want 1", pruned.Pruned)
+	if pruned.Pruned != 2 { // the manifest and the lock file Create left
+		t.Fatalf("pruned = %d, want 2", pruned.Pruned)
 	}
 	if _, err := store.Read("qm-stale"); err == nil {
 		t.Fatal("expected manifest to be deleted")
@@ -684,8 +684,8 @@ func TestPrune_MixedStaleAndRecent(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &pruned); err != nil {
 		t.Fatalf("prune output is not JSON: %v\n%s", err, out)
 	}
-	if pruned.Pruned != 1 {
-		t.Fatalf("pruned = %d, want 1", pruned.Pruned)
+	if pruned.Pruned != 2 { // the manifest and the lock file Create left
+		t.Fatalf("pruned = %d, want 2", pruned.Pruned)
 	}
 	if _, err := store.Read("qm-old"); err == nil {
 		t.Fatal("old manifest should be deleted")
