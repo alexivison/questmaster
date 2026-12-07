@@ -367,7 +367,9 @@ func TestPruneRuntimeDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := []string{"qm-orphan", "qm-manifest", "qm-live", "qm-symlink", "not-a-session"}
+	// qm-young has no manifest either, but is younger than the cutoff: a session
+	// being created can have a runtime directory before its manifest.
+	ids := []string{"qm-orphan", "qm-manifest", "qm-live", "qm-symlink", "not-a-session", "qm-young"}
 	for _, id := range ids {
 		if id == "qm-symlink" {
 			continue
@@ -389,6 +391,10 @@ func TestPruneRuntimeDirectories(t *testing.T) {
 	writeManifestFile(t, root, "qm-manifest", map[string]any{"session_id": "qm-manifest", "cwd": "/tmp"}, 0)
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live": true}})
 	orphan := state.NewRuntimeDir(root, "qm-orphan")
+	old := time.Now().Add(-10 * 24 * time.Hour)
+	if err := os.Chtimes(orphan, old, old); err != nil {
+		t.Fatal(err)
+	}
 	legacyRoot := filepath.Join(t.TempDir(), "legacy")
 	for _, dryRun := range []bool{true, false} {
 		result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client))

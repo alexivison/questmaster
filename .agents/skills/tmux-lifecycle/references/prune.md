@@ -7,8 +7,8 @@ state root. Read the package before changing what prune removes.
 - A run needs a complete tmux inventory (`AuditInventory`); live sessions are never touched.
 - One run removes everything it may. A pruned manifest takes its state directory
   (`<root>/<id>`) and its runtime directory with it, in the same run. State directories with no
-  manifest still go by age; runtime directories under `<root>/runtime` with no manifest go
-  whatever their age.
+  manifest still go by age, and so do runtime directories under `<root>/runtime` with no
+  manifest (a session being created can have one before its manifest).
 - The legacy root (`/tmp`, `Options.LegacyRoot`) is never scanned: every `qm-*` name passes
   `IsValidSessionID`, including the daemon's socket directory `/tmp/qm-<uid>` and other tools'
   scratch directories. Only `<legacy root>/<id>` of a manifest pruned in the run that records
