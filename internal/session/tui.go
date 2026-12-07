@@ -217,7 +217,7 @@ func tuiPrecheck(s *Service, m state.Manifest) (TUIResult, bool, error) {
 	case state.ModeTUI:
 		return result, true, nil
 	}
-	if err := s.Store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
+	if err := s.Store.RequireNoHandoffFor(m.HandoffMasterID(), m.SessionID); err != nil {
 		return TUIResult{}, false, err
 	}
 	return result, false, nil
@@ -247,7 +247,7 @@ func (s *Service) continueIfStopped(ctx context.Context, sessionID string) (TUIR
 	} else if running {
 		return TUIResult{SessionID: sessionID, Mode: state.ModeTUI}, m.AgentMode() == state.ModeTUI, nil
 	}
-	if err := s.Store.RequireNoHandoff(m.HandoffMasterID()); err != nil {
+	if err := s.Store.RequireNoHandoffFor(m.HandoffMasterID(), m.SessionID); err != nil {
 		return TUIResult{}, false, err
 	}
 	if _, err := s.continueLocked(ctx, sessionID, state.ModeTUI); err != nil {

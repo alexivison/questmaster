@@ -26,7 +26,13 @@ func (s *Service) Delete(ctx context.Context, sessionID string) (int, error) {
 	dropped := 0
 	deleted := []string{sessionID}
 	err := s.locked(ctx, []string{parent, sessionID}, func(ctx context.Context) error {
-		if err := s.Store.RequireNoHandoff(handoffMasterForSession(parent, sessionID)); err != nil {
+		// Deleting a master cascades over its workers, so any pending handoff
+		// of its group refuses it; a worker is refused only while held.
+		requireFree := s.Store.RequireNoHandoff
+		if parent != "" {
+			requireFree = func(masterID string) error { return s.Store.RequireNoHandoffFor(masterID, sessionID) }
+		}
+		if err := requireFree(handoffMasterForSession(parent, sessionID)); err != nil {
 			return err
 		}
 		m, readErr := s.Store.Read(sessionID)

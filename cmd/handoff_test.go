@@ -73,3 +73,23 @@ func TestHandoffLaunchRejectsOldHooksAndRecordsFirstTurn(t *testing.T) {
 		t.Fatalf("captured resume ID: %v, %v", m.Agents, err)
 	}
 }
+
+func TestHandoffStatusRefusesQueueingFlags(t *testing.T) {
+	t.Parallel()
+	for _, flags := range [][]string{{"--status", "--workers"}, {"--status", "--notes-file", "-"}} {
+		t.Run(strings.Join(flags, " "), func(t *testing.T) {
+			t.Parallel()
+			store, err := state.NewStore(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := newHandoffCmd(store, nil, "", nil)
+			cmd.SetArgs(append([]string{"qm-master"}, flags...))
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), "--status cannot be used with") {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
+}

@@ -34,15 +34,19 @@ const (
 	HandoffDeferred = "deferred"
 )
 
-// Handoff records a master and its registered workers across daemon restarts.
-// Only the current request and the latest outcome are retained.
+// Handoff records a master and its registered workers, or only some of the
+// workers when WorkersOnly is set, across daemon restarts. Only the current
+// request and the latest outcome are retained.
 type Handoff struct {
-	ID       string          `json:"id"`
-	MasterID string          `json:"master_id"`
-	Status   string          `json:"status"`
-	QueuedAt time.Time       `json:"queued_at"`
-	Error    string          `json:"error,omitempty"`
-	Members  []HandoffMember `json:"members"`
+	ID       string    `json:"id"`
+	MasterID string    `json:"master_id"`
+	Status   string    `json:"status"`
+	QueuedAt time.Time `json:"queued_at"`
+	Error    string    `json:"error,omitempty"`
+	// WorkersOnly marks a handoff of named workers: the master and the other
+	// workers are not members and keep running.
+	WorkersOnly bool            `json:"workers_only,omitempty"`
+	Members     []HandoffMember `json:"members"`
 }
 
 type HandoffMember struct {
@@ -59,6 +63,24 @@ type HandoffMember struct {
 	Deadline       time.Time  `json:"deadline,omitzero"`
 	Error          string     `json:"error,omitempty"`
 }
+
+// Holds reports whether the handoff holds sessionID: a full handoff holds its
+// whole group, a worker-only one just its members.
+func (h Handoff) Holds(sessionID string) bool {
+	if !h.WorkersOnly {
+		return true
+	}
+	for _, member := range h.Members {
+		if member.SessionID == sessionID {
+			return true
+		}
+	}
+	return false
+}
+
+// MasterLed reports whether the master is the first member, started before the
+// workers that follow it.
+func (h Handoff) MasterLed() bool { return !h.WorkersOnly }
 
 func (h Handoff) Active() bool {
 	return h.Status == HandoffQueued || h.Status == HandoffRunning
@@ -105,6 +127,7 @@ func (s *Store) pendingHandoffPath(masterID string) string {
 
 var ErrHandoffInProgress = errors.New("handoff in progress")
 
+// RequireNoHandoff refuses while any handoff is pending for the master's group.
 func (s *Store) RequireNoHandoff(masterID string) error {
 	if err := s.validateID(masterID); err != nil {
 		return err
@@ -117,6 +140,28 @@ func (s *Store) RequireNoHandoff(masterID string) error {
 		return nil
 	}
 	return err
+}
+
+// RequireNoHandoffFor refuses while a pending handoff holds sessionID. A
+// worker-only handoff leaves the master and the other workers free.
+func (s *Store) RequireNoHandoffFor(masterID, sessionID string) error {
+	if err := s.validateID(masterID); err != nil {
+		return err
+	}
+	if _, err := os.Stat(s.pendingHandoffPath(masterID)); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	h, err := s.PendingHandoff(masterID)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if h.Holds(sessionID) {
+		return fmt.Errorf("%w for %s", ErrHandoffInProgress, masterID)
+	}
+	return nil
 }
 
 func (s *Store) PendingHandoff(masterID string) (Handoff, error) {
@@ -140,11 +185,11 @@ func (s *Store) readHandoff(masterID, path string) (Handoff, error) {
 	if err := json.NewDecoder(io.LimitReader(f, 8*MaxHandoffNotesBytes)).Decode(&h); err != nil {
 		return Handoff{}, err
 	}
-	if h.MasterID != masterID || h.ID == "" || len(h.Members) == 0 || len(h.Members) > MaxHandoffMembers || h.Members[0].SessionID != masterID {
+	if h.MasterID != masterID || h.ID == "" || len(h.Members) == 0 || len(h.Members) > MaxHandoffMembers || h.MasterLed() != (h.Members[0].SessionID == masterID) {
 		return Handoff{}, fmt.Errorf("invalid handoff record for %s", masterID)
 	}
-	for _, member := range h.Members {
-		if !IsValidSessionID(member.SessionID) {
+	for i, member := range h.Members {
+		if !IsValidSessionID(member.SessionID) || i > 0 && member.SessionID == masterID {
 			return Handoff{}, fmt.Errorf("invalid member in handoff for %s", masterID)
 		}
 	}

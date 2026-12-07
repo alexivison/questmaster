@@ -1,14 +1,17 @@
 ---
 name: questmaster-handoff
 description: >-
-  Use when the user asks to hand off a Questmaster master and its workers to
-  fresh agent conversations under their existing Questmaster session IDs.
-  Not for resuming an existing agent conversation.
+  Use when the user asks to hand off a Questmaster master and its workers, or
+  only some of its workers, to fresh agent conversations under their existing
+  Questmaster session IDs. Not for resuming an existing agent conversation.
 ---
 
 # Hand off a Questmaster session
 
 Run this workflow from the outgoing master when the user requests the handoff.
+To refresh only some workers (a long-running one with a heavy context, say) and
+keep the master and the other workers running, use the worker-only form in
+step 3.
 
 1. Run `questmaster workers` to get the registered workers and their states.
    Ask each live worker for its task, working directory, branch or changes,
@@ -16,7 +19,8 @@ Run this workflow from the outgoing master when the user requests the handoff.
    after reporting. Use the Worker Log and worktrees to verify gaps in the
    reports. Resolve missing context and open questions before queuing.
 2. Write a JSON object mapping Questmaster session IDs to plain-text startup
-   notes. Include the master and every live worker. The master note should
+   notes. Include the master and every live worker (for a worker-only handoff,
+   only the workers to hand off, never the master). The master note should
    capture the user goal, decisions, assignments, and pending PR or review
    work. Each worker note should carry its own assignment, checkpoint, and
    next safe action. Include a stopped worker when you have enough context
@@ -28,3 +32,12 @@ Run this workflow from the outgoing master when the user requests the handoff.
    `questmaster handoff --status` to inspect a pending or completed handoff.
    For a failed request, check the per-session errors before preparing a new
    bundle.
+
+   To hand off only some workers, run
+   `questmaster handoff --workers --notes-file <file>` with notes for those
+   workers alone. A note for the master is refused, and workers left out are
+   untouched. Each named worker keeps its session ID, working directory and PR
+   watches. Only the named workers are held while the handoff is pending: you
+   and the other workers keep messaging and working, so you need not end your
+   turn. A master has one pending handoff at a time. `--status` shows
+   `"workers_only": true` for this kind.
