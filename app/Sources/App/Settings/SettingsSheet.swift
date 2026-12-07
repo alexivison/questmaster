@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 final class SettingsSheetPresenter: ObservableObject {
     @Published var presentation: SettingsSheetPresentation?
+    /// Held here, not by a sheet, so unsaved instructions survive closing Settings.
+    private var instructionsEditors: InstructionsEditorStore?
 
     func present(
         mutationClient: ServeMutationSending,
@@ -14,11 +16,15 @@ final class SettingsSheetPresenter: ObservableObject {
         runtime: RuntimeStore,
         openTmuxConfig: @escaping TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
     ) {
+        if instructionsEditors == nil {
+            instructionsEditors = InstructionsEditorStore(runtime: runtime, client: mutationClient)
+        }
         presentation = SettingsSheetPresentation(
             mutationClient: mutationClient,
             modelClient: modelClient,
             effortClient: effortClient,
             runtime: runtime,
+            instructionsEditors: instructionsEditors,
             openTmuxConfig: openTmuxConfig
         )
     }
@@ -35,6 +41,8 @@ struct SettingsSheetPresentation: Identifiable {
     let effortClient: ServeReasoningEffortSuggesting?
     /// The projects the Projects section lists, and where its rows follow each snapshot.
     let runtime: RuntimeStore
+    /// The instructions editors, kept across openings of Settings so unsaved text survives. A sheet made without one keeps its own.
+    var instructionsEditors: InstructionsEditorStore?
     var openTmuxConfig: TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
 }
 
@@ -424,8 +432,9 @@ final class SettingsSheetModel: ObservableObject {
         modelRequestIDs = Array(repeating: 0, count: rowCount)
         effortRequestIDs = Array(repeating: 0, count: rowCount)
         projects = SettingsProjectsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
-        projectSettings = ProjectSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
-        instructionsPage = InstructionsPageModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
+        let instructionsStore = presentation.instructionsEditors ?? InstructionsEditorStore(runtime: presentation.runtime, client: presentation.mutationClient)
+        projectSettings = ProjectSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient, instructionsStore: instructionsStore)
+        instructionsPage = InstructionsPageModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient, store: instructionsStore)
         health = SessionHealthSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
         tmux = TmuxSettingsPageModel(mutationClient: presentation.mutationClient, openEditor: presentation.openTmuxConfig)
         childChanges = [
@@ -893,7 +902,19 @@ final class SettingsSheetModel: ObservableObject {
     /// What the key route reads for a press: the page, whether its focused stop takes typed text, and whether Projects is
     /// arranging.
     private var keyState: SettingsKeyState {
-        SettingsKeyState(page: section, editing: isEditingFocusedStop, arranging: projects.isArranging)
+        SettingsKeyState(page: section, editing: isEditingFocusedStop, arranging: projects.isArranging, multiline: isTypingInstructions)
+    }
+
+    /// Whether the typing is in an instructions text field, where Return is a line break.
+    private var isTypingInstructions: Bool {
+        switch section {
+        case .instructions:
+            return instructionsPage.actions.typing != nil
+        case .project:
+            return projectSettings.instructions.typing != nil
+        default:
+            return false
+        }
     }
 
     /// Whether the focused stop takes typed text now: a model or reasoning search, a project's name being typed in or its
@@ -906,7 +927,9 @@ final class SettingsSheetModel: ObservableObject {
             return projectSettings.isEditing
         case .display:
             return reviewerEditing
-        case .projects, .instructions, .tmux:
+        case .instructions:
+            return instructionsPage.actions.typing != nil
+        case .projects, .tmux:
             return false
         }
     }
@@ -916,6 +939,8 @@ final class SettingsSheetModel: ObservableObject {
         switch command {
         case .activate:
             activateFocusedStop()
+        case .save:
+            saveFocusedInstructions()
         case .back:
             backOneLevel()
         case .moveStop(let delta):
@@ -934,6 +959,18 @@ final class SettingsSheetModel: ObservableObject {
             projects.addProject()
         case .moveArrangedRow(let delta):
             projects.moveArrangedRow(at: projects.highlightIndex, by: delta)
+        }
+    }
+
+    /// ⌘S: saves the instructions field the keys are on. Other pages have nothing to save.
+    private func saveFocusedInstructions() {
+        switch section {
+        case .instructions:
+            instructionsPage.saveFocused()
+        case .project:
+            projectSettings.saveInstructions()
+        default:
+            break
         }
     }
 
@@ -1011,7 +1048,10 @@ final class SettingsSheetModel: ObservableObject {
             sinkNonce += 1
         case .display:
             endReviewerEditing()
-        case .projects, .instructions, .tmux:
+        case .instructions:
+            instructionsPage.actions.endTyping()
+            sinkNonce += 1
+        case .projects, .tmux:
             break
         }
     }
@@ -1050,7 +1090,7 @@ final class SettingsSheetModel: ObservableObject {
             }
         case .project:
             projectSettings.cycleColor(delta)
-            projectSettings.shiftInstructionsAction(delta)
+            projectSettings.shiftInstructionsPart(delta)
         case .instructions:
             instructionsPage.changeValue(by: delta)
         case .projects, .tmux:

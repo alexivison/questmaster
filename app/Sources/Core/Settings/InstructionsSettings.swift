@@ -40,6 +40,47 @@ public struct InstructionsPresence: Decodable, Equatable {
     }
 }
 
+/// The rev of each audience's instructions file in one scope, as the snapshot reports them: a short content hash that moves when
+/// the text does, which the presence flags don't. An audience with no file has none.
+public struct InstructionsRevs: Decodable, Equatable {
+    public var shared: String
+    public var master: String
+    public var worker: String
+
+    public static let none = InstructionsRevs()
+
+    public init(shared: String = "", master: String = "", worker: String = "") {
+        self.shared = shared
+        self.master = master
+        self.worker = worker
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case shared
+        case master
+        case worker
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        shared = try container.decodeIfPresent(String.self, forKey: .shared) ?? ""
+        master = try container.decodeIfPresent(String.self, forKey: .master) ?? ""
+        worker = try container.decodeIfPresent(String.self, forKey: .worker) ?? ""
+    }
+
+    /// The audience's rev, "" when it has no file.
+    public func rev(_ audience: InstructionsAudience) -> String {
+        switch audience {
+        case .shared:
+            return shared
+        case .master:
+            return master
+        case .worker:
+            return worker
+        }
+    }
+}
+
 /// Who an instructions slot is for: every role, masters, or workers. The raw value is the wire name.
 public enum InstructionsAudience: String, CaseIterable, Equatable {
     case shared
@@ -59,7 +100,7 @@ public enum InstructionsAudience: String, CaseIterable, Equatable {
 }
 
 /// Whose instructions a slot is: every project's (general) or one project's, by its ID.
-public enum InstructionsScope: Equatable {
+public enum InstructionsScope: Hashable {
     case general
     case project(String)
 
@@ -69,52 +110,20 @@ public enum InstructionsScope: Equatable {
         }
         return nil
     }
-}
 
-public enum InstructionsAction: Equatable {
-    case edit
-    case clear
-}
-
-/// A focus stop on a page with instructions rows: a row's audience, and which of its two actions the keys are on.
-public struct InstructionsStop: Hashable {
-    public var audience: InstructionsAudience
-    public var action: InstructionsAction
-
-    public init(audience: InstructionsAudience, action: InstructionsAction = .edit) {
-        self.audience = audience
-        self.action = action
-    }
-
-    /// The stop a page opens on: the first row's Edit.
-    public static let first = InstructionsStop(audience: InstructionsAudience.allCases[0])
-
-    /// The stop with a Clear or Reset that has no file to remove falls back to its row's Edit.
-    public func resolved(presence: InstructionsPresence) -> InstructionsStop {
-        action == .clear && !presence.hasFile(audience) ? InstructionsStop(audience: audience) : self
-    }
-
-    /// The same row's other action, `delta` steps over (h and l). Clear is there only when the row has a file; a step past
-    /// either end stays put.
-    public func shifted(by delta: Int, presence: InstructionsPresence) -> InstructionsStop {
-        let current = resolved(presence: presence)
-        guard presence.hasFile(audience) else {
-            return current
+    /// The audiences the scope has a slot for: the general scope has all three; a project has one slot, for both roles, which
+    /// is its shared one.
+    public var audiences: [InstructionsAudience] {
+        switch self {
+        case .general:
+            return InstructionsAudience.allCases
+        case .project:
+            return [.shared]
         }
-        return InstructionsStop(audience: audience, action: delta > 0 ? .clear : .edit)
-    }
-
-    /// The row `delta` steps down or up (j and k), held inside the rows, keeping the action when the next row has it, else on
-    /// its Edit.
-    public func moved(by delta: Int, presence: InstructionsPresence) -> InstructionsStop {
-        let audiences = InstructionsAudience.allCases
-        let index = audiences.firstIndex(of: audience) ?? 0
-        let next = min(max(index + delta, 0), audiences.count - 1)
-        return InstructionsStop(audience: audiences[next], action: action).resolved(presence: presence)
     }
 }
 
-/// One instructions row as a page draws it: the slot, its state, and whether Clear or Reset shows.
+/// One instructions row as a page draws it: the slot, and whether it has a file.
 public struct InstructionsSlotRow: Equatable, Identifiable {
     public let audience: InstructionsAudience
     public let scope: InstructionsScope
@@ -127,7 +136,10 @@ public struct InstructionsSlotRow: Equatable, Identifiable {
     }
 
     public var id: InstructionsAudience { audience }
-    public var title: String { audience.title }
+    /// A general slot is named for its audience; a project's one slot is its shared instructions.
+    public var title: String {
+        scope == .general ? audience.title : "Shared instructions"
+    }
 
     /// The slot's state: a file is "custom" in the general scope and "set" in a project's. With no file a general master or
     /// worker slot is the built-in "default", and any other slot is "empty".
@@ -149,29 +161,26 @@ public struct InstructionsSlotRow: Equatable, Identifiable {
         scope == .general && audience != .shared ? "Reset" : "Clear"
     }
 
-    /// The row's one line: who gets the slot's text, and what lacking a file means.
+    /// The row's one line: who gets the slot's text.
     public var description: String {
-        let sessions = scope == .general ? "every project's" : "this project's"
-        switch audience {
-        case .shared:
-            return "Added to \(sessions) master and worker sessions."
-        case .master:
-            return "Added to \(sessions) master sessions."
-        case .worker:
-            return "Added to \(sessions) worker sessions."
+        switch (scope, audience) {
+        case (.project, _):
+            return "Added to this project's master and worker sessions, after the general instructions."
+        case (.general, .shared):
+            return "Added to every project's master and worker sessions."
+        case (.general, .master):
+            return "Added to every project's master sessions."
+        case (.general, .worker):
+            return "Added to every project's worker sessions."
         }
-    }
-
-    /// The actions the row offers: Edit always, and Clear or Reset once a file exists.
-    public var actions: [InstructionsAction] {
-        hasFile ? [.edit, .clear] : [.edit]
     }
 }
 
 public enum InstructionsSettings {
-    /// The three rows of a scope, Shared then Master then Worker, from the presence the snapshot reports for it.
+    /// The rows of a scope: Shared, Master and Worker for the general scope, and the one shared row for a project, from the
+    /// presence the snapshot reports for it.
     public static func rows(scope: InstructionsScope, presence: InstructionsPresence) -> [InstructionsSlotRow] {
-        InstructionsAudience.allCases.map {
+        scope.audiences.map {
             InstructionsSlotRow(audience: $0, scope: scope, hasFile: presence.hasFile($0))
         }
     }
@@ -180,7 +189,7 @@ public enum InstructionsSettings {
     public static func caption(scope: InstructionsScope, edit: InstructionsEditAvailability) -> String {
         switch edit {
         case .available:
-            return "Edit opens an editor in the attached session's terminal."
+            return "Open in editor opens the file in the attached session's terminal."
         case .unavailable(.noProject):
             return "This project is no longer listed."
         case .unavailable(.noAttachedSession):

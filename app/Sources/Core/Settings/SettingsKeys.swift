@@ -22,6 +22,8 @@ public enum SettingsKeyCommand: Equatable {
     case add
     /// K and J while arranging: the highlighted project moves up (-1) or down (+1).
     case moveArrangedRow(Int)
+    /// ⌘S: saves the focused document field, typing in it or not.
+    case save
 }
 
 /// How a Settings press routes.
@@ -44,27 +46,34 @@ public struct SettingsKeyState: Equatable {
     public var editing: Bool
     /// Projects is in arrange mode.
     public var arranging: Bool
+    /// The text being typed in spans lines: Return types a line break instead of ending the typing.
+    public var multiline: Bool
 
-    public init(page: SettingsSection, editing: Bool = false, arranging: Bool = false) {
+    public init(page: SettingsSection, editing: Bool = false, arranging: Bool = false, multiline: Bool = false) {
         self.page = page
         self.editing = editing
         self.arranging = arranging
+        self.multiline = multiline
     }
 }
 
 /// The Settings key model, the same on every page. j and k move between stops, h and l (and ← and →) change the focused stop's
 /// value, Return acts on it, and Esc steps back one level. Typed letters belong to a focused text, search or colour; no letter
 /// starts a search from the normal state. Tab, ⇧Tab, ⌃J, ⌃K and Space take no action. K and J step the sidebar, and [ and ]
-/// switch the agent tabs on Models only. The ⇧⌘ chords are the shared ones, as in every modal.
+/// switch the agent tabs on Models only. The ⇧⌘ chords are the shared ones, as in every modal. ⌘S saves a document field.
+/// In a multi-line field Return types a line break and Esc ends the typing.
 public enum SettingsKeys {
     public static func route(_ press: Keymap.KeyPress, in state: SettingsKeyState) -> SettingsKeyRoute {
         if let direction = Keymap.NavigationChord.direction(for: press) {
             return .command(navigation(direction))
         }
         if press.modifiers.contains(.command) {
+            if Keymap.matches(press, .saveDocument) {
+                return .command(.save)
+            }
             return Keymap.matches(press, .submit) ? .command(.activate) : .passThrough
         }
-        return state.editing ? typedRoute(press) : normalRoute(press, in: state)
+        return state.editing ? typedRoute(press, multiline: state.multiline) : normalRoute(press, in: state)
     }
 
     /// A picker search's own keys inside Settings: `PickerFieldKey`'s, without its Tab. Tab would be a second key out of a search,
@@ -92,12 +101,13 @@ public enum SettingsKeys {
 
     /// The focused text, search or colour takes what it types. Esc leaves it, and Return ends it. Tab, ⇧Tab, ⌃J and ⌃K are
     /// swallowed, so no second key leaves a field.
-    private static func typedRoute(_ press: Keymap.KeyPress) -> SettingsKeyRoute {
+    private static func typedRoute(_ press: Keymap.KeyPress, multiline: Bool) -> SettingsKeyRoute {
         if Keymap.matches(press, .cancel) {
             return .command(.back)
         }
         if Keymap.matches(press, .submit) {
-            return .command(.activate)
+            // A document field takes Return as a line break; Esc ends its typing (⌘Return still does).
+            return multiline ? .typed : .command(.activate)
         }
         return isFieldStep(press) ? .consumed : .typed
     }

@@ -1,0 +1,177 @@
+import AppKit
+import QuestmasterCore
+import SwiftUI
+
+enum FormTextAreaMetrics {
+    /// The text starts this far in from the box, as a one-line field's does.
+    static let inset = NSSize(width: FormFieldMetrics.textInset, height: Space.item)
+    static let font = AppFonts.questLogBody
+}
+
+/// A multi-line text field in the same box as `FormTextField`: window fill, a 1pt border in the field's state look, 12pt text
+/// inset like a control's. The text scrolls inside the box. Every key goes to the text, line breaks included; the page that owns
+/// the field routes the keys that leave it before they get here (`SheetKeyEventMonitor`).
+struct FormTextArea: View {
+    @Binding var text: String
+    var placeholder: String = ""
+    /// A change focuses the field.
+    let focusNonce: Int
+    /// Draws the focused border: the page's keys are on this field.
+    let focused: Bool
+    var isEditable = true
+    /// The field gained or lost the keyboard, as a click or the page's keys do.
+    var onFocusChanged: (Bool) -> Void = { _ in }
+
+    var body: some View {
+        FormTextAreaRepresentable(
+            text: $text,
+            placeholder: placeholder,
+            focusNonce: focusNonce,
+            isEditable: isEditable,
+            onFocusChanged: onFocusChanged
+        )
+        .fieldChrome(focused: focused)
+    }
+}
+
+private struct FormTextAreaRepresentable: NSViewRepresentable {
+    @Binding var text: String
+    let placeholder: String
+    let focusNonce: Int
+    let isEditable: Bool
+    let onFocusChanged: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text, onFocusChanged: onFocusChanged)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
+        scrollView.borderType = .noBorder
+
+        let textView = FormTextAreaTextView()
+        textView.delegate = context.coordinator
+        textView.onFirstResponderChange = { [weak coordinator = context.coordinator] focused in
+            coordinator?.focusChanged(focused)
+        }
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.font = FormTextAreaMetrics.font
+        textView.textColor = AppPalette.textBody
+        textView.drawsBackground = false
+        textView.insertionPointColor = AppPalette.accent
+        textView.textContainerInset = FormTextAreaMetrics.inset
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        textView.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        scrollView.documentView = textView
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.text = $text
+        coordinator.onFocusChanged = onFocusChanged
+        guard let textView = scrollView.documentView as? FormTextAreaTextView else {
+            return
+        }
+        textView.placeholder = placeholder
+        textView.isEditable = isEditable
+        textView.insertionPointColor = AppPalette.accent
+        if textView.string != text {
+            textView.string = text
+        }
+        guard coordinator.consumeFocusNonce(focusNonce) else {
+            return
+        }
+        let allowsFocus = context.environment.modalAllowsFocus
+        DispatchQueue.main.async { [weak textView] in
+            guard allowsFocus(), let textView, let window = textView.window else {
+                return
+            }
+            window.makeFirstResponder(textView)
+            textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var text: Binding<String>
+        var onFocusChanged: (Bool) -> Void
+        private var lastFocusNonce: Int?
+
+        init(text: Binding<String>, onFocusChanged: @escaping (Bool) -> Void) {
+            self.text = text
+            self.onFocusChanged = onFocusChanged
+        }
+
+        /// The first value is the field's starting state, not a request; a later one is.
+        func consumeFocusNonce(_ nonce: Int) -> Bool {
+            defer { lastFocusNonce = nonce }
+            guard let lastFocusNonce else {
+                return false
+            }
+            return lastFocusNonce != nonce
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else {
+                return
+            }
+            text.wrappedValue = textView.string
+            textView.needsDisplay = true
+        }
+
+        func focusChanged(_ focused: Bool) {
+            DispatchQueue.main.async { [onFocusChanged] in
+                onFocusChanged(focused)
+            }
+        }
+    }
+}
+
+private final class FormTextAreaTextView: NSTextView {
+    var onFirstResponderChange: ((Bool) -> Void)?
+
+    var placeholder: String = "" {
+        didSet { needsDisplay = true }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            onFirstResponderChange?(true)
+        }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            onFirstResponderChange?(false)
+        }
+        return resigned
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty, !placeholder.isEmpty else {
+            return
+        }
+        let lead = textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0)
+        let rect = NSRect(x: lead, y: textContainerInset.height, width: bounds.width - lead * 2, height: bounds.height - textContainerInset.height * 2)
+        (placeholder as NSString).draw(in: rect, withAttributes: [
+            .font: FormTextAreaMetrics.font,
+            .foregroundColor: AppPalette.textMeta,
+        ])
+    }
+}

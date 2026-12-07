@@ -325,8 +325,10 @@ enum LogicSelfTests {
         ("testSettingsPagesOpenOnTheirFirstStop", testSettingsPagesOpenOnTheirFirstStop),
         ("testSettingsProjectPageStepsBackToProjects", testSettingsProjectPageStepsBackToProjects),
         ("testSettingsProjectsListNeverEditsAProject", testSettingsProjectsListNeverEditsAProject),
-        ("testSettingsInstructionsPageEditsAndResetsGeneralSlots", testSettingsInstructionsPageEditsAndResetsGeneralSlots),
-        ("testSettingsProjectPageEditsAndClearsItsSlots", testSettingsProjectPageEditsAndClearsItsSlots),
+        ("testSettingsInstructionsPageEditsSavesAndResetsGeneralSlots", testSettingsInstructionsPageEditsSavesAndResetsGeneralSlots),
+        ("testSettingsInstructionsConflictsAreSettledByTheUser", testSettingsInstructionsConflictsAreSettledByTheUser),
+        ("testSettingsInstructionsOverLimitTextCannotBeSaved", testSettingsInstructionsOverLimitTextCannotBeSaved),
+        ("testSettingsProjectPageEditsAndClearsItsSharedInstructions", testSettingsProjectPageEditsAndClearsItsSharedInstructions),
         ("testDisplaySettingsKeyboardFocusAndCommandPersistence", testDisplaySettingsKeyboardFocusAndCommandPersistence),
         ("testTrackerSettingsApplyAndPersistSpriteSizes", testTrackerSettingsApplyAndPersistSpriteSizes),
         ("testTmuxSettingsRendersAtSheetSize", testTmuxSettingsRendersAtSheetSize),
@@ -10910,17 +10912,94 @@ enum LogicSelfTests {
         try expect(model.tmux.details?.focusedAction == TmuxSettingsAction.allCases.first, "Tmux should open on its first action")
     }
 
-    /// A runtime with one attached master, a project with a saved shared file, and a general master file.
-    private static func instructionsFixture() -> (runtime: RuntimeStore, client: StubMutationClient, model: SettingsSheetModel, dismissed: () -> Bool) {
-        let runtime = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "qm-m1")
+    /// A backend that keeps instruction files: it answers reads from them, saves a write that is based on the file's rev and
+    /// refuses any other with the conflict code, and removes a file on reset. `changeBehindTheApp` edits a file without a
+    /// snapshot, as another writer would.
+    private final class InstructionsRoutingClient: ServeMutationSending {
+        struct File {
+            var text: String
+            var rev: String
+            var exists: Bool
+            var isDefault: Bool
+        }
+
+        var files: [String: File] = [
+            "shared|": File(text: "", rev: "", exists: false, isDefault: false),
+            "master|": File(text: "Master text.\n", rev: "m1", exists: true, isDefault: false),
+            "worker|": File(text: "Built-in worker default.\n", rev: "", exists: false, isDefault: true),
+            "shared|/p/alpha": File(text: "Alpha text.\n", rev: "a1", exists: true, isDefault: false),
+        ]
+        private(set) var sentRequests: [ServeMutationRequest] = []
+        private var revCounter = 0
+
+        static func key(_ audience: String, _ projectID: String?) -> String {
+            "\(audience)|\(projectID ?? "")"
+        }
+
+        func reads() -> [ServeMutationRequest] {
+            sentRequests.filter { $0.method == "instructions.read" }
+        }
+
+        func writes() -> [ServeMutationRequest] {
+            sentRequests.filter { $0.method == "instructions.write" }
+        }
+
+        func changeBehindTheApp(_ audience: String, projectID: String? = nil, text: String, rev: String) {
+            files[Self.key(audience, projectID)] = File(text: text, rev: rev, exists: true, isDefault: false)
+        }
+
+        func send(_ request: ServeMutationRequest, completion: @escaping (Result<ServeMutationAck, Error>) -> Void) {
+            sentRequests.append(request)
+            let key = Self.key(request.data["audience"] ?? "", request.data["project_id"])
+            switch request.method {
+            case "instructions.read":
+                guard let file = files[key] else {
+                    completion(.failure(ServeClientError.protocolError("no such slot")))
+                    return
+                }
+                completion(.success(ServeMutationAck(data: [
+                    "audience": request.data["audience"] ?? "", "text": file.text, "exists": file.exists, "default": file.isDefault,
+                    "rev": file.rev, "bytes": file.text.utf8.count, "limit_bytes": 8192,
+                ])))
+            case "instructions.write":
+                guard var file = files[key], file.rev == request.verbatim["base_rev"] else {
+                    completion(.failure(ServeClientError.coded(message: "the file changed since it was read", code: instructionsConflictCode)))
+                    return
+                }
+                revCounter += 1
+                file = File(text: request.verbatim["text"] ?? "", rev: "w\(revCounter)", exists: true, isDefault: false)
+                files[key] = file
+                completion(.success(ServeMutationAck(data: ["audience": request.data["audience"] ?? "", "rev": file.rev])))
+            case "instructions.reset":
+                files[key] = key.hasPrefix("shared|") ? File(text: "", rev: "", exists: false, isDefault: false)
+                    : File(text: "Built-in \(key.prefix(6)) default.\n", rev: "", exists: false, isDefault: true)
+                completion(.success(ServeMutationAck(data: ["audience": request.data["audience"] ?? ""])))
+            default:
+                completion(.success(ServeMutationAck(data: nil)))
+            }
+        }
+    }
+
+    /// The snapshot the instructions tests start from: one attached master, a project with a saved shared file (rev a1) and a
+    /// general master file (rev m1). `masterRev` and `alphaRev` move a file's rev, as a change on disk would.
+    private static func instructionsSnapshot(masterRev: String = "m1", alphaRev: String = "a1") -> RuntimeUpdate {
         let master = TrackerSession(id: "qm-m1", title: "Main", repoName: "Alpha", role: "master", parentID: "")
-        let alpha = TrackerProject(id: "/p/alpha", name: "alpha", path: "/p/alpha", instructions: InstructionsPresence(shared: true))
-        runtime.apply(RuntimeUpdate(tracker: TrackerSnapshot(
+        let alpha = TrackerProject(
+            id: "/p/alpha", name: "alpha", path: "/p/alpha",
+            instructions: InstructionsPresence(shared: true), instructionsRevs: InstructionsRevs(shared: alphaRev)
+        )
+        return RuntimeUpdate(tracker: TrackerSnapshot(
             repos: [TrackerRepo(id: "/p/alpha", name: "Alpha", color: "indigo", sessions: [master])],
             projects: [alpha],
-            instructions: InstructionsPresence(master: true)
-        )))
-        let client = StubMutationClient(result: .success(ServeMutationAck(data: nil)))
+            instructions: InstructionsPresence(master: true),
+            instructionsRevs: InstructionsRevs(master: masterRev)
+        ))
+    }
+
+    private static func instructionsFixture() -> (runtime: RuntimeStore, client: InstructionsRoutingClient, model: SettingsSheetModel, dismissed: () -> Bool) {
+        let runtime = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "qm-m1")
+        runtime.apply(instructionsSnapshot())
+        let client = InstructionsRoutingClient()
         var dismissed = false
         let model = SettingsSheetModel(
             presentation: SettingsSheetPresentation(mutationClient: client, modelClient: nil, effortClient: nil, runtime: runtime),
@@ -10929,77 +11008,166 @@ enum LogicSelfTests {
         return (runtime, client, model, { dismissed })
     }
 
-    /// The Instructions page opens on Shared's Edit. j moves to a row, l to its Clear or Reset when the slot has a file, and
-    /// Return on it asks first: nothing is sent until the confirmation is answered. Edit opens the editor in the attached
-    /// session and closes Settings.
-    private static func testSettingsInstructionsPageEditsAndResetsGeneralSlots() throws {
+    /// The Instructions page opens on Shared's field and reads the three slots. Return enters the field, where Return is a line
+    /// break and Esc leaves it with the text kept; the text survives leaving the page; ⌘S saves it over the rev it was read at.
+    /// An untouched default is no draft. Reset asks first, and Open in editor opens the editor and closes Settings.
+    private static func testSettingsInstructionsPageEditsSavesAndResetsGeneralSlots() throws {
         let fixture = instructionsFixture()
         let model = fixture.model
         let page = model.instructionsPage
+        let client = fixture.client
         model.selectSection(.instructions)
-        try expect(page.focus == .first, "the Instructions page should open on Shared's Edit")
-        try expect(page.rows.map(\.stateLabel) == ["empty", "custom", "default"], "the general rows should read the snapshot, got \(page.rows.map(\.stateLabel))")
+        try expect(page.focus == .first, "the Instructions page should open on Shared's field")
+        try waitForMainQueue("the three slots' reads", until: { client.reads().count == 3 && page.actions.state(of: .worker, scope: .general).isLoaded })
+        try expect(page.rows.map(\.stateLabel) == ["empty", "custom", "default"], "the general rows should read the files, got \(page.rows.map(\.stateLabel))")
+        try expect(page.actions.state(of: .worker, scope: .general).text == "Built-in worker default.\n", "a general worker slot with no file should show the default")
+        try expect(page.actions.state(of: .worker, scope: .general).parts(hasFile: false, canOpenEditor: true) == [.field, .openEditor],
+                   "an untouched default offers no Save and no Reset")
 
-        try expect(model.handle(try keyEvent("l", keyCode: 37)) && page.focus == .first, "l on a row with no file should stay on Edit")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && page.actions.typing == .shared, "Return on the field should enter it")
+        try expect(!model.handle(try keyEvent("\r", keyCode: 36)), "Return inside the field should be left to the field, as a line break")
+        try expect(!model.handle(try keyEvent("j", keyCode: 38)), "j inside the field should be typed")
+        page.actions.setText("Be brief.\nBe kind.\n", audience: .shared, scope: .general)
+        let typed = page.actions.state(of: .shared, scope: .general)
+        try expect(typed.isDirty && typed.pendingLabel == "unsaved", "typing should make an unsaved draft")
+        try expect(page.parts(of: .shared) == [.field, .revert, .save, .openEditor], "a draft should offer Revert and Save, got \(page.parts(of: .shared))")
+        try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && page.actions.typing == nil && !fixture.dismissed(), "Esc should leave the field, not close Settings")
+        try expect(page.actions.state(of: .shared, scope: .general).isDirty, "Esc should keep the draft")
+
+        model.selectSection(.display)
+        model.selectSection(.instructions)
+        try pumpOneMainRunLoopTurn()
+        try expect(page.actions.state(of: .shared, scope: .general).text == "Be brief.\nBe kind.\n", "the draft should survive leaving the page")
+        try expect(client.reads().count == 3, "coming back should not read a slot again, got \(client.reads().count) reads")
+        let reopened = SettingsSheetModel(
+            presentation: SettingsSheetPresentation(mutationClient: client, modelClient: nil, effortClient: nil, runtime: fixture.runtime),
+            dismiss: {}
+        )
+        try expect(reopened.instructionsPage.actions.state(of: .shared, scope: .general).isDirty == false,
+                   "a sheet made without the presenter's store keeps its own drafts")
+
+        try expect(model.handle(try keyEvent("s", keyCode: 1, modifierFlags: .command)), "⌘S should save")
+        try waitForMainQueue("the save's reply", until: { !page.actions.state(of: .shared, scope: .general).isDirty && client.writes().count == 1 })
+        try expect(client.writes().first?.data == ["audience": "shared"], "a general save should name the audience alone")
+        try expect(client.writes().first?.verbatim == ["text": "Be brief.\nBe kind.\n", "base_rev": ""], "a save should carry the text as typed and the rev it was read at")
+        try expect(page.rows.first?.stateLabel == "custom", "a saved first slot should read custom")
+
+        // Reset the master slot: it asks first and sends nothing until confirmed.
         try expect(model.handle(try keyEvent("j", keyCode: 38)) && page.focus.audience == .master, "j should move to the Master row")
-        try expect(model.handle(try keyEvent("l", keyCode: 37)) && page.focus.action == .clear, "l should reach Reset on a row with a file")
+        try expect(model.handle(try keyEvent("l", keyCode: 37)) && page.focus.part == .remove, "l should reach Reset on a row with a file, got \(page.focus.part)")
         try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should act on Reset")
-        try expect(fixture.client.sentRequests.isEmpty, "Reset should wait for its confirmation")
         guard let confirmation = page.actions.confirmation else {
             throw TestFailure("Return on Reset should open the confirmation")
         }
         try expect(confirmation.spec.action == .resetInstructions, "the general master slot should confirm a reset")
-        page.actions.finishRemove(confirmation, confirmed: false)
-        try expect(fixture.client.sentRequests.isEmpty, "a declined confirmation should send nothing")
+        try expect(!client.sentRequests.contains { $0.method == "instructions.reset" }, "Reset should wait for its confirmation")
+        page.actions.finishRemove(confirmation, confirmed: true)
+        try waitForMainQueue("the reset", until: { page.actions.state(of: .master, scope: .general).hasFile == false && page.actions.state(of: .master, scope: .general).isLoaded })
+        try expect(client.sentRequests.contains { $0.method == "instructions.reset" && $0.data == ["audience": "master"] }, "an accepted reset should send instructions.reset for the audience")
+        try expect(page.actions.state(of: .master, scope: .general).text.hasPrefix("Built-in master"), "a reset slot should show its default again")
+        try expect(page.focus == InstructionsStop(audience: .master), "after a reset the keys should stay on the row's field")
 
-        page.actions.requestRemove(.master, scope: .general, projectName: nil)
-        guard let accepted = page.actions.confirmation else {
-            throw TestFailure("the confirmation should open again")
-        }
-        page.actions.finishRemove(accepted, confirmed: true)
-        try pumpOneMainRunLoopTurn()
-        try expect(fixture.client.sentRequests.map(\.method) == ["instructions.reset"], "an accepted reset should send instructions.reset")
-        try expect(fixture.client.sentRequests.first?.data == ["audience": "master"], "a general reset should name the audience alone")
-        try expect(page.focus == InstructionsStop(audience: .master), "after a reset the keys should stay on the row's Edit")
-
-        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should act on Edit")
-        try pumpOneMainRunLoopTurn()
-        try expect(fixture.client.sentRequests.last?.method == "instructions.edit", "Edit should send instructions.edit")
-        try expect(fixture.client.sentRequests.last?.data == ["audience": "master", "session_id": "qm-m1"], "a general edit should name the audience and the attached session")
-        try expect(fixture.dismissed(), "an opened editor should close Settings")
+        page.perform(InstructionsStop(audience: .master, part: .openEditor))
+        try waitForMainQueue("the editor to open", until: { fixture.dismissed() })
+        let edit = client.sentRequests.last { $0.method == "instructions.edit" }
+        try expect(edit?.data == ["audience": "master", "session_id": "qm-m1"],
+                   "Open in editor should send instructions.edit for the audience and the attached session")
     }
 
-    /// A project's page holds its three slots between the colour and the Delete row, with the same keys and confirmation.
-    private static func testSettingsProjectPageEditsAndClearsItsSlots() throws {
+    /// A file that changed on disk under an unsaved draft is a conflict, whether the snapshot's rev says so or a save finds
+    /// out; with no draft the field just refreshes. The conflict is settled by loading the file's text or by overwriting.
+    private static func testSettingsInstructionsConflictsAreSettledByTheUser() throws {
+        let fixture = instructionsFixture()
+        let model = fixture.model
+        let page = model.instructionsPage
+        let client = fixture.client
+        let runtime = fixture.runtime
+        model.selectSection(.instructions)
+        try waitForMainQueue("the reads", until: { page.actions.state(of: .master, scope: .general).isLoaded })
+
+        // No draft: a changed file refreshes the field.
+        client.changeBehindTheApp("master", text: "Refreshed.\n", rev: "m2")
+        runtime.apply(instructionsSnapshot(masterRev: "m2"))
+        try waitForMainQueue("the refresh", until: { page.actions.state(of: .master, scope: .general).text == "Refreshed.\n" })
+        try expect(!page.actions.state(of: .master, scope: .general).isConflicted, "a clean field should refresh without a conflict")
+
+        // A draft: the same change raises a conflict and keeps the draft.
+        page.actions.setText("Mine.\n", audience: .master, scope: .general)
+        client.changeBehindTheApp("master", text: "Theirs.\n", rev: "m3")
+        runtime.apply(instructionsSnapshot(masterRev: "m3"))
+        try waitForMainQueue("the conflict", until: { page.actions.state(of: .master, scope: .general).isConflicted })
+        var master = page.actions.state(of: .master, scope: .general)
+        try expect(master.text == "Mine.\n" && master.pendingLabel == "conflict" && master.conflict?.text == "Theirs.\n", "a conflict should keep the draft and hold the file's text")
+        try expect(page.parts(of: .master).contains(.loadFile) && page.parts(of: .master).contains(.overwrite) && !page.parts(of: .master).contains(.save),
+                   "a conflict should offer its two choices in place of Save, got \(page.parts(of: .master))")
+        page.perform(InstructionsStop(audience: .master, part: .loadFile))
+        master = page.actions.state(of: .master, scope: .general)
+        try expect(master.text == "Theirs.\n" && !master.isConflicted && !master.isDirty, "loading the file's text should drop the draft and the conflict")
+
+        // A save that finds the file changed: no snapshot said so, the backend's refusal does.
+        page.actions.setText("Mine again.\n", audience: .master, scope: .general)
+        client.changeBehindTheApp("master", text: "Theirs again.\n", rev: "m4")
+        page.perform(InstructionsStop(audience: .master, part: .save))
+        try waitForMainQueue("the refused save's read", until: { page.actions.state(of: .master, scope: .general).isConflicted })
+        try expect(page.actions.state(of: .master, scope: .general).error == nil, "a conflicting save should show a conflict, not an error")
+        try expect(client.writes().last?.verbatim["base_rev"] == "m3", "the refused save was based on the rev it was read at")
+        page.perform(InstructionsStop(audience: .master, part: .overwrite))
+        try waitForMainQueue("the overwrite", until: { !page.actions.state(of: .master, scope: .general).isDirty && client.writes().count == 2 })
+        try expect(client.writes().last?.verbatim == ["text": "Mine again.\n", "base_rev": "m4"], "an overwrite should save the draft over the file's rev")
+        try expect(client.files["master|"]?.text == "Mine again.\n", "the overwrite should be on disk")
+    }
+
+    /// Text over 8 KiB can't be saved: Save is gone, the counter reports bytes, and a refused save shows its reason.
+    private static func testSettingsInstructionsOverLimitTextCannotBeSaved() throws {
+        let fixture = instructionsFixture()
+        let page = fixture.model.instructionsPage
+        fixture.model.selectSection(.instructions)
+        try waitForMainQueue("the reads", until: { page.actions.state(of: .shared, scope: .general).isLoaded })
+        page.actions.setText(String(repeating: "x", count: 8193), audience: .shared, scope: .general)
+        let state = page.actions.state(of: .shared, scope: .general)
+        try expect(state.isOverLimit && !state.canSave && state.validationError != nil, "over-limit text should have a validation error")
+        try expect(!page.parts(of: .shared).contains(.save), "Save should not be offered over the limit")
+        try expect(fixture.model.handle(try keyEvent("s", keyCode: 1, modifierFlags: .command)), "⌘S should be taken")
+        try pumpOneMainRunLoopTurn()
+        try expect(fixture.client.writes().isEmpty, "⌘S over the limit should send nothing")
+    }
+
+    /// A project's page holds one slot, "Shared instructions", between the colour and the Delete row, with the same keys: j
+    /// reaches its field, Return enters it, ⌘S saves it for the project, and Clear asks first.
+    private static func testSettingsProjectPageEditsAndClearsItsSharedInstructions() throws {
         let fixture = instructionsFixture()
         let model = fixture.model
         let settings = model.projectSettings
+        let client = fixture.client
         model.selectSection(.project("/p/alpha"))
+        try waitForMainQueue("the project's slot", until: { settings.instructions.state(of: .shared, scope: settings.instructionsScope).isLoaded })
+        try expect(client.reads().contains { $0.data == ["audience": "shared", "project_id": "/p/alpha"] }, "the page should read the project's slot")
+        try expect(!client.reads().contains { $0.data["audience"] == "master" || $0.data["audience"] == "worker" }, "a project has no other slot to read")
         try expect(model.handle(try keyEvent("j", keyCode: 38)) && settings.focus == .color, "j should reach the colour")
-        try expect(model.handle(try keyEvent("j", keyCode: 38)) && settings.focus == .instructions(InstructionsStop(audience: .shared)), "j should reach Shared's Edit")
-        try expect(model.handle(try keyEvent("l", keyCode: 37)) && settings.focus == .instructions(InstructionsStop(audience: .shared, action: .clear)),
-                   "l should reach Clear on a slot with a file")
-        try expect(model.handle(try keyEvent("j", keyCode: 38)) && settings.focus == .instructions(InstructionsStop(audience: .master)),
-                   "j should land on Master's Edit, which has no file")
-        try expect(model.handle(try keyEvent("k", keyCode: 40)) && settings.focus == .instructions(InstructionsStop(audience: .shared)), "k should return to Shared's Edit")
-        try expect(model.handle(try keyEvent("\r", keyCode: 36)), "Return should act on Edit")
-        try pumpOneMainRunLoopTurn()
-        try expect(fixture.client.sentRequests.last?.data == ["audience": "shared", "project_id": "/p/alpha", "session_id": "qm-m1"],
-                   "a project edit should name the audience, project and session")
+        try expect(model.handle(try keyEvent("j", keyCode: 38)) && settings.focus == .instructions(InstructionsStop(audience: .shared)), "j should reach the shared instructions field")
+        try expect(model.handle(try keyEvent("\r", keyCode: 36)) && settings.instructions.typing == .shared, "Return should enter the field")
+        try expect(!model.handle(try keyEvent("\r", keyCode: 36)), "Return inside the field should be a line break")
+        settings.instructions.setText("Alpha text.\nMore.\n", audience: .shared, scope: settings.instructionsScope)
+        try expect(settings.instructionsParts(of: .shared) == [.field, .revert, .save, .remove, .openEditor],
+                   "a draft with a file should offer Revert, Save, Clear and Open in editor, got \(settings.instructionsParts(of: .shared))")
+        try expect(model.handle(try keyEvent("\u{1B}", keyCode: 53)) && settings.instructions.typing == nil && model.section == .project("/p/alpha"),
+                   "Esc should leave the field and stay on the page")
+        try expect(model.handle(try keyEvent("l", keyCode: 37)) && settings.focus == .instructions(InstructionsStop(audience: .shared, part: .revert)), "l should reach Revert")
+        try expect(model.handle(try keyEvent("s", keyCode: 1, modifierFlags: .command)), "⌘S should save")
+        try waitForMainQueue("the save", until: { client.writes().count == 1 && !settings.instructions.state(of: .shared, scope: settings.instructionsScope).isDirty })
+        try expect(client.writes().first?.data == ["audience": "shared", "project_id": "/p/alpha"], "a project save should name the audience and the project")
+        try expect(client.writes().first?.verbatim == ["text": "Alpha text.\nMore.\n", "base_rev": "a1"], "a project save should carry the text and the rev it was read at")
 
-        settings.performInstructions(InstructionsStop(audience: .shared, action: .clear))
+        settings.performInstructions(InstructionsStop(audience: .shared, part: .remove))
         guard let confirmation = settings.instructions.confirmation else {
             throw TestFailure("Clear should open the confirmation")
         }
         try expect(confirmation.spec.action == .clearInstructions && confirmation.spec.title == "Clear alpha's shared instructions?", "the confirmation should name the project's slot, got \(confirmation.spec.title)")
         settings.instructions.finishRemove(confirmation, confirmed: true)
-        try pumpOneMainRunLoopTurn()
-        try expect(fixture.client.sentRequests.last?.method == "instructions.reset" && fixture.client.sentRequests.last?.data == ["audience": "shared", "project_id": "/p/alpha"],
+        try waitForMainQueue("the clear", until: { client.sentRequests.contains { $0.method == "instructions.reset" } })
+        try expect(client.sentRequests.last { $0.method == "instructions.reset" }?.data == ["audience": "shared", "project_id": "/p/alpha"],
                    "an accepted clear should send instructions.reset with the project")
-
-        let noFile = InstructionsStop(audience: .worker, action: .clear)
-        settings.performInstructions(noFile)
-        try expect(settings.instructions.confirmation == nil, "a slot with no file has nothing to clear")
+        try waitForMainQueue("the slot's re-read", until: { settings.instructions.state(of: .shared, scope: settings.instructionsScope).hasFile == false })
     }
 
     /// Return opens a project's page from the list, and the sidebar keeps Projects selected while it is open. Esc goes back to

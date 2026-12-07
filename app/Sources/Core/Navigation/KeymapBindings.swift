@@ -58,6 +58,8 @@ extension Keymap {
         // Sheets and forms
         case submit
         case createFromPrompt
+        /// ⌘S: saves the focused document field (an instructions slot in Settings).
+        case saveDocument
         case attachQuestFiles
         case cancel
         case tab
@@ -133,6 +135,7 @@ extension Keymap {
 
         case .submit: return [.code(36), .code(76), .code(36, [.command]), .code(76, [.command])]
         case .createFromPrompt: return [.character("s", [.control])]
+        case .saveDocument: return [.character("s", [.command])]
         case .attachQuestFiles: return [.character("A", [.command])]
         case .cancel: return [.code(53), .character("[", [.control])]
         case .tab: return [.code(48)]

@@ -78,3 +78,10 @@ memory switches.
   that file already exists (the old note then stays, and the log says so). `memory/settings.json` is
   dropped, and the old directories are removed once empty. It is idempotent, logs each move to stderr,
   and a failure is a warning, never a failed command.
+- **App editors** (Settings > Instructions, and a project's page for its one "Shared instructions" slot): each slot shows
+  its text in a multi-line field. Decisions are `InstructionsEditorState` in Core (loaded text and rev, unsaved text, conflict,
+  limit, which buttons show); `InstructionsEditorStore` in the App target sends `instructions.read` and `instructions.write`
+  and is held by the Settings presenter, so unsaved text survives closing Settings while the app runs. A changed snapshot rev
+  refreshes a clean field and raises a conflict over unsaved text; a write refused with `instructions_conflict` does the same.
+  The mutation client carries the envelope's `error_code` as `ServeClientError.coded`, and a write's `text` and `base_rev` go
+  as `ServeMutationRequest.verbatim`, which is never trimmed.

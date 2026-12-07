@@ -44,13 +44,13 @@ final class ProjectSettingsModel: ObservableObject {
     private let mutationClient: ServeMutationSending
     private var instructionsChanges: AnyCancellable?
 
-    init(runtime: RuntimeStore, mutationClient: ServeMutationSending) {
+    init(runtime: RuntimeStore, mutationClient: ServeMutationSending, instructionsStore: InstructionsEditorStore) {
         self.runtime = runtime
         self.mutationClient = mutationClient
-        instructions = InstructionsActionsModel(runtime: runtime, mutationClient: mutationClient)
+        instructions = InstructionsActionsModel(runtime: runtime, mutationClient: mutationClient, store: instructionsStore)
         instructionsChanges = instructions.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         instructions.onRemoved = { [weak self] audience in
-            // The slot has no file now, so its Clear is gone: the keys stay on its Edit.
+            // The slot has no file now, so its Clear is gone: the keys stay on its field.
             self?.focus = .instructions(InstructionsStop(audience: audience))
         }
     }
@@ -65,27 +65,44 @@ final class ProjectSettingsModel: ObservableObject {
         project?.instructions ?? .none
     }
 
-    /// The instructions action the keys are on, nil when they are on another stop.
-    func focusedInstructionsStop(for audience: InstructionsAudience) -> InstructionsAction? {
-        guard case .instructions(let stop) = focus, stop.audience == audience else {
-            return nil
-        }
-        return stop.resolved(presence: instructionsPresence).action
+    /// The project's one row, for the shared audience, as the page draws it.
+    var instructionsRow: InstructionsSlotRow {
+        instructions.row(.shared, scope: instructionsScope)
     }
 
-    /// An instructions row's action: the keys go to it, and it acts.
+    func instructionsParts(of audience: InstructionsAudience) -> [InstructionsPart] {
+        instructions.parts(of: audience, scope: instructionsScope)
+    }
+
+    /// The instructions part the keys are on, nil when they are on another stop.
+    var focusedInstructionsPart: InstructionsPart? {
+        guard case .instructions(let stop) = focus else {
+            return nil
+        }
+        return stop.resolved(parts: instructionsParts(of: stop.audience)).part
+    }
+
+    /// An instructions part: the keys go to it, and it acts.
     func performInstructions(_ stop: InstructionsStop) {
         focusByClick(.instructions(stop))
         act(on: stop)
     }
 
     private func act(on stop: InstructionsStop) {
-        switch stop.action {
-        case .edit:
-            instructions.edit(stop.audience, scope: instructionsScope)
-        case .clear:
-            instructions.requestRemove(stop.audience, scope: instructionsScope, projectName: project?.name)
+        instructions.perform(stop.part, audience: stop.audience, scope: instructionsScope, projectName: project?.name)
+    }
+
+    /// ⌘S: saves the project's slot.
+    func saveInstructions() {
+        instructions.save(.shared, scope: instructionsScope)
+    }
+
+    /// The text field gained or lost the keyboard: a click into it puts the keys on it.
+    func instructionsFieldFocusChanged(editing: Bool) {
+        if editing {
+            focusByClick(.instructions(InstructionsStop(audience: .shared)))
         }
+        instructions.fieldFocusChanged(.shared, editing: editing)
     }
 
     /// The page's project as the snapshot lists it: nil once it is no longer listed.
@@ -96,9 +113,9 @@ final class ProjectSettingsModel: ObservableObject {
         return runtime.snapshot.tracker.projects.first { $0.id == projectID }
     }
 
-    /// Whether the focused stop takes typed text: the name while it is typed in, or the colour's search.
+    /// Whether the focused stop takes typed text: the name while it is typed in, the colour's search, or the instructions text.
     var isEditing: Bool {
-        isTypingName || color.mode == .search
+        isTypingName || color.mode == .search || instructions.typing != nil
     }
 
     /// Shows a project's page: its fields start from the project's values, its name is the focused stop, and no text takes the
@@ -112,6 +129,8 @@ final class ProjectSettingsModel: ObservableObject {
         focus = .first
         isTypingName = false
         errorMessage = nil
+        instructions.endTyping()
+        instructions.show(instructionsScope)
     }
 
     /// Leaves the page for another one: a name or a colour still being typed is saved first.
@@ -122,6 +141,7 @@ final class ProjectSettingsModel: ObservableObject {
     /// Leaves the focused text: a name being typed is saved, and a colour search ends on the colour its highlight shows.
     func leaveEditing() {
         leaveNameTyping()
+        instructions.endTyping()
         if color.mode == .search {
             let before = color.mode
             commitColor()
@@ -159,7 +179,7 @@ final class ProjectSettingsModel: ObservableObject {
 
     /// j and k: the next or previous stop. The sheet has already ended any typing a navigation chord would leave.
     func moveStop(by delta: Int) {
-        focus = focus.moved(by: delta, presence: instructionsPresence)
+        focus = focus.moved(by: delta, parts: instructionsParts(of:))
     }
 
     /// Return on the focused stop: the name enters typing, the colour starts its search, an Instructions row runs its Edit or
@@ -174,7 +194,7 @@ final class ProjectSettingsModel: ObservableObject {
             color.startSearch(.editCurrent)
             colorFocus.follow(from: before, to: color.mode)
         case .instructions(let stop):
-            act(on: stop.resolved(presence: instructionsPresence))
+            act(on: stop.resolved(parts: instructionsParts(of: stop.audience)))
         case .delete:
             requestDelete()
         }
@@ -254,12 +274,12 @@ final class ProjectSettingsModel: ObservableObject {
         commitColor()
     }
 
-    /// h and l on an Instructions row: its other action, Clear when the slot has a file. Nothing on another stop.
-    func shiftInstructionsAction(_ step: Int) {
+    /// h and l on the Instructions row: its field or one of its buttons. Nothing on another stop.
+    func shiftInstructionsPart(_ step: Int) {
         guard case .instructions(let stop) = focus else {
             return
         }
-        focus = .instructions(stop.shifted(by: step, presence: instructionsPresence))
+        focus = .instructions(stop.shifted(by: step, parts: instructionsParts(of: stop.audience)))
     }
 
     /// A click on the colour's swatch cycled it: the pick saves, as a key's would.
