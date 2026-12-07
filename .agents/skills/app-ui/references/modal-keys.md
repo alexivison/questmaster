@@ -41,8 +41,8 @@ button; Esc is Cancel. It opens on Save all, never on Discard. While Save all wa
   leaves the field keeping its unsaved text, and ⌘S saves the focused field on the Instructions page and a project's page.
   Between fields, j and k move rows and h and l move along a row's buttons (Revert, Save, Load file, Overwrite, Clear or
   Reset, Open in editor).
-- Each page opens on its first stop: Agents on the hand-off limit, Instructions and Projects on their first row, Tmux on its
-  first performable action, a project's page on its name. j and k follow the page top to bottom: on Agents the limit, the
+- Each page opens on its top-most stop, also when Settings first opens: Agents on the hand-off limit, Instructions and
+  Projects on their first row, Tmux on Restart (even while sessions block it), a project's page on its name. j and k follow the page top to bottom: on Agents the limit, the
   budget, the Enabled switch, then the Master and Worker model and effort fields; on Tmux Restart, Open, Reveal, Check, Reload.
   Esc from a project's page returns to Projects with that project's row highlighted.
 - **The Quest Log** applies the rule per focused part: its filter is a text field, its list is a list

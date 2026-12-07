@@ -3425,8 +3425,8 @@ enum RenderPreview {
             dismiss: {}
         )
         model.selectSection(.projects)
-        model.projects.highlightRow(2)
         if arranging {
+            model.projects.highlightRow(2)
             model.projects.beginArrange()
         }
         return SettingsSheetView(model: model)
@@ -3520,7 +3520,6 @@ enum RenderPreview {
                 InstructionsPreviewClient.projectText + "Open draft PRs only.\n", audience: .shared, scope: model.projectSettings.instructionsScope
             )
             model.selectSection(.projects)
-            model.projects.highlightRow(1)
         }
         return (SettingsSheetView(model: model), settle)
     }

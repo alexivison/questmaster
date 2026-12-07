@@ -10882,10 +10882,10 @@ enum LogicSelfTests {
         )
         model.tmux.details = TmuxSettingsModel(status: status)
         model.selectSection(.tmux)
-        try expect(model.handle(down) && model.tmux.details?.focusedAction == .reveal, "j should move the Tmux highlight from Open to Reveal")
+        try expect(model.handle(down) && model.tmux.details?.focusedAction == .openEditor, "j should move the Tmux highlight from Restart to Open")
         model.selectSection(.display)
         model.selectSection(.tmux)
-        try expect(model.tmux.details?.focusedAction == .openEditor, "Tmux should open on its first action that can run (Restart waits for an empty server)")
+        try expect(model.tmux.details?.focusedAction == .restart, "Tmux should open on its top action, Restart, even while sessions block it")
     }
 
     /// A backend that keeps instruction files: it answers reads from them, saves a write that is based on the file's rev and
@@ -11510,18 +11510,21 @@ enum LogicSelfTests {
         model.selectTab(codexIndex)
 
         let down = try keyEvent("j", keyCode: 38)
-        for _ in 0..<RoleDefaultsSettingsModel.focusableFieldCount {
-            try expect(model.handle(down), "j should move down the agent's form")
-        }
         try expect(model.healthStop == .limit && !model.isAvailabilityToggleFocused(for: "codex"),
-                   "j after the last role field should reach the Session health limit")
+                   "Agents should open on its top stop, the Session health limit")
         try expect(model.handle(down) && model.healthStop == .budget && !model.isAvailabilityToggleFocused(for: "codex"),
                    "j after the Session health limit should reach the Session health budget")
         try expect(model.handle(down) && model.isAvailabilityToggleFocused(for: "codex") && model.healthStop == nil,
                    "j after the Session health budget should reach the switch")
         try expect(model.handle(down) && !model.isAvailabilityToggleFocused(for: "codex"),
-                   "j from the switch should return to the first role field")
+                   "j from the switch should reach the first role field")
         try expect(model.state.focusedRoleIndex == 0 && model.state.focusedField == .model, "Master Model should be the first role field")
+        for _ in 1..<RoleDefaultsSettingsModel.focusableFieldCount {
+            try expect(model.handle(down), "j should move down the agent's form")
+        }
+        try expect(model.handle(down) && model.healthStop == .limit && !model.isAvailabilityToggleFocused(for: "codex"),
+                   "j after the last role field should wrap to the Session health limit")
+        model.focus(role: "master", field: .model)
 
         model.state.setModelOptions([SessionModelOption(id: "example-model", label: "Example")], defaultModel: "example-model", agent: "codex", role: "master")
         model.search(role: "master", field: .model)

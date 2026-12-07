@@ -28,13 +28,10 @@ enum SettingsMetrics {
     static let rowSpacing = Space.section
     /// The key cursor's fill reaches this far past the column's edge on each side, so the column scrolls inside a frame that wide.
     static let cursorReach = Space.item
-    /// A field's width in a row, and in a grid, and the height of every one-line field and stepper here.
+    /// A field's width in a row, and the height of every one-line field and stepper here.
     static let fieldWidth: CGFloat = 280
-    static let gridFieldWidth: CGFloat = 200
     static let stepperWidth: CGFloat = 200
     static let fieldHeight = ControlHeight.control
-    /// A grid's columns: the label, then one field per role, 15 apart.
-    static let gridColumnSpacing = Space.item + Space.row
     /// The segmented choice's pills, 80 wide and 5 apart.
     static let segmentWidth: CGFloat = 80
     static let segmentSpacing = Space.row
