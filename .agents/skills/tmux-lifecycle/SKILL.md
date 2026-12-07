@@ -5,7 +5,7 @@ description: For working on the Questmaster codebase itself (not for users of th
 
 # Questmaster tmux routing and session lifecycle
 
-The always-needed tmux rules (name the server and the exact session on every call, `tmux.SessionTarget`, the pane by its `NewSession` ID, TMUX variables stripped, the default server has no operational route) are in the root `AGENTS.md`. This file holds the detail behind them. When it and the live code disagree, trust the code. The worker guard (hooks, rules, grants) is in `references/worker-guard.md`: read it before changing `internal/guard` or the guard hooks.
+The always-needed tmux rules (name the server and the exact session on every call, `tmux.SessionTarget`, the pane by its `NewSession` ID, TMUX variables stripped, the default server has no operational route) are in the root `AGENTS.md`. This file holds the detail behind them. When it and the live code disagree, trust the code. The worker guard (hooks, rules, grants) is in `references/worker-guard.md`: read it before changing `internal/guard` or the guard hooks. `Store.DiscoverSessions` decodes a manifest only when its file changed: read `references/manifest-cache.md` before changing it or `Manifest`.
 
 - **Every tmux call names its server and its session exactly.** New sessions
   use `tmux.DefaultServer()` (`-L questmaster`, or the validated development

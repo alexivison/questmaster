@@ -72,7 +72,9 @@ type Manifest struct {
 	RuntimeDir string `json:"runtime_dir,omitempty"`
 
 	// Extra preserves unknown fields written by bash helpers
-	// (e.g. parent_session, initial_prompt).
+	// (e.g. parent_session, initial_prompt). A manifest from DiscoverSessions
+	// shares its raw values with a cache: replace a value (SetExtra), never
+	// write into its bytes in place.
 	Extra map[string]json.RawMessage `json:"-"`
 }
 
