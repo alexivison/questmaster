@@ -39,7 +39,7 @@ struct InstructionsPageView: View {
                 }
             }
         }
-        .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+        .settingsColumnFrame()
         .instructionsRemoveConfirmation(actions)
     }
 }

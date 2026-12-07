@@ -334,6 +334,7 @@ enum LogicSelfTests {
         ("testDisplaySettingsKeyboardFocusAndCommandPersistence", testDisplaySettingsKeyboardFocusAndCommandPersistence),
         ("testTrackerSettingsApplyAndPersistSpriteSizes", testTrackerSettingsApplyAndPersistSpriteSizes),
         ("testTmuxSettingsRendersAtSheetSize", testTmuxSettingsRendersAtSheetSize),
+        ("testSettingsSheetFollowsTheWindowsRoomWithinItsLimits", testSettingsSheetFollowsTheWindowsRoomWithinItsLimits),
         ("testSettingsCloseDoesNotWaitForInFlightSaves", testSettingsCloseDoesNotWaitForInFlightSaves),
         ("testSettingsFailedSaveSurfacesErrorMessage", testSettingsFailedSaveSurfacesErrorMessage),
         ("testSettingsResendsAnEditMadeWhileAPreviousSaveIsInFlight", testSettingsResendsAnEditMadeWhileAPreviousSaveIsInFlight),
@@ -10766,8 +10767,36 @@ enum LogicSelfTests {
         settings.tmux.details = TmuxSettingsModel(status: status)
         settings.selectSection(.tmux)
         let size = try fittingSize(of: SettingsSheetView(model: settings))
-        try expect(size.width <= SettingsSheetModel.sheetSize.width && size.height <= SettingsSheetModel.sheetSize.height,
+        try expect(size.width <= SettingsSheetLayout.minimumSize.width && size.height <= SettingsSheetLayout.minimumSize.height,
                    "tmux section should fit inside Settings, got \(size)")
+    }
+
+    /// The sheet takes the room its window gives it, never less than today's size and never more than the maximum, and the page's
+    /// column stops at its cap with the extra width left as margin.
+    private static func testSettingsSheetFollowsTheWindowsRoomWithinItsLimits() throws {
+        let minimum = SettingsSheetLayout.minimumSize
+        let maximum = SettingsSheetLayout.maximumSize
+        let cases: [(room: CGSize?, expected: CGSize)] = [
+            (nil, minimum),
+            (CGSize(width: 800, height: 600), minimum),
+            (CGSize(width: 1200, height: 900), CGSize(width: 1200, height: 900)),
+            (CGSize(width: 2500, height: 1395), maximum),
+        ]
+        for (room, expected) in cases {
+            let layout = SettingsSheetLayout(room: room)
+            try expect(layout.sheetSize == expected, "room \(String(describing: room)) should give \(expected), got \(layout.sheetSize)")
+            try expect(layout.columnWidth <= SettingsSheetLayout.maxColumnWidth, "the column should stop at its cap, got \(layout.columnWidth)")
+        }
+        try expect(SettingsSheetLayout(room: nil).columnWidth == 730, "the minimum sheet keeps its 730 wide column")
+        try expect(SettingsSheetLayout(room: CGSize(width: 2500, height: 1395)).columnWidth == SettingsSheetLayout.maxColumnWidth,
+                   "a wide sheet's column should be capped")
+
+        let settings = settingsSheetModel(mutationClient: StubMutationClient(result: .success(ServeMutationAck(data: nil))))
+        let big = CGSize(width: 2500, height: 1395)
+        let size = try fittingSize(of: SettingsSheetView(model: settings).environment(\.modalRoom, big))
+        try expect(size == maximum, "the sheet should take the room, capped at \(maximum), got \(size)")
+        let fixed = try fittingSize(of: SettingsSheetView(model: settings))
+        try expect(fixed == minimum, "the sheet without a room should be \(minimum), got \(fixed)")
     }
 
     private static func testDisplaySettingsKeyboardFocusAndCommandPersistence() throws {

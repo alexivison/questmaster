@@ -134,10 +134,12 @@ extension SettingsSection {
     }
 }
 
-/// Settings: a 1000 x 760 sheet. The sidebar's pages are pill tabs in four labelled groups (`SettingsSidebar.groups`), 200 wide;
-/// the selected page is a 730 wide column beside it. Every page is built from `SettingsPieces`.
+/// Settings: a sheet that follows its window (`SettingsSheetLayout`): the window's room, from 1000 x 760 to 1400 x 1000. The sidebar's
+/// pages are pill tabs in four labelled groups (`SettingsSidebar.groups`), 200 wide; the selected page is a column up to 800 wide,
+/// centred in the space beside it. Every page is built from `SettingsPieces`.
 struct SettingsSheetView: View {
     @StateObject private var model: SettingsSheetModel
+    @Environment(\.modalRoom) private var room
 
     init(presentation: SettingsSheetPresentation, dismiss: @escaping () -> Void) {
         _model = StateObject(wrappedValue: SettingsSheetModel(presentation: presentation, dismiss: dismiss))
@@ -149,6 +151,7 @@ struct SettingsSheetView: View {
     }
 
     var body: some View {
+        let layout = SettingsSheetLayout(room: room)
         ModalSheetScaffold(
             title: "Settings",
             errorMessage: model.visibleError
@@ -156,12 +159,14 @@ struct SettingsSheetView: View {
             HStack(alignment: .top, spacing: SettingsMetrics.columnSpacing) {
                 sidebar
                 sectionColumn
+                    .frame(width: layout.pageAreaWidth, alignment: .top)
             }
             .padding(.horizontal, SettingsMetrics.inset)
             // Greedy on height so this area absorbs the sheet's fixed footprint and the content stays pinned to the top.
             .frame(maxHeight: .infinity, alignment: .top)
         }
-        .frame(width: SettingsSheetModel.sheetSize.width, height: SettingsSheetModel.sheetSize.height)
+        .environment(\.settingsColumnWidth, layout.columnWidth)
+        .frame(width: layout.sheetSize.width, height: layout.sheetSize.height)
         .scoopedPanel()
         .background(FocusSink(nonce: model.sinkNonce))
         .background(SheetKeyEventMonitor(onKeyDown: model.handle))
@@ -237,7 +242,7 @@ struct SettingsSheetView: View {
                 DisplaySettingsView(model: model)
             }
         }
-        .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+        .settingsColumnFrame()
     }
 
     /// Session health, which every agent shares, then the agent tabs with the selected agent's switch and its role defaults.
@@ -420,10 +425,6 @@ private struct SettingsSkeletonControl: View {
 
 @MainActor
 final class SettingsSheetModel: ObservableObject {
-    /// The sheet's fixed footprint. A window shorter than it scales the modal down to fit (`ModalScaleView`). Content is anchored to
-    /// the top, not centred; a long page scrolls inside its column.
-    nonisolated static let sheetSize = CGSize(width: 1000, height: 760)
-
     @Published var state = RoleDefaultsSettingsModel()
     @Published var section = SettingsSection.agents
     @Published var errorMessage: String?

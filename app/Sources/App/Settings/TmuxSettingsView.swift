@@ -146,7 +146,7 @@ struct TmuxSettingsView: View {
                 SettingsFootnote(text: error)
             }
         }
-        .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+        .settingsColumnFrame()
     }
 
     private func serverGroup(_ details: TmuxSettingsModel) -> some View {

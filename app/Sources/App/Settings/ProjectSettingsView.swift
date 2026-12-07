@@ -16,10 +16,11 @@ struct ProjectSettingsView: View {
                 page
             } else {
                 EmptyState()
-                    .frame(width: SettingsMetrics.columnWidth, height: SettingsProjectsMetrics.emptyHeight)
+                    .frame(maxWidth: .infinity)
+                .frame(height: SettingsProjectsMetrics.emptyHeight)
             }
         }
-        .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+        .settingsColumnFrame()
         .environment(\.formFieldHeight, SettingsMetrics.fieldHeight)
         .floatingDropdownHost()
         .inWindowSheet(item: $model.deleteConfirmation) { request in

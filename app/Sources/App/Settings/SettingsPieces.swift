@@ -11,8 +11,6 @@ enum SettingsMetrics {
     /// The sidebar's width, and the gap between it and the page's column.
     static let sidebarWidth: CGFloat = 200
     static let columnSpacing = Space.section + Space.item
-    /// The page's content column. Long pages scroll inside it.
-    static let columnWidth = SettingsSheetModel.sheetSize.width - 2 * inset - sidebarWidth - columnSpacing
     /// A sidebar group's label sits this far above its tabs, and the gap between tabs.
     static let sidebarTabSpacing = Space.row
     static let sidebarGroupGap = Space.section - Space.row
@@ -51,6 +49,65 @@ enum SettingsMetrics {
     static let skeletonPulseTo = 0.7
 }
 
+/// The sheet's size for the room its window gives it: that room, between `minimumSize` (today's fixed size; a smaller window
+/// scales the sheet down through the modal host's fit) and `maximumSize`. The page's column grows with the sheet up to
+/// `maxColumnWidth`, centred in the space right of the sidebar. No room (a render, a test) is the minimum.
+struct SettingsSheetLayout: Equatable {
+    static let minimumSize = CGSize(width: 1000, height: 760)
+    static let maximumSize = CGSize(width: 1400, height: 1000)
+    static let maxColumnWidth: CGFloat = 800
+
+    let sheetSize: CGSize
+
+    init(room: CGSize?) {
+        guard let room else {
+            sheetSize = Self.minimumSize
+            return
+        }
+        sheetSize = CGSize(
+            width: max(Self.minimumSize.width, min(Self.maximumSize.width, room.width.rounded(.down))),
+            height: max(Self.minimumSize.height, min(Self.maximumSize.height, room.height.rounded(.down)))
+        )
+    }
+
+    /// The space right of the sidebar, inside the sheet's insets.
+    var pageAreaWidth: CGFloat {
+        sheetSize.width - 2 * SettingsMetrics.inset - SettingsMetrics.sidebarWidth - SettingsMetrics.columnSpacing
+    }
+
+    /// The page's content column. Long pages scroll inside it.
+    var columnWidth: CGFloat {
+        min(pageAreaWidth, Self.maxColumnWidth)
+    }
+}
+
+private struct SettingsColumnWidthKey: EnvironmentKey {
+    static let defaultValue = SettingsSheetLayout(room: nil).columnWidth
+}
+
+extension EnvironmentValues {
+    /// The width of the Settings page's column in the sheet this view is drawn in.
+    var settingsColumnWidth: CGFloat {
+        get { self[SettingsColumnWidthKey.self] }
+        set { self[SettingsColumnWidthKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Frames a Settings page at the column's width, top-left aligned.
+    func settingsColumnFrame() -> some View {
+        modifier(SettingsColumnFrame())
+    }
+}
+
+private struct SettingsColumnFrame: ViewModifier {
+    @Environment(\.settingsColumnWidth) private var width
+
+    func body(content: Content) -> some View {
+        content.frame(width: width, alignment: .topLeading)
+    }
+}
+
 /// The straight rule under a group's label and between its rows: a 1pt `lineSoftSubtle` line across the width it is given.
 struct SettingsRule: View {
     var body: some View {
@@ -64,6 +121,7 @@ struct SettingsRule: View {
 /// A Settings page's scrolling column: `columnWidth` wide inside a frame `cursorReach` wider on each side, so a key cursor row's
 /// fill is never clipped. The page's pieces are laid out one under another; `scrollID` brings the piece with that `.id` into view.
 struct SettingsPage<Content: View>: View {
+    @Environment(\.settingsColumnWidth) private var columnWidth
     var scrollID: AnyHashable?
     @ViewBuilder var content: () -> Content
 
@@ -73,7 +131,7 @@ struct SettingsPage<Content: View>: View {
                 VStack(alignment: .leading, spacing: 0) {
                     content()
                 }
-                .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+                .frame(width: columnWidth, alignment: .topLeading)
                 .padding(.horizontal, SettingsMetrics.cursorReach)
             }
             .onChange(of: scrollID) { _, id in

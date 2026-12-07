@@ -28,7 +28,7 @@ struct DisplaySettingsView: View {
                 reviewerRow
             }
         }
-        .frame(width: SettingsMetrics.columnWidth, alignment: .topLeading)
+        .settingsColumnFrame()
         .environment(\.formFieldHeight, SettingsMetrics.fieldHeight)
     }
 

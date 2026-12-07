@@ -63,6 +63,16 @@ private struct InWindowModalStackKey: EnvironmentKey {
     @MainActor static var defaultValue: InWindowModalStack { .shared }
 }
 
+/// What every in-window modal shares about the window it is drawn over.
+enum InWindowModal {
+    /// The gap kept between a modal and the window's edge, on each side: the shell gap.
+    static var margin: CGFloat { ShellMetrics.gap }
+}
+
+private struct ModalRoomKey: EnvironmentKey {
+    static let defaultValue: CGSize? = nil
+}
+
 private struct InWindowModalEntryIDKey: EnvironmentKey {
     static let defaultValue: AnyHashable? = nil
 }
@@ -71,6 +81,13 @@ extension EnvironmentValues {
     var inWindowModalStack: InWindowModalStack {
         get { self[InWindowModalStackKey.self] }
         set { self[InWindowModalStackKey.self] = newValue }
+    }
+
+    /// The room a modal has: the window's area less `InWindowModal.margin` on each side, current as the window resizes. nil outside
+    /// the stack. Most modals have a fixed size and ignore it; the host scales them down to fit.
+    var modalRoom: CGSize? {
+        get { self[ModalRoomKey.self] }
+        set { self[ModalRoomKey.self] = newValue }
     }
 
     /// The stack entry this view is drawn in, nil outside the stack.
@@ -153,6 +170,10 @@ struct ModalLayer<Content: View>: View {
                 ModalScaledContent(
                     rootView: AnyView(content
                         .fixedSize()
+                        .environment(\.modalRoom, CGSize(
+                            width: max(0, proxy.size.width - 2 * InWindowModal.margin),
+                            height: max(0, proxy.size.height - 2 * InWindowModal.margin)
+                        ))
                         .environment(\.inWindowModalStack, stack)
                         .environment(\.inWindowModalEntryID, entryID)),
                     enterScale: isShown ? 1 : Self.enterScale,
@@ -202,7 +223,6 @@ private final class ModalHostingView: NSHostingView<AnyView> {
 /// transform on `entrance`, a view AppKit never scales, so no geometry a native scroll view reads changes while it runs.
 /// AppKit can't map a click through that transform, so nothing in the modal takes a click until the entrance has finished.
 private final class ModalScaleView: NSView {
-    private static var margin: CGFloat { ShellMetrics.gap }
     private static let entranceKey = "modalEntrance"
 
     /// Holds the hosted content and the entrance transform. Its bounds are its frame, so AppKit leaves its layer alone.
@@ -260,7 +280,7 @@ private final class ModalScaleView: NSView {
         guard frame.width > 0, frame.height > 0, content.width > 0, content.height > 0 else {
             return nil
         }
-        let margin = Self.margin * 2
+        let margin = InWindowModal.margin * 2
         return max(0.1, min(1, (frame.width - margin) / content.width, (frame.height - margin) / content.height))
     }
 

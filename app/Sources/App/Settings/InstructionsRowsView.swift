@@ -4,10 +4,13 @@ import SwiftUI
 
 /// The text field's measure: how tall the laid-out text is, for the field to grow with it (`InstructionsFieldHeight`).
 enum InstructionsSlotMetrics {
-    /// The field's text width: the column, less the border and the text's inset on each side.
-    static let textWidth = SettingsMetrics.columnWidth - 2 * (FormTextAreaMetrics.inset.width + Token.Size.divider)
+    /// The field's text width in a column `columnWidth` wide: the column, less the border and the text's inset on each side.
+    static func textWidth(columnWidth: CGFloat) -> CGFloat {
+        columnWidth - 2 * (FormTextAreaMetrics.inset.width + Token.Size.divider)
+    }
 
-    static func contentHeight(of text: String) -> CGFloat {
+    static func contentHeight(of text: String, columnWidth: CGFloat) -> CGFloat {
+        let textWidth = textWidth(columnWidth: columnWidth)
         let font = FormTextAreaMetrics.font
         let measured = (text as NSString).boundingRect(
             with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
@@ -26,6 +29,7 @@ enum InstructionsSlotMetrics {
 /// over that line, and a refusal a red line under the field. The part the keys are on takes the cursor. The page owns the keys,
 /// the requests and the confirmation; the slot renders and reports a click or a change of text.
 struct InstructionsSlotView: View {
+    @Environment(\.settingsColumnWidth) private var columnWidth
     let row: InstructionsSlotRow
     let editor: InstructionsEditorState
     /// The slot's parts now, in order: the field, then the buttons that apply.
@@ -86,7 +90,7 @@ struct InstructionsSlotView: View {
             invalid: editor.isOverLimit || editor.validationError != nil,
             onFocusChanged: onFieldFocus
         )
-        .frame(height: InstructionsFieldHeight.height(contentHeight: InstructionsSlotMetrics.contentHeight(of: editor.text)))
+        .frame(height: InstructionsFieldHeight.height(contentHeight: InstructionsSlotMetrics.contentHeight(of: editor.text, columnWidth: columnWidth)))
         .accessibilityLabel("\(row.title) instructions")
     }
 
