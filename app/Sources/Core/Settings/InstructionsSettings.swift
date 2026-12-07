@@ -136,9 +136,9 @@ public struct InstructionsSlotRow: Equatable, Identifiable {
     }
 
     public var id: InstructionsAudience { audience }
-    /// A general slot is named for its audience; a project's one slot is its shared instructions.
+    /// A slot is named for its audience, a project's one slot too ("Shared"), under its page's Instructions group.
     public var title: String {
-        scope == .general ? audience.title : "Shared instructions"
+        audience.title
     }
 
     /// The slot's state: a file is "custom" in the general scope and "set" in a project's. With no file a general master or
@@ -202,8 +202,8 @@ public enum InstructionsSettings {
 
 /// How tall an instructions text field is: it starts at `minimum`, grows with its text, and scrolls past `maximum`.
 public enum InstructionsFieldHeight {
-    public static let minimum: CGFloat = 100
-    public static let maximum: CGFloat = 200
+    public static let minimum: CGFloat = 200
+    public static let maximum: CGFloat = 400
 
     /// The field's height for text whose laid-out height, insets included, is `contentHeight`.
     public static func height(contentHeight: CGFloat) -> CGFloat {

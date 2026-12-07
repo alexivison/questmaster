@@ -78,7 +78,7 @@ memory switches.
   that file already exists (the old note then stays, and the log says so). `memory/settings.json` is
   dropped, and the old directories are removed once empty. It is idempotent, logs each move to stderr,
   and a failure is a warning, never a failed command.
-- **App editors** (Settings > Instructions, and a project's page for its one "Shared instructions" slot): each slot shows
+- **App editors** (Settings > Instructions, and a project's page for its one "Shared" slot, under an Instructions group): each slot shows
   its text in a multi-line field. Decisions are `InstructionsEditorState` in Core (loaded text and rev, unsaved text, conflict,
   limit, which buttons show); `InstructionsEditorStore` in the App target sends `instructions.read` and `instructions.write`
   and is held by the Settings presenter, so unsaved text survives closing Settings while the app runs. A changed snapshot rev

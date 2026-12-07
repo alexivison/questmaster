@@ -154,9 +154,9 @@ struct InstructionsDraftsTests {
     }
 
     private static func theFieldGrowsWithItsTextBetweenItsLimits() {
-        expect(InstructionsFieldHeight.height(contentHeight: 0) == 100, "an empty field is 100 tall")
-        expect(InstructionsFieldHeight.height(contentHeight: 140) == 140, "a field grows with its text")
-        expect(InstructionsFieldHeight.height(contentHeight: 900) == 200, "a field stops at 200 and scrolls")
+        expect(InstructionsFieldHeight.height(contentHeight: 0) == 200, "an empty field is 200 tall")
+        expect(InstructionsFieldHeight.height(contentHeight: 280) == 280, "a field grows with its text")
+        expect(InstructionsFieldHeight.height(contentHeight: 900) == 400, "a field stops at 400 and scrolls")
     }
 
     private static func aProjectRowSaysWhatWaitsAndHowManySessions() {

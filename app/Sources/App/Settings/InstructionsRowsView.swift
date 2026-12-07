@@ -40,18 +40,14 @@ struct InstructionsSlotView: View {
     /// A change focuses the text field.
     let focusNonce: Int
     let isBusy: Bool
-    /// A project's page has the slot's name and chip in its group label instead.
-    var showsHeader = true
     let onPart: (InstructionsPart) -> Void
     let onText: (String) -> Void
     let onFieldFocus: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if showsHeader {
-                header
-                    .padding(.bottom, Space.item)
-            }
+            header
+                .padding(.bottom, Space.item)
             field
             if editor.isConflicted {
                 conflictBar
@@ -68,7 +64,7 @@ struct InstructionsSlotView: View {
                 .padding(.top, Space.item)
         }
         .settingsContentInset()
-        .padding(.top, showsHeader ? SettingsMetrics.rowPadding : Space.row)
+        .padding(.top, SettingsMetrics.rowPadding)
         .padding(.bottom, SettingsMetrics.rowPadding)
     }
 

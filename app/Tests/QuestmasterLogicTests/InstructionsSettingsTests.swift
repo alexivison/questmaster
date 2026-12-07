@@ -47,7 +47,7 @@ struct InstructionsSettingsTests {
         expect(empty.map(\.stateLabel) == ["empty"], "a project has one row, empty with no file, got \(empty.map(\.stateLabel))")
         let set = InstructionsSettings.rows(scope: scope, presence: InstructionsPresence(shared: true, master: true))
         expect(set.map(\.stateLabel) == ["set"], "a project's shared file reads set, and no other slot counts, got \(set.map(\.stateLabel))")
-        expect(set.map(\.title) == ["Shared instructions"], "a project's row is titled Shared instructions, got \(set.map(\.title))")
+        expect(set.map(\.title) == ["Shared"], "a project's row is titled Shared, under its page's Instructions group, got \(set.map(\.title))")
         expect(set[0].description.contains("this project's master and worker sessions"), "the description should name both roles")
     }
 
