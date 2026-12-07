@@ -53,19 +53,12 @@ struct TrackerPortraitStatusGeometry: Equatable {
     }
     var ringLineWidth: CGFloat { pathRadius - ringInnerRadius }
 
-    /// The same ring as an arc from 12 o'clock, clockwise, in a layer whose y runs up: the round cast bar's path, which
-    /// its stroke ends sweep along.
+    /// The same ring as an arc from `startAngle` (12 o'clock by default), clockwise, in a layer whose y runs up: the exit's sweep along it.
     func arcPath(around middle: CGPoint, from startAngle: CGFloat = .pi / 2) -> CGPath {
         let radius = (ringInnerRadius + pathRadius) / 2
         let path = CGMutablePath()
         path.addArc(center: middle, radius: radius, startAngle: startAngle, endAngle: startAngle - 2 * .pi, clockwise: true)
         return path
-    }
-
-    /// The light head's share of the arc: the cast bar's leading edge, measured along the visible ring.
-    var headFraction: CGFloat {
-        let visibleMiddle = (ringInnerRadius + pathRadius - stroke / 2) / 2
-        return TrackerCastFillNSView.leadingEdge / (2 * .pi * visibleMiddle)
     }
 
     /// The glow's opacity at a distance from the disc's centre: the dilated disc's edge blurred by the shadow's sigma,
@@ -89,8 +82,8 @@ struct TrackerPortraitStatusGeometry: Equatable {
     }
 }
 
-/// A portrait's status ring, drawn over the disc's fill and under its stroke: a round cast bar while the session works,
-/// a still ring in the status colour while it is blocked, needs input or has failed.
+/// A portrait's status ring, drawn over the disc's fill and under its stroke: a spinning arc while the session works, a still ring in
+/// the status colour while it is blocked, needs input or has failed.
 struct TrackerPortraitStatus: View {
     let geometry: TrackerPortraitStatusGeometry
     let color: NSColor
@@ -125,55 +118,36 @@ private struct TrackerPortraitStatusView: NSViewRepresentable {
 
 /// The ring, all in Core Animation, so it moves without SwiftUI redrawing anything:
 /// - steady: a still ring in the status colour with its tight glow.
-/// - filling: the cast bar's toned amber sweeping clockwise from 12 o'clock (a stroke-end animation) to full at the
-///   tool's learned duration, with the cast bar's light leading edge at its head; then held full and pulsing.
 /// - spinning: a third of the ring, fading from its tail to a light head, orbiting the disc once every
 ///   `WorkingSpinner.period` (`SpinnerRing`, shared with the dock's refresh mark).
-/// - when the cast it shows ends or changes, a full ring flashes like the cast bar's finish, then the new state shows.
-/// - when the session stops working, the ring exits: it sweeps on to full from wherever it is, flashes, and fades out.
-///   Into a steady status (blocked, needs input, error) it crossfades instead.
-/// The one-shot steps (the crossfade, the exit's sweep, the flash and the exit's fade) each take the standard motion
-/// step; the fill, spin and pulse keep their own periods.
-/// Reduce motion: no spin, pulse or flash; a spinning ring holds full, a filling one still fills (a progress fill is
-/// not the motion it targets, and the cast bar fills too); the exit and the crossfade are skipped, so the ring just goes.
+/// - when the session stops working, the ring exits: it sweeps on to full from wherever it is, flashes, and fades out (in the done
+///   colour when it is done). Into a steady status (blocked, needs input, error) it crossfades instead.
+/// The one-shot steps (the crossfade, the exit's sweep, flash and fade) each take the standard motion step; the spin keeps its own period.
+/// Reduce motion: no spin; a spinning ring holds full; the exit and the crossfade are skipped, so the ring just goes.
 /// Animations are built only when the inputs or the window change, and only while in a window.
 final class TrackerPortraitStatusNSView: NSView {
-    private static let fillKey = "fill"
-    private static let headKey = "head"
-    private static let pulseKey = "pulse"
-    private static let flashKey = "flash"
     private static let exitKey = "exit"
 
     private let glow = CAGradientLayer()
     private let ring = CAShapeLayer()
-    private let arc = CAShapeLayer()
-    private let head = CAShapeLayer()
-    private let pulse = CAShapeLayer()
     private let spinner = SpinnerRing()
-    private let finishFill = CAShapeLayer()
-    private let flash = CAShapeLayer()
-    // Tests provide a fixed instant for elapsed-time animation decisions.
-    var now: () -> Date = { Date() }
     /// The exit: an arc that completes to full and a flash over it, in a layer that fades out.
     private let exit = CALayer()
     private let exitArc = CAShapeLayer()
     private let exitFlash = CAShapeLayer()
     private var applied: (geometry: TrackerPortraitStatusGeometry, color: NSColor, ring: TrackerPortraitRing, finishColor: NSColor?, reduceMotion: Bool)?
-    /// The cast the ring last showed, so its end can flash.
-    private var shownCast: TrackerCast?
 
-    private var shapeLayers: [CAShapeLayer] { [ring, arc, head, pulse, finishFill, flash] }
     private var exitLayers: [CALayer] { [exit, exitArc, exitFlash] }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
         glow.type = .radial
-        for shape in shapeLayers + [exitArc, exitFlash] {
+        for shape in [ring, exitArc, exitFlash] {
             shape.fillColor = nil
             shape.lineCap = .butt
         }
-        for sublayer in [glow, ring, arc, head, pulse, spinner.layer, finishFill, flash, exit] {
+        for sublayer in [glow, ring, spinner.layer, exit] {
             layer?.addSublayer(sublayer)
         }
         exit.addSublayer(exitArc)
@@ -190,10 +164,7 @@ final class TrackerPortraitStatusNSView: NSView {
     var geometry: TrackerPortraitStatusGeometry? { applied?.geometry }
     var ringMode: TrackerPortraitRing? { applied?.ring }
     /// The running animations, nil when absent. Tests read them to check what animates when.
-    var fillAnimation: CABasicAnimation? { arc.animation(forKey: Self.fillKey) as? CABasicAnimation }
-    var pulseAnimation: CABasicAnimation? { pulse.animation(forKey: Self.pulseKey) as? CABasicAnimation }
     var spinAnimation: CABasicAnimation? { spinner.spinAnimation }
-    var flashAnimation: CABasicAnimation? { flash.animation(forKey: Self.flashKey) as? CABasicAnimation }
     var exitAnimation: CAAnimation? { exit.animation(forKey: Self.exitKey) }
 
     func configure(geometry: TrackerPortraitStatusGeometry, color: NSColor, ring: TrackerPortraitRing, finishColor: NSColor? = nil, reduceMotion: Bool) {
@@ -202,10 +173,8 @@ final class TrackerPortraitStatusNSView: NSView {
             return
         }
         let previous = applied?.ring ?? TrackerPortraitRing.none
-        let exitStart = previous.isWorking && ring == .none ? currentSweep(of: previous) : nil
+        let exitStart = previous.isWorking && ring == .none ? currentSweep() : nil
         let crossfades = previous.isWorking && ring == .steady && window != nil && !reduceMotion
-        let ended = ring.isWorking && shownCast != nil && shownCast?.isSameCall(as: ring.cast) == false
-        shownCast = ring.cast
         applied = (geometry, color, ring, finishColor, reduceMotion)
         if crossfades {
             let fade = CATransition()
@@ -214,7 +183,7 @@ final class TrackerPortraitStatusNSView: NSView {
             fade.timingFunction = Motion.timingFunction
             layer?.add(fade, forKey: kCATransition)
         }
-        rebuild(flashes: ended)
+        rebuild()
         if let exitStart, !reduceMotion {
             playExit(from: exitStart)
         } else {
@@ -225,7 +194,7 @@ final class TrackerPortraitStatusNSView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateContentsScale()
-        rebuild(flashes: false)
+        rebuild()
         if window == nil { stopExit() }
     }
 
@@ -240,12 +209,12 @@ final class TrackerPortraitStatusNSView: NSView {
     /// Sublayers added by hand render at 1x unless told the window's scale, which blurs the ring on a Retina display.
     private func updateContentsScale() {
         let scale = window?.backingScaleFactor ?? 1
-        for sublayer in [glow] + spinner.layers + shapeLayers + exitLayers where sublayer.contentsScale != scale {
+        for sublayer in [glow, ring] + spinner.layers + exitLayers where sublayer.contentsScale != scale {
             sublayer.contentsScale = scale
         }
     }
 
-    private func rebuild(flashes: Bool) {
+    private func rebuild() {
         guard let applied else { return }
         let geometry = applied.geometry
         let bounds = CGRect(origin: .zero, size: geometry.frame.size)
@@ -253,32 +222,19 @@ final class TrackerPortraitStatusNSView: NSView {
         let center = geometry.layerCenter
         let middle = CGPoint(x: center.x, y: isFlipped ? center.y : bounds.height - center.y)
         let amber = TrackerCastFillNSView.amber
-        let light = TrackerCastFillNSView.edgeLight
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for sublayer in [glow, ring, arc, head, pulse, finishFill, flash] {
+        for sublayer in [glow, ring] {
             sublayer.removeAllAnimations()
             sublayer.frame = bounds
             sublayer.isHidden = true
         }
         spinner.stopSpinning()
         spinner.layer.isHidden = true
-        let full = geometry.ringPath(around: middle)
-        let sweep = geometry.arcPath(around: middle)
-        for shape in shapeLayers {
-            shape.path = shape === arc || shape === head ? sweep : full
-            shape.lineWidth = geometry.ringLineWidth
-        }
+        ring.path = geometry.ringPath(around: middle)
+        ring.lineWidth = geometry.ringLineWidth
         ring.strokeColor = applied.color.cgColor
-        arc.strokeColor = amber.cgColor
-        head.strokeColor = light.cgColor
-        pulse.strokeColor = light.cgColor
-        pulse.opacity = 0
-        finishFill.strokeColor = amber.cgColor
-        finishFill.opacity = 0
-        flash.strokeColor = light.cgColor
-        flash.opacity = 0
-        var animations: [(TimeInterval) -> Void] = []
+        var animations: [() -> Void] = []
         switch applied.ring {
         case .none:
             break
@@ -300,86 +256,25 @@ final class TrackerPortraitStatusNSView: NSView {
                     around: middle, side: side,
                     ringPath: geometry.ringPath(around: CGPoint(x: side / 2, y: side / 2)), lineWidth: geometry.ringLineWidth
                 )
-                animations.append { _ in self.spinner.startSpinning() }
+                animations.append { self.spinner.startSpinning() }
             }
-        case .filling(let cast):
-            arc.isHidden = false
-            head.isHidden = false
-            pulse.isHidden = false
-            let typical = cast.typicalDuration ?? 1
-            let elapsed = now().timeIntervalSince(cast.startedAt)
-            let fraction = CGFloat(TrackerCastFill.fraction(elapsed: elapsed, typical: typical))
-            setSweep(fraction: fraction, headFraction: geometry.headFraction)
-            let timeToFull = TrackerCastFill.timeToFull(elapsed: elapsed, typical: typical)
-            animations.append { beganAt in
-                self.addFill(from: fraction, over: timeToFull, headFraction: geometry.headFraction, beganAt: beganAt)
-            }
-            if !applied.reduceMotion {
-                animations.append { beganAt in self.addPulse(after: timeToFull, beganAt: beganAt) }
-            }
-        }
-        if flashes && !applied.reduceMotion {
-            finishFill.isHidden = false
-            flash.isHidden = false
-            animations.append { _ in self.addFlash() }
         }
         CATransaction.commit()
         guard window != nil else { return }
-        let beganAt = CACurrentMediaTime()
-        animations.forEach { $0(beganAt) }
+        animations.forEach { $0() }
     }
 
-    private func setSweep(fraction: CGFloat, headFraction: CGFloat) {
-        arc.strokeEnd = fraction
-        head.strokeStart = max(0, fraction - headFraction)
-        head.strokeEnd = fraction
-    }
-
-    private func addFill(from fraction: CGFloat, over duration: TimeInterval, headFraction: CGFloat, beganAt: TimeInterval) {
-        guard duration > 0 else { return }
-        func sweep(_ keyPath: String, from: CGFloat, to: CGFloat) -> CABasicAnimation {
-            let animation = CABasicAnimation(keyPath: keyPath)
-            animation.fromValue = from
-            animation.toValue = to
-            animation.duration = duration
-            animation.beginTime = beganAt
-            animation.fillMode = .forwards
-            animation.isRemovedOnCompletion = false
-            return animation
-        }
-        arc.add(sweep("strokeEnd", from: fraction, to: 1), forKey: Self.fillKey)
-        head.add(sweep("strokeEnd", from: fraction, to: 1), forKey: Self.headKey)
-        head.add(sweep("strokeStart", from: max(0, fraction - headFraction), to: 1 - headFraction), forKey: Self.headKey + "Start")
-    }
-
-    /// Once the ring is full it breathes like the cast bar's overrun pulse, until the tool ends.
-    private func addPulse(after delay: TimeInterval, beganAt: TimeInterval) {
-        let breath = CABasicAnimation(keyPath: "opacity")
-        breath.fromValue = 0
-        breath.toValue = TrackerCastFillNSView.pulsePeak
-        breath.duration = TrackerCastFill.pulsePeriod / 2
-        breath.autoreverses = true
-        breath.repeatCount = .infinity
-        breath.timingFunction = Motion.breathingTimingFunction
-        breath.beginTime = beganAt + delay
-        pulse.add(breath, forKey: Self.pulseKey)
-    }
-
-    /// Where a working ring is right now, for its exit to carry on from: a fill's sweep from 12 o'clock as far as it
-    /// has got, or the spinner's arc, from its tail to its head wherever its turn has taken it.
-    private func currentSweep(of ring: TrackerPortraitRing) -> (startAngle: CGFloat, fraction: CGFloat) {
-        switch ring {
-        case .filling:
-            return (.pi / 2, (arc.presentation() ?? arc).strokeEnd)
-        case .spinning where !(applied?.reduceMotion ?? true):
-            let head = .pi / 2 + spinner.currentTurn
-            return (head + 2 * .pi * CGFloat(WorkingSpinner.arc), CGFloat(WorkingSpinner.arc))
-        default:
+    /// Where a working ring is right now, for its exit to carry on from: the spinner's arc, from its tail to its head wherever its turn
+    /// has taken it; a held (reduce motion) ring is full.
+    private func currentSweep() -> (startAngle: CGFloat, fraction: CGFloat) {
+        guard !(applied?.reduceMotion ?? true) else {
             return (.pi / 2, 1)
         }
+        let head = .pi / 2 + spinner.currentTurn
+        return (head + 2 * .pi * CGFloat(WorkingSpinner.arc), CGFloat(WorkingSpinner.arc))
     }
 
-    /// The exit: the ring completes from where it was to full, flashes like the cast bar's finish, and fades out, a
+    /// The exit: the ring completes from where it was to full, flashes, and fades out, a
     /// standard motion step for each. In the done colour when the session is done, else the amber. Not played under
     /// reduce motion (`configure` skips it).
     private func playExit(from start: (startAngle: CGFloat, fraction: CGFloat)) {
@@ -443,20 +338,5 @@ final class TrackerPortraitStatusNSView: NSView {
         }
         exit.isHidden = true
         CATransaction.commit()
-    }
-
-    /// The cast bar's finish on the ring: a full amber ring with the light flash fading off it, over whatever comes next.
-    private func addFlash() {
-        let hold = CABasicAnimation(keyPath: "opacity")
-        hold.fromValue = 1
-        hold.toValue = 1
-        hold.duration = Motion.duration(.standard)
-        finishFill.add(hold, forKey: Self.flashKey)
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = TrackerCastFillNSView.flashOpacity
-        fade.toValue = 0
-        fade.duration = Motion.duration(.standard)
-        fade.timingFunction = Motion.timingFunction
-        flash.add(fade, forKey: Self.flashKey)
     }
 }

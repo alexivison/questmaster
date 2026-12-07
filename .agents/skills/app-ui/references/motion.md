@@ -12,7 +12,7 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
 - **One easing:** ease out, quick at first and settling, as the cubic Bézier (0, 0, 0.58, 1), the system's own `.easeOut`.
   `Motion.timingFunction` is its Core Animation and AppKit form, `Motion.animation(_:after:)` its SwiftUI form, and
   `MotionEasing.eased` the same curve for a transition stepped by hand (the dock column).
-- **One breathing easing**, for a continuous animation that eases up and back (the cast bar's and the status ring's
+- **One breathing easing**, for a continuous animation that eases up and back (the cast bar's
   pulse): ease in and out, the Bézier (0.42, 0, 0.58, 1), the system's `.easeInEaseOut`. `Motion.breathingTimingFunction`
   is its Core Animation form (numbers in `MotionEasing.breathingControlPoints`). A one-shot never takes it, and a pulse
   takes no other curve; a new continuous animation (a skeleton's breath) uses it too.
@@ -32,7 +32,7 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   unrolls as the modal's fade-in ends, then the ink follows).
 - **One-shot only.** The terminal shares the main thread, so a transition runs once and nothing keeps running. Prefer
   Core Animation; SwiftUI's `withAnimation` and `.animation(_:value:)` are fine for a short one-shot. Continuous
-  animations (`SpinnerRing`/`WorkingSpinner`, the cast bar's and status ring's fill, pulse and shimmer, the skeleton
+  animations (`SpinnerRing`/`WorkingSpinner`, the cast bar's fill, pulse and shimmer, the skeleton
   pulses) keep their own periods, named as a `period` or a duration learned at runtime, and are outside the steps. An
   animation that ends, even one of those views' (a flash, an exit, a crossfade), takes a step.
 - **A new transition** picks `fast` or `standard`; a step is added to `MotionStep` only for a new pace the app doesn't have

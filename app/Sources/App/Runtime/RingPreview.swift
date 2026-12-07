@@ -5,8 +5,8 @@ import QuestmasterCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Dev-only: renders the portrait ring's animated states (filling, the overrun pulse, the spinner and the finish flash)
-/// on every portrait size, and a GIF of a master with its workers casting. It captures Core Animation's
+/// Dev-only: renders the portrait ring's animated states (the spinner and the exit) on every portrait size, and a GIF of a master
+/// casting (its cast row; no ring shows a cast) with its workers. It captures Core Animation's
 /// presentation layers, which the plain offscreen snapshot cannot see. `--render-ring-preview <dir>`.
 @MainActor
 enum RingPreview {
@@ -18,10 +18,7 @@ enum RingPreview {
         let dir = CommandLine.arguments.count > flagIndex + 1 ? CommandLine.arguments[flagIndex + 1] : NSTemporaryDirectory()
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         for scale: CGFloat in [1, 4] {
-            still(.filling, scale: scale, to: "\(dir)/ring-filling-\(Int(scale))x.png")
-            still(.overrun, scale: scale, to: "\(dir)/ring-overrun-\(Int(scale))x.png")
-            still(.spinning, scale: scale, to: "\(dir)/ring-spinning-\(Int(scale))x.png")
-            still(.flash, scale: scale, to: "\(dir)/ring-flash-\(Int(scale))x.png")
+            still(scale: scale, to: "\(dir)/ring-spinning-\(Int(scale))x.png")
         }
         gif(to: "\(dir)/ring-master-workers-2x.gif")
         let exitMoments: [(name: String, time: TimeInterval)] = [
@@ -35,10 +32,6 @@ enum RingPreview {
         }
         writeGIF(exitRun(scale: 2, times: stride(from: 0.0, to: 3.6, by: 0.04).map { $0 }), to: "\(dir)/ring-exit-2x.gif")
         exit(0)
-    }
-
-    private enum State {
-        case filling, overrun, spinning, flash
     }
 
     private static func session(_ id: String, role: String, title: String, parent: String = "", state: String = "working", cast: TrackerCast?) -> TrackerSession {
@@ -94,38 +87,14 @@ enum RingPreview {
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
-    private static func still(_ state: State, scale: CGFloat, to path: String) {
-        let now = Date()
-        switch state {
-        case .filling:
-            let (window, hosting) = host(store(sessions { _ in TrackerCast(tool: "Bash", startedAt: now, typicalMS: 6000) }), scale: scale)
-            wait(1.2)
-            write(capture(hosting, scale: scale), to: path)
-            window.orderOut(nil)
-        case .overrun:
-            let (window, hosting) = host(store(sessions { _ in TrackerCast(tool: "Bash", startedAt: now.addingTimeInterval(-9), typicalMS: 6000) }), scale: scale)
-            // The pulse starts when the view configures; its first peak is half a period in.
-            wait(TrackerCastFill.pulsePeriod / 2 - settle.truncatingRemainder(dividingBy: TrackerCastFill.pulsePeriod) + TrackerCastFill.pulsePeriod)
-            write(capture(hosting, scale: scale), to: path)
-            window.orderOut(nil)
-        case .spinning:
-            let (window, hosting) = host(store(sessions { _ in nil }), scale: scale)
-            write(capture(hosting, scale: scale), to: path)
-            window.orderOut(nil)
-        case .flash:
-            let cast = TrackerCast(tool: "Bash", startedAt: now.addingTimeInterval(-9), typicalMS: 6000)
-            let runtime = store(sessions { _ in cast })
-            let (window, hosting) = host(runtime, scale: scale)
-            apply(sessions { _ in nil }, to: runtime)
-            wait(0.05)
-            write(capture(hosting, scale: scale), to: path)
-            window.orderOut(nil)
-        }
+    private static func still(scale: CGFloat, to path: String) {
+        let (window, hosting) = host(store(sessions { _ in nil }), scale: scale)
+        write(capture(hosting, scale: scale), to: path)
+        window.orderOut(nil)
     }
 
-    /// A master with its workers through a few casts: the master fills Bash over 3s and runs past it, finishes,
-    /// spins, then fills a quick Read; one worker fills Edit and finishes, one spins with no tool, one runs an MCP tool
-    /// with no learned duration, one is blocked.
+    /// A master with its workers through a few casts: the master's cast row fills Bash over 3s and runs past it, finishes, then
+    /// fills a quick Read; its ring spins throughout, as the workers' do (one is blocked).
     private static func gif(to path: String) {
         let start = Date().addingTimeInterval(settle)
         func at(_ time: TimeInterval) -> [TrackerSession] {
@@ -172,9 +141,8 @@ enum RingPreview {
     }
 
     /// A master and its workers stop working 1.5s in: the master is done (its ring completes in the done
-    /// colour), one worker filling a cast goes idle (amber), one spinning stops, one working turns blocked (a crossfade
-    /// to its steady ring), one on a tool with no learned duration is done. Captured at `times`, in the master and
-    /// circles' band.
+    /// colour), one worker goes idle (amber), one stops, one turns blocked (a crossfade to its steady ring), one is done.
+    /// Captured at `times`, in the master and circles' band.
     private static func exitRun(scale: CGFloat, times: [TimeInterval]) -> [CGImage] {
         let start = Date().addingTimeInterval(settle)
         func at(_ time: TimeInterval) -> [TrackerSession] {

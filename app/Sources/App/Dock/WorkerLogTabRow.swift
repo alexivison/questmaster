@@ -2,29 +2,35 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The Worker Log's bottom block: a band over the pill row, and the row's insets. The band holds the familiars standing on their pills on the
+/// The Worker Log's bottom block: a band over the tab row, and the row's insets. The band holds the familiars standing over their tabs on the
 /// All tab, and the familiar beside the worker tag on a worker's tab, so the block keeps its height between the two.
 enum WorkerLogTabMetrics {
-    /// The pill row's gap above the panel's bottom edge: about what the header's title keeps from the top edge (its letters sit ~15pt down).
+    /// The tab row's gap above the panel's bottom edge: about what the header's title keeps from the top edge (its letters sit ~15pt down).
     static let bottomInset = Space.item + Space.row
-    /// The gap between the band and the pill row: a standing figure's feet are this far above its pill.
-    static let bandGap = Space.item
-    /// What the pill row alone takes from the panel's bottom: the row and the inset under it.
-    static let reserved = PillTabMetrics.height + bottomInset
+    /// The gap between the band and the tab row: a standing figure's feet are this far above the row. The design (`Worker Chat (All).png`)
+    /// puts the feet 20 above the labels' baseline, which the row's 17-down baseline makes 3; snapped to the scale, 5.
+    static let bandGap = Space.row
+    /// What the tab row alone takes from the panel's bottom: the row and the inset under it.
+    static let reserved = TextTabMetrics.height + bottomInset
     /// The scoop radius plus `Space.item`: the scoop's edge sits 25pt in, 10 up, so the tabs keep 10pt clear of it.
     static let sideInset = ScoopedRectangle.radius + Space.item
-    /// A pill's label stands this far in from each edge: clear of the scalloped ends.
-    static let labelPadding = Space.item
-    /// The master's marker over the All pill: the count's chip and the master's familiar's portrait under it (the design's 20 x 15 chip and
-    /// 20pt disc), a `Space.row` apart.
-    static let markerWidth: CGFloat = 20
-    static let chipHeight: CGFloat = 15
-    static let chipRadius: CGFloat = 4.5
-    static let chipStroke: CGFloat = 1
-    static let chipGap = Space.row
-    static let portraitDiameter: CGFloat = 20
-    /// The marker's height: the chip, `chipGap`, and the portrait under it.
-    static let markerHeight = chipHeight + chipGap + portraitDiameter
+    /// What lies between two tab labels: the separator's gap on each side of its diamond.
+    static let separatorSpan = 2 * TextTabMetrics.separatorGap + TextTabMetrics.svgDiamondDiagonal
+    /// The agent stack over the All tab (`Worker Chat All Tab.png`): one disc per agent, `TrackerPlateDesign.badgeDiameter` across (the design's
+    /// 26 snapped to the scale), each `markerStep` right of the one before it (the design's 11) and behind it, with the agent's worker count in
+    /// a row over it. The row is `countRow` high and the count's baseline stands `countBaseline` down in it, 4 over the discs' tops as the
+    /// design has it. The whole is as tall as the discs and the row.
+    static let markerDiameter = TrackerPlateDesign.badgeDiameter
+    static let markerStep = Space.item
+    /// Pi's mark in the stack: its ink is about 14 high in the design, which is 23 of its box (the ink fills 0.59 of it), 2 less than the disc.
+    static let markerPiLogoSide = markerDiameter - 2
+    static let countRow = ControlHeight.chip
+    static let countBaseline: CGFloat = 11
+    static let markerHeight = countRow + markerDiameter
+    /// The stack's width for `count` discs.
+    static func markerWidth(count: Int) -> CGFloat {
+        count > 0 ? markerDiameter + CGFloat(count - 1) * markerStep : 0
+    }
     /// The room the familiar beside the worker plate keeps on each side, over the feed's own insets: it stands this much further in from the
     /// panel's left edge (`familiarLeading`) and this much further from the plate (`familiarToPlate`); the plate shortens to keep its right edge.
     static let familiarMargin = Space.row
@@ -34,9 +40,9 @@ enum WorkerLogTabMetrics {
     static let space = "workerLogBottom"
 }
 
-/// Where each pill's familiar stands on the row, in the bottom block's space, read as the row lays out and scrolls: the middle of its slot.
-/// A reference holder, not state: reading it never redraws anything. A position is kept only while the familiar stands on its pill, so it is
-/// where the pill was when the familiar left for the tag.
+/// Where each tab's familiar stands on the row, in the bottom block's space, read as the row lays out and scrolls: the middle of its slot.
+/// A reference holder, not state: reading it never redraws anything. A position is kept only while the familiar stands on its tab, so it is
+/// where the tab was when the familiar left for the tag.
 @MainActor
 final class WorkerLogTabPositions {
     private(set) var resting: [String: CGFloat] = [:]
@@ -48,9 +54,9 @@ final class WorkerLogTabPositions {
     }
 }
 
-/// The Worker Log's tabs: All, then one pill per worker in the tracker's order, pinned under the feed. The selected tab is the filled
-/// pill. On the All tab each worker's familiar stands centred above its own pill and the master's count and portrait above All; they scroll
-/// with the pills, so the side fades cover them too. A pill is as wide as its label and never narrower than the familiar on it.
+/// The Worker Log's tabs: All, then one text tab per worker in the tracker's order, pinned under the feed, a diamond between each pair as in
+/// the other text tab rows (`TextTab`). On the All tab each worker's familiar stands centred above its own tab and the agent stack above All;
+/// they scroll with the tabs, so the side fades cover them too. A tab is as wide as its label and never narrower than what stands on it.
 struct WorkerLogTabRow: View {
     let workers: [WorkerLogWorker]
     /// The selected worker's id; nil selects All.
@@ -58,19 +64,19 @@ struct WorkerLogTabRow: View {
     /// Whether the panel has the keys, which a selected tab's look follows.
     let areaFocused: Bool
     let stage: WorkerLogSpriteStage
-    /// The band's height over the pills.
+    /// The band's height over the tabs.
     let bandHeight: CGFloat
-    /// The master's familiar, which marks the All tab.
-    let masterPortrait: SessionPortrait?
+    /// The agents with workers under the master, which mark the All tab.
+    let agentStack: [WorkerLogAgentStack.Entry]
     let positions: WorkerLogTabPositions
     let onSelect: (String?) -> Void
-    /// Edit Session on a worker, from its pill's context menu.
+    /// Edit Session on a worker, from its tab's context menu.
     var onEditSession: (String) -> Void = { _ in }
 
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        // A pill joining or leaving, or an entrance playing, redraws the row on every frame; a still row draws once.
+        // A tab joining or leaving, or an entrance playing, redraws the row on every frame; a still row draws once.
         if stage.isAnimatingTabs {
             // The timeline only triggers redraws: the row reads the stage's one clock, as the whole block does.
             TimelineView(.animation) { _ in
@@ -86,12 +92,12 @@ struct WorkerLogTabRow: View {
         let tabs = layout(entries: entries)
         return TabStripScroll(selectedIndex: selectedIndex(in: entries), height: rowHeight, alignment: .leading, topOverflow: headroom(entries: entries)) {
             HStack(alignment: .bottom, spacing: 0) {
-                column(index: 0, entry: nil, width: tabs[0].width, presence: 1, phase: nil, isLast: entries.isEmpty, at: now)
+                column(index: 0, entry: nil, width: tabs[0].width, presence: 1, phase: nil, at: now)
                     .id(0)
                 ForEach(Array(entries.enumerated()), id: \.element.id) { offset, entry in
                     column(
                         index: offset + 1, entry: entry, width: tabs[offset + 1].width, presence: stage.tabsMotion.presence(of: entry.id, at: now),
-                        phase: stage.tabsMotion.phase(of: entry.id, at: now), isLast: offset == entries.count - 1, at: now
+                        phase: stage.tabsMotion.phase(of: entry.id, at: now), at: now
                     )
                     .id(offset + 1)
                 }
@@ -100,10 +106,10 @@ struct WorkerLogTabRow: View {
     }
 
     private var rowHeight: CGFloat {
-        bandHeight + (bandHeight > 0 ? WorkerLogTabMetrics.bandGap : 0) + PillTabMetrics.height
+        bandHeight + (bandHeight > 0 ? WorkerLogTabMetrics.bandGap : 0) + TextTabMetrics.height
     }
 
-    /// How far above the band the familiars on the pills can draw (`WorkerLogSprite.headroom`): the strip opens its top by this much. The band is
+    /// How far above the band the familiars on the tabs can draw (`WorkerLogSprite.headroom`): the strip opens its top by this much. The band is
     /// as tall as the resting figures, so a bubble, an effect or an entrance rises past it.
     private func headroom(entries: [WorkerLogSpriteStage.Entry]) -> CGFloat {
         let reach = entries.compactMap { entry in
@@ -117,80 +123,82 @@ struct WorkerLogTabRow: View {
         selectedID.flatMap { id in entries.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
     }
 
-    /// The pills' widths, All first: each label's own, or what stands on it if that is wider.
+    /// The tabs' widths, All first: each label's own, or what stands on it if that is wider. The gap between two is the separator's span.
     private func layout(entries: [WorkerLogSpriteStage.Entry]) -> [WorkerLogTabLayout.Tab] {
         let titles = ["All"] + entries.map(\.worker.name)
-        let widths = titles.map { Double(($0 as NSString).size(withAttributes: [.font: AppFonts.pillTab]).width) }
-        let minimums = [Double(WorkerLogTabMetrics.markerWidth)] + entries.map { entry in
+        let widths = titles.map { Double(($0 as NSString).size(withAttributes: [.font: AppFonts.workerTabSelected]).width) }
+        let minimums = [Double(WorkerLogTabMetrics.markerWidth(count: agentStack.count))] + entries.map { entry in
             guard let familiar = entry.familiar,
                   let metrics = WorkerLogFamiliarMetrics(classID: familiar.classID, size: .tab, displayScale: displayScale) else {
                 return 0
             }
             return Double(metrics.width)
         }
-        return WorkerLogTabLayout.tabs(
-            labelWidths: widths, minimumWidths: minimums, labelPadding: Double(WorkerLogTabMetrics.labelPadding), gap: Double(PillTabMetrics.spacing)
-        )
+        return WorkerLogTabLayout.tabs(labelWidths: widths, minimumWidths: minimums, gap: Double(WorkerLogTabMetrics.separatorSpan))
     }
 
-    /// One pill with its band. A pill joining or leaving takes `presence` of its place (and its gap) in the row and fades with it, so the pills
-    /// after it slide over as it opens or closes.
-    private func column(index: Int, entry: WorkerLogSpriteStage.Entry?, width: CGFloat, presence: Double, phase: WorkerLogTabsMotion.Phase?, isLast: Bool, at now: TimeInterval) -> some View {
+    /// One tab with its band, and the separator before it (all but All). A tab joining or leaving takes `presence` of its place (and its
+    /// separator's) in the row and fades with it, so the tabs after it slide over as it opens or closes.
+    private func column(index: Int, entry: WorkerLogSpriteStage.Entry?, width: CGFloat, presence: Double, phase: WorkerLogTabsMotion.Phase?, at now: TimeInterval) -> some View {
         let id = entry?.id
         let title = entry?.worker.name ?? "All"
         let selected = !(entry?.isLeaving ?? false) && id == selectedID
-        let gap = isLast ? 0 : PillTabMetrics.spacing
-        return VStack(spacing: WorkerLogTabMetrics.bandGap) {
+        let separator = index > 0 ? WorkerLogTabMetrics.separatorSpan : 0
+        return VStack(alignment: .trailing, spacing: WorkerLogTabMetrics.bandGap) {
             if bandHeight > 0 {
                 slot(entry: entry, width: width, phase: phase, at: now)
             }
-            PillTab(
-                title: title,
-                icon: nil,
-                look: .tab(selected: selected, areaFocused: areaFocused),
-                selected: selected,
-                help: "Show \(title)",
-                accessibilityLabel: title,
-                width: width
-            )
-            .onTapGesture {
-                if !(entry?.isLeaving ?? false) {
-                    onSelect(id)
+            HStack(spacing: 0) {
+                if index > 0 {
+                    TextTabSeparator()
                 }
-            }
-            .contextMenu {
-                // Not on All and not on a pill that is leaving.
-                if let target = WorkerLogSessionAction.contextMenuTarget(pillID: id, isLeaving: entry?.isLeaving ?? false) {
-                    Button("Edit Session…") {
-                        onEditSession(target)
+                TextTab(
+                    title: title,
+                    selected: selected,
+                    areaFocused: areaFocused,
+                    previewHovered: false,
+                    width: width,
+                    onSelect: {
+                        if !(entry?.isLeaving ?? false) {
+                            onSelect(id)
+                        }
+                    }
+                )
+                .help("Show \(title)")
+                .contextMenu {
+                    // Not on All and not on a tab that is leaving.
+                    if let target = WorkerLogSessionAction.contextMenuTarget(tabID: id, isLeaving: entry?.isLeaving ?? false) {
+                        Button("Edit Session…") {
+                            onEditSession(target)
+                        }
                     }
                 }
             }
         }
-        .frame(width: width)
+        .frame(width: separator + width, alignment: .trailing)
         .opacity(presence)
-        .frame(width: width, alignment: .leading)
-        .frame(width: (width + gap) * CGFloat(presence), alignment: .leading)
+        .frame(width: separator + width, alignment: .leading)
+        .frame(width: (separator + width) * CGFloat(presence), alignment: .leading)
     }
 
-    /// The band over a pill: the familiar standing on it while the All tab is selected (and it is not on its way), or the master's marker
-    /// over All. It reports where it stands, so a familiar that slides to or from the tag knows where its pill is. A joined familiar waits
-    /// for its pill to land, then plays its entrance.
+    /// The band over a tab: the familiar standing on it while the All tab is selected (and it is not on its way), or the agent stack over
+    /// All. It reports where it stands, so a familiar that slides to or from the tag knows where its tab is. A joined familiar waits for its
+    /// tab to land, then plays its entrance.
     private func slot(entry: WorkerLogSpriteStage.Entry?, width: CGFloat, phase: WorkerLogTabsMotion.Phase?, at now: TimeInterval) -> some View {
         ZStack(alignment: .bottom) {
             if let entry {
                 if let familiar = entry.familiar {
-                    // A click on the resting box selects the worker's tab, as a click on its pill does; the art's headroom above it is the feed's.
+                    // A click on the resting box selects the worker's tab, as a click on its label does; the art's headroom above it is the feed's.
                     let selectable = WorkerLogSprite.takesClick(place: stage.place(of: entry.id, at: now), isLeaving: entry.isLeaving)
                     let select: (() -> Void)? = selectable ? { onSelect(entry.id) } : nil
-                    switch stage.pillFamiliar(of: entry, phase: phase, at: now) {
+                    switch stage.tabFamiliar(of: entry, phase: phase, at: now) {
                     case .hidden: EmptyView()
                     case .standing: WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale, onSelect: select)
                     case .entering(let elapsed): WorkerLogFamiliarView(familiar: familiar, size: .tab, displayScale: displayScale, entrance: elapsed, onSelect: select)
                     }
                 }
             } else if WorkerLogSpriteMotion.showsAllMarker(selectedID: selectedID) {
-                WorkerLogAllMarker(count: workers.count, portrait: masterPortrait)
+                WorkerLogAllMarker(entries: agentStack)
                     .contentShape(Rectangle())
                     .onTapGesture { onSelect(nil) }
             }
@@ -210,27 +218,28 @@ struct WorkerLogTabRow: View {
     }
 }
 
-/// The master's count of workers in a chip over the small portrait of its familiar, above the All pill on the All tab: the count is the total.
+/// The agent stack over the All tab (`Worker Chat All Tab.png`): one dark disc per agent with workers under the master, each holding the agent's
+/// logo, overlapping left to right with the leftmost in front and a soft shadow, and the agent's worker count centred in a row above it.
 struct WorkerLogAllMarker: View {
-    let count: Int
-    let portrait: SessionPortrait?
+    let entries: [WorkerLogAgentStack.Entry]
 
     var body: some View {
-        VStack(spacing: WorkerLogTabMetrics.chipGap) {
-            Text("\(count)")
-                .font(Font(AppFonts.monoSmall))
-                .foregroundStyle(AppPalette.text.swiftUI)
-                .frame(minWidth: WorkerLogTabMetrics.markerWidth, minHeight: WorkerLogTabMetrics.chipHeight)
-                .background(RoundedRectangle(cornerRadius: WorkerLogTabMetrics.chipRadius).fill(AppPalette.panel.swiftUI))
-                .overlay(
-                    RoundedRectangle(cornerRadius: WorkerLogTabMetrics.chipRadius)
-                        .stroke(AppPalette.line.swiftUI, lineWidth: WorkerLogTabMetrics.chipStroke)
-                )
-            if let portrait {
-                SessionPortraitDisc(portrait: portrait, diameter: WorkerLogTabMetrics.portraitDiameter)
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                VStack(spacing: 0) {
+                    BaselineText("\(entry.count)", font: AppFonts.monoSmall, color: AppPalette.muted, baseline: WorkerLogTabMetrics.countBaseline)
+                        .frame(width: WorkerLogTabMetrics.markerDiameter, height: WorkerLogTabMetrics.countRow)
+                    TrackerAgentBadge(
+                        agent: entry.agent, diameter: WorkerLogTabMetrics.markerDiameter, border: AppPalette.line, piLogoSide: WorkerLogTabMetrics.markerPiLogoSide
+                    )
+                    .elevation(.raised, of: Circle())
+                }
+                .offset(x: CGFloat(index) * WorkerLogTabMetrics.markerStep)
+                .zIndex(Double(entries.count - index))
             }
         }
+        .frame(width: WorkerLogTabMetrics.markerWidth(count: entries.count), height: WorkerLogTabMetrics.markerHeight, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(count) workers")
+        .accessibilityLabel(entries.map { "\($0.count) \(AgentKind.displayName(for: $0.agent))" }.joined(separator: ", "))
     }
 }

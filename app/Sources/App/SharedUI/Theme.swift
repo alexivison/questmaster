@@ -274,6 +274,8 @@ enum AppFonts {
     static let trackerPanelTitle = monospaced(size: 12, weight: .bold)
     /// Plate snippets at 11pt italic, as main set them.
     static let trackerSummary = monospaced(size: 11, italic: true)
+    /// The worker item's narration strip (`model · effort` and the session id): the snippets' size, upright.
+    static let workerStrip = monospaced(size: 11)
     /// The elapsed time on the plates: the snippets' size, upright (2026-10-23).
     static let trackerTime = monospaced(size: 11)
     /// Tracker section titles.

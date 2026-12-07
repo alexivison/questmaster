@@ -11,7 +11,7 @@ final class SwiftUIDockPane: NSHostingView<DockRootView> {
     private let workerChatStore: WorkerChatStore
     private var keys = ListKeyResolver()
     var onAttachSession: ((String) -> Void)?
-    /// The Worker Log's session keys and pill menu: the tracker's edit, delete or copy of the worker whose tab it is.
+    /// The Worker Log's session keys and tab menu: the tracker's edit, delete or copy of the worker whose tab it is.
     var onSessionAction: ((WorkerLogSessionAction, String) -> Bool)? {
         get { model.onSessionAction }
         set { model.onSessionAction = newValue }
