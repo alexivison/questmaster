@@ -4,9 +4,10 @@ import SwiftUI
 
 /// The text field's measure: how tall the laid-out text is, for the field to grow with it (`InstructionsFieldHeight`).
 enum InstructionsSlotMetrics {
-    /// The field's text width in a column `columnWidth` wide: the column, less the border and the text's inset on each side.
+    /// The field's text width in a column `columnWidth` wide: the column, less the slot's inset, the border and the text's inset on
+    /// each side.
     static func textWidth(columnWidth: CGFloat) -> CGFloat {
-        columnWidth - 2 * (FormTextAreaMetrics.inset.width + Token.Size.divider)
+        columnWidth - 2 * (SettingsMetrics.contentInset + FormTextAreaMetrics.inset.width + Token.Size.divider)
     }
 
     static func contentHeight(of text: String, columnWidth: CGFloat) -> CGFloat {
@@ -66,6 +67,7 @@ struct InstructionsSlotView: View {
             actions
                 .padding(.top, Space.item)
         }
+        .settingsContentInset()
         .padding(.top, showsHeader ? SettingsMetrics.rowPadding : Space.row)
         .padding(.bottom, SettingsMetrics.rowPadding)
     }

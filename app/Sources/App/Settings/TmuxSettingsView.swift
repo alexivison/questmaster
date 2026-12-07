@@ -256,6 +256,7 @@ struct TmuxSettingsView: View {
                 .font(AppFonts.settingsDetail.swiftUI)
                 .foregroundStyle(AppPalette.deleted.swiftUI)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .settingsContentInset()
                 .padding(.bottom, Space.row)
         }
     }

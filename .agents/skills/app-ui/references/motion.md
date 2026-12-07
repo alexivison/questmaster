@@ -31,9 +31,13 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
 - **Modal sizing.** A modal is sized by its content, at a fixed size (`QuestLogMetrics.sheetSize`, `ModalFormMetrics.size`), and
   the fit scales it down for a smaller window. `InWindowModal.margin` (the shell gap) is kept clear on each side. A modal that
   should follow its window reads `EnvironmentValues.modalRoom` instead: the window's area less that margin on each side,
-  current as the window resizes, nil outside the host. Settings is the one that does (`SettingsSheetLayout`): the room,
-  clamped between 1000 x 760 (below which the fit takes over) and 1400 x 1000, with its page column growing to 800 wide and
-  centred beside the sidebar (`EnvironmentValues.settingsColumnWidth`, read by every page; none is a static width).
+  current as the window resizes, nil outside the host. Settings is the one that does (`SettingsSheetLayout`): 71% of its
+  window's width and 88% of its height (Notion's settings modal; the window is the room plus the margins), at least 1000 x 760
+  (below which the fit takes over) and never more than the room, with its page column growing to 800 wide and centred beside
+  the sidebar (`EnvironmentValues.settingsColumnWidth`, read by every page; none is a static width). A key cursor's fill spans
+  exactly that column; everything under a group's label is inset `SettingsMetrics.contentInset` (`settingsContentInset()`, built
+  into `SettingsRow`, `SettingsSubheading`, `SettingsFootnote` and `SettingsNotice`), while the header, a group's label and its
+  rule span the column. The sidebar's first label is `sidebarFirstLabelTop` down so its cap tops share a line with the title's.
 - **Sequencing** is a step too: `Motion.animation(.standard, after: .fast)` starts one step late (the Quest Log's paper
   unrolls as the modal's fade-in ends, then the ink follows).
 - **One-shot only.** The terminal shares the main thread, so a transition runs once and nothing keeps running. Prefer

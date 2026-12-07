@@ -134,7 +134,7 @@ extension SettingsSection {
     }
 }
 
-/// Settings: a sheet that follows its window (`SettingsSheetLayout`): the window's room, from 1000 x 760 to 1400 x 1000. The sidebar's
+/// Settings: a sheet that follows its window (`SettingsSheetLayout`): 71% of its window's width and 88% of its height, at least 1000 x 760. The sidebar's
 /// pages are pill tabs in four labelled groups (`SettingsSidebar.groups`), 200 wide; the selected page is a column up to 800 wide,
 /// centred in the space beside it. Every page is built from `SettingsPieces`.
 struct SettingsSheetView: View {
@@ -190,7 +190,7 @@ struct SettingsSheetView: View {
                             .font(AppFonts.settingsSidebarGroup.swiftUI)
                             .foregroundStyle(AppPalette.textMeta.swiftUI)
                             .padding(.leading, SettingsMetrics.sidebarGroupLabelInset)
-                            .padding(.top, index == 0 ? 0 : SettingsMetrics.sidebarGroupGap)
+                            .padding(.top, index == 0 ? SettingsMetrics.sidebarFirstLabelTop : SettingsMetrics.sidebarGroupGap)
                         ForEach(group.pages, id: \.self) { page in
                             sidebarTab(page)
                                 .id(page)
@@ -266,6 +266,7 @@ struct SettingsSheetView: View {
                         }
                     }
                 )
+                .settingsContentInset()
                 .padding(.top, SettingsMetrics.rowPadding)
                 .padding(.bottom, Space.row)
                 availabilityRow
@@ -308,12 +309,10 @@ struct SettingsSheetView: View {
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(RoleDefaultsSettingsModel.roles, id: \.self) { role in
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(role.capitalized)
-                        .font(AppFonts.settingsDetail.swiftUI)
-                        .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    SettingsSubheading(text: role.capitalized)
                         .padding(.top, SettingsMetrics.rowPadding)
-                    roleRow(role: role, field: .model, title: "Model")
-                    roleRow(role: role, field: .effort, title: "Reasoning effort")
+                    roleRow(role: role, field: .model, title: "Model", description: "The default \(role) model")
+                    roleRow(role: role, field: .effort, title: "Reasoning effort", description: "The default \(role) reasoning effort")
                 }
                 .overlay(alignment: .top) { SettingsRule() }
             }
@@ -321,8 +320,8 @@ struct SettingsSheetView: View {
         .opacity(dimmed ? Token.Opacity.dimmed : 1)
     }
 
-    private func roleRow(role: String, field: RoleDefaultField, title: String) -> some View {
-        SettingsRow(title: title, cursor: isRoleFieldFocused(role: role, field: field)) {
+    private func roleRow(role: String, field: RoleDefaultField, title: String, description: String) -> some View {
+        SettingsRow(title: title, description: description, cursor: isRoleFieldFocused(role: role, field: field)) {
             roleField(role: role, field: field, title: title)
         }
     }

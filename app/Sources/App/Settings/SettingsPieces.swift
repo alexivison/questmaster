@@ -15,6 +15,15 @@ enum SettingsMetrics {
     static let sidebarTabSpacing = Space.row
     static let sidebarGroupGap = Space.section - Space.row
     static let sidebarGroupLabelInset = Space.row
+    /// The sidebar's first label sits this far below the page header's top, so its capital tops share a line with the page title's:
+    /// each text's cap top is its font's ascender less its cap height below the top of its line.
+    static var sidebarFirstLabelTop: CGFloat {
+        capTopOffset(AppFonts.settingsPageTitle) - capTopOffset(AppFonts.settingsSidebarGroup)
+    }
+
+    private static func capTopOffset(_ font: NSFont) -> CGFloat {
+        font.ascender - font.capHeight
+    }
     /// A section's glyph fills its tab's 20pt icon square.
     static let sectionIconSide: CGFloat = PillTabMetrics.iconSide
 
@@ -24,8 +33,9 @@ enum SettingsMetrics {
     /// A row's padding above and below, and between its text and its control.
     static let rowPadding = Space.section - Space.row
     static let rowSpacing = Space.section
-    /// The key cursor's fill reaches this far past the column's edge on each side, so the column scrolls inside a frame that wide.
-    static let cursorReach = Space.item
+    /// What sits under a group's label (rows, slots, notes) is inset this far from the column's edge on each side, so a key
+    /// cursor's fill, which spans the column exactly, has room around it.
+    static let contentInset = Space.item
     /// A field's width in a row, and the height of every one-line field and stepper here.
     static let fieldWidth: CGFloat = 280
     static let stepperWidth: CGFloat = 200
@@ -49,12 +59,14 @@ enum SettingsMetrics {
     static let skeletonPulseTo = 0.7
 }
 
-/// The sheet's size for the room its window gives it: that room, between `minimumSize` (today's fixed size; a smaller window
-/// scales the sheet down through the modal host's fit) and `maximumSize`. The page's column grows with the sheet up to
-/// `maxColumnWidth`, centred in the space right of the sidebar. No room (a render, a test) is the minimum.
+/// The sheet's size for the room its window gives it: the window's size times `windowRatio` (Notion's settings modal takes 71% of
+/// its window's width and 88% of its height), at least `minimumSize` (a smaller window scales the sheet down through the modal
+/// host's fit) and never more than the room. The room is the window less the modal margin on each side, so the window is the
+/// room plus that margin. The page's column grows with the sheet up to `maxColumnWidth`, centred in the space right of the
+/// sidebar. No room (a render, a test) is the minimum.
 struct SettingsSheetLayout: Equatable {
     static let minimumSize = CGSize(width: 1000, height: 760)
-    static let maximumSize = CGSize(width: 1400, height: 1000)
+    static let windowRatio = CGSize(width: 0.71, height: 0.88)
     static let maxColumnWidth: CGFloat = 800
 
     let sheetSize: CGSize
@@ -64,9 +76,14 @@ struct SettingsSheetLayout: Equatable {
             sheetSize = Self.minimumSize
             return
         }
+        let margins = 2 * InWindowModal.margin
+        let wanted = CGSize(
+            width: (room.width + margins) * Self.windowRatio.width,
+            height: (room.height + margins) * Self.windowRatio.height
+        )
         sheetSize = CGSize(
-            width: max(Self.minimumSize.width, min(Self.maximumSize.width, room.width.rounded(.down))),
-            height: max(Self.minimumSize.height, min(Self.maximumSize.height, room.height.rounded(.down)))
+            width: max(Self.minimumSize.width, min(room.width, wanted.width).rounded(.down)),
+            height: max(Self.minimumSize.height, min(room.height, wanted.height).rounded(.down))
         )
     }
 
@@ -118,8 +135,8 @@ struct SettingsRule: View {
     }
 }
 
-/// A Settings page's scrolling column: `columnWidth` wide inside a frame `cursorReach` wider on each side, so a key cursor row's
-/// fill is never clipped. The page's pieces are laid out one under another; `scrollID` brings the piece with that `.id` into view.
+/// A Settings page's scrolling column, `columnWidth` wide. The page's pieces are laid out one under another; `scrollID` brings the
+/// piece with that `.id` into view.
 struct SettingsPage<Content: View>: View {
     @Environment(\.settingsColumnWidth) private var columnWidth
     var scrollID: AnyHashable?
@@ -132,7 +149,6 @@ struct SettingsPage<Content: View>: View {
                     content()
                 }
                 .frame(width: columnWidth, alignment: .topLeading)
-                .padding(.horizontal, SettingsMetrics.cursorReach)
             }
             .onChange(of: scrollID) { _, id in
                 if let id {
@@ -140,7 +156,6 @@ struct SettingsPage<Content: View>: View {
                 }
             }
         }
-        .padding(.horizontal, -SettingsMetrics.cursorReach)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 }
@@ -231,8 +246,8 @@ extension SettingsGroup where Accessory == EmptyView {
 }
 
 /// A setting: its label (12pt) with an optional description (11pt meta) under it at the left, and its control at the right. Rows
-/// after the first are `divided` from the one above by the group's rule. The key cursor fills the row, reaching `cursorReach`
-/// past each side, and lights its text.
+/// after the first are `divided` from the one above by the group's rule. Its content is inset `contentInset` on each side; the key
+/// cursor fills the row, the column's full width, and lights its text.
 struct SettingsRow<Label: View, Control: View>: View {
     var description: String?
     var divided = false
@@ -259,11 +274,11 @@ struct SettingsRow<Label: View, Control: View>: View {
                 control()
             }
         }
+        .settingsContentInset()
         .padding(.vertical, SettingsMetrics.rowPadding)
         .background {
             Color.clear
                 .stateRow(look)
-                .padding(.horizontal, -SettingsMetrics.cursorReach)
         }
         .overlay(alignment: .top) {
             if divided {
@@ -276,6 +291,19 @@ struct SettingsRow<Label: View, Control: View>: View {
 extension SettingsRow where Label == Text {
     init(title: String, description: String? = nil, divided: Bool = false, cursor: Bool = false, @ViewBuilder control: @escaping () -> Control) {
         self.init(description: description, divided: divided, cursor: cursor, label: { Text(title) }, control: control)
+    }
+}
+
+/// A sub-group's heading inside a group (the Agents page's Master and Worker): 12 semibold in `textBody`, between the group's
+/// gold label and a row's 12 regular label. Inset like the rows it heads.
+struct SettingsSubheading: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(AppFonts.settingsSubheading.swiftUI)
+            .foregroundStyle(AppPalette.textBody.swiftUI)
+            .settingsContentInset()
     }
 }
 
@@ -309,6 +337,7 @@ struct SettingsNotice<Message: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(AppFonts.settingsDetail.swiftUI)
+        .settingsContentInset()
     }
 }
 
@@ -322,6 +351,7 @@ struct SettingsFootnote: View {
             .foregroundStyle(AppPalette.textMeta.swiftUI)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsContentInset()
     }
 }
 
@@ -350,6 +380,11 @@ struct SettingsLinkButtonStyle: ButtonStyle {
 }
 
 extension View {
+    /// Insets content under a group's label from the column's edges, by `SettingsMetrics.contentInset` on each side.
+    func settingsContentInset() -> some View {
+        padding(.horizontal, SettingsMetrics.contentInset)
+    }
+
     /// The keyboard focus ring of a settings switch: a capsule outline in the focus colour, shown while the switch has the keys.
     func settingsSwitchFocusRing(_ focused: Bool) -> some View {
         overlay {

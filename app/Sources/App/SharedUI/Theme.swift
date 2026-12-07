@@ -278,6 +278,7 @@ enum AppFonts {
     static let settingsText = monospaced(size: 12)
     static let settingsDetail = monospaced(size: 11)
     static let settingsGroupTitle = monospaced(size: 12, weight: .semibold)
+    static let settingsSubheading = monospaced(size: 12, weight: .semibold)
     static let settingsButton = monospaced(size: 11, weight: .semibold)
     static let settingsSidebarGroup = monospaced(size: 10, weight: .semibold)
 
