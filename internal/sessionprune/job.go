@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
@@ -33,17 +32,13 @@ type Job struct {
 	// sleep waits for d or until ctx ends, and returns ctx's error then.
 	sleep func(ctx context.Context, d time.Duration) error
 	logf  func(format string, args ...any)
-	// legacyRoot is where old-layout runtime directories live; empty skips them.
-	legacyRoot string
 }
 
 // NewJob returns the job for the state root of store.
 func NewJob(store *state.Store, router *tmuxroute.Router) *Job {
-	j := &Job{store: store, router: router, sleep: sleepContext, logf: logToStderr}
-	if filepath.Clean(store.Root()) == filepath.Clean(state.StateRoot()) {
-		j.legacyRoot = "/tmp"
-	}
-	return j
+	// The job never touches /tmp: old-layout runtime directories there are
+	// left to a manual qm prune.
+	return &Job{store: store, router: router, sleep: sleepContext, logf: logToStderr}
 }
 
 func (*Job) Name() string { return JobName }
@@ -79,7 +74,7 @@ func (j *Job) pass(ctx context.Context) error {
 	if !settings.Enabled {
 		return nil
 	}
-	result, err := Run(ctx, j.store, j.router, Options{Days: settings.Days, LegacyRoot: j.legacyRoot})
+	result, err := Run(ctx, j.store, j.router, Options{Days: settings.Days})
 	for _, path := range result.Paths {
 		j.logf("daemon job %s: removed %s", JobName, path)
 	}

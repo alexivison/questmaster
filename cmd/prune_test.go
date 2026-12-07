@@ -466,7 +466,10 @@ func TestPruneLegacyRuntimeDirectories(t *testing.T) {
 	if err := os.Symlink(realRoot, legacyRoot); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"qm-orphan", "qm-live", "qm-manifest", "qm-stale"} {
+	// qm-orphan has no manifest; qm-502 and qm-probe stand for the daemon's
+	// socket directory and another tool's scratch directory, which share the
+	// qm- prefix. The legacy root is never scanned, so all three stay.
+	for _, id := range []string{"qm-orphan", "qm-live", "qm-manifest", "qm-stale", "qm-502", "qm-probe"} {
 		if err := os.Mkdir(filepath.Join(realRoot, id), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -487,9 +490,8 @@ func TestPruneLegacyRuntimeDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := map[string]bool{
-			filepath.Join(root, "qm-stale.json"):   true,
-			filepath.Join(legacyRoot, "qm-stale"):  true,
-			filepath.Join(legacyRoot, "qm-orphan"): true,
+			filepath.Join(root, "qm-stale.json"):  true,
+			filepath.Join(legacyRoot, "qm-stale"): true,
 		}
 		if result.Pruned != len(want) || len(result.Paths) != len(want) {
 			t.Fatalf("dry_run=%t result=%+v", dryRun, result)
@@ -503,14 +505,14 @@ func TestPruneLegacyRuntimeDirectories(t *testing.T) {
 		if len(want) != 0 {
 			t.Fatalf("dry_run=%t missing paths %v", dryRun, want)
 		}
-		for _, id := range []string{"qm-orphan", "qm-stale"} {
+		for _, id := range []string{"qm-stale"} {
 			_, err := os.Lstat(filepath.Join(legacyRoot, id))
 			if dryRun && err != nil || !dryRun && !os.IsNotExist(err) {
 				t.Fatalf("dry_run=%t stat %s: %v", dryRun, id, err)
 			}
 		}
 	}
-	for _, id := range []string{"qm-live", "qm-manifest"} {
+	for _, id := range []string{"qm-live", "qm-manifest", "qm-orphan", "qm-502", "qm-probe"} {
 		if _, err := os.Lstat(filepath.Join(legacyRoot, id)); err != nil {
 			t.Fatalf("protected legacy directory %s removed: %v", id, err)
 		}
