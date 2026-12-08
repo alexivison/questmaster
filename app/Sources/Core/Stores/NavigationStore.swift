@@ -17,7 +17,7 @@ public final class NavigationStore {
     }
 
     public var focusedRegion: FocusRegion {
-        isZenMode ? .terminal : state.focusedRegion
+        isZenMode || isDashboardMode ? .terminal : state.focusedRegion
     }
 
     /// Zen Mode takes the keys without disturbing the normal layout and its focus.
@@ -28,7 +28,35 @@ public final class NavigationStore {
         guard appCommandRoute(.app, topModal: topModal) == .allowed else {
             return false
         }
+        // The Dashboard and Zen Mode are each a whole window of their own: one at a time.
+        isDashboardMode = false
         isZenMode.toggle()
+        return true
+    }
+
+    /// The Dashboard replaces the terminal column with its page and hides the tracker and the docks. Like Zen Mode it leaves the
+    /// layout state alone (`state`), so leaving it restores the layout as it was; unlike Zen Mode it keeps the header. The keys
+    /// are the page's, not a region's, so the regions' own keys and chords step aside as they do in Zen Mode.
+    public private(set) var isDashboardMode = false
+
+    /// Shows the Dashboard, or leaves it. False when a modal blocks the command.
+    @discardableResult
+    public func toggleDashboard(topModal: ModalKind? = nil) -> Bool {
+        guard appCommandRoute(.app, topModal: topModal) == .allowed else {
+            return false
+        }
+        isZenMode = false
+        isDashboardMode.toggle()
+        return true
+    }
+
+    /// Leaves the Dashboard; true when it was showing. A jump, a dock or tracker toggle or any request to focus a region ends it.
+    @discardableResult
+    public func hideDashboard() -> Bool {
+        guard isDashboardMode else {
+            return false
+        }
+        isDashboardMode = false
         return true
     }
 
@@ -74,7 +102,7 @@ public final class NavigationStore {
         guard !isModalDrawn else {
             return .modal
         }
-        guard !isZenMode else {
+        guard !isZenMode, !isDashboardMode else {
             return .passThrough
         }
         switch direction {
@@ -130,12 +158,16 @@ public final class NavigationStore {
         guard !isZenMode else {
             return region == .terminal ? .focused(.terminal) : .unchanged
         }
+        // Asking for a region is leaving the page: a jump to a session focuses the terminal.
+        hideDashboard()
         return mutate { $0.focus(region) }
     }
 
     @discardableResult
     public func toggleTracker() -> NavigationOutcome {
-        mutate { $0.toggleTracker() }
+        // The page hides the tracker; asking for it back is leaving the page.
+        hideDashboard()
+        return mutate { $0.toggleTracker() }
     }
 
     @discardableResult
@@ -143,6 +175,7 @@ public final class NavigationStore {
         guard !isZenMode else {
             return .unchanged
         }
+        hideDashboard()
         return mutate { $0.focusDockPanel(panel) }
     }
 
@@ -158,7 +191,7 @@ public final class NavigationStore {
 
     @discardableResult
     public func directionalRegionFocus(_ direction: NavigationDirection) -> NavigationOutcome {
-        guard !isZenMode else {
+        guard !isZenMode, !isDashboardMode else {
             return .unchanged
         }
         return mutate { $0.directionalRegionFocus(direction) }
@@ -166,7 +199,10 @@ public final class NavigationStore {
 
     @discardableResult
     public func nativeControl(_ direction: NavigationDirection) -> NavigationOutcome {
-        mutate { $0.nativeControl(direction) }
+        guard !isDashboardMode else {
+            return .unchanged
+        }
+        return mutate { $0.nativeControl(direction) }
     }
 
     /// Mutates the wrapped state via a local copy and assigns it back, so the `@Observable`
