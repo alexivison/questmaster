@@ -80,9 +80,15 @@ func TestSessionClosedLockTimeoutExitsZero(t *testing.T) {
 	}
 	id := "qm-held-cleanup-lock"
 	entered, release := make(chan struct{}), make(chan struct{})
-	go func() { _ = store.WithLifecycleLock(id, func() error { close(entered); <-release; return nil }) }()
+	held := make(chan struct{})
+	go func() {
+		defer close(held)
+		_ = store.WithLifecycleLock(id, func() error { close(entered); <-release; return nil })
+	}()
 	<-entered
-	defer close(release)
+	// The holder unlinks its lock file as it exits, so the test waits for it
+	// before t.TempDir's cleanup removes the store.
+	defer func() { close(release); <-held }()
 	runner := &mockRunner{fn: func(context.Context, ...string) (string, error) { return "", errors.New("unexpected tmux call") }}
 	client := tmux.NewClient(runner)
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client, "test_named": client}, func() string { return "dev_previous" }, nil)
