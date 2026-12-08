@@ -26,16 +26,24 @@ struct FormTextArea: View {
     /// A key the field's owner takes before the text does (a send field's Return and Esc): true means it was taken. Not asked while the
     /// text holds marked text (an input method mid-composition), so Return confirms the composition.
     var onKeyDown: ((NSEvent) -> Bool)?
+    /// A transparent strip along the bottom of the box, inside its border: the text ends above it, so nothing typed or scrolled runs
+    /// under what the owner lays over it (a send field's button). The strip has no fill and no divider.
+    var toolbarHeight: CGFloat = 0
 
     var body: some View {
-        FormTextAreaRepresentable(
-            text: $text,
-            placeholder: placeholder,
-            focusNonce: focusNonce,
-            isEditable: isEditable,
-            onFocusChanged: onFocusChanged,
-            onKeyDown: onKeyDown
-        )
+        VStack(spacing: 0) {
+            FormTextAreaRepresentable(
+                text: $text,
+                placeholder: placeholder,
+                focusNonce: focusNonce,
+                isEditable: isEditable,
+                onFocusChanged: onFocusChanged,
+                onKeyDown: onKeyDown
+            )
+            if toolbarHeight > 0 {
+                Color.clear.frame(height: toolbarHeight)
+            }
+        }
         .fieldChrome(focused: focused, invalid: invalid)
     }
 }
@@ -53,7 +61,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
+        let scrollView = FormTextAreaScrollView()
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -87,6 +95,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        let scrollView = scrollView as! FormTextAreaScrollView
         let coordinator = context.coordinator
         coordinator.text = $text
         coordinator.onFocusChanged = onFocusChanged
@@ -99,6 +108,8 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
         textView.insertionPointColor = AppPalette.accent
         if textView.string != text {
             textView.string = text
+            // New text from outside (another session's draft, a clear) reads from its start, not from wherever the last text was scrolled.
+            scrollView.readsFromStart = true
         }
         guard coordinator.consumeFocusNonce(focusNonce) else {
             return
@@ -110,6 +121,9 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
             }
             window.makeFirstResponder(textView)
             textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+            // The caret's line is wholly in view, with the text container's inset under it.
+            scrollView.readsFromStart = false
+            textView.scrollToEndOfDocument(nil)
         }
     }
 
@@ -136,6 +150,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView else {
                 return
             }
+            (textView.enclosingScrollView as? FormTextAreaScrollView)?.readsFromStart = false
             text.wrappedValue = textView.string
             textView.needsDisplay = true
         }
@@ -145,6 +160,43 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
                 onFocusChanged(focused)
             }
         }
+    }
+}
+
+/// The text area's scroll view. Text put in before the view has its height is scrolled to make its first line visible in a viewport of
+/// nothing, which leaves the top inset scrolled away once the view is laid out. While `readsFromStart` holds (new text from outside, until
+/// the user types, focuses or scrolls) the view pulls any such scroll back to the start.
+private final class FormTextAreaScrollView: NSScrollView {
+    var readsFromStart = true
+    private var observer: NSObjectProtocol?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        contentView.postsBoundsChangedNotifications = true
+        observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: contentView, queue: .main) { [weak self] _ in
+            self?.pullBackToStart()
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    deinit {
+        observer.map(NotificationCenter.default.removeObserver)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        readsFromStart = false
+        super.scrollWheel(with: event)
+    }
+
+    private func pullBackToStart() {
+        guard readsFromStart, contentView.bounds.origin.y != 0 else {
+            return
+        }
+        contentView.scroll(to: .zero)
+        reflectScrolledClipView(contentView)
     }
 }
 
@@ -166,6 +218,7 @@ private final class FormTextAreaTextView: NSTextView {
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
         if accepted {
+            (enclosingScrollView as? FormTextAreaScrollView)?.readsFromStart = false
             onFirstResponderChange?(true)
         }
         return accepted

@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -97,7 +97,7 @@ extension RenderPreview {
             }
         }
         let composeBinding = DashboardComposeBinding(
-            compose: compose, focused: !draft.isEmpty, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
+            compose: compose, focused: keysInMessageField || !draft.isEmpty, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
         )
         return HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
             VStack(alignment: .leading, spacing: 0) {
@@ -108,7 +108,7 @@ extension RenderPreview {
                         DashboardRowView(
                             entry: entry, rendered: session, isCursor: entry.id == cursorRowID && pullRequestCursor == nil,
                             pullRequestCursor: entry.id == cursorRowID ? pullRequestCursor : nil,
-                            groupContainsCursor: entry.groupID == cursorGroupID, areaFocused: true,
+                            groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
                             followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
                             onClick: { _, _ in }, onOpenPullRequest: { _ in }
                         )

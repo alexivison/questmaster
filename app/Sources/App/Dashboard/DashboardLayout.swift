@@ -19,14 +19,21 @@ enum DashboardLayout {
     static let rowRadius = Token.Radius.control
 
     /// A row's round portrait (the v6 design's sizes, larger than the plates' discs: the tracker's 50 and 40), and the room its agent badge
-    /// hangs into past the disc's left and bottom edges, which the row's padding gives it. A worker's row stands in from a master's by half
-    /// the master's portrait, so the worker portrait's left edge is under the centre of the master's.
+    /// hangs into past the disc's left and bottom edges, which the row's padding gives it. The hairline between worker rows starts under the
+    /// centre of the master's portrait (`workerRuleInset`, half of it), and the worker's portrait stands `workerPortraitInset` in from the
+    /// hairline's start, as the design draws it (its ring starts 12.5 in; 10 on the 5s).
     static let masterPortraitDiameter: CGFloat = 70
     static let workerPortraitDiameter: CGFloat = 45
     static let portraitOverhang = TrackerPlateDesign.badgeOverhang
-    static var workerIndent: CGFloat { masterPortraitDiameter / 2 }
+    static var workerRuleInset: CGFloat { masterPortraitDiameter / 2 }
+    static let workerPortraitInset = Space.item
+    static var workerIndent: CGFloat { workerRuleInset + workerPortraitInset }
+    /// The master's portrait to its text. The portrait's ring and compass diamonds draw about 3.5 past the disc's frame, so the visible gap
+    /// is this less that: the design leaves 11 from the ring's edge to the text, and 15 gives 12 on the 5s (10 gave 7).
+    static let masterTextGap = Space.item + Space.row
     /// A worker's meta block (name, model and effort, state) beside its portrait, and the gap before it.
-    static let workerMetaWidth: CGFloat = 170
+    /// 160, so the text column after it starts where the design's does (x 295 on the page) with the portrait 10 further in.
+    static let workerMetaWidth: CGFloat = 160
     static let workerMetaGap = Space.row
 
     /// The pull request column's width, at the row's right edge, and the gap between it and the text before it.
@@ -42,10 +49,14 @@ enum DashboardLayout {
     static var paneContentWidth: CGFloat { paneWidth - 2 * paneInset }
 
     /// The message field at the pane's foot: its height (the design frame's), the gap above it, the quill's inset from the field's bottom
-    /// right corner, and the status line's room.
+    /// right corner, and the status line's room. The field's bottom strip (inside its border, no fill) is the quill's own row, so the text
+    /// never runs under it: the quill's height and its inset above and below. `composeBottomInset` is the room below the field, past the
+    /// pane's own padding: the design leaves 25 from the field's bottom edge to the frame's (the pane's inset gives 20).
     static let composeHeight: CGFloat = 100
     static let composeSpacing = Space.row
     static let composeSendInset = Space.item
+    static let composeToolbarHeight = ChromeMetrics.iconHeight + 2 * composeSendInset
+    static let composeBottomInset = Space.row
     static let composeStatusLines = 2
 
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)

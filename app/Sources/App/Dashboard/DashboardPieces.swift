@@ -256,8 +256,8 @@ struct DashboardComposeBinding {
     let onFocusChanged: (Bool) -> Bool
 }
 
-/// The message field at the foot of the detail pane: a status line over a multi-line field (`FormTextArea`) with the quill at its bottom right
-/// corner. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc leaves the field.
+/// The message field at the foot of the detail pane: a status line over a multi-line field (`FormTextArea`) whose bottom strip holds the quill at
+/// its right end, under the text's room. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc leaves the field.
 /// The text is the store's draft for that session, so it stays when the cursor moves away and back.
 struct DashboardComposeView: View {
     let sessionID: String
@@ -293,7 +293,8 @@ struct DashboardComposeView: View {
                             binding.onLeave()
                             return true
                         }
-                    }
+                    },
+                    toolbarHeight: DashboardLayout.composeToolbarHeight
                 )
                 ChromeIconButton(
                     glyph: .icon(.castEditQuill),
@@ -305,6 +306,7 @@ struct DashboardComposeView: View {
             }
             .frame(height: DashboardLayout.composeHeight)
         }
+        .padding(.bottom, DashboardLayout.composeBottomInset)
     }
 }
 

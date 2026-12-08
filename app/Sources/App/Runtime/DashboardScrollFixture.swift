@@ -92,7 +92,7 @@ enum DashboardScrollFixture {
         navigator.update(rows: page.navRows, attachedSessionID: nil)
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
-            page: page, rendered: rendered, navigator: navigator, areaFocused: true, onClick: { _, _ in }, onOpenPullRequest: { _ in }
+            page: page, rendered: rendered, navigator: navigator, areaFocused: true, modalDrawn: false, onClick: { _, _ in }, onOpenPullRequest: { _ in }
         )
         let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))
         let window = HeadlessWindow(size: size)

@@ -71,7 +71,10 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   user reversed it (qst-1796712073): the field sends one message at a time, it is not a chat, and replies show in the pane as they arrive.
 - **Message field** (`DashboardComposeView` in `DashboardPieces.swift` over the shared `FormTextArea`; Core `DashboardCompose`, `DashboardStore.compose`).
   At the foot of the detail pane, for a master and a worker alike: a multi-line box 100 high (`DashboardLayout.composeHeight`), the placeholder
-  `Send a message to the session...`, the quill (`castEditQuill`, a `ChromeIconButton`) at its bottom right. It sends to the session the pane shows
+  `Send a message to the session...`, the quill (`castEditQuill`, a `ChromeIconButton`) at the right end of a transparent strip along the field's
+  bottom (`FormTextArea.toolbarHeight`, `DashboardLayout.composeToolbarHeight`: the quill's height and its inset above and below). The strip is inside the
+  border and has no fill or divider; the text and its scrolling end above it, so nothing runs under the quill. The field sits 20 in from the pane
+  frame's sides (the pane's padding) and 25 above its bottom edge (`composeBottomInset` on top of the padding), as the design draws it. It sends to the session the pane shows
   through `session.send` `{session_id, text}` (`ServeMutationRequests.sessionSend`; reply `{session_id, delivery, reason?}`, the contract fixtures
   `session_send_*.json`; the backend reads each TUI's screen before typing, `tmux-lifecycle` `references/keystroke-send.md`).
   - *Keys.* `i` (`Keymap.Action.composeMessage`) from the list (on a row or a pull request) or the pane puts the keys in the field
@@ -87,12 +90,15 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
     status line sits above the field in `AppFonts.chat`: `Accepted` or `Submitted` in `textMeta` for 3 s, `Held: <reason>` or `Not sent: <error>` in the
     Blocked colour for 8 s (`DashboardSendOutcome.lifetime`; `DashboardController` schedules the expiry), and any typing drops a refusal's line. The labels say
     what happened and never "received".
-- **Looks** (`DashboardLook`, Core; the one place for both). Nothing rests lit. The cursor is a pure cursor (`RowLook.cursor`): while the
-  sessions list has the keys and no modal is drawn, the cursor row takes the lighter `item` fill and its group takes the `panel` surface
-  behind it (a slice per row, rounded at the group's ends); when the keys leave, both go. The pointer is the standard hover
+- **Looks** (`DashboardLook`, Core; the one place for both). Two things, with two rules. The cursor is a pure cursor (`RowLook.cursor`): while the
+  sessions list has the keys and no modal is drawn, the cursor row takes the lighter `item` fill, and the pull request cursor shows only then too;
+  when the keys leave, both go. The group's `panel` surface is the selection instead (`DashboardLook.groupIsLit`, a slice per row, rounded at the
+  group's ends): the group of the session the dock shows stays lit whichever area has the keys (the list, the pane, its pull requests or the message
+  field) and goes only while a modal is drawn. `DashboardRowView` takes the decision as one input, `groupLit`, so rows of other groups draw nothing new
+  when the keys move; the cursor and pull request cursor inputs still follow `areaFocused`. The pointer is the standard hover
   (`RowLook.hovered`, through `stateRow`): a 1pt `line` outline, no fill, on the row under it only. A cursor row keeps its look under the pointer.
 - **Rows** (the v6 design). One group per master in the tracker's order (`TrackerShellSection.plateSessions`), the master's row first and its
-  workers under it, a hairline between the worker rows that runs the worker section's length (from the worker portrait's left edge to the row's right end). No compact or expanded mode; the page scrolls (`ListScrollView`). The rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
+  workers under it, a hairline between the worker rows that runs the worker section's length (from under the master portrait's centre to the row's right end). No compact or expanded mode; the page scrolls (`ListScrollView`). The rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
   are the rows (`DashboardPage.entries`), each drawing its slice of its group's panel, so the cursor's row can be scrolled to. A line's own
   click is off (`allowsHitTesting(false)`). Shells are not listed, and a worker whose master is gone is dropped (`DashboardModel.build`).
   No plates, health bars or model pills in a row: health and the pill are the pane's. What a row draws never moves with the lit group panel
@@ -100,13 +106,14 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   - *A master*: a header line (`Title · Project · [State](turn time)`, the title bold and a size up (`AppFonts.dashboardTitle`), the project
     in its colour, a rule out to the right, the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
     agent badge, its latest message (`TrackerSession.lastMessage`, else `narration`) as plain italic text (`DashboardPlainText`,
-    `AppFonts.dashboardMessage`) with no time column, so it starts at the portrait's gap, clamped to `DashboardModel.masterLineLimit` (4) lines, and
-    its pull requests. The master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`, the disc and the
+    `AppFonts.dashboardMessage`) with no time column, so it starts `DashboardLayout.masterTextGap` (15) from the portrait's frame, clamped to `DashboardModel.masterLineLimit` (4) lines, and
+    its pull requests. The ring and compass diamonds draw about 3.5 past the portrait's frame, so the gap the user sees, from the ring's edge to the text, is
+    11 to 12, which is the design's (the design's worker gap, portrait to meta block, is 5 and already matched). The master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`, the disc and the
     ornament ring with the four compass diamonds of `Selected Session.svg`; the status ring sits on its disc as on the plates'); a worker's are
     its plate's. The pane's master plate keeps the tracker plate's own. **The age clock is the session's age**: from its creation
     (`TrackerSession.createdAt`, the row's `health.created_at`), not from its last message; nothing shows for a row that carries none.
-  - *A worker*: indented by half the master's portrait (`DashboardLayout.workerIndent`, so its portrait's left edge is under the centre of the
-    master's), a small portrait (45) with its
+  - *A worker*: indented by half the master's portrait plus 10 (`DashboardLayout.workerIndent`; the hairline starts at the half, under the centre
+    of the master's portrait, and the worker's ring starts 10 in from it, as the design draws it), a small portrait (45) with its
     badge, a three-line meta block (name; `model · effort`, what the harness reported else what the launch asked for, `WorkerTag.runtime`;
     `[State](turn time)`), its newest Worker Log feed lines in the Worker Log's own vocabulary with no worker-name lead (at most 3 entries
     and 3 text lines in all, `DashboardModel.workerTextLines`, from the lines the Action filter lets through, below), and its pull requests.
