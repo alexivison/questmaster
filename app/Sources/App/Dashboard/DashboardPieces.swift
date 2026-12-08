@@ -94,7 +94,7 @@ struct DashboardMasterPlate: View {
                 showsCursor: false,
                 isRecoloring: false,
                 statusColor: rendered.status.color,
-                ring: .ring(status: rendered.status.kind),
+                ring: rendered.status.ring,
                 finishColor: rendered.status.finishColor,
                 portrait: portrait,
                 healthScore: session.healthScore,
