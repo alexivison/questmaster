@@ -366,6 +366,7 @@ enum LogicSelfTests {
         ("testDockPaneRoutesTheWorkerLogFilterKeys", testDockPaneRoutesTheWorkerLogFilterKeys),
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
+        ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
         ("testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView", testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView),
         ("testWorkerLogFilterFollowsTheBottomPanelsKeys", testWorkerLogFilterFollowsTheBottomPanelsKeys),
@@ -12350,6 +12351,25 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
         try click(x: size.width - DashboardLayout.rowPadding - DashboardLayout.pullRequestColumnWidth / 2, top: bodyTop - 20)
         try expect(opened.count == 1 && clicks.count == heard, "a click on a pull request should open it and not select the row, got \(opened.count) opened, \(clicks)")
+    }
+
+    /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it
+    /// (each move scrolls to the row), draws no row again and leaves the scroll content's height alone. The list was a `LazyVStack`,
+    /// whose estimates of rows not yet drawn change as it learns them: rows were drawn as they came into view, the content's height
+    /// moved at each step, and on the user's machine the measure and place cycle of one scroll ran for minutes on the main thread (the
+    /// hang of 2026-12-08). A page of 80 sessions stands for a busy one; the real page lists about 20.
+    @MainActor
+    private static func testDashboardListScrollsWithoutDrawingRowsAgain() throws {
+        let outcome = try DashboardScrollFixture.run(groups: 16, workers: 4)
+        try expect(outcome.rowCount == 80, "the fixture should list 80 rows, got \(outcome.rowCount)")
+        try expect(outcome.scrolledTo > 4 * outcome.viewportHeight, "the list should be taller than a few screens to scroll through, got \(outcome.scrolledTo) over \(outcome.viewportHeight)")
+        try expect(outcome.bodiesAfterLayout >= outcome.rowCount, "every row should be drawn at first layout, got \(outcome.bodiesAfterLayout) of \(outcome.rowCount)")
+        try expect(outcome.bodiesAfterScrolling == outcome.bodiesAfterLayout, "scrolling should draw no row again, got \(outcome.bodiesAfterLayout) bodies at layout and \(outcome.bodiesAfterScrolling) after")
+        // A cursor move redraws the rows whose look it changes: the group it leaves and the group it enters.
+        let redrawn = outcome.bodiesAfterCursorMoves - outcome.bodiesAfterScrolling
+        try expect(redrawn <= outcome.cursorMoves * 2 * outcome.groupSize, "a cursor move should redraw at most two groups, got \(redrawn) bodies for \(outcome.cursorMoves) moves")
+        try expect(outcome.documentHeights.count == 1, "the scroll content's height should not move while scrolling, got \(outcome.documentHeights.sorted())")
+        try expect(outcome.slowestStep < 1, "every scroll step should settle within a second, the slowest took \(outcome.slowestStep)s")
     }
 
     /// The filter keeps the sizes measured from its designs on the 5pt rhythm: the dropdown's rows are 30 high under a header

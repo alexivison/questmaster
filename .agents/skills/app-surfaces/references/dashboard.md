@@ -49,8 +49,9 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   ⇧⌘H/⇧⌘L: j and k never leave the list for it. Whichever key moves the cursor to another row puts it on that row, not in its pull
   requests. The cursor on a pull request shows as the app's cursor look on that `WatcherRow` (`PullRequestDisplayRow.look(isCursor:areaFocused:)`),
   the row's own fill goes while it is there (`DashboardNavigator.isRowCursor`) and its group stays lit; hover stays the outline. A focused pane
-  lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (the rows are the lazy
-  stack's own children); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
+  lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (`DashboardListView`: the rows are a plain
+  `VStack`'s own children, never a `LazyVStack`, whose estimate, place and item-phase cycle hung the main thread for minutes in a scroll on
+  2026-12-08; `testDashboardListScrollsWithoutDrawingRowsAgain` keeps it so); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
   `paneScroll` request (a new selection starts at the top). Page and half-page keys are not taken on the list (the tracker takes none either).
   - *Filter*: `f` on a row (the Worker Log's `toggleFilterMenu` key) opens or closes the Action filter menu (`DashboardStore.handle`); Esc
     closes an open menu before it would leave the page. No `/` and no quest key: quests live in the Quest Log modal.

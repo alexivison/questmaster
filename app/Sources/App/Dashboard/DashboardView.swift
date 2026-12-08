@@ -43,7 +43,15 @@ struct DashboardRowView: View, Equatable {
     private var title: String { row.session.title.isEmpty ? row.id : row.session.title }
     private var projectColor: Color { TrackerNameplateColor.barLightness(rendered.groupColor).swiftUI }
 
+    #if DEBUG
+    /// How many times a row's body has run; the scroll self-test reads it to see that scrolling draws no row again.
+    @MainActor static var bodyEvaluations = 0
+    #endif
+
     var body: some View {
+        #if DEBUG
+        let _ = { Self.bodyEvaluations += 1 }()
+        #endif
         VStack(spacing: 0) {
             if !entry.isFirstInGroup {
                 // The hairline runs the worker section's length: from the worker portrait's left edge to the row's right end.
@@ -512,48 +520,18 @@ struct DashboardRootView: View {
 
     @ViewBuilder
     private func list(_ rendered: [String: TrackerRenderedSession]) -> some View {
-        let page = store.page
-        if page.isEmpty {
+        if store.page.isEmpty {
             EmptyState()
         } else {
-            let navigator = store.navigator
-            let areaFocused = navigator.hasKeys(.sessions, modalDrawn: navigation.isModalDrawn)
-            let cursorGroupID = page.entries.first { $0.id == navigator.cursorID }?.groupID
-            ScrollViewReader { proxy in
-                ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
-                    // The rows are the stack's own children, so the cursor's can be scrolled to.
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
-                            if let session = rendered[entry.id] {
-                                DashboardRowView(
-                                    entry: entry,
-                                    rendered: session,
-                                    isCursor: navigator.isRowCursor(entry.id),
-                                    pullRequestCursor: navigator.pullRequestCursor(in: entry.id),
-                                    groupContainsCursor: entry.groupID == cursorGroupID,
-                                    areaFocused: areaFocused,
-                                    followsGroup: index > 0 && entry.isFirstInGroup,
-                                    onClick: click,
-                                    onOpenPullRequest: onOpenPullRequest
-                                )
-                                .equatable()
-                                .id(entry.id)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-                .onChange(of: navigator.cursorID) { _, id in scroll(proxy, to: id) }
-                .onChange(of: navigator.openCount) { _, _ in scroll(proxy, to: navigator.cursorID) }
-            }
+            DashboardListView(
+                page: store.page,
+                rendered: rendered,
+                navigator: store.navigator,
+                areaFocused: store.navigator.hasKeys(.sessions, modalDrawn: navigation.isModalDrawn),
+                onClick: click,
+                onOpenPullRequest: onOpenPullRequest
+            )
         }
-    }
-
-    private func scroll(_ proxy: ScrollViewProxy, to id: String?) {
-        guard let id else {
-            return
-        }
-        proxy.scrollTo(id)
     }
 
     /// Each plate session as the tracker renders it: its state, and its project's colour.
@@ -567,6 +545,59 @@ struct DashboardRootView: View {
             }
         }
         return result
+    }
+}
+
+/// The sessions list: every row of every group, in a scroll view that follows the cursor. The rows sit in a plain stack, not a lazy one: the
+/// page lists a few dozen sessions, so laziness saves nothing, and a `LazyVStack` estimates the heights of the rows it has not drawn and
+/// places them again as it learns them. That cycle (measure, place, update item phases) ran for minutes on the main thread while the
+/// list scrolled (the hang of 2026-12-08). A plain stack lays every row out once and measures nothing twice.
+struct DashboardListView: View {
+    let page: DashboardPage
+    let rendered: [String: TrackerRenderedSession]
+    let navigator: DashboardNavigator
+    let areaFocused: Bool
+    /// A click on a row with its count (1, or 2 on the second click of a double click).
+    let onClick: (String, Int) -> Void
+    let onOpenPullRequest: (URL) -> Void
+
+    var body: some View {
+        let entries = page.entries
+        let cursorGroupID = entries.first { $0.id == navigator.cursorID }?.groupID
+        ScrollViewReader { proxy in
+            ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
+                // The rows are the stack's own children, so the cursor's can be scrolled to.
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        if let session = rendered[entry.id] {
+                            DashboardRowView(
+                                entry: entry,
+                                rendered: session,
+                                isCursor: navigator.isRowCursor(entry.id),
+                                pullRequestCursor: navigator.pullRequestCursor(in: entry.id),
+                                groupContainsCursor: entry.groupID == cursorGroupID,
+                                areaFocused: areaFocused,
+                                followsGroup: index > 0 && entry.isFirstInGroup,
+                                onClick: onClick,
+                                onOpenPullRequest: onOpenPullRequest
+                            )
+                            .equatable()
+                            .id(entry.id)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .onChange(of: navigator.cursorID) { _, id in scroll(proxy, to: id) }
+            .onChange(of: navigator.openCount) { _, _ in scroll(proxy, to: navigator.cursorID) }
+        }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy, to id: String?) {
+        guard let id else {
+            return
+        }
+        proxy.scrollTo(id)
     }
 }
 

@@ -1,0 +1,138 @@
+#if DEBUG
+import AppKit
+import QuestmasterCore
+import SwiftUI
+
+/// Dev-only: hosts the Battle Report's sessions list off-screen over invented sessions, and scrolls it through its height and back, then
+/// moves its cursor to rows across it (which scrolls to each). `testDashboardListScrollsWithoutDrawingRowsAgain` reads what it saw.
+@MainActor
+enum DashboardScrollFixture {
+    struct Outcome {
+        var rowCount = 0
+        /// Row bodies run once the list first laid out, after the scrolling, and after the cursor moves as well.
+        var bodiesAfterLayout = 0
+        var bodiesAfterScrolling = 0
+        var bodiesAfterCursorMoves = 0
+        var cursorMoves = 0
+        var groupSize = 0
+        /// The scroll content's height at each step: a list that estimates the rows it has not drawn changes it as it learns them.
+        var documentHeights: Set<Int> = []
+        var slowestStep: TimeInterval = 0
+        var scrolledTo: CGFloat = 0
+        var viewportHeight: CGFloat = 0
+    }
+
+    static func page(groups groupCount: Int, workers workerCount: Int) -> (DashboardPage, [String: TrackerRenderedSession]) {
+        let now = Date()
+        let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue."
+        var seed: UInt64 = 12345
+        func random(_ count: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int((seed >> 33) % UInt64(count))
+        }
+        func text() -> String { String(lorem.prefix(20 + random(lorem.count - 20))) }
+        func session(_ id: String, _ title: String, role: String, parent: String = "", state: String) -> TrackerSession {
+            TrackerSession(
+                id: id, title: title, repoName: "Example", displayColor: "green", sessionClass: "cleric", agent: "claude", role: role,
+                state: state, parentID: parent, elapsedSince: state == "working" ? now.addingTimeInterval(-5400) : nil,
+                lastChatAt: now.addingTimeInterval(-9000), narration: lorem,
+                lastMessage: role == "master" ? TrackerMessage(text: lorem, at: now.addingTimeInterval(-9000)) : nil,
+                healthScore: 0.6, createdAt: now.addingTimeInterval(-200_000), mode: "", model: "claude-opus-5-5", reasoningEffort: "high"
+            )
+        }
+        func line(_ id: String, _ worker: String, _ kind: WorkerChatLineKind, _ segments: [WorkerChatSegment]) -> WorkerChatLine {
+            WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
+        }
+        func row(_ session: TrackerSession, _ kind: DashboardRowKind) -> DashboardRow {
+            let feed = [
+                line("\(session.id)-1", session.id, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Working]", .working)]),
+                line("\(session.id)-2", session.id, .speech, [WorkerChatSegment(text(), .normal)]),
+                line("\(session.id)-3", session.id, .report, [WorkerChatSegment("Used item ", .muted), WorkerChatSegment(text(), .normal)]),
+            ]
+            return DashboardRow(
+                session: session, kind: kind,
+                lines: kind == .master ? [] : DashboardModel.workerTextLines(from: Array(feed.prefix(1 + random(3)))),
+                message: kind == .master ? text() + text() : "", runtime: [session.model, session.reasoningEffort], pullRequests: []
+            )
+        }
+        var groups: [DashboardGroup] = []
+        var rendered: [String: TrackerRenderedSession] = [:]
+        for index in 0..<groupCount {
+            let master = session("qm-\(1000 + index)", "Master \(index)", role: "master", state: index.isMultiple(of: 2) ? "working" : "idle")
+            let workers = (0..<workerCount).map {
+                session("qm-\(1000 + index)-w\($0)", "worker \($0)", role: "worker", parent: master.id, state: $0.isMultiple(of: 2) ? "working" : "done")
+            }
+            let group = DashboardGroup(projectName: "Example", master: row(master, .master), workers: workers.map { row($0, .worker) })
+            groups.append(group)
+            for member in group.rows {
+                rendered[member.id] = TrackerRenderedSession(
+                    session: member.session, status: TrackerRenderer.status(for: member.session),
+                    groupColor: AppPalette.displayColor("green") ?? AppPalette.muted, recolorEditHint: nil
+                )
+            }
+        }
+        return (DashboardPage(groups: groups), rendered)
+    }
+
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView {
+            return scroll
+        }
+        return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
+
+    private static func pump(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    static func run(groups: Int, workers: Int, step: CGFloat = 150) throws -> Outcome {
+        let (page, rendered) = page(groups: groups, workers: workers)
+        let first = DashboardRowView.bodyEvaluations
+        let navigator = DashboardNavigator()
+        navigator.update(rows: page.navRows, attachedSessionID: nil)
+        let size = CGSize(width: 1000, height: 800)
+        let list = DashboardListView(
+            page: page, rendered: rendered, navigator: navigator, areaFocused: true, onClick: { _, _ in }, onOpenPullRequest: { _ in }
+        )
+        let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))
+        let window = HeadlessWindow(size: size)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        pump(0.05)
+        guard let scroll = scrollView(in: hosting), let document = scroll.documentView else {
+            throw NSError(domain: "DashboardScrollFixture", code: 1, userInfo: [NSLocalizedDescriptionKey: "the list has no scroll view"])
+        }
+        var outcome = Outcome(rowCount: page.entries.count, viewportHeight: scroll.contentView.bounds.height)
+        outcome.bodiesAfterLayout = DashboardRowView.bodyEvaluations - first
+        func settle(_ move: () -> Void) {
+            let started = Date()
+            move()
+            hosting.layoutSubtreeIfNeeded()
+            pump(0.02)
+            outcome.slowestStep = max(outcome.slowestStep, Date().timeIntervalSince(started))
+            outcome.documentHeights.insert(Int(document.frame.height.rounded()))
+        }
+        let bottom = max(0, document.frame.height - scroll.contentView.bounds.height)
+        outcome.scrolledTo = bottom
+        let offsets = Array(stride(from: CGFloat(0), through: bottom, by: step)) + Array(stride(from: bottom, through: 0, by: -step))
+        for offset in offsets {
+            settle {
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: offset))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+        }
+        outcome.bodiesAfterScrolling = DashboardRowView.bodyEvaluations - first
+        // The cursor to rows across the list: each move scrolls to its row.
+        let ids = page.rowIDs
+        outcome.cursorMoves = 60
+        outcome.groupSize = workers + 1
+        for index in 0..<outcome.cursorMoves {
+            settle { navigator.open(attachedSessionID: ids[(index * 37) % ids.count]) }
+        }
+        outcome.bodiesAfterCursorMoves = DashboardRowView.bodyEvaluations - first
+        return outcome
+    }
+}
+#endif
