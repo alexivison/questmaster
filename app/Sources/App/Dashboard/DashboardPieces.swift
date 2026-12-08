@@ -88,7 +88,7 @@ struct DashboardMasterPlate: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             TrackerNameplateBackground(
-                artwork: TrackerPlateDesign.topLevel(plateWidth: width),
+                artwork: TrackerPlateDesign.topLevel(plateWidth: width, docked: true),
                 rowHeight: Plate.canvasSize.height,
                 color: rendered.groupColor,
                 showsCursor: false,
@@ -106,6 +106,7 @@ struct DashboardMasterPlate: View {
                     showsSnippet: false,
                     showsTime: false,
                     showsIDInTab: true,
+                    projectBaseline: TrackerPlateDesign.dockedProjectBaseline,
                     plateWidth: width
                 )
             )

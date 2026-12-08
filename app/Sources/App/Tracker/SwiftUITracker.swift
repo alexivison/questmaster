@@ -1028,13 +1028,12 @@ private struct TrackerPlateArt: View, Equatable {
         Canvas { context, _ in
             context.translateBy(x: TrackerPlateDesign.silhouetteMargin, y: TrackerPlateDesign.silhouetteMargin)
             if let tab = artwork.tab {
-                context.fill(tab, with: .color(AppPalette.panel.swiftUI))
-                if artwork.tabBorder > 0 {
-                    // A stroke centred on the edge and clipped to the tab leaves its inner half: the border, under the body's own edge.
-                    context.drawLayer { clipped in
-                        clipped.clip(to: tab)
-                        clipped.stroke(tab, with: .color(AppPalette.lineSoftSubtle.swiftUI), lineWidth: 2 * artwork.tabBorder)
-                    }
+                if let interior = artwork.tabInterior {
+                    // The border is the tab in the body's border colour with its interior over it; the body draws the bottom edge.
+                    context.fill(tab, with: .color(AppPalette.lineSoftSubtle.swiftUI))
+                    context.fill(interior, with: .color(AppPalette.panel.swiftUI))
+                } else {
+                    context.fill(tab, with: .color(AppPalette.panel.swiftUI))
                 }
             }
             context.fillDropShadow(artwork.body, .raised)
@@ -1404,6 +1403,8 @@ struct TrackerPlateText: View {
     var showsSnippet = true
     var showsTime = true
     var showsIDInTab = false
+    /// The project name's and id's baseline in the tab.
+    var projectBaseline = TrackerMasterPlate.projectBaseline
     /// The plate's right edge from its left, where the Dashboard's pane stretches it; the tracker's is the design's.
     var plateWidth = TrackerPlateDesign.plateWidth
 
@@ -1429,7 +1430,7 @@ struct TrackerPlateText: View {
                 color: TrackerNameplateColor.barLightness(rendered.groupColor),
                 x: TrackerMasterPlate.textX,
                 width: textRightEdge - TrackerMasterPlate.textX,
-                baseline: TrackerMasterPlate.projectBaseline
+                baseline: projectBaseline
             )
             if showsIDInTab {
                 TrackerPlateLine(
@@ -1438,7 +1439,7 @@ struct TrackerPlateText: View {
                     color: AppPalette.textMeta,
                     x: TrackerMasterPlate.textX,
                     width: textRightEdge - TrackerMasterPlate.textX,
-                    baseline: TrackerMasterPlate.projectBaseline,
+                    baseline: projectBaseline,
                     alignment: .trailing
                 )
             }
