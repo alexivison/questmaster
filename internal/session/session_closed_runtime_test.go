@@ -63,3 +63,15 @@ func TestSessionClosedKeepsRuntimeDirALauncherHolds(t *testing.T) {
 		t.Fatalf("runtime directory not removed once free: %v", err)
 	}
 }
+
+func TestSessionClosedLeavesNoLockForDeletedSession(t *testing.T) {
+	svc, _, _ := routedService(t)
+	id := "qm-already-deleted"
+	if err := svc.SessionClosed(t.Context(), "test_named", id); err != nil {
+		t.Fatal(err)
+	}
+	matches, _ := filepath.Glob(filepath.Join(svc.Store.Root(), id+".*"))
+	if len(matches) != 0 {
+		t.Fatalf("SessionClosed left %v for a session with no manifest", matches)
+	}
+}
