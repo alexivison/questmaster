@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +29,16 @@ func holdByHandoff(t *testing.T, store *state.Store) (master, worker string) {
 		t.Fatal(err)
 	}
 	return master, worker
+}
+
+// stubAgentCLIOnPath lets spawn resolve a claude CLI on a machine without one.
+func stubAgentCLIOnPath(t *testing.T) {
+	t.Helper()
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func stubHandoffEnsure(t *testing.T) *int {
@@ -55,6 +67,7 @@ func TestGatedCommandStartsDaemonForPendingHandoff(t *testing.T) {
 			store := setupStore(t)
 			t.Setenv(state.StateRootEnv, store.Root())
 			calls := stubHandoffEnsure(t)
+			stubAgentCLIOnPath(t)
 			master, worker := holdByHandoff(t, store)
 
 			var runner tmux.Runner = allPassRunner()
