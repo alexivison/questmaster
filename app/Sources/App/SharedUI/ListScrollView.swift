@@ -5,15 +5,21 @@ struct ListScrollView<Content: View>: View {
     var indicators: ScrollIndicatorVisibility = .hidden
     /// The Worker Log reserves this band under its header for rows scrolling out of the top.
     var topFadeHeight: CGFloat = 0
+    /// The top edge also fades, over `Space.item`, while rows lie above it (the Battle Report's lists).
+    var fadesTopWhileScrolled = false
     @ViewBuilder var content: () -> Content
 
+    @State private var moreAbove = false
     @State private var moreBelow = false
 
     var body: some View {
         ScrollView {
             content()
                 .background(ScrollerHider())
-                .background(ScrollOverflowObserver(axis: .vertical) { moreBelow = $0.after })
+                .background(ScrollOverflowObserver(axis: .vertical) { overflow in
+                    moreAbove = overflow.before
+                    moreBelow = overflow.after
+                })
         }
         .scrollIndicators(indicators)
         .mask {
@@ -22,6 +28,9 @@ struct ListScrollView<Content: View>: View {
                 if topFadeHeight > 0 {
                     LinearGradient(colors: [.clear, opaque], startPoint: .top, endPoint: .bottom)
                         .frame(height: topFadeHeight)
+                } else if fadesTopWhileScrolled && moreAbove {
+                    LinearGradient(colors: [.clear, opaque], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Space.item)
                 }
                 opaque
                 if moreBelow {

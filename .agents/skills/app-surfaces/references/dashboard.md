@@ -47,7 +47,7 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   behind it (a slice per row, rounded at the group's ends); when the keys leave, both go. The pointer is the standard hover
   (`RowLook.hovered`, through `stateRow`): a 1pt `line` outline, no fill, on the row under it only. A cursor row keeps its look under the pointer.
 - **Rows** (the v6 design). One group per master in the tracker's order (`TrackerShellSection.plateSessions`), the master's row first and its
-  workers under it, a hairline between them. No compact or expanded mode; the page scrolls (`ListScrollView`). The list's direct children
+  workers under it, a hairline between them. No compact or expanded mode; the page scrolls (`ListScrollView`). The rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
   are the rows (`DashboardPage.entries`), each drawing its slice of its group's panel, so the cursor's row can be scrolled to. A line's own
   click is off (`allowsHitTesting(false)`). Shells are not listed, and a worker whose master is gone is dropped (`DashboardModel.build`).
   No plates, health bars or model pills in a row: health and the pill are the pane's. What a row draws never moves with the lit group panel

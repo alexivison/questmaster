@@ -23,4 +23,4 @@ Shared facts:
 - The Worker Log's Full transcript switch is app-wide and kept across launches; the log opens compact.
 - An empty list is one `EmptyState` icon (see `.agents/skills/app-ui/references/empty-loading-states.md`).
 - Vertical scrolling lists use `ListScrollView`. Rows fade over the last `Space.item` of the viewport while more
-  rows lie below it. The fade clears at the bottom and when the whole list fits.
+  rows lie below it. The fade clears at the bottom and when the whole list fits. A list that sets `fadesTopWhileScrolled` (the Battle Report's) also fades its top `Space.item` while rows lie above.
