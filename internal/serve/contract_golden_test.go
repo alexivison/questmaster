@@ -522,6 +522,18 @@ func serveContractFixtures() []contractFixture {
 			Type:            "response", ID: json.RawMessage(`"instructions-write-request"`), OK: boolPtr(false),
 			Error: "instructions changed since they were read: reload them and save again", ErrorCode: "instructions_conflict",
 		}},
+		// The latest assistant text of a session in full (the tracker row carries a preview), and the refusal for an unknown session.
+		{name: "last_message_request.json", value: Request{ID: json.RawMessage(`"last-message-request"`), Method: "last_message", Data: json.RawMessage(`{"session_id":"qm-demo"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "last_message_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"last-message-request"`), OK: boolPtr(true), Topic: "last_message",
+			Data: LastMessageResult{SessionID: "qm-demo", Text: "The tests pass.\n\nI will open the PR next.", At: timePtr(time.Date(2026, 6, 19, 4, 19, 59, 0, time.UTC))},
+		}},
+		{name: "last_message_unknown_session_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"last-message-request"`), OK: boolPtr(false),
+			Error: "session not found: qm-gone", ErrorCode: "session_not_found",
+		}},
 		// The session health hand-off limit and budget: the request and the reply that echoes the saved values.
 		{name: "health_settings_request.json", value: Request{ID: json.RawMessage(`"health-settings-request"`), Method: "health.settings", Data: json.RawMessage(`{"context_limit_tokens":175000,"budget_contexts":6}`), ProtocolVersion: ServeProtocolVersion}},
 		{name: "health_settings_response_envelope.json", value: Envelope{

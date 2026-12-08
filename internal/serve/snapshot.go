@@ -205,7 +205,8 @@ type ExchangeRow struct {
 	At   time.Time `json:"at"`
 }
 
-// LastMessageRow is an agent's latest assistant text, as it wrote it (line breaks kept, capped).
+// LastMessageRow is a preview of an agent's latest assistant text, as it wrote it (line breaks kept,
+// cut to state.LastMessagePreviewRunes); the last_message topic serves the full text.
 type LastMessageRow struct {
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
@@ -1078,7 +1079,7 @@ func lastMessageRow(result sessionactivity.Result) *LastMessageRow {
 	if result.LastMessage == "" {
 		return nil
 	}
-	return &LastMessageRow{Text: result.LastMessage, At: result.LastMessageAt.UTC()}
+	return &LastMessageRow{Text: state.LastMessagePreview(result.LastMessage), At: result.LastMessageAt.UTC()}
 }
 
 func exchangeRow(result sessionactivity.Result) *ExchangeRow {

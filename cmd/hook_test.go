@@ -172,9 +172,15 @@ func TestHookLastMessageForHarnesses(t *testing.T) {
 				t.Fatal("last message time is unset")
 			}
 
-			runHookWithStdin(r, tc.agent, tc.finalEvent, "qm-chat", tc.payload(strings.Repeat("猫", 1200)))
-			if got := rec.lastState.Panes["agent"].LastMessage; len([]rune(got)) != 1000 || !strings.HasSuffix(got, "...") {
-				t.Fatalf("long last message has %d runes, want 1000 ending in an ellipsis", len([]rune(got)))
+			long := strings.Repeat("猫", 5000)
+			runHookWithStdin(r, tc.agent, tc.finalEvent, "qm-chat", tc.payload(long))
+			if got := rec.lastState.Panes["agent"].LastMessage; got != long {
+				t.Fatalf("long last message has %d runes, want all %d kept: the row preview is cut when the row is built", len([]rune(got)), len([]rune(long)))
+			}
+
+			runHookWithStdin(r, tc.agent, tc.finalEvent, "qm-chat", tc.payload(strings.Repeat("猫", state.LastMessageRunes+500)))
+			if got := rec.lastState.Panes["agent"].LastMessage; len([]rune(got)) != state.LastMessageRunes || !strings.HasSuffix(got, "...") {
+				t.Fatalf("huge last message has %d runes, want %d ending in an ellipsis", len([]rune(got)), state.LastMessageRunes)
 			}
 		})
 	}

@@ -1,0 +1,12 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "last-message-request",
+  "ok": true,
+  "topic": "last_message",
+  "data": {
+    "session_id": "qm-demo",
+    "text": "The tests pass.\n\nI will open the PR next.",
+    "at": "2026-06-19T04:19:59Z"
+  }
+}

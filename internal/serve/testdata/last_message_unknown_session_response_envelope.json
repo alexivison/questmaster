@@ -1,0 +1,8 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "last-message-request",
+  "ok": false,
+  "error": "session not found: qm-gone",
+  "error_code": "session_not_found"
+}
