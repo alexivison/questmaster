@@ -278,6 +278,14 @@ func (s *Service) withConversationRuntime(ctx context.Context, m state.Manifest)
 // anything the old process reports.
 func (s *Service) relaunchHeadless(ctx context.Context, m state.Manifest, pane tmux.PaneStatus) error {
 	id := m.SessionID
+	// Every check that can refuse the launch runs while the TUI is still alive: a
+	// refusal here leaves it running.
+	headless := withAgentMode(m, state.ModeHeadless)
+	pane.Exit = ""
+	plan, err := s.prepareRespawn(ctx, headless, pane, false)
+	if err != nil {
+		return refuse("worker %s's headless launcher cannot be started, so its TUI is left running: %v", id, err)
+	}
 	if err := state.MarkTUISwitching(s.Store, id, time.Now()); err != nil {
 		return fmt.Errorf("mark the switch: %w", err)
 	}
@@ -295,21 +303,34 @@ func (s *Service) relaunchHeadless(ctx context.Context, m state.Manifest, pane t
 		clearFlag()
 		return err
 	}
+	// From here the TUI is stopped. The manifest still says TUI, so Continue
+	// resumes it as one, and the row says so rather than idle.
 	wait := s.waitTUIExit
 	if wait == nil {
 		wait = func(ctx context.Context, pid int) error { return waitProcessExit(ctx, pid, tuiStopWait) }
 	}
 	if err := wait(ctx, pid); err != nil {
-		// The pane is inert now and the manifest still says TUI, so Continue
-		// resumes it as one.
-		return fmt.Errorf("stop the TUI of %s: %w", id, err)
+		return s.stoppedByFailedReturn(m, fmt.Errorf("stop the TUI of %s: %w", id, err))
 	}
-	m = withAgentMode(m, state.ModeHeadless)
-	pane.Exit = ""
-	if err := s.respawnAgent(ctx, m, pane, false); err != nil {
-		return fmt.Errorf("start the headless launcher of %s: %w; the TUI is stopped and Continue resumes the worker", id, err)
+	if err := s.commitRespawn(ctx, plan); err != nil {
+		return s.stoppedByFailedReturn(m, fmt.Errorf("start the headless launcher of %s: %w; the TUI is stopped and Continue resumes the worker", id, err))
 	}
 	return nil
+}
+
+// stoppedByFailedReturn records, for a worker whose TUI a return to headless
+// stopped and could not replace, that it is stopped (state.MarkAgentStoppedAt) and
+// why, and returns cause. The TUI's own exit hook was kept from saying so by the
+// switching flag, so without this the row stays idle for a dead pane.
+func (s *Service) stoppedByFailedReturn(m state.Manifest, cause error) error {
+	now := time.Now().UTC()
+	if err := state.MarkAgentStoppedAt(s.Store.Root(), m.SessionID, m.AgentName(), cause.Error(), now); err != nil {
+		fmt.Fprintf(os.Stderr, "questmaster: %s: could not mark the row stopped: %v\n", m.SessionID, err)
+	}
+	if err := workerfeed.RecordChatEntryAt(s.Store.Root(), m.SessionID, "message", "Error: "+cause.Error(), now); err != nil {
+		fmt.Fprintf(os.Stderr, "questmaster: %s: could not record the failure: %v\n", m.SessionID, err)
+	}
+	return cause
 }
 
 // tuiStopWait bounds how long the stopped TUI's process may take to exit before it

@@ -286,46 +286,74 @@ func (s *Service) clearHeadlessFailure(m state.Manifest) {
 // ended. Without a saved ID the harness would start a new conversation in
 // place of the one that ended, so it refuses and names the recovery.
 func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus) error {
-	return s.respawnAgent(ctx, m, pane, true)
-}
-
-// respawnAgent starts m's agent again in pane, which holds nothing live that
-// matters (a dead process, or one the caller has already stopped), in the mode m
-// records. A new launch ID fences the previous process's hooks when rotateLaunch
-// is set; a switch of mode keeps the one the session has, since it holds the
-// delivery lock and the new launch ID needs the handoff lock, which comes before it.
-func (s *Service) respawnAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus, rotateLaunch bool) error {
-	note, err := s.continueHandoffNote(m)
+	plan, err := s.prepareRespawn(ctx, m, pane, true)
 	if err != nil {
 		return err
+	}
+	return s.commitRespawn(ctx, plan)
+}
+
+// respawnPlan is everything commitRespawn needs to start an agent again, built by
+// prepareRespawn.
+type respawnPlan struct {
+	m            state.Manifest
+	pane         tmux.PaneStatus
+	launch       continueLaunch
+	note         state.HandoffNote
+	runtime      agent.Runtime
+	cwd          string
+	rotateLaunch bool
+}
+
+// prepareRespawn does every check that can refuse the relaunch of m's agent in
+// pane, and the preparation that touches nothing live: the saved launch, the
+// resume ID, the working directory, the harness's launch assets and a private
+// runtime directory for a legacy manifest. A caller that stops a live process
+// first (the return to headless) runs it before the stop, so a refusal leaves
+// that process running. A new launch ID fences the previous process's hooks
+// when rotateLaunch is set; a switch of mode keeps the one the session has, since
+// it holds the delivery lock and the new launch ID needs the handoff lock, which
+// comes before it.
+func (s *Service) prepareRespawn(ctx context.Context, m state.Manifest, pane tmux.PaneStatus, rotateLaunch bool) (respawnPlan, error) {
+	note, err := s.continueHandoffNote(m)
+	if err != nil {
+		return respawnPlan{}, err
 	}
 	launch, err := s.buildSavedLaunch(m, note.Note)
 	if err != nil {
-		return err
+		return respawnPlan{}, err
 	}
 	if _, ok := launch.agentResume[agent.RoleAgent]; !ok && note.Note == "" {
 		name := agent.SpecOf(launch.agents[agent.RoleAgent].Name()).DisplayName
-		return fmt.Errorf("the agent in session %s exited (%s) and there is no saved %s resume ID, so Continue cannot resume its conversation; delete the session (questmaster delete %s) and start a new one", m.SessionID, pane.Exit, name, m.SessionID)
+		return respawnPlan{}, fmt.Errorf("the agent in session %s exited (%s) and there is no saved %s resume ID, so Continue cannot resume its conversation; delete the session (questmaster delete %s) and start a new one", m.SessionID, pane.Exit, name, m.SessionID)
 	}
 	cwd, err := savedCwd(m)
 	if err != nil {
-		return err
+		return respawnPlan{}, err
 	}
 	runtime := launchRuntime(launch.agents)
 	if err := runtime.Install(s.Store.Root()); err != nil {
-		return err
+		return respawnPlan{}, err
 	}
 	if m.RuntimeDir == "" {
 		// The staged launch script needs a private runtime. The exited agent's
 		// legacy /tmp directory belongs to its previous launch.
 		m.RuntimeDir = state.NewRuntimeDir(s.Store.Root(), m.SessionID)
 		if err := s.reuseRuntimeDir(ctx, m); err != nil {
-			return err
+			return respawnPlan{}, err
 		}
 		if err := s.Store.Update(m.SessionID, func(updated *state.Manifest) { updated.RuntimeDir = m.RuntimeDir }); err != nil {
-			return err
+			return respawnPlan{}, err
 		}
 	}
+	return respawnPlan{m: m, pane: pane, launch: launch, note: note, runtime: runtime, cwd: cwd, rotateLaunch: rotateLaunch}, nil
+}
+
+// commitRespawn starts the agent in the plan's pane, which holds nothing live that
+// matters (a dead process, or one the caller has already stopped), in the mode the
+// plan's manifest records.
+func (s *Service) commitRespawn(ctx context.Context, plan respawnPlan) error {
+	m, pane, launch, note, runtime := plan.m, plan.pane, plan.launch, plan.note, plan.runtime
 	if err := runtime.MarkLaunch(m.RuntimeDir); err != nil {
 		return err
 	}
@@ -344,7 +372,7 @@ func (s *Service) respawnAgent(ctx context.Context, m state.Manifest, pane tmux.
 			return err
 		}
 	}
-	if rotateLaunch {
+	if plan.rotateLaunch {
 		launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.agents[agent.RoleAgent])
 		if err != nil {
 			return err
@@ -355,7 +383,7 @@ func (s *Service) respawnAgent(ctx context.Context, m state.Manifest, pane tmux.
 			}
 		}
 	}
-	if err := s.Client.RespawnPane(ctx, pane.ID, cwd, agentCmd); err != nil {
+	if err := s.Client.RespawnPane(ctx, pane.ID, plan.cwd, agentCmd); err != nil {
 		return fmt.Errorf("respawn agent in %s: %w", m.SessionID, err)
 	}
 	if note.Note != "" {

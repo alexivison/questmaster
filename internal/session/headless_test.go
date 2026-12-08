@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/workerfeed"
@@ -425,6 +426,133 @@ func TestSwitchToHeadlessRefusals(t *testing.T) {
 			t.Fatalf("error = %v, want the ID rejected", err)
 		}
 	})
+}
+
+// paneChangingCalls is every tmux call the mock saw that changes the worker's pane
+// or its options: what a refused return must not make.
+func (f *returnFixture) paneChangingCalls() []string {
+	var out []string
+	for _, call := range f.runner.calls {
+		if len(call.args) > 0 && (call.args[0] == "respawn-pane" || call.args[0] == "set-option") {
+			out = append(out, strings.Join(call.args, " "))
+		}
+	}
+	return out
+}
+
+// feedMessages is the text of the worker's chat messages, oldest first.
+func (f *returnFixture) feedMessages(t *testing.T) []string {
+	t.Helper()
+	page, err := workerfeed.ReadHistory(f.svc.Store.Root(), "qm-master", f.id, "", workerfeed.MaxLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, entry := range page.Entries {
+		if entry.Kind == "message" {
+			got = append(got, entry.Text)
+		}
+	}
+	return got
+}
+
+// A launch that cannot start is found before the TUI is touched: the worker stays a
+// running TUI and the refusal is the kind the daemon retries quietly.
+func TestSwitchToHeadlessChecksTheLaunchBeforeStoppingTheTUI(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, f *returnFixture)
+		want  string
+	}{
+		{"working directory gone", func(t *testing.T, f *returnFixture) {
+			if err := os.RemoveAll(f.manifest(t).Cwd); err != nil {
+				t.Fatal(err)
+			}
+		}, "is gone"},
+		{"harness disabled", func(t *testing.T, f *returnFixture) {
+			if err := state.NewAgentAvailabilityStore(f.svc.Store.Root()).Set("claude", false); err != nil {
+				t.Fatal(err)
+			}
+		}, `agent "claude" is disabled`},
+		{"agent binary missing", func(t *testing.T, f *returnFixture) {
+			t.Setenv("PATH", "/nonexistent")
+			t.Setenv("CLAUDE_BIN", "")
+			t.Setenv("QUESTMASTER_PATH_PREFIX", "")
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("SHELL", "/bin/false") // no login-shell PATH probe
+			if err := f.svc.Store.Update(f.id, func(m *state.Manifest) { m.Agents[0].CLI, m.AgentPath = "", "" }); err != nil {
+				t.Fatal(err)
+			}
+			// setupService points claude at /bin/sh, which always resolves.
+			registry, err := agent.NewRegistry(&agent.Config{
+				Agents: map[string]agent.AgentConfig{"claude": {CLI: "no-such-claude"}},
+				Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "claude", Window: -1}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.svc.Registry = registry
+		}, "claude CLI not found"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newReturnFixture(t)
+			tc.setup(t, f)
+			_, err := f.svc.SwitchToHeadless(t.Context(), f.id)
+			if !errors.Is(err, ErrReturnRefused) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want a refusal that says %q", err, tc.want)
+			}
+			f.untouched(t)
+			if calls := f.paneChangingCalls(); len(calls) != 0 {
+				t.Errorf("a refused switch changed the pane: %q", calls)
+			}
+			if got, err := f.svc.recordedActivity(f.manifest(t)); err != nil || got != "idle" {
+				t.Errorf("row = %q, %v after a refusal, want the TUI's idle left alone", got, err)
+			}
+			if !f.deliveryLockFree(t) {
+				t.Error("the delivery lock was kept after a refusal")
+			}
+		})
+	}
+}
+
+// A failure after the TUI has stopped leaves a dead pane: the row says stopped and
+// the feed says why, where it used to read idle.
+func TestSwitchToHeadlessMarksTheRowStoppedWhenItFailsAfterTheStop(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(f *returnFixture)
+		want  string
+	}{
+		{"the launcher does not start", func(f *returnFixture) { f.failRespawn = 2 }, "start the headless launcher"},
+		{"the TUI will not stop", func(f *returnFixture) {
+			f.svc.waitTUIExit = func(context.Context, int) error { return errors.New("process 1 will not exit") }
+		}, "stop the TUI"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newReturnFixture(t)
+			tc.setup(f)
+			_, err := f.svc.SwitchToHeadless(t.Context(), f.id)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("SwitchToHeadless = %v, want %q", err, tc.want)
+			}
+			ss, loadErr := state.LoadSessionStateAt(f.svc.Store.Root(), f.id)
+			if loadErr != nil || ss == nil {
+				t.Fatalf("session state = %v, %v", ss, loadErr)
+			}
+			pane := ss.Panes["agent"]
+			if pane.State != "stopped" || !strings.Contains(pane.Activity, tc.want) {
+				t.Errorf("row = %q (%q), want stopped with the error", pane.State, pane.Activity)
+			}
+			if got := f.feedMessages(t); len(got) != 1 || !strings.Contains(got[0], tc.want) {
+				t.Errorf("feed messages = %q, want the one error", got)
+			}
+			if f.manifest(t).AgentMode() != state.ModeTUI {
+				t.Error("the manifest mode changed though no launcher started")
+			}
+		})
+	}
 }
 
 func TestSwitchToHeadlessKeepsWhatTheTUILastRanWith(t *testing.T) {
