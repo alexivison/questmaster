@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -328,9 +329,18 @@ func (r *run) answer(text string) (launcher.Response, func(), error) {
 	if err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("the open question was not answered: %w", err)
 	}
-	// The question stays open until Pi has the answer.
-	if err := r.sendUI(q.id, fields); err != nil {
-		return launcher.Response{}, nil, fmt.Errorf("send the answer to Pi: %w", err)
+	// The question stays open until Pi has the answer. The write runs apart and
+	// is waited on for answerGrace: a Pi that stopped reading holds it, and this
+	// goroutine serves every control request, the jump included.
+	sent := make(chan error, 1)
+	go func() { sent <- r.sendUI(q.id, fields) }()
+	select {
+	case err := <-sent:
+		if err != nil {
+			return launcher.Response{}, nil, fmt.Errorf("send the answer to Pi: %w", err)
+		}
+	case <-time.After(answerGrace):
+		return launcher.Response{}, nil, errors.New("send the answer to Pi: Pi is not reading its input")
 	}
 	if !r.remove(q.id) {
 		// The question ended while the answer was written (the dialog timed out in

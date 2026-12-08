@@ -83,6 +83,9 @@ var (
 	// busyGrace bounds the wait for get_state when the launcher is signalled, to
 	// learn whether Pi is mid-turn.
 	busyGrace = time.Second
+	// answerGrace bounds the write of an answer to a question: Pi may have
+	// stopped reading its stdin.
+	answerGrace = 5 * time.Second
 	// lockWait is how long a launch waits for a previous launcher to let go of
 	// the runtime directory. A stopping launcher takes at most 2*callGrace + 1s +
 	// refuseGrace + closeGrace + 3*termGrace, which this covers.
@@ -358,12 +361,29 @@ func (r *run) begin() {
 
 // turnInFlight asks Pi whether it is running a turn, compacting, or holding
 // queued messages. A Pi that does not answer in time is not known to be busy.
+// The question is a write to Pi's stdin, which blocks while Pi is not reading
+// and its pipe is full, so it runs apart: the caller waits at most busyGrace and
+// the stop that follows closes stdin, which frees the writer.
 func (r *run) turnInFlight() bool {
+	grace := busyGrace
+	result := make(chan bool, 1)
+	go func() { result <- r.queryTurnInFlight(grace) }()
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	select {
+	case busy := <-result:
+		return busy
+	case <-timer.C:
+		return false
+	}
+}
+
+func (r *run) queryTurnInFlight(grace time.Duration) bool {
 	ch, err := r.request("get_state", nil)
 	if err != nil {
 		return false
 	}
-	resp, ok := r.await(ch, busyGrace)
+	resp, ok := r.await(ch, grace)
 	if !ok || !resp.Success {
 		return false
 	}

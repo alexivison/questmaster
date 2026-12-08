@@ -45,7 +45,9 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   A dialog's own `timeout` drops the question, since Pi resolves it silently.
   `notify`, `setStatus`, `setWidget`, `setTitle` and `set_editor_text` need no reply
   and are ignored. A dialog that arrives while the run is stopping is cancelled,
-  not reported. Only the worker's master or the user answers, as for Claude, and
+  not reported. An answer's write to Pi gives up after `answerGrace` (5 s) with an
+  error and the question stays open, so a Pi that stopped reading cannot hold the control
+  goroutine, which also serves `qm tui`. Only the worker's master or the user answers, as for Claude, and
   `worker-attention` is quiet only while the held-question marker exists. Pi's
   `waiting_for_user` pane event is not used: it also fires for an `ask_user` tool
   that never raises a dialog, which must still alert.
@@ -73,7 +75,9 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   prompt it is given (the unrecorded assignment, the queued messages) and gets no
   carry-on prompt; Claude's is in `references/headless-claude-jump.md`.
 - **Closed mid-turn.** When the launcher is stopped by a signal (its pane closed),
-  `turnInFlight` asks Pi `get_state` (bounded at `busyGrace`, 1 s) whether it is
+  `turnInFlight` asks Pi `get_state` (the whole probe, write included, bounded at
+  `busyGrace`, 1 s: a Pi that stopped reading would block the write, and the stop that
+  follows closes stdin to free it) whether it is
   streaming, compacting or holding queued messages, and if so `Options.ClosedMidTurn`
   adds the "pane closed mid-turn" feed entry before the child is stopped. An
   unanswered `get_state` counts as idle: nothing is recorded rather than guessed.
