@@ -60,13 +60,13 @@ struct DashboardRuntimeText: View {
     }
 }
 
-/// A small clock: a ring and two hands.
+/// A small clock: a ring and two hands, in the age's own text colour.
 struct DashboardClockGlyph: View {
     var body: some View {
         let side = DashboardLayout.clockSide
         ZStack {
-            Circle().stroke(AppPalette.textMeta.swiftUI, lineWidth: Token.Size.divider)
-            DashboardLayout.clockHands(in: side).stroke(AppPalette.textMeta.swiftUI, lineWidth: Token.Size.divider)
+            Circle().stroke(AppPalette.text.swiftUI, lineWidth: Token.Size.divider)
+            DashboardLayout.clockHands(in: side).stroke(AppPalette.text.swiftUI, lineWidth: Token.Size.divider)
         }
         .frame(width: side, height: side)
         .accessibilityHidden(true)
@@ -88,7 +88,7 @@ struct DashboardMasterPlate: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             TrackerNameplateBackground(
-                artwork: TrackerPlateDesign.topLevel(plateWidth: width),
+                artwork: TrackerPlateDesign.topLevel(plateWidth: width, docked: true),
                 rowHeight: Plate.canvasSize.height,
                 color: rendered.groupColor,
                 showsCursor: false,
@@ -106,6 +106,7 @@ struct DashboardMasterPlate: View {
                     showsSnippet: false,
                     showsTime: false,
                     showsIDInTab: true,
+                    projectBaseline: TrackerPlateDesign.dockedProjectBaseline,
                     plateWidth: width
                 )
             )
@@ -126,10 +127,12 @@ struct DashboardMasterPlate: View {
     }
 }
 
-/// A session's state in brackets in the state's colour, and the turn's time in parentheses while it works: `[Working](1h30m)`.
+/// A session's state in brackets in the state's colour, and the turn's time in parentheses while it works: `[Working](1h30m)`. The time is
+/// meta text in a worker's meta block and body text in a master's header and the pane's state line, as the design draws them.
 struct DashboardStateTag: View {
     let session: TrackerSession
     let status: TrackerStatusStyle
+    var timeColor = AppPalette.textMeta
 
     var body: some View {
         HStack(spacing: 0) {
@@ -141,7 +144,7 @@ struct DashboardStateTag: View {
                 if !time.isEmpty {
                     Text("(\(time))")
                         .font(AppFonts.chat.swiftUI)
-                        .foregroundStyle(AppPalette.textMeta.swiftUI)
+                        .foregroundStyle(timeColor.swiftUI)
                         .fixedSize()
                 }
             }

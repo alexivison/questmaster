@@ -117,7 +117,7 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
     ring and outline pieces and scales the whole disc; the badge keeps its size.
 - **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 480 wide (the design frame's), in a scooped
   panel. It follows the keyboard cursor (the selection), never the pointer: a master selected shows that master, a worker that worker.
-  At the top, fixed: the plate (the master's `DashboardMasterPlate`, stretched to the pane's width through `TrackerPlateDesign.topLevel(plateWidth:)`:
+  At the top, fixed: the plate (the master's `DashboardMasterPlate`, stretched to the pane's width through `TrackerPlateDesign.topLevel(plateWidth:docked: true)`, whose project / id tab is 4 taller than the tracker's and has a 2 border, its text centred in it:
   portrait, project, id, title, health bar; the worker's `WorkerItemView`, with the `TUI` badge (terminal glyph) before the title while the worker is in its TUI and nothing for
   headless), then a line with the age clock, `[State](turn time)` and the model pill (`DashboardModelPill`). Below, scrolling together, sections
   with a title, a rule and a count at the right (`DashboardSectionHeader`):

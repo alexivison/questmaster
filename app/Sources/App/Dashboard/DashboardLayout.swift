@@ -57,8 +57,9 @@ enum DashboardLayout {
     static let pillGlyphDiameter: CGFloat = 12.5
 
     /// The page's bar above the list (the pane keeps its own top): the session summary at its left, the Action chip and the funnel at its
-    /// right, ending where the pull request column does. It is a dock's top bar tall.
-    static let summaryBarHeight = PanelHeaderMetrics.barHeight
+    /// right, ending where the pull request column does. Its top edge is the pane frame's, so the bar is as tall as the Action chip
+    /// (the design's: the chip's outline runs from the frame's top edge down).
+    static let summaryBarHeight = ControlHeight.compact
     static let summaryBarSpacing = Space.item
     static let summaryBarGap = Space.row
 
