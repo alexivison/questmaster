@@ -253,23 +253,35 @@ struct DashboardPaneView: View {
             WorkerItemView(
                 worker: pane.row.session,
                 title: pane.row.session.title.isEmpty ? pane.row.id : pane.row.session.title,
-                strip: "", showsTime: false, showsID: true, badgeLeadsTitle: true
+                strip: "", showsTime: false, showsID: true, badgeLeadsTitle: true, idOnTitleLine: true
             )
             .padding(.leading, DashboardLayout.portraitOverhang)
             .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
         }
     }
 
+    /// The clock, the state and, at the right, the model pill. When model and effort do not fit beside the clock and state the pill drops to its own
+    /// line under them, right-aligned; only there may the model's middle be cut.
     private func stateLine(_ pane: DashboardPane, _ rendered: TrackerRenderedSession) -> some View {
-        HStack(spacing: Space.item) {
+        let clockAndState = HStack(spacing: Space.item) {
             DashboardAgeClock(session: pane.row.session)
             DashboardStateTag(session: pane.row.session, status: rendered.status)
-            Spacer(minLength: 0)
-            if !pane.row.runtimeLabel.isEmpty {
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.item) {
+                clockAndState
+                Spacer(minLength: 0)
+                if !pane.row.runtimeLabel.isEmpty {
+                    DashboardModelPill(parts: pane.row.runtime).fixedSize()
+                }
+            }
+            .frame(height: DashboardLayout.stateLineHeight)
+            VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
+                clockAndState.frame(height: DashboardLayout.stateLineHeight)
                 DashboardModelPill(parts: pane.row.runtime)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .frame(height: DashboardLayout.stateLineHeight)
     }
 
     @ViewBuilder
@@ -307,7 +319,7 @@ struct DashboardPaneView: View {
                 ForEach(pane.workers) { worker in
                     WorkerItemView(
                         worker: worker.session, title: worker.session.title.isEmpty ? worker.id : worker.session.title,
-                        strip: "", showsTime: false, showsID: true, showsMode: false
+                        strip: "", showsTime: false, showsID: true, showsMode: false, idOnTitleLine: true
                     )
                     .padding(.leading, DashboardLayout.portraitOverhang)
                     .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)

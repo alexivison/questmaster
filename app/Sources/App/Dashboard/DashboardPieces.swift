@@ -13,6 +13,7 @@ struct DashboardModelPill: View {
         HStack(spacing: DashboardLayout.pillGap) {
             glyph
             DashboardRuntimeText(parts: parts)
+                .layoutPriority(1)
         }
         .padding(.trailing, DashboardLayout.pillPadding)
         .frame(height: DashboardLayout.pillHeight)
@@ -32,23 +33,30 @@ struct DashboardModelPill: View {
     }
 }
 
-/// `model · effort` in muted text with a dimmer dot, as one run so it truncates as text does.
+/// `model · effort` in muted text with a dimmer dot. When it is short of room only the model gives way, cut in its middle: the effort
+/// after it is never cut.
 struct DashboardRuntimeText: View {
     let parts: [String]
 
     var body: some View {
-        text
-            .font(AppFonts.monoSmall.swiftUI)
-            .lineLimit(1)
-            .truncationMode(.tail)
-    }
-
-    private var text: Text {
-        let dot = Text(" \u{00B7} ").foregroundStyle(AppPalette.textMeta.swiftUI)
-        return parts.enumerated().reduce(Text("")) { text, entry in
-            let part = Text(entry.element).foregroundStyle(AppPalette.muted.swiftUI)
-            return entry.offset == 0 ? part : text + dot + part
+        HStack(spacing: 0) {
+            if let model = parts.first {
+                Text(model)
+                    .foregroundStyle(AppPalette.muted.swiftUI)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            ForEach(Array(parts.dropFirst().enumerated()), id: \.offset) { _, part in
+                Text(" \u{00B7} ")
+                    .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    .fixedSize()
+                Text(part)
+                    .foregroundStyle(AppPalette.muted.swiftUI)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
+        .font(AppFonts.monoSmall.swiftUI)
     }
 }
 

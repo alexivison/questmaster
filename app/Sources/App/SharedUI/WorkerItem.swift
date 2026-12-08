@@ -114,6 +114,8 @@ struct WorkerItemView: View {
     var badgeLeadsTitle = false
     /// Whether the TUI badge shows while the worker runs as a TUI; a compact list of plates leaves it out.
     var showsMode = true
+    /// Whether the session id stands on the title line, right-aligned, instead of on the narration strip over the health bar (the Dashboard pane's plates).
+    var idOnTitleLine = false
 
     private var portrait: SessionPortrait? { SessionPortrait(session: worker) }
     private var runsAsTUI: Bool { showsMode && HeadlessJump.runsAsTUI(worker) }
@@ -136,7 +138,8 @@ struct WorkerItemView: View {
                     healthScore: worker.healthScore,
                     text: WorkerItemText(
                         worker: worker, title: title, strip: strip, runsAsTUI: runsAsTUI, rightEdge: artwork.plateWidth - Space.item,
-                        showsTime: showsTime, showsID: showsID, badgeLeadsTitle: badgeLeadsTitle
+                        showsTime: showsTime, showsID: showsID, badgeLeadsTitle: badgeLeadsTitle,
+                        idOnTitleLine: idOnTitleLine
                     )
                 )
                 if portrait == nil {
@@ -171,6 +174,7 @@ private struct WorkerItemText: View {
     let showsTime: Bool
     let showsID: Bool
     var badgeLeadsTitle = false
+    var idOnTitleLine = false
 
     var body: some View {
         // The narration strip's right end holds the session id; the model line ends `textGap` short of it.
@@ -194,7 +198,7 @@ private struct WorkerItemText: View {
                     TrackerPlateTitleRow(
                         title: title, time: time, layout: titleLayout,
                         color: RowLook.pick(highlighted: false, areaFocused: true).text.color,
-                        titleEnd: runsAsTUI && !leads ? badgeRight - WorkerItemMetrics.modeWidth - TrackerPlateTextLayout.titleTimeGap : nil
+                        titleEnd: titleEnd(leads: leads, badgeRight: badgeRight, idWidth: idWidth)
                     )
                     if runsAsTUI {
                         WorkerItemModeBadge(
@@ -223,11 +227,25 @@ private struct WorkerItemText: View {
                     color: AppPalette.textMeta,
                     x: rightEdge - idWidth,
                     width: idWidth,
-                    baseline: WorkerPlateDesign.narrationBaseline,
+                    baseline: idOnTitleLine ? WorkerPlateDesign.timeBaseline : WorkerPlateDesign.narrationBaseline,
                     alignment: .trailing,
                     castsShadow: true
                 )
             }
+        }
+    }
+}
+
+extension WorkerItemText {
+    /// Where the title must end, short of what shares its line: the TUI badge at the right end, or the id when it stands on the title line.
+    fileprivate func titleEnd(leads: Bool, badgeRight: CGFloat, idWidth: CGFloat) -> CGFloat? {
+        let badge: CGFloat? = runsAsTUI && !leads ? badgeRight - WorkerItemMetrics.modeWidth - TrackerPlateTextLayout.titleTimeGap : nil
+        let id: CGFloat? = idOnTitleLine && idWidth > 0 ? rightEdge - idWidth - WorkerItemMetrics.textGap : nil
+        switch (badge, id) {
+        case let (badge?, id?): return min(badge, id)
+        case let (badge?, nil): return badge
+        case let (nil, id?): return id
+        case (nil, nil): return nil
         }
     }
 }
