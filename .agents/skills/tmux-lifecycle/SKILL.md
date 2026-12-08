@@ -132,6 +132,8 @@ The always-needed tmux rules (name the server and the exact session on every cal
 
 The durable record under `handoffs/` holds sends while pending, for the whole group or only a worker-only handoff's members. The group handoff lock excludes a cutover from hook writes and message submission. Lifecycle operations take the master and then the worker lock before the handoff lock. A distinct launch ID in the manifest and in the pane environment rejects hooks from the previous process. The daemon waits for the outgoing pane process to exit before starting the replacement, then checks the first-turn hook and the new native ID. The session manifest, worker registry, PR watches, artifact links and Worker Log retain their Questmaster IDs across the pane process replacement.
 
+A pass that is cancelled (the daemon is stopping) or runs out of its budget records nothing: `cutShort` makes `rejectHandoff` and a member's `fail` return the error unsaved, so the next pass or daemon retries and only the record's own deadlines end a member. A real tmux error still fails the member or rejects the request.
+
 ## Headless Claude workers
 
 A Claude worker's pane runs `qm agent claude` (hidden; `internal/claudeheadless`),

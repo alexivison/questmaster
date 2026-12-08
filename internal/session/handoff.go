@@ -223,7 +223,7 @@ func (s *Service) advanceHandoff(ctx context.Context, h state.Handoff) error {
 func (s *Service) beginHandoff(ctx context.Context, h state.Handoff) error {
 	master, err := s.Store.Read(h.MasterID)
 	if err != nil {
-		return s.rejectHandoff(h, err)
+		return s.rejectHandoff(ctx, h, err)
 	}
 	notes := make(map[string]string, len(h.Members))
 	for _, member := range h.Members {
@@ -233,25 +233,25 @@ func (s *Service) beginHandoff(ctx context.Context, h state.Handoff) error {
 		}
 		quiet, err := s.handoffQuiet(member)
 		if err != nil {
-			return s.rejectHandoff(h, err)
+			return s.rejectHandoff(ctx, h, err)
 		}
 		if !quiet {
 			if time.Since(h.QueuedAt) < handoffSettleTimeout {
 				return nil
 			}
-			return s.rejectHandoff(h, fmt.Errorf("%s did not reach an idle turn boundary", member.SessionID))
+			return s.rejectHandoff(ctx, h, fmt.Errorf("%s did not reach an idle turn boundary", member.SessionID))
 		}
 	}
 	members, err := s.handoffMembers(ctx, master, notes, h.WorkersOnly)
 	if err != nil {
-		return s.rejectHandoff(h, err)
+		return s.rejectHandoff(ctx, h, err)
 	}
 	if len(members) != len(h.Members) {
-		return s.rejectHandoff(h, errors.New("master or worker membership changed; prepare fresh notes"))
+		return s.rejectHandoff(ctx, h, errors.New("master or worker membership changed; prepare fresh notes"))
 	}
 	for i, member := range members {
 		if member != h.Members[i] {
-			return s.rejectHandoff(h, fmt.Errorf("%s changed since its note was staged", member.SessionID))
+			return s.rejectHandoff(ctx, h, fmt.Errorf("%s changed since its note was staged", member.SessionID))
 		}
 	}
 	h.Status = state.HandoffRunning
@@ -260,6 +260,9 @@ func (s *Service) beginHandoff(ctx context.Context, h state.Handoff) error {
 
 func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, member *state.HandoffMember) error {
 	fail := func(err error) error {
+		if cutShort(ctx, err) {
+			return err
+		}
 		member.Status, member.Error = state.HandoffFailed, err.Error()
 		return s.Store.SaveHandoff(h)
 	}
@@ -511,7 +514,17 @@ func (s *Service) markHandoffLaunch(ctx context.Context, m state.Manifest, launc
 	})
 }
 
-func (s *Service) rejectHandoff(h state.Handoff, err error) error {
+// cutShort reports whether err only says that the pass ran out of time or was
+// cancelled (the daemon is stopping, or the pass's budget ran out). That is not
+// the handoff's outcome: nothing is recorded and a later pass retries.
+func cutShort(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func (s *Service) rejectHandoff(ctx context.Context, h state.Handoff, err error) error {
+	if cutShort(ctx, err) {
+		return err
+	}
 	h.Status, h.Error = state.HandoffFailed, err.Error()
 	// A rejected request never supersedes a previously staged stopped note.
 	for i := range h.Members {
