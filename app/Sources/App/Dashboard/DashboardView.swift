@@ -232,7 +232,7 @@ struct DashboardPaneView: View {
                 VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
                     plate(pane, rendered)
                     stateLine(pane, rendered)
-                    ListScrollView {
+                    ListScrollView(fadesTopWhileScrolled: true) {
                         VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
                             bodySection(pane)
                             pullRequestSection(pane)
@@ -478,7 +478,7 @@ struct DashboardRootView: View {
             let areaFocused = navigator.hasKeys(.sessions, modalDrawn: navigation.isModalDrawn)
             let cursorGroupID = page.entries.first { $0.id == navigator.cursorID }?.groupID
             ScrollViewReader { proxy in
-                ListScrollView(indicators: .never) {
+                ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
                     // The rows are the stack's own children, so the cursor's can be scrolled to.
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
