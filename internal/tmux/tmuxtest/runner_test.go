@@ -96,7 +96,7 @@ func TestRunnerAddsSocketAndStripsTmuxEnvironment(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 
-	wantArgv := []string{"-S", r.socket, "list-sessions", "-F", "#{session_name}"}
+	wantArgv := []string{"-u", "-S", r.socket, "list-sessions", "-F", "#{session_name}"}
 	if got := readLines(t, filepath.Join(dir, "argv")); !reflect.DeepEqual(got, wantArgv) {
 		t.Fatalf("argv = %q, want %q", got, wantArgv)
 	}

@@ -15,7 +15,11 @@ The always-needed tmux rules (name the server and the exact session on every cal
   from route/handle discovery. `qm tmux audit --backfill` upgrades stopped
   manifests to `questmaster`.
   Commands run without TMUX, TMUX_PANE and TMUX_TMPDIR, which describe the
-  caller's own server.
+  caller's own server. `Server.Run` also passes `-u`: a tmux client without a
+  UTF-8 locale rewrites tabs in its output to `_`, which breaks every reader
+  that splits on a tab (`RolePane` then reports no agent pane). `Server.Command`
+  adds no `-u`, so attach keeps the user's terminal as it is; `tmuxtest` mirrors
+  `Run`.
   Session panes receive their recorded label as `QUESTMASTER_TMUX_SERVER`; dev
   panes also receive `QUESTMASTER_TMUX_LABEL` for new CLI creations. Session targets are
   `tmux.SessionTarget` (`=name:`),

@@ -187,10 +187,23 @@ func (s Server) validationError() error {
 	return nil
 }
 
-// Command returns a tmux command on this server. Run uses it; attach runs one
-// directly so tmux gets the terminal.
+// Command returns a tmux command on this server. Attach runs one directly so
+// tmux gets the terminal, so it does not force UTF-8: that would change what
+// the user's terminal receives. Run builds on command with -u.
 func (s Server) Command(ctx context.Context, args ...string) *exec.Cmd {
-	argv := []string{s.flag, s.name}
+	return s.command(ctx, false, args)
+}
+
+// command builds the tmux command. utf8 adds -u, which makes tmux a UTF-8
+// client whatever the locale. Without it a client in the C locale rewrites
+// control characters in its output to "_", tabs included, and every reader that
+// splits on a tab misparses.
+func (s Server) command(ctx context.Context, utf8 bool, args []string) *exec.Cmd {
+	argv := []string{}
+	if utf8 {
+		argv = append(argv, "-u")
+	}
+	argv = append(argv, s.flag, s.name)
 	for _, file := range s.configFiles {
 		argv = append(argv, "-f", file)
 	}
@@ -217,7 +230,7 @@ func (s Server) Run(ctx context.Context, args ...string) (string, error) {
 	if testing.Testing() && s.flag == "-L" {
 		return "", fmt.Errorf("tmux -L %s is forbidden in a test binary; use tmuxtest private -S sockets or an injected runner", s.name)
 	}
-	out, err := s.Command(ctx, args...).Output()
+	out, err := s.command(ctx, true, args).Output()
 	if errors.Is(err, exec.ErrWaitDelay) {
 		err = nil // the tmux client exited successfully; a child kept the pipe open
 	}
