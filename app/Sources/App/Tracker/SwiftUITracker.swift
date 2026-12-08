@@ -1029,6 +1029,13 @@ private struct TrackerPlateArt: View, Equatable {
             context.translateBy(x: TrackerPlateDesign.silhouetteMargin, y: TrackerPlateDesign.silhouetteMargin)
             if let tab = artwork.tab {
                 context.fill(tab, with: .color(AppPalette.panel.swiftUI))
+                if artwork.tabBorder > 0 {
+                    // A stroke centred on the edge and clipped to the tab leaves its inner half: the border, under the body's own edge.
+                    context.drawLayer { clipped in
+                        clipped.clip(to: tab)
+                        clipped.stroke(tab, with: .color(AppPalette.lineSoftSubtle.swiftUI), lineWidth: 2 * artwork.tabBorder)
+                    }
+                }
             }
             context.fillDropShadow(artwork.body, .raised)
             context.fill(artwork.body, with: .color(AppPalette.lineSoftSubtle.swiftUI))

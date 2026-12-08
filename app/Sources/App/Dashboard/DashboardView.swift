@@ -128,9 +128,9 @@ struct DashboardRowView: View, Equatable {
                 .lineLimit(1)
                 .truncationMode(.tail)
             dot
-            DashboardStateTag(session: row.session, status: rendered.status)
+            DashboardStateTag(session: row.session, status: rendered.status, timeColor: AppPalette.text)
             Rectangle()
-                .fill(AppPalette.lineSoftSubtle.swiftUI)
+                .fill(AppPalette.line.swiftUI)
                 .frame(height: Token.Size.divider)
             DashboardAgeClock(session: row.session)
         }
@@ -140,7 +140,7 @@ struct DashboardRowView: View, Equatable {
     private var dot: some View {
         Text("\u{00B7}")
             .font(AppFonts.chat.swiftUI)
-            .foregroundStyle(AppPalette.textMeta.swiftUI)
+            .foregroundStyle(AppPalette.line.swiftUI)
             .fixedSize()
     }
 
@@ -187,7 +187,7 @@ struct DashboardRowView: View, Equatable {
     private var messageColumn: some View {
         Text(row.message)
             .font(AppFonts.dashboardMessage.swiftUI)
-            .foregroundStyle(WorkerChatMetrics.Color.speech.swiftUI)
+            .foregroundStyle(AppPalette.text.swiftUI)
             .lineLimit(DashboardModel.masterLineLimit)
             .truncationMode(.tail)
             .lineSpacing(WorkerChatMetrics.lineSlack)
@@ -304,7 +304,7 @@ struct DashboardPaneView: View {
     private func stateLine(_ pane: DashboardPane, _ rendered: TrackerRenderedSession) -> some View {
         let clockAndState = HStack(spacing: Space.item) {
             DashboardAgeClock(session: pane.row.session)
-            DashboardStateTag(session: pane.row.session, status: rendered.status)
+            DashboardStateTag(session: pane.row.session, status: rendered.status, timeColor: AppPalette.text)
         }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.item) {
