@@ -5,7 +5,7 @@ description: For working on the Questmaster codebase itself (not for users of th
 
 # Questmaster tmux routing and session lifecycle
 
-The always-needed tmux rules (name the server and the exact session on every call, `tmux.SessionTarget`, the pane by its `NewSession` ID, TMUX variables stripped, the default server has no operational route) are in the root `AGENTS.md`. This file holds the detail behind them. When it and the live code disagree, trust the code. The worker guard (hooks, rules, grants) is in `references/worker-guard.md`: read it before changing `internal/guard` or the guard hooks. `Store.DiscoverSessions` decodes a manifest only when its file changed: read `references/manifest-cache.md` before changing it or `Manifest`.
+The always-needed tmux rules (name the server and the exact session on every call, `tmux.SessionTarget`, the pane by its `NewSession` ID, TMUX variables stripped, the default server has no operational route) are in the root `AGENTS.md`. This file holds the detail behind them. When it and the live code disagree, trust the code. The worker guard (hooks, rules, grants) is in `references/worker-guard.md`: read it before changing `internal/guard` or the guard hooks. `Store.DiscoverSessions` decodes a manifest only when its file changed: read `references/manifest-cache.md` before changing it or `Manifest`. A compaction's overlay, its clearing rules and its feed entries are in `references/compaction.md`: read it before changing `cmd/hook_compact.go` or a harness's compaction hook.
 
 - **Every tmux call names its server and its session exactly.** New sessions
   use `tmux.DefaultServer()` (`-L questmaster`, or the validated development
@@ -138,13 +138,7 @@ The always-needed tmux rules (name the server and the exact session on every cal
 
 The durable record under `handoffs/` holds sends while pending, for the whole group or only a worker-only handoff's members. The group handoff lock excludes a cutover from hook writes and message submission. Lifecycle operations take the master and then the worker lock before the handoff lock. A distinct launch ID in the manifest and in the pane environment rejects hooks from the previous process. The daemon waits for the outgoing pane process to exit before starting the replacement, then checks the first-turn hook and the new native ID. The session manifest, worker registry, PR watches, artifact links and Worker Log retain their Questmaster IDs across the pane process replacement.
 
-A pass that is cancelled (the daemon is stopping) or runs out of its budget records nothing: `cutShort` makes `rejectHandoff` and a member's `fail` return the error unsaved, so the next pass or daemon retries and only the record's own deadlines end a member. A real tmux error still fails the member or rejects the request.
-
-A member's wall-clock deadline (15 s stopping, 60 s starting) is the last test of a pass, after the success signals: a late pass (daemon down, machine asleep, a long lock wait) still moves a stopped member on to its launch and still accepts a confirmed replacement. A dead replacement pane fails at once. `HandoffJob.Run` logs a pass error (when it changes, else once a minute) and keeps ticking; returning would leave the daemon sleeping a backoff that only grows.
-
-A member is quiet at a recorded `idle` or `done`. `handoffQuiet` folds a `starting` row itself with `state.MarkSessionObservedAt` (as `settledActivity` does), because only a client's tracker snapshot does so otherwise and a handoff has to run with none open; the fold's own grace period still holds a session that started a moment ago.
-
-A handoff holds at most `state.MaxHandoffMembers` (32) members. Every member carries a note, so the cap on notes bounds the record; the master's worker registry is not bounded (stopped workers stay registered until pruned), so a master with more registered workers can still hand off the live ones.
+A handoff pass's cut-short, deadline, quiet and size rules are in `references/handoff-pass.md`: read it before changing `HandoffJob` or `handoffQuiet`.
 
 ## Headless Claude workers
 

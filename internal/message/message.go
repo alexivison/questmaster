@@ -67,6 +67,8 @@ type WorkerInfo struct {
 	SessionID string `json:"session_id"`
 	Status    string `json:"status"`
 	Title     string `json:"title"`
+	// Compacting is set while the worker compacts its context, as in a tracker row.
+	Compacting *state.Compacting `json:"compacting,omitempty"`
 	// The worker's mode, model and effort, as in a tracker row.
 	state.AgentRuntime
 }
@@ -424,10 +426,11 @@ const (
 	maxReadModeEntries     = 5
 	maxReadGuardEntries    = 5
 	maxReadThinkingEntries = 5
+	maxReadCompactEntries  = 5
 )
 
 // recentSideEntries renders the worker's newest mode switches, its newest guard
-// blocks and, when thinking is asked for, its newest thinking entries, in time order,
+// blocks, its newest compactions and, when thinking is asked for, its newest thinking entries, in time order,
 // each under its time. It is "" when there are none or the session is not a worker.
 func (s *Service) recentSideEntries(m state.Manifest, thinking bool) string {
 	parent := m.ExtraString("parent_session")
@@ -438,6 +441,7 @@ func (s *Service) recentSideEntries(m state.Manifest, thinking bool) string {
 	entries := s.newestOfKind(parent, m.SessionID, workerfeed.KindMode, maxReadModeEntries, workerfeed.ReadHistoryWithoutThinking)
 	// Pi's own lines show a blocked call as a failed one, so the block itself comes from the feed.
 	entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindGuard, maxReadGuardEntries, workerfeed.ReadHistoryWithoutThinking)...)
+	entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindCompact, maxReadCompactEntries, workerfeed.ReadHistoryWithoutThinking)...)
 	if thinking {
 		entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindThinking, maxReadThinkingEntries, workerfeed.ReadHistory)...)
 	}
@@ -616,6 +620,7 @@ func (s *Service) Workers(ctx context.Context, masterID string) ([]WorkerInfo, e
 		}
 		result := results[workers[i].SessionID]
 		workers[i].Status = sessionactivity.Label(result.State, liveness[workers[i].SessionID])
+		workers[i].Compacting = result.Compacting()
 	}
 
 	return workers, nil

@@ -15,6 +15,7 @@ import (
 
 var codexEvents = []codexEntry{
 	{Event: "SessionStart", HookKey: "session_start", Action: "starting"},
+	{Event: "PreCompact", HookKey: "pre_compact", Action: "compacting"},
 	{Event: "PostCompact", HookKey: "post_compact", Action: "compacted"},
 	{Event: "UserPromptSubmit", HookKey: "user_prompt_submit", Action: "working"},
 	{Event: "PreToolUse", HookKey: "pre_tool_use", Action: "tool_start", Guard: true},

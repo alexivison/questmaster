@@ -131,6 +131,10 @@
       "status": "active",
       "state": "working",
       "elapsed_ms": 0,
+      "compacting": {
+        "since": "2026-06-19T04:19:40Z",
+        "trigger": "auto"
+      },
       "agent": "claude",
       "parent_id": "qm-demo",
       "worker_count": 0,

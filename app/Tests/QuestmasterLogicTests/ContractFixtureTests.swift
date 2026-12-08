@@ -132,7 +132,7 @@ struct ContractFixtureTests {
         let workerFeed = try decodeFixture(WorkerFeedEnvelopeFixture.self, "worker_feed_response_envelope.json").data
         expect(workerFeed.entries.first?.workerID == "qm-worker", "worker_feed worker id did not decode")
         expect(workerFeed.entries.first?.kind == "status" && workerFeed.entries.first?.text == "working", "worker_feed entry did not decode")
-        expect(workerFeed.entries.count == 7 && workerFeed.entries[1].kind == "action" && workerFeed.entries[1].text == "Bash", "worker_feed action did not decode")
+        expect(workerFeed.entries.count == 9 && workerFeed.entries[1].kind == "action" && workerFeed.entries[1].text == "Bash", "worker_feed action did not decode")
         expect(workerFeed.entries[2].kind == "summon" && workerFeed.entries[2].text == "Explore", "worker_feed summon did not decode")
         expect(workerFeed.entries[3].kind == "dismiss" && workerFeed.entries[3].text == "Explore", "worker_feed dismiss did not decode")
         expect(workerFeed.entries[4].kind == "mode" && workerFeed.entries[4].text == "tui" && workerFeed.entries[4].reason == "jump", "worker_feed jump mode entry did not decode")

@@ -93,7 +93,9 @@ type ClaudeOpenChatAction struct {
 // is preserved across PreToolUse/PostToolUse cycles within the same turn,
 // so the tracker can render an ever-growing "working 2m14s" suffix.
 // Agent-specific carry-through fields are populated only by providers that
-// emit structured hook metadata.
+// emit structured hook metadata. CompactingSince and CompactingTrigger are an
+// overlay on State, not a State: the harness's pre-compaction hook sets them and
+// its completion or the next event clears them (cmd/hook_compact.go).
 type PaneState struct {
 	Role                    string               `json:"role"`
 	Agent                   string               `json:"agent"`
@@ -106,6 +108,8 @@ type PaneState struct {
 	LastMessage             string               `json:"last_message,omitempty"`
 	LastMessageAt           time.Time            `json:"last_message_at,omitempty"`
 	PiProgress              string               `json:"pi_progress,omitempty"`
+	CompactingSince         time.Time            `json:"compacting_since,omitempty"`
+	CompactingTrigger       string               `json:"compacting_trigger,omitempty"`
 	Seq                     int64                `json:"seq"`
 	LastEvent               time.Time            `json:"last_event"`
 	LastKind                string               `json:"last_kind"`
@@ -1449,6 +1453,7 @@ func ResetBlockedAgent(id string, now time.Time) (bool, error) {
 		ClearRunningTools(&pane)
 		pane.State, pane.Activity, pane.LastKind = "starting", "started", "SessionStart"
 		pane.BlockedSince, pane.BlockedAlerted = time.Time{}, false
+		pane.CompactingSince, pane.CompactingTrigger = time.Time{}, ""
 		pane.LastEvent, pane.Seq = now, now.UnixNano()
 		// The next turn's own status entry must not be skipped as a repeat.
 		pane.LastChatStatus = ""

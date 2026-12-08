@@ -3063,6 +3063,58 @@ func TestTrackerSessionChangeIncludesPiProgress(t *testing.T) {
 	}
 }
 
+func TestTrackerRowCarriesTheCompactionOverlayBesideState(t *testing.T) {
+	env := seedServeFixture(t)
+	snapshotter := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
+	since := env.now.Add(-20 * time.Second)
+	set := func(since time.Time, trigger string) {
+		t.Helper()
+		if err := state.UpdateSessionState("qm-demo", func(ss *state.SessionState) bool {
+			pane := ss.Panes["agent"]
+			pane.CompactingSince, pane.CompactingTrigger = since, trigger
+			ss.Panes["agent"] = pane
+			return true
+		}); err != nil {
+			t.Fatalf("update compaction: %v", err)
+		}
+	}
+	initial, err := snapshotter.TrackerForChange(Change{})
+	if err != nil {
+		t.Fatalf("initial tracker: %v", err)
+	}
+	if initial.Sessions[0].Compacting != nil {
+		t.Fatalf("a session that is not compacting has %+v", initial.Sessions[0].Compacting)
+	}
+	for _, trigger := range []string{"manual", "auto"} {
+		set(since, trigger)
+		got, err := snapshotter.TrackerForChange(Change{Topics: []string{topicTracker}, SessionIDs: []string{"qm-demo"}})
+		if err != nil {
+			t.Fatalf("tracker change: %v", err)
+		}
+		row := got.Sessions[0]
+		if row.Compacting == nil || row.Compacting.Trigger != trigger || !row.Compacting.Since.Equal(since) {
+			t.Fatalf("compacting = %+v, want %s since %s", row.Compacting, trigger, since)
+		}
+		// The overlay is beside the state: what the row said before still stands.
+		if row.State != initial.Sessions[0].State || row.LatestActivity != initial.Sessions[0].LatestActivity {
+			t.Fatalf("row state %q activity %q changed from %q %q", row.State, row.LatestActivity, initial.Sessions[0].State, initial.Sessions[0].LatestActivity)
+		}
+		data, err := json.Marshal(row)
+		if err != nil || !strings.Contains(string(data), `"compacting":{"since":"`) || !strings.Contains(string(data), `"trigger":"`+trigger+`"`) {
+			t.Fatalf("row JSON = %s, err = %v", data, err)
+		}
+	}
+	set(time.Time{}, "")
+	got, err := snapshotter.TrackerForChange(Change{Topics: []string{topicTracker}, SessionIDs: []string{"qm-demo"}})
+	if err != nil {
+		t.Fatalf("tracker change: %v", err)
+	}
+	data, _ := json.Marshal(got.Sessions[0])
+	if got.Sessions[0].Compacting != nil || strings.Contains(string(data), `"compacting"`) {
+		t.Fatalf("a finished compaction stays on the row: %s", data)
+	}
+}
+
 func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 	env := seedServeFixture(t)
 	lastChatAt := env.now.Add(-time.Minute)
@@ -3081,6 +3133,7 @@ func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 		pane.LastMessageAt = lastChatAt
 		pane.Agent = "pi"
 		pane.PiProgress = "Stale heading"
+		pane.CompactingSince, pane.CompactingTrigger = env.now.Add(-time.Minute), "auto"
 		pane.RunningTools = []state.RunningTool{{Tool: "Bash", StartedAt: env.now.Add(-time.Minute)}}
 		ss.Panes["agent"] = pane
 		return true
@@ -3095,7 +3148,7 @@ func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 		if row.LastMessage == nil || row.LastMessage.Text != "latest message" {
 			t.Fatalf("%s stopped row last message = %+v", path, row.LastMessage)
 		}
-		if row.ElapsedMS != 0 || row.ElapsedSince != nil || row.LatestActivity != "" || row.LastKind != "" || row.LastChatAt != nil || row.LastExchange != nil || row.Cast != nil || row.PiProgress != "" {
+		if row.ElapsedMS != 0 || row.ElapsedSince != nil || row.LatestActivity != "" || row.LastKind != "" || row.LastChatAt != nil || row.LastExchange != nil || row.Cast != nil || row.PiProgress != "" || row.Compacting != nil {
 			t.Fatalf("%s stopped row retained live state: %#v", path, row)
 		}
 	}

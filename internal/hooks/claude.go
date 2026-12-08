@@ -17,6 +17,7 @@ import (
 // SubagentStart and SubagentStop report a child agent's lifecycle.
 var claudeEvents = []claudeEntry{
 	{Event: "SessionStart", Action: "starting"},
+	{Event: "PreCompact", Action: "compacting"},
 	{Event: "PostCompact", Action: "compacted"},
 	{Event: "UserPromptSubmit", Action: "working"},
 	{Event: "PreToolUse", Action: "tool_start"},

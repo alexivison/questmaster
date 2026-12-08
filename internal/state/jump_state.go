@@ -79,6 +79,7 @@ func SeedAgentStartingAt(root, id, agentName string, now time.Time) error {
 		pane.BlockedSince, pane.BlockedAlerted = time.Time{}, false
 		pane.WorkingSince, pane.LastWorkActivity, pane.InactivityAlerted = time.Time{}, time.Time{}, false
 		pane.ActiveSubagents, pane.ActiveSubagentStartedAt = nil, nil
+		pane.CompactingSince, pane.CompactingTrigger = time.Time{}, ""
 		pane.LastEvent, pane.Seq = now, now.UnixNano()
 		// The next turn's own status entry must not be skipped as a repeat.
 		pane.LastChatStatus = ""

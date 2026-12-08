@@ -234,6 +234,7 @@ type SessionSnapshot struct {
 	ActiveSubagents   int                `json:"active_subagents,omitempty"`
 	Narration         string             `json:"narration,omitempty"`
 	LastMessage       *LastMessageRow    `json:"last_message,omitempty"`
+	Compacting        *state.Compacting  `json:"compacting,omitempty"`
 	PiProgress        string             `json:"pi_progress,omitempty"`
 	Cast              *CastSnapshot      `json:"cast,omitempty"`
 	LatestActivity    string             `json:"latest_activity,omitempty"`
@@ -470,6 +471,7 @@ func sameClockTrackerRow(a, b SessionSnapshot) bool {
 		a.LatestActivity == b.LatestActivity &&
 		a.Narration == b.Narration &&
 		sameLastMessage(a.LastMessage, b.LastMessage) &&
+		sameCompacting(a.Compacting, b.Compacting) &&
 		a.PiProgress == b.PiProgress &&
 		sameCast(a.Cast, b.Cast) &&
 		a.LastKind == b.LastKind &&
@@ -491,6 +493,13 @@ func sameTime(a, b *time.Time) bool {
 		return a == nil && b == nil
 	}
 	return a.Equal(*b)
+}
+
+func sameCompacting(a, b *state.Compacting) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Trigger == b.Trigger && a.Since.Equal(b.Since)
 }
 
 func sameLastMessage(a, b *LastMessageRow) bool {
@@ -664,6 +673,7 @@ func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionS
 		stopped := sessionactivity.FromState(ss, "")
 		row.Narration = stopped.Narration
 		row.LastMessage = lastMessageRow(stopped)
+		row.Compacting = nil
 		row.PiProgress = ""
 		row.Cast = nil
 		row.LatestActivity = ""
@@ -677,6 +687,7 @@ func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionS
 	row.ActiveSubagents = result.ActiveSubagents
 	row.Narration = result.Narration
 	row.LastMessage = lastMessageRow(result)
+	row.Compacting = result.Compacting()
 	row.PiProgress = result.PiProgress
 	row.Cast = castSnapshot(result, row.Agent, typicals)
 	if result.State != "" {
@@ -815,6 +826,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			ActiveSubagents:   result.ActiveSubagents,
 			Narration:         result.Narration,
 			LastMessage:       lastMessageRow(result),
+			Compacting:        result.Compacting(),
 			PiProgress:        result.PiProgress,
 			Cast:              castSnapshot(result, row.Agent, typicals),
 			LatestActivity:    snippet,
@@ -847,6 +859,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			out[i].LastChatAt = nil
 			out[i].LastExchange = nil
 			out[i].ActiveSubagents = 0
+			out[i].Compacting = nil
 		}
 	}
 	return out

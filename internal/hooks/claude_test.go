@@ -194,6 +194,7 @@ func TestClaudeInstallSkipsCurrentSettingsWithoutReformatting(t *testing.T) {
     "SubagentStart": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh subagent_start", "type": "command"}]}],
     "SubagentStop": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh subagent_stop", "type": "command"}]}],
     "SessionStart": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh starting", "type": "command"}]}],
+    "PreCompact": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh compacting", "type": "command"}]}],
     "PostCompact": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh compacted", "type": "command"}]}],
     "Stop": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh done", "type": "command"}]}],
     "PostToolUse": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh tool_end", "type": "command"}]}],
@@ -732,5 +733,43 @@ func TestClaudeStaleEntryIsReportedAndRewritten(t *testing.T) {
 				t.Fatalf("%s entry after reinstall = %s, want %s", tc.event, gotJSON, wantJSON)
 			}
 		})
+	}
+}
+
+// An install made before PreCompact existed reads as outdated, and the next install adds the hook.
+func TestClaudeInstallAddsPreCompactToAnOlderInstall(t *testing.T) {
+	c := newTestClaudeInstaller(t)
+	if err := c.Install(); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	data, err := os.ReadFile(c.settingsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]interface{}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	events := doc["hooks"].(map[string]interface{})
+	if _, ok := events["PreCompact"]; !ok {
+		t.Fatalf("a fresh install has no PreCompact: %v", events)
+	}
+	delete(events, "PreCompact")
+	older, _ := json.MarshalIndent(doc, "", "  ")
+	if err := os.WriteFile(c.settingsPath(), older, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Status().Status; got != StatusOutdated {
+		t.Fatalf("status of an install with no PreCompact = %v, want %v", got, StatusOutdated)
+	}
+	if err := c.Install(); err != nil {
+		t.Fatalf("install over the older one: %v", err)
+	}
+	if got := c.Status().Status; got != StatusCurrent {
+		t.Fatalf("status after install = %v, want %v", got, StatusCurrent)
+	}
+	after, _ := os.ReadFile(c.settingsPath())
+	if !strings.Contains(string(after), "questmaster-state.sh compacting") {
+		t.Fatalf("install did not add the PreCompact hook:\n%s", after)
 	}
 }

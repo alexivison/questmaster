@@ -59,6 +59,23 @@
         "text": "git push --force origin main",
         "reason": "git-force-push",
         "grant": "3fk29a"
+      },
+      {
+        "timestamp": "2026-06-19T04:20:07Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "compact",
+        "text": "compacting",
+        "reason": "auto"
+      },
+      {
+        "timestamp": "2026-06-19T04:20:37Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "compact",
+        "text": "compacted",
+        "reason": "auto",
+        "duration_ms": 30000
       }
     ],
     "cursors": {
