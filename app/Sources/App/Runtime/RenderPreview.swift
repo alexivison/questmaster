@@ -274,6 +274,8 @@ enum RenderPreview {
             size: CGSize(width: 283, height: 200), to: "\(outputDir)/worker-tag-health.png"
         )
         render(workerTagStatesView(), size: CGSize(width: 440, height: 8 * 60 + 40), to: "\(outputDir)/worker-tag-states.png")
+        render(workerTagCompactingView(), size: CGSize(width: 440, height: 6 * 50 + 50), to: "\(outputDir)/worker-tag-compacting.png")
+        renderView(workerLogFocusView(compacting: true), size: CGSize(width: 480, height: 1015), to: "\(outputDir)/worker-log-compacting.png")
         render(workerChatFeedView(rounds: 1), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-overflow.png")
         render(workerChatFeedView(rounds: 0, entryLimit: 3), size: CGSize(width: DockWidthPreference.panelWidth, height: 400), to: "\(outputDir)/worker-chat-feed-few.png")
         render(chatItemDesignView(), size: CGSize(width: 480, height: 32), to: "\(outputDir)/chat-item-design.png")
@@ -282,7 +284,7 @@ enum RenderPreview {
         renderView(shellWithHeaderView(size: CGSize(width: 1400, height: 900), trackerVisible: true, dockVisible: true), size: CGSize(width: 1400, height: 900), to: "\(outputDir)/shell-with-header.png")
         renderView(shellWithHeaderView(size: CGSize(width: 1400, height: 900), trackerVisible: false, dockVisible: true), size: CGSize(width: 1400, height: 900), to: "\(outputDir)/shell-with-header-tracker-hidden.png")
         renderView(shellWithHeaderView(size: CGSize(width: 1400, height: 900), trackerVisible: true, dockVisible: false), size: CGSize(width: 1400, height: 900), to: "\(outputDir)/shell-with-header-dock-hidden.png")
-        for role in ["shell", "master", "circles", "overflow", "master-yellow", "master-magenta", "stopped", "shell-selected", "shell-selected-unfocused", "master-attached", "circles-attached", "master-selected", "circles-selected", "overflow-selected", "shell-selected-error", "master-selected-error", "master-selected-attached", "master-selected-attached-unfocused", "master-idle", "master-idle-selected", "master-blocked", "master-done", "master-needs-input", "master-error", "master-blocked-selected", "master-done-selected", "master-needs-input-selected", "master-error-selected", "master-design", "circles-design", "master-design-idle", "overflow-design-idle"] {
+        for role in ["shell", "master", "circles", "overflow", "master-yellow", "master-magenta", "stopped", "shell-selected", "shell-selected-unfocused", "master-attached", "circles-attached", "master-selected", "circles-selected", "overflow-selected", "shell-selected-error", "master-selected-error", "master-selected-attached", "master-selected-attached-unfocused", "master-idle", "master-idle-selected", "master-blocked", "master-done", "master-needs-input", "master-error", "master-blocked-selected", "master-done-selected", "master-needs-input-selected", "master-error-selected", "master-design", "circles-design", "master-design-idle", "overflow-design-idle", "master-compacting", "master-idle-compacting", "circles-compacting"] {
             render(nameplateFixtureView(role: role), size: CGSize(width: 340, height: 380), to: "\(outputDir)/nameplate-\(role).png")
         }
         for fixture in ["master", "list", "shimmer"] {
@@ -331,6 +333,7 @@ enum RenderPreview {
         recordQuestLogAnimations(to: outputDir)
         recordDockPanelAnimations(to: outputDir)
         recordSelectedSessionFade(to: outputDir)
+        recordCompactingPulse(to: outputDir)
         recordRefreshSpinner(to: outputDir)
         recordTrackerAvatarMotion(to: outputDir)
         recordTrackerAvatarRound2(to: outputDir)
@@ -1338,6 +1341,18 @@ enum RenderPreview {
         return container
     }
 
+    /// A compacting master's portrait over two pulses, a frame every 1/20 s, from Core Animation's presentation layers
+    /// (`<dir>/compacting-pulse-frames/NNN.png`). Only runs when RENDER_ONLY names `compacting-pulse`.
+    @MainActor
+    private static func recordCompactingPulse(to dir: String) {
+        let size = CGSize(width: 340, height: 380)
+        let host = NSHostingView(rootView: nameplateFixtureView(role: "circles-compacting").frame(width: size.width, height: size.height))
+        let container = NSView(frame: NSRect(origin: .zero, size: size))
+        host.frame = container.bounds
+        container.addSubview(host)
+        recordAnimation("compacting-pulse", root: container, size: size, crop: CGRect(x: 10, y: 60, width: 160, height: 100), duration: 2 * TrackerCompactingOverlay.pulsePeriod, fps: 20, capturesLayers: true, to: dir) {}
+    }
+
     @MainActor
     private static func recordWorkerReturnMotion(to outputDir: String) {
         let name = "worker-return-motion"
@@ -1572,11 +1587,13 @@ enum RenderPreview {
         requestedEffort: String = "",
         sessionClass: String = "wizard",
         mode: String = "tui",
-        healthScore: Double? = nil
+        healthScore: Double? = nil,
+        compacting: Bool = false
     ) -> TrackerSession {
         TrackerSession(
             id: "w1", title: title, repoName: "Repo", sessionClass: sessionClass, agent: "claude", role: "worker", state: state,
             lifecycle: lifecycle, parentID: "m", elapsedSince: Date().addingTimeInterval(-775), elapsedSeedMS: 775_000,
+            compacting: compacting ? TrackerCompacting(since: Date().addingTimeInterval(-20), trigger: "auto") : nil,
             healthScore: healthScore, mode: mode, model: model, reasoningEffort: effort, requestedModel: requestedModel,
             requestedReasoningEffort: requestedEffort
         )
@@ -1623,16 +1640,38 @@ enum RenderPreview {
         .background(AppPalette.panel.swiftUI)
     }
 
+    /// A compaction on the worker item: "compacting" where the turn's time stands, beside the TUI badge, on a working worker, an idle one (a manual
+    /// compaction), a headless one and one that is not compacting.
+    @MainActor
+    private static func workerTagCompactingView() -> some View {
+        let rows = [
+            workerTagRow(title: "Compacting while working", compacting: true),
+            workerTagRow(title: "Compacting while idle", state: "idle", compacting: true),
+            workerTagRow(title: "Compacting, headless", state: "idle", mode: "headless", compacting: true),
+            workerTagRow(title: "Compacting, done", state: "done", mode: "headless", compacting: true),
+            workerTagRow(title: "Working, not compacting"),
+            workerTagRow(title: "Idle, not compacting", state: "idle"),
+        ]
+        return VStack(alignment: .leading, spacing: Space.item) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                workerItem(row, title: row.title)
+            }
+        }
+        .padding(Space.section)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(AppPalette.panel.swiftUI)
+    }
+
     /// The Worker Log as `Worker Chat (Worker Focus).png` draws it: the Action chip on Message, Status and Summon, then
     /// the tag of the selected worker's tab, its lines under it and the tabs at the bottom.
     @MainActor
-    private static func workerLogFocusView() -> DockShellView {
+    private static func workerLogFocusView(compacting: Bool = false) -> DockShellView {
         let store = WorkerChatStore()
         let titles = ["Implement ABC-123", "Fix UI Bug", "Review API", "Add Tests", "Update Docs"]
         let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
             + titles.enumerated().map { index, title in
                 index == 0
-                    ? workerTagRow(title: title)
+                    ? workerTagRow(title: title, state: compacting ? "idle" : "working", compacting: compacting)
                     : TrackerSession(id: "w\(index + 1)", title: title, repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", parentID: "m")
             }
         if let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) {
@@ -1643,7 +1682,15 @@ enum RenderPreview {
                 entry(20, 40, "w1", "report", "Found a contradiction in the referenced files. Waiting for the master to confirm."),
                 entry(20, 52, "w1", "say", "Sent a message to the master. Awaiting response."),
                 entry(20, 59, "w1", "status", "done"),
-            ]
+            ] + (compacting ? [
+                entry(21, 5, "w1", "compact", "compacting", reason: "auto"),
+                WorkerFeedEntry(timestamp: "2026-10-07T08:21:46Z", workerID: "w1", kind: "compact", text: "compacted", reason: "auto", durationMS: 41_000),
+                entry(22, 10, "w1", "compact", "compacting", reason: "manual"),
+                WorkerFeedEntry(timestamp: "2026-10-07T08:22:13Z", workerID: "w1", kind: "compact", text: "failed", reason: "manual", durationMS: 3_000),
+                entry(23, 0, "w1", "compact", "compacting", reason: "auto"),
+                entry(23, 30, "w1", "compact", "ended", reason: "auto"),
+                entry(24, 0, "w1", "compact", "compacting", reason: "manual"),
+            ] : [])
             _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
         }
         // The design's ticks: Message, Status and Summon, by their dropdown rows.
@@ -2068,8 +2115,14 @@ enum RenderPreview {
         let title = isDesign ? "Session Title" : "Skills Improvements and stuff that ge..."
         let repoName = isDesign ? "Project" : "Title"
         let defaultElapsed = isDesign ? 80_000 : 5_420_000
+        // The "compacting" flag puts the master and every second circle (the first, the third) in a compaction.
+        let compactingIDs: Set<String> = flags.contains("compacting") ? ["a", "w0", "w2"] : []
         func session(_ id: String, role: String, agent: String = "codex", state: String = fixtureState(flags), lifecycle: String = "active", snippet: String, parentID: String = "", elapsed: Int? = nil) -> TrackerSession {
-            TrackerSession(id: id, title: role == "worker" ? "worker-title" : title, repoName: repoName, displayColor: displayColor, agent: agent, role: role, state: state, lifecycle: lifecycle, snippet: snippet, parentID: parentID, elapsedSeedMS: elapsed ?? defaultElapsed)
+            TrackerSession(
+                id: id, title: role == "worker" ? "worker-title" : title, repoName: repoName, displayColor: displayColor, agent: agent, role: role, state: state,
+                lifecycle: lifecycle, snippet: snippet, parentID: parentID, elapsedSeedMS: elapsed ?? defaultElapsed,
+                compacting: compactingIDs.contains(id) ? TrackerCompacting(since: Date().addingTimeInterval(-20), trigger: "auto") : nil
+            )
         }
         let snippet = isDesign ? "Ranked exact matches and row..." : "Bash: sed -n ‘241, 460p’ /Users/johndoe/..."
         var sessions: [TrackerSession]

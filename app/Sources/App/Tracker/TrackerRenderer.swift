@@ -3,7 +3,10 @@ import QuestmasterCore
 
 struct TrackerStatusStyle {
     let classification: TrackerStatusClassification
+    /// The portrait ring's colour: the status's, or the compacting colour while a compaction overlays it.
     let color: NSColor
+    /// Whether a compaction overlays the status (`TrackerCompactingOverlay`); `kind` is still the status underneath.
+    var isCompacting = false
 
     var kind: TrackerStatusKind {
         classification.kind
@@ -12,7 +15,12 @@ struct TrackerStatusStyle {
     /// The colour a working ring completes in as the session stops working: the done colour once it is done, else
     /// none, and the ring completes in the cast amber.
     var finishColor: NSColor? {
-        kind == .done ? color : nil
+        kind == .done ? AppPalette.trackerDone : nil
+    }
+
+    /// The portrait's ring: a pulse while compacting, else the status's own.
+    var ring: TrackerPortraitRing {
+        .ring(status: kind, compacting: isCompacting)
     }
 }
 
@@ -131,7 +139,12 @@ enum TrackerRenderer {
 
     static func status(for session: TrackerSession) -> TrackerStatusStyle {
         let classification = TrackerStatusClassifier.classify(session)
-        return TrackerStatusStyle(classification: classification, color: color(for: classification.kind))
+        let compacting = TrackerCompactingOverlay.isShown(for: session)
+        return TrackerStatusStyle(
+            classification: classification,
+            color: compacting ? AppPalette.trackerCompacting : color(for: classification.kind),
+            isCompacting: compacting
+        )
     }
 
     /// The session's elapsed time, shown only while it works.

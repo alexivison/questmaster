@@ -45,7 +45,7 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
 - **One-shot only.** The terminal shares the main thread, so a transition runs once and nothing keeps running. Prefer
   Core Animation; SwiftUI's `withAnimation` and `.animation(_:value:)` are fine for a short one-shot. Continuous
   animations (`SpinnerRing`/`WorkingSpinner`, the cast bar's fill, pulse and shimmer, the skeleton
-  pulses) keep their own periods, named as a `period` or a duration learned at runtime, and are outside the steps. An
+  pulses, the compacting portrait's pulse) keep their own periods, named as a `period` or a duration learned at runtime, and are outside the steps. An
   animation that ends, even one of those views' (a flash, an exit, a crossfade), takes a step.
 - **A new transition** picks `fast` or `standard`; a step is added to `MotionStep` only for a new pace the app doesn't have
   yet, never a one-off number.

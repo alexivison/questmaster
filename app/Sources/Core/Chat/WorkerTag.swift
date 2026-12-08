@@ -30,6 +30,7 @@ public struct WorkerTag: Equatable {
             title: title,
             agent: worker.agent,
             status: TrackerStatusClassifier.classify(worker),
+            compacting: TrackerCompactingOverlay.isShown(for: worker),
             portrait: portrait,
             runtime: runtime,
             runsAsTUI: runsAsTUI,
@@ -88,6 +89,7 @@ private struct Drawn: Equatable {
     let title: String
     let agent: String
     let status: TrackerStatusClassification
+    let compacting: Bool
     let portrait: SessionPortrait?
     let runtime: [String]
     let runsAsTUI: Bool

@@ -89,8 +89,11 @@ public struct WorkerFeedEntry: Decodable, Equatable {
     public var workerTitle: String?
     public var kind: String
     public var text: String
-    /// Why a `mode` entry happened (`jump`, `manual` or `idle`); absent on every other kind.
+    /// Why a `mode` entry happened (`jump`, `manual` or `idle`), or what started a `compact` one (`manual` or `auto`); absent on every
+    /// other kind.
     public var reason: String?
+    /// How long a compaction took, on a `compact` entry that says `compacted` or `failed`; absent on every other entry.
+    public var durationMS: Int?
 
     public init(
         timestamp: String,
@@ -98,7 +101,8 @@ public struct WorkerFeedEntry: Decodable, Equatable {
         workerTitle: String? = nil,
         kind: String,
         text: String,
-        reason: String? = nil
+        reason: String? = nil,
+        durationMS: Int? = nil
     ) {
         self.timestamp = timestamp
         self.workerID = workerID
@@ -106,10 +110,12 @@ public struct WorkerFeedEntry: Decodable, Equatable {
         self.kind = kind
         self.text = text
         self.reason = reason
+        self.durationMS = durationMS
     }
 
     enum CodingKeys: String, CodingKey {
         case timestamp, kind, text, reason
+        case durationMS = "duration_ms"
         case workerID = "worker_id"
         case workerTitle = "worker_title"
     }

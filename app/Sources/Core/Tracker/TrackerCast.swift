@@ -144,13 +144,18 @@ public enum TrackerCastPhase: Equatable {
 }
 
 /// What a portrait's ring shows: a working session's ring spins; blocked, needs-input and error sessions show a still ring in their
-/// status colour; the rest show none. The ring never shows a cast: the cast row is the master plate's.
+/// status colour; a compacting session's ring and glow pulse in the compacting colour over whatever it was; the rest show none.
+/// The ring never shows a cast: the cast row is the master plate's.
 public enum TrackerPortraitRing: Equatable {
     case none
     case steady
     case spinning
+    /// A compaction: the full ring and glow flash up and fade back, over and over (a steady ring under Reduce Motion).
+    case pulsing
 
-    public static func ring(status: TrackerStatusKind) -> TrackerPortraitRing {
+    /// The ring for a status; `compacting` is `TrackerCompactingOverlay.isShown`, and it wins over every status.
+    public static func ring(status: TrackerStatusKind, compacting: Bool = false) -> TrackerPortraitRing {
+        if compacting { return .pulsing }
         switch status {
         case .working:
             return .spinning

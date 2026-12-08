@@ -9,6 +9,9 @@ public enum TrackerRowText {
         if agent == .shell {
             return ""
         }
+        if TrackerCompactingOverlay.isShown(for: session) {
+            return TrackerCompactingOverlay.label
+        }
         if agent == .pi, session.lifecycle == "active", session.state == "working", !session.piProgress.isEmpty {
             return capped(session.piProgress)
         }

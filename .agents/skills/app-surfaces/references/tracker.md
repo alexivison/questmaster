@@ -92,6 +92,13 @@ portraits, corners and borders. The retained standalone selected-session panel u
 `TrackerListMetrics.contentWidth` (292pt), plus its 20pt leading gutter: the plate column, a permanent 40pt badge column
 (5pt gap and 35pt chip), and the existing 2pt band allowance. No watches leaves that column empty; its width never jumps.
 
+**Compacting** (the row's `compacting`, an overlay: `state` stays what it was; `TrackerCompactingOverlay`, Core, is the one rule, shown unless the
+session is stopped). While one runs, the portrait (a master's disc, a worker's circle, the Worker Log item's disc) pulses instead of its status ring:
+the full ring and its glow flash up and fade back every `pulsePeriod` (1.6 s) on the breathing easing, a lighter flash over the ring at the peak, in
+`AppPalette.trackerCompacting` (`#b886e6`, a violet no status uses; `TrackerPortraitRing.pulsing`). Reduce Motion: a steady ring and glow in that colour. It
+wins over every status ring, and when the compaction ends the portrait is whatever the status shows (spinner, nothing). A master plate's snippet reads
+"compacting" in the narration's place (the plates never name manual or auto); the plate's own time is untouched.
+
 A working Pi plate can show a short heading from a completed provider summary part or reasoning item. The
 Pi extension reads structured summary fields from the Codex, OpenAI and Azure OpenAI Responses adapters.
 The heading can span the tool work in that turn. The next ordinary assistant text, turn end or blocking prompt

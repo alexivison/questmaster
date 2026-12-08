@@ -831,7 +831,7 @@ private struct TrackerWorkerCircle<Content: View>: View {
                 TrackerPortraitStatus(
                     geometry: TrackerPlateDesign.workerCircleStatus,
                     color: status.color,
-                    ring: .ring(status: status.kind),
+                    ring: status.ring,
                     finishColor: status.finishColor
                 )
             }
@@ -1529,7 +1529,7 @@ private struct TrackerSessionRow: View {
                     pointerOver: pointerOver,
                     isRecoloring: rendered.recolorEditHint != nil,
                     statusColor: rendered.status.color,
-                    ring: .ring(status: rendered.status.kind),
+                    ring: rendered.status.ring,
                     finishColor: rendered.status.finishColor,
                     portrait: portrait,
                     showsAttachedDot: showsAttachedDot,

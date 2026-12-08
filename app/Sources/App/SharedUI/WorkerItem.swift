@@ -97,7 +97,7 @@ enum WorkerItemMetrics {
 /// worker's plate from `Type=Worker.svg`: the disc overlapping the slim plate's left end with the status ring and the class portrait and,
 /// at its bottom-left, the agent's logo in a badge (a worker with no known class shows its agent's logo on the disc itself, and no badge),
 /// the raised shadow, the title strip with the worker's title and, while it works, the time its current turn has run (the tracker's live
-/// `TrackerElapsedTime`) with the TUI badge left of it when the worker runs as a TUI, and the narration strip with `strip` over the
+/// `TrackerElapsedTime`; "compacting" in its place while it compacts, working or not) with the TUI badge left of it when the worker runs as a TUI, and the narration strip with `strip` over the
 /// worker's health pips, then the session id at its right end. It fills the width it is given, from the disc's left
 /// edge, and is `WorkerPlateDesign.height` high. Everything it shows comes from `worker` except what differs by place:
 ///
@@ -126,7 +126,7 @@ struct WorkerItemView: View {
                     showsCursor: false,
                     isRecoloring: false,
                     statusColor: status.color,
-                    ring: .ring(status: status.kind),
+                    ring: status.ring,
                     finishColor: status.finishColor,
                     portrait: portrait,
                     healthScore: worker.healthScore,
@@ -173,8 +173,8 @@ private struct WorkerItemText: View {
         let idWidth = min(WorkerItemMetrics.idWidth(id), max(rightEdge - WorkerPlateDesign.textX, 0))
         ZStack(alignment: .topLeading) {
             TrackerElapsedTime(session: worker) { shownTime in
-                let time = showsTime ? shownTime : ""
-                // The title strip's right end, from the right: the time (while the worker works), then the TUI badge `textGap` short of it;
+                let time = showsTime ? TrackerCompactingOverlay.timeSlot(for: worker, turnTime: shownTime) : ""
+                // The title strip's right end, from the right: the time (while the worker works, or "compacting" while it compacts), then the TUI badge `textGap` short of it;
                 // the title ends the title row's own gap short of the badge.
                 let badgeRight = time.isEmpty ? rightEdge : rightEdge - TrackerPlateTextLayout.timeWidth(for: time) - WorkerItemMetrics.textGap
                 ZStack(alignment: .topLeading) {

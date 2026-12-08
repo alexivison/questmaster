@@ -263,6 +263,24 @@ private struct WireExchange: Decodable {
     let at: String
 }
 
+/// A compaction the agent is running now (`compacting` on a tracker row, omitted when none is). `trigger` is `manual` or `auto`; an
+/// unknown value is kept, the app only names the two it knows. It overlays the row's state, which a compaction never touches
+/// (`TrackerCompactingOverlay` decides what the plate shows).
+public struct TrackerCompacting: Equatable {
+    public var since: Date
+    public var trigger: String
+
+    public init(since: Date, trigger: String) {
+        self.since = since
+        self.trigger = trigger
+    }
+}
+
+private struct WireCompacting: Decodable {
+    let since: String
+    let trigger: String?
+}
+
 /// A master's latest message to the user: the text it said and when. Unlike `narration`, it is the whole message, which
 /// the Dashboard shows with its markdown stripped.
 public struct TrackerMessage: Equatable {
@@ -323,6 +341,8 @@ public struct TrackerSession: Decodable, Equatable {
     /// The master's latest message (text and time), nil when the row carries none: workers never do, and an older daemon
     /// sends none.
     public var lastMessage: TrackerMessage?
+    /// The compaction the session is running, nil when none is. It overlays `state`, which stays as it was.
+    public var compacting: TrackerCompacting?
     /// The sub-agents the session has running. Only Claude reports them; any other agent is 0.
     public var activeSubagents: Int
     /// The session's health, 0 (hand off) to 1 (fresh); nil when the row reports none.
@@ -370,6 +390,7 @@ public struct TrackerSession: Decodable, Equatable {
         cast: TrackerCast? = nil,
         lastExchange: TrackerExchange? = nil,
         lastMessage: TrackerMessage? = nil,
+        compacting: TrackerCompacting? = nil,
         activeSubagents: Int = 0,
         healthScore: Double? = nil,
         healthScoreReason: String = "",
@@ -408,6 +429,7 @@ public struct TrackerSession: Decodable, Equatable {
         self.cast = cast
         self.lastExchange = lastExchange
         self.lastMessage = lastMessage
+        self.compacting = compacting
         self.activeSubagents = activeSubagents
         self.healthScore = healthScore
         self.healthScoreReason = healthScoreReason
@@ -444,6 +466,7 @@ public struct TrackerSession: Decodable, Equatable {
         case cast
         case last_exchange
         case last_message
+        case compacting
         case active_subagents
         case health
         case mode
@@ -508,6 +531,10 @@ public struct TrackerSession: Decodable, Equatable {
         let wireMessage = try? container.decodeIfPresent(WireMessage.self, forKey: .last_message)
         lastMessage = wireMessage.flatMap { wire in
             TrackerSession.parseInstant(wire.at).map { TrackerMessage(text: wire.text, at: $0) }
+        }
+        let wireCompacting = try? container.decodeIfPresent(WireCompacting.self, forKey: .compacting)
+        compacting = wireCompacting.flatMap { wire in
+            TrackerSession.parseInstant(wire.since).map { TrackerCompacting(since: $0, trigger: wire.trigger ?? "") }
         }
         activeSubagents = try container.decodeIfPresent(Int.self, forKey: .active_subagents) ?? 0
         let wireHealth = try? container.decodeIfPresent(WireHealth.self, forKey: .health)

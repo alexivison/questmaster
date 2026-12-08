@@ -46,12 +46,15 @@ struct ContractFixtureTests {
         expect(session.lastMessage?.at == ISO8601DateFormatter().date(from: "2026-06-19T04:19:00Z"), "the tracker row's last_message time did not decode")
         expect(DashboardPlainText.strip(session.lastMessage?.text ?? "") == "The tests pass. I will open the PR next.", "the contract's last_message shows on the Dashboard as one plain paragraph")
         expect(session.piProgress.isEmpty, "missing Pi progress should decode as empty")
+        expect(session.compacting == nil, "a row with no compacting object should decode as not compacting")
         expect(session.healthScore == 0.52 && session.healthScoreReason == "1.9 of 4 contexts spent, context 183K of 250K", "tracker health score and reason did not decode")
         expect(session.mode == "tui" && session.model.isEmpty && session.reasoningEffort.isEmpty, "a TUI row's mode did not decode, or it gained a model")
         guard let headless = tracker.repos.flatMap(\.sessions).first(where: { $0.id == "qm-claude" }) else {
             fail("headless tracker session missing")
         }
         expect(headless.mode == "headless", "tracker mode did not decode")
+        expect(headless.state == "working" && headless.compacting == TrackerCompacting(since: ISO8601DateFormatter().date(from: "2026-06-19T04:19:40Z")!, trigger: "auto"), "tracker compacting did not decode, or it changed the row's state")
+        expect(TrackerCompactingOverlay.isShown(for: headless) && TrackerRowText.snippet(for: headless) == "compacting", "the golden's compacting row should show the overlay")
         expect(headless.healthScore == nil && headless.healthScoreReason.isEmpty, "a row with no health object should decode with no score")
         expect(headless.model == "claude-sonnet-5-5" && headless.reasoningEffort == "medium", "tracker model and reasoning_effort did not decode")
         expect(headless.requestedModel == "sonnet" && headless.requestedReasoningEffort == "high", "tracker requested_model and requested_reasoning_effort did not decode")
@@ -139,6 +142,8 @@ struct ContractFixtureTests {
         expect(workerFeed.entries[5].kind == "mode" && workerFeed.entries[5].text == "headless" && workerFeed.entries[5].reason == "idle", "worker_feed idle mode entry did not decode")
         expect(workerFeed.entries[0].reason == nil && workerFeed.entries[3].reason == nil, "worker_feed reason should be absent on other kinds")
         expect(workerFeed.entries[6].kind == "guard" && workerFeed.entries[6].text == "git push --force origin main" && workerFeed.entries[6].reason == "git-force-push", "worker_feed guard entry did not decode")
+        expect(workerFeed.entries[7].kind == "compact" && workerFeed.entries[7].text == "compacting" && workerFeed.entries[7].reason == "auto" && workerFeed.entries[7].durationMS == nil, "worker_feed compaction start did not decode")
+        expect(workerFeed.entries[8].kind == "compact" && workerFeed.entries[8].text == "compacted" && workerFeed.entries[8].reason == "auto" && workerFeed.entries[8].durationMS == 30_000, "worker_feed compaction finish did not decode, duration_ms included")
         // The store draws a line for each golden entry of a kind it knows, the guard entry included.
         let feedStore = WorkerChatStore()
         let feedTracker = [
@@ -148,7 +153,7 @@ struct ContractFixtureTests {
         if let request = feedStore.sync(selectedSessionID: "qm-master", sessions: feedTracker, isVisible: true) {
             _ = feedStore.receive(workerFeed, for: request)
         }
-        expect(feedStore.lines.count == 7, "the store should build a line for every golden entry it knows, got \(feedStore.lines.count)")
+        expect(feedStore.lines.count == 9, "the store should build a line for every golden entry it knows, got \(feedStore.lines.count)")
         expect(feedStore.lines[2...3].map(\.action) == [.summon, .summon], "the golden's summon and dismiss lines should file under Summon, got \(feedStore.lines.map(\.action))")
         expect(feedStore.lines[4...5].map(\.action) == [.possession, .possession], "the golden's mode lines should file under Possession, got \(feedStore.lines.map(\.action))")
         let modeLines = feedStore.lines[4...5].map { $0.segments.dropFirst().map(\.text).joined() }
@@ -156,6 +161,9 @@ struct ContractFixtureTests {
         let guardLine = feedStore.lines[6]
         let guardText = guardLine.segments.dropFirst().map(\.text).joined()
         expect(guardLine.action == .status && guardText == " Blocked by [Guard]: git push --force origin main (git-force-push)", "the golden's guard entry should read as a blocked-call status line, got \(guardText)")
+        let compactLines = feedStore.lines[7...8].map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(feedStore.lines[7...8].allSatisfy { $0.action == .status && $0.kind == .uncut }, "the golden's compaction lines file under Status and are never cut")
+        expect(compactLines == [" Started [Compacting] (auto)", " Finished [Compacting] (30s)"], "the golden's compaction entries should read as a start and a finish, got \(compactLines)")
         expect(workerFeed.cursors["qm-worker"]?.offset == 128, "worker_feed cursor did not decode")
         expect(workerFeed.cursors["qm-worker"]?.fileID == "1:42", "worker_feed file identity did not decode")
         expect(workerFeed.hasMore["qm-worker"] == true, "worker_feed has_more did not decode")

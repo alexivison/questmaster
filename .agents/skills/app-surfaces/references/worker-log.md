@@ -53,7 +53,13 @@
   (`#2bb8a3`, its own token and used for nothing else but the mode line's tag below), the label on the time's baseline. The badge shows whatever
   the worker is doing, working or not. It sits at the title strip's right end, or `textGap` short of the turn's time while the worker works; the
   title ends `TrackerPlateTextLayout.titleTimeGap` short of it (`TrackerPlateTitleRow`'s `titleEnd`) and truncates there. The narration strip
-  keeps only the model line and the session id.
+  keeps only the model line and the session id. While the worker compacts (`compacting` on its row, working or not, `TrackerCompactingOverlay.timeSlot`) the
+  time slot reads "compacting" in the same font, the badge's spacing unchanged, and the disc pulses in the compacting colour (`tracker.md`).
+- A compaction is two feed entries of kind `compact` (`text` `compacting`, then `compacted`, `failed` or `ended`; `reason` the trigger, `duration_ms` on
+  `compacted` and `failed`), drawn as two lines under Status, never cut or folded away, and like a status line they end a worker's Cast run and orders fold:
+  "Started [Compacting] (auto)" (the tag in the compacting violet, the note the trigger when it is `auto` or `manual`), then "Finished [Compacting] (41s)",
+  "Failed [Compacting] (41s)" (the tag Blocked red) or "Ended [Compacting]" (a later event showed it was over: no success and no time claimed). The time reads
+  `41s`, `1m05s`, `1h02m`, `<1s`. Other text drops the entry.
 - A worker's switch between headless and a TUI is a feed entry of kind `mode`: its text is exactly `tui` or `headless`, and
   an optional `reason` is `jump`, `manual` or `idle` (`WorkerFeedEntry.reason`). The line is drawn like the summon and
   dismiss lines, a muted verb and a bracketed coloured tag: "Possessed by [Summoner's Will]" for a switch to the TUI and
