@@ -119,7 +119,7 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 			continue
 		}
 		info, err := e.Info()
-		if err != nil || info.ModTime().After(cutoff) {
+		if err != nil || lastActivity(root, sessionID, info.ModTime()).After(cutoff) {
 			continue
 		}
 
@@ -244,6 +244,21 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 		result.Pruned += len(paths)
 	}
 	return result, nil
+}
+
+// lastActivity is a session's newest sign of life: the latest of its manifest's
+// mtime and the mtimes of its hook-written state.json and state.jsonl. A
+// session that stopped without the close handler (a reboot, a tmux server
+// crash) leaves a manifest nothing has rewritten since it was created, while
+// its hooks kept writing state until the end. A missing file adds nothing.
+func lastActivity(root, sessionID string, manifestModTime time.Time) time.Time {
+	latest := manifestModTime
+	for _, path := range []string{state.SessionStatePath(root, sessionID), state.SessionStateLogPath(root, sessionID)} {
+		if info, err := os.Stat(path); err == nil && info.ModTime().After(latest) {
+			latest = info.ModTime()
+		}
+	}
+	return latest
 }
 
 // lockFileSessionID returns the session a state root lock file name belongs
