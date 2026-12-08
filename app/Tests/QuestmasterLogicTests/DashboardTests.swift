@@ -306,9 +306,12 @@ struct DashboardTests {
         expect(navigation.focusedRegion == .tracker, "and the focused region with it")
 
         _ = navigation.toggleDashboard()
-        expect(navigation.focus(.terminal) == .focused(.terminal) && !navigation.isDashboardMode, "asking for the terminal leaves the page")
+        let held = navigation.state
+        expect(navigation.focus(.terminal) == .focused(.terminal) && navigation.isDashboardMode, "the terminal asking for focus on its own does not close the page")
+        expect(navigation.focus(.tracker) == .unchanged && navigation.state == held, "and no region takes the keys from it")
+        expect(navigation.hideDashboard() && !navigation.isDashboardMode, "the user's leave closes it")
         _ = navigation.toggleDashboard()
-        expect(navigation.toggleTracker() == .focused(.terminal), "the tracker's toggle leaves the page")
+        expect(navigation.toggleTracker() == .focused(.tracker), "the tracker's toggle leaves the page")
         expect(!navigation.isDashboardMode && navigation.trackerVisible, "and leaves the tracker as it was")
         _ = navigation.toggleTracker()
         expect(!navigation.trackerVisible, "the next toggle hides it")

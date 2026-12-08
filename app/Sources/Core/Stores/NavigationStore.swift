@@ -158,8 +158,11 @@ public final class NavigationStore {
         guard !isZenMode else {
             return region == .terminal ? .focused(.terminal) : .unchanged
         }
-        // Asking for a region is leaving the page: a jump to a session focuses the terminal.
-        hideDashboard()
+        // The page keeps the keys until the user leaves it (a jump, Esc, the toggle, a chord that asks for a session). The terminal
+        // asks for focus by itself, on a click in its bounds under the page or after a session attaches; that must not close it.
+        if isDashboardMode {
+            return region == .terminal ? .focused(.terminal) : .unchanged
+        }
         return mutate { $0.focus(region) }
     }
 

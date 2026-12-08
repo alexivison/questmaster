@@ -10,9 +10,11 @@ list keys.
 - **Layout.** `MainSplitView` keeps the tracker, terminal and dock at their own frames and covers them with the page: the page's frame is
   the planner's terminal frame for a window with no tracker and no dock, and the header takes that plan's full width. The terminal is not
   resized, so tmux does not reflow. The tracker and the dock are hidden while it shows.
-- **Leaving.** Esc, the toggle again, or anything that asks for a region or a session: `NavigationStore.focus`, `focusDockPanel`,
-  `toggleTracker` (which only leaves; the tracker stays as it was) and `attachSession`. A dock command (Artifacts, Worker Log, Watcher)
-  leaves the page and shows that dock rather than hiding it. `/` goes to the Quest panel's filter; every other plain key is swallowed.
+- **Leaving.** Only the user leaves: Esc, the toggle, Focus Terminal, a dock command (which also shows that dock), the tracker
+  toggle (which only leaves; the tracker stays as it was), or a session switch (`attachSession`, so a row's jump and the session chords).
+  `NavigationStore.focus` does not leave: the terminal asks for focus by itself (its click monitor fires for any click inside its
+  bounds, which the page covers; and after a session attaches), and that must not close the page. `/` goes to the Quest panel's
+  filter; every other plain key is swallowed.
 - **Watch-only.** The one action is the jump: a click on a row calls `attachSession`, which leaves the page and attaches that session. A
   headless worker takes the same path as a click on its Worker Log tag or the tracker's circle, so it switches to its TUI under the same
   rules. Replies happen in the TUI. A click on a PR opens it in the browser. A click on a quest opens the Quest Log (the modal, the main

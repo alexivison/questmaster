@@ -782,6 +782,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func focusTerminal() {
+        // The menu's Focus Terminal is the user asking for the terminal: it leaves the Dashboard.
+        leaveDashboard()
         focusCoordinator.focusTerminal()
     }
 
