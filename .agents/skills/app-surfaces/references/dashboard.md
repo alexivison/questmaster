@@ -94,7 +94,7 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
     row), which fits a whole title such as `fix(agent-f): Support independent Edition suggestion`; the text column gives up the room.
   - The badge hangs past the disc's left and bottom edges into the row's padding. `TrackerPortraitOnly` composes the plate's own disc, status
     ring and outline pieces and scales the whole disc; the badge keeps its size.
-- **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 450 wide, in a scooped
+- **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 480 wide (the design frame's), in a scooped
   panel. It follows the keyboard cursor (the selection), never the pointer: a master selected shows that master, a worker that worker.
   At the top, fixed: the plate (the master's `DashboardMasterPlate`, stretched to the pane's width through `TrackerPlateDesign.topLevel(plateWidth:)`:
   portrait, project, id, title, health bar; the worker's `WorkerItemView`, with the `TUI` badge (terminal glyph) before the title while the worker is in its TUI and nothing for

@@ -36,7 +36,7 @@ enum DashboardLayout {
     static let moreLabelInset = Space.section + Space.row
 
     /// The detail pane's width and its inner margin; its sections' gaps.
-    static let paneWidth: CGFloat = 450
+    static let paneWidth: CGFloat = 480
     static let paneInset = PanelMetrics.contentInset
     static let paneSpacing = Space.item
     static var paneContentWidth: CGFloat { paneWidth - 2 * paneInset }
