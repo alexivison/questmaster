@@ -38,12 +38,15 @@ const finalText = `${"猫".repeat(1501)}\n\nsecond paragraph\n\nthird paragraph\
 let stopped = false;
 try {
 	await handlers.get("session_start")({}, context);
-	await handlers.get("before_agent_start")({ prompt: "Check the config" }, context);
+	await handlers.get("before_agent_start")({ prompt: "Check the config\n\n  then   report" }, context);
 	const workingStartedAt = Date.now();
 	await handlers.get("agent_start")({}, context);
 	await new Promise((resolve) => setTimeout(resolve, 220));
 	assert(Date.now() - workingStartedAt < 250, "working status should reach the hook promptly");
 	assert(hooks.calls.some(({ args }) => args[2] === "agent_start"), "working status did not reach the hook");
+	const startPayload = hooks.calls.find(({ args }) => args[2] === "before_agent_start")?.payload;
+	assert.equal(startPayload?.prompt, "Check the config then report", "the prompt line stays flattened");
+	assert.equal(startPayload?.prompt_text, "Check the config\n\n  then   report", "the prompt text keeps its line breaks");
 	await handlers.get("turn_start")({ turnIndex: 1 }, context);
 	// Streamed deltas other than thinking are never forwarded; thinking has its own block below.
 	for (const type of ["text_delta", "toolcall_delta"]) {

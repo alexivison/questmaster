@@ -420,7 +420,7 @@ func (s *Service) seedStarting(m state.Manifest) {
 // note a launch has carried. It is written only after the pane was launched
 // (recordResume), so a Continue that failed before then, with the note's launch ID
 // already marked on the manifest, still submits the note on its next attempt.
-const noteSubmittedKey = "handoff_note_submitted"
+const noteSubmittedKey = state.HandoffNoteSubmittedKey
 
 // A staged note is consumed by the next actual worker launch. A recorded
 // submission of the note's launch ID means a previous Continue already launched

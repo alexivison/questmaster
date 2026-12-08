@@ -107,6 +107,7 @@ type PaneState struct {
 	NarrationAt             time.Time            `json:"narration_at,omitempty"`
 	LastMessage             string               `json:"last_message,omitempty"`
 	LastMessageAt           time.Time            `json:"last_message_at,omitempty"`
+	ConversationAt          time.Time            `json:"conversation_at,omitempty"`
 	PiProgress              string               `json:"pi_progress,omitempty"`
 	CompactingSince         time.Time            `json:"compacting_since,omitempty"`
 	CompactingTrigger       string               `json:"compacting_trigger,omitempty"`

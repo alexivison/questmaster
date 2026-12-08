@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
+	"github.com/alexivison/questmaster/internal/conversation"
 	"github.com/alexivison/questmaster/internal/sessionactivity"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -772,7 +773,7 @@ func relayPointer(path string) string {
 // userPointer points at a long message the user wrote, in the user's voice: the pointer
 // is typed as the message would have been, and says to act on it, which peerPointer does not.
 func userPointer(path string) string {
-	return "My message is in " + path + ". Read it and act on it."
+	return conversation.UserPointer(path)
 }
 
 func peerPointer(path string) string {

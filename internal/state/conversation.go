@@ -1,0 +1,195 @@
+package state
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// A session's conversation is what its user and its agent said to each other: the user's own
+// words and the agent's final reply of each turn. It lives apart from state.jsonl, in
+// conversation.jsonl, as thinking does in thinking.jsonl, so nothing that reads the feed
+// (the Worker Log, plates, narration, last_message, attention) can see it, and it has a byte
+// cap of its own.
+const (
+	// ConversationRoleUser and ConversationRoleAgent are the roles of an entry.
+	ConversationRoleUser  = "user"
+	ConversationRoleAgent = "agent"
+
+	// ConversationEntryRunes bounds one entry: the same as the latest message the agent's
+	// state keeps (LastMessageRunes) and a send from the app (32,000).
+	ConversationEntryRunes = 32000
+	// ConversationLogMaxSize is the rotation threshold of conversation.jsonl; one rolled
+	// file is kept. One live and one rolled file together hold the most a read returns
+	// (ConversationMaxRunes in at most ConversationMaxEntries entries).
+	ConversationLogMaxSize = 1 << 20
+
+	// ConversationDefaultEntries and ConversationMaxEntries bound a read's entries.
+	ConversationDefaultEntries = 20
+	ConversationMaxEntries     = 50
+	// ConversationMaxRunes bounds the text of a read. Older entries drop first; the newest
+	// entry is always whole.
+	ConversationMaxRunes = 64000
+)
+
+// ConversationEntry is one line of conversation.jsonl.
+type ConversationEntry struct {
+	Role string    `json:"role"`
+	Text string    `json:"text"`
+	At   time.Time `json:"at"`
+}
+
+// SessionConversationLogPath returns the conversation.jsonl path for the session.
+func SessionConversationLogPath(root, id string) string {
+	return filepath.Join(SessionStateDir(root, id), "conversation.jsonl")
+}
+
+// CapConversationText is the text an entry keeps: trimmed, line breaks kept (as \n), cut to
+// ConversationEntryRunes runes with an ellipsis. The caller redacts credentials first.
+func CapConversationText(text string) string {
+	text = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"))
+	return capRunes(text, ConversationEntryRunes)
+}
+
+// RecordConversation is RecordConversationAt for the live state root.
+func RecordConversation(ctx context.Context, id string, entry ConversationEntry) error {
+	return RecordConversationAt(ctx, StateRoot(), id, entry)
+}
+
+// RecordConversationAt appends entry to the session's conversation.jsonl and moves the agent
+// pane's ConversationAt forward (to the entry's time, or just past the last one when the
+// entry is older), under the state lock. It changes nothing else in the
+// state: the entry is no activity, no chat entry and no message. The entry's text is stored
+// as given (see CapConversationText); an empty text or an unknown role is refused. A deadline
+// on ctx bounds the wait for the lock.
+func RecordConversationAt(ctx context.Context, root, id string, entry ConversationEntry) error {
+	if !IsValidSessionID(id) {
+		return fmt.Errorf("invalid session id: %q", id)
+	}
+	if root == "" {
+		return errors.New("no state root resolved")
+	}
+	if entry.Role != ConversationRoleUser && entry.Role != ConversationRoleAgent {
+		return fmt.Errorf("invalid conversation role %q", entry.Role)
+	}
+	if strings.TrimSpace(entry.Text) == "" {
+		return errors.New("empty conversation text")
+	}
+	if entry.At.IsZero() {
+		entry.At = time.Now()
+	}
+	entry.At = entry.At.UTC()
+	data, err := json.Marshal(entry)
+	if err != nil {
+		return fmt.Errorf("encode conversation entry: %w", err)
+	}
+	return withStateLockContext(ctx, root, id, func() error {
+		if err := appendRotatingLineMax(SessionConversationLogPath(root, id), append(data, '\n'), ConversationLogMaxSize); err != nil {
+			return err
+		}
+		// The entry is on disk before the state moves, so a reader that sees the new time finds it.
+		ss, err := loadOrResetSessionStateLocked(root, id)
+		if err != nil {
+			return err
+		}
+		pane, ok := ss.Panes["agent"]
+		if !ok {
+			pane = PaneState{Role: "agent"}
+		}
+		if !entry.At.After(pane.ConversationAt) {
+			// An entry recorded out of order still has to move the signal.
+			entry.At = pane.ConversationAt.Add(time.Nanosecond)
+		}
+		pane.ConversationAt = entry.At
+		ss.Panes["agent"] = pane
+		return writeSessionStateLocked(root, id, ss)
+	})
+}
+
+// ReadConversationAt returns the newest entries of the session's conversation, oldest
+// first: at most limit (ConversationDefaultEntries when limit is not positive, at most
+// ConversationMaxEntries), their text at most ConversationMaxRunes runes in all. The newest
+// entry is kept whole; older ones drop to fit. truncated says entries were left out. A
+// session with no conversation returns none. Malformed lines are skipped.
+func ReadConversationAt(root, id string, limit int) (entries []ConversationEntry, truncated bool, err error) {
+	if !IsValidSessionID(id) {
+		return nil, false, fmt.Errorf("invalid session id: %q", id)
+	}
+	if limit <= 0 {
+		limit = ConversationDefaultEntries
+	}
+	limit = min(limit, ConversationMaxEntries)
+	path := SessionConversationLogPath(root, id)
+	// The live file first: a rotation between the two reads then shows the same lines twice
+	// (dropped below), never loses them.
+	var all []ConversationEntry
+	for _, p := range []string{path, path + ".1"} {
+		part, err := readConversationFile(p)
+		if err != nil {
+			return nil, false, err
+		}
+		all = append(all, part...)
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].At.Before(all[j].At) })
+	type key struct {
+		role, text string
+		at         time.Time
+	}
+	seen := make(map[key]struct{}, len(all))
+	unique := all[:0]
+	for _, e := range all {
+		k := key{e.Role, e.Text, e.At}
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		unique = append(unique, e)
+	}
+	all = unique
+
+	runes, start := 0, len(all)
+	for start > 0 && len(all)-start < limit {
+		n := utf8.RuneCountInString(all[start-1].Text)
+		if len(all)-start > 0 && runes+n > ConversationMaxRunes {
+			break
+		}
+		runes += n
+		start--
+	}
+	return all[start:], start > 0, nil
+}
+
+// readConversationFile reads one file's valid entries; a missing file has none.
+func readConversationFile(path string) ([]ConversationEntry, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var entries []ConversationEntry
+	scanner := bufio.NewScanner(f)
+	// An entry is at most ConversationEntryRunes runes of up to 4 bytes, and JSON escaping
+	// can widen control characters to 6 bytes.
+	scanner.Buffer(make([]byte, 0, 64<<10), 6*ConversationEntryRunes+4096)
+	for scanner.Scan() {
+		var e ConversationEntry
+		if json.Unmarshal(scanner.Bytes(), &e) != nil || e.Text == "" ||
+			(e.Role != ConversationRoleUser && e.Role != ConversationRoleAgent) {
+			continue
+		}
+		entries = append(entries, e)
+	}
+	// A line past the buffer ends the read: what was read stands.
+	return entries, nil
+}

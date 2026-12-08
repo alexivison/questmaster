@@ -342,6 +342,9 @@ public struct TrackerSession: Decodable, Equatable {
     /// The master's latest message (text and time), nil when the row carries none: workers never do, and an older daemon
     /// sends none.
     public var lastMessage: TrackerMessage?
+    /// The change signal of the session's conversation (socket method `conversation`): it moves forward with every entry the
+    /// session records, so a reader asks again when it changes. Nil when the session has none, and from an older daemon.
+    public var conversationAt: Date?
     /// The compaction the session is running, nil when none is. It overlays `state`, which stays as it was.
     public var compacting: TrackerCompacting?
     /// The sub-agents the session has running. Only Claude reports them; any other agent is 0.
@@ -393,6 +396,7 @@ public struct TrackerSession: Decodable, Equatable {
         cast: TrackerCast? = nil,
         lastExchange: TrackerExchange? = nil,
         lastMessage: TrackerMessage? = nil,
+        conversationAt: Date? = nil,
         compacting: TrackerCompacting? = nil,
         activeSubagents: Int = 0,
         healthScore: Double? = nil,
@@ -433,6 +437,7 @@ public struct TrackerSession: Decodable, Equatable {
         self.cast = cast
         self.lastExchange = lastExchange
         self.lastMessage = lastMessage
+        self.conversationAt = conversationAt
         self.compacting = compacting
         self.activeSubagents = activeSubagents
         self.healthScore = healthScore
@@ -471,6 +476,7 @@ public struct TrackerSession: Decodable, Equatable {
         case cast
         case last_exchange
         case last_message
+        case conversation_at
         case compacting
         case active_subagents
         case health
@@ -537,6 +543,7 @@ public struct TrackerSession: Decodable, Equatable {
         lastMessage = wireMessage.flatMap { wire in
             TrackerSession.parseInstant(wire.at).map { TrackerMessage(text: wire.text, at: $0) }
         }
+        conversationAt = TrackerSession.parseInstant(try? container.decodeIfPresent(String.self, forKey: .conversation_at))
         let wireCompacting = try? container.decodeIfPresent(WireCompacting.self, forKey: .compacting)
         compacting = wireCompacting.flatMap { wire in
             TrackerSession.parseInstant(wire.since).map { TrackerCompacting(since: $0, trigger: wire.trigger ?? "") }

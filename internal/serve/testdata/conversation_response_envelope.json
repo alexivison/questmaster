@@ -1,0 +1,23 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "conversation-request",
+  "ok": true,
+  "topic": "conversation",
+  "data": {
+    "session_id": "qm-demo",
+    "entries": [
+      {
+        "role": "user",
+        "text": "Fix the flaky test,\nthen open a PR.",
+        "at": "2026-06-19T04:18:00Z"
+      },
+      {
+        "role": "agent",
+        "text": "The tests pass.\n\nI will open the PR next.",
+        "at": "2026-06-19T04:19:59Z"
+      }
+    ],
+    "truncated": true
+  }
+}

@@ -25,6 +25,9 @@ const maxRequestBytes = 1 << 20;
 const maxIDBytes = 128;
 const recentLimit = 40;
 const snippetLimit = 180;
+// The user's prompt is sent as typed, line breaks kept, for the session's conversation. The app
+// caps a message at the same size.
+const promptTextLimit = 32_000;
 const progressLimit = 80;
 // A thinking block is sent up to this size; the feed keeps its first 1,500
 // characters, so this leaves room for redaction to see what surrounds the cut.
@@ -1156,7 +1159,7 @@ export default function (pi: ExtensionAPI) {
 		const cardText = textFromContent((record.message as { content?: unknown } | undefined)?.content);
 		const prompt = [record.prompt, record.input, cardText].find((value) => typeof value === "string" && value.trim()) as string | undefined;
 		if (prompt) setSnippet(prompt);
-		await emitHook("before_agent_start", prompt ? { prompt: safeLine(prompt) } : undefined, false, occurredAtMS);
+		await emitHook("before_agent_start", prompt ? { prompt: safeLine(prompt), prompt_text: boundedString(prompt, promptTextLimit) } : undefined, false, occurredAtMS);
 	});
 
 	pi.on("agent_start", async (_event, rawContext) => {

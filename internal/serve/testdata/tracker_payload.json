@@ -24,6 +24,7 @@
         "text": "The tests pass.\n\nI will open the PR next.",
         "at": "2026-06-19T04:19:00Z"
       },
+      "conversation_at": "2026-06-19T04:19:00Z",
       "cast": {
         "tool": "Bash",
         "started_at": "2026-06-19T04:19:48.529Z",

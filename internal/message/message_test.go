@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/conversation"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
@@ -1987,5 +1988,38 @@ func TestWorkers_ReportsModeModelAndEffort(t *testing.T) {
 		if !strings.Contains(string(out), key) {
 			t.Errorf("worker JSON lacks %s: %s", key, out)
 		}
+	}
+}
+
+func childOf(parent string) state.Manifest {
+	var m state.Manifest
+	m.SetExtra("parent_session", parent)
+	return m
+}
+
+// Everything the service types into an agent as a user turn is not the user's own words, except
+// the user's send, which is.
+func TestTypedTextClassifiesByWhoWroteIt(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{
+		"sender prefix":    senderPrefix("qm-1") + "hello",
+		"external":         "[FROM:external] hello",
+		"master prefix":    recipientPrefix("qm-m", state.Manifest{Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}}, childOf("qm-m")) + "go",
+		"worker report":    "[WORKER:qm-1] done",
+		"peer pointer":     peerPointer("/tmp/qm-relay-1.md"),
+		"report pointer":   reportPointer("/tmp/qm-relay-1.md"),
+		"relay pointer":    relayPointer("/tmp/qm-relay-1.md"),
+		"tagged pointer":   senderPrefix("qm-1") + peerPointer("/tmp/qm-relay-1.md"),
+		"worker's pointer": "[WORKER:qm-1] " + reportPointer("/tmp/qm-relay-1.md"),
+	} {
+		if got := conversation.Classify(text); got.Kind != conversation.Automated {
+			t.Errorf("%s classified as %+v: %q", name, got, text)
+		}
+	}
+	if got := conversation.Classify(userPointer("/tmp/qm-relay-1.md")); got.Kind != conversation.UserFile || got.Path != "/tmp/qm-relay-1.md" {
+		t.Errorf("the user's pointer classified as %+v", got)
+	}
+	if got := conversation.Classify("plain words typed by the user"); got.Kind != conversation.User {
+		t.Errorf("the user's text classified as %+v", got)
 	}
 }
