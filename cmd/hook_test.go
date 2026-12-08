@@ -144,6 +144,42 @@ func TestHookChatEntriesForHarnesses(t *testing.T) {
 	}
 }
 
+func TestHookLastMessageForHarnesses(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		agent      string
+		finalEvent string
+		payload    func(text string) map[string]interface{}
+	}{
+		{name: "claude", agent: "claude", finalEvent: "done", payload: func(text string) map[string]interface{} {
+			return map[string]interface{}{"last_assistant_message": text}
+		}},
+		{name: "codex", agent: "codex", finalEvent: "done", payload: func(text string) map[string]interface{} {
+			return map[string]interface{}{"last_assistant_message": text}
+		}},
+		{name: "pi", agent: "pi", finalEvent: "agent_end", payload: func(text string) map[string]interface{} {
+			return map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": text}}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, rec := newTestRunner(t)
+			runHookWithStdin(r, tc.agent, tc.finalEvent, "qm-chat", tc.payload("Tests pass.\n\nAPI_KEY=sk-secret-value is set.\n- next: open the PR"))
+			pane := rec.lastState.Panes["agent"]
+			if !strings.HasPrefix(pane.LastMessage, "Tests pass.\n\n") || !strings.HasSuffix(pane.LastMessage, "\n- next: open the PR") || strings.Contains(pane.LastMessage, "sk-secret-value") {
+				t.Fatalf("last message = %q, want the text with newlines kept and the credential redacted", pane.LastMessage)
+			}
+			if pane.LastMessageAt.IsZero() {
+				t.Fatal("last message time is unset")
+			}
+
+			runHookWithStdin(r, tc.agent, tc.finalEvent, "qm-chat", tc.payload(strings.Repeat("猫", 1200)))
+			if got := rec.lastState.Panes["agent"].LastMessage; len([]rune(got)) != 1000 || !strings.HasSuffix(got, "...") {
+				t.Fatalf("long last message has %d runes, want 1000 ending in an ellipsis", len([]rune(got)))
+			}
+		})
+	}
+}
+
 func TestHookSubagentTaggingAndChatExclusion(t *testing.T) {
 	for _, agent := range []string{"claude", "codex"} {
 		t.Run(agent, func(t *testing.T) {
@@ -4605,6 +4641,19 @@ func TestHookPiAgentEndReplaysAuthErrorTurnWithoutPromptEcho(t *testing.T) {
 	}
 	if got := rec.lastState.Panes["agent"].Activity; !strings.HasPrefix(got, "Error: Your authentication token has expired.") || len([]rune(got)) > 180 {
 		t.Fatalf("error turn activity = %q, want a capped Error line", got)
+	}
+}
+
+func TestHookPiAgentEndErrorKeepsLastMessage(t *testing.T) {
+	r, rec := newTestRunner(t)
+	runHookWithStdin(r, "pi", "say", "qm-chat", map[string]interface{}{
+		"message": map[string]interface{}{"role": "assistant", "content": "Running the suite."},
+	})
+	before := rec.lastState.Panes["agent"]
+	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{"stopReason": "error", "errorMessage": "Token expired."})
+	after := rec.lastState.Panes["agent"]
+	if before.LastMessage != "Running the suite." || after.LastMessage != before.LastMessage || !after.LastMessageAt.Equal(before.LastMessageAt) {
+		t.Fatalf("last message before %q at %v, after %q at %v: an error is not the agent's text", before.LastMessage, before.LastMessageAt, after.LastMessage, after.LastMessageAt)
 	}
 }
 

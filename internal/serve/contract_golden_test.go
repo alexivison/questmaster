@@ -189,6 +189,7 @@ func serveContractFixtures() []contractFixture {
 			LastExchange:    lastExchange,
 			ActiveSubagents: 2,
 			Narration:       "It seems that something is still ...",
+			LastMessage:     &LastMessageRow{Text: "The tests pass.\n\nI will open the PR next.", At: lastChatAt},
 			Cast: &CastSnapshot{
 				Tool:      "Bash",
 				StartedAt: castStartedAt,

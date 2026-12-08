@@ -3001,6 +3001,8 @@ func TestSnapshotterTrackerIncludesNarrationCastAndTypicalDuration(t *testing.T)
 	if err := state.UpdateSessionState("qm-demo", func(ss *state.SessionState) bool {
 		pane := ss.Panes["agent"]
 		pane.Narration = "It seems that something is still running."
+		pane.LastMessage = "It seems that something is still running.\n\nWaiting."
+		pane.LastMessageAt = startedAt
 		pane.RunningTools = []state.RunningTool{{CallID: "call-1", Tool: "Bash", Command: "go test", StartedAt: startedAt}}
 		pane.Tool = "Bash"
 		ss.Panes["agent"] = pane
@@ -3021,6 +3023,9 @@ func TestSnapshotterTrackerIncludesNarrationCastAndTypicalDuration(t *testing.T)
 	got := snap.Sessions[0]
 	if got.Narration != "It seems that something is still running." {
 		t.Fatalf("narration = %q", got.Narration)
+	}
+	if got.LastMessage == nil || got.LastMessage.Text != "It seems that something is still running.\n\nWaiting." || !got.LastMessage.At.Equal(startedAt) {
+		t.Fatalf("last message = %+v", got.LastMessage)
 	}
 	if got.Cast == nil || got.Cast.Tool != "Bash" || !got.Cast.StartedAt.Equal(startedAt) || got.Cast.TypicalMS != 6000 {
 		t.Fatalf("cast = %+v, want Bash at %s with 6000ms typical", got.Cast, startedAt)
@@ -3072,6 +3077,8 @@ func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 		pane.LastExchangeKind = "report"
 		pane.LastExchangeAt = lastChatAt
 		pane.Narration = "latest narration"
+		pane.LastMessage = "latest message"
+		pane.LastMessageAt = lastChatAt
 		pane.Agent = "pi"
 		pane.PiProgress = "Stale heading"
 		pane.RunningTools = []state.RunningTool{{Tool: "Bash", StartedAt: env.now.Add(-time.Minute)}}
@@ -3084,6 +3091,9 @@ func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 		t.Helper()
 		if row.Status != "stopped" || row.State != "stopped" || row.Narration != "latest narration" {
 			t.Fatalf("%s stopped row state/narration = %#v", path, row)
+		}
+		if row.LastMessage == nil || row.LastMessage.Text != "latest message" {
+			t.Fatalf("%s stopped row last message = %+v", path, row.LastMessage)
 		}
 		if row.ElapsedMS != 0 || row.ElapsedSince != nil || row.LatestActivity != "" || row.LastKind != "" || row.LastChatAt != nil || row.LastExchange != nil || row.Cast != nil || row.PiProgress != "" {
 			t.Fatalf("%s stopped row retained live state: %#v", path, row)

@@ -30,10 +30,10 @@ func TestAddChatEntryUpdatesNarrationOnlyForChatKinds(t *testing.T) {
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			t.Parallel()
-			pane := state.PaneState{Narration: "previous"}
+			pane := state.PaneState{Narration: "previous", LastMessage: "previous"}
 			addChatEntryAt(&state.StateEvent{Ts: time.Unix(1, 0)}, &pane, tc.kind, "latest", time.Time{})
-			if pane.Narration != tc.want {
-				t.Fatalf("narration = %q, want %q", pane.Narration, tc.want)
+			if pane.Narration != tc.want || pane.LastMessage != tc.want {
+				t.Fatalf("narration = %q, last message = %q, want %q", pane.Narration, pane.LastMessage, tc.want)
 			}
 		})
 	}
@@ -45,6 +45,19 @@ func TestAddChatEntryCapsNarrationToOneTrackerLine(t *testing.T) {
 	addChatEntryAt(&state.StateEvent{Ts: time.Unix(1, 0)}, &pane, "say", strings.Repeat("a", 250)+"\nmore", time.Time{})
 	if utf8.RuneCountInString(pane.Narration) != 180 || !strings.HasSuffix(pane.Narration, "...") || strings.ContainsAny(pane.Narration, "\r\n") {
 		t.Fatalf("narration length/newline = %d/%t, want 180/false", utf8.RuneCountInString(pane.Narration), strings.ContainsAny(pane.Narration, "\r\n"))
+	}
+}
+
+func TestAddChatEntryKeepsLastMessageNewlinesAndCapsIt(t *testing.T) {
+	t.Parallel()
+	pane := state.PaneState{}
+	addChatEntryAt(&state.StateEvent{Ts: time.Unix(1, 0)}, &pane, "say", "one\r\ntwo\n\nthree", time.Time{})
+	if pane.LastMessage != "one\ntwo\n\nthree" || !pane.LastMessageAt.Equal(time.Unix(1, 0)) {
+		t.Fatalf("last message = %q at %v", pane.LastMessage, pane.LastMessageAt)
+	}
+	addChatEntryAt(&state.StateEvent{Ts: time.Unix(2, 0)}, &pane, "say", strings.Repeat("a", 1500), time.Time{})
+	if utf8.RuneCountInString(pane.LastMessage) != 1000 || !strings.HasSuffix(pane.LastMessage, "...") {
+		t.Fatalf("last message has %d runes, want 1000 ending in an ellipsis", utf8.RuneCountInString(pane.LastMessage))
 	}
 }
 

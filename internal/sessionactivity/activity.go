@@ -35,6 +35,8 @@ type Result struct {
 	ActiveSubagents int
 	Agent           string
 	Narration       string
+	LastMessage     string
+	LastMessageAt   time.Time
 	PiProgress      string
 	RunningTool     *state.RunningTool
 }
@@ -125,6 +127,8 @@ func FromState(ss *state.SessionState, agentName string) Result {
 		ActiveSubagents:  len(p.ActiveSubagents),
 		Agent:            p.Agent,
 		Narration:        p.Narration,
+		LastMessage:      p.LastMessage,
+		LastMessageAt:    p.LastMessageAt,
 		PiProgress:       piProgress,
 		RunningTool:      runningTool,
 	}

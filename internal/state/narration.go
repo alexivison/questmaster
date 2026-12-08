@@ -18,6 +18,20 @@ func CapNarration(text string) string {
 	return line
 }
 
+// lastMessageRunes bounds the latest assistant text a tracker row carries.
+const lastMessageRunes = 1000
+
+// CapLastMessage is the text a tracker row carries for the agent's latest assistant
+// text: trimmed, line breaks kept (as \n), cut to lastMessageRunes runes with an
+// ellipsis.
+func CapLastMessage(text string) string {
+	text = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"))
+	if runes := []rune(text); len(runes) > lastMessageRunes {
+		return string(runes[:lastMessageRunes-3]) + "..."
+	}
+	return text
+}
+
 // NoteThinking records a thinking block on the agent pane as a Claude thinking
 // block does: the block becomes the latest line unless a line written after it (a
 // say, at a later time than at) still holds the plate, and ts moves the chat time
