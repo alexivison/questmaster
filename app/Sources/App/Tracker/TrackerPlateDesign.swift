@@ -279,3 +279,13 @@ struct TrackerPlateArtwork {
         self.glow = combined
     }
 }
+
+extension TrackerPlateArtwork: Equatable {
+    /// By the parsed paths: every other path is made from these.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.size == rhs.size && lhs.tab == rhs.tab && lhs.body == rhs.body && lhs.titleStrip == rhs.titleStrip
+            && lhs.bar == rhs.bar && lhs.snippetStrip == rhs.snippetStrip && lhs.disc == rhs.disc
+            && lhs.discStroke == rhs.discStroke
+            && lhs.ornaments.elementsEqual(rhs.ornaments) { $0.role == $1.role && $0.path == $1.path }
+    }
+}

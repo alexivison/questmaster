@@ -364,6 +364,7 @@ struct TrackerRootView: View {
                                 onActivate: activate(_:),
                                 onEditSession: presentEditSession(_:)
                             )
+                            .equatable()
                             .padding(.leading, TrackerListMetrics.sidePadding)
                             .padding(.top, index == 0 ? TrackerListMetrics.firstSectionTopInset : TrackerListMetrics.spacing)
                         }
@@ -696,7 +697,16 @@ struct TrackerEditRepo: Identifiable {
     var id: String { identity }
 }
 
-private struct TrackerRepoSection: View {
+/// Equal while what it draws (the project's name and its plates) is equal, whatever its callbacks: a tracker update
+/// draws only the sections that changed.
+private struct TrackerRepoSection: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.repo.repo.name == rhs.repo.repo.name && lhs.repo.groups == rhs.repo.groups
+            && lhs.selectedID == rhs.selectedID && lhs.attachedID == rhs.attachedID
+            && lhs.areaFocused == rhs.areaFocused && lhs.shortcutNumbers == rhs.shortcutNumbers
+            && lhs.commandLongPressIsActive == rhs.commandLongPressIsActive
+    }
+
     let repo: TrackerRenderedRepo
     let selectedID: String?
     let attachedID: String?
@@ -742,6 +752,7 @@ private struct TrackerRepoSection: View {
                 onActivate: onActivate,
                 onEditSession: onEditSession
             )
+            .equatable()
             .frame(width: TrackerMasterPlate.canvasSize.width)
         case .worker:
             TrackerWorkerSummaryRow(workers: [group.root])
@@ -1007,7 +1018,8 @@ struct TrackerPulseSubscription: ViewModifier {
 /// The plate's art, in the SVG's order: the master's project tab, the body over its drop shadow, the title strip, and the
 /// band under it (the snippet strip), each strip with its inner shadow. The project colour shows only on the master's
 /// project name and the disc's side diamonds; a working session shows on its portrait's ring.
-private struct TrackerPlateArt: View {
+/// Equatable, as the disc and the outline are: a plate whose text changed keeps its drawn art.
+private struct TrackerPlateArt: View, Equatable {
     let artwork: TrackerPlateArtwork
     /// The health pips on the narration row; nil draws none.
     var healthPips: TrackerHealthPipsDraw?
@@ -1087,7 +1099,7 @@ extension GraphicsContext {
 
 /// The disc's fill and its portrait over the plate, over its drop shadow and under its inner shadow, so it sits above
 /// the bar's pulse. The status ring and glow go over it.
-private struct TrackerPortraitDisc: View {
+private struct TrackerPortraitDisc: View, Equatable {
     let artwork: TrackerPlateArtwork
     let portrait: SessionPortrait?
 
@@ -1108,7 +1120,7 @@ private struct TrackerPortraitDisc: View {
 /// The disc's stroke and the ornaments, over the status ring. The stroke takes the disc's inner shadow where it covers
 /// it, so the ring under it keeps its own colour. The stroke and every outline-role ornament are the plate's border
 /// colour.
-private struct TrackerPortraitOutline: View {
+private struct TrackerPortraitOutline: View, Equatable {
     let artwork: TrackerPlateArtwork
     let barColor: NSColor
 
@@ -1169,11 +1181,14 @@ struct TrackerNameplateBackground<Text: View>: View {
                 artwork: artwork,
                 healthPips: healthScore.map { TrackerHealthPipsDraw(filled: TrackerHealthPips.filled(score: $0), startX: artwork.discEdge.boundingRect.maxX) }
             )
+            .equatable()
             TrackerPortraitDisc(artwork: artwork, portrait: portrait)
+                .equatable()
             if let statusColor {
                 TrackerPortraitStatus(geometry: artwork.statusGeometry, color: statusColor, ring: ring, finishColor: finishColor)
             }
             TrackerPortraitOutline(artwork: artwork, barColor: TrackerNameplateColor.barLightness(color))
+                .equatable()
             if showsAttachedDot {
                 artwork.attachedDot
                     .fill(TrackerNameplateColor.barLightness(color).swiftUI)
@@ -1214,8 +1229,10 @@ struct TrackerPortraitOnly: View {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 TrackerPortraitDisc(artwork: artwork, portrait: portrait)
+                    .equatable()
                 TrackerPortraitStatus(geometry: artwork.statusGeometry, color: status.color, ring: status.ring, finishColor: status.finishColor)
                 TrackerPortraitOutline(artwork: artwork, barColor: barColor)
+                    .equatable()
             }
             .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)
@@ -1522,7 +1539,16 @@ private struct TrackerSessionRowContent: View {
     }
 }
 
-private struct TrackerSessionRow: View {
+/// Equal while what it draws is equal, whatever its callbacks, which act on the row's own session: a tracker update
+/// draws only the plates that changed, and a moved cursor only the two plates it left and reached.
+private struct TrackerSessionRow: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.rendered == rhs.rendered && lhs.projectName == rhs.projectName && lhs.isSelected == rhs.isSelected
+            && lhs.showsAttachedDot == rhs.showsAttachedDot && lhs.areaFocused == rhs.areaFocused
+            && lhs.shortcutNumber == rhs.shortcutNumber && lhs.commandLongPressIsActive == rhs.commandLongPressIsActive
+            && lhs.workers == rhs.workers
+    }
+
     let rendered: TrackerRenderedSession
     let projectName: String
     let selectedID: String?
@@ -1558,6 +1584,9 @@ private struct TrackerSessionRow: View {
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = RenderBodyCount.trackerPlates += 1
+        #endif
         ListRow(
             selected: isSelected,
             leadingInset: 0,

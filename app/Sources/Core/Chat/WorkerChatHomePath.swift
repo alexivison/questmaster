@@ -5,7 +5,7 @@ import Foundation
 /// the text the backend sent.
 public enum WorkerChatHomePath {
     public static func abbreviate(_ text: String, home: String) -> String {
-        guard let first = home.first, text.contains(home) else {
+        guard let first = home.first, holds(home, in: text) else {
             return text
         }
         var result = ""
@@ -23,6 +23,23 @@ public enum WorkerChatHomePath {
             }
         }
         return result
+    }
+
+    /// Whether `home` occurs in `text` at all. The feed asks for every line it holds each time an entry arrives, so plain
+    /// ASCII (most lines, and most home folders) is answered by a byte search; other text takes the full comparison,
+    /// since different bytes can spell the same characters.
+    private static func holds(_ home: String, in text: String) -> Bool {
+        var home = home
+        var text = text
+        let found: Bool? = text.withUTF8 { haystack in
+            home.withUTF8 { needle in
+                guard haystack.allSatisfy({ $0 < 0x80 }), needle.allSatisfy({ $0 < 0x80 }) else {
+                    return nil
+                }
+                return memmem(haystack.baseAddress, haystack.count, needle.baseAddress, needle.count) != nil
+            }
+        }
+        return found ?? text.contains(home)
     }
 
     /// The index just past `home` when it occurs at `index`.

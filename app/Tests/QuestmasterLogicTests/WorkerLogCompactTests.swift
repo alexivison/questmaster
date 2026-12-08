@@ -26,6 +26,43 @@ struct WorkerLogCompactTests {
         fullTranscriptSwitchTogglesAndSaves()
         transcriptKeyIsT()
         transcriptPreferenceRoundTrips()
+        blocksKeepEveryLineInOrder()
+    }
+
+    private static func blocksKeepEveryLineInOrder() {
+        func lines(_ count: Int) -> [WorkerChatLine] {
+            (0..<count).map { WorkerChatLine(id: "l\($0)", time: "10:00", agent: "claude", segments: []) }
+        }
+        let all = lines(400)
+        let blocks = WorkerChatBlock.blocks(of: all, size: 20)
+        expect(blocks.flatMap(\.lines) == all, "the blocks should hold every line once, in order")
+        expect(Set(blocks.map(\.id)).count == blocks.count, "each block should have its own id")
+        expect((10...40).contains(blocks.count), "400 lines at 20 to a block should make about 20 blocks, made \(blocks.count)")
+        expect(blocks.allSatisfy { !$0.lines.isEmpty && $0.lines.count <= 60 }, "no block should be empty or run past three sizes, longest \(blocks.map(\.lines.count).max() ?? 0)")
+        expect(WorkerChatBlock.blocks(of: [], size: 20).isEmpty, "no lines should make no block")
+
+        // An arriving line changes the last block only, which is what lets the feed leave the others as drawn.
+        let grown = WorkerChatBlock.blocks(of: lines(401), size: 20)
+        expect(Array(grown.dropLast()) == Array(blocks.dropLast()) || Array(grown.dropLast()) == blocks, "an arriving line should join the last block or start one, and leave the others equal")
+
+        // Lines leaving the head change only the blocks before the first cut still held, however many leave: the cuts
+        // follow the lines, not their places.
+        for dropped in [1, 7, 51, 123] {
+            let rest = Array(all.dropFirst(dropped))
+            let trimmed = WorkerChatBlock.blocks(of: rest, size: 20)
+            expect(trimmed.flatMap(\.lines) == rest, "the blocks should hold every line left after \(dropped) leave")
+            guard let firstCut = rest.first(where: { WorkerChatBlock.isCut($0.id, size: 20) }),
+                  let from = blocks.firstIndex(where: { $0.lines[0].id == firstCut.id }) else {
+                fail("400 lines should hold a cut after the first \(dropped)")
+            }
+            let kept = Array(blocks[from...])
+            expect(Array(trimmed.suffix(kept.count)) == kept, "dropping \(dropped) head lines should leave every block from the first cut on equal")
+            expect(trimmed.count - kept.count <= WorkerChatBlock.longRun, "and only the lines before that cut are cut again, into \(trimmed.count - kept.count) blocks")
+        }
+        // A first block that starts between two cuts keeps one name while its lines leave, so the view stays and drops a line.
+        if let first = blocks.first, first.id == .head, first.lines.count > 1 {
+            expect(WorkerChatBlock.blocks(of: Array(all.dropFirst()), size: 20).first?.id == .head, "the head block should keep its name as a line leaves")
+        }
     }
 
     private static func compactCutsEachKindToItsLimit() {
@@ -153,11 +190,17 @@ struct WorkerLogCompactTests {
             ("see /Users/name/a and /Users/name/b", "see ~/a and ~/b"),
             ("(/Users/name/a) x=/Users/name", "(~/a) x=~"),
             ("no path here", "no path here"),
+            ("", ""),
+            ("caf\u{E9} at /Users/name/a", "caf\u{E9} at ~/a"),
+            ("caf\u{E9}, no path", "caf\u{E9}, no path"),
         ]
         for (text, expected) in cases {
             let actual = WorkerChatHomePath.abbreviate(text, home: "/Users/name")
             expect(actual == expected, "\(text) should read \(expected), got \(actual)")
         }
+        // A home folder outside ASCII matches however the text spells its characters.
+        let accented = WorkerChatHomePath.abbreviate("/Users/rene\u{301}/x", home: "/Users/ren\u{E9}")
+        expect(accented == "~/x", "a home folder spelled with a combining accent should still read ~, got \(accented)")
     }
 
     private static func fullTranscriptSwitchTogglesAndSaves() {

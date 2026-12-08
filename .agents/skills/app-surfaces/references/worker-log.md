@@ -292,3 +292,15 @@
   `homeDirectory`, `NSHomeDirectory()` by default). Only a home path that starts a path and ends at a path boundary is
   replaced: `/Users/name/x` reads `~/x`, and `/Users/namesake` and `/opt/Users/name` keep their text. Display only; the
   records keep the backend's text.
+
+## What an arriving entry draws
+
+An arriving entry draws its own line. The feed's rows are blocks of about `WorkerChatMetrics.blockLines` lines
+(`WorkerChatBlock`, Core), each block and each `WorkerChatLineView` an `Equatable` view whose `==` leaves the callback
+out: one stack of every line was laid out whole for each entry. A block starts at a line whose id is a cut
+(`WorkerChatBlock.isCut`, a hash of the id), never at a count from the feed's start, so an arriving entry changes the
+last block and lines leaving the head (the line trim, the record cap) change only the blocks before the first cut still
+held; blocks counted from the start would all be cut again each time the head moved. Blocks and lines share one gap,
+so the rows sit exactly where a single stack put them. A value added to a line or a block must be in its `==`
+(`testUpdatesDrawOnlyWhatChanged`). The store still rebuilds every line's text for each entry, so what it runs per
+line must stay cheap: `WorkerChatHomePath` answers plain ASCII with a byte search.
