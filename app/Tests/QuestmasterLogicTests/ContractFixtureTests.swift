@@ -170,6 +170,7 @@ struct ContractFixtureTests {
         expect(workerFeed.errors?["qm-other"] == "permission denied", "worker_feed errors did not decode")
 
         try workerFeedThinkingFixturesMatch()
+        try lastMessageFixturesMatch()
 
         let pulls = try decodeFixture(PullRequestsResponse.self, "pull_requests_response_envelope.json")
         expect(pulls.data.first?.key == "github.com/owner/repo#42", "pull_requests key did not decode")
@@ -214,6 +215,46 @@ struct ContractFixtureTests {
         expect(refresh.data.pullRequests.first?.status?.title == "Ready to merge", "pr.refresh status did not decode")
         expect(refresh.data.hosts["github.com"]?.rateLimit?.remaining == 4999, "pr.refresh host result did not decode")
         expect(refresh.data.hosts["github.com"]?.checkedAt == "2026-06-19T04:20:00Z", "pr.refresh checked_at did not decode")
+    }
+
+    /// The `last_message` read the Battle Report's pane makes for a master's whole message: the app sends exactly the golden request, the
+    /// golden response becomes the pane's text when it is the row's own message, and the unknown-session rejection is a coded error the
+    /// pane answers with the row's preview.
+    private static func lastMessageFixturesMatch() throws {
+        func object(_ name: String) throws -> [String: Any] {
+            guard let object = try JSONSerialization.jsonObject(with: fixtureData(name)) as? [String: Any] else {
+                throw ContractFixtureError("fixture \(name) is not a JSON object")
+            }
+            return object
+        }
+        let golden = try object("last_message_request.json")
+        let response = try decodeFixture(LastMessageEnvelopeFixture.self, "last_message_response_envelope.json").data
+        expect(response.sessionID == "qm-demo" && response.text == "The tests pass.\n\nI will open the PR next." && response.at == "2026-06-19T04:19:59Z", "last_message response did not decode")
+
+        var master = TrackerSession(id: "qm-demo", title: "Master", repoName: "Repo", role: "master")
+        master.lastMessage = TrackerMessage(text: "The tests pass. I will open…", at: ISO8601DateFormatter().date(from: "2026-06-19T04:19:59Z")!)
+        let store = DashboardStore()
+        var requests: [LastMessageRequest] = []
+        store.onMessageRequest = { requests.append($0) }
+        _ = store.sync(repos: [TrackerRepo(id: "repo", name: "Repo", sessions: [master])], isVisible: true)
+        guard let request = requests.first else {
+            expect(false, "selecting a master with a message should read its whole message")
+            return
+        }
+        let sent = request.jsonObject(id: "last-message-request")
+        expect(sent["method"] as? String == golden["method"] as? String && NSDictionary(dictionary: sent["data"] as? [String: Any] ?? [:]).isEqual(to: golden["data"] as? [String: Any] ?? [:]), "the app's last_message request should be the golden request, got \(sent)")
+        store.receive(response, for: request)
+        if case .message(let message)? = store.pane?.body {
+            expect(message?.paragraphs == ["The tests pass.", "I will open the PR next."], "the golden response should be the pane's message, got \(String(describing: message?.paragraphs))")
+        } else {
+            expect(false, "a master's pane shows its message")
+        }
+
+        let gone = try object("last_message_unknown_session_response_envelope.json")
+        expect(gone["ok"] as? Bool == false && gone["error_code"] as? String == "session_not_found", "the unknown-session rejection should carry error_code session_not_found")
+        let coded = ServeClientError.coded(message: gone["error"] as? String ?? "", code: gone["error_code"] as? String ?? "")
+        store.fail(request, error: coded)
+        expect(coded.code == "session_not_found" && coded.isDefiniteServerRejection, "a coded rejection is the daemon's answer")
     }
 
     /// The opted-in worker_feed pair: the app's request must send exactly the golden request, and the response's thinking
@@ -480,6 +521,10 @@ private struct ReasoningEffortsFixture: Decodable {
         case efforts
         case defaultEffort = "default"
     }
+}
+
+private struct LastMessageEnvelopeFixture: Decodable {
+    var data: LastMessagePayload
 }
 
 private struct WorkerFeedEnvelopeFixture: Decodable {

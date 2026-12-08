@@ -7,8 +7,35 @@ public enum DashboardArea: Equatable, Sendable {
     case sessions
     case detail
 
-    /// The right column's panels, top first. ⇧⌘K takes the keys to the first and ⇧⌘J to the last, as they do in the dock.
+    /// The right column's panels, top first (today the detail pane alone).
     public static let column: [DashboardArea] = [.detail]
+}
+
+/// One stop of the sessions list as the navigator sees it: its id, whether it is a master's row, and the links of the pull requests the row
+/// draws (a nil for one with no link), in the order it draws them. The cursor walks into those, and only those.
+public struct DashboardNavRow: Equatable {
+    public let id: String
+    public let isMaster: Bool
+    public let pullRequestURLs: [URL?]
+
+    public init(id: String, isMaster: Bool, pullRequestURLs: [URL?] = []) {
+        self.id = id
+        self.isMaster = isMaster
+        self.pullRequestURLs = pullRequestURLs
+    }
+}
+
+/// A scroll the detail pane's keys ask for. `serial` makes two equal steps in a row two requests, so the view applies each.
+public struct DashboardPaneScroll: Equatable, Sendable {
+    public enum Step: Equatable, Sendable {
+        case lines(Int)
+        case pages(Double)
+        case top
+        case bottom
+    }
+
+    public let step: Step
+    public let serial: Int
 }
 
 /// What a press or a click on the page asks the App to do. Everything else it changes (the cursor, the area with the keys) the navigator
@@ -22,6 +49,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     case jump(String)
     /// `f` (the Worker Log's filter key) on the sessions list: open or close the Action filter menu. `DashboardStore.handle` acts on it.
     case toggleFilter
+    /// Return or `o` on a row's pull request: open it in the browser, as a click on it does.
+    case openPullRequest(URL)
 }
 
 /// How the page looks at its cursor, from one place: the row under it, and the panel its group stands on. The cursor is a pure cursor
@@ -39,67 +68,147 @@ public enum DashboardLook {
     }
 }
 
-/// The page's keyboard state: which area has the keys and where the sessions list's cursor is (one row among every master's and every
-/// worker's, in page order). The keys are the shared list keys (`ListKeyResolver`); the detail pane has none yet and follows the
-/// cursor. Hover moves nothing here.
+/// The page's keyboard state: which area has the keys and where the cursor is. The cursor is one row among every master's and every
+/// worker's, in page order, and from a row it may go sideways into that row's pull requests and from there to the detail pane. Hover moves
+/// nothing here.
+///
+/// The keys, from the sessions list: j/k (and the arrows) move over every row, wrapping at the ends; `gg` and `G` go to the first and last
+/// row; Return jumps to the row; `f` opens the Action filter. ⇧⌘J and ⇧⌘K (`moveMaster`) step over the masters' rows only. Sideways is a
+/// chain walked with h and l: from a row with pull requests, l puts the cursor on its first drawn pull request (j/k move over those, with
+/// no wrap and no leaving by them, `gg` and `G` go to the first and last, Return or `o` opens the one under the cursor); l again moves the
+/// keys to the detail pane, and from a row with none l goes straight there. h walks back one step: the pane to the row's pull requests
+/// (the one the cursor left), if it has any, else to the row; a pull request to its row. In the pane j/k, the page keys and `gg`/`G`
+/// scroll it. Only h and l (and ⇧⌘H and ⇧⌘L, the direct jumps `moveArea`) move the keys between the list and the pane; j and k never do.
 ///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
 public final class DashboardNavigator {
     public private(set) var area = DashboardArea.sessions
     /// The row the cursor is on, nil on a page with no rows.
-    public private(set) var cursorID: String?
+    public private(set) var cursorID: String? {
+        didSet {
+            if cursorID != oldValue {
+                pullRequestIndex = nil
+                onCursorChange?()
+            }
+        }
+    }
+    /// Which of the cursor row's drawn pull requests the cursor is on, while the keys are in that row's pull request section; nil while
+    /// they are on the row.
+    public private(set) var pullRequestIndex: Int?
     /// Counts openings, so the list scrolls to the cursor when the page opens even if the cursor did not move.
     public private(set) var openCount = 0
+    /// The last scroll the pane's keys asked for.
+    public private(set) var paneScroll: DashboardPaneScroll?
 
-    @ObservationIgnored private var rowIDs: [String] = []
+    /// Called whenever the cursor lands on another row, for the store, which reads what the new selection needs.
+    @ObservationIgnored public var onCursorChange: (() -> Void)?
+
+    @ObservationIgnored private var rows: [DashboardNavRow] = []
     /// The column's panel that had the keys last, which ⇧⌘L returns to.
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
+    /// The pull request the cursor was on when the keys went to the pane, which h returns to.
+    @ObservationIgnored private var returnPullRequestIndex = 0
     @ObservationIgnored private var keys = ListKeyResolver()
+    @ObservationIgnored private var scrollSerial = 0
 
     /// The sessions list's keys: the shared moves (j, k and the arrows, `gg`, `G`) and Return.
     static let sessionKeys: ListCapabilities = [.opensOnReturn]
+    /// A row's pull requests: the shared moves, Return and `o` open the pull request.
+    static let pullRequestKeys: ListCapabilities = [.opensOnReturn, .externalOpen]
+    /// The detail pane scrolls under the shared moves and takes nothing else.
+    static let paneKeys: ListCapabilities = []
 
     public init() {}
+
+    private var rowIDs: [String] { rows.map(\.id) }
+    private var cursorRow: DashboardNavRow? { cursorID.flatMap { id in rows.first { $0.id == id } } }
 
     /// Whether `area` takes the keys. A modal over the page (the Quest Log) takes them from both.
     public func hasKeys(_ area: DashboardArea, modalDrawn: Bool) -> Bool {
         self.area == area && !modalDrawn
     }
 
+    /// Whether the row's own cursor shows: the cursor is on it and the keys are not in its pull request section.
+    public func isRowCursor(_ id: String) -> Bool {
+        id == cursorID && pullRequestIndex == nil
+    }
+
+    /// The pull request the cursor is on within `id`'s row, nil for another row or while the keys are on the row.
+    public func pullRequestCursor(in id: String) -> Int? {
+        id == cursorID ? pullRequestIndex : nil
+    }
+
     /// The page opens: the sessions list has the keys, with the cursor on the attached session's row, else the first.
     public func open(attachedSessionID: String?) {
         keys.reset()
         area = .sessions
+        pullRequestIndex = nil
+        returnPullRequestIndex = 0
         openCount &+= 1
         cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
     }
 
-    /// The page was rebuilt: the cursor stays on its row while that row is listed, else it lands as on opening.
-    public func update(rowIDs: [String], attachedSessionID: String?) {
-        self.rowIDs = rowIDs
-        guard cursorID.map(rowIDs.contains) != true else {
+    /// The page was rebuilt: the cursor stays on its row while that row is listed, else it lands as on opening. The pull request cursor
+    /// stays in range of what the row draws now.
+    public func update(rows: [DashboardNavRow], attachedSessionID: String?) {
+        self.rows = rows
+        guard cursorID.map(rowIDs.contains) == true else {
+            cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
             return
         }
-        cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
+        let count = cursorRow?.pullRequestURLs.count ?? 0
+        if let index = pullRequestIndex {
+            pullRequestIndex = count == 0 ? nil : min(index, count - 1)
+        }
+        returnPullRequestIndex = min(returnPullRequestIndex, max(0, count - 1))
     }
 
-    /// The terminal view's chords: ⇧⌘H takes the keys to the sessions list, ⇧⌘L to the right column (the panel that had them last, the top one
-    /// at first), and ⇧⌘K and ⇧⌘J to the column's top and bottom panel. At an edge they stay put.
+    /// The terminal view's chords: ⇧⌘H takes the keys to the sessions list and ⇧⌘L to the right column (the panel that had them last).
+    /// They are direct jumps, from anywhere on the page; ⇧⌘K and ⇧⌘J are `moveMaster`'s.
     public func moveArea(_ direction: NavigationDirection) {
         switch direction {
         case .left: focus(.sessions)
         case .right: focus(columnPanel)
-        case .up: focus(DashboardArea.column.first ?? .sessions)
-        case .down: focus(DashboardArea.column.last ?? .sessions)
+        case .up, .down: break
         }
     }
 
     public func focus(_ next: DashboardArea) {
         keys.reset()
+        if next == .detail, area == .sessions {
+            returnPullRequestIndex = pullRequestIndex ?? 0
+        }
+        if next == .sessions {
+            pullRequestIndex = nil
+        }
         area = next
         if DashboardArea.column.contains(next) {
             columnPanel = next
+        }
+    }
+
+    /// ⇧⌘J and ⇧⌘K: the cursor goes to the next or the previous master's row, wrapping at the ends, whichever area has the keys and
+    /// wherever the cursor is (a worker's row steps to the master before it). `.up` is the previous master and `.down` the next.
+    public func moveMaster(_ direction: NavigationDirection) {
+        keys.reset()
+        guard direction == .up || direction == .down else {
+            return
+        }
+        let masters = rows.indices.filter { rows[$0].isMaster }
+        guard !masters.isEmpty else {
+            return
+        }
+        let current = cursorID.flatMap(rowIDs.firstIndex(of:)) ?? -1
+        let target: Int?
+        if direction == .down {
+            target = masters.first { $0 > current } ?? masters.first
+        } else {
+            target = masters.last { $0 < current } ?? masters.last
+        }
+        if let target {
+            cursorID = rows[target].id
+            pullRequestIndex = nil
         }
     }
 
@@ -109,6 +218,7 @@ public final class DashboardNavigator {
             return
         }
         cursorID = id
+        pullRequestIndex = nil
     }
 
     /// A click on a session's row. The first click selects at once (the cursor moves there, so the pane follows) and the sessions list
@@ -121,10 +231,11 @@ public final class DashboardNavigator {
             focus(.sessions)
         }
         cursorID = id
+        pullRequestIndex = nil
         return count >= 2 ? .jump(id) : .none
     }
 
-    /// Handles a plain key on the page. Esc leaves, from either area; the rest is the focused area's list keys.
+    /// Handles a plain key on the page. Esc leaves, from either area; the rest is the focused area's keys.
     public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
         if Keymap.matches(press, .cancel) {
             keys.reset()
@@ -132,18 +243,31 @@ public final class DashboardNavigator {
         }
         switch area {
         case .sessions:
-            return handleSessions(press)
+            return pullRequestIndex == nil ? handleRows(press) : handlePullRequests(press, index: pullRequestIndex ?? 0)
         case .detail:
-            // The pane has no keys yet: the press is taken.
-            keys.reset()
-            return .none
+            return handlePane(press)
         }
     }
 
-    private func handleSessions(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+    // MARK: - The rows
+
+    private func handleRows(_ press: Keymap.KeyPress) -> DashboardKeyAction {
         if Keymap.matches(press, .toggleFilterMenu) {
             keys.reset()
             return .toggleFilter
+        }
+        if Keymap.matches(press, .cycleRight) {
+            keys.reset()
+            if cursorRow?.pullRequestURLs.isEmpty == false {
+                pullRequestIndex = 0
+            } else {
+                focus(.detail)
+            }
+            return .none
+        }
+        if Keymap.matches(press, .cycleLeft) {
+            keys.reset()
+            return .none
         }
         switch keys.command(for: press, in: Self.sessionKeys) {
         case .move(let delta)?:
@@ -162,12 +286,78 @@ public final class DashboardNavigator {
 
     /// Wraps at both ends, as the tracker's and the Quest Log's moves do.
     private func move(by delta: Int) {
-        guard !rowIDs.isEmpty else {
+        guard !rows.isEmpty else {
             return
         }
         let current = cursorID.flatMap(rowIDs.firstIndex(of:)) ?? 0
-        let count = rowIDs.count
-        cursorID = rowIDs[((current + delta) % count + count) % count]
+        let count = rows.count
+        cursorID = rows[((current + delta) % count + count) % count].id
+    }
+
+    // MARK: - A row's pull requests
+
+    private func handlePullRequests(_ press: Keymap.KeyPress, index: Int) -> DashboardKeyAction {
+        if Keymap.matches(press, .cycleRight) {
+            keys.reset()
+            focus(.detail)
+            return .none
+        }
+        if Keymap.matches(press, .cycleLeft) {
+            keys.reset()
+            pullRequestIndex = nil
+            return .none
+        }
+        let urls = cursorRow?.pullRequestURLs ?? []
+        guard !urls.isEmpty else {
+            pullRequestIndex = nil
+            return .none
+        }
+        switch keys.command(for: press, in: Self.pullRequestKeys) {
+        case .move(let delta)?:
+            // No wrap and no leaving by the ends: the cursor stays on the first or last pull request.
+            pullRequestIndex = min(max(index + delta, 0), urls.count - 1)
+        case .jumpToTop?:
+            pullRequestIndex = 0
+        case .jumpToBottom?:
+            pullRequestIndex = urls.count - 1
+        case .open?, .openExternal?:
+            if urls.indices.contains(index), let url = urls[index] {
+                return .openPullRequest(url)
+            }
+        default:
+            break
+        }
+        return .none
+    }
+
+    // MARK: - The detail pane
+
+    private func handlePane(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if Keymap.matches(press, .cycleLeft) {
+            keys.reset()
+            let count = cursorRow?.pullRequestURLs.count ?? 0
+            area = .sessions
+            pullRequestIndex = count == 0 ? nil : min(returnPullRequestIndex, count - 1)
+            return .none
+        }
+        if Keymap.matches(press, .cycleRight) {
+            keys.reset()
+            return .none
+        }
+        switch keys.command(for: press, in: Self.paneKeys) {
+        case .move(let delta)?: scroll(.lines(delta))
+        case .page(let delta)?: scroll(.pages(Double(delta)))
+        case .halfPage(let delta)?: scroll(.pages(Double(delta) / 2))
+        case .jumpToTop?: scroll(.top)
+        case .jumpToBottom?: scroll(.bottom)
+        default: break
+        }
+        return .none
+    }
+
+    private func scroll(_ step: DashboardPaneScroll.Step) {
+        scrollSerial &+= 1
+        paneScroll = DashboardPaneScroll(step: step, serial: scrollSerial)
     }
 
     private static func landing(attachedSessionID: String?, in rowIDs: [String]) -> String? {

@@ -45,6 +45,9 @@ public final class DashboardStore {
     @ObservationIgnored private let appLog: WorkerChatStore
     @ObservationIgnored private var feeds: [String: WorkerChatStore] = [:]
     @ObservationIgnored private var pullRequestStores: [String: PullRequestStore] = [:]
+    @ObservationIgnored private var messages = DashboardMessageCache()
+    /// Runs a read of a master's whole message; the App sets it (`DashboardController`).
+    @ObservationIgnored public var onMessageRequest: ((LastMessageRequest) -> Void)?
     @ObservationIgnored private var repos: [TrackerRepo] = []
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var attachedSessionID: String?
@@ -53,6 +56,7 @@ public final class DashboardStore {
         self.calendar = calendar
         self.homeDirectory = homeDirectory
         self.appLog = appLog
+        navigator.onCursorChange = { [weak self] in self?.requestMessageIfNeeded() }
     }
 
     /// The detail pane: the session the keyboard cursor is on. Nil on a page with no rows.
@@ -68,7 +72,30 @@ public final class DashboardStore {
             ) ?? []
         }
         let workers = entry.row.kind == .master ? (page.groups.first { $0.id == entry.groupID }?.workers ?? []) : []
-        return DashboardPane.make(entry: entry, workerLines: lines, workers: workers, calendar: calendar)
+        return DashboardPane.make(
+            entry: entry, workerLines: lines, workers: workers, fullMessage: messages.message(for: entry.row.session), calendar: calendar
+        )
+    }
+
+    /// A master's whole-message read came back.
+    public func receive(_ payload: LastMessagePayload, for request: LastMessageRequest) {
+        messages.receive(payload)
+        revision &+= 1
+    }
+
+    /// A whole-message read failed; the pane keeps the row's preview (a daemon that does not know the method is not asked again).
+    public func fail(_ request: LastMessageRequest, error: Error) {
+        messages.fail(error)
+    }
+
+    /// Asks for the whole message the selected master needs, if it needs one.
+    private func requestMessageIfNeeded() {
+        guard isVisible, let id = navigator.cursorID,
+              let row = page.entries.first(where: { $0.id == id })?.row,
+              let request = messages.next(for: row.session) else {
+            return
+        }
+        onMessageRequest?(request)
     }
 
     /// A plain key on the page. The navigator decides it; this adds what touches the filter menu: `f` opens or closes it, and Esc closes
@@ -129,6 +156,7 @@ public final class DashboardStore {
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)
         feeds = feeds.filter { live.contains($0.key) }
+        messages.keep(live)
         pullRequestStores = pullRequestStores.filter { live.contains($0.key) }
 
         var requests = DashboardRequests()
@@ -146,6 +174,9 @@ public final class DashboardStore {
         }
         // A hidden page isn't read, so it isn't rebuilt either; showing it rebuilds.
         if isVisible {
+            if opens {
+                messages.reset()
+            }
             rebuild()
             if opens {
                 navigator.open(attachedSessionID: attachedSessionID)
@@ -208,6 +239,8 @@ public final class DashboardStore {
         if next != page {
             page = next
         }
-        navigator.update(rowIDs: next.rowIDs, attachedSessionID: attachedSessionID)
+        navigator.update(rows: next.navRows, attachedSessionID: attachedSessionID)
+        // The selected master may have said something new since its whole message was read.
+        requestMessageIfNeeded()
     }
 }

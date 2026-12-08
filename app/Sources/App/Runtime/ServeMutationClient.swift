@@ -344,6 +344,21 @@ extension UnixSocketMutationClient {
 }
 
 extension UnixSocketMutationClient {
+    /// A master's whole latest message (`last_message`). An older daemon answers with the unknown-method error, which the caller reads as
+    /// "show the row's preview".
+    func fetchLastMessage(_ request: LastMessageRequest, completion: @escaping (Result<LastMessagePayload, Error>) -> Void) {
+        feedQueue.async { [connection] in
+            do {
+                let ack = try Self.sendObject(request.jsonObject(id: UUID().uuidString), connection: connection, userInitiated: false)
+                completion(.success(try ack.decoded(LastMessagePayload.self)))
+            } catch {
+                completion(.failure(error))
+            }
+        }
+    }
+}
+
+extension UnixSocketMutationClient {
     func fetchPullRequests(_ request: PullRequestsRequest, completion: @escaping (Result<[PullRequestRow], Error>) -> Void) {
         pullRequestQueue.async { [connection] in
             do {

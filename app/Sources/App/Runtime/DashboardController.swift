@@ -11,12 +11,31 @@ final class DashboardController {
     init(store: DashboardStore, client: @escaping () -> UnixSocketMutationClient?) {
         self.store = store
         self.client = client
+        store.onMessageRequest = { [weak self] request in self?.pull(request) }
     }
 
     func sync(repos: [TrackerRepo], isVisible: Bool, attachedSessionID: String?) {
         let requests = store.sync(repos: repos, isVisible: isVisible, attachedSessionID: attachedSessionID)
         requests.feeds.forEach(pull)
         requests.pullRequests.forEach(pull)
+    }
+
+    private func pull(_ request: LastMessageRequest) {
+        guard let client = client() else {
+            store.fail(request, error: ServeClientError.connect("no daemon client"))
+            return
+        }
+        client.fetchLastMessage(request) { [weak self] result in
+            Task { @MainActor in
+                guard let self else {
+                    return
+                }
+                switch result {
+                case .success(let payload): self.store.receive(payload, for: request)
+                case .failure(let error): self.store.fail(request, error: error)
+                }
+            }
+        }
     }
 
     private func pull(_ request: WorkerFeedRequest) {

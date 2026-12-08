@@ -580,16 +580,21 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             toggleDashboard()
         case .jump(let sessionID):
             attachSession(sessionID)
+        case .openPullRequest(let url):
+            NSWorkspace.shared.open(url)
         }
     }
 
-    /// ⇧⌘H, J, K and L on the page move the keys between its areas, as in the terminal view they move them between regions and dock
-    /// panels.
+    /// ⇧⌘H and ⇧⌘L on the page jump the keys to the list and to the pane, as in the terminal view they move them between regions;
+    /// ⇧⌘K and ⇧⌘J move the cursor to the previous and next master's row.
     private func moveDashboardArea(_ direction: NavigationDirection) {
         guard navigation.isDashboardMode, InWindowModalStack.shared.isEmpty else {
             return
         }
-        dashboardStore.navigator.moveArea(direction)
+        switch direction {
+        case .left, .right: dashboardStore.navigator.moveArea(direction)
+        case .up, .down: dashboardStore.navigator.moveMaster(direction)
+        }
         focusCoordinator.focusCurrentRegion()
     }
 
@@ -1108,7 +1113,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
 
     /// Moves the keys to `panel`, when the press is the dock's (`NavigationStore.dockPanelKeyRoute`).
     private func focusDockPanel(_ panel: DockPanel) {
-        // On the Dashboard the same chords take the keys to the right column's top and bottom panel.
+        // On the Dashboard the same chords step the cursor over the masters' rows.
         if navigation.isDashboardMode {
             moveDashboardArea(panel == .top ? .up : .down)
             return

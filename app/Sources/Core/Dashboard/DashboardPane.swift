@@ -43,14 +43,18 @@ public struct DashboardPane: Equatable {
     public var pullRequests: [PullRequestDisplayRow] { row.pullRequests }
     public var pullRequestCount: Int { row.pullRequests.count }
 
-    /// The pane for `entry`: a master shows its latest message and its `workers`, a worker the `workerLines` it was given (the store reads them).
+    /// The pane for `entry`: a master shows its latest message (`fullMessage` when the daemon has sent the whole one) and its `workers`, a
+    /// worker the `workerLines` it was given (the store reads them).
     public static func make(
-        entry: DashboardRowEntry, workerLines: [WorkerChatLine], workers: [DashboardRow] = [], calendar: Calendar
+        entry: DashboardRowEntry, workerLines: [WorkerChatLine], workers: [DashboardRow] = [], fullMessage: TrackerMessage? = nil,
+        calendar: Calendar
     ) -> DashboardPane {
         switch entry.row.kind {
         case .master:
             return DashboardPane(
-                entry: entry, body: .message(DashboardModel.masterMessage(of: entry.row.session, calendar: calendar)), workers: workers
+                entry: entry,
+                body: .message(DashboardModel.masterMessage(of: entry.row.session, full: fullMessage, calendar: calendar)),
+                workers: workers
             )
         case .worker:
             return DashboardPane(entry: entry, body: .workerLog(workerLines))

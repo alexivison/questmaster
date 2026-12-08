@@ -18,6 +18,11 @@ final class HeadlessWindow: ShellWindow {
         hasShadow = false
     }
 
+    /// Set by a test that sends mouse events: the app never activates here, so no window is key, and AppKit would treat the first click as
+    /// the one that only activates the window (a SwiftUI scroll view's views do not take a first mouse). With it set, the window acts as key.
+    var actsAsKeyForMouse = false
+    override var isKeyWindow: Bool { actsAsKeyForMouse || super.isKeyWindow }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
     /// Off every screen the window would have none, and screen-driven work (a scroll view's wheel scrolling)

@@ -23,7 +23,11 @@ public enum DashboardRowKind: Equatable {
 public struct DashboardRow: Equatable, Identifiable {
     public let session: TrackerSession
     public let kind: DashboardRowKind
+    /// A worker's newest feed lines, as the Worker Log draws them; empty for a master.
     public let lines: [DashboardTextLine]
+    /// A master's latest message (else its narration) as plain text, whole; the row clamps it to `DashboardModel.masterLineLimit` lines.
+    /// Empty for a worker and for a master that has said nothing.
+    public let message: String
     /// The model and then the effort the Worker Log's worker tag names (`WorkerTag.runtime`): what the harness reported,
     /// else what the launch asked for. Empty when neither is known.
     public let runtime: [String]
@@ -31,10 +35,14 @@ public struct DashboardRow: Equatable, Identifiable {
 
     public var id: String { session.id }
 
-    public init(session: TrackerSession, kind: DashboardRowKind, lines: [DashboardTextLine], runtime: [String], pullRequests: [PullRequestDisplayRow]) {
+    public init(
+        session: TrackerSession, kind: DashboardRowKind, lines: [DashboardTextLine] = [], message: String = "",
+        runtime: [String], pullRequests: [PullRequestDisplayRow]
+    ) {
         self.session = session
         self.kind = kind
         self.lines = lines
+        self.message = message
         self.runtime = runtime
         self.pullRequests = pullRequests
     }
@@ -47,6 +55,11 @@ public struct DashboardRow: Equatable, Identifiable {
 
     /// The pull requests the row draws: the first `pullRequestLimit` in the Watcher's sort order.
     public var visiblePullRequests: [PullRequestDisplayRow] { Array(pullRequests.prefix(Self.pullRequestLimit)) }
+
+    /// The row as the page's keys see it: a stop of the cursor with the links of the pull requests it draws.
+    var navRow: DashboardNavRow {
+        DashboardNavRow(id: id, isMaster: kind == .master, pullRequestURLs: visiblePullRequests.map(\.url))
+    }
 
     /// The line under them when more are left out: `+3 more`. Nil when every pull request shows.
     public var morePullRequestsLabel: String? {
@@ -103,6 +116,8 @@ public struct DashboardPage: Equatable {
     public var masterIDs: [String] { groups.map(\.id) }
     /// Every row of every group, in page order: the sessions list's cursor stops.
     public var rowIDs: [String] { groups.flatMap { $0.rows.map(\.id) } }
+    /// The same stops as the navigator takes them: which are masters', and the pull requests each draws.
+    public var navRows: [DashboardNavRow] { groups.flatMap { $0.rows.map(\.navRow) } }
     /// The rows in page order, each with its group's name and place in it, which is what the list draws.
     public var entries: [DashboardRowEntry] {
         groups.flatMap { group in
@@ -119,8 +134,10 @@ public struct DashboardPage: Equatable {
 /// What the Dashboard lists, decided from the tracker and the reads: one group per master in the tracker's order, its
 /// workers under it, each row with its text and the pull requests it owns. The App draws it and jumps to a clicked row.
 public enum DashboardModel {
-    /// A row's text takes at most this many lines in all: a master's message, or a worker's newest feed entries.
+    /// A worker's row text takes at most this many lines in all, over its newest feed entries.
     public static let textLineBudget = 3
+    /// A master's message takes at most this many lines in its row (the pane shows all of it).
+    public static let masterLineLimit = 4
     /// A worker's row shows this many of its newest feed entries at most.
     public static let workerEntryLimit = 3
 
@@ -158,7 +175,7 @@ public enum DashboardModel {
                 master: DashboardRow(
                     session: master,
                     kind: .master,
-                    lines: masterLines(of: master, calendar: calendar),
+                    message: DashboardPlainText.strip(masterSource(of: master)),
                     runtime: runtime(of: master),
                     pullRequests: pullRows(for: master)
                 ),
@@ -230,30 +247,11 @@ public enum DashboardModel {
         WorkerTag(worker: session, title: session.title).runtime
     }
 
-    /// A master's text: its latest message, else its narration, as plain text in one block clamped to the budget. Its time is the
-    /// message's own, or the row's last chat time for a narration (the narration itself carries none).
-    public static func masterLines(of master: TrackerSession, calendar: Calendar) -> [DashboardTextLine] {
-        let text = DashboardPlainText.strip(masterSource(of: master))
-        guard !text.isEmpty else {
-            return []
-        }
-        let line = WorkerChatLine(
-            id: "message-\(master.id)",
-            time: masterTime(of: master, calendar: calendar),
-            agent: master.agent,
-            segments: [WorkerChatSegment(text, .normal)],
-            workerID: master.id,
-            action: .message,
-            kind: .speech,
-            showsName: false
-        )
-        return [DashboardTextLine(line: line, lineLimit: textLineBudget)]
-    }
-
-    /// A master's latest message in full for the detail pane: its paragraphs as plain text, none clamped, and its time. Nil when it
-    /// has neither a message nor a narration.
-    public static func masterMessage(of master: TrackerSession, calendar: Calendar) -> DashboardPaneMessage? {
-        let paragraphs = DashboardPlainText.paragraphs(masterSource(of: master))
+    /// A master's latest message in full for the detail pane: its paragraphs as plain text, none clamped, and its time. `full` is the
+    /// whole message the daemon sent for it, used while it is the row's own message (its time is the row's); until then, the row's
+    /// preview, or the narration with no message. Nil when it has neither.
+    public static func masterMessage(of master: TrackerSession, full: TrackerMessage? = nil, calendar: Calendar) -> DashboardPaneMessage? {
+        let paragraphs = DashboardPlainText.paragraphs(full?.text ?? masterSource(of: master))
         guard !paragraphs.isEmpty else {
             return nil
         }
@@ -289,8 +287,8 @@ public enum DashboardModel {
     }
 }
 
-/// How long ago a session last said something, as the row's clock shows it: `2d 3h 40m`, `3h 40m` or `40m`, the smallest unit a
-/// minute. Under a minute it is `0m`.
+/// How long ago a session was created, as the row's clock shows it: `2d 3h 40m`, `3h 40m` or `40m`, the smallest unit a minute. Under a
+/// minute it is `0m`.
 public enum DashboardAge {
     public static func label(since date: Date, now: Date) -> String {
         let minutes = max(0, Int(now.timeIntervalSince(date) / 60))

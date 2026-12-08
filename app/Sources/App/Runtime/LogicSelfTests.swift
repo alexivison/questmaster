@@ -364,6 +364,7 @@ enum LogicSelfTests {
         ("testAgentLogosAreLoadedOncePerSideAndTint", testAgentLogosAreLoadedOncePerSideAndTint),
         ("testDockPaneRoutesTheWorkerLogFilterKeys", testDockPaneRoutesTheWorkerLogFilterKeys),
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
+        ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
         ("testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView", testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView),
         ("testWorkerLogFilterFollowsTheBottomPanelsKeys", testWorkerLogFilterFollowsTheBottomPanelsKeys),
@@ -429,7 +430,9 @@ enum LogicSelfTests {
         // Cases run as if Reduce Motion is off whatever the machine says; the ones that test it set it themselves.
         Motion.reducesMotion = { false }
         var passed = 0
-        for testCase in cases {
+        // QUESTMASTER_SELFTEST_ONLY=name,name runs just those cases, for a quick check while working on one.
+        let only = ProcessInfo.processInfo.environment["QUESTMASTER_SELFTEST_ONLY"]?.split(separator: ",").map(String.init)
+        for testCase in cases where only?.contains(testCase.name) ?? true {
             // A blocked call (process, socket, window server) never returns to the loop, so a
             // watchdog off the main thread names the case and fails instead of hanging CI.
             let watchdog = DispatchWorkItem {
@@ -12238,6 +12241,76 @@ enum LogicSelfTests {
         try expect(!chat.menu.isOpen, "f is the filter's only on the worker log")
         try dock.keyDown(with: keyEvent("]", keyCode: 30))
         try expect(chat.filter.workerID == "w1", "] is the tabs' only on the worker log")
+    }
+
+
+    /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row that is not a pull request, and a
+    /// pull request's own click wins over it. Through the real hosting view in a window, with mouse events sent to it as the window server sends
+    /// them, so a front layer that hides the row's click target shows here (it did: the row's look put a hit shape over its content).
+    /// The row stands alone, not in the page's scroll view: a SwiftUI scroll view hands a click to its views only once the window is
+    /// active, which the headless windows never are.
+    @MainActor
+    private static func testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt() throws {
+        let session = TrackerSession(id: "qm-a", title: "First", repoName: "Repo", repoColor: "indigo", sessionClass: "barbarian", agent: "claude", role: "master", state: "idle", parentID: "")
+        let pullObject: [String: Any] = [
+            "key": "example.com/owner/repo#7", "host": "example.com", "owner": "owner", "repo": "repo", "number": 7, "watchers": [],
+            "status": [
+                "state": "open", "draft": false, "additions": 1, "deletions": 2, "stale": false, "title": "A pull request",
+                "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "none", "url": "https://example.com/owner/repo/pull/7",
+            ] as [String: Any],
+        ]
+        let pullRow = try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: pullObject))
+        let row = DashboardRow(
+            session: session, kind: .master, message: "A latest message.", runtime: [],
+            pullRequests: PullRequestDisplayRow.make(from: [pullRow], selectedSessionID: nil, sessions: [])
+        )
+        let entry = DashboardRowEntry(row: row, projectName: "Repo", groupID: "qm-a", isFirstInGroup: true, isLastInGroup: true)
+        let rendered = TrackerRenderedSession(session: session, status: TrackerRenderer.status(for: session), groupColor: AppPalette.muted, recolorEditHint: nil)
+        var clicks: [Int] = []
+        var opened: [URL] = []
+        let view = DashboardRowView(
+            entry: entry, rendered: rendered, isCursor: false, groupContainsCursor: false, areaFocused: true, followsGroup: false,
+            onClick: { _, count in clicks.append(count) }, onOpenPullRequest: { opened.append($0) }
+        )
+        final class FirstMouseHosting: NSHostingView<AnyView> {
+            override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        }
+        let size = CGSize(width: 1000, height: 300)
+        let hosting = FirstMouseHosting(rootView: AnyView(view.frame(width: size.width, height: size.height, alignment: .top)))
+        let window = HeadlessWindow(size: size)
+        window.actsAsKeyForMouse = true
+        let container = NSView(frame: NSRect(origin: .zero, size: size))
+        hosting.frame = container.bounds
+        container.addSubview(hosting)
+        window.contentView = container
+        window.show(key: true)
+        defer { window.close() }
+        try pumpOneMainRunLoopTurn()
+        func click(x: CGFloat, top: CGFloat) throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: x, y: size.height - top), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ) else {
+                    throw TestFailure("could not create a mouse event")
+                }
+                window.sendEvent(event)
+                try pumpOneMainRunLoopTurn()
+            }
+        }
+        let bodyTop = DashboardLayout.rowPadding + DashboardLayout.stateLineHeight + DashboardLayout.masterPortraitDiameter / 2
+        // Clicks close together read as a double click as well, so each one is judged by whether the row heard it.
+        var heard = 0
+        func clickAndExpectRowHears(x: CGFloat, top: CGFloat, _ place: String) throws {
+            try click(x: x, top: top)
+            try expect(clicks.count > heard && clicks.last.map { $0 <= 2 } == true && clicks.contains(1), "a click on the row's \(place) should select it, got \(clicks)")
+            heard = clicks.count
+        }
+        try clickAndExpectRowHears(x: 300, top: bodyTop, "text")
+        try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
+        try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
+        try click(x: size.width - DashboardLayout.rowPadding - DashboardLayout.pullRequestColumnWidth / 2, top: bodyTop - 20)
+        try expect(opened.count == 1 && clicks.count == heard, "a click on a pull request should open it and not select the row, got \(opened.count) opened, \(clicks)")
     }
 
     /// The filter keeps the sizes measured from its designs on the 5pt rhythm: the dropdown's rows are 30 high under a header

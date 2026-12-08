@@ -149,17 +149,17 @@ struct DashboardStateTag: View {
     }
 }
 
-/// The clock and how long ago the session last spoke: `2d 3h 40m`. Nothing for a session that has not spoken.
+/// The clock and the session's age, from when it was created: `2d 3h 40m`. Nothing for a row that reports no creation time.
 struct DashboardAgeClock: View {
     let session: TrackerSession
 
     var body: some View {
-        if let spoke = session.lastChatAt {
+        if let created = session.createdAt {
             HStack(spacing: Space.row) {
                 DashboardClockGlyph()
                 // The age moves by the minute.
                 TimelineView(.everyMinute) { context in
-                    Text(DashboardAge.label(since: spoke, now: context.date))
+                    Text(DashboardAge.label(since: created, now: context.date))
                         .font(AppFonts.chat.swiftUI)
                         .foregroundStyle(AppPalette.text.swiftUI)
                 }
@@ -193,5 +193,47 @@ struct DashboardSectionHeader: View {
             }
         }
         .frame(height: DashboardLayout.stateLineHeight)
+    }
+}
+
+/// Scrolls the pane's `ListScrollView` when the pane's keys ask: put in the scroll content's background, it finds its own scroll view. A
+/// request that was already there when the view appeared is not replayed.
+struct DashboardPaneScroller: NSViewRepresentable {
+    let request: DashboardPaneScroll?
+
+    func makeNSView(context: Context) -> DashboardPaneScrollerView {
+        DashboardPaneScrollerView()
+    }
+
+    func updateNSView(_ view: DashboardPaneScrollerView, context: Context) {
+        view.apply(request)
+    }
+}
+
+final class DashboardPaneScrollerView: NSView {
+    private var appliedSerial: Int?
+    private var seen = false
+
+    func apply(_ request: DashboardPaneScroll?) {
+        defer { seen = true }
+        guard seen, let request, request.serial != appliedSerial else {
+            appliedSerial = request?.serial ?? appliedSerial
+            return
+        }
+        appliedSerial = request.serial
+        guard let scrollView = enclosingScrollView, let documentView = scrollView.documentView else {
+            return
+        }
+        let clip = scrollView.contentView
+        let viewport = clip.bounds.height
+        let farthest = max(0, documentView.bounds.height - viewport)
+        let offset: CGFloat
+        switch request.step {
+        case .lines(let count): offset = clip.bounds.origin.y + CGFloat(count) * WorkerChatMetrics.lineHeight
+        case .pages(let count): offset = clip.bounds.origin.y + CGFloat(count) * viewport
+        case .top: offset = 0
+        case .bottom: offset = farthest
+        }
+        WorkerChatMotion.scroll(scrollView, toOffset: min(max(0, offset), farthest), glides: true)
     }
 }

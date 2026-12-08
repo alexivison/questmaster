@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -33,6 +33,7 @@ extension RenderPreview {
                 lastChatAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), narration: lorem,
                 lastMessage: role == "master" ? TrackerMessage(text: longMessage, at: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60))) : nil,
                 healthScore: 0.6,
+                createdAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)),
                 mode: mode, model: model, reasoningEffort: effort
             )
         }
@@ -55,7 +56,8 @@ extension RenderPreview {
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, _ pulls: [PullRequestDisplayRow]) -> DashboardRow {
             DashboardRow(
                 session: session, kind: kind,
-                lines: kind == .master ? DashboardModel.masterLines(of: session, calendar: calendar) : DashboardModel.workerTextLines(from: workerFeed(session.id)),
+                lines: kind == .master ? [] : DashboardModel.workerTextLines(from: workerFeed(session.id)),
+                message: kind == .master ? DashboardPlainText.strip(session.lastMessage?.text ?? session.narration) : "",
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls
             )
         }
@@ -92,7 +94,8 @@ extension RenderPreview {
                 ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
                     if let session = rendered[entry.id] {
                         DashboardRowView(
-                            entry: entry, rendered: session, isCursor: entry.id == cursorRowID,
+                            entry: entry, rendered: session, isCursor: entry.id == cursorRowID && pullRequestCursor == nil,
+                            pullRequestCursor: entry.id == cursorRowID ? pullRequestCursor : nil,
                             groupContainsCursor: entry.groupID == cursorGroupID, areaFocused: true,
                             followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
                             onClick: { _, _ in }, onOpenPullRequest: { _ in }

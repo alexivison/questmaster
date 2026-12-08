@@ -1197,15 +1197,17 @@ struct TrackerPortraitOnly: View {
     /// The disc's outer diameter: the plate's own, or larger where the row wants a bigger portrait (the art scales whole, the badge does not).
     var diameter: CGFloat?
 
+    /// A master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`); a worker's are its plate's.
     private var artwork: TrackerPlateArtwork {
-        isMaster ? TrackerMasterPlate.artwork : WorkerPlateDesign.artwork(plateWidth: WorkerPlateDesign.discDiameter + WorkerPlateDesign.discColumn)
+        isMaster ? TrackerPlateDesign.panelPortrait : WorkerPlateDesign.artwork(plateWidth: WorkerPlateDesign.discDiameter + WorkerPlateDesign.discColumn)
     }
-    private var origin: CGPoint { isMaster ? TrackerMasterPlate.portraitOrigin : WorkerPlateDesign.portraitOrigin }
-    private var nativeDiameter: CGFloat { isMaster ? TrackerMasterPlate.portraitDiameter : WorkerPlateDesign.discDiameter }
+    /// The disc's outer edge in the artwork's coordinates: where the portrait's frame starts, and how wide it is before scaling.
+    private var discFrame: CGRect { artwork.discEdge.boundingRect }
     private var badgeDiameter: CGFloat { isMaster ? TrackerPlateDesign.badgeDiameter : WorkerItemMetrics.badgeDiameter }
     private var portrait: SessionPortrait? { SessionPortrait(session: session) }
 
     var body: some View {
+        let nativeDiameter = discFrame.width
         let side = diameter ?? nativeDiameter
         let scale = side / nativeDiameter
         let status = TrackerRenderer.status(for: session)
@@ -1217,7 +1219,7 @@ struct TrackerPortraitOnly: View {
             }
             .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)
-            .offset(x: -origin.x * scale, y: (-TrackerPlateDesign.svgDiscInset - origin.y) * scale)
+            .offset(x: -discFrame.minX * scale, y: -discFrame.minY * scale)
             if portrait == nil {
                 TrackerAgentMark(agent: session.agent, shortcutNumber: nil, diameter: side, logoSide: side * TrackerPlateDesign.logoShare)
             } else {
