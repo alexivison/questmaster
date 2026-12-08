@@ -222,3 +222,32 @@ func TestMarkAgentStoppedReplacesAnIdleRowWithTheReason(t *testing.T) {
 		t.Error("MarkAgentStoppedAt accepted an invalid session ID")
 	}
 }
+
+func TestMarkAgentPaneDiedStopsAWorkingRowAndLabelsItsKind(t *testing.T) {
+	root := setStateRoot(t)
+	id := "qm-mark-died"
+	then := time.Now().UTC().Add(-time.Hour)
+	saveAgentPane(t, id, PaneState{
+		Role: "agent", Agent: "codex", State: "working", Activity: "old", Tool: "Bash", LastKind: "PreToolUse",
+		LastEvent: then, WorkingSince: then, LastWorkActivity: then,
+	})
+	now := time.Now().UTC()
+	if err := MarkAgentPaneDiedAt(root, id, "codex", "the agent process ended without reporting (signal 9)", now); err != nil {
+		t.Fatalf("MarkAgentPaneDiedAt: %v", err)
+	}
+	ss, err := LoadSessionState(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane := ss.Panes["agent"]
+	if pane.State != "stopped" || pane.LastKind != LastKindPaneDied || !strings.Contains(pane.Activity, "signal 9") {
+		t.Errorf("pane = %s %q %s, want stopped/%s with the exit", pane.State, pane.Activity, pane.LastKind, LastKindPaneDied)
+	}
+	if !pane.WorkingSince.IsZero() || !pane.LastWorkActivity.IsZero() || pane.Tool != "" {
+		t.Errorf("pane keeps the old run: %+v", pane)
+	}
+	log, err := os.ReadFile(SessionStateLogPath(root, id))
+	if err != nil || !strings.Contains(string(log), `"kind":"PaneDied"`) {
+		t.Errorf("state.jsonl = %q, %v; want the PaneDied event", log, err)
+	}
+}

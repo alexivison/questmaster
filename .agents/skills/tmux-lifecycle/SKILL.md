@@ -95,6 +95,9 @@ The always-needed tmux rules (name the server and the exact session on every cal
   the CLI, so its error carries the CLI's stderr. The first-prompt hook
   (`maybeDeriveTitle`) never writes a worker's title: a hook cannot wait on the
   lifecycle lock, and spawn already gives every worker an explicit locked title.
+- The daemon's `dead-pane-reconcile` job marks the row of an agent whose pane is dead and whose
+  process left no exit hook `stopped` (`PaneDied`). It skips a live switching flag, a session a pending
+  handoff holds and a pane that died moments ago: `references/dead-pane-reconcile.md`.
 - The daemon's `worker-attention` job inventories recorded servers once per pass
   and reads hook state for live, registered workers with a live owning master.
   Both sessions must use supported harnesses. With no eligible registered

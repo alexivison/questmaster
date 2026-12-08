@@ -197,6 +197,7 @@ func newDaemonConfigWithRouter(store *state.Store, tmuxClient *tmux.Client, rout
 			workeralert.NewJob(state.OpenStore(root), router),
 			session.NewHandoffJob(state.OpenStore(root), tmuxClient, router),
 			session.NewIdleReturnJob(state.OpenStore(root), tmuxClient, router, modelsuggest.ResolveReasoningEfforts),
+			session.NewDeadPaneJob(state.OpenStore(root), router),
 			sessionprune.NewJob(state.OpenStore(root), router),
 		},
 		Runtime: &serve.Server{TmuxRouter: router},

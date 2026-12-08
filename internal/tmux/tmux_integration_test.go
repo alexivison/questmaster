@@ -284,6 +284,44 @@ func TestIntegrationReadersParseTabsInTheCLocale(t *testing.T) {
 	}
 }
 
+// A killed agent leaves a dead pane (remain-on-exit) that ListAgentPanes reports
+// with how it ended and when, next to a live agent pane of another session.
+func TestIntegrationListAgentPanesReportsADeadPane(t *testing.T) {
+	tmuxtest.RequireIntegration(t)
+	runner := tmuxtest.NewRunner(t)
+	mustRun(t, runner, "new-session", "-d", "-s", "qm-live", "sleep 60")
+	mustRun(t, runner, "set-option", "-g", "remain-on-exit", "on")
+	mustRun(t, runner, "set-option", "-p", "-t", "qm-live", tmux.PaneRoleOption, "agent")
+	mustRun(t, runner, "new-session", "-d", "-s", "qm-dead", "sleep 1; exit 3")
+	mustRun(t, runner, "set-option", "-p", "-t", "qm-dead", tmux.PaneRoleOption, "agent")
+	client := tmux.NewClient(tmux.SocketServer(runner.Socket()))
+	ctx := t.Context()
+
+	var panes []tmux.AgentPane
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var err error
+		if panes, err = client.ListAgentPanes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if len(panes) == 2 && (panes[0].Dead || panes[1].Dead) || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	bySession := map[string]tmux.AgentPane{}
+	for _, p := range panes {
+		bySession[p.Session] = p
+	}
+	live, dead := bySession["qm-live"], bySession["qm-dead"]
+	if live.ID == "" || live.Dead {
+		t.Errorf("live pane = %+v, want a live pane", live)
+	}
+	if !dead.Dead || dead.Exit != "exit 3" || dead.DeadAt.IsZero() || time.Since(dead.DeadAt) > time.Minute {
+		t.Errorf("dead pane = %+v, want dead with exit 3 and a recent death time", dead)
+	}
+}
+
 // An inherited TMUX names the caller's own server. A Server must still run
 // every call on the server it selects.
 func TestIntegrationInheritedTMUXDoesNotSteerAServer(t *testing.T) {

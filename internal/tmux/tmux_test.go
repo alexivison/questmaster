@@ -1222,6 +1222,48 @@ func TestPaneIdentity(t *testing.T) {
 	}
 }
 
+// ListAgentPanes lists every agent pane of the server in one call, with how a
+// dead one ended and when, and fails on a server that does not answer.
+func TestListAgentPanes(t *testing.T) {
+	t.Parallel()
+	out := strings.Join([]string{
+		"qm-a\t%3\t0\t\t\t\tagent",
+		"qm-b\t%4\t1\t17\t\t1796704732\tagent",
+		"qm-c\t%5\t1\t\t9\t\tagent",
+		"qm-d\t%6\t1\t1\t\t1796704732\tshell",
+		"user\t%7\t0\t\t\t\t",
+	}, "\n")
+	m := newMock(func(_ context.Context, args ...string) (string, error) {
+		if args[0] != "list-panes" || args[1] != "-a" || !strings.Contains(flagVal(args, "-F"), "#{pane_dead_time}") {
+			t.Errorf("unexpected args: %v", args)
+		}
+		return out, nil
+	})
+	got, err := NewClient(m).ListAgentPanes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []AgentPane{
+		{Session: "qm-a", PaneStatus: PaneStatus{ID: "%3"}},
+		{Session: "qm-b", PaneStatus: PaneStatus{ID: "%4", Dead: true, Exit: "exit 17"}, DeadAt: time.Unix(1796704732, 0)},
+		{Session: "qm-c", PaneStatus: PaneStatus{ID: "%5", Dead: true, Exit: "signal 9"}},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("ListAgentPanes = %+v, want %+v", got, want)
+	}
+
+	failing := newMock(func(context.Context, ...string) (string, error) {
+		return "", &ExitError{Code: 1, Stderr: "no server running"}
+	})
+	if panes, err := NewClient(failing).ListAgentPanes(t.Context()); err == nil || panes != nil {
+		t.Errorf("ListAgentPanes on a failing server = %v, %v; want an error", panes, err)
+	}
+	malformed := newMock(func(context.Context, ...string) (string, error) { return "qm-a\t%3\tagent", nil })
+	if _, err := NewClient(malformed).ListAgentPanes(t.Context()); err == nil {
+		t.Error("ListAgentPanes accepted a malformed line")
+	}
+}
+
 // RolePane reads the role pane's ID and, for a dead pane (remain-on-exit),
 // how its process ended.
 func TestRolePane(t *testing.T) {
