@@ -127,6 +127,12 @@ func (s *Store) pendingHandoffPath(masterID string) string {
 
 var ErrHandoffInProgress = errors.New("handoff in progress")
 
+// handoffHeld is the refusal for a session a pending handoff holds. It names the
+// command that shows the record, since only a running daemon resolves it.
+func handoffHeld(masterID string) error {
+	return fmt.Errorf("%w for %s (qm handoff --status shows it; a running daemon resolves it)", ErrHandoffInProgress, masterID)
+}
+
 // RequireNoHandoff refuses while any handoff is pending for the master's group.
 func (s *Store) RequireNoHandoff(masterID string) error {
 	if err := s.validateID(masterID); err != nil {
@@ -134,7 +140,7 @@ func (s *Store) RequireNoHandoff(masterID string) error {
 	}
 	_, err := os.Stat(s.pendingHandoffPath(masterID))
 	if err == nil {
-		return fmt.Errorf("%w for %s", ErrHandoffInProgress, masterID)
+		return handoffHeld(masterID)
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -159,7 +165,7 @@ func (s *Store) RequireNoHandoffFor(masterID, sessionID string) error {
 		return err
 	}
 	if h.Holds(sessionID) {
-		return fmt.Errorf("%w for %s", ErrHandoffInProgress, masterID)
+		return handoffHeld(masterID)
 	}
 	return nil
 }

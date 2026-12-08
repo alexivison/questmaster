@@ -43,5 +43,12 @@ see it), Continue, delete of a worker, `tui`, `headless`, and `Start` of a worke
 master (held only by a full handoff). `Store.RequireNoHandoff(masterID)` stays the any-pending
 gate: queueing, and deleting a master, which cascades over its members.
 
+Only a running daemon's handoff job resolves a record, and after a reboot or `qm daemon stop`
+none may be running. So a refusal (`ErrHandoffInProgress`, whose text names `qm handoff --status`)
+that reaches `continue`, `delete`, `send`, `tui`, `headless` or `spawn` also calls the handoff
+daemon ensure (`ensureDaemonOnHandoffGate`, wrapped in `NewRootCmd`), best effort: the refusal
+is still returned, and a daemon that will not start is only noted on stderr. There is no cancel
+command; a record that does not decode stays until the job can read it.
+
 The latest finished handoff, kept at `<state>/<master>/handoff.json`, is overwritten by a
 worker-only one, and `--status` shows whichever finished last.
