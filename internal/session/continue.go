@@ -207,12 +207,11 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 		return ContinueResult{}, s.continueRollback(ctx, sessionID, previousServer, creation.Label(), true, err)
 	}
 
-	if note.Note != "" {
-		if err := s.Store.ClearHandoffNote(sessionID); err != nil {
-			return ContinueResult{}, err
-		}
-	} else if err := s.recordResume(sessionID, launch, ""); err != nil {
+	if err := s.recordResume(sessionID, launch, "", note); err != nil {
 		return ContinueResult{}, s.continueRollback(ctx, sessionID, previousServer, creation.Label(), true, err)
+	}
+	if err := s.clearSubmittedNote(sessionID, note); err != nil {
+		return ContinueResult{}, err
 	}
 
 	// Re-register with parent master if this is a child worker
@@ -398,10 +397,10 @@ func (s *Service) commitRespawn(ctx context.Context, plan respawnPlan) error {
 	if err := s.Client.RespawnPane(ctx, pane.ID, plan.cwd, agentCmd); err != nil {
 		return fmt.Errorf("respawn agent in %s: %w", m.SessionID, err)
 	}
-	if note.Note != "" {
-		return s.Store.ClearHandoffNote(m.SessionID)
+	if err := s.recordResume(m.SessionID, launch, pane.Exit, note); err != nil {
+		return err
 	}
-	return s.recordResume(m.SessionID, launch, pane.Exit)
+	return s.clearSubmittedNote(m.SessionID, note)
 }
 
 // seedStarting moves a session's agent row to "starting" before a Continue
@@ -417,8 +416,15 @@ func (s *Service) seedStarting(m state.Manifest) {
 	}
 }
 
-// A staged note is consumed by the next actual worker launch. A matching
-// launch ID means a previous Continue may already have submitted the prompt.
+// noteSubmittedKey is the manifest extra that records the launch ID of the staged
+// note a launch has carried. It is written only after the pane was launched
+// (recordResume), so a Continue that failed before then, with the note's launch ID
+// already marked on the manifest, still submits the note on its next attempt.
+const noteSubmittedKey = "handoff_note_submitted"
+
+// A staged note is consumed by the next actual worker launch. A recorded
+// submission of the note's launch ID means a previous Continue already launched
+// with the prompt, and only its removal of the file is missing.
 func (s *Service) continueHandoffNote(m state.Manifest) (state.HandoffNote, error) {
 	if m.AgentSessionType() != "worker" {
 		return state.HandoffNote{}, nil
@@ -431,6 +437,15 @@ func (s *Service) continueHandoffNote(m state.Manifest) (state.HandoffNote, erro
 		return state.HandoffNote{}, s.Store.ClearHandoffNote(m.SessionID)
 	}
 	return note, nil
+}
+
+// clearSubmittedNote removes a staged note once recordResume has recorded its
+// submission. It does nothing for a launch that carried no note.
+func (s *Service) clearSubmittedNote(sessionID string, note state.HandoffNote) error {
+	if note.Note == "" {
+		return nil
+	}
+	return s.Store.ClearHandoffNote(sessionID)
 }
 
 func (s *Service) prepareContinuedLaunch(ctx context.Context, m state.Manifest, note state.HandoffNote, provider agent.Agent) (string, error) {
@@ -603,17 +618,24 @@ func (s *Service) recoverResumeID(sessionID string, m state.Manifest) (bool, err
 }
 
 // recordResume stores what a relaunch used (the agents, their path and resume
-// IDs) and when, and how the agent it replaced ended when there was one.
-func (s *Service) recordResume(sessionID string, l continueLaunch, agentExit string) error {
+// IDs) and when, and how the agent it replaced ended when there was one. A launch
+// that carried a staged note started a new conversation: markHandoffLaunch already
+// cleared the resume IDs and kept the previous one for recovery, so those are left
+// as they are, and the note's submission is recorded instead.
+func (s *Service) recordResume(sessionID string, l continueLaunch, agentExit string, note state.HandoffNote) error {
 	if err := s.Store.Update(sessionID, func(m2 *state.Manifest) {
 		if !l.shell {
 			m2.Agents = l.manifestAgents
 		}
 		m2.AgentPath = l.agentPath
-		for _, info := range l.agentResume {
-			if info.provider != nil {
-				m2.SetExtra(info.provider.ResumeKey(), info.resumeID)
-				delete(m2.Extra, previousResumeKey)
+		if note.Note != "" {
+			// the conversation is new: keep the IDs markHandoffLaunch set
+		} else {
+			for _, info := range l.agentResume {
+				if info.provider != nil {
+					m2.SetExtra(info.provider.ResumeKey(), info.resumeID)
+					delete(m2.Extra, previousResumeKey)
+				}
 			}
 		}
 		m2.SetExtra("last_resumed_at", state.NowUTC())
