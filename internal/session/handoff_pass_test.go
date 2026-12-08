@@ -4,11 +4,13 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -358,4 +360,56 @@ func TestHandoffQuietFoldsStartingRow(t *testing.T) {
 			t.Fatalf("handoff = %+v; want it running", got.WithoutNotes())
 		}
 	})
+}
+
+// The limit protects the record, which holds one member per note, so it bounds
+// the notes and not the master's registry: stopped workers stay registered for 30
+// days and must not stop a long-lived master from handing off.
+func TestQueueHandoffLimitBoundsMembersNotRegistry(t *testing.T) {
+	f := newPassFixture(t)
+	setActivity(t, f.master, "done", "Stop", time.Now().Add(-time.Hour))
+	master, err := f.svc.Store.Read(f.master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workers []string
+	for i := range 2 * state.MaxHandoffMembers {
+		id := fmt.Sprintf("qm-registered-%02d", i)
+		m := state.Manifest{
+			SessionID: id, TmuxServer: master.TmuxServer, Title: id, Cwd: t.TempDir(), AgentPath: "/usr/bin",
+			Agents: []state.AgentManifest{{Name: "claude", Role: "agent", CLI: "/usr/bin/claude", Window: 1, ResumeID: "resume-" + id}},
+			Extra:  map[string]json.RawMessage{"parent_session": json.RawMessage(strconv.Quote(f.master))},
+		}
+		if err := f.svc.Store.Create(m); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.svc.Store.AddWorker(f.master, id); err != nil {
+			t.Fatal(err)
+		}
+		workers = append(workers, id)
+	}
+	notes := func(n int) map[string]string {
+		got := map[string]string{f.master: "note"}
+		for _, id := range workers[:n-1] {
+			got[id] = "note"
+		}
+		return got
+	}
+	if _, err := f.svc.QueueHandoff(t.Context(), f.master, notes(state.MaxHandoffMembers+1), false); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Fatalf("33 notes: err = %v; want the limit", err)
+	}
+	for _, n := range []int{1, state.MaxHandoffMembers} {
+		t.Run(fmt.Sprintf("%d members of %d registered workers", n, len(workers)), func(t *testing.T) {
+			queued, err := f.svc.QueueHandoff(t.Context(), f.master, notes(n), false)
+			if err != nil || len(queued.Members) != n {
+				t.Fatalf("queued = %+v, %v; want %d members", queued, err, n)
+			}
+			// Finish it so the next request is not refused as a second handoff.
+			h := f.pending(t)
+			h.Status = state.HandoffFailed
+			if err := f.svc.Store.FinishHandoff(h); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }

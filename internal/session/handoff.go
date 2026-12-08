@@ -32,6 +32,8 @@ func (s *Service) QueueHandoff(ctx context.Context, masterID string, notes map[s
 	if err := validateSessionID(masterID); err != nil {
 		return state.Handoff{}, err
 	}
+	// Every member carries a note, so this also bounds the record's member list.
+	// The registry is not bounded: stopped workers stay registered for 30 days.
 	if len(notes) > state.MaxHandoffMembers {
 		return state.Handoff{}, fmt.Errorf("handoff accepts at most %d notes", state.MaxHandoffMembers)
 	}
@@ -77,8 +79,6 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 			return nil, fmt.Errorf("a worker-only handoff takes no note for master %s; leave the master out or hand off the whole group", master.SessionID)
 		}
 		candidates = master.Workers
-	} else if len(master.Workers) >= state.MaxHandoffMembers {
-		return nil, fmt.Errorf("handoff accepts at most %d sessions", state.MaxHandoffMembers)
 	}
 	seen := map[string]bool{}
 	liveByServer := map[string]map[string]bool{}
