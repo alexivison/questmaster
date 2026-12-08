@@ -15,6 +15,7 @@ struct ContractFixtureTests {
             try agentAvailabilityFixturesMatch()
             try instructionsEditFixturesMatch()
             try projectDeleteFixturesMatch()
+            try sessionSendFixturesMatch()
             try healthSettingsFixturesMatch()
             let emptyCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data("{}".utf8))
             expect(emptyCounts == PullRequestCounts(), "omitted PR counts should default to zero")
@@ -355,6 +356,23 @@ struct ContractFixtureTests {
                "project delete reply fields drifted from the golden")
     }
 
+    private static func sessionSendFixturesMatch() throws {
+        let request = try ServeMutationRequests.sessionSend(sessionID: "qm-demo", text: "Please rebase on main.")
+        let golden = try decodeFixture(SessionSendRequestFixture.self, "session_send_request.json")
+        expect(golden.method == request.method, "session send method drifted from the golden")
+        expect(golden.data == request.data, "session send data drifted from the golden")
+
+        for (name, outcome) in [
+            ("session_send_accepted_response_envelope.json", DashboardSendOutcome.accepted),
+            ("session_send_submitted_response_envelope.json", .submitted),
+            ("session_send_held_response_envelope.json", .held("text is typed in the input line")),
+        ] {
+            let reply = try decodeFixture(SessionSendEnvelopeFixture.self, name)
+            expect(reply.ok && reply.topic == request.method, "\(name) should be an ok reply on the request's method")
+            expect(reply.data.sessionID == "qm-demo" && DashboardSendOutcome(reply.data) == outcome, "\(name) drifted from the golden: the reply reads as \(DashboardSendOutcome(reply.data))")
+        }
+    }
+
     private static func healthSettingsFixturesMatch() throws {
         let request = try ServeMutationRequests.healthSettings(contextLimitTokens: 175_000, budgetContexts: 6)
         let sent = request.jsonObject(id: "health-settings-request")
@@ -443,6 +461,17 @@ private struct InstructionsEditEnvelopeFixture: Decodable {
     let ok: Bool
     let topic: String
     let data: Payload
+}
+
+private struct SessionSendRequestFixture: Decodable {
+    let method: String
+    let data: [String: String]
+}
+
+private struct SessionSendEnvelopeFixture: Decodable {
+    let ok: Bool
+    let topic: String
+    let data: SessionSendPayload
 }
 
 private struct ProjectDeleteRequestFixture: Decodable {

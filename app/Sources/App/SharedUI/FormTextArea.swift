@@ -23,6 +23,9 @@ struct FormTextArea: View {
     var invalid = false
     /// The field gained or lost the keyboard, as a click or the page's keys do.
     var onFocusChanged: (Bool) -> Void = { _ in }
+    /// A key the field's owner takes before the text does (a send field's Return and Esc): true means it was taken. Not asked while the
+    /// text holds marked text (an input method mid-composition), so Return confirms the composition.
+    var onKeyDown: ((NSEvent) -> Bool)?
 
     var body: some View {
         FormTextAreaRepresentable(
@@ -30,7 +33,8 @@ struct FormTextArea: View {
             placeholder: placeholder,
             focusNonce: focusNonce,
             isEditable: isEditable,
-            onFocusChanged: onFocusChanged
+            onFocusChanged: onFocusChanged,
+            onKeyDown: onKeyDown
         )
         .fieldChrome(focused: focused, invalid: invalid)
     }
@@ -42,6 +46,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
     let focusNonce: Int
     let isEditable: Bool
     let onFocusChanged: (Bool) -> Void
+    let onKeyDown: ((NSEvent) -> Bool)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text, onFocusChanged: onFocusChanged)
@@ -57,6 +62,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
 
         let textView = FormTextAreaTextView()
         textView.delegate = context.coordinator
+        textView.onKeyDown = onKeyDown
         textView.onFirstResponderChange = { [weak coordinator = context.coordinator] focused in
             coordinator?.focusChanged(focused)
         }
@@ -89,6 +95,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
         }
         textView.placeholder = placeholder
         textView.isEditable = isEditable
+        textView.onKeyDown = onKeyDown
         textView.insertionPointColor = AppPalette.accent
         if textView.string != text {
             textView.string = text
@@ -143,6 +150,14 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
 
 private final class FormTextAreaTextView: NSTextView {
     var onFirstResponderChange: ((Bool) -> Void)?
+    var onKeyDown: ((NSEvent) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        if !hasMarkedText(), onKeyDown?(event) == true {
+            return
+        }
+        super.keyDown(with: event)
+    }
 
     var placeholder: String = "" {
         didSet { needsDisplay = true }

@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -87,6 +87,18 @@ extension RenderPreview {
                 workers: $0.row.kind == .master ? (groups.first { $0.id == cursorEntry?.groupID }?.workers ?? []) : [], calendar: calendar
             )
         }
+        // The message field: the draft of the selected session, and the reply to a send of it.
+        let compose = DashboardCompose()
+        if let cursorRowID {
+            compose.setDraft(draft, for: cursorRowID)
+            if let sendReply {
+                _ = compose.begin(sessionID: cursorRowID)
+                compose.finish(sessionID: cursorRowID, result: .success(sendReply))
+            }
+        }
+        let composeBinding = DashboardComposeBinding(
+            compose: compose, focused: !draft.isEmpty, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
+        )
         return HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
             VStack(alignment: .leading, spacing: 0) {
                 DashboardSummaryBar(store: dashboardStore, summary: page.summary)
@@ -103,7 +115,10 @@ extension RenderPreview {
                     }
                 }
             }
-            DashboardPaneView(pane: pane, rendered: cursorEntry.flatMap { rendered[$0.id] }, hasKeys: false, onSelect: { _ in }, onOpenPullRequest: { _ in })
+            DashboardPaneView(
+                pane: pane, rendered: cursorEntry.flatMap { rendered[$0.id] }, hasKeys: false, compose: composeBinding,
+                onSelect: { _ in }, onOpenPullRequest: { _ in }
+            )
         }
         .padding(DashboardLayout.inset)
         .background(AppPalette.window.swiftUI)

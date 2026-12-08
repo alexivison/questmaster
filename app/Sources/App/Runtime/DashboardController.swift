@@ -12,12 +12,33 @@ final class DashboardController {
         self.store = store
         self.client = client
         store.onMessageRequest = { [weak self] request in self?.pull(request) }
+        store.onSendRequest = { [weak self] sessionID, request in self?.send(request, to: sessionID) }
+        store.compose.onStatus = { serial, lifetime in
+            DispatchQueue.main.asyncAfter(deadline: .now() + lifetime) { [weak store] in
+                store?.compose.expire(serial: serial)
+            }
+        }
     }
 
     func sync(repos: [TrackerRepo], isVisible: Bool, attachedSessionID: String?) {
         let requests = store.sync(repos: repos, isVisible: isVisible, attachedSessionID: attachedSessionID)
         requests.feeds.forEach(pull)
         requests.pullRequests.forEach(pull)
+    }
+
+    /// Sends the user's message to a session (`session.send`) and hands the outcome to the field's store: the daemon's reply says whether it
+    /// went (accepted, submitted) or was held; a failed send is an outcome too.
+    private func send(_ request: ServeMutationRequest, to sessionID: String) {
+        guard let client = client() else {
+            store.compose.finish(sessionID: sessionID, result: .failure(ServeClientError.connect("no daemon client")))
+            return
+        }
+        client.send(request) { [weak self] result in
+            let outcome = result.flatMap { ack in Result { try ack.decoded(SessionSendPayload.self) } }
+            Task { @MainActor in
+                self?.store.compose.finish(sessionID: sessionID, result: outcome)
+            }
+        }
     }
 
     private func pull(_ request: LastMessageRequest) {

@@ -29,6 +29,7 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   | | `gg`, `G` | first / last row |
   | | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
   | | `f` | open or close the Action filter menu |
+  | | `i` | put the keys in the message field (also from a pull request and from the pane) |
   | | l | the row's first drawn pull request if it has any (`pullRequestIndex` 0), else straight to the pane |
   | | h | nothing: the chain ends at the row |
   | list, on a pull request | j / k | the previous / next drawn pull request of that row (at most 2); stays put at the ends: no wrap, no leaving into another row |
@@ -39,6 +40,7 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   | pane | j / k | scroll a line (`DashboardPaneScroll`); Ctrl-F/B a page, Ctrl-D/U half a page, `gg`/`G` top and bottom |
   | | h | back one step: to the row's pull requests (the one the cursor left) if it has any, else to the row |
   | | l | nothing |
+  | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
   | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, the master before it; the area with the keys does not change) |
   | | ⇧⌘H / ⇧⌘L | direct jumps to the list (onto the row) and to the pane (`moveArea`), as the terminal view's region chords |
   | | Esc | leave the page (an open filter menu closes first) |
@@ -62,9 +64,28 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   that was the live bug of PR #732, kept from coming back by `testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt` (a real mouse event
   through the hosting view; it fails on the old layering). The self-test windows are never active, so a SwiftUI scroll view hands them no click:
   the test hosts one row, not the page. A click on a worker plate in the pane's Workers section selects that worker's row, as a row click does.
-- **Watch-only.** The one action is the jump: a double click on a row, or Return, calls `attachSession`, which leaves the page and attaches that session. A
-  headless worker takes the same path as a click on its Worker Log tag or the tracker's circle, so it switches to its TUI under the same
-  rules. Replies happen in the TUI. A click on a PR opens it in the browser.
+- **Actions.** Two: the jump, and the message field below. The jump is a double click on a row, or Return: `attachSession`, which leaves the page and
+  attaches that session. A headless worker takes the same path as a click on its Worker Log tag or the tracker's circle, so it switches to its TUI
+  under the same rules. A click on a PR opens it in the browser. Everything else is watching. The page was watch-only until 2026-12-08, when the
+  user reversed it (qst-1796712073): the field sends one message at a time, it is not a chat, and replies show in the pane as they arrive.
+- **Message field** (`DashboardComposeView` in `DashboardPieces.swift` over the shared `FormTextArea`; Core `DashboardCompose`, `DashboardStore.compose`).
+  At the foot of the detail pane, for a master and a worker alike: a multi-line box 100 high (`DashboardLayout.composeHeight`), the placeholder
+  `Send a message to the session...`, the quill (`castEditQuill`, a `ChromeIconButton`) at its bottom right. It sends to the session the pane shows
+  through `session.send` `{session_id, text}` (`ServeMutationRequests.sessionSend`; reply `{session_id, delivery, reason?}`, the contract fixtures
+  `session_send_*.json`; the backend reads each TUI's screen before typing, `tmux-lifecycle` `references/keystroke-send.md`).
+  - *Keys.* `i` (`Keymap.Action.composeMessage`) from the list (on a row or a pull request) or the pane puts the keys in the field
+    (`DashboardArea.compose`; the navigator keeps the area it came from, and the cursor and pull request cursor stay). In the field the text takes every key
+    but three, which `DashboardNavigator.composeKey` reads: Return (or keypad Enter, ⌘Return) sends, Shift-Return is a new line, Esc leaves the field
+    (not the page) and returns the keys to the area they came from. An input method's marked text takes Return and Esc first. Clicking in the field enters it
+    too; the field losing the keyboard otherwise returns the keys and the page's view takes the keyboard back (`onFocusPage`), so the page is never left dead.
+    ⇧⌘H and ⇧⌘L, ⇧⌘J and ⇧⌘K work from the field as everywhere on the page. This differs from Settings' multi-line fields, where Return types a line break:
+    the field here is a one-shot send, as the user's brief said.
+  - *Drafts and outcome.* The text is a draft per session (`DashboardCompose.drafts`), so it waits when the cursor moves away and back, and a session that
+    leaves the page takes its draft. One send per session at a time. When the daemon answers `accepted` or `submitted` the field clears (unless more was typed
+    meanwhile); `held` (the reply's `reason`, which is the screen check's: dialog open, text in the prompt, unknown screen) and an error keep the text. The
+    status line sits above the field in `AppFonts.chat`: `Accepted` or `Submitted` in `textMeta` for 3 s, `Held: <reason>` or `Not sent: <error>` in the
+    Blocked colour for 8 s (`DashboardSendOutcome.lifetime`; `DashboardController` schedules the expiry), and any typing drops a refusal's line. The labels say
+    what happened and never "received".
 - **Looks** (`DashboardLook`, Core; the one place for both). Nothing rests lit. The cursor is a pure cursor (`RowLook.cursor`): while the
   sessions list has the keys and no modal is drawn, the cursor row takes the lighter `item` fill and its group takes the `panel` surface
   behind it (a slice per row, rounded at the group's ends); when the keys leave, both go. The pointer is the standard hover

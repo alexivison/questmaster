@@ -41,6 +41,13 @@ enum DashboardLayout {
     static let paneSpacing = Space.item
     static var paneContentWidth: CGFloat { paneWidth - 2 * paneInset }
 
+    /// The message field at the pane's foot: its height (the design frame's), the gap above it, the quill's inset from the field's bottom
+    /// right corner, and the status line's room.
+    static let composeHeight: CGFloat = 100
+    static let composeSpacing = Space.row
+    static let composeSendInset = Space.item
+    static let composeStatusLines = 2
+
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
     /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.
     static let pillHeight: CGFloat = 20
