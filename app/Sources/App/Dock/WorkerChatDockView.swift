@@ -12,8 +12,8 @@ enum WorkerChatMetrics {
     /// The font's line, typography rather than spacing: JetBrains Mono 12's 15.84 ceiled.
     static let lineHeight: CGFloat = 16
     static let itemGap = Space.item
-    /// How many lines the feed draws as one block (`WorkerChatBlock`): a few blocks hold the whole history.
-    static let blockLines = 25
+    /// How many lines the feed draws as one block, on average (`WorkerChatBlock`): a few blocks hold the whole history.
+    static let blockLines = 20
     /// The HH:MM time's five 7.2pt character advances.
     static let timeAdvance: CGFloat = 36
     static let timeColumnWidth = timeAdvance + Space.row

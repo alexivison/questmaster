@@ -108,20 +108,61 @@ extension WorkerChatLine {
     }
 }
 
-/// A run of consecutive feed lines that the Worker Log draws as one view. An arriving entry changes only the last
-/// block, so the feed lays out that block and leaves the history above it as drawn.
+/// A run of consecutive feed lines that the Worker Log draws as one view, so the feed lays out the block that changed
+/// and leaves the others as drawn. A block starts where a line's own id says so (a cut), never at a count from the
+/// feed's start: an arriving entry changes only the last block, and lines leaving the head (a trim, the record cap)
+/// only the blocks before the first cut still held.
 public struct WorkerChatBlock: Identifiable, Equatable {
+    /// The line the block starts at, or `head` for a first block that starts between two cuts, which keeps that name
+    /// as its lines leave.
+    public enum ID: Hashable {
+        case head
+        case line(String)
+    }
+
+    public let id: ID
     public let lines: [WorkerChatLine]
 
-    /// The first line's id: a block keeps it until the feed's head is trimmed.
-    public var id: String { lines.first?.id ?? "" }
+    /// A run with no cut in it is cut every `size` times this many lines, counted from the cut before it.
+    public static let longRun = 3
 
-    /// `lines` in order, `size` to a block; the last block holds what is left.
+    /// `lines` in order, cut at the lines whose ids are cuts (`isCut`): `size` lines to a block on average.
     public static func blocks(of lines: [WorkerChatLine], size: Int) -> [WorkerChatBlock] {
         let size = max(size, 1)
-        return stride(from: 0, to: lines.count, by: size).map { start in
-            WorkerChatBlock(lines: Array(lines[start..<min(start + size, lines.count)]))
+        var blocks: [WorkerChatBlock] = []
+        var id = ID.head
+        var run: [WorkerChatLine] = []
+        for line in lines {
+            if run.isEmpty {
+                id = blocks.isEmpty && !isCut(line.id, size: size) ? .head : .line(line.id)
+            } else if isCut(line.id, size: size) || run.count >= size * longRun {
+                blocks.append(WorkerChatBlock(id: id, lines: run))
+                run = []
+                id = .line(line.id)
+            }
+            run.append(line)
         }
+        if !run.isEmpty {
+            blocks.append(WorkerChatBlock(id: id, lines: run))
+        }
+        return blocks
+    }
+
+    /// Whether a block starts at the line with this id: one id in `size`, by a hash of the id alone (the same in every
+    /// run of the app).
+    public static func isCut(_ id: String, size: Int) -> Bool {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in id.utf8 {
+            hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+        }
+        // FNV-1a alone puts the cuts of counted ids ("e41", "e42") in clumps with long gaps between; the 64-bit
+        // finishing mix of MurmurHash3 spreads them.
+        hash ^= hash >> 33
+        hash = hash &* 0xff51_afd7_ed55_8ccd
+        hash ^= hash >> 33
+        hash = hash &* 0xc4ce_b9fe_1a85_ec53
+        hash ^= hash >> 33
+        return hash % UInt64(max(size, 1)) == 0
     }
 }
 

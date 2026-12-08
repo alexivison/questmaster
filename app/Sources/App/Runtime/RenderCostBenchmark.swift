@@ -148,9 +148,10 @@ enum RenderCostBenchmark {
 
     // MARK: what an update draws
 
-    /// An update draws what it changed and no more: one worker's change runs its master's plate alone, an update that
-    /// changes no row runs none, and an arriving entry runs its own line alone. A plate or a line that takes a value
-    /// SwiftUI cannot compare would run them all again, which is what this holds.
+    /// An update draws what it changed and no more: one worker's change runs its master's plate alone, an update with
+    /// the same rows runs none (the projection stops it before the plates), an arriving entry runs its own line alone,
+    /// and a line leaving the feed's head runs none. A plate or a line that takes a value SwiftUI cannot compare, or
+    /// blocks cut by their place in the feed, would run them all again, which is what this holds.
     static func testUpdatesDrawOnlyWhatChanged() throws {
         let narration: (inout [String: Any], Int) -> Void = { row, revision in row["narration"] = "Pinning the retry seed, pass \(revision)." }
         let (store, trackerWindow) = try showTracker(line(0, narration))
@@ -174,6 +175,22 @@ enum RenderCostBenchmark {
         settle(logWindow)
         try require(feed.store.lines.count == shown + 1, "the entry should add one line to the \(shown) shown, shows \(feed.store.lines.count)")
         try require(RenderBodyCount.workerLogLines - before == 1, "an arriving entry should draw its own line alone, drew \(RenderBodyCount.workerLogLines - before) lines")
+
+        // The store drops lines from the head at its caps; the rows that stay keep their views. The feed here starts
+        // between two cuts, as it does but for one head line in `blockLines`: a first block that loses the line it was
+        // named for is built again, once in its life.
+        let size = WorkerChatMetrics.blockLines
+        guard let first = (0..<100).first(where: { !WorkerChatBlock.isCut("e\($0)", size: size) && !WorkerChatBlock.isCut("e\($0 + 1)", size: size) }) else {
+            throw RenderCostFailure("no two neighbouring ids without a cut in the first 100")
+        }
+        let lines = (first..<(first + 120)).map { WorkerChatLine(id: "e\($0)", time: "10:00", agent: "claude", segments: [WorkerChatSegment("Line \($0)", .normal)]) }
+        let rows = NSHostingView(rootView: WorkerChatRows(lines: lines))
+        let rowsWindow = show(rows, size: dockSize)
+        defer { close(rowsWindow) }
+        before = RenderBodyCount.workerLogLines
+        rows.rootView = WorkerChatRows(lines: Array(lines.dropFirst()))
+        settle(rowsWindow)
+        try require(RenderBodyCount.workerLogLines == before, "a line leaving the head should draw no other line, drew \(RenderBodyCount.workerLogLines - before)")
     }
 
     private static func require(_ condition: Bool, _ message: String) throws {
