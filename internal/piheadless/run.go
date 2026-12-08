@@ -637,8 +637,10 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	r.stopChild(true)
 	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
 		// Pi is already stopped and the manifest still says headless, so the pane
-		// ends here and Continue resumes the worker headless.
+		// ends here and Continue resumes the worker headless. The flag would only
+		// hide the real exit of whatever runs there next.
 		err = fmt.Errorf("record TUI mode: %w", err)
+		_ = r.opts.Store.Update(r.opts.SessionID, state.ClearTUISwitching)
 		r.exit <- err
 		return launcher.Response{}, nil, err
 	}
@@ -878,10 +880,12 @@ func recordActual(store *state.Store, sessionID, model, effort string) error {
 	})
 }
 
-// recordMode stores the worker's mode. Only the jump calls it with the TUI; the
+// recordMode stores the worker's mode and ends the switching flag the jump set,
+// so the TUI's own exit hook counts. Only the jump calls it with the TUI; the
 // switch back to headless is a relaunch (session.SwitchToHeadless).
 func recordMode(store *state.Store, sessionID, mode string) error {
 	return store.Update(sessionID, func(m *state.Manifest) {
+		state.ClearTUISwitching(m)
 		for i := range m.Agents {
 			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "pi" {
 				m.Agents[i].Mode = mode

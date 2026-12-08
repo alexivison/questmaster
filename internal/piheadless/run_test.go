@@ -759,6 +759,15 @@ func TestSwitchToTUIStopsPiAndResumesTheConversation(t *testing.T) {
 	if err != nil || ss == nil || ss.Panes["agent"].State != "starting" || ss.Panes["agent"].Agent != "pi" {
 		t.Errorf("row after the jump = %+v, %v; want the starting row", ss, err)
 	}
+	// The flag that kept Pi's own session_shutdown off the row ends with the
+	// stop: a later exit of the TUI must still mark the worker stopped.
+	m, err := h.store.Read(testSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.TUISwitching(m, time.Now()) {
+		t.Error("the switching flag outlived the jump")
+	}
 }
 
 // jumpWithQueue runs a launcher whose Pi answers clear_queue with queue, jumps,
