@@ -98,12 +98,44 @@ enum Motion {
     /// The Core Animation and AppKit form of the one-shot easing.
     static let timingFunction = makeTimingFunction(MotionEasing.controlPoints)
 
-    /// The Core Animation form of the breathing easing: a continuous animation's up-and-back (the pulses). A one-shot
-    /// takes `timingFunction`, never this.
-    static let breathingTimingFunction = makeTimingFunction(MotionEasing.breathingControlPoints)
-
     private static func makeTimingFunction(_ curve: (x1: Double, y1: Double, x2: Double, y2: Double)) -> CAMediaTimingFunction {
         CAMediaTimingFunction(controlPoints: Float(curve.x1), Float(curve.y1), Float(curve.x2), Float(curve.y2))
+    }
+
+    /// The Core Animation form of a stepped animation (`MotionLoop`): `values` held in turn, each for an equal share of
+    /// `duration`. A continuous animation takes one of the three below, never an eased `CABasicAnimation`, which has
+    /// the display composed on every refresh while it runs.
+    private nonisolated static func stepped(_ keyPath: String, values: [Double], duration: TimeInterval) -> CAKeyframeAnimation {
+        let animation = CAKeyframeAnimation(keyPath: keyPath)
+        animation.values = values
+        animation.calculationMode = .discrete
+        animation.duration = duration
+        return animation
+    }
+
+    /// An endless lap of `keyPath` from `from` to `to`, once every `period`, at an even pace (the spinner's turn, the
+    /// shimmer's sweep).
+    nonisolated static func lap(_ keyPath: String, from: Double, to: Double, period: TimeInterval) -> CAKeyframeAnimation {
+        let animation = stepped(keyPath, values: MotionLoop.lap(from: from, to: to, count: MotionLoop.stepCount(duration: period)), duration: period)
+        animation.repeatCount = .infinity
+        return animation
+    }
+
+    /// An endless breath of `keyPath`: from `from` up to `to` and back once every `period`, on the breathing easing.
+    nonisolated static func breath(_ keyPath: String = "opacity", from: Double, to: Double, period: TimeInterval) -> CAKeyframeAnimation {
+        let animation = stepped(keyPath, values: MotionLoop.breath(from: from, to: to, count: MotionLoop.stepCount(duration: period)), duration: period)
+        animation.repeatCount = .infinity
+        return animation
+    }
+
+    /// One long run of `keyPath` from `from` to `to` over `duration`, at an even pace, holding `to` when it ends (the
+    /// cast bar's fill). `distinctValues` caps the steps: a slide has no more places to be than pixels.
+    nonisolated static func run(_ keyPath: String, from: Double, to: Double, duration: TimeInterval, distinctValues: Int) -> CAKeyframeAnimation {
+        let count = MotionLoop.stepCount(duration: duration, limit: distinctValues)
+        let animation = stepped(keyPath, values: MotionLoop.run(from: from, to: to, count: count), duration: duration)
+        animation.fillMode = .forwards
+        animation.isRemovedOnCompletion = false
+        return animation
     }
 
     /// How long `step` runs, in seconds: 0 under Reduce Motion. A Core Animation animation must not take this as its

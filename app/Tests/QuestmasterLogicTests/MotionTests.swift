@@ -8,7 +8,31 @@ struct MotionTests {
         reduceMotionSkipsTheStepInsteadOfShorteningIt()
         theEasingRunsFromZeroToOneAndEasesOut()
         theBreathingEasingEasesInAndOutSymmetrically()
+        steppedLoopsHoldAFewValuesASecond()
         print("MotionTests: all tests passed")
+    }
+
+    /// A continuous animation is a list of values held in turn: a lap stops a step short of its end, a breath goes up
+    /// and back on the breathing easing, a run ends on its end and takes no more steps than it has places to be.
+    private static func steppedLoopsHoldAFewValuesASecond() {
+        expect(MotionLoop.stepsPerSecond == 30, "a stepped animation changes 30 times a second, got \(MotionLoop.stepsPerSecond)")
+        expect(MotionLoop.stepCount(duration: 1.2) == 36 && MotionLoop.stepCount(duration: 0.01) == 1, "1.2s takes 36 steps and a short one at least 1")
+        expect(MotionLoop.stepCount(duration: 60, limit: 200) == 200 && MotionLoop.stepCount(duration: 1, limit: 200) == 30, "a limit caps the steps and raises none")
+        expect(MotionLoop.stepCount(duration: 60, limit: 0) == 1, "a run with nowhere to go still has one step")
+
+        let lap = MotionLoop.lap(from: 0, to: -2 * Double.pi, count: 36)
+        expect(lap.count == 36 && lap[0] == 0 && abs(lap[35] + 2 * Double.pi * 35 / 36) < 1e-9, "a turn starts at 0 and stops one step short of the whole turn, got \(lap[35])")
+        expect(zip(lap, lap.dropFirst()).allSatisfy { abs(($1 - $0) + 2 * Double.pi / 36) < 1e-9 }, "its steps are even")
+
+        let breath = MotionLoop.breath(from: 0.25, to: 1, count: 48)
+        expect(breath.count == 48 && breath[0] == 0.25 && breath[24] == 1, "a breath starts at its floor and peaks halfway, got \(breath[0]) and \(breath[24])")
+        expect((1..<24).allSatisfy { abs(breath[$0] - breath[48 - $0]) < 1e-9 }, "the way down mirrors the way up")
+        expect(zip(breath.prefix(25), breath.prefix(25).dropFirst()).allSatisfy { $0 < $1 }, "it rises steadily to the peak")
+        expect(breath[1] - breath[0] < breath[12] - breath[11], "it eases in: slower at the floor than midway")
+
+        let run = MotionLoop.run(from: -30, to: 100, count: 13)
+        expect(run.count == 13 && abs(run[12] - 100) < 1e-9 && abs(run[0] + 20) < 1e-9, "a run moves a step at once and ends on its end, got \(run)")
+        expect(MotionLoop.lap(from: 0, to: 1, count: 0) == [0] && MotionLoop.run(from: 0, to: 1, count: 0) == [1], "no count is one step")
     }
 
     /// A pulse that eases up and back has its own curve, the system's ease in and out: slow at both ends, mirrored, and

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Keeps the app on the motion rules (.agents/skills/app-ui/references/motion.md) by scanning app/Sources/App, beside the spacing scan. A
-/// one-shot transition takes a `Motion` step; a view never states a duration or a curve. Three rules:
+/// one-shot transition takes a `Motion` step; a view never states a duration or a curve. Four rules:
 ///
 /// - raw-duration: no number literal as an animation's duration or delay (`duration: 0.2`, `.duration = 0.18`,
 ///   `.delay(0.1)`, `setAnimationDuration(0.3)`), and no SwiftUI curve built outside the token layer (`.easeOut`,
@@ -11,8 +11,12 @@ import Foundation
 ///   crossfade, sweep, flash, transition, glide, unroll) isn't a number literal, typed or inferred (`let fadeTime =
 ///   0.4`); it comes from a step. A continuous animation names its `period` instead.
 /// - raw-easing: no curve built outside the token layer, whatever the animation: no `CAMediaTimingFunction(` (by name
-///   or control points) and no `.timingCurve(`. A one-shot takes `Motion.timingFunction`, a pulse that breathes takes
-///   `Motion.breathingTimingFunction`; there is no exception by file or by neighbouring line.
+///   or control points) and no `.timingCurve(`. A one-shot takes `Motion.timingFunction`; there is no exception by
+///   file or by neighbouring line.
+/// - raw-loop: no endless animation built outside the token layer (`repeatCount = .infinity`, `.repeatForever(`,
+///   `autoreverses = true`). A continuous animation takes `Motion.lap` or `Motion.breath`, which step it; an eased loop
+///   has the display composed on every refresh for as long as it runs. The sprite players in `steppedByHand` are the
+///   exception: their loops are frames, one value each.
 ///
 /// The scan reads lines, so it can't see a duration passed through a helper's parameter or built by arithmetic.
 struct MotionRulesScanTests {
@@ -33,6 +37,9 @@ struct MotionRulesScanTests {
     private static let literalConstant = SpacingRulesScanTests.regex(#"\b(?:let|var)\s+(\w+)\s*(?::\s*[\w.?]+)?\s*=\s*"# + notZero)
     private static let timingWords: Set = ["duration", "delay", "time", "fade", "crossfade", "sweep", "flash", "transition", "glide", "unroll"]
     private static let rawEasing = SpacingRulesScanTests.regex(#"\bCAMediaTimingFunction\(|\.timingCurve\("#)
+    private static let rawLoop = SpacingRulesScanTests.regex(#"\.repeatCount\s*=\s*\.infinity|\.repeatForever\(|\.autoreverses\s*=\s*true"#)
+    /// Sprite frame players: each loop is a list of frames held in turn already.
+    static let steppedByHand: Set = ["Tracker/TrackerAvatar.swift"]
 
     static func run() {
         scannerCatchesEachRule()
@@ -80,7 +87,7 @@ struct MotionRulesScanTests {
         let clean = [
             ".animation(Motion.animation(.fast), value: open)", "withAnimation(Motion.animation(.standard, after: .fast)) {", "context.duration = 0",
             "Motion.configure(context, .standard)", "glide.duration = Motion.duration(.standard)", "context.timingFunction = Motion.timingFunction",
-            "breath.timingFunction = Motion.breathingTimingFunction",
+            "layer.add(Motion.breath(from: from, to: to, period: SkeletonMotion.period * 2), forKey: key)",
             "static let pulsePeriod: TimeInterval = 1.2", "static let overflowFadeHeight: CGFloat = 40", "private let debounceInterval: TimeInterval = 0.15",
             "let delay = Motion.duration(.fast)", "static let settle: TimeInterval = 0.8", "let fadeTime = Motion.duration(.standard)",
             "static let flashOpacity: Float = 0.5", "let delay = 0", "let startTime = Date()", "static let shimmerPeriod: CFTimeInterval = 1.2",
@@ -92,7 +99,7 @@ struct MotionRulesScanTests {
         expect(violations(in: "context.duration = 0.18\nlet fadeTime = 0.4", file: tokenLayer).isEmpty, "the token layer may state durations")
 
         // No curve is built outside the token layer: by name or control points, one-shot or repeating, in any file, and
-        // whatever lies near it. A pulse takes the breathing token.
+        // whatever lies near it.
         let curves = [
             "sweep.timingFunction = CAMediaTimingFunction(name: .easeOut)",
             "fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)",
@@ -111,8 +118,11 @@ struct MotionRulesScanTests {
             expect(violations(in: "static let exitFade: CFTimeInterval = 0.4", file: file)["duration-constant"] != nil, "\(file) is held to the step tokens for a finite duration")
             expect(violations(in: "let fadeTime = 0.4", file: file)["duration-constant"] != nil, "\(file) is held to the step tokens for a finite local")
             expect(violations(in: "context.duration = 0.18", file: file)["raw-duration"] != nil, "\(file) is not excused from raw durations passed to an animation")
-            let pulse = "breath.autoreverses = true\nbreath.repeatCount = .infinity\nbreath.timingFunction = Motion.breathingTimingFunction\nsweep.duration = Self.shimmerPeriod"
-            expect(violations(in: pulse, file: file).isEmpty, "a pulse on the breathing token is clean in \(file), got \(violations(in: pulse, file: file))")
+            let pulse = "let breath = Motion.breath(from: 0, to: 1, period: TrackerCastFill.pulsePeriod)\nbreath.beginTime = start\nband.add(Motion.lap(\"position.x\", from: 0, to: width, period: Self.shimmerPeriod), forKey: key)"
+            expect(violations(in: pulse, file: file).isEmpty, "a stepped pulse and sweep are clean in \(file), got \(violations(in: pulse, file: file))")
+            for loop in ["spin.repeatCount = .infinity", "breath.autoreverses = true", "withAnimation(Motion.animation(.fast)?.repeatForever()) {"] {
+                expect(violations(in: loop, file: file)["raw-loop"] != nil, "raw-loop should fire in \(file) on \(loop)")
+            }
             expect(violations(in: "static let shimmerPeriod: CFTimeInterval = 1.2", file: file).isEmpty, "\(file) names its continuous periods")
         }
     }
@@ -124,7 +134,7 @@ struct MotionRulesScanTests {
                 failures.append("\(rule) \(file): line(s) \(lines.map(String.init).joined(separator: ", "))")
             }
         }
-        expect(failures.isEmpty, "motion rules (.agents/skills/app-ui/references/motion.md): a one-shot transition takes a Motion step, never a literal duration or curve; a continuous animation names its period:\n" + failures.joined(separator: "\n"))
+        expect(failures.isEmpty, "motion rules (.agents/skills/app-ui/references/motion.md): a one-shot transition takes a Motion step, never a literal duration or curve; a continuous animation names its period and takes Motion.lap or Motion.breath:\n" + failures.joined(separator: "\n"))
     }
 
     /// Rule name to the line numbers that break it. Comment lines don't count.
@@ -143,6 +153,9 @@ struct MotionRulesScanTests {
             }
             if SpacingRulesScanTests.matches(rawEasing, code) {
                 found["raw-easing", default: []].append(index + 1)
+            }
+            if !steppedByHand.contains(file), SpacingRulesScanTests.matches(rawLoop, code) {
+                found["raw-loop", default: []].append(index + 1)
             }
         }
         return found

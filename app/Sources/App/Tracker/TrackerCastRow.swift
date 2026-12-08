@@ -234,8 +234,8 @@ final class TrackerCastFillNSView: NSView {
 
     /// The fill's animation while it runs, the overrun pulse, and the shimmer, nil or false when absent. Tests read
     /// them to check what animates when.
-    var fillAnimation: CABasicAnimation? { fill.animation(forKey: Self.fillKey) as? CABasicAnimation }
-    var pulseAnimation: CABasicAnimation? { pulse.animation(forKey: Self.pulseKey) as? CABasicAnimation }
+    var fillAnimation: CAKeyframeAnimation? { fill.animation(forKey: Self.fillKey) as? CAKeyframeAnimation }
+    var pulseAnimation: CAKeyframeAnimation? { pulse.animation(forKey: Self.pulseKey) as? CAKeyframeAnimation }
     var isShimmering: Bool { band.animation(forKey: Self.shimmerKey) != nil }
 
     func configure(cast: TrackerCast, isFinishing: Bool, reduceMotion: Bool) {
@@ -317,36 +317,24 @@ final class TrackerCastFillNSView: NSView {
 
     private func addFill(from fraction: Double, over duration: TimeInterval, width: CGFloat, beganAt: TimeInterval) {
         guard duration > 0 else { return }
-        let animation = CABasicAnimation(keyPath: "position.x")
-        animation.fromValue = fillCenter(fraction: fraction, width: width)
-        animation.toValue = fillCenter(fraction: 1, width: width)
-        animation.duration = duration
+        let from = fillCenter(fraction: fraction, width: width)
+        let to = fillCenter(fraction: 1, width: width)
+        // The fill has one place to be for each pixel left to cross.
+        let pixels = Int(((to - from) * (window?.backingScaleFactor ?? 1)).rounded(.up))
+        let animation = Motion.run("position.x", from: from, to: to, duration: duration, distinctValues: pixels)
         animation.beginTime = beganAt
-        animation.fillMode = .forwards
-        animation.isRemovedOnCompletion = false
         fill.add(animation, forKey: Self.fillKey)
     }
 
     /// Once the bar is full, its light overlay breathes up and back each `pulsePeriod` until the tool ends.
     private func addPulse(after delay: TimeInterval, beganAt: TimeInterval) {
-        let breath = CABasicAnimation(keyPath: "opacity")
-        breath.fromValue = 0
-        breath.toValue = Self.pulsePeak
-        breath.duration = TrackerCastFill.pulsePeriod / 2
-        breath.autoreverses = true
-        breath.repeatCount = .infinity
-        breath.timingFunction = Motion.breathingTimingFunction
+        let breath = Motion.breath(from: 0, to: Double(Self.pulsePeak), period: TrackerCastFill.pulsePeriod)
         breath.beginTime = beganAt + delay
         pulse.add(breath, forKey: Self.pulseKey)
     }
 
     private func addShimmer(width: CGFloat) {
-        let sweep = CABasicAnimation(keyPath: "position.x")
-        sweep.fromValue = -Self.shimmerBand / 2
-        sweep.toValue = width + Self.shimmerBand / 2
-        sweep.duration = Self.shimmerPeriod
-        sweep.repeatCount = .infinity
-        band.add(sweep, forKey: Self.shimmerKey)
+        band.add(Motion.lap("position.x", from: -Self.shimmerBand / 2, to: width + Self.shimmerBand / 2, period: Self.shimmerPeriod), forKey: Self.shimmerKey)
     }
 
     private func addFlash() {

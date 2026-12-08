@@ -718,9 +718,14 @@ enum LogicSelfTests {
         let pulse = TrackerPortraitStatusNSView(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
         window.contentView = pulse
         pulse.configure(geometry: geometry, color: AppPalette.trackerCompacting, ring: .pulsing, reduceMotion: false)
-        guard let breath = pulse.pulseAnimation as? CABasicAnimation else { throw TestFailure("a compacting ring should pulse") }
-        try expect(abs(breath.duration * 2 - TrackerCompactingOverlay.pulsePeriod) < 0.001 && breath.autoreverses && breath.repeatCount == .infinity, "the pulse should flash up and fade back each pulse period, for good")
-        try expect(breath.timingFunction == Motion.breathingTimingFunction, "the pulse should take the breathing easing")
+        guard let breath = pulse.pulseAnimation as? CAKeyframeAnimation else { throw TestFailure("a compacting ring should pulse") }
+        try expect(abs(breath.duration - TrackerCompactingOverlay.pulsePeriod) < 0.001 && breath.repeatCount == .infinity, "the pulse should flash up and fade back each pulse period, for good")
+        let breathSteps = breath.values as? [Double] ?? []
+        try expect(
+            breath.calculationMode == .discrete && breathSteps.count == MotionLoop.stepCount(duration: TrackerCompactingOverlay.pulsePeriod)
+                && breathSteps.first.map { $0 < 1 } == true && breathSteps.max() == 1,
+            "the pulse should breathe up to full and back in steps, got \(breathSteps.count) steps"
+        )
         try expect(pulse.showsPulseRing && pulse.spinAnimation == nil && pulse.exitAnimation == nil, "a pulse draws the ring and glow, and neither spins nor exits")
         pulse.configure(geometry: geometry, color: AppPalette.trackerCompacting, ring: .pulsing, reduceMotion: true)
         try expect(pulse.pulseAnimation == nil && pulse.showsPulseRing, "reduce motion should hold a steady ring and glow, with no pulse")
@@ -1427,8 +1432,13 @@ enum LogicSelfTests {
         }
         try expect(abs(animation.duration - 4) < 0.1, "2s into a 6s tool the fill should run 4s to full, got \(animation.duration)")
         try expect(abs(pulse.beginTime - animation.beginTime - animation.duration) < 0.01, "the pulse should start when the bar is full")
-        try expect(pulse.repeatCount == .infinity && pulse.autoreverses, "the pulse should breathe until the tool ends")
-        try expect(pulse.timingFunction === Motion.breathingTimingFunction, "the bar's pulse should breathe on the breathing easing")
+        try expect(pulse.repeatCount == .infinity && abs(pulse.duration - TrackerCastFill.pulsePeriod) < 0.001, "the pulse should breathe each pulse period until the tool ends")
+        let fillSteps = animation.values as? [Double] ?? []
+        try expect(
+            animation.calculationMode == .discrete && pulse.calculationMode == .discrete && fillSteps.count == MotionLoop.stepCount(duration: animation.duration)
+                && abs((fillSteps.last ?? 0) - Double(fill.bounds.width) / 2) < 0.001 && animation.fillMode == .forwards && !animation.isRemovedOnCompletion,
+            "the fill should run in steps to the bar's full width and hold there, got \(fillSteps.count) steps ending at \(String(describing: fillSteps.last))"
+        )
         try expect(!fill.isShimmering, "a learned duration should not shimmer")
 
         fill.configure(cast: overrun, isFinishing: false, reduceMotion: false)
@@ -3971,8 +3981,25 @@ enum LogicSelfTests {
         }
         let curve = MotionEasing.controlPoints
         try expect(controls(of: Motion.timingFunction) == [Float(curve.x1), Float(curve.y1), Float(curve.x2), Float(curve.y2)], "the Core Animation easing should be Core's control points, got \(controls(of: Motion.timingFunction))")
-        let breathing = MotionEasing.breathingControlPoints
-        try expect(controls(of: Motion.breathingTimingFunction) == [Float(breathing.x1), Float(breathing.y1), Float(breathing.x2), Float(breathing.y2)], "the breathing easing should be Core's breathing control points, got \(controls(of: Motion.breathingTimingFunction))")
+        // A continuous animation is stepped: Core's values, held in turn.
+        let lap = Motion.lap("transform.rotation.z", from: 0, to: 1, period: 2)
+        try expect(
+            lap.calculationMode == .discrete && lap.repeatCount == .infinity && lap.duration == 2
+                && lap.values as? [Double] == MotionLoop.lap(from: 0, to: 1, count: MotionLoop.stepCount(duration: 2)),
+            "an endless lap should hold Core's steps in turn, for good"
+        )
+        let steppedBreath = Motion.breath(from: 0.2, to: 1, period: 2)
+        try expect(
+            steppedBreath.keyPath == "opacity" && steppedBreath.calculationMode == .discrete && steppedBreath.repeatCount == .infinity
+                && steppedBreath.values as? [Double] == MotionLoop.breath(from: 0.2, to: 1, count: MotionLoop.stepCount(duration: 2)),
+            "an endless breath should hold Core's steps in turn, for good"
+        )
+        let run = Motion.run("position.x", from: 0, to: 10, duration: 60, distinctValues: 20)
+        try expect(
+            run.calculationMode == .discrete && run.repeatCount == 0 && run.fillMode == .forwards && !run.isRemovedOnCompletion
+                && run.values as? [Double] == MotionLoop.run(from: 0, to: 10, count: 20),
+            "a long run should take no more steps than it has places to be, and hold its end"
+        )
         var configured: (duration: TimeInterval, curve: CAMediaTimingFunction?)?
         NSAnimationContext.runAnimationGroup { context in
             Motion.configure(context, .fast)
@@ -5162,12 +5189,13 @@ enum LogicSelfTests {
         guard let breath = pulse.pulseAnimation else {
             throw TestFailure("a skeleton in a window should breathe")
         }
+        let ghostSteps = breath.values as? [Double] ?? []
         try expect(
-            breath.keyPath == "opacity" && breath.fromValue as? Double == 0.6 && breath.toValue as? Double == 0.7
-                && breath.duration == SkeletonMotion.period && breath.autoreverses && breath.repeatCount == .infinity,
-            "it fades between its two opacities, once every \(SkeletonMotion.period)s, for good"
+            breath.keyPath == "opacity" && ghostSteps.first == 0.6 && abs((ghostSteps.max() ?? 0) - 0.7) < 0.0001
+                && breath.duration == SkeletonMotion.period * 2 && breath.repeatCount == .infinity,
+            "it fades between its two opacities, \(SkeletonMotion.period)s each way, for good"
         )
-        try expect(breath.timingFunction === Motion.breathingTimingFunction, "and on the breathing easing, the token")
+        try expect(breath.calculationMode == .discrete, "and in steps, the token")
         pulse.configure(rootView: Color.clear, from: 0.6, to: 0.7, reduceMotion: true)
         try expect(pulse.pulseAnimation == nil && pulse.layer?.opacity == 0.7, "Reduce Motion holds it still at the resting opacity")
         pulse.configure(rootView: Color.clear, from: 0.6, to: 0.7, reduceMotion: false)
@@ -5176,11 +5204,11 @@ enum LogicSelfTests {
         try expect(pulse.pulseAnimation == nil, "a skeleton that leaves its window stops")
 
         /// The breaths running anywhere under `view`.
-        func breaths(in view: NSView) -> [CABasicAnimation] {
-            let own = (view.layer?.animation(forKey: SkeletonMotion.animationKey) as? CABasicAnimation).map { [$0] } ?? []
+        func breaths(in view: NSView) -> [CAKeyframeAnimation] {
+            let own = (view.layer?.animation(forKey: SkeletonMotion.animationKey) as? CAKeyframeAnimation).map { [$0] } ?? []
             return view.subviews.reduce(own) { $0 + breaths(in: $1) }
         }
-        func hosted<V: View>(_ root: V, shouldBreathe: Bool) throws -> [CABasicAnimation] {
+        func hosted<V: View>(_ root: V, shouldBreathe: Bool) throws -> [CAKeyframeAnimation] {
             let view = NSHostingView(rootView: root.frame(width: size.width, height: size.height).background(AppPalette.window.swiftUI))
             view.frame = NSRect(origin: .zero, size: size)
             let host = HeadlessWindow(size: size, scale: 1)
@@ -5218,12 +5246,12 @@ enum LogicSelfTests {
         Motion.reducesMotion = { false }
 
         let veil = try hosted(TerminalAttachSkeleton(), shouldBreathe: true)
-        try expect(veil.count == 1 && veil[0].duration == SkeletonMotion.period, "the terminal's veil should be one breath, got \(veil.count)")
+        try expect(veil.count == 1 && veil[0].duration == SkeletonMotion.period * 2, "the terminal's veil should be one breath, got \(veil.count)")
         let ghosts = try hosted(tracker(.connecting), shouldBreathe: true)
-        try expect(ghosts.count == 1 && ghosts[0].duration == SkeletonMotion.period, "the tracker's ghost plates should be one breath, got \(ghosts.count)")
+        try expect(ghosts.count == 1 && ghosts[0].duration == SkeletonMotion.period * 2, "the tracker's ghost plates should be one breath, got \(ghosts.count)")
         try expect(try hosted(tracker(.connected), shouldBreathe: false).isEmpty, "a tracker with a backend shows no skeleton and nothing breathes")
         let pickers = try hosted(settings, shouldBreathe: true)
-        try expect(!pickers.isEmpty && pickers.allSatisfy { $0.duration == SkeletonMotion.period }, "the Settings pickers waiting for options should breathe, got \(pickers.count)")
+        try expect(!pickers.isEmpty && pickers.allSatisfy { $0.duration == SkeletonMotion.period * 2 }, "the Settings pickers waiting for options should breathe, got \(pickers.count)")
     }
 
     /// An empty panel draws the one icon and nothing else, centred in the section its list would fill: the whole panel, or what is
@@ -5430,8 +5458,8 @@ enum LogicSelfTests {
             throw TestFailure("the tracker's working ring should turn")
         }
         try expect(
-            turn.keyPath == trackerTurn.keyPath && turn.fromValue as? Double == trackerTurn.fromValue as? Double
-                && turn.toValue as? Double == trackerTurn.toValue as? Double && turn.duration == trackerTurn.duration
+            turn.keyPath == trackerTurn.keyPath && turn.values as? [Double] == trackerTurn.values as? [Double]
+                && turn.values?.isEmpty == false && turn.duration == trackerTurn.duration
                 && turn.repeatCount == trackerTurn.repeatCount,
             "it is the tracker's turn: same axis, direction and period"
         )

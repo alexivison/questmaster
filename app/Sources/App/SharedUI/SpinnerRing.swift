@@ -29,7 +29,7 @@ final class SpinnerRing {
     var layers: [CALayer] { [layer, gradient, mask] }
 
     /// The turn while it runs, nil when it doesn't. Tests read it.
-    var spinAnimation: CABasicAnimation? { gradient.animation(forKey: Self.spinKey) as? CABasicAnimation }
+    var spinAnimation: CAKeyframeAnimation? { gradient.animation(forKey: Self.spinKey) as? CAKeyframeAnimation }
 
     /// How far the arc has turned right now, in radians (counterclockwise positive, as Core Animation's z rotation).
     var currentTurn: CGFloat {
@@ -59,12 +59,7 @@ final class SpinnerRing {
     }
 
     func startSpinning() {
-        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-        spin.fromValue = 0
-        spin.toValue = -2 * Double.pi
-        spin.duration = WorkingSpinner.period
-        spin.repeatCount = .infinity
-        gradient.add(spin, forKey: Self.spinKey)
+        gradient.add(Motion.lap("transform.rotation.z", from: 0, to: -2 * Double.pi, period: WorkingSpinner.period), forKey: Self.spinKey)
     }
 
     func stopSpinning() {
