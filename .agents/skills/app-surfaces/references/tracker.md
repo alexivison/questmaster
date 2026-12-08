@@ -131,3 +131,12 @@ cannot overlap. The 250pt plate holds eight worker circles, with the eighth flus
 The circles are 25pt across with 5pt gaps. They start at x15, `Space.row` left of the worker item's disc, and sit
 `Space.row` below the master disc or its open cast row. When there are more than eight workers, the last circle shows
 how many workers are hidden.
+
+## What an update draws
+
+A tracker update draws only the plates it changed. `TrackerRepoSection`, `TrackerSessionRow` and the plate's three
+`Canvas` layers are `Equatable` views whose `==` leaves the callbacks out, so SwiftUI skips a section, a plate or a
+layer whose values did not change; before this every update ran every plate and drew its art again. A value added to
+one of them must be comparable and must be in its `==`. `testUpdatesDrawOnlyWhatChanged` counts the bodies an update
+runs and fails when one plate's change runs another's. The cost of one update on the real views is
+`RenderCostBenchmark` (`QUESTMASTER_RENDER_COST_BENCHMARK=1`, with `--run-logic-tests`).

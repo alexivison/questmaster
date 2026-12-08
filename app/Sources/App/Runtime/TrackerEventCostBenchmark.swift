@@ -137,7 +137,8 @@ enum TrackerEventFixture {
 }
 
 /// What the app does with each tracker event, timed on this thread with the app's own types and no window.
-/// Run: `QUESTMASTER_EVENT_COST_BENCHMARK=1 swift run -c release --package-path app Questmaster --run-logic-tests`.
+/// Run: `QUESTMASTER_EVENT_COST_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-logic-tests`
+/// (the self-tests are DEBUG-only, so an optimised run defines it; a plain release build refuses the flag).
 /// Prints a table and asserts nothing about time; the counts are asserted by `testTrackerEventCostFixture`.
 @MainActor
 enum TrackerEventCostBenchmark {

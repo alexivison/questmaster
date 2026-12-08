@@ -1660,12 +1660,21 @@ enum DockContentRouting {
 private enum QuestmasterMain {
     @MainActor
     static func main() {
+        let headlessModes = ["--run-logic-tests", "--render-preview", "--render-ring-preview"]
+        let headlessMode = CommandLine.arguments.first(where: headlessModes.contains)
+        #if !DEBUG
+        // The self-tests and renders are DEBUG-only. A build without them stops here: carrying on would open the
+        // real app, on the real state root, for a caller that asked for a headless run.
+        if let headlessMode {
+            fputs("Questmaster: \(headlessMode) needs a DEBUG build (swift build, or -c release -Xswiftc -DDEBUG)\n", stderr)
+            exit(64)
+        }
+        #endif
         preloadLoginShellEnvironment()
         UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
         #if DEBUG
         // Self-tests and renders draw in off-screen HeadlessWindows: no Dock icon, never the active app.
-        let headlessModes = ["--run-logic-tests", "--render-preview", "--render-ring-preview"]
-        if CommandLine.arguments.contains(where: headlessModes.contains) {
+        if headlessMode != nil {
             NSApplication.shared.setActivationPolicy(.prohibited)
         }
         _ = LogicSelfTests.runIfRequested()

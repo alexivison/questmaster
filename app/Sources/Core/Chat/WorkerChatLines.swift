@@ -108,6 +108,23 @@ extension WorkerChatLine {
     }
 }
 
+/// A run of consecutive feed lines that the Worker Log draws as one view. An arriving entry changes only the last
+/// block, so the feed lays out that block and leaves the history above it as drawn.
+public struct WorkerChatBlock: Identifiable, Equatable {
+    public let lines: [WorkerChatLine]
+
+    /// The first line's id: a block keeps it until the feed's head is trimmed.
+    public var id: String { lines.first?.id ?? "" }
+
+    /// `lines` in order, `size` to a block; the last block holds what is left.
+    public static func blocks(of lines: [WorkerChatLine], size: Int) -> [WorkerChatBlock] {
+        let size = max(size, 1)
+        return stride(from: 0, to: lines.count, by: size).map { start in
+            WorkerChatBlock(lines: Array(lines[start..<min(start + size, lines.count)]))
+        }
+    }
+}
+
 /// How a compaction line reads, from the feed entry's text: `compacting` at the start; at the end `compacted` (the harness said it
 /// finished), `failed` (Pi said it failed or was cancelled) or `ended` (a later event showed it was over, with no claim how it went).
 public enum WorkerCompactPhase: Equatable {

@@ -1,7 +1,7 @@
 import AppKit
 import QuestmasterCore
 
-struct TrackerStatusStyle {
+struct TrackerStatusStyle: Equatable {
     let classification: TrackerStatusClassification
     /// The portrait ring's colour: the status's, or the compacting colour while a compaction overlays it.
     let color: NSColor
@@ -24,14 +24,15 @@ struct TrackerStatusStyle {
     }
 }
 
-struct TrackerRenderedSession {
+/// Equatable, as the group is, so a plate whose row did not change is not drawn again (`TrackerSessionRow`).
+struct TrackerRenderedSession: Equatable {
     let session: TrackerSession
     let status: TrackerStatusStyle
     let groupColor: NSColor
     let recolorEditHint: String?
 }
 
-struct TrackerRenderGroup {
+struct TrackerRenderGroup: Equatable {
     let root: TrackerRenderedSession
     let workers: [TrackerRenderedSession]
 }

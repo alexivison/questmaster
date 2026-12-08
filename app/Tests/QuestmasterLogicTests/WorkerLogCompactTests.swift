@@ -26,6 +26,20 @@ struct WorkerLogCompactTests {
         fullTranscriptSwitchTogglesAndSaves()
         transcriptKeyIsT()
         transcriptPreferenceRoundTrips()
+        blocksKeepEveryLineInOrder()
+    }
+
+    private static func blocksKeepEveryLineInOrder() {
+        func lines(_ count: Int) -> [WorkerChatLine] {
+            (0..<count).map { WorkerChatLine(id: "l\($0)", time: "10:00", agent: "claude", segments: []) }
+        }
+        let blocks = WorkerChatBlock.blocks(of: lines(7), size: 3)
+        expect(blocks.map { $0.lines.map(\.id) } == [["l0", "l1", "l2"], ["l3", "l4", "l5"], ["l6"]], "seven lines should make blocks of 3, 3 and 1, in order")
+        expect(blocks.map(\.id) == ["l0", "l3", "l6"], "a block should be known by its first line")
+        expect(WorkerChatBlock.blocks(of: [], size: 3).isEmpty, "no lines should make no block")
+        // An arriving line changes the last block only, which is what lets the feed leave the others as drawn.
+        let grown = WorkerChatBlock.blocks(of: lines(8), size: 3)
+        expect(Array(grown.prefix(2)) == Array(blocks.prefix(2)) && grown[2].lines.count == 2, "an eighth line should join the last block and leave the first two equal")
     }
 
     private static func compactCutsEachKindToItsLimit() {
@@ -153,11 +167,17 @@ struct WorkerLogCompactTests {
             ("see /Users/name/a and /Users/name/b", "see ~/a and ~/b"),
             ("(/Users/name/a) x=/Users/name", "(~/a) x=~"),
             ("no path here", "no path here"),
+            ("", ""),
+            ("caf\u{E9} at /Users/name/a", "caf\u{E9} at ~/a"),
+            ("caf\u{E9}, no path", "caf\u{E9}, no path"),
         ]
         for (text, expected) in cases {
             let actual = WorkerChatHomePath.abbreviate(text, home: "/Users/name")
             expect(actual == expected, "\(text) should read \(expected), got \(actual)")
         }
+        // A home folder outside ASCII matches however the text spells its characters.
+        let accented = WorkerChatHomePath.abbreviate("/Users/rene\u{301}/x", home: "/Users/ren\u{E9}")
+        expect(accented == "~/x", "a home folder spelled with a combining accent should still read ~, got \(accented)")
     }
 
     private static func fullTranscriptSwitchTogglesAndSaves() {

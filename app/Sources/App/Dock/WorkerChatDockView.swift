@@ -12,6 +12,8 @@ enum WorkerChatMetrics {
     /// The font's line, typography rather than spacing: JetBrains Mono 12's 15.84 ceiled.
     static let lineHeight: CGFloat = 16
     static let itemGap = Space.item
+    /// How many lines the feed draws as one block (`WorkerChatBlock`): a few blocks hold the whole history.
+    static let blockLines = 25
     /// The HH:MM time's five 7.2pt character advances.
     static let timeAdvance: CGFloat = 36
     static let timeColumnWidth = timeAdvance + Space.row
@@ -573,6 +575,29 @@ struct WorkerChatRows: View {
     var onToggleLine: (String) -> Void = { _ in }
 
     var body: some View {
+        // Blocks of lines, a block's gap apart as its lines are: one stack of every line is laid out whole for each entry.
+        VStack(alignment: .leading, spacing: WorkerChatMetrics.itemGap) {
+            ForEach(WorkerChatBlock.blocks(of: lines, size: WorkerChatMetrics.blockLines)) { block in
+                WorkerChatBlockRows(lines: block.lines, fullTranscript: fullTranscript, openedLineIDs: openedLineIDs, onToggleLine: onToggleLine)
+                    .equatable()
+            }
+        }
+    }
+}
+
+/// One block's lines. Equal while what it draws is equal, whatever its callback, which names a line by id: an arriving
+/// entry draws only the last block, and in it only its own line.
+private struct WorkerChatBlockRows: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.lines == rhs.lines && lhs.fullTranscript == rhs.fullTranscript && lhs.openedLineIDs == rhs.openedLineIDs
+    }
+
+    let lines: [WorkerChatLine]
+    let fullTranscript: Bool
+    let openedLineIDs: Set<String>
+    let onToggleLine: (String) -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: WorkerChatMetrics.itemGap) {
             ForEach(lines) { line in
                 WorkerChatLineView(
@@ -581,12 +606,20 @@ struct WorkerChatRows: View {
                     opensOnClick: line.opensOnClick(fullTranscript: fullTranscript),
                     onToggle: { onToggleLine(line.id) }
                 )
+                .equatable()
             }
         }
     }
 }
 
-struct WorkerChatLineView: View {
+/// Equal while what it draws is equal, whatever its callback, which names the line by id: an arriving entry draws only
+/// its own line, not the history above it.
+struct WorkerChatLineView: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.line == rhs.line && lhs.lineLimit == rhs.lineLimit && lhs.opensOnClick == rhs.opensOnClick
+            && lhs.chatFont == rhs.chatFont && lhs.nameFont == rhs.nameFont
+    }
+
     let line: WorkerChatLine
     var chatFont = AppFonts.chat
     var nameFont = AppFonts.chatName
@@ -597,6 +630,9 @@ struct WorkerChatLineView: View {
     var onToggle: () -> Void = {}
 
     var body: some View {
+        #if DEBUG
+        let _ = RenderBodyCount.workerLogLines += 1
+        #endif
         text
             .lineLimit(lineLimit)
             .truncationMode(.tail)
