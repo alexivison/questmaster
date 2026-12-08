@@ -98,7 +98,7 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   when the keys move; the cursor and pull request cursor inputs still follow `areaFocused`. The pointer is the standard hover
   (`RowLook.hovered`, through `stateRow`): a 1pt `line` outline, no fill, on the row under it only. A cursor row keeps its look under the pointer.
 - **Rows** (the v6 design). One group per master in the tracker's order (`TrackerShellSection.plateSessions`), the master's row first and its
-  workers under it, a hairline between the worker rows that runs the worker section's length (from the worker portrait's left edge to the row's right end). No compact or expanded mode; the page scrolls (`ListScrollView`). The rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
+  workers under it, a hairline between the worker rows that runs the worker section's length (from under the master portrait's centre to the row's right end). No compact or expanded mode; the page scrolls (`ListScrollView`). The rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
   are the rows (`DashboardPage.entries`), each drawing its slice of its group's panel, so the cursor's row can be scrolled to. A line's own
   click is off (`allowsHitTesting(false)`). Shells are not listed, and a worker whose master is gone is dropped (`DashboardModel.build`).
   No plates, health bars or model pills in a row: health and the pill are the pane's. What a row draws never moves with the lit group panel
@@ -112,8 +112,8 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
     ornament ring with the four compass diamonds of `Selected Session.svg`; the status ring sits on its disc as on the plates'); a worker's are
     its plate's. The pane's master plate keeps the tracker plate's own. **The age clock is the session's age**: from its creation
     (`TrackerSession.createdAt`, the row's `health.created_at`), not from its last message; nothing shows for a row that carries none.
-  - *A worker*: indented by half the master's portrait (`DashboardLayout.workerIndent`, so its portrait's left edge is under the centre of the
-    master's), a small portrait (45) with its
+  - *A worker*: indented by half the master's portrait plus 10 (`DashboardLayout.workerIndent`; the hairline starts at the half, under the centre
+    of the master's portrait, and the worker's ring starts 10 in from it, as the design draws it), a small portrait (45) with its
     badge, a three-line meta block (name; `model · effort`, what the harness reported else what the launch asked for, `WorkerTag.runtime`;
     `[State](turn time)`), its newest Worker Log feed lines in the Worker Log's own vocabulary with no worker-name lead (at most 3 entries
     and 3 text lines in all, `DashboardModel.workerTextLines`, from the lines the Action filter lets through, below), and its pull requests.

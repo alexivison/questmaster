@@ -55,11 +55,11 @@ struct DashboardRowView: View, Equatable {
         #endif
         VStack(spacing: 0) {
             if !entry.isFirstInGroup {
-                // The hairline runs the worker section's length: from the worker portrait's left edge to the row's right end.
+                // The hairline runs the worker section's length: from under the master portrait's centre to the row's right end.
                 Rectangle()
                     .fill(AppPalette.lineSoftSubtle.swiftUI)
                     .frame(height: Token.Size.divider)
-                    .padding(.leading, DashboardLayout.rowPadding + DashboardLayout.workerIndent)
+                    .padding(.leading, DashboardLayout.rowPadding + DashboardLayout.workerRuleInset)
             }
             content
         }
