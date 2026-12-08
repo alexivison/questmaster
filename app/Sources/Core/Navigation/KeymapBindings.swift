@@ -42,6 +42,8 @@ extension Keymap {
         case moveRowDown
         case startQuest
         case toggleFilterMenu
+        /// The Battle Report's message field: `i` puts the keys in it, as vim's insert does.
+        case composeMessage
         /// The Worker Log's Full transcript switch: every line in full, or cut to its kind's compact limit.
         case toggleTranscript
 
@@ -122,6 +124,7 @@ extension Keymap {
         case .moveRowDown: return [.character("J")]
         case .startQuest: return [.character("s")]
         case .toggleFilterMenu: return [.character("f")]
+        case .composeMessage: return [.character("i")]
         case .toggleTranscript: return [.character("t")]
 
         case .focusLeft: return [.character("H", [.command])]

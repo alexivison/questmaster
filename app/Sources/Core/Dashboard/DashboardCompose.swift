@@ -1,0 +1,176 @@
+import Foundation
+import Observation
+
+/// What the message field does with a press while it has the keys: Return sends, Esc leaves the field, and everything else (Shift-Return
+/// among it, which makes a new line) is the text's own.
+public enum DashboardComposeKey: Equatable, Sendable {
+    case type
+    case send
+    case leave
+}
+
+/// The daemon's reply to `session.send`: `{session_id, delivery, reason?}`. `delivery` is `accepted` (the agent's socket took the message),
+/// `submitted` (it was typed into the pane) or empty (held: nothing was sent, `reason` says why).
+public struct SessionSendPayload: Decodable, Equatable {
+    public let sessionID: String
+    public let delivery: String
+    public let reason: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case sessionID = "session_id"
+        case delivery
+        case reason
+    }
+
+    public init(sessionID: String, delivery: String, reason: String? = nil) {
+        self.sessionID = sessionID
+        self.delivery = delivery
+        self.reason = reason
+    }
+}
+
+/// What a send came to, as the status line near the field says it. The labels are what happened: never "received".
+public enum DashboardSendOutcome: Equatable, Sendable {
+    case accepted
+    case submitted
+    /// Nothing was sent: the screen was not at its prompt. The reason is the daemon's.
+    case held(String)
+    /// The send itself failed (no daemon, an unknown or stopped session, a bad request).
+    case failed(String)
+
+    public init(_ payload: SessionSendPayload) {
+        switch payload.delivery {
+        case "accepted": self = .accepted
+        case "submitted": self = .submitted
+        case "": self = .held(payload.reason ?? "the session did not take it")
+        default: self = .failed("unexpected delivery \"\(payload.delivery)\"")
+        }
+    }
+
+    /// Whether the message went, so the field clears; a held or failed send keeps its text.
+    public var sent: Bool {
+        switch self {
+        case .accepted, .submitted: true
+        case .held, .failed: false
+        }
+    }
+
+    /// The status line's text.
+    public var text: String {
+        switch self {
+        case .accepted: "Accepted"
+        case .submitted: "Submitted"
+        case .held(let reason): "Held: \(reason)"
+        case .failed(let message): "Not sent: \(message)"
+        }
+    }
+
+    /// The status kind whose colour tints the line: a send that did not go is the Blocked colour; the others are plain.
+    public var statusKind: TrackerStatusKind? {
+        sent ? nil : .blocked
+    }
+
+    /// How long the line stays: a sent message's is a short flash, a refusal's is long enough to read.
+    public var lifetime: TimeInterval {
+        sent ? 3 : 8
+    }
+}
+
+/// The outcome the field shows, and the send it belongs to. `serial` tells one send's line from another's, so a late expiry never clears
+/// a newer line.
+public struct DashboardComposeStatus: Equatable, Sendable {
+    public let sessionID: String
+    public let outcome: DashboardSendOutcome
+    public let serial: Int
+}
+
+/// The Battle Report's message field, as a store: a draft per session (so a half-written message never goes to another session when the
+/// cursor moves), the send in flight, and the last outcome. A send is one-shot: Return sends the draft, the field clears when the daemon says
+/// it went, and keeps the text when it was held or failed. Replies are not here; they show in the pane as they do now.
+///
+/// Not thread-safe; callers use it on the main thread.
+@Observable
+public final class DashboardCompose {
+    /// The line near the field, for the session it belongs to; nil when none shows.
+    public private(set) var status: DashboardComposeStatus?
+    /// Counts focus requests, so the field takes the keyboard when it changes (`i`).
+    public private(set) var focusRequest = 0
+
+    @ObservationIgnored private var drafts: [String: String] = [:]
+    @ObservationIgnored private var sending: [String: String] = [:]
+    @ObservationIgnored private var serial = 0
+    /// Asked to run when a line shows, with its serial and how long it stays; the App schedules `expire`.
+    @ObservationIgnored public var onStatus: ((Int, TimeInterval) -> Void)?
+
+    public init() {}
+
+    public func draft(for sessionID: String) -> String {
+        drafts[sessionID] ?? ""
+    }
+
+    /// The user typed. A held or failed line goes: it was about the text as it stood.
+    public func setDraft(_ text: String, for sessionID: String) {
+        guard text != draft(for: sessionID) else {
+            return
+        }
+        drafts[sessionID] = text.isEmpty ? nil : text
+        if status?.sessionID == sessionID, status?.outcome.sent == false {
+            status = nil
+        }
+    }
+
+    public func isSending(_ sessionID: String) -> Bool {
+        sending[sessionID] != nil
+    }
+
+    public func requestFocus() {
+        focusRequest &+= 1
+    }
+
+    /// Starts a send of `sessionID`'s draft: the request to run, or nil when there is nothing to send (an empty draft) or one is already out.
+    public func begin(sessionID: String) -> ServeMutationRequest? {
+        let text = draft(for: sessionID)
+        guard sending[sessionID] == nil, let request = try? ServeMutationRequests.sessionSend(sessionID: sessionID, text: text) else {
+            return nil
+        }
+        sending[sessionID] = text
+        return request
+    }
+
+    /// The daemon answered, or the send failed. A message that went clears its draft, unless the user has written more since.
+    public func finish(sessionID: String, result: Result<SessionSendPayload, Error>) {
+        let sentText = sending.removeValue(forKey: sessionID)
+        let outcome: DashboardSendOutcome
+        switch result {
+        case .success(let payload): outcome = DashboardSendOutcome(payload)
+        case .failure(let error): outcome = .failed(Self.message(for: error))
+        }
+        if outcome.sent, let sentText, draft(for: sessionID) == sentText {
+            drafts[sessionID] = nil
+        }
+        serial &+= 1
+        status = DashboardComposeStatus(sessionID: sessionID, outcome: outcome, serial: serial)
+        onStatus?(serial, outcome.lifetime)
+    }
+
+    /// The line's lifetime is up: it goes, unless a newer one has replaced it.
+    public func expire(serial: Int) {
+        if status?.serial == serial {
+            status = nil
+        }
+    }
+
+    /// Keeps the drafts of the sessions still listed.
+    public func keep(_ ids: Set<String>) {
+        drafts = drafts.filter { ids.contains($0.key) }
+        sending = sending.filter { ids.contains($0.key) }
+        if let status, !ids.contains(status.sessionID) {
+            self.status = nil
+        }
+    }
+
+    private static func message(for error: Error) -> String {
+        let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        return text.isEmpty ? "the send failed" : text
+    }
+}

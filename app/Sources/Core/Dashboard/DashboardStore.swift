@@ -32,6 +32,8 @@ public final class DashboardStore {
     public private(set) var revision = 0
     /// The page's keyboard state: the focused area and the sessions list's cursor.
     public let navigator = DashboardNavigator()
+    /// The message field at the pane's foot: drafts, the send in flight and the status line.
+    public let compose = DashboardCompose()
     /// The filter dropdown's open state and keyboard-less cursor (the row last ticked).
     public private(set) var filterMenu = WorkerLogMenu()
     /// The Worker Log's own filter, whose Action ticks are app-wide (its worker tab is the Worker Log's alone).
@@ -48,6 +50,8 @@ public final class DashboardStore {
     @ObservationIgnored private var messages = DashboardMessageCache()
     /// Runs a read of a master's whole message; the App sets it (`DashboardController`).
     @ObservationIgnored public var onMessageRequest: ((LastMessageRequest) -> Void)?
+    /// Runs a `session.send` for the session's draft; the App sets it (`DashboardController`) and answers with `compose.finish`.
+    @ObservationIgnored public var onSendRequest: ((String, ServeMutationRequest) -> Void)?
     @ObservationIgnored private var repos: [TrackerRepo] = []
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var attachedSessionID: String?
@@ -105,12 +109,48 @@ public final class DashboardStore {
         case .toggleFilter:
             toggleFilterMenu()
             return .none
+        case .focusCompose:
+            compose.requestFocus()
+            return .none
         case .leave where filterMenu.isOpen:
             closeFilterMenu()
             return .none
         case let action:
             return action
         }
+    }
+
+    // MARK: - The message field
+
+    /// The session the field sends to: the one the pane shows.
+    public var composeSessionID: String? { navigator.cursorID }
+
+    /// A press in the field: the navigator says whether Return sends, Esc leaves it, or the text takes the key.
+    public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
+        navigator.composeKey(press)
+    }
+
+    /// Sends the pane's session its draft, if it has one and none is already out. The field clears when the daemon says it went.
+    public func send() {
+        guard let id = composeSessionID, let request = compose.begin(sessionID: id) else {
+            return
+        }
+        onSendRequest?(id, request)
+    }
+
+    /// The field gained or lost the keyboard (a click, `i`, Esc, another view taking it). Returns true when the keys came back to the
+    /// page by it, so the page's view takes the keyboard back: a field that lost it for any other reason must not leave the page dead.
+    @discardableResult
+    public func composeFocusChanged(_ focused: Bool) -> Bool {
+        if focused {
+            navigator.enterCompose()
+            return false
+        }
+        guard navigator.area == .compose else {
+            return false
+        }
+        navigator.leaveCompose()
+        return true
     }
 
     public func toggleFilterMenu() {
@@ -151,8 +191,10 @@ public final class DashboardStore {
         self.isVisible = isVisible
         if !isVisible {
             closeFilterMenu()
+            navigator.leaveCompose()
         }
         let sessions = repos.flatMap { $0.sessions }
+        compose.keep(Set(sessions.map(\.id)))
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)
         feeds = feeds.filter { live.contains($0.key) }

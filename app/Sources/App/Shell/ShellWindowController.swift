@@ -123,7 +123,8 @@ final class ShellWindowController {
             navigation: dashboard.navigation,
             store: dashboard.store,
             onJump: dashboard.onJump,
-            onOpenPullRequest: dashboard.onOpenPullRequest
+            onOpenPullRequest: dashboard.onOpenPullRequest,
+            onFocusPage: dashboard.onFocusPage
         ))
         // The split view sets the page's frame; its content mustn't push back on it.
         dashboardHosting.sizingOptions = []

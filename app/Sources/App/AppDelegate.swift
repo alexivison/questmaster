@@ -71,7 +71,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             navigation: navigation,
             store: dashboardStore,
             onJump: { [weak self] in self?.attachSession($0) },
-            onOpenPullRequest: { NSWorkspace.shared.open($0) }
+            onOpenPullRequest: { NSWorkspace.shared.open($0) },
+            onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
         )
     )
     private var focusCoordinator: ShellFocusCoordinator!
@@ -574,7 +575,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     /// A plain key on the page: the navigator moves the cursor and says what is left for the app to do.
     private func handleDashboardPress(_ press: Keymap.KeyPress) {
         switch dashboardStore.handle(press) {
-        case .none, .toggleFilter:
+        case .none, .toggleFilter, .focusCompose:
             break
         case .leave:
             toggleDashboard()

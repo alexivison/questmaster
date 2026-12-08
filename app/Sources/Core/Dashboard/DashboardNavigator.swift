@@ -2,10 +2,13 @@ import Foundation
 import Observation
 
 /// The page's keyboard areas: the sessions list at the left and, in the column at the right, the panels stacked top to bottom (today the
-/// detail pane alone).
+/// detail pane alone). The message field at the pane's foot is entered by `i` and left by Esc, back to the area it came from, so it is
+/// not a stop of the chain and not one of the column's panels.
 public enum DashboardArea: Equatable, Sendable {
     case sessions
     case detail
+    /// The message field has the keys: the text takes them, and only Return and Esc are the page's (`composeKey`).
+    case compose
 
     /// The right column's panels, top first (today the detail pane alone).
     public static let column: [DashboardArea] = [.detail]
@@ -51,6 +54,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     case toggleFilter
     /// Return or `o` on a row's pull request: open it in the browser, as a click on it does.
     case openPullRequest(URL)
+    /// `i` (`Keymap.Action.composeMessage`): the keys go to the message field. `DashboardStore.handle` acts on it.
+    case focusCompose
 }
 
 /// How the page looks at its cursor, from one place: the row under it, and the panel its group stands on. The cursor is a pure cursor
@@ -107,6 +112,8 @@ public final class DashboardNavigator {
     @ObservationIgnored private var rows: [DashboardNavRow] = []
     /// The column's panel that had the keys last, which ⇧⌘L returns to.
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
+    /// The area that had the keys when the message field took them, which Esc returns them to. The cursor stays where it was meanwhile.
+    @ObservationIgnored private var composeReturn = DashboardArea.sessions
     /// The pull request the cursor was on when the keys went to the pane, which h returns to.
     @ObservationIgnored private var returnPullRequestIndex = 0
     @ObservationIgnored private var keys = ListKeyResolver()
@@ -235,8 +242,45 @@ public final class DashboardNavigator {
         return count >= 2 ? .jump(id) : .none
     }
 
+    /// `i`, a click in the field: the message field takes the keys, if a session is selected for it to send to. The area it left is kept.
+    @discardableResult
+    public func enterCompose() -> Bool {
+        guard cursorID != nil else {
+            return false
+        }
+        if area != .compose {
+            composeReturn = area
+            keys.reset()
+            area = .compose
+        }
+        return true
+    }
+
+    /// Esc in the field, or its losing the keyboard: the keys return to the area they came from, with the cursor and the pull request cursor
+    /// where they were.
+    public func leaveCompose() {
+        guard area == .compose else {
+            return
+        }
+        keys.reset()
+        area = composeReturn
+    }
+
+    /// A press in the message field: Return (or ⌘Return) sends, Esc leaves it; the rest, Shift-Return included, is the text's.
+    public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
+        if Keymap.matches(press, .cancel) {
+            leaveCompose()
+            return .leave
+        }
+        return Keymap.matches(press, .submit) ? .send : .type
+    }
+
     /// Handles a plain key on the page. Esc leaves, from either area; the rest is the focused area's keys.
     public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if area == .compose {
+            // The field should hold the keys. A press that reaches the page means it lost them: the page takes them back first.
+            leaveCompose()
+        }
         if Keymap.matches(press, .cancel) {
             keys.reset()
             return .leave
@@ -246,12 +290,17 @@ public final class DashboardNavigator {
             return pullRequestIndex == nil ? handleRows(press) : handlePullRequests(press, index: pullRequestIndex ?? 0)
         case .detail:
             return handlePane(press)
+        case .compose:
+            return .none
         }
     }
 
     // MARK: - The rows
 
     private func handleRows(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if Keymap.matches(press, .composeMessage) {
+            return composeAction()
+        }
         if Keymap.matches(press, .toggleFilterMenu) {
             keys.reset()
             return .toggleFilter
@@ -297,6 +346,9 @@ public final class DashboardNavigator {
     // MARK: - A row's pull requests
 
     private func handlePullRequests(_ press: Keymap.KeyPress, index: Int) -> DashboardKeyAction {
+        if Keymap.matches(press, .composeMessage) {
+            return composeAction()
+        }
         if Keymap.matches(press, .cycleRight) {
             keys.reset()
             focus(.detail)
@@ -333,6 +385,9 @@ public final class DashboardNavigator {
     // MARK: - The detail pane
 
     private func handlePane(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if Keymap.matches(press, .composeMessage) {
+            return composeAction()
+        }
         if Keymap.matches(press, .cycleLeft) {
             keys.reset()
             let count = cursorRow?.pullRequestURLs.count ?? 0
@@ -353,6 +408,10 @@ public final class DashboardNavigator {
         default: break
         }
         return .none
+    }
+
+    private func composeAction() -> DashboardKeyAction {
+        enterCompose() ? .focusCompose : .none
     }
 
     private func scroll(_ step: DashboardPaneScroll.Step) {

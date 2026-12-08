@@ -247,6 +247,8 @@ struct DashboardPaneView: View {
     let hasKeys: Bool
     /// The scroll the pane's keys last asked for (`DashboardNavigator.paneScroll`).
     var scroll: DashboardPaneScroll?
+    /// The message field at the pane's foot.
+    let compose: DashboardComposeBinding
     /// A click on a worker of the Workers section: the page selects that worker's row, as a click on the row does.
     let onSelect: (String) -> Void
     let onOpenPullRequest: (URL) -> Void
@@ -268,6 +270,7 @@ struct DashboardPaneView: View {
                     }
                     // Another selection starts at the top.
                     .id(pane.entry.id)
+                    DashboardComposeView(sessionID: pane.entry.id, binding: compose)
                 }
                 .padding(DashboardLayout.paneInset)
             } else {
@@ -435,6 +438,8 @@ struct DashboardRootView: View {
     let store: DashboardStore
     let onJump: (String) -> Void
     let onOpenPullRequest: (URL) -> Void
+    /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
+    let onFocusPage: () -> Void
 
     var body: some View {
         let rendered = renderedSessions()
@@ -450,6 +455,7 @@ struct DashboardRootView: View {
                     rendered: pane.flatMap { rendered[$0.entry.id] },
                     hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
                     scroll: store.navigator.paneScroll,
+                    compose: composeBinding,
                     onSelect: { click($0, count: 1) },
                     onOpenPullRequest: onOpenPullRequest
                 )
@@ -459,6 +465,17 @@ struct DashboardRootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppPalette.window.swiftUI)
+    }
+
+    private var composeBinding: DashboardComposeBinding {
+        DashboardComposeBinding(
+            compose: store.compose,
+            focused: store.navigator.hasKeys(.compose, modalDrawn: navigation.isModalDrawn),
+            onKey: store.composeKey,
+            onSend: store.send,
+            onLeave: onFocusPage,
+            onFocusChanged: { store.composeFocusChanged($0) }
+        )
     }
 
     /// A click on a row: the navigator selects it (and gives the list the keys), and a double click's jump goes to the App.
@@ -559,6 +576,7 @@ struct DashboardWiring {
     let store: DashboardStore
     let onJump: (String) -> Void
     let onOpenPullRequest: (URL) -> Void
+    let onFocusPage: () -> Void
 }
 
 /// Hosts the page. It takes the keys while it shows and hands each plain press to `onPress` (the navigator decides what it means); the

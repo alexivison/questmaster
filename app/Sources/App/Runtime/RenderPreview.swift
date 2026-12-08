@@ -25,6 +25,12 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", pullRequestCursor: 1), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-pr-cursor.png")
         render(dashboardPreviewView(hoveredRowID: "qm-22345678-w2"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-hover.png")
+        // The message field: a worker's pane and a master's, empty, with text, and showing why a send was held.
+        let held = SessionSendPayload(sessionID: "qm-22345678", delivery: "", reason: "text is typed in the input line")
+        render(dashboardPreviewView(), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-worker-empty.png")
+        render(dashboardPreviewView(draft: "Please rebase on main\nand run the tests again."), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-worker-text.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-master-empty.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", draft: "Hold off on the symlink change.", sendReply: held), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-master-held.png")
         render(newSessionView(.initial), size: NewSessionSheetModel.sheetSize, to: "\(outputDir)/new-session-init.png")
         render(newSessionView(.agentsLoading), size: NewSessionSheetModel.sheetSize, to: "\(outputDir)/new-session-agents-loading.png")
         render(newSessionView(.agentsDisabled), size: NewSessionSheetModel.sheetSize, to: "\(outputDir)/new-session-agents-disabled.png")

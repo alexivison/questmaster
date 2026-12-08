@@ -340,6 +340,13 @@ public enum ServeMutationRequests {
         ServeMutationRequest(method: "project.delete", data: ["project_id": try required("project_id", projectID)])
     }
 
+    /// Sends the user's own message to a managed agent session, master or worker, without attaching: `session.send`. The text goes as
+    /// typed (surrounding whitespace trimmed, line breaks inside kept). The daemon refuses an empty text, an unknown session and one
+    /// that is not running; a screen that is not at its prompt is a reply that says so, not an error.
+    public static func sessionSend(sessionID: String, text: String) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "session.send", data: ["session_id": try required("session_id", sessionID), "text": try required("text", text)])
+    }
+
     /// Opens one audience's instructions in an editor window of the attached session, which may be in any project. A nil
     /// `projectID` edits the general instructions; a project's must name one. The backend refuses a project the tracker does
     /// not list, an unknown audience and a session it does not know.

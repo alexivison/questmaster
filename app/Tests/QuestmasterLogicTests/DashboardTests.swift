@@ -37,6 +37,12 @@ struct DashboardTests {
         paneFollowsTheCursorAndShowsWhatEachKindShows()
         plainTextKeepsParagraphsWithoutLeadingSpace()
         cursorAndHoverLooks()
+        iEntersTheMessageFieldAndEscReturnsTheKeysWhereTheyWere()
+        theFieldTakesReturnToSendAndShiftReturnForALine()
+        aSendClearsTheFieldOnlyWhenTheMessageWent()
+        draftsBelongToTheirSessionAndTheLineToItsSend()
+        theSendReplyReadsAsWhatHappened()
+        sessionSendRequestCarriesTheSessionAndTheText()
         print("DashboardTests: all tests passed")
     }
 
@@ -854,6 +860,173 @@ struct DashboardTests {
         if !condition() {
             fputs("DashboardTests failed: \(message)\n", stderr)
             Foundation.exit(1)
+        }
+    }
+
+    // MARK: - The message field
+
+    private static func iEntersTheMessageFieldAndEscReturnsTheKeysWhereTheyWere() {
+        let nav = navigator(["m1", "w1", "m2"], links: ["w1": 2])
+        _ = nav.handle(key("j"))
+        expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose && nav.cursorID == "w1", "i on a row puts the keys in the field, the cursor staying")
+        expect(nav.composeKey(key(nil, keyCode: 53)) == .leave && nav.area == .sessions && nav.cursorID == "w1" && nav.pullRequestIndex == nil, "Esc returns the keys to the list, cursor where it was")
+
+        _ = nav.handle(key("l"))
+        expect(nav.pullRequestIndex == 0, "premise: the cursor is on the row's first pull request")
+        _ = nav.handle(key("j"))
+        expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose && nav.pullRequestIndex == 1, "i on a pull request enters the field too, keeping its place")
+        _ = nav.composeKey(key(nil, keyCode: 53))
+        expect(nav.area == .sessions && nav.pullRequestIndex == 1, "Esc returns to that pull request")
+
+        nav.focus(.detail)
+        expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose, "i from the pane enters the field")
+        _ = nav.composeKey(key(nil, keyCode: 53))
+        expect(nav.area == .detail && nav.cursorID == "w1", "Esc returns the keys to the pane")
+
+        nav.focus(.sessions)
+        expect(nav.enterCompose() && nav.enterCompose() && nav.area == .compose, "entering twice (i, then the field taking the keyboard) is one entry")
+        nav.leaveCompose()
+        expect(nav.area == .sessions, "and one leave returns to the area it came from, not to the field")
+
+        let empty = navigator([])
+        expect(empty.handle(key("i")) == .none && empty.area == .sessions, "a page with no session has no field to enter")
+        expect(Keymap.matches(key("i"), .composeMessage) && !Keymap.matches(key("i", [.command]), .composeMessage), "i is the key, and ⌘i is not")
+
+        let lost = navigator(["m1"])
+        _ = lost.handle(key("i"))
+        expect(lost.handle(key("j")) == .none && lost.area == .sessions, "a press that reaches the page while the field has the keys means the field lost them: the list takes them back")
+    }
+
+    private static func theFieldTakesReturnToSendAndShiftReturnForALine() {
+        let nav = navigator(["m1"])
+        _ = nav.handle(key("i"))
+        expect(nav.composeKey(key("\r", keyCode: 36)) == .send && nav.area == .compose, "Return sends and the field keeps the keys")
+        expect(nav.composeKey(key("\r", keyCode: 76)) == .send, "keypad Enter sends")
+        expect(nav.composeKey(key("\r", [.shift], keyCode: 36)) == .type, "Shift-Return is the text's: a new line")
+        for letter in ["j", "k", "i", "h", "l", "f", "g"] {
+            expect(nav.composeKey(key(letter)) == .type && nav.area == .compose, "\(letter) types in the field")
+        }
+        expect(nav.composeKey(key(nil, keyCode: 53)) == .leave && nav.area == .sessions, "Esc leaves the field, not the page")
+        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "and the next Esc leaves the page")
+
+        let store = DashboardStore(calendar: tokyo)
+        _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
+        let requested = store.compose.focusRequest
+        expect(store.handle(key("i")) == .none && store.navigator.area == .compose && store.compose.focusRequest == requested + 1, "the store turns i into a focus request for the field")
+        expect(store.composeFocusChanged(false) && store.navigator.area == .sessions, "the field losing the keyboard returns the keys, and asks the page to take it")
+        expect(!store.composeFocusChanged(false), "a second loss is nothing")
+        expect(!store.composeFocusChanged(true) && store.navigator.area == .compose, "a click in the field enters it")
+        store.navigator.leaveCompose()
+        _ = store.sync(repos: group(masters: ["m"]), isVisible: true)
+        _ = store.handle(key("i"))
+        _ = store.sync(repos: group(masters: ["m"]), isVisible: false)
+        expect(store.navigator.area == .sessions, "hiding the page leaves the field")
+    }
+
+    private static func aSendClearsTheFieldOnlyWhenTheMessageWent() {
+        let store = DashboardStore(calendar: tokyo)
+        _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
+        var sent: [(String, ServeMutationRequest)] = []
+        store.onSendRequest = { sent.append(($0, $1)) }
+
+        store.send()
+        expect(sent.isEmpty, "an empty field sends nothing")
+        store.compose.setDraft("  \n ", for: "m")
+        store.send()
+        expect(sent.isEmpty, "nor does a blank one")
+
+        store.compose.setDraft("Please rebase\nonto main.", for: "m")
+        store.send()
+        expect(sent.count == 1 && sent[0].0 == "m" && sent[0].1.method == "session.send", "Return sends the pane's session its draft as session.send")
+        expect(sent[0].1.data == ["session_id": "m", "text": "Please rebase\nonto main."], "the text goes as typed, line breaks kept")
+        store.send()
+        expect(sent.count == 1 && store.compose.isSending("m"), "a second Return while the send is out sends nothing")
+
+        store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
+        expect(store.compose.draft(for: "m").isEmpty && store.compose.status?.outcome == .accepted && !store.compose.isSending("m"), "accepted clears the field and says so")
+        store.compose.setDraft("again", for: "m")
+        store.send()
+        store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "submitted")))
+        expect(store.compose.draft(for: "m").isEmpty && store.compose.status?.outcome == .submitted, "submitted clears it too")
+
+        store.compose.setDraft("hold", for: "m")
+        store.send()
+        store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "", reason: "text is typed in the input line")))
+        expect(store.compose.draft(for: "m") == "hold" && store.compose.status?.outcome == .held("text is typed in the input line"), "a held send keeps the text and shows the daemon's reason")
+        expect(store.compose.status?.outcome.text == "Held: text is typed in the input line" && store.compose.status?.outcome.statusKind == .blocked, "the line names it held, in the Blocked colour")
+        store.compose.setDraft("hold on", for: "m")
+        expect(store.compose.status == nil, "typing again drops the refusal's line")
+
+        store.send()
+        store.compose.finish(sessionID: "m", result: .failure(ServeClientError.serverRejected("worker session is not running")))
+        expect(store.compose.draft(for: "m") == "hold on" && store.compose.status?.outcome == .failed("worker session is not running"), "a failed send keeps the text and shows the error")
+
+        store.send()
+        store.compose.setDraft("hold on, and more", for: "m")
+        store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
+        expect(store.compose.draft(for: "m") == "hold on, and more", "text written while the send was out is not cleared with it")
+
+        expect(DashboardSendOutcome.accepted.lifetime < DashboardSendOutcome.held("x").lifetime, "a sent message's line is a flash, a refusal's stays long enough to read")
+        var shown: [(Int, TimeInterval)] = []
+        store.compose.onStatus = { shown.append(($0, $1)) }
+        store.compose.setDraft("x", for: "m")
+        store.send()
+        store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
+        let first = store.compose.status?.serial ?? -1
+        expect(shown.count == 1 && shown[0].0 == first, "a line asks the app to expire it")
+        store.compose.setDraft("y", for: "m")
+        store.send()
+        store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
+        store.compose.expire(serial: first)
+        expect(store.compose.status != nil, "an old line's expiry does not clear a newer one")
+        store.compose.expire(serial: store.compose.status?.serial ?? -1)
+        expect(store.compose.status == nil, "its own expiry does")
+    }
+
+    private static func draftsBelongToTheirSessionAndTheLineToItsSend() {
+        let store = DashboardStore(calendar: tokyo)
+        _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
+        var sent: [String] = []
+        store.onSendRequest = { id, _ in sent.append(id) }
+        store.compose.setDraft("for the master", for: "m")
+        store.navigator.select("w1")
+        expect(store.compose.draft(for: "w1").isEmpty && store.compose.draft(for: "m") == "for the master", "the worker's field is its own; the master's draft waits")
+        store.send()
+        expect(sent.isEmpty, "Return in the worker's empty field sends nothing, whatever the master's draft says")
+        store.compose.setDraft("for the worker", for: "w1")
+        store.send()
+        expect(sent == ["w1"], "a send goes to the session the pane shows")
+        store.compose.finish(sessionID: "w1", result: .success(SessionSendPayload(sessionID: "w1", delivery: "accepted")))
+        store.navigator.select("m")
+        expect(store.compose.status?.sessionID == "w1", "the line belongs to the session it was sent to (the pane shows it only there)")
+        _ = store.sync(repos: group(masters: ["m"]), isVisible: true)
+        expect(store.compose.draft(for: "m") == "for the master" && store.compose.status == nil, "a session that leaves takes its line with it, the others keep their drafts")
+    }
+
+    private static func theSendReplyReadsAsWhatHappened() {
+        func payload(_ json: String) -> SessionSendPayload? {
+            try? JSONDecoder().decode(SessionSendPayload.self, from: Data(json.utf8))
+        }
+        let accepted = payload(#"{"session_id":"qm-demo","delivery":"accepted"}"#)
+        let held = payload(#"{"session_id":"qm-demo","delivery":"","reason":"no input box is on the screen, so a dialog may be up"}"#)
+        expect(accepted.map(DashboardSendOutcome.init) == .accepted, "accepted decodes")
+        expect(held.map(DashboardSendOutcome.init) == .held("no input box is on the screen, so a dialog may be up"), "a held reply carries the screen check's reason")
+        expect(DashboardSendOutcome(SessionSendPayload(sessionID: "s", delivery: "")) == .held("the session did not take it"), "a held reply with no reason still says it was held")
+        expect(DashboardSendOutcome(SessionSendPayload(sessionID: "s", delivery: "received")).sent == false, "a label the app does not know is not taken as sent")
+        expect(DashboardSendOutcome.accepted.text == "Accepted" && DashboardSendOutcome.submitted.text == "Submitted", "the labels are what happened, never received")
+        expect(DashboardSendOutcome.accepted.statusKind == nil && DashboardSendOutcome.failed("x").text == "Not sent: x", "a sent line is plain, a failed one reads not sent")
+    }
+
+    private static func sessionSendRequestCarriesTheSessionAndTheText() {
+        guard let request = try? ServeMutationRequests.sessionSend(sessionID: "qm-demo", text: " Please rebase on main.\n") else {
+            expect(false, "a session and a text make a request")
+            return
+        }
+        expect(request.method == "session.send" && request.data == ["session_id": "qm-demo", "text": "Please rebase on main."], "the request is session.send with the session and the trimmed text")
+        let object = request.jsonObject(id: "send") as NSDictionary
+        expect((object["data"] as? NSDictionary)?["text"] as? String == "Please rebase on main.", "the text is in the data")
+        for (id, text) in [("", "hi"), ("qm-demo", ""), ("qm-demo", " \n ")] {
+            expect((try? ServeMutationRequests.sessionSend(sessionID: id, text: text)) == nil, "a request with no session or no text is refused: '\(id)' '\(text)'")
         }
     }
 }

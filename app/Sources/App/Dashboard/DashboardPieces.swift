@@ -237,3 +237,86 @@ final class DashboardPaneScrollerView: NSView {
         WorkerChatMotion.scroll(scrollView, toOffset: min(max(0, offset), farthest), glides: true)
     }
 }
+
+/// What the message field needs from the page: the compose store, whether the field has the keys, and what a press, a send, leaving and a
+/// change of keyboard do. The page builds it from the store; a render builds a still one.
+struct DashboardComposeBinding {
+    let compose: DashboardCompose
+    /// The field has the keys (`DashboardArea.compose`): its border takes the focused look.
+    let focused: Bool
+    /// The navigator's reading of a press: Return sends, Esc leaves, the rest is the text's.
+    let onKey: (Keymap.KeyPress) -> DashboardComposeKey
+    let onSend: () -> Void
+    /// The keys go back to the page's view, after Esc.
+    let onLeave: () -> Void
+    /// The field gained or lost the keyboard; true when the page's view must take it back.
+    let onFocusChanged: (Bool) -> Bool
+}
+
+/// The message field at the foot of the detail pane: a status line over a multi-line field (`FormTextArea`) with the quill at its bottom right
+/// corner. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc leaves the field.
+/// The text is the store's draft for that session, so it stays when the cursor moves away and back.
+struct DashboardComposeView: View {
+    let sessionID: String
+    let binding: DashboardComposeBinding
+
+    var body: some View {
+        let compose = binding.compose
+        VStack(alignment: .leading, spacing: DashboardLayout.composeSpacing) {
+            if let status = compose.status, status.sessionID == sessionID {
+                DashboardComposeStatusLine(outcome: status.outcome)
+            }
+            ZStack(alignment: .bottomTrailing) {
+                FormTextArea(
+                    text: Binding(
+                        get: { compose.draft(for: sessionID) },
+                        set: { compose.setDraft($0, for: sessionID) }
+                    ),
+                    placeholder: "Send a message to the session...",
+                    focusNonce: compose.focusRequest,
+                    focused: binding.focused,
+                    onFocusChanged: { focused in
+                        if binding.onFocusChanged(focused) {
+                            binding.onLeave()
+                        }
+                    },
+                    onKeyDown: { event in
+                        switch binding.onKey(event.keymapPress) {
+                        case .type: return false
+                        case .send:
+                            binding.onSend()
+                            return true
+                        case .leave:
+                            binding.onLeave()
+                            return true
+                        }
+                    }
+                )
+                ChromeIconButton(
+                    glyph: .icon(.castEditQuill),
+                    accessibilityLabel: "Send message",
+                    tooltip: "Send message (Return)",
+                    action: binding.onSend
+                )
+                .padding(DashboardLayout.composeSendInset)
+            }
+            .frame(height: DashboardLayout.composeHeight)
+        }
+    }
+}
+
+/// What the last send came to, in the app's status-line voice: muted small text, the Blocked colour when the message did not go.
+private struct DashboardComposeStatusLine: View {
+    let outcome: DashboardSendOutcome
+
+    var body: some View {
+        let color = outcome.statusKind.map { TrackerRenderer.color(for: $0).swiftUI } ?? AppPalette.textMeta.swiftUI
+        Text(outcome.text)
+            .font(AppFonts.chat.swiftUI)
+            .foregroundStyle(color)
+            .lineLimit(DashboardLayout.composeStatusLines)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(outcome.text)
+    }
+}
