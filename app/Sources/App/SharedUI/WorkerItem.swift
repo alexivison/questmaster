@@ -110,9 +110,13 @@ struct WorkerItemView: View {
     /// Whether the title strip shows the turn's time and the narration strip the session id. The Dashboard's row shows both beside the plate.
     var showsTime = true
     var showsID = true
+    /// Whether the TUI badge stands before the title (the Dashboard pane's header) rather than at the strip's right end.
+    var badgeLeadsTitle = false
+    /// Whether the TUI badge shows while the worker runs as a TUI; a compact list of plates leaves it out.
+    var showsMode = true
 
     private var portrait: SessionPortrait? { SessionPortrait(session: worker) }
-    private var runsAsTUI: Bool { HeadlessJump.runsAsTUI(worker) }
+    private var runsAsTUI: Bool { showsMode && HeadlessJump.runsAsTUI(worker) }
 
     var body: some View {
         GeometryReader { proxy in
@@ -132,7 +136,7 @@ struct WorkerItemView: View {
                     healthScore: worker.healthScore,
                     text: WorkerItemText(
                         worker: worker, title: title, strip: strip, runsAsTUI: runsAsTUI, rightEdge: artwork.plateWidth - Space.item,
-                        showsTime: showsTime, showsID: showsID
+                        showsTime: showsTime, showsID: showsID, badgeLeadsTitle: badgeLeadsTitle
                     )
                 )
                 if portrait == nil {
@@ -166,6 +170,7 @@ private struct WorkerItemText: View {
     let rightEdge: CGFloat
     let showsTime: Bool
     let showsID: Bool
+    var badgeLeadsTitle = false
 
     var body: some View {
         // The narration strip's right end holds the session id; the model line ends `textGap` short of it.
@@ -177,14 +182,25 @@ private struct WorkerItemText: View {
                 // The title strip's right end, from the right: the time (while the worker works, or "compacting" while it compacts), then the TUI badge `textGap` short of it;
                 // the title ends the title row's own gap short of the badge.
                 let badgeRight = time.isEmpty ? rightEdge : rightEdge - TrackerPlateTextLayout.timeWidth(for: time) - WorkerItemMetrics.textGap
+                // Leading, the badge stands at the title's start and the title starts `textGap` past it.
+                let leads = runsAsTUI && badgeLeadsTitle
+                let titleLayout = leads
+                    ? TrackerPlateTextLayout(
+                        titleX: WorkerPlateDesign.textX + WorkerItemMetrics.modeWidth + WorkerItemMetrics.textGap, rightEdge: rightEdge,
+                        titleBaseline: WorkerPlateDesign.titleBaseline, timeBaseline: WorkerPlateDesign.timeBaseline
+                    )
+                    : WorkerPlateDesign.textLayout(rightEdge: rightEdge)
                 ZStack(alignment: .topLeading) {
                     TrackerPlateTitleRow(
-                        title: title, time: time, layout: WorkerPlateDesign.textLayout(rightEdge: rightEdge),
+                        title: title, time: time, layout: titleLayout,
                         color: RowLook.pick(highlighted: false, areaFocused: true).text.color,
-                        titleEnd: runsAsTUI ? badgeRight - WorkerItemMetrics.modeWidth - TrackerPlateTextLayout.titleTimeGap : nil
+                        titleEnd: runsAsTUI && !leads ? badgeRight - WorkerItemMetrics.modeWidth - TrackerPlateTextLayout.titleTimeGap : nil
                     )
                     if runsAsTUI {
-                        WorkerItemModeBadge(rightEdge: badgeRight, baseline: WorkerPlateDesign.timeBaseline)
+                        WorkerItemModeBadge(
+                            rightEdge: leads ? WorkerPlateDesign.textX + WorkerItemMetrics.modeWidth : badgeRight,
+                            baseline: WorkerPlateDesign.timeBaseline
+                        )
                     }
                 }
             }

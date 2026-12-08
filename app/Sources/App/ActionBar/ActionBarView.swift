@@ -62,7 +62,7 @@ struct ActionBarView: View {
             ))
             ActionBarButton(spec: ActionBarButtonSpec(
                 icon: .dashboardPage,
-                tooltip: tooltip(model.isDashboardOpen ? "Leave Dashboard" : "Show Dashboard", Keymap.Command.toggleDashboard),
+                tooltip: tooltip(model.isDashboardOpen ? "Leave Battle Report" : "Show Battle Report", Keymap.Command.toggleDashboard),
                 isActive: model.isDashboardOpen,
                 action: onToggleDashboard
             ))

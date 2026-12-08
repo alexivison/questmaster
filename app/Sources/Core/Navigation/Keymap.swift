@@ -107,7 +107,7 @@ public enum Keymap {
         public static let deleteFocusedSession = CommandBinding(title: "Delete Focused Session", keyEquivalent: "d", modifiers: [.command, .shift])
         public static let toggleZenMode = CommandBinding(title: "Zen Mode", keyEquivalent: "z", modifiers: [.command, .option])
         // ⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no ⇧⌘B elsewhere in the keymap or the menus.
-        public static let toggleDashboard = CommandBinding(title: "Dashboard", keyEquivalent: "b", modifiers: [.command, .shift])
+        public static let toggleDashboard = CommandBinding(title: "Battle Report", keyEquivalent: "b", modifiers: [.command, .shift])
         public static let toggleTracker = CommandBinding(title: "Toggle Tracker", keyEquivalent: "\\")
         public static let focusTerminal = CommandBinding(title: "Focus Terminal", keyEquivalent: "2", modifiers: [.command, .option])
         // Lowercase keyEquivalent + explicit .shift (rather than an uppercase key equivalent)

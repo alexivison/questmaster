@@ -35,7 +35,7 @@ final class DockChromeModel {
     }
 }
 
-private extension View {
+extension View {
     /// Centres the bar's icon buttons on the line artifacts.svg draws them on. An offset, not padding: the buttons
     /// would otherwise reach past the bar's bottom and make it taller.
     func dockTopBarIcons() -> some View {

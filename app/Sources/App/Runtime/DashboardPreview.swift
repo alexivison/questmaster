@@ -3,13 +3,14 @@ import QuestmasterCore
 import SwiftUI
 
 #if DEBUG
-/// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its Quest panel, from invented sessions.
+/// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
     static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
+        let longMessage = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare sollicitudin. Aenean vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue. Vestibulum luctus orci sit amet arcu blandit, vel consequat libero sollicitudin. Duis ultricies massa quam, vel posuere massa mollis id. In nunc ex, vestibulum ac nisl in, egestas consequat arcu.\n\nPellentesque a velit tempus, dignissim urna ut, malesuada sapien. **Done**: the `build` is green."
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue."
         func pull(_ number: Int, review: String = "approved", ci: String = "success", author: String? = nil) -> PullRequestDisplayRow {
             var status: [String: Any] = [
@@ -25,27 +26,42 @@ extension RenderPreview {
             let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
             return PullRequestDisplayRow.make(from: [row], selectedSessionID: nil, sessions: [])[0]
         }
-        func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, sessionClass: String = "cleric") -> TrackerSession {
+        func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, sessionClass: String = "cleric", mode: String = "") -> TrackerSession {
             TrackerSession(
                 id: id, title: title, repoName: "Dotfiles", displayColor: "green", sessionClass: sessionClass, agent: agent, role: role,
                 state: state, parentID: parent, elapsedSince: state == "working" ? now.addingTimeInterval(-5400) : nil,
-                lastChatAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), narration: lorem, healthScore: 0.6,
-                model: model, reasoningEffort: effort
+                lastChatAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), narration: lorem,
+                lastMessage: role == "master" ? TrackerMessage(text: longMessage, at: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60))) : nil,
+                healthScore: 0.6,
+                mode: mode, model: model, reasoningEffort: effort
             )
         }
         let masterA = session("qm-12345678", "Refactor Skills", role: "master", state: "done", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh")
         let masterB = session("qm-22345678", "Clean Up Symlinks", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "druid")
         let worker1 = session("qm-22345678-w1", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker2 = session("qm-22345678-w2", "worker-title-work", role: "worker", parent: masterB.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let worker3 = session("qm-22345678-w3", "Worker Title", role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", mode: "tui")
+        func feedLine(_ id: String, worker: String, _ kind: WorkerChatLineKind, _ segments: [WorkerChatSegment]) -> WorkerChatLine {
+            WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
+        }
+        func workerFeed(_ worker: String) -> [WorkerChatLine] {
+            [
+                feedLine("\(worker)-1", worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Working]", .working)]),
+                feedLine("\(worker)-2", worker: worker, .speech, [WorkerChatSegment(lorem, .normal)]),
+                feedLine("\(worker)-3", worker: worker, .uncut, [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash](x2) [Edit](x4)", .normal)]),
+                feedLine("\(worker)-4", worker: worker, .report, [WorkerChatSegment("Used item ", .muted), WorkerChatSegment("[Debriefing Stone]: ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)]),
+            ]
+        }
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, _ pulls: [PullRequestDisplayRow]) -> DashboardRow {
             DashboardRow(
-                session: session, kind: kind, lines: DashboardModel.masterLines(of: session, calendar: calendar),
+                session: session, kind: kind,
+                lines: kind == .master ? DashboardModel.masterLines(of: session, calendar: calendar) : DashboardModel.workerTextLines(from: workerFeed(session.id)),
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls
             )
         }
         let groups = [
             DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
-            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, []), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, [])]),
+            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(97620 + $0) }), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, []), row(worker3, .worker, [pull(97615), pull(97616, author: "john-doe")])]),
         ]
         var rendered: [String: TrackerRenderedSession] = [:]
         for group in groups {
@@ -55,12 +71,6 @@ extension RenderPreview {
                 )
             }
         }
-        let quests = (1...6).map { index in
-            QuestItem(id: "qst-\(index)", content: "Quest number \(index) with a longer title", types: ["improvement"], size: "M", projectID: "p", projectName: "Dotfiles")
-        }
-        let questStore = QuestLogStore()
-        let questFilter = QuestLogFilter()
-        questStore.sync(quests: quests, repos: [])
         let page = DashboardPage(groups: groups)
         // The page's filter bar over the list, with one Action ticked so the chip shows too.
         let dashboardStore = DashboardStore(calendar: calendar)
@@ -68,22 +78,29 @@ extension RenderPreview {
             dashboardStore.toggleAction(at: message)
         }
         let cursorGroupID = page.entries.first { $0.id == cursorRowID }?.groupID
+        let cursorEntry = page.entries.first { $0.id == cursorRowID }
+        let pane = cursorEntry.map {
+            DashboardPane.make(
+                entry: $0, workerLines: $0.row.kind == .worker ? workerFeed($0.id) : [],
+                workers: $0.row.kind == .master ? (groups.first { $0.id == cursorEntry?.groupID }?.workers ?? []) : [], calendar: calendar
+            )
+        }
         return HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
             VStack(alignment: .leading, spacing: 0) {
-                DashboardFilterBar(store: dashboardStore)
-                    .padding(.bottom, DashboardLayout.filterBarGap)
+                DashboardSummaryBar(store: dashboardStore, summary: page.summary)
+                    .padding(.bottom, DashboardLayout.summaryBarGap)
                 ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
                     if let session = rendered[entry.id] {
                         DashboardRowView(
                             entry: entry, rendered: session, isCursor: entry.id == cursorRowID,
                             groupContainsCursor: entry.groupID == cursorGroupID, areaFocused: true,
                             followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
-                            onJump: { _ in }, onOpenPullRequest: { _ in }
+                            onClick: { _, _ in }, onOpenPullRequest: { _ in }
                         )
                     }
                 }
             }
-            DashboardQuestPanel(store: questStore, filter: questFilter, hasKeys: false, onOpenQuest: { _ in })
+            DashboardPaneView(pane: pane, rendered: cursorEntry.flatMap { rendered[$0.id] }, hasKeys: false, onSelect: { _ in }, onOpenPullRequest: { _ in })
         }
         .padding(DashboardLayout.inset)
         .background(AppPalette.window.swiftUI)

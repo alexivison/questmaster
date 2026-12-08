@@ -1187,6 +1187,50 @@ struct TrackerNameplateBackground<Text: View>: View {
     }
 }
 
+/// A session's round portrait alone, with no plate: the disc, its class portrait, the status ring and glow, and the ornaments, then the agent's
+/// badge on it (or, with no class portrait, the agent's logo on the disc). The frame is the disc's outer diameter; the badge hangs
+/// `badgeOverhang` past its left edge and bottom, and the ring and glow draw past it, so a caller leaves that room round it.
+struct TrackerPortraitOnly: View {
+    let session: TrackerSession
+    let isMaster: Bool
+    let barColor: NSColor
+    /// The disc's outer diameter: the plate's own, or larger where the row wants a bigger portrait (the art scales whole, the badge does not).
+    var diameter: CGFloat?
+
+    private var artwork: TrackerPlateArtwork {
+        isMaster ? TrackerMasterPlate.artwork : WorkerPlateDesign.artwork(plateWidth: WorkerPlateDesign.discDiameter + WorkerPlateDesign.discColumn)
+    }
+    private var origin: CGPoint { isMaster ? TrackerMasterPlate.portraitOrigin : WorkerPlateDesign.portraitOrigin }
+    private var nativeDiameter: CGFloat { isMaster ? TrackerMasterPlate.portraitDiameter : WorkerPlateDesign.discDiameter }
+    private var badgeDiameter: CGFloat { isMaster ? TrackerPlateDesign.badgeDiameter : WorkerItemMetrics.badgeDiameter }
+    private var portrait: SessionPortrait? { SessionPortrait(session: session) }
+
+    var body: some View {
+        let side = diameter ?? nativeDiameter
+        let scale = side / nativeDiameter
+        let status = TrackerRenderer.status(for: session)
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                TrackerPortraitDisc(artwork: artwork, portrait: portrait)
+                TrackerPortraitStatus(geometry: artwork.statusGeometry, color: status.color, ring: .ring(status: status.kind), finishColor: status.finishColor)
+                TrackerPortraitOutline(artwork: artwork, barColor: barColor)
+            }
+            .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
+            .scaleEffect(scale, anchor: .topLeading)
+            .offset(x: -origin.x * scale, y: (-TrackerPlateDesign.svgDiscInset - origin.y) * scale)
+            if portrait == nil {
+                TrackerAgentMark(agent: session.agent, shortcutNumber: nil, diameter: side, logoSide: side * TrackerPlateDesign.logoShare)
+            } else {
+                // Its left edge and bottom edge hang `badgeOverhang` outside the disc's.
+                TrackerAgentBadge(agent: session.agent, diameter: badgeDiameter)
+                    .offset(x: -TrackerPlateDesign.badgeOverhang, y: side + TrackerPlateDesign.badgeOverhang - badgeDiameter)
+            }
+        }
+        .frame(width: side, height: side, alignment: .topLeading)
+        .accessibilityHidden(true)
+    }
+}
+
 private extension View {
     /// Sizes a silhouette layer to its canvas plus the margin on every side, offset so the canvas origin stays put.
     func silhouetteFrame(_ canvas: CGSize) -> some View {
@@ -1334,11 +1378,22 @@ struct TrackerPlateText: View {
     var showsSnippet = true
     var showsTime = true
     var showsIDInTab = false
+    /// The plate's right edge from its left, where the Dashboard's pane stretches it; the tracker's is the design's.
+    var plateWidth = TrackerPlateDesign.plateWidth
 
     private var session: TrackerSession { rendered.session }
     private var title: String { showSessionID ? session.id : (session.title.isEmpty ? session.id : session.title) }
     private var snippet: String { TrackerRenderer.snippet(for: session) }
     private var titleColor: NSColor { look.text.color }
+    private var textRightEdge: CGFloat { plateWidth - Space.item }
+    private var textLayout: TrackerPlateTextLayout {
+        TrackerPlateTextLayout(
+            titleX: TrackerMasterPlate.textX,
+            rightEdge: textRightEdge,
+            titleBaseline: TrackerPlateDesign.topLevelTitleBaseline,
+            timeBaseline: TrackerPlateDesign.topLevelTimeBaseline
+        )
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -1347,7 +1402,7 @@ struct TrackerPlateText: View {
                 font: AppFonts.monoSmall,
                 color: TrackerNameplateColor.barLightness(rendered.groupColor),
                 x: TrackerMasterPlate.textX,
-                width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
+                width: textRightEdge - TrackerMasterPlate.textX,
                 baseline: TrackerMasterPlate.projectBaseline
             )
             if showsIDInTab {
@@ -1356,13 +1411,13 @@ struct TrackerPlateText: View {
                     font: AppFonts.monoSmall,
                     color: AppPalette.textMeta,
                     x: TrackerMasterPlate.textX,
-                    width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
+                    width: textRightEdge - TrackerMasterPlate.textX,
                     baseline: TrackerMasterPlate.projectBaseline,
                     alignment: .trailing
                 )
             }
             TrackerElapsedTime(session: session) { time in
-                TrackerPlateTitleRow(title: title, time: showsTime ? time : "", layout: TrackerMasterPlate.textLayout, color: titleColor)
+                TrackerPlateTitleRow(title: title, time: showsTime ? time : "", layout: textLayout, color: titleColor)
             }
             if showsSnippet, !snippet.isEmpty {
                 TrackerPlateLine(
@@ -1370,7 +1425,7 @@ struct TrackerPlateText: View {
                     font: AppFonts.trackerSummary,
                     color: AppPalette.textMeta,
                     x: TrackerMasterPlate.textX,
-                    width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
+                    width: textRightEdge - TrackerMasterPlate.textX,
                     baseline: TrackerMasterPlate.snippetBaseline,
                     castsShadow: true
                 )

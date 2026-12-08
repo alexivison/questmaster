@@ -12,10 +12,7 @@ struct DashboardModelPill: View {
     var body: some View {
         HStack(spacing: DashboardLayout.pillGap) {
             glyph
-            text
-                .font(AppFonts.monoSmall.swiftUI)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            DashboardRuntimeText(parts: parts)
         }
         .padding(.trailing, DashboardLayout.pillPadding)
         .frame(height: DashboardLayout.pillHeight)
@@ -33,8 +30,19 @@ struct DashboardModelPill: View {
         }
         .frame(width: DashboardLayout.pillHeight, height: DashboardLayout.pillHeight)
     }
+}
 
-    /// The parts joined by a dim dot, as one run so it truncates as text does.
+/// `model · effort` in muted text with a dimmer dot, as one run so it truncates as text does.
+struct DashboardRuntimeText: View {
+    let parts: [String]
+
+    var body: some View {
+        text
+            .font(AppFonts.monoSmall.swiftUI)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
     private var text: Text {
         let dot = Text(" \u{00B7} ").foregroundStyle(AppPalette.textMeta.swiftUI)
         return parts.enumerated().reduce(Text("")) { text, entry in
@@ -62,6 +70,8 @@ struct DashboardClockGlyph: View {
 struct DashboardMasterPlate: View {
     let rendered: TrackerRenderedSession
     let projectName: String
+    /// The plate's right edge from its left: the pane stretches the tracker's plate across its width.
+    let width: CGFloat
 
     private typealias Plate = TrackerMasterPlate
     private var session: TrackerSession { rendered.session }
@@ -70,7 +80,7 @@ struct DashboardMasterPlate: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             TrackerNameplateBackground(
-                artwork: Plate.artwork,
+                artwork: TrackerPlateDesign.topLevel(plateWidth: width),
                 rowHeight: Plate.canvasSize.height,
                 color: rendered.groupColor,
                 showsCursor: false,
@@ -87,7 +97,8 @@ struct DashboardMasterPlate: View {
                     showSessionID: false,
                     showsSnippet: false,
                     showsTime: false,
-                    showsIDInTab: true
+                    showsIDInTab: true,
+                    plateWidth: width
                 )
             )
             if portrait == nil {
@@ -103,28 +114,17 @@ struct DashboardMasterPlate: View {
                     .offset(x: Plate.badgeOrigin.x, y: Plate.badgeOrigin.y)
             }
         }
-        .frame(width: Plate.canvasSize.width, height: Plate.canvasSize.height, alignment: .topLeading)
+        .frame(width: width, height: Plate.canvasSize.height, alignment: .topLeading)
     }
 }
 
-/// The state line over a row's text: the clock and how long ago the session last spoke, its state in brackets in the state's colour, and
-/// the turn's time in parentheses while it works.
-struct DashboardStateLine: View {
+/// A session's state in brackets in the state's colour, and the turn's time in parentheses while it works: `[Working](1h30m)`.
+struct DashboardStateTag: View {
     let session: TrackerSession
     let status: TrackerStatusStyle
 
     var body: some View {
-        HStack(spacing: Space.row) {
-            if let spoke = session.lastChatAt {
-                DashboardClockGlyph()
-                // The age moves by the minute.
-                TimelineView(.everyMinute) { context in
-                    Text(DashboardAge.label(since: spoke, now: context.date))
-                        .font(AppFonts.chat.swiftUI)
-                        .foregroundStyle(AppPalette.text.swiftUI)
-                }
-                .fixedSize()
-            }
+        HStack(spacing: 0) {
             Text("[\(status.classification.label.prefix(1).uppercased() + status.classification.label.dropFirst())]")
                 .font(AppFonts.chat.swiftUI)
                 .foregroundStyle(status.color.swiftUI)
@@ -138,6 +138,52 @@ struct DashboardStateLine: View {
                 }
             }
         }
-        .frame(height: DashboardLayout.stateLineHeight, alignment: .leading)
+    }
+}
+
+/// The clock and how long ago the session last spoke: `2d 3h 40m`. Nothing for a session that has not spoken.
+struct DashboardAgeClock: View {
+    let session: TrackerSession
+
+    var body: some View {
+        if let spoke = session.lastChatAt {
+            HStack(spacing: Space.row) {
+                DashboardClockGlyph()
+                // The age moves by the minute.
+                TimelineView(.everyMinute) { context in
+                    Text(DashboardAge.label(since: spoke, now: context.date))
+                        .font(AppFonts.chat.swiftUI)
+                        .foregroundStyle(AppPalette.text.swiftUI)
+                }
+                .fixedSize()
+            }
+        }
+    }
+}
+
+/// A section's header in the pane: its title, a rule out to the right, and a count (or a time) at the right end.
+struct DashboardSectionHeader: View {
+    let title: String
+    var trailing: String?
+
+    var body: some View {
+        HStack(spacing: Space.item) {
+            Text(title)
+                .font(AppFonts.chat.swiftUI)
+                .foregroundStyle(AppPalette.text.swiftUI)
+                .lineLimit(1)
+                .fixedSize()
+            Rectangle()
+                .fill(AppPalette.lineSoftSubtle.swiftUI)
+                .frame(height: Token.Size.divider)
+            if let trailing {
+                Text(trailing)
+                    .font(AppFonts.chat.swiftUI)
+                    .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .frame(height: DashboardLayout.stateLineHeight)
     }
 }

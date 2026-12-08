@@ -94,9 +94,14 @@ enum TrackerPlateDesign {
     static let topLevelTimeBaseline: CGFloat = 31
     static let topLevelSnippetBaseline: CGFloat = 47.5
 
-    static let topLevel = TrackerPlateArtwork(
-        size: topLevelArtSize,
-        shorteningBy: masterBodyShortening,
+    static let topLevel = topLevel(plateWidth: plateWidth)
+
+    /// The master plate with its right edge `plateWidth` from the row's left edge: only the straight runs lengthen or shorten (the
+    /// Dashboard's pane stretches it across its width).
+    static func topLevel(plateWidth: CGFloat) -> TrackerPlateArtwork {
+        TrackerPlateArtwork(
+        size: CGSize(width: plateWidth + Space.row, height: topLevelArtSize.height),
+        shorteningBy: 260 - plateWidth,
         tab: TrackerPlateShapes.masterTab,
         body: TrackerPlateShapes.masterBody,
         titleStrip: TrackerPlateShapes.masterTitleStrip,
@@ -105,7 +110,8 @@ enum TrackerPlateDesign {
         disc: TrackerPlateDisc(center: CGPoint(x: 27.1738, y: 27.1739), radius: 23.5, stroke: 3),
         ornaments: TrackerPlateShapes.masterOrnaments,
         offset: CGSize(width: -svgSlip - svgDiscInset, height: -svgSlip)
-    )
+        )
+    }
 }
 
 /// The health pips on a plate's narration row (`TrackerHealthPips`): ten equal pips with small gaps from the disc's right

@@ -6,30 +6,42 @@ import Foundation
 /// tags); text that is not markdown passes through, snake_case and a lone `*` included.
 public enum DashboardPlainText {
     public static func strip(_ markdown: String) -> String {
+        paragraphs(markdown).joined(separator: " ")
+    }
+
+    /// The same plain text kept as paragraphs: a blank line in the source ends one, and each is one flowing line of words with no
+    /// space before or after it. The detail pane draws these with a gap between them.
+    public static func paragraphs(_ markdown: String) -> [String] {
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
-        var kept: [String] = []
+        var paragraphs: [[String]] = [[]]
         var inFence = false
+        func append(_ text: String) {
+            let words = text.trimmingCharacters(in: .whitespaces)
+            if !words.isEmpty {
+                paragraphs[paragraphs.count - 1].append(words)
+            }
+        }
         for rawLine in lines {
-            let line = String(rawLine)
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let trimmed = String(rawLine).trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
                 inFence.toggle()
                 continue
             }
+            if trimmed.isEmpty {
+                if !paragraphs[paragraphs.count - 1].isEmpty {
+                    paragraphs.append([])
+                }
+                continue
+            }
             if inFence {
-                kept.append(trimmed)
-                continue
+                append(trimmed)
+            } else if !isRule(trimmed), !isTableDivider(trimmed) {
+                append(inline(blockMarkerRemoved(trimmed)))
             }
-            if isRule(trimmed) || isTableDivider(trimmed) {
-                continue
-            }
-            kept.append(inline(blockMarkerRemoved(trimmed)))
         }
-        let joined = kept
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+        return paragraphs
             .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        return replace(spaceRun, in: joined, with: " ")
+            .map { replace(spaceRun, in: $0.joined(separator: " "), with: " ") }
     }
 
     private static func blockMarkerRemoved(_ line: String) -> String {
