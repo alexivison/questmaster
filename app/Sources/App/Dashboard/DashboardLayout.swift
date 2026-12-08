@@ -34,7 +34,8 @@ enum DashboardLayout {
     static let pillHeight: CGFloat = 20
     static let pillPadding = Space.item
     static let pillGap = Space.row
-    static let pillGlyphSide: CGFloat = 10
+    /// The brain in its circle, 12.5 of 20 as the design draws it (10 read as a plus in a circle). Off the 5s on purpose: the design's size.
+    static let pillGlyphDiameter: CGFloat = 12.5
 
     /// The filter bar above the list: the Action chip and the funnel, ending where the pull request column does.
     static let filterBarHeight = ControlHeight.compact

@@ -27,7 +27,7 @@ struct DashboardModelPill: View {
     private var glyph: some View {
         ZStack {
             Circle().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider)
-            if let image = AppIcon.settingsModelsBrain.image(glyphSide: DashboardLayout.pillGlyphSide, tint: AppPalette.muted) {
+            if let image = AppIcon.settingsModelsBrain.image(glyphSide: DashboardLayout.pillGlyphDiameter, tint: AppPalette.muted) {
                 Image(nsImage: image)
             }
         }

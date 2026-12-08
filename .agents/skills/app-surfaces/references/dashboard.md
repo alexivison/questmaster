@@ -31,7 +31,7 @@ list keys.
     for its project tabs, and `/`; Return and `o` open the selected quest as a click does. The modal's delete, edit, start, mark, copy
     and file-row keys (h and l) are not the panel's. Esc in the filter returns to the list (`QuestLogFilter.onLeave`).
   - *Anywhere*: `/` takes the keys to the Quest panel's filter, Esc leaves the page (unchanged; the user will decide later).
-  - Not decided, so not bound: opening a row's pull request from the keyboard.
+  - Not bound on purpose: opening a row's pull request from the keyboard. A detail pane on the right is meant to own the PR keys.
   - The cursor and the pointer are independent: hover moves no cursor, and a click jumps without moving it.
 - **Watch-only.** The one action is the jump: a click on a row calls `attachSession`, which leaves the page and attaches that session. A
   headless worker takes the same path as a click on its Worker Log tag or the tracker's circle, so it switches to its TUI under the same
@@ -51,7 +51,7 @@ list keys.
     left out and the id in the tab) or the worker's (`WorkerItemView` with its time and id left out), then the model pill under it: the
     Worker Log worker tag's text, what the harness reported else what the launch asked for (`WorkerTag.runtime`). The pill is a capsule
     with a `lineSoftSubtle` outline and no fill; a circle (outlined the same, as tall as the capsule) at its leading end holds the muted
-    line brain glyph (`settings-models-brain`); then `model · effort` in muted text with the dot in `textMeta`. Numbers in `DashboardLayout`.
+    line brain glyph (`settings-models-brain`, 12.5 in the 20 circle as the design draws it; at 10 it read as a plus); then `model · effort` in muted text with the dot in `textMeta`. Numbers in `DashboardLayout`.
   - *The text*: the state line (a clock and how long ago the session last spoke, `[State]`, and `(turn time)` while it works), then
     timestamped lines drawn by `WorkerChatLineView`. A master shows its latest message (`TrackerSession.lastMessage`, else
     `narration`) as plain text (`DashboardPlainText`), at most 3 lines. A worker shows its newest Worker Log feed lines in the Worker

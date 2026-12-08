@@ -62,9 +62,16 @@ extension RenderPreview {
         let questFilter = QuestLogFilter()
         questStore.sync(quests: quests, repos: [])
         let page = DashboardPage(groups: groups)
+        // The page's filter bar over the list, with one Action ticked so the chip shows too.
+        let dashboardStore = DashboardStore(calendar: calendar)
+        if let message = WorkerLogAction.allCases.firstIndex(of: .message) {
+            dashboardStore.toggleAction(at: message)
+        }
         let cursorGroupID = page.entries.first { $0.id == cursorRowID }?.groupID
         return HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
             VStack(alignment: .leading, spacing: 0) {
+                DashboardFilterBar(store: dashboardStore)
+                    .padding(.bottom, DashboardLayout.filterBarGap)
                 ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
                     if let session = rendered[entry.id] {
                         DashboardRowView(
