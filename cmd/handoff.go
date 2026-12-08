@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/daemon"
 	"github.com/alexivison/questmaster/internal/session"
@@ -128,4 +129,40 @@ func readHandoffNotes(input io.Reader, file string) (map[string]string, error) {
 		return nil, errors.New("handoff requires a JSON object with session IDs and notes")
 	}
 	return notes, nil
+}
+
+// handoffGateEnsure starts the daemon whose handoff job resolves a pending
+// record. A variable so tests can inject it.
+var handoffGateEnsure = func(ctx context.Context, store *state.Store) error {
+	return ensureHandoffDaemon(ctx, store)
+}
+
+// ensureDaemonOnHandoffGate wraps the commands a pending handoff gates (and their
+// subcommands) so a refusal for a held session also starts the daemon: after a
+// reboot or `qm daemon stop` nothing else would resolve the record. The command's
+// own refusal is returned unchanged; a daemon that will not start is not allowed
+// to hide it.
+func ensureDaemonOnHandoffGate(store *state.Store, commands ...*cobra.Command) {
+	var wrap func(c *cobra.Command)
+	wrap = func(c *cobra.Command) {
+		if run := c.RunE; run != nil {
+			c.RunE = func(cmd *cobra.Command, args []string) error {
+				err := run(cmd, args)
+				if errors.Is(err, state.ErrHandoffInProgress) {
+					ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
+					defer cancel()
+					if ensureErr := handoffGateEnsure(ctx, store); ensureErr != nil {
+						fmt.Fprintf(cmd.ErrOrStderr(), "questmaster: could not start the daemon that resolves the handoff: %v\n", ensureErr)
+					}
+				}
+				return err
+			}
+		}
+		for _, sub := range c.Commands() {
+			wrap(sub)
+		}
+	}
+	for _, c := range commands {
+		wrap(c)
+	}
 }
