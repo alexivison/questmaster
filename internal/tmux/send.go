@@ -2,6 +2,8 @@ package tmux
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -25,6 +27,8 @@ const (
 	sendIdlePoll = 100 * time.Millisecond
 	// sendLockPoll is how often Send retries a send lock another sender holds.
 	sendLockPoll = 20 * time.Millisecond
+	// pasteCleanupTimeout bounds the delete of a paste buffer after a failed paste.
+	pasteCleanupTimeout = 2 * time.Second
 )
 
 var paneIDPattern = regexp.MustCompile(`^%[0-9]+$`)
@@ -61,11 +65,66 @@ func (c *Client) SendWithCheck(ctx context.Context, lockDir, target, text string
 func (c *Client) SendWithPaneCheck(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error) SendResult {
 	ctx, cancel := context.WithTimeout(ctx, c.SendTimeout)
 	defer cancel()
-	err := c.send(ctx, lockDir, target, text, check)
+	err := c.send(ctx, lockDir, target, text, check, c.typeText)
 	return SendResult{Submitted: err == nil, Target: target, Err: err}
 }
 
-func (c *Client) send(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error) error {
+// PasteWithPaneCheck is SendWithPaneCheck, but the text goes in as a bracketed paste
+// (a tmux buffer loaded from stdin, then paste-buffer -p) before Enter, so a pane
+// whose application takes bracketed paste (Claude Code) shows the text exactly, newlines
+// included, as if the user had pasted it. The runner must take stdin (InputRunner).
+// The buffer is deleted whether or not the paste lands.
+func (c *Client) PasteWithPaneCheck(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error) SendResult {
+	ctx, cancel := context.WithTimeout(ctx, c.SendTimeout)
+	defer cancel()
+	err := c.send(ctx, lockDir, target, text, check, c.pasteText)
+	return SendResult{Submitted: err == nil, Target: target, Err: err}
+}
+
+// typeText types text into pane literally.
+func (c *Client) typeText(ctx context.Context, pane, text string) error {
+	if _, err := c.runner.Run(ctx, "send-keys", "-t", pane, "-l", "--", text); err != nil {
+		return fmt.Errorf("send text: %w", err)
+	}
+	return nil
+}
+
+// pasteText loads text into a uniquely named tmux buffer from stdin and pastes it into
+// pane as a bracketed paste. -d deletes the buffer once pasted; any failure deletes it
+// here, on a context that outlives a cancelled send. -r keeps the newlines as they are:
+// paste-buffer would otherwise turn each into a carriage return.
+func (c *Client) pasteText(ctx context.Context, pane, text string) error {
+	input, ok := c.runner.(InputRunner)
+	if !ok {
+		return errors.New("paste text: this tmux runner cannot pass stdin")
+	}
+	name, err := pasteBufferName()
+	if err != nil {
+		return fmt.Errorf("paste text: %w", err)
+	}
+	if _, err := input.RunInput(ctx, text, "load-buffer", "-b", name, "-"); err != nil {
+		return fmt.Errorf("load paste buffer: %w", err)
+	}
+	if _, err := c.runner.Run(ctx, "paste-buffer", "-p", "-r", "-d", "-b", name, "-t", pane); err != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), pasteCleanupTimeout)
+		defer cancel()
+		_, _ = c.runner.Run(cleanup, "delete-buffer", "-b", name)
+		return fmt.Errorf("paste text: %w", err)
+	}
+	return nil
+}
+
+// pasteBufferName is a buffer name no other send shares: a concurrent send to another
+// pane must not paste, or delete, this one's text.
+func pasteBufferName() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return "qm-send-" + hex.EncodeToString(b[:]), nil
+}
+
+func (c *Client) send(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error, put func(ctx context.Context, pane, text string) error) error {
 	deadline, _ := ctx.Deadline()
 	waitCtx, cancel := context.WithDeadline(ctx, deadline.Add(-sendSubmitReserve))
 	defer cancel()
@@ -92,8 +151,8 @@ func (c *Client) send(ctx context.Context, lockDir, target, text string, check f
 		return err
 	}
 
-	if _, err := c.runner.Run(ctx, "send-keys", "-t", pane, "-l", "--", text); err != nil {
-		return fmt.Errorf("send text: %w", err)
+	if err := put(ctx, pane, text); err != nil {
+		return err
 	}
 	select {
 	case <-ctx.Done():

@@ -254,15 +254,22 @@ func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tm
 			return "", err
 		}
 	}
-	msg, indirected, err := prepareMessageWith(message, pointer)
-	if err != nil {
-		return "", err
-	}
-	if indirected {
-		msg = pointerPrefix + msg
-	}
 	client := handle.Client()
-	err = client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, msg, paneCheck(client, m, fromUser, nil)).Err
+	lockDir := state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace())
+	var err error
+	if typedAsUser(m, fromUser) {
+		// The user's words reach a Claude TUI as a bracketed paste, so the transcript shows them.
+		err = client.PasteWithPaneCheck(ctx, lockDir, target, pasteSafe(message), paneCheck(client, m, fromUser, nil)).Err
+	} else {
+		msg, indirected, perr := prepareMessageWith(message, pointer)
+		if perr != nil {
+			return "", perr
+		}
+		if indirected {
+			msg = pointerPrefix + msg
+		}
+		err = client.SendWithPaneCheck(ctx, lockDir, target, msg, paneCheck(client, m, fromUser, nil)).Err
+	}
 	var refusal paneRefusal
 	if fromUser && errors.As(err, &refusal) {
 		return "", &HeldError{Reason: string(refusal)}
@@ -276,6 +283,18 @@ func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tm
 // typing reads as the user. A headless Claude worker has no screen and keeps the socket.
 func typedAsUser(m state.Manifest, fromUser bool) bool {
 	return fromUser && m.AgentName() == "claude" && m.AgentMode() != state.ModeHeadless
+}
+
+// pasteSafe drops the control characters a bracketed paste must not carry: an escape
+// in the text could end the paste early and run the rest as keystrokes. Newlines and
+// tabs stay; a carriage return goes, so CRLF text arrives with plain newlines.
+func pasteSafe(text string) string {
+	return strings.Map(func(r rune) rune {
+		if (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f {
+			return -1
+		}
+		return r
+	}, text)
 }
 
 // errPaneNotAtPrompt means a keystroke fallback found its pane not at its input

@@ -46,14 +46,35 @@ type claudePane struct {
 	screenErr error
 	text      []string
 	enters    int
+	// pastes are the texts loaded into tmux buffers (load-buffer, from stdin), in order;
+	// pasted are the paste-buffer commands, and deleted the delete-buffer ones.
+	pastes  []string
+	loaded  [][]string
+	pasted  [][]string
+	deleted [][]string
+	// pasteErr fails the paste-buffer command.
+	pasteErr error
 	// screenTargets are the targets the screen was read from. A send reads the pane
 	// it types into, by its ID.
 	screenTargets []string
 }
 
 func (p *claudePane) runner() tmux.Runner {
-	return &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
+	return &mockRunner{input: func(stdin string, args []string) {
+		if args[0] == "load-buffer" {
+			p.pastes = append(p.pastes, stdin)
+			p.loaded = append(p.loaded, args)
+		}
+	}, fn: func(_ context.Context, args ...string) (string, error) {
 		switch args[0] {
+		case "load-buffer":
+			return "", nil
+		case "paste-buffer":
+			p.pasted = append(p.pasted, args)
+			return "", p.pasteErr
+		case "delete-buffer":
+			p.deleted = append(p.deleted, args)
+			return "", nil
 		case "has-session":
 			return "", nil
 		case "list-panes":
@@ -118,8 +139,8 @@ func createJumpedWorker(t *testing.T, store *state.Store) {
 // requireNoKeys fails when the pane was typed into at all.
 func requireNoKeys(t *testing.T, pane *claudePane) {
 	t.Helper()
-	if len(pane.text) != 0 || pane.enters != 0 {
-		t.Fatalf("keys typed into a pane not at its prompt: text %q, enter %d", pane.text, pane.enters)
+	if len(pane.text) != 0 || pane.enters != 0 || len(pane.pastes) != 0 || len(pane.pasted) != 0 {
+		t.Fatalf("keys typed into a pane not at its prompt: text %q, pastes %q, enter %d", pane.text, pane.pastes, pane.enters)
 	}
 }
 
