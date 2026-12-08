@@ -636,6 +636,11 @@ func TestIntegrationPasteLandsIntactAsABracketedPaste(t *testing.T) {
 		t.Fatalf("PasteWithPaneCheck = %+v", result)
 	}
 
+	// Checked while the pane still runs: the server exits with its last session.
+	if buffers := mustRun(t, runner, "list-buffers"); buffers != "" {
+		t.Fatalf("paste buffers left behind: %q", buffers)
+	}
+
 	// End of input makes cat flush what it read.
 	mustRun(t, runner, "send-keys", "-t", pane, "C-d")
 
@@ -644,9 +649,6 @@ func TestIntegrationPasteLandsIntactAsABracketedPaste(t *testing.T) {
 	got := waitForFile(t, out, len(want))
 	if got != want {
 		t.Fatalf("pane read %q, want %q", got, want)
-	}
-	if buffers := mustRun(t, runner, "list-buffers"); buffers != "" {
-		t.Fatalf("paste buffers left behind: %q", buffers)
 	}
 }
 
