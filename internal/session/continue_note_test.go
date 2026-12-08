@@ -1,6 +1,8 @@
 package session
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -104,6 +106,97 @@ func TestContinueWithANoteRecordsTheRelaunch(t *testing.T) {
 			}
 			if noteStaged(t, svc, id) {
 				t.Error("the consumed note is still staged")
+			}
+		})
+	}
+}
+
+// A Continue that fails after marking the note's launch ID leaves the note
+// staged, and the next Continue submits it: a launch ID on the manifest is not
+// proof that the pane was launched with the note.
+func TestFailedContinueKeepsTheNoteForTheNextOne(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deadPane bool
+	}{
+		{name: "tmux session gone"},
+		{name: "agent process exited", deadPane: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, runner := setupService(t)
+			id := noteWorker(t, svc, runner, tc.deadPane, "handoff-B")
+
+			failing := true
+			orig := runner.defaultHandler
+			runner.fn = func(ctx context.Context, args ...string) (string, error) {
+				if failing && len(args) > 0 && args[0] == "respawn-pane" {
+					failing = false
+					return "", errors.New("transient tmux failure")
+				}
+				return orig(ctx, args...)
+			}
+			if _, err := svc.Continue(t.Context(), id); err == nil {
+				t.Fatal("the first Continue succeeded; want the injected failure")
+			}
+			if !noteStaged(t, svc, id) {
+				t.Fatal("the failed Continue dropped the staged note")
+			}
+
+			from := len(runner.calls)
+			if _, err := svc.Continue(t.Context(), id); err != nil {
+				t.Fatalf("second Continue: %v", err)
+			}
+			if !launchedWithNote(runner, from) {
+				t.Fatal("the second Continue did not carry the note")
+			}
+			m, err := svc.Store.Read(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.AgentLaunchID != "handoff-B" {
+				t.Errorf("launch ID = %q, want the note's handoff-B", m.AgentLaunchID)
+			}
+			if noteStaged(t, svc, id) {
+				t.Error("the submitted note is still staged")
+			}
+		})
+	}
+}
+
+// A note whose submission was recorded is not submitted again, even if the file
+// is still there (a crash between the record and its removal).
+func TestContinueDoesNotSubmitARecordedNoteTwice(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deadPane bool
+	}{
+		{name: "tmux session gone"},
+		{name: "agent process exited", deadPane: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, runner := setupService(t)
+			id := noteWorker(t, svc, runner, tc.deadPane, "handoff-C")
+			if _, err := svc.Continue(t.Context(), id); err != nil {
+				t.Fatalf("Continue: %v", err)
+			}
+			// The new conversation reported its ID, and the process stopped again; the
+			// note file survived.
+			if err := svc.Store.Update(id, func(m *state.Manifest) { m.Agents[0].ResumeID = "conversation-2" }); err != nil {
+				t.Fatal(err)
+			}
+			stageNote(t, svc, id, "handoff-C", "carry on with the parser")
+			delete(runner.sessions, id)
+			delete(runner.deadPanes, runner.sessionPane(id))
+
+			from := len(runner.calls)
+			if _, err := svc.Continue(t.Context(), id); err != nil {
+				t.Fatalf("second Continue: %v", err)
+			}
+			if launchedWithNote(runner, from) {
+				t.Error("the note was submitted twice")
+			}
+			if noteStaged(t, svc, id) {
+				t.Error("the recorded note was not removed")
 			}
 		})
 	}

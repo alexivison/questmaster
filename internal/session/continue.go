@@ -433,7 +433,7 @@ func (s *Service) continueHandoffNote(m state.Manifest) (state.HandoffNote, erro
 	if err != nil {
 		return state.HandoffNote{}, err
 	}
-	if note.LaunchID != "" && note.LaunchID == m.AgentLaunchID {
+	if note.LaunchID != "" && note.LaunchID == m.ExtraString(noteSubmittedKey) {
 		return state.HandoffNote{}, s.Store.ClearHandoffNote(m.SessionID)
 	}
 	return note, nil
@@ -629,7 +629,7 @@ func (s *Service) recordResume(sessionID string, l continueLaunch, agentExit str
 		}
 		m2.AgentPath = l.agentPath
 		if note.Note != "" {
-			// the conversation is new: keep the IDs markHandoffLaunch set
+			m2.SetExtra(noteSubmittedKey, note.LaunchID)
 		} else {
 			for _, info := range l.agentResume {
 				if info.provider != nil {
