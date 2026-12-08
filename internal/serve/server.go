@@ -29,6 +29,7 @@ const (
 	topicWorkerFeed        = "worker_feed"
 	topicPullRequests      = "pull_requests"
 	topicInstructionsRead  = "instructions.read"
+	topicLastMessage       = "last_message"
 )
 
 // Request is one JSON line sent by a client.
@@ -103,6 +104,8 @@ func (s *Server) HandleRequest(ctx context.Context, req Request) Envelope {
 		data, err = s.pullRequests(req)
 	case topicInstructionsRead:
 		data, err = s.instructionsRead(req)
+	case topicLastMessage:
+		data, err = s.lastMessage(req)
 	case "pr.refresh":
 		data, err = s.refreshPullRequests(ctx, req)
 	case "tmux.routes":
@@ -232,6 +235,8 @@ func errorEnvelope(id json.RawMessage, err error) Envelope {
 // errorCode returns the code a client can act on for err, or "".
 func errorCode(err error) string {
 	switch {
+	case errors.Is(err, errSessionNotFound):
+		return "session_not_found"
 	case errors.Is(err, state.ErrInstructionsConflict):
 		return "instructions_conflict"
 	case errors.Is(err, state.ErrInstructionsTooLarge):

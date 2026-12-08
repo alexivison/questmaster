@@ -1,0 +1,8 @@
+{
+  "id": "last-message-request",
+  "method": "last_message",
+  "data": {
+    "session_id": "qm-demo"
+  },
+  "protocol_version": 4
+}

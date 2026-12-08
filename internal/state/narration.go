@@ -18,16 +18,30 @@ func CapNarration(text string) string {
 	return line
 }
 
-// lastMessageRunes bounds the latest assistant text a tracker row carries.
-const lastMessageRunes = 1000
+// LastMessageRunes bounds the latest assistant text hook state keeps, in full for a
+// reader that asks for it (the serve last_message topic).
+const LastMessageRunes = 32000
 
-// CapLastMessage is the text a tracker row carries for the agent's latest assistant
-// text: trimmed, line breaks kept (as \n), cut to lastMessageRunes runes with an
+// LastMessagePreviewRunes bounds the latest assistant text a tracker row carries.
+const LastMessagePreviewRunes = 1000
+
+// CapLastMessage is the text hook state keeps for the agent's latest assistant
+// text: trimmed, line breaks kept (as \n), cut to LastMessageRunes runes with an
 // ellipsis.
 func CapLastMessage(text string) string {
 	text = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"))
-	if runes := []rune(text); len(runes) > lastMessageRunes {
-		return string(runes[:lastMessageRunes-3]) + "..."
+	return capRunes(text, LastMessageRunes)
+}
+
+// LastMessagePreview is the stored text cut to LastMessagePreviewRunes runes with an
+// ellipsis: what a tracker row carries.
+func LastMessagePreview(text string) string {
+	return capRunes(text, LastMessagePreviewRunes)
+}
+
+func capRunes(text string, limit int) string {
+	if runes := []rune(text); len(runes) > limit {
+		return string(runes[:limit-3]) + "..."
 	}
 	return text
 }

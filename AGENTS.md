@@ -139,8 +139,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `questmaster status <id>`
   and each `questmaster workers` entry carry the same five keys.
   Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, omitted outside active work (additive).
-  Tracker rows may carry `last_message` `{text, at}`: the agent's latest `say` or final `message` text (all three
-  harnesses; never thinking, tools or errors), line breaks kept, redacted, 1000 runes at most (additive).
+  Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest `say`/`message`;
+  request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).
   Tracker rows, `qm status` and `qm workers` entries may carry `compacting` `{since, trigger: manual|auto}` while an
   agent compacts (`state` is untouched); the feed has kind `compact` (additive; `tmux-lifecycle` `references/compaction.md`).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never `state.jsonl` (storage
