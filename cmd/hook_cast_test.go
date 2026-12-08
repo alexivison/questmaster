@@ -56,8 +56,12 @@ func TestAddChatEntryKeepsLastMessageNewlinesAndCapsIt(t *testing.T) {
 		t.Fatalf("last message = %q at %v", pane.LastMessage, pane.LastMessageAt)
 	}
 	addChatEntryAt(&state.StateEvent{Ts: time.Unix(2, 0)}, &pane, "say", strings.Repeat("a", 1500), time.Time{})
-	if utf8.RuneCountInString(pane.LastMessage) != 1000 || !strings.HasSuffix(pane.LastMessage, "...") {
-		t.Fatalf("last message has %d runes, want 1000 ending in an ellipsis", utf8.RuneCountInString(pane.LastMessage))
+	if utf8.RuneCountInString(pane.LastMessage) != 1500 {
+		t.Fatalf("last message has %d runes, want 1500 kept whole", utf8.RuneCountInString(pane.LastMessage))
+	}
+	addChatEntryAt(&state.StateEvent{Ts: time.Unix(3, 0)}, &pane, "say", strings.Repeat("a", state.LastMessageRunes+500), time.Time{})
+	if utf8.RuneCountInString(pane.LastMessage) != state.LastMessageRunes || !strings.HasSuffix(pane.LastMessage, "...") {
+		t.Fatalf("last message has %d runes, want %d ending in an ellipsis", utf8.RuneCountInString(pane.LastMessage), state.LastMessageRunes)
 	}
 }
 
