@@ -171,7 +171,7 @@ final class TrackerPortraitStatusNSView: NSView {
     var geometry: TrackerPortraitStatusGeometry? { applied?.geometry }
     var ringMode: TrackerPortraitRing? { applied?.ring }
     /// The running animations, nil when absent. Tests read them to check what animates when.
-    var spinAnimation: CABasicAnimation? { spinner.spinAnimation }
+    var spinAnimation: CAKeyframeAnimation? { spinner.spinAnimation }
     var exitAnimation: CAAnimation? { exit.animation(forKey: Self.exitKey) }
     /// The ring's pulse while compacting, nil under Reduce Motion or with no window.
     var pulseAnimation: CAAnimation? { ring.animation(forKey: Self.pulseKey) }
@@ -288,14 +288,8 @@ final class TrackerPortraitStatusNSView: NSView {
     /// easing. All three layers start on the same clock, so they breathe together.
     private func startPulse() {
         let start = CACurrentMediaTime()
-        func breath(from: Float, to: Float) -> CABasicAnimation {
-            let animation = CABasicAnimation(keyPath: "opacity")
-            animation.fromValue = from
-            animation.toValue = to
-            animation.duration = TrackerCompactingOverlay.pulsePeriod / 2
-            animation.autoreverses = true
-            animation.repeatCount = .infinity
-            animation.timingFunction = Motion.breathingTimingFunction
+        func breath(from: Float, to: Float) -> CAKeyframeAnimation {
+            let animation = Motion.breath(from: Double(from), to: Double(to), period: TrackerCompactingOverlay.pulsePeriod)
             animation.beginTime = start
             return animation
         }

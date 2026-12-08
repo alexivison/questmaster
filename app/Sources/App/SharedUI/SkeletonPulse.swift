@@ -48,7 +48,7 @@ final class SkeletonPulseView<Content: View>: NSView {
     }
 
     /// The breath while it runs, nil when it doesn't. Tests read it.
-    var pulseAnimation: CABasicAnimation? { layer?.animation(forKey: SkeletonMotion.animationKey) as? CABasicAnimation }
+    var pulseAnimation: CAKeyframeAnimation? { layer?.animation(forKey: SkeletonMotion.animationKey) as? CAKeyframeAnimation }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -77,14 +77,8 @@ final class SkeletonPulseView<Content: View>: NSView {
         guard !reduceMotion, next.inWindow else {
             return
         }
-        let breath = CABasicAnimation(keyPath: "opacity")
-        breath.fromValue = from
-        breath.toValue = to
-        breath.duration = SkeletonMotion.period
-        breath.timingFunction = Motion.breathingTimingFunction
-        breath.autoreverses = true
-        breath.repeatCount = .infinity
-        layer.add(breath, forKey: SkeletonMotion.animationKey)
+        // `period` is one way, so a whole breath takes two.
+        layer.add(Motion.breath(from: from, to: to, period: SkeletonMotion.period * 2), forKey: SkeletonMotion.animationKey)
     }
 }
 

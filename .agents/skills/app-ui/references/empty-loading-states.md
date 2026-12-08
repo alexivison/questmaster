@@ -14,7 +14,7 @@
 - A list still loading is a skeleton: a ghost of the real thing, in its own shapes and palette (a Watcher row's before its first poll is ghost bars only, the tracker's is
   `TrackerNameplateBackground`'s plates with no text, status or portrait, the Settings picker's is `fieldChrome`, the
   terminal's is `SkeletonBar` lines), breathing in `SkeletonPulse`. That is one Core Animation fade of the layer SwiftUI drew
-  the ghost on, `SkeletonMotion.period` (1.6s) each way on `Motion.breathingTimingFunction`, only while in a window, still
+  the ghost on, `SkeletonMotion.period` (1.6s) each way as a `Motion.breath` (stepped, `motion.md`), only while in a window, still
   under Reduce Motion (read through `Motion.reducesMotion`, not SwiftUI's environment, so the self-tests' override applies):
   SwiftUI never animates a skeleton, so nothing redraws while the terminal shares the main thread.
 - The tracker follows the runtime connection's typed state (`ConnectionState`, on the store's snapshot, decided in Core

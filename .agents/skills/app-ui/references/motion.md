@@ -13,9 +13,9 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   `Motion.timingFunction` is its Core Animation and AppKit form, `Motion.animation(_:after:)` its SwiftUI form, and
   `MotionEasing.eased` the same curve for a transition stepped by hand (the dock column).
 - **One breathing easing**, for a continuous animation that eases up and back (the cast bar's
-  pulse): ease in and out, the Bézier (0.42, 0, 0.58, 1), the system's `.easeInEaseOut`. `Motion.breathingTimingFunction`
-  is its Core Animation form (numbers in `MotionEasing.breathingControlPoints`). A one-shot never takes it, and a pulse
-  takes no other curve; a new continuous animation (a skeleton's breath) uses it too.
+  pulse): ease in and out, the Bézier (0.42, 0, 0.58, 1), the system's `.easeInEaseOut` (numbers in
+  `MotionEasing.breathingControlPoints`). `Motion.breath` is its Core Animation form, drawn in steps (below). A one-shot
+  never takes it, and a pulse takes no other curve; a new continuous animation (a skeleton's breath) uses it too.
 - **Reduce Motion is read once**, in `Motion.reducesMotion` (a var, so a self-test can set it). Under it every step is 0:
   `Motion.animation` returns nil (the change lands at once), `Motion.configure` gives an AppKit context no duration, and
   Core Animation code checks `Motion.reducesMotion()` and adds no animation (a duration of 0 means "the default" there). A
@@ -47,6 +47,13 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   animations (`SpinnerRing`/`WorkingSpinner`, the cast bar's fill, pulse and shimmer, the skeleton
   pulses, the compacting portrait's pulse) keep their own periods, named as a `period` or a duration learned at runtime, and are outside the steps. An
   animation that ends, even one of those views' (a flash, an exit, a crossfade), takes a step.
+- **A continuous animation is drawn in steps.** While a Core Animation loop eases between two values, the window server
+  composes the display on every refresh (120 a second on a ProMotion display) for as long as it runs, however small the
+  layer. So a continuous animation is a discrete `CAKeyframeAnimation` that holds each of a list of values in turn,
+  `MotionLoop.stepsPerSecond` (30) of them a second (`MotionLoop`, Core): `Motion.lap` for an endless turn or sweep at an
+  even pace (the spinner, the shimmer), `Motion.breath` for an endless up-and-back on the breathing easing (the pulses,
+  the skeletons), `Motion.run` for one long run that holds its end (the cast bar's fill, with no more steps than the
+  pixels it crosses). A view never builds an endless animation itself. One-shots stay eased: they end within a step.
 - **A new transition** picks `fast` or `standard`; a step is added to `MotionStep` only for a new pace the app doesn't have
   yet, never a one-off number.
 - **Selected-session panel:** the disc's icon is the class portrait; a shell, tmux or orphan session shows the shell
@@ -71,9 +78,11 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   sweep, flash, transition, glide, unroll) assigned a non-zero literal, typed or inferred (`let fadeTime = 0.4`); it
   comes from a step. A continuous animation names its `period`.
 - **raw-easing**: any `CAMediaTimingFunction(` (by name or control points) or `.timingCurve(` outside the token layer.
-  A one-shot takes `Motion.timingFunction`, a pulse `Motion.breathingTimingFunction`. There is no exception by file or by
-  neighbouring line, and no file list: a finite animation and a continuous one are held to the same three rules, and a
-  continuous one passes them by naming its `period` and taking the breathing token.
+  A one-shot takes `Motion.timingFunction`. There is no exception by file or by neighbouring line: a finite animation
+  and a continuous one are held to the same rules, and a continuous one passes them by naming its `period`.
+- **raw-loop**: an endless animation built outside the token layer (`repeatCount = .infinity`, `.repeatForever(`,
+  `autoreverses = true`). It takes `Motion.lap` or `Motion.breath`. The one exception is the sprite player
+  (`Tracker/TrackerAvatar.swift`), whose loops are frames held in turn already.
 
 The scan reads lines, so a duration passed through a helper's parameter isn't seen.
 

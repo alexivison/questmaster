@@ -38,6 +38,15 @@ public enum MotionEasing {
 
     /// The curve's progress at `time` (0 to 1, clamped), for a transition stepped by hand.
     public static func eased(_ time: Double) -> Double {
+        progress(at: time, on: controlPoints)
+    }
+
+    /// The breathing curve's progress at `time` (0 to 1, clamped), for a breath drawn in steps (`MotionLoop`).
+    public static func breathed(_ time: Double) -> Double {
+        progress(at: time, on: breathingControlPoints)
+    }
+
+    private static func progress(at time: Double, on curve: (x1: Double, y1: Double, x2: Double, y2: Double)) -> Double {
         guard time > 0 else { return 0 }
         guard time < 1 else { return 1 }
         // Find the parameter whose x is `time`, then read y there.
@@ -45,18 +54,57 @@ public enum MotionEasing {
         var high = 1.0
         for _ in 0..<24 {
             let middle = (low + high) / 2
-            if bezier(middle, controlPoints.x1, controlPoints.x2) < time {
+            if bezier(middle, curve.x1, curve.x2) < time {
                 low = middle
             } else {
                 high = middle
             }
         }
-        return bezier((low + high) / 2, controlPoints.y1, controlPoints.y2)
+        return bezier((low + high) / 2, curve.y1, curve.y2)
     }
 
     /// One axis of a cubic Bézier from 0 to 1 with control values `first` and `second`, at parameter `t`.
     private static func bezier(_ t: Double, _ first: Double, _ second: Double) -> Double {
         let inverse = 1 - t
         return 3 * inverse * inverse * t * first + 3 * inverse * t * t * second + t * t * t
+    }
+}
+
+/// A continuous animation drawn in steps (.agents/skills/app-ui/references/motion.md). While a Core Animation loop eases
+/// between two values, the window server composes the display on every refresh (120 a second on a ProMotion display),
+/// however small the layer that moves. A loop that holds each of a list of values in turn has the display composed only
+/// when the value changes. The endless loops (the spinner, the pulses, the cast bar's shimmer) and the cast bar's fill,
+/// which runs as long as a tool does, take their values from here.
+public enum MotionLoop {
+    /// How many times a second a stepped animation changes its value.
+    public static let stepsPerSecond: Double = 30
+
+    /// How many steps `duration` seconds take: at least one, and no more than `limit` (the distinct values there are to
+    /// show: a slide's pixels).
+    public static func stepCount(duration: TimeInterval, limit: Int? = nil) -> Int {
+        let steps = max(Int((duration * stepsPerSecond).rounded(.up)), 1)
+        return limit.map { max(min(steps, $0), 1) } ?? steps
+    }
+
+    /// One lap from `from` towards `to` in `count` even steps, starting on `from` and stopping one step short of `to`:
+    /// a lap that repeats reaches `to` as the next one starts (a turn, a sweep).
+    public static func lap(from: Double, to: Double, count: Int) -> [Double] {
+        let count = max(count, 1)
+        return (0..<count).map { from + (to - from) * Double($0) / Double(count) }
+    }
+
+    /// One breath in `count` steps: from `from` up to `to` and back, each half on the breathing easing.
+    public static func breath(from: Double, to: Double, count: Int) -> [Double] {
+        let count = max(count, 1)
+        return (0..<count).map { step in
+            let time = Double(step) / Double(count)
+            return from + (to - from) * MotionEasing.breathed(time < 0.5 ? time * 2 : 2 - time * 2)
+        }
+    }
+
+    /// One run from `from` to `to` in `count` even steps, ending on `to`.
+    public static func run(from: Double, to: Double, count: Int) -> [Double] {
+        let count = max(count, 1)
+        return (1...count).map { from + (to - from) * Double($0) / Double(count) }
     }
 }

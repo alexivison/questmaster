@@ -56,7 +56,7 @@ final class SpinnerRingNSView: NSView {
     }
 
     /// The turn while it runs, nil when it doesn't. Tests read it.
-    var spinAnimation: CABasicAnimation? { spinner.spinAnimation }
+    var spinAnimation: CAKeyframeAnimation? { spinner.spinAnimation }
     /// Whether the ring holds still and full (Reduce Motion) instead of turning.
     var holdsStill: Bool { !still.isHidden }
 
