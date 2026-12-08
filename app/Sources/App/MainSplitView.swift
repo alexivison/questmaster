@@ -49,6 +49,8 @@ final class MainSplitView: NSView {
     private var panes: [NSView] = []
     /// The action bar header over the terminal column, laid out and animated with the panes.
     private var header: NSView?
+    /// The Dashboard page, over the panes and under the header.
+    private var dashboard: NSView?
     private let defaultPreferredDockFraction = DockWidthPreference.storedFraction()
     private var preferredDockFraction = DockWidthPreference.storedFraction()
     private var dockWidthMode: RightDockWidthMode = .standard
@@ -70,11 +72,26 @@ final class MainSplitView: NSView {
         let firstDividerFrame: NSRect
         let secondDividerFrame: NSRect
         let dockWidth: CGFloat
+        /// Where the Dashboard stands while it shows: the area under the header with no tracker and no dock. The header takes the
+        /// full width then (`headerFrame`). The panes keep their own frames, so the terminal isn't resized under the page and
+        /// leaving it puts everything back as it was.
+        let dashboardFrame: NSRect
     }
 
     var isZenMode = false {
         didSet {
             guard isZenMode != oldValue else {
+                return
+            }
+            applyCanonicalLayout()
+        }
+    }
+
+    /// Whether the Dashboard page shows: it covers the terminal, and the tracker and the dock are hidden. The panes keep their
+    /// own layout, so leaving the page restores it exactly.
+    var isDashboardMode = false {
+        didSet {
+            guard isDashboardMode != oldValue else {
                 return
             }
             applyCanonicalLayout()
@@ -121,6 +138,15 @@ final class MainSplitView: NSView {
         needsLayout = true
     }
 
+    /// Adds the Dashboard page above the panes. Call before `setHeader`, which stays above it.
+    func setDashboard(_ view: NSView) {
+        dashboard?.removeFromSuperview()
+        dashboard = view
+        view.isHidden = true
+        addSubview(view)
+        needsLayout = true
+    }
+
     /// Adds the header above every pane, so its shadow falls on the terminal.
     func setHeader(_ view: NSView) {
         header?.removeFromSuperview()
@@ -145,7 +171,7 @@ final class MainSplitView: NSView {
             return
         }
         currentDockWidth = layout.dockWidth
-        if animated, !isZenMode, window != nil {
+        if animated, !isZenMode, !isDashboardMode, window != nil {
             animate(to: layout)
         } else {
             apply(layout)
@@ -181,7 +207,7 @@ final class MainSplitView: NSView {
 
     /// Widens (or, negative, narrows) the viewer by `step`, a share of the window.
     func nudgeDockWidth(by step: Double) {
-        guard !isZenMode, dockVisible, dockWidthMode == .standard else {
+        guard !isZenMode, !isDashboardMode, dockVisible, dockWidthMode == .standard else {
             return
         }
         preferredDockFraction = ShellSplitLayoutPlanner.resizedDockFraction(
@@ -216,7 +242,8 @@ final class MainSplitView: NSView {
                 dockFrame: .zero,
                 firstDividerFrame: .zero,
                 secondDividerFrame: .zero,
-                dockWidth: 0
+                dockWidth: 0,
+                dashboardFrame: .zero
             )
         }
         guard let planned = ShellSplitLayoutPlanner.layout(
@@ -232,24 +259,34 @@ final class MainSplitView: NSView {
 
         let cell = cellMetricsProvider?() ?? .unavailable
         let layout = TerminalCellSnapping.applying(to: planned, cell: cell, dockVisible: dockVisible)
+        let page = ShellSplitLayoutPlanner.layout(
+            size: ShellSplitSize(width: Double(bounds.width), height: Double(bounds.height)),
+            metrics: ShellMetrics.splitLayoutMetrics,
+            trackerVisible: false,
+            dockVisible: false,
+            preferredDockFraction: preferredDockFraction,
+            dockWidthMode: dockWidthMode
+        )
 
         return CanonicalLayout(
             trackerFrame: nsRect(layout.trackerFrame),
-            headerFrame: nsRect(layout.headerFrame),
+            headerFrame: nsRect(isDashboardMode ? (page?.headerFrame ?? layout.headerFrame) : layout.headerFrame),
             terminalFrame: nsRect(layout.terminalFrame),
             dockFrame: nsRect(layout.dockFrame),
             firstDividerFrame: nsRect(layout.firstDividerFrame),
             secondDividerFrame: nsRect(layout.secondDividerFrame),
-            dockWidth: CGFloat(layout.dockWidth)
+            dockWidth: CGFloat(layout.dockWidth),
+            dashboardFrame: nsRect(page?.terminalFrame ?? layout.terminalFrame)
         )
     }
 
     private func apply(_ layout: CanonicalLayout) {
         layoutAnimationGeneration += 1
         isAnimatingCanonicalLayout = false
-        let showTracker = trackerVisible && !isZenMode
-        let showDock = dockVisible && !isZenMode
+        let showTracker = trackerVisible && !isZenMode && !isDashboardMode
+        let showDock = dockVisible && !isZenMode && !isDashboardMode
         header?.isHidden = isZenMode
+        dashboard?.isHidden = !isDashboardMode
         panes[0].isHidden = !showTracker
         panes[2].isHidden = !showDock
         firstDivider.isHidden = true
@@ -264,6 +301,9 @@ final class MainSplitView: NSView {
         setPaneFrame(panes[2], layout.dockFrame)
         if let header {
             setPaneFrame(header, layout.headerFrame)
+        }
+        if let dashboard {
+            setPaneFrame(dashboard, layout.dashboardFrame)
         }
     }
 
@@ -359,14 +399,14 @@ final class MainSplitView: NSView {
     }
 
     private func beginDockResize() {
-        guard !isZenMode, dockVisible, dockWidthMode == .standard else {
+        guard !isZenMode, !isDashboardMode, dockVisible, dockWidthMode == .standard else {
             return
         }
         dockDragStartWidth = currentDockWidth
     }
 
     private func resizeDock(deltaX: CGFloat) {
-        guard !isZenMode, dockVisible, dockWidthMode == .standard else {
+        guard !isZenMode, !isDashboardMode, dockVisible, dockWidthMode == .standard else {
             return
         }
         preferredDockFraction = ShellSplitLayoutPlanner.resizedDockFraction(
@@ -381,7 +421,7 @@ final class MainSplitView: NSView {
     }
 
     private func commitDockResize() {
-        guard !isZenMode, dockVisible, dockWidthMode == .standard else {
+        guard !isZenMode, !isDashboardMode, dockVisible, dockWidthMode == .standard else {
             return
         }
         commitDockFraction()

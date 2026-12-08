@@ -20,6 +20,7 @@ final class ShellWindowController {
         let dockChromeModel: DockChromeModel
         let trackerEffectExecutor: TrackerEffectExecutor
         let modalHost: InWindowModalHost
+        let dashboardHosting: DashboardHostingView
     }
 
     private let runtimeStore: RuntimeStore
@@ -30,6 +31,7 @@ final class ShellWindowController {
     private let newQuestPresenter: NewQuestSheetPresenter
     private let settingsPresenter: SettingsSheetPresenter
     private let destructiveConfirmationPresenter: DestructiveConfirmationPresenter
+    private let dashboard: DashboardWiring
 
     private var handles: Handles?
 
@@ -41,7 +43,8 @@ final class ShellWindowController {
         newSessionPresenter: NewSessionSheetPresenter,
         newQuestPresenter: NewQuestSheetPresenter,
         settingsPresenter: SettingsSheetPresenter,
-        destructiveConfirmationPresenter: DestructiveConfirmationPresenter
+        destructiveConfirmationPresenter: DestructiveConfirmationPresenter,
+        dashboard: DashboardWiring
     ) {
         self.runtimeStore = runtimeStore
         self.workerChatStore = workerChatStore
@@ -51,6 +54,7 @@ final class ShellWindowController {
         self.newQuestPresenter = newQuestPresenter
         self.settingsPresenter = settingsPresenter
         self.destructiveConfirmationPresenter = destructiveConfirmationPresenter
+        self.dashboard = dashboard
     }
 
     @discardableResult
@@ -114,6 +118,18 @@ final class ShellWindowController {
         splitView.trackerVisible = navigation.trackerVisible
         splitView.setDockVisible(navigation.dockVisible, animated: false)
 
+        let dashboardHosting = DashboardHostingView(rootView: DashboardRootView(
+            runtime: runtimeStore,
+            store: dashboard.store,
+            questStore: dashboard.questStore,
+            questFilter: dashboard.questFilter,
+            onJump: dashboard.onJump,
+            onOpenPullRequest: dashboard.onOpenPullRequest,
+            onOpenQuest: dashboard.onOpenQuest
+        ))
+        // The split view sets the page's frame; its content mustn't push back on it.
+        dashboardHosting.sizingOptions = []
+        splitView.setDashboard(dashboardHosting)
         splitView.setHeader(actionBar)
 
         let root = ShellRootContainerView(splitView: splitView)
@@ -146,7 +162,8 @@ final class ShellWindowController {
             terminalHost: terminalHost,
             dockChromeModel: dockChromeModel,
             trackerEffectExecutor: trackerEffectExecutor,
-            modalHost: modalHost
+            modalHost: modalHost,
+            dashboardHosting: dashboardHosting
         )
         self.handles = handles
 

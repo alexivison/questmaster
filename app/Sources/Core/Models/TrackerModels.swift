@@ -263,6 +263,23 @@ private struct WireExchange: Decodable {
     let at: String
 }
 
+/// A master's latest message to the user: the text it said and when. Unlike `narration`, it is the whole message, which
+/// the Dashboard shows with its markdown stripped.
+public struct TrackerMessage: Equatable {
+    public var text: String
+    public var at: Date
+
+    public init(text: String, at: Date) {
+        self.text = text
+        self.at = at
+    }
+}
+
+private struct WireMessage: Decodable {
+    let text: String
+    let at: String
+}
+
 /// The part of a row's `health` object the tracker reads; the rest of it is for other clients.
 private struct WireHealth: Decodable {
     let score: Double?
@@ -303,6 +320,9 @@ public struct TrackerSession: Decodable, Equatable {
     /// The session's latest message from its master or report to its master, nil when it has none. Unlike `lastChatAt`,
     /// status and action entries don't change it.
     public var lastExchange: TrackerExchange?
+    /// The master's latest message (text and time), nil when the row carries none: workers never do, and an older daemon
+    /// sends none.
+    public var lastMessage: TrackerMessage?
     /// The sub-agents the session has running. Only Claude reports them; any other agent is 0.
     public var activeSubagents: Int
     /// The session's health, 0 (hand off) to 1 (fresh); nil when the row reports none.
@@ -349,6 +369,7 @@ public struct TrackerSession: Decodable, Equatable {
         piProgress: String = "",
         cast: TrackerCast? = nil,
         lastExchange: TrackerExchange? = nil,
+        lastMessage: TrackerMessage? = nil,
         activeSubagents: Int = 0,
         healthScore: Double? = nil,
         healthScoreReason: String = "",
@@ -386,6 +407,7 @@ public struct TrackerSession: Decodable, Equatable {
         self.piProgress = piProgress
         self.cast = cast
         self.lastExchange = lastExchange
+        self.lastMessage = lastMessage
         self.activeSubagents = activeSubagents
         self.healthScore = healthScore
         self.healthScoreReason = healthScoreReason
@@ -421,6 +443,7 @@ public struct TrackerSession: Decodable, Equatable {
         case pi_progress
         case cast
         case last_exchange
+        case last_message
         case active_subagents
         case health
         case mode
@@ -481,6 +504,10 @@ public struct TrackerSession: Decodable, Equatable {
         let wireExchange = try container.decodeIfPresent(WireExchange.self, forKey: .last_exchange)
         lastExchange = wireExchange.flatMap { wire in
             TrackerSession.parseInstant(wire.at).map { TrackerExchange(kind: wire.kind, at: $0) }
+        }
+        let wireMessage = try? container.decodeIfPresent(WireMessage.self, forKey: .last_message)
+        lastMessage = wireMessage.flatMap { wire in
+            TrackerSession.parseInstant(wire.at).map { TrackerMessage(text: wire.text, at: $0) }
         }
         activeSubagents = try container.decodeIfPresent(Int.self, forKey: .active_subagents) ?? 0
         let wireHealth = try? container.decodeIfPresent(WireHealth.self, forKey: .health)

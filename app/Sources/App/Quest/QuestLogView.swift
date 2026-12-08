@@ -234,8 +234,10 @@ extension InWindowModalStack {
 // MARK: - List
 
 /// One row per visible quest, newest first. A tagged row shows its chips under the title.
-private struct QuestLogList: View {
+struct QuestLogList: View {
     let store: QuestLogStore
+    /// Called with a quest's id after a click selects it; the Dashboard's panel opens the Quest Log on it.
+    var onActivate: ((String) -> Void)?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -306,7 +308,10 @@ private struct QuestLogList: View {
                     .padding(.top, (QuestLogMetrics.titleHeight - QuestLogMetrics.markSize) / 2)
             }
         }
-        .onTapGesture { store.select(quest.id) }
+        .onTapGesture {
+            store.select(quest.id)
+            onActivate?(quest.id)
+        }
     }
 
     private func chipRow(_ names: [String]) -> some View {

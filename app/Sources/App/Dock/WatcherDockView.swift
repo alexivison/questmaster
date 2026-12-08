@@ -138,6 +138,8 @@ private extension CILook {
 struct WatcherRow: View {
     let row: PullRequestDisplayRow
     let look: RowLook
+    /// The row's margin to the edges of the space it is given: the dock's own inset, or none where the caller insets it (the Dashboard).
+    var horizontalInset = WatcherMetrics.inset
     let action: () -> Void
 
     private typealias Metrics = WatcherMetrics
@@ -161,7 +163,7 @@ struct WatcherRow: View {
             .stateRow(look, cornerRadius: Metrics.cornerRadius)
             .onTapGesture(perform: action)
         }
-        .padding(.horizontal, Metrics.inset)
+        .padding(.horizontal, horizontalInset)
         .help(row.repoLabel)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.numberLabel) \(row.title)")

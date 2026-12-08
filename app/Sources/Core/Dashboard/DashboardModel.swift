@@ -1,0 +1,242 @@
+import Foundation
+
+/// One timestamped text block of a Dashboard row: a line as the Worker Log draws it (`WorkerChatLine`: its time column, then
+/// its runs), and the most text lines it may take.
+public struct DashboardTextLine: Equatable, Identifiable {
+    public let line: WorkerChatLine
+    public let lineLimit: Int
+
+    public var id: String { line.id }
+
+    public init(line: WorkerChatLine, lineLimit: Int) {
+        self.line = line
+        self.lineLimit = lineLimit
+    }
+}
+
+public enum DashboardRowKind: Equatable {
+    case master
+    case worker
+}
+
+/// One session's row: its plate's session, the text beside it, the model it runs on, and the pull requests it watches.
+public struct DashboardRow: Equatable, Identifiable {
+    public let session: TrackerSession
+    public let kind: DashboardRowKind
+    public let lines: [DashboardTextLine]
+    /// The model and then the effort the Worker Log's worker tag names (`WorkerTag.runtime`): what the harness reported,
+    /// else what the launch asked for. Empty when neither is known.
+    public let runtime: [String]
+    public let pullRequests: [PullRequestDisplayRow]
+
+    public var id: String { session.id }
+
+    public init(session: TrackerSession, kind: DashboardRowKind, lines: [DashboardTextLine], runtime: [String], pullRequests: [PullRequestDisplayRow]) {
+        self.session = session
+        self.kind = kind
+        self.lines = lines
+        self.runtime = runtime
+        self.pullRequests = pullRequests
+    }
+
+    /// The pill's text: model and effort, `·` between.
+    public var runtimeLabel: String { runtime.joined(separator: " \u{00B7} ") }
+}
+
+/// A master's row and its workers' rows under it.
+public struct DashboardGroup: Equatable, Identifiable {
+    /// The name of the repo the tracker lists the master under: the plate's tab.
+    public let projectName: String
+    public let master: DashboardRow
+    public let workers: [DashboardRow]
+
+    public var id: String { master.id }
+
+    public init(projectName: String, master: DashboardRow, workers: [DashboardRow]) {
+        self.projectName = projectName
+        self.master = master
+        self.workers = workers
+    }
+
+    public var rows: [DashboardRow] { [master] + workers }
+}
+
+public struct DashboardPage: Equatable {
+    public let groups: [DashboardGroup]
+
+    public init(groups: [DashboardGroup]) {
+        self.groups = groups
+    }
+
+    public var isEmpty: Bool { groups.isEmpty }
+    public var masterIDs: [String] { groups.map(\.id) }
+}
+
+/// What the Dashboard lists, decided from the tracker and the reads: one group per master in the tracker's order, its
+/// workers under it, each row with its text and the pull requests it owns. The App draws it and jumps to a clicked row.
+public enum DashboardModel {
+    /// A row's text takes at most this many lines in all: a master's message, or a worker's newest feed entries.
+    public static let textLineBudget = 3
+    /// A worker's row shows this many of its newest feed entries at most.
+    public static let workerEntryLimit = 3
+
+    /// - `repos`: the tracker's, whose order the groups follow. A worker whose master the tracker does not list has no group.
+    /// - `pullRequests`: every row any master's read returned; a PR two reads both returned counts once.
+    /// - `workerLines`: each worker's newest feed lines, oldest first, by worker id.
+    public static func build(
+        repos: [TrackerRepo],
+        pullRequests: [PullRequestRow],
+        workerLines: [String: [WorkerChatLine]],
+        calendar: Calendar = .autoupdatingCurrent
+    ) -> DashboardPage {
+        let sessions = repos.flatMap(TrackerShellSection.plateSessions(in:))
+        let masters = repos.flatMap { repo in
+            TrackerShellSection.plateSessions(in: repo)
+                .filter { SessionRoleKind(role: $0.role) == .master }
+                .map { (session: $0, projectName: repo.name) }
+        }
+        let workersByMaster = Dictionary(grouping: sessions.filter { SessionRoleKind(role: $0.role) == .worker }, by: \.parentID)
+        let onPage = Set(masters.map(\.session.id)).union(masters.flatMap { workersByMaster[$0.session.id] ?? [] }.map(\.id))
+        let owned = Dictionary(grouping: assignments(of: pullRequests, onPage: onPage), by: \.owner)
+
+        func pullRows(for session: TrackerSession) -> [PullRequestDisplayRow] {
+            PullRequestDisplayRow.make(from: (owned[session.id] ?? []).map(\.row), selectedSessionID: nil, sessions: [])
+        }
+        let groups = masters.map { (master, projectName) in
+            DashboardGroup(
+                projectName: projectName,
+                master: DashboardRow(
+                    session: master,
+                    kind: .master,
+                    lines: masterLines(of: master, calendar: calendar),
+                    runtime: runtime(of: master),
+                    pullRequests: pullRows(for: master)
+                ),
+                workers: (workersByMaster[master.id] ?? []).map { worker in
+                    DashboardRow(
+                        session: worker,
+                        kind: .worker,
+                        lines: workerTextLines(from: workerLines[worker.id] ?? []),
+                        runtime: runtime(of: worker),
+                        pullRequests: pullRows(for: worker)
+                    )
+                }
+            )
+        }
+        return DashboardPage(groups: groups)
+    }
+
+    // MARK: - Pull requests
+
+    struct Assignment {
+        let row: PullRequestRow
+        let owner: String
+    }
+
+    /// Each PR once, on the session that watches it. With more than one watcher on the page the newest `added_at` takes it
+    /// (a tie goes to the watcher listed first); a PR no session on the page watches shows nowhere.
+    static func assignments(of rows: [PullRequestRow], onPage: Set<String>) -> [Assignment] {
+        var order: [String] = []
+        var byKey: [String: [PullRequestRow]] = [:]
+        for row in rows {
+            if byKey[row.key] == nil {
+                order.append(row.key)
+            }
+            byKey[row.key, default: []].append(row)
+        }
+        return order.compactMap { key in
+            let reads = byKey[key] ?? []
+            // Two masters' reads of one PR each list the watchers in their own scope; together they are all of them.
+            let candidates = merged(watchers: reads.flatMap(\.watchers)).filter { onPage.contains($0.sessionID) }
+            guard let newest = candidates.enumerated().max(by: { lhs, rhs in
+                let left = instant(lhs.element.addedAt), right = instant(rhs.element.addedAt)
+                return left == right ? lhs.offset > rhs.offset : left < right
+            })?.element else {
+                return nil
+            }
+            return Assignment(row: reads[0], owner: newest.sessionID)
+        }
+    }
+
+    private static func merged(watchers: [PullRequestRow.Watcher]) -> [PullRequestRow.Watcher] {
+        var seen = Set<String>()
+        return watchers.filter { seen.insert($0.sessionID).inserted }
+    }
+
+    private static let fractionalInstant: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    private static let plainInstant = ISO8601DateFormatter()
+
+    private static func instant(_ raw: String) -> Date {
+        fractionalInstant.date(from: raw) ?? plainInstant.date(from: raw) ?? .distantPast
+    }
+
+    // MARK: - Text
+
+    private static func runtime(of session: TrackerSession) -> [String] {
+        WorkerTag(worker: session, title: session.title).runtime
+    }
+
+    /// A master's text: its latest message, else its narration, as plain text in one block clamped to the budget. Its time is the
+    /// message's own, or the row's last chat time for a narration (the narration itself carries none).
+    public static func masterLines(of master: TrackerSession, calendar: Calendar) -> [DashboardTextLine] {
+        let source: String = master.lastMessage?.text ?? master.narration
+        let sentAt: Date? = master.lastMessage?.at ?? master.lastChatAt
+        let text = DashboardPlainText.strip(source)
+        guard !text.isEmpty else {
+            return []
+        }
+        let line = WorkerChatLine(
+            id: "message-\(master.id)",
+            time: sentAt.map { timeLabel($0, calendar: calendar) } ?? "",
+            agent: master.agent,
+            segments: [WorkerChatSegment(text, .normal)],
+            workerID: master.id,
+            action: .message,
+            kind: .speech,
+            showsName: false
+        )
+        return [DashboardTextLine(line: line, lineLimit: textLineBudget)]
+    }
+
+    /// A worker's text: its newest entries, at most `workerEntryLimit`, sharing `textLineBudget` lines. Every entry takes one
+    /// line, and the lines left go to the newest entry the Worker Log would cut (its text, a report or the orders), so a short
+    /// run of status and cast lines is one line each and a lone message takes all three.
+    public static func workerTextLines(from lines: [WorkerChatLine]) -> [DashboardTextLine] {
+        let entries = Array(lines.suffix(workerEntryLimit))
+        guard !entries.isEmpty else {
+            return []
+        }
+        var limits = entries.map { _ in 1 }
+        if let newestCut = entries.lastIndex(where: { $0.kind.compactLimit != nil }) {
+            limits[newestCut] += max(0, textLineBudget - entries.count)
+        }
+        return zip(entries, limits).map { DashboardTextLine(line: $0, lineLimit: $1) }
+    }
+
+    private static func timeLabel(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+}
+
+/// How long ago a session last said something, as the row's clock shows it: `2d 3h 40m`, `3h 40m` or `40m`, the smallest unit a
+/// minute. Under a minute it is `0m`.
+public enum DashboardAge {
+    public static func label(since date: Date, now: Date) -> String {
+        let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
+        let days = minutes / (24 * 60)
+        let hours = (minutes / 60) % 24
+        let rest = minutes % 60
+        if days > 0 {
+            return "\(days)d \(hours)h \(rest)m"
+        }
+        if hours > 0 {
+            return "\(hours)h \(rest)m"
+        }
+        return "\(rest)m"
+    }
+}

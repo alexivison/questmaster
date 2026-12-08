@@ -1324,12 +1324,16 @@ private struct TrackerLiveElapsedTime<Content: View>: View {
 }
 
 /// The master plate's text, drawn in the background over the portrait: the project name in its tab, the title and
-/// the elapsed time on the title strip, and the snippet on the band below, as the SVG sets them.
-private struct TrackerPlateText: View {
+/// the elapsed time on the title strip, and the snippet on the band below, as the SVG sets them. The Dashboard's plate leaves
+/// the snippet and the time out (its row shows both beside the plate) and puts the session id in the tab, right-aligned.
+struct TrackerPlateText: View {
     let rendered: TrackerRenderedSession
     let projectName: String
     let look: RowLook
     let showSessionID: Bool
+    var showsSnippet = true
+    var showsTime = true
+    var showsIDInTab = false
 
     private var session: TrackerSession { rendered.session }
     private var title: String { showSessionID ? session.id : (session.title.isEmpty ? session.id : session.title) }
@@ -1346,10 +1350,21 @@ private struct TrackerPlateText: View {
                 width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
                 baseline: TrackerMasterPlate.projectBaseline
             )
-            TrackerElapsedTime(session: session) { time in
-                TrackerPlateTitleRow(title: title, time: time, layout: TrackerMasterPlate.textLayout, color: titleColor)
+            if showsIDInTab {
+                TrackerPlateLine(
+                    text: session.id,
+                    font: AppFonts.monoSmall,
+                    color: AppPalette.textMeta,
+                    x: TrackerMasterPlate.textX,
+                    width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
+                    baseline: TrackerMasterPlate.projectBaseline,
+                    alignment: .trailing
+                )
             }
-            if !snippet.isEmpty {
+            TrackerElapsedTime(session: session) { time in
+                TrackerPlateTitleRow(title: title, time: showsTime ? time : "", layout: TrackerMasterPlate.textLayout, color: titleColor)
+            }
+            if showsSnippet, !snippet.isEmpty {
                 TrackerPlateLine(
                     text: snippet,
                     font: AppFonts.trackerSummary,
