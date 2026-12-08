@@ -26,13 +26,16 @@ Pi and Codex keep their fallback as it was, with no screen read, except for `ses
 ## A send from the user (`session.send`)
 
 The Battle Report sends the user's own words through `message.Service.SendUser` (serve mutation
-`session.send` `{session_id, text}`, reply `{session_id, delivery, reason?}`). The text is tagged
-`[FROM:external]`, the tag a headless worker's open question takes as the user's answer. The native
+`session.send` `{session_id, text}`, reply `{session_id, delivery, reason?}`). The text goes as typed, with
+no `[FROM:...]` tag. Beside it, in process only, the native message carries `agent.InboxMessage.FromUser`:
+a headless Pi or Codex worker's open question takes it as the user's answer (`mayAnswer`), as it takes
+`[FROM:external]` from `qm send` in a shell; untagged text without the flag is an ordinary message, and
+the user's text reaches the launcher exactly as typed. The native
 inbox is tried first (`accepted`). On the keystroke fallback every harness reads its screen, Claude, Pi
 and Codex alike (`paneCheck` with `every`; `tuiscreen.Refusal(harness, screen)`), and a screen it does
 not positively know as an idle, empty input box is a refusal. A refusal types nothing and returns
 `delivery: ""` with the check's `reason` (a `*message.HeldError`, turned into the reply, not an error).
-Text over 200 characters goes by a file, with a pointer that says it is the user's message to act on.
+Text over 200 characters goes by a file, with a pointer in the user's voice ("My message is in <path>...").
 An unknown session is `session_not_found`; empty text, a plain terminal session and a session whose
 tmux session is gone are errors. Tests: `internal/message/send_user_test.go`,
 `internal/serve/session_send_test.go`.

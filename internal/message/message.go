@@ -107,10 +107,11 @@ type UserSend struct {
 }
 
 // SendUser sends the user's own words to a session's agent, master or worker, as
-// Relay does: tagged [FROM:external], the tag a headless worker's open question takes
-// as the user's answer. The native socket takes it first. A keystroke fallback types only after the
-// screen check passes, for every harness; when it fails, nothing is typed and the
-// reply is held with the check's reason.
+// typed: with no sender tag. The native message carries a flag instead
+// (agent.InboxMessage.FromUser), which a headless worker's open question takes as the
+// user's answer, as it takes [FROM:external] from a shell. The native socket takes it
+// first. A keystroke fallback types only after the screen check passes, for every
+// harness; when it fails, nothing is typed and the reply is held with the check's reason.
 func (s *Service) SendUser(ctx context.Context, id, text string) (UserSend, error) {
 	if !state.IsValidSessionID(id) {
 		return UserSend{}, fmt.Errorf("invalid session id: %q", id)
@@ -133,8 +134,7 @@ func (s *Service) SendUser(ctx context.Context, id, text string) (UserSend, erro
 	if err != nil {
 		return UserSend{}, fmt.Errorf("resolve agent pane in %q: %w", id, err)
 	}
-	const prefix = "[FROM:external] "
-	delivery, err := s.deliverWith(ctx, m, handle, target, prefix+text, userPointer, prefix, true)
+	delivery, err := s.deliverWith(ctx, m, handle, target, text, userPointer, "", true)
 	var held *HeldError
 	if errors.As(err, &held) {
 		return UserSend{Reason: held.Reason}, nil
@@ -187,8 +187,15 @@ func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message str
 }
 
 func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m state.Manifest, target, text string, beforeSend func() error) error {
+	return s.nativeDeliverAs(ctx, client, m, target, text, beforeSend, false)
+}
+
+// nativeDeliverAs is nativeDeliver; fromUser marks text as the user's own words, sent
+// with no sender tag (agent.InboxMessage.FromUser).
+func (s *Service) nativeDeliverAs(ctx context.Context, client *tmux.Client, m state.Manifest, target, text string, beforeSend func() error, fromUser bool) error {
 	return agent.SpecOf(m.AgentName()).Runtime.Send(ctx, agent.InboxMessage{
 		Manifest: m,
+		FromUser: fromUser,
 		PaneIdentity: func(ctx context.Context) (int, string, error) {
 			return client.PaneIdentity(ctx, target)
 		},
@@ -205,11 +212,12 @@ func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxrout
 	return s.deliverWith(ctx, m, handle, target, message, pointer, pointerPrefix, false)
 }
 
-// deliverWith is deliver, where strict makes a keystroke fallback read the screen for
-// every harness, not only Claude, and a refusal comes back as a *HeldError.
-func (s *Service) deliverWith(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, strict bool) (Delivery, error) {
+// deliverWith is deliver, where fromUser is a send of the user's own words (SendUser):
+// the native message carries the user flag, and a keystroke fallback reads the screen
+// for every harness, not only Claude, and returns a refusal as a *HeldError.
+func (s *Service) deliverWith(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, fromUser bool) (Delivery, error) {
 	return s.withDeliveryLock(ctx, m, func(current state.Manifest) (Delivery, error) {
-		return s.deliverToPane(ctx, current, handle, target, message, pointer, pointerPrefix, strict)
+		return s.deliverToPane(ctx, current, handle, target, message, pointer, pointerPrefix, fromUser)
 	})
 }
 
@@ -238,8 +246,8 @@ func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send f
 	return delivered, err
 }
 
-func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, strict bool) (Delivery, error) {
-	if err := s.nativeDeliver(ctx, handle.Client(), m, target, message, nil); err == nil {
+func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, fromUser bool) (Delivery, error) {
+	if err := s.nativeDeliverAs(ctx, handle.Client(), m, target, message, nil, fromUser); err == nil {
 		return DeliveryAccepted, nil
 	} else if !errors.Is(err, agent.ErrInboxUnavailable) {
 		return "", err
@@ -252,9 +260,9 @@ func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tm
 		msg = pointerPrefix + msg
 	}
 	client := handle.Client()
-	err = client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, msg, paneCheck(client, m, strict, nil)).Err
+	err = client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, msg, paneCheck(client, m, fromUser, nil)).Err
 	var refusal paneRefusal
-	if strict && errors.As(err, &refusal) {
+	if fromUser && errors.As(err, &refusal) {
 		return "", &HeldError{Reason: string(refusal)}
 	}
 	return keystrokeDelivery(err)
@@ -728,10 +736,10 @@ func relayPointer(path string) string {
 	return "Read and follow the instructions in " + path + ". Act on them now, then report back with results."
 }
 
-// userPointer points at a long message the user wrote. It says whose words they
-// are and that they are to be acted on, which peerPointer does not.
+// userPointer points at a long message the user wrote, in the user's voice: the pointer
+// is typed as the message would have been, and says to act on it, which peerPointer does not.
 func userPointer(path string) string {
-	return "The user's message is in " + path + ". Read it and act on it."
+	return "My message is in " + path + ". Read it and act on it."
 }
 
 func peerPointer(path string) string {

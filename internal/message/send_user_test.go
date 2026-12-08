@@ -11,8 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"context"
+
+	"github.com/alexivison/questmaster/internal/launcher"
 )
 
 // idle screens of the three harnesses, drawn to the layouts tuiscreen.Refusal reads.
@@ -62,7 +65,7 @@ func TestSendUserReadsTheScreenOfEveryHarnessBeforeTyping(t *testing.T) {
 					if got != (UserSend{Delivery: DeliverySubmitted}) {
 						t.Fatalf("SendUser = %+v, want submitted", got)
 					}
-					if len(pane.text) != 1 || pane.text[0] != "[FROM:external] hello" || pane.enters != 1 {
+					if len(pane.text) != 1 || pane.text[0] != "hello" || pane.enters != 1 {
 						t.Fatalf("typed text %q, enter %d", pane.text, pane.enters)
 					}
 					return
@@ -87,7 +90,7 @@ func TestSendUserWorksOnAMasterToo(t *testing.T) {
 	}
 }
 
-func TestSendUserLongTextGoesByFileAndSaysItIsTheUsers(t *testing.T) {
+func TestSendUserLongTextGoesByFileInTheUsersVoice(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	store := setupStore(t)
 	createJumpedWorker(t, store)
@@ -97,7 +100,7 @@ func TestSendUserLongTextGoesByFileAndSaysItIsTheUsers(t *testing.T) {
 	if err != nil || got.Delivery != DeliverySubmitted {
 		t.Fatalf("SendUser = %+v, %v; want submitted", got, err)
 	}
-	if len(pane.text) != 1 || !strings.HasPrefix(pane.text[0], "[FROM:external] The user's message is in ") {
+	if len(pane.text) != 1 || !strings.HasPrefix(pane.text[0], "My message is in ") {
 		t.Fatalf("typed text %q, want the pointer to the user's message file", pane.text)
 	}
 	path := relayFilePathFromPointer(t, pane.text[0])
@@ -189,7 +192,47 @@ func TestSendUserNativeSocketIsAccepted(t *testing.T) {
 		t.Fatalf("SendUser = %+v, %v; want accepted", got, err)
 	}
 	frame := <-received
-	if !strings.Contains(frame.Message.Content, "[FROM:external] hello") || len(sent) != 0 {
+	if !strings.Contains(frame.Message.Content, "\nhello\n") || strings.Contains(frame.Message.Content, "[FROM:") || len(sent) != 0 {
 		t.Fatalf("frame = %+v, tmux = %v", frame, sent)
+	}
+}
+
+// A message from the user reaches a headless Pi worker as typed, with no tag.
+func TestSendUserToAHeadlessPiWorkerCarriesNoTag(t *testing.T) {
+	f := newHeadlessPiFixture(t, true)
+	serveLauncher(t, f.runtime, func(string) (launcher.Response, error) {
+		return launcher.Response{OK: true}, nil // no question is open
+	})
+	got := f.acknowledge("accepted")
+	sent, err := f.svc.SendUser(t.Context(), f.id, "hello")
+	if err != nil || sent != (UserSend{Delivery: DeliveryAccepted}) {
+		t.Fatalf("SendUser = %+v, %v; want accepted", sent, err)
+	}
+	if msg := <-got; msg != "hello" {
+		t.Fatalf("frame = %q, want the text as typed", msg)
+	}
+	if len(*f.sent) != 0 {
+		t.Fatalf("a headless worker was typed into: %v", *f.sent)
+	}
+}
+
+// The user answers an open question of a headless Pi worker from the app, with no tag.
+func TestSendUserAnswersAnOpenQuestion(t *testing.T) {
+	f := newHeadlessPiFixture(t, true)
+	texts := serveLauncher(t, f.runtime, func(string) (launcher.Response, error) {
+		return launcher.Response{OK: true, Answered: true}, nil
+	})
+	frames := f.acknowledge("accepted")
+	sent, err := f.svc.SendUser(t.Context(), f.id, "green")
+	if err != nil || sent != (UserSend{Delivery: DeliveryAccepted}) {
+		t.Fatalf("SendUser = %+v, %v; want accepted", sent, err)
+	}
+	if len(*texts) != 1 || (*texts)[0] != "answer:green" {
+		t.Fatalf("the launcher was offered %q, want the bare answer", *texts)
+	}
+	select {
+	case msg := <-frames:
+		t.Fatalf("an answer also reached Pi as a message: %q", msg)
+	case <-time.After(150 * time.Millisecond):
 	}
 }

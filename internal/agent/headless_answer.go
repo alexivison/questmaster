@@ -31,17 +31,21 @@ var senderTag = regexp.MustCompile(`^\[(MASTER|FROM|WORKER):([^\]\s]*)\]\s*`)
 //
 // Only the worker's own master and the user answer: a message tagged [MASTER:id]
 // for the worker's parent (a send or a broadcast from that master) or
-// [FROM:external] (no sender, as from the app). A message from another worker, a
+// [FROM:external] (no sender, as from a shell), or the user flag (as from the app). A message from another worker, a
 // peer master, or an automatic alert is an ordinary message and the question
 // stays open.
 func offerToOpenQuestion(ctx context.Context, msg InboxMessage) (handled bool, err error) {
 	if msg.Manifest.AgentMode() != state.ModeHeadless {
 		return false, nil
 	}
-	if !mayAnswer(msg.Manifest, msg.Text) {
+	if !mayAnswer(msg) {
 		return false, nil
 	}
-	text := strings.TrimSpace(senderTag.ReplaceAllString(msg.Text, ""))
+	text := msg.Text
+	if !msg.FromUser { // the user's own text is exactly as typed
+		text = senderTag.ReplaceAllString(text, "")
+	}
+	text = strings.TrimSpace(text)
 	if text == "" || len(text) > launcher.MaxTextBytes {
 		return false, nil
 	}
@@ -54,10 +58,15 @@ func offerToOpenQuestion(ctx context.Context, msg InboxMessage) (handled bool, e
 	return launcher.Answer(ctx, dir, text)
 }
 
-// mayAnswer reports whether the sender tag on text names the worker's master or
-// the user.
-func mayAnswer(worker state.Manifest, text string) bool {
-	tag := senderTag.FindStringSubmatch(text)
+// mayAnswer reports whether msg is from the worker's master or the user: it carries the
+// user flag, or a sender tag that names the worker's master or [FROM:external]. Untagged
+// text without the flag is not.
+func mayAnswer(msg InboxMessage) bool {
+	if msg.FromUser {
+		return true
+	}
+	worker := msg.Manifest
+	tag := senderTag.FindStringSubmatch(msg.Text)
 	if tag == nil {
 		return false
 	}

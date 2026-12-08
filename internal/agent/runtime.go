@@ -132,7 +132,12 @@ var ErrInboxUnavailable = errors.New("native delivery unavailable")
 // InboxMessage addresses a session and pane already resolved by the caller.
 // The adapter calls BeforeSend just before submission when it is supplied.
 type InboxMessage struct {
-	Manifest     state.Manifest
+	Manifest state.Manifest
+	// FromUser says Text is the user's own words, sent as typed with no sender tag
+	// (message.Service.SendUser). A headless worker's open question takes it as the
+	// user's answer, as it takes a [FROM:external] tag. It is set only in process: an
+	// untagged text without it is an ordinary message.
+	FromUser     bool
 	PaneIdentity func(context.Context) (int, string, error)
 	Text         string
 	BeforeSend   func() error
