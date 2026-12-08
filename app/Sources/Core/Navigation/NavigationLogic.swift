@@ -49,6 +49,8 @@ public enum CommandChordRoute: Equatable {
     case modal
     case shell
     case dock(DockPanelKeyRoute)
+    /// The Dashboard page: all four chords move the keys between its areas (`DashboardNavigator.moveArea`).
+    case dashboard
     case passThrough
 }
 

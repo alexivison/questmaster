@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its Quest panel, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView() -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -61,13 +61,29 @@ extension RenderPreview {
         let questStore = QuestLogStore()
         let questFilter = QuestLogFilter()
         questStore.sync(quests: quests, repos: [])
+        let page = DashboardPage(groups: groups)
+        // The page's filter bar over the list, with one Action ticked so the chip shows too.
+        let dashboardStore = DashboardStore(calendar: calendar)
+        if let message = WorkerLogAction.allCases.firstIndex(of: .message) {
+            dashboardStore.toggleAction(at: message)
+        }
+        let cursorGroupID = page.entries.first { $0.id == cursorRowID }?.groupID
         return HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
-            VStack(alignment: .leading, spacing: DashboardLayout.groupSpacing) {
-                ForEach(groups) { group in
-                    DashboardGroupView(group: group, rendered: rendered, onJump: { _ in }, onOpenPullRequest: { _ in })
+            VStack(alignment: .leading, spacing: 0) {
+                DashboardFilterBar(store: dashboardStore)
+                    .padding(.bottom, DashboardLayout.filterBarGap)
+                ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
+                    if let session = rendered[entry.id] {
+                        DashboardRowView(
+                            entry: entry, rendered: session, isCursor: entry.id == cursorRowID,
+                            groupContainsCursor: entry.groupID == cursorGroupID, areaFocused: true,
+                            followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
+                            onJump: { _ in }, onOpenPullRequest: { _ in }
+                        )
+                    }
                 }
             }
-            DashboardQuestPanel(store: questStore, filter: questFilter, onOpenQuest: { _ in })
+            DashboardQuestPanel(store: questStore, filter: questFilter, hasKeys: false, onOpenQuest: { _ in })
         }
         .padding(DashboardLayout.inset)
         .background(AppPalette.window.swiftUI)

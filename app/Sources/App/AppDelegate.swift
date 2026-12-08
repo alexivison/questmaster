@@ -52,7 +52,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         store: pullRequestStore,
         client: { [weak self] in self?.workerFeedClient }
     )
-    private let dashboardStore = DashboardStore()
+    /// Its filter sets the Worker Log's app-wide Action ticks, so it holds the log's own store.
+    private lazy var dashboardStore = DashboardStore(appLog: workerChatStore)
     /// The Dashboard's Quest panel keeps its own tab, filter and list, apart from the Quest Log modal's.
     private let dashboardQuestStore = QuestLogStore()
     private let dashboardQuestFilter = QuestLogFilter()
@@ -70,6 +71,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         settingsPresenter: settingsPresenter,
         destructiveConfirmationPresenter: destructiveConfirmationPresenter,
         dashboard: DashboardWiring(
+            navigation: navigation,
             store: dashboardStore,
             questStore: dashboardQuestStore,
             questFilter: dashboardQuestFilter,
@@ -219,11 +221,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         )
         menuController.installCommandKeyMonitor(CommandKeyActions(
             focusRegionLeft: CommandKeyAction(
-                handles: { [weak self] in self?.commandChordRoute(.left) == .shell },
+                handles: { [weak self] in self?.takesShellChord(.left) == true },
                 run: { [weak self] in self?.focusRegionLeft() }
             ),
             focusRegionRight: CommandKeyAction(
-                handles: { [weak self] in self?.commandChordRoute(.right) == .shell },
+                handles: { [weak self] in self?.takesShellChord(.right) == true },
                 run: { [weak self] in self?.focusRegionRight() }
             ),
             focusDockTop: dockPanelKeyAction(.top),
@@ -348,8 +350,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onShowTracker = { [weak self] in self?.toggleTracker() }
         handles.actionBar.onHideTracker = { [weak self] in self?.hideTracker() }
         handles.actionBar.onToggleDashboard = { [weak self] in self?.toggleDashboard() }
-        handles.dashboardHosting.onLeave = { [weak self] in self?.toggleDashboard() }
-        handles.dashboardHosting.onFocusFilter = { [weak self] in self?.dashboardQuestFilter.focus() }
+        handles.dashboardHosting.onPress = { [weak self] press in self?.handleDashboardPress(press) }
         dashboardQuestFilter.onChange = { [weak self] in self?.syncDashboardQuests() }
         dashboardQuestFilter.onMoveSelection = { [weak self] command in _ = self?.dashboardQuestStore.handle(command) }
         dashboardQuestFilter.onLeave = { [weak self] in
@@ -575,7 +576,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     /// Reads for the Dashboard while it shows, and keeps its Quest panel current.
     private func syncDashboard() {
         let isVisible = navigation.isDashboardMode
-        dashboardController.sync(repos: runtimeStore.snapshot.tracker.repos, isVisible: isVisible)
+        dashboardController.sync(
+            repos: runtimeStore.snapshot.tracker.repos,
+            isVisible: isVisible,
+            attachedSessionID: runtimeStore.currentTerminalSessionID
+        )
         if isVisible {
             syncDashboardQuests()
         }
@@ -590,6 +595,32 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             projects: tracker.projects,
             filter: dashboardQuestFilter.search
         )
+    }
+
+    /// A plain key on the page: the navigator moves the cursor or the Quest panel's list and says what is left for the app to do.
+    private func handleDashboardPress(_ press: Keymap.KeyPress) {
+        switch dashboardStore.navigator.handle(press, quests: dashboardQuestStore) {
+        case .none:
+            break
+        case .leave:
+            toggleDashboard()
+        case .focusFilter:
+            dashboardQuestFilter.focus()
+        case .jump(let sessionID):
+            attachSession(sessionID)
+        case .openQuest(let questID):
+            openQuestLog(on: questID)
+        }
+    }
+
+    /// ⇧⌘H, J, K and L on the page move the keys between its areas, as in the terminal view they move them between regions and dock
+    /// panels. The page takes the keys back from the Quest panel's filter.
+    private func moveDashboardArea(_ direction: NavigationDirection) {
+        guard navigation.isDashboardMode, InWindowModalStack.shared.isEmpty else {
+            return
+        }
+        dashboardStore.navigator.moveArea(direction)
+        focusCoordinator.focusCurrentRegion()
     }
 
     /// Shows the Dashboard, or leaves it for the layout it hid.
@@ -807,11 +838,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         guard InWindowModalStack.shared.isEmpty else {
             return
         }
+        if navigation.isDashboardMode {
+            moveDashboardArea(.left)
+            return
+        }
         focusCoordinator.focusRegionLeft()
     }
 
     @objc private func focusRegionRight() {
         guard InWindowModalStack.shared.isEmpty else {
+            return
+        }
+        if navigation.isDashboardMode {
+            moveDashboardArea(.right)
             return
         }
         focusCoordinator.focusRegionRight()
@@ -1057,15 +1096,32 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         navigation.commandChordRoute(direction, panels: dockPanels)
     }
 
+    /// Whether ⇧⌘K or ⇧⌘J is the dock's or the Dashboard's rather than the terminal's.
+    private func takesPanelChord(_ direction: NavigationDirection) -> Bool {
+        switch commandChordRoute(direction) {
+        case .dock, .dashboard: return true
+        case .modal, .shell, .passThrough: return false
+        }
+    }
+
+    /// Whether ⇧⌘H or ⇧⌘L is the shell's (a region focus) or the Dashboard's (an area focus) rather than the terminal's.
+    private func takesShellChord(_ direction: NavigationDirection) -> Bool {
+        let route = commandChordRoute(direction)
+        return route == .shell || route == .dashboard
+    }
+
     /// The key monitor's entry for a panel's chord: Core decides whether the press is the dock's; if not, it goes on.
     private func dockPanelKeyAction(_ panel: DockPanel) -> CommandKeyAction {
         let direction: NavigationDirection = panel == .top ? .up : .down
         return CommandKeyAction(
             handles: { [weak self] in
-                guard let self, case .dock = self.commandChordRoute(direction) else {
+                guard let self else {
                     return false
                 }
-                return true
+                switch self.commandChordRoute(direction) {
+                case .dock, .dashboard: return true
+                case .modal, .shell, .passThrough: return false
+                }
             },
             run: { [weak self] in self?.focusDockPanel(panel) }
         )
@@ -1093,6 +1149,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
 
     /// Moves the keys to `panel`, when the press is the dock's (`NavigationStore.dockPanelKeyRoute`).
     private func focusDockPanel(_ panel: DockPanel) {
+        // On the Dashboard the same chords take the keys to the right column's top and bottom panel.
+        if navigation.isDashboardMode {
+            moveDashboardArea(panel == .top ? .up : .down)
+            return
+        }
         guard dockPanelKeyRoute(panel) == .focus else {
             return
         }
@@ -1567,16 +1628,10 @@ extension AppDelegate: NSMenuItemValidation {
         }
         // The panel focus keys are the dock's alone, as in the key monitor: a disabled item's shortcut does nothing.
         if action == #selector(focusDockTopPanel) {
-            guard case .dock = commandChordRoute(.up) else {
-                return false
-            }
-            return true
+            return takesPanelChord(.up)
         }
         if action == #selector(focusDockBottomPanel) {
-            guard case .dock = commandChordRoute(.down) else {
-                return false
-            }
-            return true
+            return takesPanelChord(.down)
         }
         // The tab chords work only while the Worker Log shows its row, as in the key monitor.
         if action == #selector(previousWorkerTab) {
@@ -1586,10 +1641,10 @@ extension AppDelegate: NSMenuItemValidation {
             return workerTabStep(.next) != nil
         }
         if action == #selector(focusRegionLeft) {
-            return commandChordRoute(.left) == .shell
+            return takesShellChord(.left)
         }
         if action == #selector(focusRegionRight) {
-            return commandChordRoute(.right) == .shell
+            return takesShellChord(.right)
         }
         return true
     }

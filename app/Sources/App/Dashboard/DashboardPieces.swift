@@ -2,38 +2,45 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The model and effort a session runs on, in a pill under its plate: the agent's logo, then `model · effort`. The same text as the
-/// Worker Log's worker tag.
+/// The model and effort a session runs on, in a pill under its plate: a capsule with an outline and no fill, a circle at its leading
+/// end holding the muted brain glyph, then `model · effort` in muted text with a dimmer dot. The same text as the Worker Log's worker tag.
 struct DashboardModelPill: View {
-    let agent: String
-    let label: String
+    let parts: [String]
+
+    private var label: String { parts.joined(separator: " \u{00B7} ") }
 
     var body: some View {
-        HStack(spacing: Space.row) {
-            if let logo = TrackerAgentMark.image(for: agent, side: DashboardLayout.pillLogoSide, tint: AppPalette.agentMarkTint) {
-                Image(nsImage: logo)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: DashboardLayout.pillLogoSide, height: DashboardLayout.pillLogoSide)
-            }
-            Text(label)
+        HStack(spacing: DashboardLayout.pillGap) {
+            glyph
+            text
                 .font(AppFonts.monoSmall.swiftUI)
-                .foregroundStyle(AppPalette.textMeta.swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .padding(.horizontal, DashboardLayout.pillPadding)
+        .padding(.trailing, DashboardLayout.pillPadding)
         .frame(height: DashboardLayout.pillHeight)
-        .background(
-            RoundedRectangle(cornerRadius: Token.Radius.segment)
-                .fill(AppPalette.window.swiftUI)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Token.Radius.segment)
-                .stroke(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider)
-        )
+        .overlay(Capsule().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+
+    private var glyph: some View {
+        ZStack {
+            Circle().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider)
+            if let image = AppIcon.settingsModelsBrain.image(glyphSide: DashboardLayout.pillGlyphDiameter, tint: AppPalette.muted) {
+                Image(nsImage: image)
+            }
+        }
+        .frame(width: DashboardLayout.pillHeight, height: DashboardLayout.pillHeight)
+    }
+
+    /// The parts joined by a dim dot, as one run so it truncates as text does.
+    private var text: Text {
+        let dot = Text(" \u{00B7} ").foregroundStyle(AppPalette.textMeta.swiftUI)
+        return parts.enumerated().reduce(Text("")) { text, entry in
+            let part = Text(entry.element).foregroundStyle(AppPalette.muted.swiftUI)
+            return entry.offset == 0 ? part : text + dot + part
+        }
     }
 }
 

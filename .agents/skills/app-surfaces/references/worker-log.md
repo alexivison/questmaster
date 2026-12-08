@@ -7,7 +7,7 @@
   colour. Ticking every box is an ordinary selection (the chip names all six
   and only its x clears it). The Action ticks are app-wide: one selection shared by
   every master, kept when the attached master changes (`WorkerChatStore`, in
-  memory only, so not across restarts). The dropdown is as tall as its rows, up to the panel's height less the room under the bar and the
+  memory only, so not across restarts). The Dashboard's filter ticks the same set (`dashboard.md`). The dropdown is as tall as its rows, up to the panel's height less the room under the bar and the
   bottom reserve (`WorkerChatMetrics.inset`, or `WorkerLogTabMetrics.reserved` when the tab row shows), and scrolls past that with the
   cursor kept in view: with Watcher above, the bottom panel is shorter
   and it scrolls sooner, never reaching behind it. The filter belongs to the

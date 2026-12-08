@@ -29,10 +29,18 @@ enum DashboardLayout {
     static let groupRadius = Token.Radius.card
     static let rowRadius = Token.Radius.control
 
-    /// The model pill under a plate: its height, its horizontal padding and the logo in it.
-    static let pillHeight = ControlHeight.compact
+    /// The model pill under a plate: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
+    /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.
+    static let pillHeight: CGFloat = 20
     static let pillPadding = Space.item
-    static let pillLogoSide: CGFloat = 15
+    static let pillGap = Space.row
+    /// The brain in its circle, 12.5 of 20 as the design draws it (10 read as a plus in a circle). Off the 5s on purpose: the design's size.
+    static let pillGlyphDiameter: CGFloat = 12.5
+
+    /// The filter bar above the list: the Action chip and the funnel, ending where the pull request column does.
+    static let filterBarHeight = ControlHeight.compact
+    static let filterBarSpacing = Space.item
+    static let filterBarGap = Space.item
 
     /// The state line: the clock, the age, then the state label and the turn's time.
     static let clockSide: CGFloat = 15

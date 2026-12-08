@@ -21,27 +21,77 @@ public struct DashboardRequests: Equatable {
 /// that leaves the tracker takes its stores with it. Nothing is read while the page is hidden; showing it reads what moved
 /// since, from the cursors the stores kept.
 ///
+/// The Worker Log's Action ticks are app-wide, and the page sets them too: `appLog` is the app's own Worker Log store, whose ticks the
+/// page's filter changes and its worker lines follow (`DashboardModel.excludedActions`). The page's filter dropdown (`filterMenu`) is its own.
+///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
 public final class DashboardStore {
     public private(set) var page = DashboardPage(groups: [])
+    /// The page's keyboard state: the focused area and the sessions list's cursor.
+    public let navigator = DashboardNavigator()
+    /// The filter dropdown's open state and keyboard-less cursor (the row last ticked).
+    public private(set) var filterMenu = WorkerLogMenu()
+    /// The Worker Log's own filter, whose Action ticks are app-wide (its worker tab is the Worker Log's alone).
+    public var filter: WorkerLogFilter { appLog.filter }
+    public var actions: Set<WorkerLogAction> { appLog.filter.actions }
+    /// The chip's text, nil with nothing ticked.
+    public var actionSummary: String? { appLog.filter.actionSummary }
 
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let homeDirectory: String
+    @ObservationIgnored private let appLog: WorkerChatStore
     @ObservationIgnored private var feeds: [String: WorkerChatStore] = [:]
     @ObservationIgnored private var pullRequestStores: [String: PullRequestStore] = [:]
     @ObservationIgnored private var repos: [TrackerRepo] = []
     @ObservationIgnored private var isVisible = false
+    @ObservationIgnored private var attachedSessionID: String?
 
-    public init(calendar: Calendar = .autoupdatingCurrent, homeDirectory: String = NSHomeDirectory()) {
+    public init(calendar: Calendar = .autoupdatingCurrent, homeDirectory: String = NSHomeDirectory(), appLog: WorkerChatStore = WorkerChatStore()) {
         self.calendar = calendar
         self.homeDirectory = homeDirectory
+        self.appLog = appLog
     }
 
-    /// Call on every runtime update and whenever the page shows or hides. Returns the reads to run now.
-    public func sync(repos: [TrackerRepo], isVisible: Bool) -> DashboardRequests {
+    public func toggleFilterMenu() {
+        filterMenu.toggleOpen()
+    }
+
+    public func closeFilterMenu() {
+        guard filterMenu.isOpen else {
+            return
+        }
+        filterMenu.close()
+    }
+
+    /// Ticks or unticks the Action box at `index` of the dropdown (the Worker Log's own list), puts the cursor on it and
+    /// rebuilds the page's lines. The ticks are the Worker Log's, so they hold there too.
+    public func toggleAction(at index: Int) {
+        let all = WorkerLogAction.allCases
+        guard all.indices.contains(index) else {
+            return
+        }
+        filterMenu.setCursor(index, rowCount: all.count)
+        appLog.toggleAction(all[index])
+        rebuild()
+    }
+
+    /// The chip's x: no Action ticked.
+    public func clearActions() {
+        appLog.clearActions()
+        rebuild()
+    }
+
+    /// Call on every runtime update and whenever the page shows or hides. Returns the reads to run now. `attachedSessionID` is the
+    /// session the terminal shows: the cursor lands on its row when the page opens.
+    public func sync(repos: [TrackerRepo], isVisible: Bool, attachedSessionID: String? = nil) -> DashboardRequests {
+        let opens = isVisible && !self.isVisible
         self.repos = repos
+        self.attachedSessionID = attachedSessionID
         self.isVisible = isVisible
+        if !isVisible {
+            closeFilterMenu()
+        }
         let sessions = repos.flatMap { $0.sessions }
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)
@@ -64,6 +114,9 @@ public final class DashboardStore {
         // A hidden page isn't read, so it isn't rebuilt either; showing it rebuilds.
         if isVisible {
             rebuild()
+            if opens {
+                navigator.open(attachedSessionID: attachedSessionID)
+            }
         }
         return requests
     }
@@ -103,9 +156,10 @@ public final class DashboardStore {
             return
         }
         var workerLines: [String: [WorkerChatLine]] = [:]
+        let excluded = DashboardModel.excludedActions(ticked: actions)
         for session in repos.flatMap({ $0.sessions }) where SessionRoleKind(role: session.role) == .worker {
             let lines = feeds[session.parentID]?.recentLines(
-                forWorker: session.id, limit: DashboardModel.workerEntryLimit, excluding: [.thinking]
+                forWorker: session.id, limit: DashboardModel.workerEntryLimit, excluding: excluded
             ) ?? []
             if !lines.isEmpty {
                 workerLines[session.id] = lines
@@ -120,5 +174,6 @@ public final class DashboardStore {
         if next != page {
             page = next
         }
+        navigator.update(rowIDs: next.rowIDs, attachedSessionID: attachedSessionID)
     }
 }

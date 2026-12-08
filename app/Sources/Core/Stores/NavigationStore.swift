@@ -102,8 +102,11 @@ public final class NavigationStore {
         guard !isModalDrawn else {
             return .modal
         }
-        guard !isZenMode, !isDashboardMode else {
+        guard !isZenMode else {
             return .passThrough
+        }
+        if isDashboardMode {
+            return .dashboard
         }
         switch direction {
         case .left, .right:

@@ -61,6 +61,25 @@ public struct DashboardGroup: Equatable, Identifiable {
     public var rows: [DashboardRow] { [master] + workers }
 }
 
+/// A row as the list draws it: one stop of the cursor, standing in its group (a master's row and its workers').
+public struct DashboardRowEntry: Equatable, Identifiable {
+    public let row: DashboardRow
+    public let projectName: String
+    public let groupID: String
+    public let isFirstInGroup: Bool
+    public let isLastInGroup: Bool
+
+    public var id: String { row.id }
+
+    public init(row: DashboardRow, projectName: String, groupID: String, isFirstInGroup: Bool, isLastInGroup: Bool) {
+        self.row = row
+        self.projectName = projectName
+        self.groupID = groupID
+        self.isFirstInGroup = isFirstInGroup
+        self.isLastInGroup = isLastInGroup
+    }
+}
+
 public struct DashboardPage: Equatable {
     public let groups: [DashboardGroup]
 
@@ -70,6 +89,19 @@ public struct DashboardPage: Equatable {
 
     public var isEmpty: Bool { groups.isEmpty }
     public var masterIDs: [String] { groups.map(\.id) }
+    /// Every row of every group, in page order: the sessions list's cursor stops.
+    public var rowIDs: [String] { groups.flatMap { $0.rows.map(\.id) } }
+    /// The rows in page order, each with its group's name and place in it, which is what the list draws.
+    public var entries: [DashboardRowEntry] {
+        groups.flatMap { group in
+            group.rows.enumerated().map { index, row in
+                DashboardRowEntry(
+                    row: row, projectName: group.projectName, groupID: group.id,
+                    isFirstInGroup: index == 0, isLastInGroup: index == group.rows.count - 1
+                )
+            }
+        }
+    }
 }
 
 /// What the Dashboard lists, decided from the tracker and the reads: one group per master in the tracker's order, its
@@ -80,9 +112,16 @@ public enum DashboardModel {
     /// A worker's row shows this many of its newest feed entries at most.
     public static let workerEntryLimit = 3
 
+    /// The log actions a worker's lines leave out, from the app-wide Action ticks. Ticks narrow the lines to the actions they name, as
+    /// they do the Worker Log. With none ticked the Worker Log shows everything, thinking included, but the page keeps thinking out
+    /// until Thinking is ticked: it would otherwise drown the three lines a row has.
+    public static func excludedActions(ticked: Set<WorkerLogAction>) -> Set<WorkerLogAction> {
+        ticked.isEmpty ? [.thinking] : Set(WorkerLogAction.allCases).subtracting(ticked)
+    }
+
     /// - `repos`: the tracker's, whose order the groups follow. A worker whose master the tracker does not list has no group.
     /// - `pullRequests`: every row any master's read returned; a PR two reads both returned counts once.
-    /// - `workerLines`: each worker's newest feed lines, oldest first, by worker id.
+    /// - `workerLines`: each worker's newest feed lines (those `excludedActions` leaves), oldest first, by worker id.
     public static func build(
         repos: [TrackerRepo],
         pullRequests: [PullRequestRow],

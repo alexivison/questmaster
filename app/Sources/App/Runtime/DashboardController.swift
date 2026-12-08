@@ -13,8 +13,8 @@ final class DashboardController {
         self.client = client
     }
 
-    func sync(repos: [TrackerRepo], isVisible: Bool) {
-        let requests = store.sync(repos: repos, isVisible: isVisible)
+    func sync(repos: [TrackerRepo], isVisible: Bool, attachedSessionID: String?) {
+        let requests = store.sync(repos: repos, isVisible: isVisible, attachedSessionID: attachedSessionID)
         requests.feeds.forEach(pull)
         requests.pullRequests.forEach(pull)
     }
