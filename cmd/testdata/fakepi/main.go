@@ -100,6 +100,14 @@ func main() {
 	if rpc {
 		f.readStdin()
 		logf("stdin closed")
+		// A test makes Pi slow to stop by leaving a linger file (a duration)
+		// beside the executable.
+		if data, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "linger")); err == nil {
+			if d, err := time.ParseDuration(strings.TrimSpace(string(data))); err == nil {
+				time.Sleep(d)
+			}
+		}
+		logf("exiting")
 		return
 	}
 	fmt.Printf("fake pi TUI conversation=%s\n", conversation)
