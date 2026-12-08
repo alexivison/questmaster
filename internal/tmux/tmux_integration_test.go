@@ -622,17 +622,13 @@ func TestIntegrationPasteLandsIntactAsABracketedPaste(t *testing.T) {
 	tmuxtest.RequireIntegration(t)
 	runner := tmuxtest.NewRunner(t)
 	client := tmux.NewClient(runner)
-	out := filepath.Join(t.TempDir(), "out.txt")
-	script := fmt.Sprintf(`printf '\033[?2004h'; cat -v > %q`, out)
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "out.txt"), filepath.Join(dir, "ready")
+	// The pause lets tmux read the mode switch before the marker says the pane is set up.
+	script := fmt.Sprintf(`printf '\033[?2004h'; sleep 0.5; : > %q; cat -v > %q`, ready, out)
 	pane := mustRun(t, runner, "new-session", "-d", "-P", "-F", "#{pane_id}", "-s", "qm-paste", "sh", "-c", script)
 
-	deadline := time.Now().Add(serverExitTimeout)
-	for mustRun(t, runner, "display-message", "-t", pane, "-p", "#{bracket_paste_flag}") != "1" {
-		if time.Now().After(deadline) {
-			t.Fatal("the pane never enabled bracketed paste")
-		}
-		time.Sleep(serverExitPoll)
-	}
+	waitForFile(t, ready, 0)
 
 	text := "first line\n\n  indented, with $vars and 'quotes'\nlast line"
 	result := client.PasteWithPaneCheck(t.Context(), t.TempDir(), tmux.SessionTarget("qm-paste")+"0.0", text, nil)
@@ -659,7 +655,7 @@ func waitForFile(t *testing.T, path string, minLen int) string {
 	deadline := time.Now().Add(serverExitTimeout)
 	for {
 		data, err := os.ReadFile(path)
-		if err == nil && len(data) >= minLen && strings.HasSuffix(string(data), "\n") {
+		if err == nil && len(data) >= minLen && (minLen == 0 || strings.HasSuffix(string(data), "\n")) {
 			return string(data)
 		}
 		if time.Now().After(deadline) {
