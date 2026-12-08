@@ -90,3 +90,11 @@ event field is `chat_reason`). `qm chat --text` and `qm read` print "[Mode] Swit
 "[Mode] Returned to headless (idle)"; a Pi worker's `qm read` returns Pi's own recent lines, which carry
 no switches, so the newest five mode entries follow them (`message.recentSideEntries`, which adds thinking entries). It is additive: no protocol bump, and a decoder that does not
 know the kind drops it.
+
+## Continue seeds the row
+
+A Continue that starts an agent process (the slow path, and the restart of an exited agent in a live pane) seeds
+the agent's row `starting` first (`seedStarting`, which is `state.SeedAgentStartingAt`): a stop with no exit hook
+(reboot, tmux crash, SIGKILL) leaves the row `working` or `blocked`, and the resumed agent's own start hook is
+dropped for such a row (`suppressSpuriousStartingRegression`). A reattach to a live agent and a shell seed nothing;
+a seed failure is logged and does not fail the Continue.

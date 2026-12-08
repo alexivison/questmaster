@@ -186,6 +186,9 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 		return ContinueResult{}, s.continueRollback(ctx, sessionID, previousServer, creation.Label(), true, err)
 	}
 
+	if !launch.shell {
+		s.seedStarting(m)
+	}
 	if err := s.launchSession(ctx, launchConfig{
 		serverLabel: creation.Label(),
 		sessionID:   sessionID,
@@ -284,12 +287,15 @@ func (s *Service) clearHeadlessFailure(m state.Manifest) {
 // respawnDeadAgent starts a running session's exited agent again in its pane,
 // resuming its conversation by the saved resume ID, and records how the agent
 // ended. Without a saved ID the harness would start a new conversation in
-// place of the one that ended, so it refuses and names the recovery.
+// place of the one that ended, so it refuses and names the recovery. The row is
+// seeded "starting" first: the agent's exit left it wherever it was, and a
+// resumed agent's start hook is dropped for a working or blocked row.
 func (s *Service) respawnDeadAgent(ctx context.Context, m state.Manifest, pane tmux.PaneStatus) error {
 	plan, err := s.prepareRespawn(ctx, m, pane, true)
 	if err != nil {
 		return err
 	}
+	plan.seedStarting = true
 	return s.commitRespawn(ctx, plan)
 }
 
@@ -303,6 +309,9 @@ type respawnPlan struct {
 	runtime      agent.Runtime
 	cwd          string
 	rotateLaunch bool
+	// seedStarting moves the agent's row to "starting" just before the pane is
+	// respawned (state.SeedAgentStartingAt).
+	seedStarting bool
 }
 
 // prepareRespawn does every check that can refuse the relaunch of m's agent in
@@ -383,6 +392,9 @@ func (s *Service) commitRespawn(ctx context.Context, plan respawnPlan) error {
 			}
 		}
 	}
+	if plan.seedStarting {
+		s.seedStarting(m)
+	}
 	if err := s.Client.RespawnPane(ctx, pane.ID, plan.cwd, agentCmd); err != nil {
 		return fmt.Errorf("respawn agent in %s: %w", m.SessionID, err)
 	}
@@ -390,6 +402,19 @@ func (s *Service) commitRespawn(ctx context.Context, plan respawnPlan) error {
 		return s.Store.ClearHandoffNote(m.SessionID)
 	}
 	return s.recordResume(m.SessionID, launch, pane.Exit)
+}
+
+// seedStarting moves a session's agent row to "starting" before a Continue
+// launches its process. A session that stopped with no exit hook (a reboot, a
+// crashed tmux server, a killed agent) keeps the row it had, and the resumed
+// agent's own start hook is dropped for a working or blocked row
+// (suppressSpuriousStartingRegression), so the row would stay as it was until the
+// agent finished its next turn. The seed is older than anything the new process
+// reports. A failure is logged and does not fail the Continue.
+func (s *Service) seedStarting(m state.Manifest) {
+	if err := state.SeedAgentStartingAt(s.Store.Root(), m.SessionID, m.AgentName(), time.Now()); err != nil {
+		fmt.Fprintf(os.Stderr, "questmaster: %s: could not seed the starting state: %v\n", m.SessionID, err)
+	}
 }
 
 // A staged note is consumed by the next actual worker launch. A matching
