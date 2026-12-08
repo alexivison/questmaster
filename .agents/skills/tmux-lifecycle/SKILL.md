@@ -134,6 +134,8 @@ The durable record under `handoffs/` holds sends while pending, for the whole gr
 
 A pass that is cancelled (the daemon is stopping) or runs out of its budget records nothing: `cutShort` makes `rejectHandoff` and a member's `fail` return the error unsaved, so the next pass or daemon retries and only the record's own deadlines end a member. A real tmux error still fails the member or rejects the request.
 
+A member's wall-clock deadline (15 s stopping, 60 s starting) is the last test of a pass, after the success signals: a late pass (daemon down, machine asleep, a long lock wait) still moves a stopped member on to its launch and still accepts a confirmed replacement. A dead replacement pane fails at once. `HandoffJob.Run` logs a pass error (when it changes, else once a minute) and keeps ticking; returning would leave the daemon sleeping a backoff that only grows.
+
 ## Headless Claude workers
 
 A Claude worker's pane runs `qm agent claude` (hidden; `internal/claudeheadless`),

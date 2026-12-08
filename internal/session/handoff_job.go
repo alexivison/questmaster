@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"syscall"
 	"time"
@@ -12,8 +13,16 @@ import (
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
+const (
+	handoffPassInterval = 500 * time.Millisecond
+	// handoffErrorLogEvery bounds how often a pass error that keeps repeating is logged.
+	handoffErrorLogEvery = time.Minute
+)
+
 type HandoffJob struct {
 	service *Service
+	// interval overrides handoffPassInterval in tests.
+	interval time.Duration
 }
 
 func NewHandoffJob(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *HandoffJob {
@@ -33,12 +42,25 @@ func (j *HandoffJob) HasWork() bool {
 	return found || err != nil
 }
 
+// Run advances pending handoffs until ctx ends. A pass error is logged and the
+// next pass still runs: returning would make the daemon sleep a backoff that only
+// grows, which a record's wall-clock deadlines do not wait for.
 func (j *HandoffJob) Run(ctx context.Context) error {
-	tick := time.NewTicker(500 * time.Millisecond)
+	interval := j.interval
+	if interval <= 0 {
+		interval = handoffPassInterval
+	}
+	tick := time.NewTicker(interval)
 	defer tick.Stop()
+	var lastLogged string
+	var lastLoggedAt time.Time
 	for ctx.Err() == nil {
-		if err := j.runPass(ctx); err != nil {
-			return err
+		if err := j.runPass(ctx); err != nil && ctx.Err() == nil {
+			// An error that repeats every pass is logged when it changes or once a minute.
+			if text := err.Error(); text != lastLogged || time.Since(lastLoggedAt) >= handoffErrorLogEvery {
+				fmt.Fprintf(os.Stderr, "daemon job %s: %v\n", j.Name(), err)
+				lastLogged, lastLoggedAt = text, time.Now()
+			}
 		}
 		select {
 		case <-ctx.Done():

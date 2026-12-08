@@ -6,6 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -170,4 +173,151 @@ func TestHandoffPassRealErrorStillFails(t *testing.T) {
 			t.Fatalf("handoff = %+v, %v; want it rejected with the tmux error", last.WithoutNotes(), err)
 		}
 	})
+}
+
+// exitedPID is the PID of a process that has run and been reaped.
+func exitedPID(t *testing.T) int {
+	t.Helper()
+	cmd := exec.Command("true")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	return cmd.Process.Pid
+}
+
+// A deadline that has passed does not hide a success: a pass that comes late
+// (daemon down, machine asleep, a long lock wait) still sees the member through.
+func TestHandoffDeadlineIsCheckedAfterSuccess(t *testing.T) {
+	past := func() time.Time { return time.Now().Add(-time.Second) }
+	t.Run("stopping, pane dead and process gone", func(t *testing.T) {
+		f := newPassFixture(t)
+		setActivity(t, f.master, "done", "Stop", time.Now().Add(-time.Hour))
+		f.saveRunning(t, state.HandoffMember{Status: state.HandoffStopping, Deadline: past(), PID: 0})
+		h := f.pending(t)
+		h.Members[0].PID = exitedPID(t)
+		if err := f.svc.Store.SaveHandoff(h); err != nil {
+			t.Fatal(err)
+		}
+		f.runner.deadPanes[f.pane] = "0"
+		if err := f.job.advance(t.Context(), f.master); err != nil {
+			t.Fatal(err)
+		}
+		member := f.pending(t).Members[0]
+		if member.Status != state.HandoffStarting || !member.Deadline.After(time.Now()) {
+			t.Fatalf("member = %+v; want it moved on to starting with a fresh deadline", member)
+		}
+	})
+	t.Run("starting, replacement confirmed", func(t *testing.T) {
+		f := newPassFixture(t)
+		h := f.saveRunning(t, state.HandoffMember{Status: state.HandoffStarting, Deadline: past(), PreviousID: "old-master"})
+		if err := f.svc.Store.Update(f.master, func(m *state.Manifest) {
+			m.AgentLaunchID = h.ID
+			m.Agents[0].ResumeID = "new-master"
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := state.UpdateSessionState(f.master, func(ss *state.SessionState) bool {
+			ss.HandoffTurn = h.ID
+			return true
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.job.advance(t.Context(), f.master); err != nil {
+			t.Fatal(err)
+		}
+		if member := f.pending(t).Members[0]; member.Status != state.HandoffReady || member.ConversationID != "new-master" {
+			t.Fatalf("member = %+v; want it ready on the new conversation", member)
+		}
+	})
+}
+
+// A member that truly does not get there still fails once its deadline has passed.
+func TestHandoffDeadlineStillFails(t *testing.T) {
+	past := time.Now().Add(-time.Second)
+	tests := []struct {
+		name   string
+		member state.HandoffMember
+		dead   bool
+		want   string
+	}{
+		{name: "stopping, process still running", member: state.HandoffMember{Status: state.HandoffStopping, Deadline: past, PID: os.Getpid()}, dead: true, want: "did not release"},
+		{name: "stopping, pane alive", member: state.HandoffMember{Status: state.HandoffStopping, Deadline: past}, want: "did not release"},
+		{name: "starting, never confirmed", member: state.HandoffMember{Status: state.HandoffStarting, Deadline: past, PreviousID: "old-master"}, want: "did not confirm"},
+		{name: "starting, pane dead", member: state.HandoffMember{Status: state.HandoffStarting, Deadline: past, PreviousID: "old-master"}, dead: true, want: "replacement stopped"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPassFixture(t)
+			setActivity(t, f.master, "done", "Stop", time.Now().Add(-time.Hour))
+			f.saveRunning(t, tt.member)
+			if tt.member.PID != 0 {
+				h := f.pending(t)
+				h.Members[0].PID = tt.member.PID
+				if err := f.svc.Store.SaveHandoff(h); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.dead {
+				f.runner.deadPanes[f.pane] = "0"
+			}
+			if err := f.job.advance(t.Context(), f.master); err != nil {
+				t.Fatal(err)
+			}
+			if member := f.pending(t).Members[0]; member.Status != state.HandoffFailed || !strings.Contains(member.Error, tt.want) {
+				t.Fatalf("member = %+v; want it failed with %q", member, tt.want)
+			}
+		})
+	}
+}
+
+// A pass that errors does not end the job: later passes still advance records.
+func TestHandoffJobSurvivesPassError(t *testing.T) {
+	f := newPassFixture(t)
+	setActivity(t, f.master, "working", "UserPromptSubmit", time.Now())
+	h := f.saveRunning(t, state.HandoffMember{Status: state.HandoffWaiting})
+	// A queued request that has waited out the settle timeout is rejected on its next pass.
+	h.Status, h.QueuedAt = state.HandoffQueued, time.Now().Add(-2*handoffSettleTimeout)
+	if err := f.svc.Store.SaveHandoff(h); err != nil {
+		t.Fatal(err)
+	}
+	// With the handoffs directory unreadable, the first passes fail.
+	dir := filepath.Join(f.svc.Store.Root(), "handoffs")
+	held := dir + ".held"
+	if err := os.Rename(dir, held); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.job.interval = 5 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- f.job.Run(ctx) }()
+	select {
+	case err := <-done:
+		t.Fatalf("job returned %v after a failing pass", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(held, dir); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if last, err := f.svc.Store.LastHandoff(f.master); err == nil {
+			if last.Status != state.HandoffFailed {
+				t.Fatalf("handoff = %+v", last.WithoutNotes())
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("job did not advance the handoff after its failing passes")
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("job = %v", err)
+	}
 }

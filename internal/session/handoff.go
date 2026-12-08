@@ -343,10 +343,14 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 		}
 		return s.stopHandoffAgent(ctx, m, pane, fail)
 	case state.HandoffStopping:
-		if !time.Now().Before(member.Deadline) {
-			return fail(errors.New("the original agent did not release its pane and runtime"))
-		}
+		// The deadline is the last test: a pass that comes late (a restarted or
+		// sleeping daemon, a long lock wait) still moves on when the old agent is gone.
+		expired := !time.Now().Before(member.Deadline)
+		releaseTimeout := errors.New("the original agent did not release its pane and runtime")
 		if !pane.Dead {
+			if expired {
+				return fail(releaseTimeout)
+			}
 			pid, _, err := s.Client.PaneIdentity(ctx, pane.ID)
 			if err != nil {
 				return fail(err)
@@ -370,6 +374,9 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 			return fail(err)
 		}
 		if !gone {
+			if expired {
+				return fail(releaseTimeout)
+			}
 			return nil
 		}
 		launch, err := s.buildSavedLaunch(m, member.Note)
@@ -385,9 +392,7 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 		}
 		return nil
 	case state.HandoffStarting:
-		if !time.Now().Before(member.Deadline) {
-			return fail(errors.New("the replacement did not confirm a fresh conversation and first turn"))
-		}
+		// Confirmation outranks the deadline, which is tested last: see Stopping.
 		if pane.Dead {
 			return fail(fmt.Errorf("the replacement stopped (%s); Continue can recover the saved conversation", pane.Exit))
 		}
@@ -411,6 +416,9 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 					return s.Store.SaveHandoff(h)
 				}
 			}
+		}
+		if !time.Now().Before(member.Deadline) {
+			return fail(errors.New("the replacement did not confirm a fresh conversation and first turn"))
 		}
 	}
 	return nil
