@@ -79,6 +79,11 @@ func (r *Runner) Socket() string {
 // Run runs one tmux command on the runner's socket. args must not select a
 // server: a leading -S or -L would override the socket this Runner adds.
 func (r *Runner) Run(ctx context.Context, args ...string) (string, error) {
+	return r.RunInput(ctx, "", args...)
+}
+
+// RunInput is Run with stdin as the command's standard input.
+func (r *Runner) RunInput(ctx context.Context, stdin string, args ...string) (string, error) {
 	if len(args) > 0 && isServerSelector(args[0]) {
 		return "", fmt.Errorf("tmuxtest: %s in the command position would select another server", args[0])
 	}
@@ -86,7 +91,7 @@ func (r *Runner) Run(ctx context.Context, args ...string) (string, error) {
 	for _, file := range r.configFiles {
 		argv = append(argv, "-f", file)
 	}
-	return runTmux(ctx, r.socket, append(argv, args...))
+	return runTmuxInput(ctx, r.socket, stdin, append(argv, args...))
 }
 
 // RequireIntegration skips t unless QUESTMASTER_TMUX_INTEGRATION=1. With the
@@ -118,6 +123,11 @@ func StubQuestmaster(t testing.TB) {
 // runTmux runs tmux with argv, which must begin with -S <socket>. It is the one
 // place this package starts tmux against a server.
 func runTmux(ctx context.Context, socket string, argv []string) (string, error) {
+	return runTmuxInput(ctx, socket, "", argv)
+}
+
+// runTmuxInput is runTmux with stdin as the command's standard input.
+func runTmuxInput(ctx context.Context, socket, stdin string, argv []string) (string, error) {
 	if len(argv) < 2 || argv[0] != "-S" || argv[1] != socket {
 		return "", fmt.Errorf("%w: %q", errNoSocket, argv)
 	}
@@ -126,6 +136,9 @@ func runTmux(ctx context.Context, socket string, argv []string) (string, error) 
 	// -u matches tmux.Server.Run: the same output whatever the locale.
 	cmd := exec.CommandContext(ctx, "tmux", append([]string{"-u"}, argv...)...)
 	cmd.Env = childEnv(os.Environ())
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {

@@ -613,3 +613,58 @@ func serverStopped(ctx context.Context, pid string) (bool, error) {
 	stat := strings.TrimSpace(string(out))
 	return stat == "" || strings.HasPrefix(stat, "Z"), nil
 }
+
+// A paste lands in the pane as one bracketed paste, newlines intact, and leaves no
+// buffer behind. The pane enables bracketed paste and writes what it reads with its
+// escapes made visible (cat -v), as Claude Code's input handler would see it.
+func TestIntegrationPasteLandsIntactAsABracketedPaste(t *testing.T) {
+	t.Parallel()
+	tmuxtest.RequireIntegration(t)
+	runner := tmuxtest.NewRunner(t)
+	client := tmux.NewClient(runner)
+	out := filepath.Join(t.TempDir(), "out.txt")
+	script := fmt.Sprintf(`printf '\033[?2004h'; cat -v > %q`, out)
+	pane := mustRun(t, runner, "new-session", "-d", "-P", "-F", "#{pane_id}", "-s", "qm-paste", "sh", "-c", script)
+
+	deadline := time.Now().Add(serverExitTimeout)
+	for mustRun(t, runner, "display-message", "-t", pane, "-p", "#{bracket_paste_flag}") != "1" {
+		if time.Now().After(deadline) {
+			t.Fatal("the pane never enabled bracketed paste")
+		}
+		time.Sleep(serverExitPoll)
+	}
+
+	text := "first line\n\n  indented, with $vars and 'quotes'\nlast line"
+	result := client.PasteWithPaneCheck(t.Context(), t.TempDir(), tmux.SessionTarget("qm-paste")+"0.0", text, nil)
+	if result.Err != nil || !result.Submitted {
+		t.Fatalf("PasteWithPaneCheck = %+v", result)
+	}
+
+	// End of input makes cat flush what it read.
+	mustRun(t, runner, "send-keys", "-t", pane, "C-d")
+
+	// cat -v shows the paste markers as ^[[200~ and ^[[201~, and the submit Enter ends the last line.
+	want := "^[[200~" + text + "^[[201~\n"
+	got := waitForFile(t, out, len(want))
+	if got != want {
+		t.Fatalf("pane read %q, want %q", got, want)
+	}
+	if buffers := mustRun(t, runner, "list-buffers"); buffers != "" {
+		t.Fatalf("paste buffers left behind: %q", buffers)
+	}
+}
+
+func waitForFile(t *testing.T, path string, minLen int) string {
+	t.Helper()
+	deadline := time.Now().Add(serverExitTimeout)
+	for {
+		data, err := os.ReadFile(path)
+		if err == nil && len(data) >= minLen && strings.HasSuffix(string(data), "\n") {
+			return string(data)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("file %s = %q (%v), never completed", path, data, err)
+		}
+		time.Sleep(serverExitPoll)
+	}
+}

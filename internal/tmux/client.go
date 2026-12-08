@@ -79,6 +79,14 @@ type Runner interface {
 	Run(ctx context.Context, args ...string) (string, error)
 }
 
+// InputRunner is a Runner that can also hand a command its stdin. Paste needs it:
+// load-buffer reads a large text from stdin, which a command-line argument cannot carry
+// (tmux limits a command to about 16 KB).
+type InputRunner interface {
+	Runner
+	RunInput(ctx context.Context, stdin string, args ...string) (string, error)
+}
+
 // Server selects one tmux server. Every command it runs names that server
 // with -L or -S, and the command's environment drops TMUX, TMUX_PANE and
 // TMUX_TMPDIR: they describe the caller's own server, which need not be this
@@ -93,7 +101,7 @@ type Server struct {
 // Label returns the selected -L name, or the private socket path for -S tests.
 func (s Server) Label() string { return s.name }
 
-var _ Runner = Server{}
+var _ InputRunner = Server{}
 
 // DefaultServer is the server new Questmaster sessions run on. Callers must
 // supply both startup config paths so any direct client can safely start it.
@@ -224,13 +232,22 @@ func (s Server) command(ctx context.Context, utf8 bool, args []string) *exec.Cmd
 // Wraps non-zero exits as *ExitError (with stderr) so callers can distinguish
 // "session not found" from transport errors.
 func (s Server) Run(ctx context.Context, args ...string) (string, error) {
+	return s.RunInput(ctx, "", args...)
+}
+
+// RunInput is Run with stdin as the command's standard input.
+func (s Server) RunInput(ctx context.Context, stdin string, args ...string) (string, error) {
 	if err := s.validationError(); err != nil {
 		return "", err
 	}
 	if testing.Testing() && s.flag == "-L" {
 		return "", fmt.Errorf("tmux -L %s is forbidden in a test binary; use tmuxtest private -S sockets or an injected runner", s.name)
 	}
-	out, err := s.command(ctx, true, args).Output()
+	cmd := s.command(ctx, true, args)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	out, err := cmd.Output()
 	if errors.Is(err, exec.ErrWaitDelay) {
 		err = nil // the tmux client exited successfully; a child kept the pipe open
 	}

@@ -5,6 +5,7 @@ package message
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -35,6 +36,16 @@ func TestMain(m *testing.M) {
 
 type mockRunner struct {
 	fn func(ctx context.Context, args ...string) (string, error)
+	// input, when set, sees each command run with stdin (a paste's load-buffer).
+	input func(stdin string, args []string)
+}
+
+// RunInput makes mockRunner a tmux.InputRunner: stdin goes to input, the command to fn.
+func (m *mockRunner) RunInput(ctx context.Context, stdin string, args ...string) (string, error) {
+	if m.input != nil {
+		m.input(stdin, args)
+	}
+	return m.fn(ctx, args...)
 }
 
 func (m *mockRunner) Run(ctx context.Context, args ...string) (string, error) {
@@ -211,12 +222,24 @@ var idleClaudePrompt = "● Renamed the helper.\n\n" + promptRule + "\n❯ \n" +
 // A Claude pane is typed into only at its prompt (keystrokeCheck), so a test whose
 // runner does not model the screen gets an ordinary pane.
 func idlePromptScreen(runner tmux.Runner) tmux.Runner {
-	return &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
-		if len(args) > 0 && args[0] == "capture-pane" && slices.Contains(args, "-e") {
-			return idleClaudePrompt, nil
-		}
-		return runner.Run(ctx, args...)
-	}}
+	return promptScreenRunner{inner: runner}
+}
+
+type promptScreenRunner struct{ inner tmux.Runner }
+
+func (r promptScreenRunner) Run(ctx context.Context, args ...string) (string, error) {
+	if len(args) > 0 && args[0] == "capture-pane" && slices.Contains(args, "-e") {
+		return idleClaudePrompt, nil
+	}
+	return r.inner.Run(ctx, args...)
+}
+
+// RunInput passes a command with stdin to the wrapped runner, as a paste needs.
+func (r promptScreenRunner) RunInput(ctx context.Context, stdin string, args ...string) (string, error) {
+	if in, ok := r.inner.(tmux.InputRunner); ok {
+		return in.RunInput(ctx, stdin, args...)
+	}
+	return "", errors.New("wrapped runner takes no stdin")
 }
 
 func flagValue(args []string, flag string) string {
@@ -273,6 +296,9 @@ func idleAndSendRunner(sent *[]string) *mockRunner {
 		}
 		if len(args) >= 1 && args[0] == "list-panes" {
 			return "1 0 agent", nil
+		}
+		if len(args) >= 1 && (args[0] == "load-buffer" || args[0] == "paste-buffer") {
+			return "", nil
 		}
 		return "", &tmux.ExitError{Code: 1}
 	}}

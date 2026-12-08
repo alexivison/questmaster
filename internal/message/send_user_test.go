@@ -5,9 +5,11 @@ package message
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,6 +68,13 @@ func TestSendUserReadsTheScreenOfEveryHarnessBeforeTyping(t *testing.T) {
 					if got != (UserSend{Delivery: DeliverySubmitted}) {
 						t.Fatalf("SendUser = %+v, want submitted", got)
 					}
+					if c.harness == "claude" {
+						// A Claude TUI gets the user's words as a paste.
+						if len(pane.text) != 0 || len(pane.pastes) != 1 || pane.pastes[0] != "hello" || pane.enters != 1 {
+							t.Fatalf("typed %q, pasted %q, enter %d; want one paste of hello", pane.text, pane.pastes, pane.enters)
+						}
+						return
+					}
 					if len(pane.text) != 1 || pane.text[0] != "hello" || pane.enters != 1 {
 						t.Fatalf("typed text %q, enter %d", pane.text, pane.enters)
 					}
@@ -91,15 +100,120 @@ func TestSendUserWorksOnAMasterToo(t *testing.T) {
 	}
 }
 
-func TestSendUserLongTextGoesByFileInTheUsersVoice(t *testing.T) {
+// The user's words reach a Claude TUI as a bracketed paste, whatever their length or
+// line count: no relay file, no pointer. A Pi or Codex TUI keeps the pointer for a long text.
+func TestSendUserToAClaudeTUIPastesLongAndMultiLineText(t *testing.T) {
+	for _, tc := range []struct{ name, text string }{
+		{"two lines", "first line\nsecond line"},
+		{"over the threshold", strings.Repeat("a long request ", 40)},
+		{"long and multi-line", strings.Repeat("a line of text\n", 60)},
+		{"tabs and blank lines", "- one\n\n\tindented\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+			tmp := t.TempDir()
+			t.Setenv("TMPDIR", tmp)
+			store := setupStore(t)
+			createJumpedWorker(t, store)
+			pane := &claudePane{screen: idleClaudePrompt}
+			got, err := paneService(store, pane).SendUser(t.Context(), "qm-jumped", tc.text)
+			if err != nil || got != (UserSend{Delivery: DeliverySubmitted}) {
+				t.Fatalf("SendUser = %+v, %v; want submitted", got, err)
+			}
+			if len(pane.pastes) != 1 || pane.pastes[0] != tc.text {
+				t.Fatalf("pasted %q, want exactly %q", pane.pastes, tc.text)
+			}
+			if len(pane.text) != 0 || pane.enters != 1 {
+				t.Fatalf("typed %q with enter %d, want no typed text and one Enter", pane.text, pane.enters)
+			}
+			if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+				t.Fatalf("a send wrote files %v, want none", entries)
+			}
+			load, paste := pane.loaded[0], pane.pasted
+			if len(paste) != 1 {
+				t.Fatalf("paste-buffer calls = %v, want one", paste)
+			}
+			name := load[2]
+			if load[0] != "load-buffer" || load[1] != "-b" || !strings.HasPrefix(name, "qm-send-") || load[3] != "-" {
+				t.Fatalf("load-buffer = %v, want load-buffer -b qm-send-<id> -", load)
+			}
+			want := []string{"paste-buffer", "-p", "-r", "-d", "-b", name, "-t", "%1"}
+			if !slices.Equal(paste[0], want) {
+				t.Fatalf("paste-buffer = %v, want %v", paste[0], want)
+			}
+		})
+	}
+}
+
+// Each send gets its own buffer, so two sends never paste or delete each other's text.
+func TestSendUserPasteBuffersAreUnique(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	store := setupStore(t)
 	createJumpedWorker(t, store)
 	pane := &claudePane{screen: idleClaudePrompt}
+	svc := paneService(store, pane)
+	for range 2 {
+		if _, err := svc.SendUser(t.Context(), "qm-jumped", "a\nb"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(pane.loaded) != 2 || pane.loaded[0][2] == pane.loaded[1][2] {
+		t.Fatalf("buffers = %v, want two distinct names", pane.loaded)
+	}
+}
+
+// A paste that fails deletes its buffer and the send errors: nothing falls back to a file.
+func TestSendUserPasteFailureDeletesTheBufferAndErrors(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	store := setupStore(t)
+	createJumpedWorker(t, store)
+	pane := &claudePane{screen: idleClaudePrompt, pasteErr: errors.New("boom")}
+	got, err := paneService(store, pane).SendUser(t.Context(), "qm-jumped", "a\nb")
+	if err == nil || got.Delivery != "" {
+		t.Fatalf("SendUser = %+v, %v; want an error", got, err)
+	}
+	if len(pane.deleted) != 1 || pane.deleted[0][2] != pane.loaded[0][2] {
+		t.Fatalf("delete-buffer = %v, want the buffer %q deleted once", pane.deleted, pane.loaded[0][2])
+	}
+	if pane.enters != 0 || len(pane.text) != 0 {
+		t.Fatalf("typed %q, enter %d after a failed paste", pane.text, pane.enters)
+	}
+	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+		t.Fatalf("a send wrote files %v, want none", entries)
+	}
+}
+
+// An escape in the text could end the bracketed paste early, so it is dropped.
+func TestPasteSafeDropsControlCharacters(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ in, want string }{
+		{"plain\ntext\tx", "plain\ntext\tx"},
+		{"a\x1b[201~b", "a[201~b"},
+		{"crlf\r\nline", "crlf\nline"},
+		{"日本語 ✓", "日本語 ✓"},
+	} {
+		if got := pasteSafe(tc.in); got != tc.want {
+			t.Errorf("pasteSafe(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// A Pi or Codex TUI is not pasted into: a long text keeps the pointer in the user's voice.
+func TestSendUserLongTextToACodexTUIGoesByFileInTheUsersVoice(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	store := setupStore(t)
+	createJumpedWorker(t, store)
+	setAgent(t, store, "qm-jumped", "codex")
+	pane := &claudePane{screen: idleCodexPrompt}
 	long := strings.Repeat("a long request ", 40)
 	got, err := paneService(store, pane).SendUser(t.Context(), "qm-jumped", long)
 	if err != nil || got.Delivery != DeliverySubmitted {
 		t.Fatalf("SendUser = %+v, %v; want submitted", got, err)
+	}
+	if len(pane.pastes) != 0 {
+		t.Fatalf("pasted %q into a Codex pane", pane.pastes)
 	}
 	if len(pane.text) != 1 || !strings.HasPrefix(pane.text[0], "My message is in ") {
 		t.Fatalf("typed text %q, want the pointer to the user's message file", pane.text)
@@ -231,12 +345,18 @@ func TestSendUserToAClaudeTUISkipsTheNativeSocket(t *testing.T) {
 				}
 			}
 			runner, frames, sent := claudeSocketFixture(t, store, id)
+			pasted := new([]string)
+			runner.input = func(stdin string, args []string) {
+				if args[0] == "load-buffer" {
+					*pasted = append(*pasted, stdin)
+				}
+			}
 			got, err := newService(store, runner).SendUser(t.Context(), id, "hello")
 			if err != nil || got != (UserSend{Delivery: DeliverySubmitted}) {
 				t.Fatalf("SendUser = %+v, %v; want submitted", got, err)
 			}
-			if len(*sent) != 1 || (*sent)[0] != "hello" {
-				t.Fatalf("typed %q, want hello", *sent)
+			if len(*sent) != 0 || len(*pasted) != 1 || (*pasted)[0] != "hello" {
+				t.Fatalf("typed %q, pasted %q, want one paste of hello", *sent, *pasted)
 			}
 			select {
 			case frame := <-frames:

@@ -156,7 +156,7 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session
   (or an unreadable tmux inventory). Reply `{project_id, deleted: true}`.
   `session.send` `{session_id, text}`: the user's words, untagged; reply `{session_id, delivery, reason?}`. A Claude TUI
-  is typed into as the user; other sends try the native socket first. Typing reads the screen first; a held
+  is pasted into as the user; other sends try the native socket first. Typing reads the screen first; a held
   send says why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
   Managed rows and `qm status` expose optional `health`: a budget of `health_budget_contexts` full contexts of
   `health_limit_tokens` (both set by `health.settings`), spent by compactions and the current context; additive, see

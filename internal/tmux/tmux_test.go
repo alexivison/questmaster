@@ -1303,3 +1303,135 @@ func TestRolePane(t *testing.T) {
 		})
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Paste
+// ---------------------------------------------------------------------------
+
+// inputMock is a paneMock that also takes stdin, recording each load-buffer text.
+type inputMock struct {
+	*mockRunner
+	stdin []string
+}
+
+func (m *inputMock) RunInput(ctx context.Context, stdin string, args ...string) (string, error) {
+	m.stdin = append(m.stdin, stdin)
+	return m.Run(ctx, args...)
+}
+
+func callNames(m *mockRunner) []string {
+	var names []string
+	for _, c := range m.calls {
+		if c.args[0] == "display-message" {
+			continue
+		}
+		names = append(names, c.args[0])
+	}
+	return names
+}
+
+// The text goes in by a named buffer loaded from stdin, then a bracketed paste into the
+// pane ID, then Enter: no send-keys of the text.
+func TestPasteWithPaneCheck_LoadsABufferPastesAndSubmits(t *testing.T) {
+	t.Parallel()
+	m := &inputMock{mockRunner: paneMock(nil)}
+	c := NewClient(m)
+	text := "line one\nline two"
+	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", text, nil)
+	if !result.Submitted || result.Err != nil {
+		t.Fatalf("result = %+v", result)
+	}
+	if !slices.Equal(m.stdin, []string{text}) {
+		t.Fatalf("stdin = %q, want the text once", m.stdin)
+	}
+	if got, want := callNames(m.mockRunner), []string{"load-buffer", "paste-buffer", "send-keys"}; !slices.Equal(got, want) {
+		t.Fatalf("commands = %v, want %v", got, want)
+	}
+	var load []string
+	for _, call := range m.calls {
+		if call.args[0] == "load-buffer" {
+			load = call.args
+		}
+	}
+	name := load[2]
+	if !strings.HasPrefix(name, "qm-send-") || !slices.Equal(load, []string{"load-buffer", "-b", name, "-"}) {
+		t.Fatalf("load-buffer = %v", load)
+	}
+	for _, call := range m.calls {
+		switch call.args[0] {
+		case "paste-buffer":
+			if want := []string{"paste-buffer", "-p", "-r", "-d", "-b", name, "-t", "%5"}; !slices.Equal(call.args, want) {
+				t.Fatalf("paste-buffer = %v, want %v", call.args, want)
+			}
+		case "send-keys":
+			if want := []string{"send-keys", "-t", "%5", "Enter"}; !slices.Equal(call.args, want) {
+				t.Fatalf("send-keys = %v, want only %v", call.args, want)
+			}
+		}
+	}
+}
+
+// A refused check pastes and loads nothing.
+func TestPasteWithPaneCheck_RefusalPastesNothing(t *testing.T) {
+	t.Parallel()
+	m := &inputMock{mockRunner: paneMock(nil)}
+	c := NewClient(m)
+	refused := errors.New("not at its prompt")
+	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "hi", func(context.Context, string) error { return refused })
+	if !errors.Is(result.Err, refused) || len(m.stdin) != 0 {
+		t.Fatalf("result = %+v, stdin %q; want the refusal and no buffer", result, m.stdin)
+	}
+	if names := callNames(m.mockRunner); len(names) != 0 {
+		t.Fatalf("commands after a refusal: %v", names)
+	}
+}
+
+// A paste that fails deletes its buffer, and no Enter follows.
+func TestPasteWithPaneCheck_FailedPasteDeletesTheBuffer(t *testing.T) {
+	t.Parallel()
+	m := &inputMock{mockRunner: paneMock(func(args []string) (string, error, bool) {
+		if args[0] == "paste-buffer" {
+			return "", errors.New("boom"), true
+		}
+		return "", nil, false
+	})}
+	c := NewClient(m)
+	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil)
+	if result.Err == nil || result.Submitted {
+		t.Fatalf("result = %+v, want an error", result)
+	}
+	if got, want := callNames(m.mockRunner), []string{"load-buffer", "paste-buffer", "delete-buffer"}; !slices.Equal(got, want) {
+		t.Fatalf("commands = %v, want %v", got, want)
+	}
+}
+
+// A failed load leaves no buffer to delete.
+func TestPasteWithPaneCheck_FailedLoadStops(t *testing.T) {
+	t.Parallel()
+	m := &inputMock{mockRunner: paneMock(func(args []string) (string, error, bool) {
+		if args[0] == "load-buffer" {
+			return "", errors.New("boom"), true
+		}
+		return "", nil, false
+	})}
+	result := NewClient(m).PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil)
+	if result.Err == nil {
+		t.Fatal("want an error")
+	}
+	if got, want := callNames(m.mockRunner), []string{"load-buffer"}; !slices.Equal(got, want) {
+		t.Fatalf("commands = %v, want %v", got, want)
+	}
+}
+
+// A runner that cannot pass stdin fails the paste before it types anything.
+func TestPasteWithPaneCheck_RunnerWithoutStdinFails(t *testing.T) {
+	t.Parallel()
+	m := paneMock(nil)
+	result := NewClient(m).PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil)
+	if result.Err == nil || result.Submitted {
+		t.Fatalf("result = %+v, want an error", result)
+	}
+	if keys := sentKeys(m); len(keys) != 0 {
+		t.Fatalf("keys sent: %v", keys)
+	}
+}

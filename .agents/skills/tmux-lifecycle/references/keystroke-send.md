@@ -45,7 +45,16 @@ therefore lets that one hint pass in the status lines for Claude, and nowhere el
 dialog hint, typed text, or a dialog that replaces the box is still refused. Pi and Codex are refused while working (their
 working screens are unobserved), and a relayed message and the switch back to headless use the strict `Refusal`. A real
 permission dialog on a working Claude has not been captured; the box rules above are what keep it out.
-Text over 200 characters goes by a file, with a pointer in the user's voice ("My message is in <path>...").
+A Claude TUI gets the text as a bracketed paste (`tmux.Client.PasteWithPaneCheck`), whatever its length or
+line count, so the transcript shows the user's own words and a newline stays in the prompt: `load-buffer -b
+qm-send-<random> -` with the text on stdin (a command argument cannot carry it; tmux limits one to about 16 KB, so
+the runner must be a `tmux.InputRunner`), then `paste-buffer -p -r -d -b <name> -t <pane id>`, then the same 200 ms
+pause and Enter as a typed send. `-p` wraps the paste in bracketed-paste markers, `-r` keeps newlines as they are
+(tmux would turn each into a carriage return), `-d` deletes the buffer, and a failed paste deletes it itself.
+Control characters other than newline and tab are dropped first (`pasteSafe`): an escape could end the paste early.
+There is no length limit beyond the serve mutation's 32,000 runes, and no relay file. Pi and Codex TUIs, whose
+keystroke fallback is unchanged, still go by a file for text over 200 characters or with a newline, with a pointer in
+the user's voice ("My message is in <path>..."); a relayed message to any harness keeps its pointer.
 An unknown session is `session_not_found`; empty text, a plain terminal session and a session whose
 tmux session is gone are errors. Tests: `internal/message/send_user_test.go`,
 `internal/serve/session_send_test.go`.
@@ -75,5 +84,5 @@ A jump to a TUI in an untrusted folder releases the delivery lock after its 10 s
 `internal/tuiscreen` (`Refusal`, `UserRefusal`) holds the screen layouts. A switch back to headless
 (`session.requireQuietTUI`) and the keystroke check both ask it. Tests: `internal/tuiscreen/screen_test.go`
 for the layouts, `internal/message/dialog_test.go` for the sends, `cmd/send_held_test.go` for the CLI
-output and the launcher report, and `TestSendWithPaneCheck_RefusalTypesNothing` in
-`internal/tmux/tmux_test.go`.
+output and the launcher report, and `TestSendWithPaneCheck_RefusalTypesNothing` and the `TestPasteWithPaneCheck…` tests in
+`internal/tmux/tmux_test.go`; `TestIntegrationPasteLandsIntactAsABracketedPaste` runs a real pane.
