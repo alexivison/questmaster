@@ -1,0 +1,11 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "session-send-request",
+  "ok": true,
+  "topic": "session.send",
+  "data": {
+    "session_id": "qm-demo",
+    "delivery": "accepted"
+  }
+}

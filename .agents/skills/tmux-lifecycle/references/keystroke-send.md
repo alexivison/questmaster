@@ -21,7 +21,34 @@ box, empty, between two rules. These fail it: a dialog (one that prints a hint s
 cancel`, or numbered choices, like the workspace-trust prompt), a busy screen (`esc to interrupt`),
 typed text in the box, and a screen with no input box yet.
 
-Pi and Codex keep their fallback as it was, with no screen read.
+Pi and Codex keep their fallback as it was, with no screen read, except for `session.send` (below).
+
+## A send from the user (`session.send`)
+
+The Battle Report sends the user's own words through `message.Service.SendUser` (serve mutation
+`session.send` `{session_id, text}`, reply `{session_id, delivery, reason?}`). The text goes as typed, with
+no `[FROM:...]` tag. Beside it, in process only, the native message carries `agent.InboxMessage.FromUser`:
+a headless Pi or Codex worker's open question takes it as the user's answer (`mayAnswer`), as it takes
+`[FROM:external]` from `qm send` in a shell; untagged text without the flag is an ordinary message, and
+the user's text reaches the launcher exactly as typed. A Claude
+TUI, a master or a worker jumped to its TUI (any Claude manifest whose mode is not headless), skips the native
+socket and is typed into at once (`typedAsUser`): Claude Code frames whatever arrives on its socket as "another
+Claude session sent a message", so only typing reads as the user. A headless Claude worker has no screen and
+keeps the socket, with that peer framing; Codex and Pi try their native inbox first (`accepted`), then type. Typing
+reads the screen on every harness, Claude, Pi and Codex alike (`paneCheck` with `every`;
+`tuiscreen.UserRefusal(harness, screen)`), and a screen it does not positively know as an idle, empty input box
+is a refusal. A refusal types nothing and returns
+`delivery: ""` with the check's `reason` (a `*message.HeldError`, turned into the reply, not an error).
+A working Claude TUI (seen live on a Haiku pane) keeps its empty `❯` box and prints `esc to interrupt` in the status
+line under it, and what is typed queues (`Queued`) and runs as its own user turn after the running one. `UserRefusal`
+therefore lets that one hint pass in the status lines for Claude, and nowhere else: the hint inside the box, any other
+dialog hint, typed text, or a dialog that replaces the box is still refused. Pi and Codex are refused while working (their
+working screens are unobserved), and a relayed message and the switch back to headless use the strict `Refusal`. A real
+permission dialog on a working Claude has not been captured; the box rules above are what keep it out.
+Text over 200 characters goes by a file, with a pointer in the user's voice ("My message is in <path>...").
+An unknown session is `session_not_found`; empty text, a plain terminal session and a session whose
+tmux session is gone are errors. Tests: `internal/message/send_user_test.go`,
+`internal/serve/session_send_test.go`.
 
 ## Outcomes
 
@@ -45,7 +72,7 @@ A jump to a TUI in an untrusted folder releases the delivery lock after its 10 s
 
 ## Where the code and its tests are
 
-`internal/tuiscreen` (`Refusal`) holds the screen layouts. A switch back to headless
+`internal/tuiscreen` (`Refusal`, `UserRefusal`) holds the screen layouts. A switch back to headless
 (`session.requireQuietTUI`) and the keystroke check both ask it. Tests: `internal/tuiscreen/screen_test.go`
 for the layouts, `internal/message/dialog_test.go` for the sends, `cmd/send_held_test.go` for the CLI
 output and the launcher report, and `TestSendWithPaneCheck_RefusalTypesNothing` in

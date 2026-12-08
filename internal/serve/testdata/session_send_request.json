@@ -1,0 +1,9 @@
+{
+  "id": "session-send-request",
+  "method": "session.send",
+  "data": {
+    "session_id": "qm-demo",
+    "text": "Please rebase on main."
+  },
+  "protocol_version": 4
+}

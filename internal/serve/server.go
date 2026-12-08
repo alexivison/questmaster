@@ -67,7 +67,10 @@ type Server struct {
 	MutationRunner MutationCommandRunner
 	TmuxClient     *tmux.Client
 	TmuxRouter     *tmuxroute.Router
-	DirQuerier     dirsuggest.DirQuerier
+	// SessionSender is injectable for tests; session.send builds a message service
+	// over the store and router when it is nil.
+	SessionSender SessionSender
+	DirQuerier    dirsuggest.DirQuerier
 	// ReasoningEfforts overrides harness discovery in tests and embedded use.
 	// Nil uses modelsuggest's process-wide cached resolver.
 	ReasoningEfforts func(context.Context, string, string) []string

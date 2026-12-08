@@ -548,6 +548,24 @@ func serveContractFixtures() []contractFixture {
 			Type:            "response", ID: json.RawMessage(`"project-delete-request"`), OK: boolPtr(true), Topic: "project.delete",
 			Data: ProjectDeleteResult{ProjectID: "/tmp/questmaster/.git", Deleted: true},
 		}},
+		// Sending a message to a session: the request, and the replies for a message the
+		// agent's socket took, one typed into the pane, and one held with the screen's reason.
+		{name: "session_send_request.json", value: Request{ID: json.RawMessage(`"session-send-request"`), Method: "session.send", Data: json.RawMessage(`{"session_id":"qm-demo","text":"Please rebase on main."}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "session_send_accepted_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"session-send-request"`), OK: boolPtr(true), Topic: "session.send",
+			Data: SessionSendResult{SessionID: "qm-demo", Delivery: "accepted"},
+		}},
+		{name: "session_send_submitted_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"session-send-request"`), OK: boolPtr(true), Topic: "session.send",
+			Data: SessionSendResult{SessionID: "qm-demo", Delivery: "submitted"},
+		}},
+		{name: "session_send_held_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"session-send-request"`), OK: boolPtr(true), Topic: "session.send",
+			Data: SessionSendResult{SessionID: "qm-demo", Delivery: "", Reason: "text is typed in the input line"},
+		}},
 		{name: "tracker_instructions_payload.json", value: trackerInstructions},
 		{name: "tracker_event_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,
