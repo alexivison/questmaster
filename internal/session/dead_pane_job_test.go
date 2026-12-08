@@ -330,3 +330,52 @@ func TestDeadPaneJobIgnoresASessionThatIsNotAManagedAgent(t *testing.T) {
 		t.Errorf("a shell got a state file: %v", err)
 	}
 }
+
+// A pass error is logged, not returned: the daemon would back off on a return,
+// and that backoff only grows.
+func TestDeadPaneJobRunKeepsPassingAfterAFailedPass(t *testing.T) {
+	f := newDeadPaneFixture(t)
+	f.addSession("qm-w1", "working", true, f.dead("%1", time.Minute))
+	f.server.listErr = errors.New("server did not answer")
+	f.job.interval = 5 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- f.job.Run(ctx) }()
+
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for !ok() {
+			select {
+			case err := <-done:
+				t.Fatalf("Run returned %v while waiting for %s", err, what)
+			default:
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", what)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	listPanes := func() int {
+		f.server.mu.Lock()
+		defer f.server.mu.Unlock()
+		return f.server.listPanes
+	}
+	// Several failing passes in a row, and Run is still going.
+	waitFor("three failing passes", func() bool { return listPanes() >= 3 })
+	if !f.job.HasWork() {
+		t.Error("HasWork is false while a live agent session cannot be read")
+	}
+	// The server answers again: the next pass marks the row.
+	f.server.mu.Lock()
+	f.server.listErr = nil
+	f.server.mu.Unlock()
+	waitFor("the row to be marked", func() bool { return f.row("qm-w1").State == "stopped" })
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run = %v, want nil once ctx ends", err)
+	}
+}

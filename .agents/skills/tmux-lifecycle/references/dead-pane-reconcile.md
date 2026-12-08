@@ -16,8 +16,9 @@ Under `jobs.lock`, every 10 s (`deadPanePass`):
    `HasWork()` is false and no pane is listed. An unreadable inventory entry counts as not live.
 2. One `tmux.Client.ListAgentPanes` (`list-panes -a -F`: session, pane ID, dead flag, exit status,
    signal, `#{pane_dead_time}`, role) per server that has a live agent session. A server that fails
-   to answer changes nothing for its sessions and the pass returns the error (the daemon logs it and
-   retries with its job backoff).
+   to answer changes nothing for its sessions. `Run` logs the pass error (when its text changes, else
+   at most once a minute) and keeps ticking, returning only when its context ends: a return would
+   put the job on the daemon's backoff, which only grows.
 3. A session is a candidate only when it has exactly one agent-role pane and that pane is dead. The
    pane must have been dead for `deadPaneGrace` (5 s): its exit hook may still be on its way, and a
    Continue may be about to respawn it. The age is tmux's `pane_dead_time`; if tmux reports none, the

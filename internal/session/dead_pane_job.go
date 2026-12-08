@@ -29,6 +29,9 @@ const (
 	// whose lifecycle is busy (a Continue, a handoff step) is looked at again next
 	// pass.
 	deadPaneLockWait = 5 * time.Second
+	// deadPaneErrorLogEvery bounds how often a pass error that keeps repeating is
+	// logged.
+	deadPaneErrorLogEvery = time.Minute
 )
 
 // DeadPaneJob marks the row of an agent whose pane is dead stopped. Agent panes
@@ -50,6 +53,8 @@ type DeadPaneJob struct {
 	router *tmuxroute.Router
 	now    func() time.Time
 	grace  time.Duration
+	// interval overrides deadPanePass in tests.
+	interval time.Duration
 
 	hasWork atomic.Bool
 	// firstSeen is when a dead pane was first seen dead, for a tmux that does not
@@ -70,20 +75,34 @@ func (*DeadPaneJob) Name() string { return "dead-pane-reconcile" }
 // HasWork is true while a managed agent session is live.
 func (j *DeadPaneJob) HasWork() bool { return j.hasWork.Load() }
 
+// Run looks at the agent panes until ctx ends. A pass error is logged and the
+// next pass still runs: returning would make the daemon sleep a backoff that only
+// grows and is never reset, which would leave the job at about one pass a minute
+// after a few transient tmux errors.
 func (j *DeadPaneJob) Run(ctx context.Context) error {
-	ticker := time.NewTicker(deadPanePass)
+	interval := j.interval
+	if interval <= 0 {
+		interval = deadPanePass
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	for {
-		if err := j.step(ctx); err != nil {
+	var lastLogged string
+	var lastLoggedAt time.Time
+	for ctx.Err() == nil {
+		if err := j.step(ctx); err != nil && ctx.Err() == nil {
 			j.hasWork.Store(true)
-			return err // the daemon logs and retries with its job backoff
+			// An error that repeats every pass is logged when it changes or once a minute.
+			if text := err.Error(); text != lastLogged || time.Since(lastLoggedAt) >= deadPaneErrorLogEvery {
+				fmt.Fprintf(os.Stderr, "daemon job %s: %v\n", j.Name(), err)
+				lastLogged, lastLoggedAt = text, time.Now()
+			}
 		}
 		select {
 		case <-ctx.Done():
-			return nil
 		case <-ticker.C:
 		}
 	}
+	return nil
 }
 
 func (j *DeadPaneJob) step(ctx context.Context) error {
