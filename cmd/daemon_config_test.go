@@ -34,10 +34,11 @@ func TestDaemonConfigRegistersSessionJobs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("daemon config: %v", err)
 	}
-	if len(config.Jobs) != 5 || config.Jobs[0].Name() != "session-class-backfill" ||
+	if len(config.Jobs) != 6 || config.Jobs[0].Name() != "session-class-backfill" ||
 		config.Jobs[1].Name() != "worker-attention" || config.Jobs[2].Name() != "session-handoff" ||
-		config.Jobs[3].Name() != "tui-idle-return" || config.Jobs[4].Name() != "session-prune" {
-		t.Fatalf("daemon jobs = %#v, want class-backfill, worker-attention, session handoff, TUI idle return and session prune jobs", config.Jobs)
+		config.Jobs[3].Name() != "tui-idle-return" || config.Jobs[4].Name() != "dead-pane-reconcile" ||
+		config.Jobs[5].Name() != "session-prune" {
+		t.Fatalf("daemon jobs = %#v, want class-backfill, worker-attention, session handoff, TUI idle return, dead pane reconcile and session prune jobs", config.Jobs)
 	}
 }
 

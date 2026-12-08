@@ -209,14 +209,8 @@ func (c *Client) RolePane(ctx context.Context, sessionID, role string) (PaneStat
 			return PaneStatus{}, fmt.Errorf("list panes for %s: invalid pane ID %q", sessionID, fields[0])
 		}
 		pane := PaneStatus{ID: fields[0], Dead: fields[1] == "1"}
-		switch {
-		case !pane.Dead:
-		case fields[2] != "":
-			pane.Exit = "exit " + fields[2]
-		case fields[3] != "":
-			pane.Exit = "signal " + fields[3]
-		default:
-			pane.Exit = "an unknown status"
+		if pane.Dead {
+			pane.Exit = paneExitText(fields[2], fields[3])
 		}
 		matches = append(matches, pane)
 	}
@@ -228,6 +222,65 @@ func (c *Client) RolePane(ctx context.Context, sessionID, role string) (PaneStat
 	default:
 		return PaneStatus{}, fmt.Errorf("%w: %q found %d times in session %s", ErrRoleAmbiguous, role, len(matches), sessionID)
 	}
+}
+
+// paneExitText says how a dead pane's process ended, from tmux's pane_dead_status
+// and pane_dead_signal.
+func paneExitText(status, signal string) string {
+	switch {
+	case status != "":
+		return "exit " + status
+	case signal != "":
+		return "signal " + signal
+	default:
+		return "an unknown status"
+	}
+}
+
+// AgentPane is one agent-role pane of a server-wide listing: the session it
+// belongs to, its ID, and, for a dead pane, how its process ended and when.
+type AgentPane struct {
+	Session string
+	PaneStatus
+	// DeadAt is when the process exited, when tmux reports it (pane_dead_time);
+	// zero when it does not.
+	DeadAt time.Time
+}
+
+// ListAgentPanes lists, in one list-panes -a call, every pane on the server
+// tagged with the agent role. A server that does not answer is an error, never
+// an empty list.
+func (c *Client) ListAgentPanes(ctx context.Context) ([]AgentPane, error) {
+	out, err := c.runner.Run(ctx, "list-panes", "-a", "-F",
+		"#{session_name}\t#{pane_id}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_dead_signal}\t#{pane_dead_time}\t#{"+PaneRoleOption+"}")
+	if err != nil {
+		return nil, fmt.Errorf("list all panes: %w", err)
+	}
+	var panes []AgentPane
+	for _, line := range strings.Split(out, "\n") {
+		if line == "" {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != 7 {
+			return nil, fmt.Errorf("list all panes: malformed line %q", line)
+		}
+		if fields[6] != RoleAgent {
+			continue
+		}
+		if !paneIDPattern.MatchString(fields[1]) {
+			return nil, fmt.Errorf("list all panes: invalid pane ID %q", fields[1])
+		}
+		pane := AgentPane{Session: fields[0], PaneStatus: PaneStatus{ID: fields[1], Dead: fields[2] == "1"}}
+		if pane.Dead {
+			pane.Exit = paneExitText(fields[3], fields[4])
+			if secs, err := strconv.ParseInt(fields[5], 10, 64); err == nil && secs > 0 {
+				pane.DeadAt = time.Unix(secs, 0)
+			}
+		}
+		panes = append(panes, pane)
+	}
+	return panes, nil
 }
 
 // ErrPaneExited is PaneIdentity's answer for a pane whose process has exited and
