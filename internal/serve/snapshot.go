@@ -205,6 +205,12 @@ type ExchangeRow struct {
 	At   time.Time `json:"at"`
 }
 
+// LastMessageRow is an agent's latest assistant text, as it wrote it (line breaks kept, capped).
+type LastMessageRow struct {
+	Text string    `json:"text"`
+	At   time.Time `json:"at"`
+}
+
 // PullRequestCounts totals the known git states of a master's watched PRs, including its workers' watches.
 // An open or draft PR with merge conflicts counts under Conflicts instead of Open or Draft, so each PR counts once.
 type PullRequestCounts struct {
@@ -227,6 +233,7 @@ type SessionSnapshot struct {
 	LastExchange      *ExchangeRow       `json:"last_exchange,omitempty"`
 	ActiveSubagents   int                `json:"active_subagents,omitempty"`
 	Narration         string             `json:"narration,omitempty"`
+	LastMessage       *LastMessageRow    `json:"last_message,omitempty"`
 	PiProgress        string             `json:"pi_progress,omitempty"`
 	Cast              *CastSnapshot      `json:"cast,omitempty"`
 	LatestActivity    string             `json:"latest_activity,omitempty"`
@@ -462,6 +469,7 @@ func sameClockTrackerRow(a, b SessionSnapshot) bool {
 		a.Health.Equal(b.Health) &&
 		a.LatestActivity == b.LatestActivity &&
 		a.Narration == b.Narration &&
+		sameLastMessage(a.LastMessage, b.LastMessage) &&
 		a.PiProgress == b.PiProgress &&
 		sameCast(a.Cast, b.Cast) &&
 		a.LastKind == b.LastKind &&
@@ -483,6 +491,13 @@ func sameTime(a, b *time.Time) bool {
 		return a == nil && b == nil
 	}
 	return a.Equal(*b)
+}
+
+func sameLastMessage(a, b *LastMessageRow) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Text == b.Text && a.At.Equal(b.At)
 }
 
 func sameExchange(a, b *ExchangeRow) bool {
@@ -646,7 +661,9 @@ func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionS
 		row.LastChatAt = nil
 		row.LastExchange = nil
 		row.ActiveSubagents = 0
-		row.Narration = sessionactivity.FromState(ss, "").Narration
+		stopped := sessionactivity.FromState(ss, "")
+		row.Narration = stopped.Narration
+		row.LastMessage = lastMessageRow(stopped)
 		row.PiProgress = ""
 		row.Cast = nil
 		row.LatestActivity = ""
@@ -659,6 +676,7 @@ func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionS
 	row.LastExchange = exchangeRow(result)
 	row.ActiveSubagents = result.ActiveSubagents
 	row.Narration = result.Narration
+	row.LastMessage = lastMessageRow(result)
 	row.PiProgress = result.PiProgress
 	row.Cast = castSnapshot(result, row.Agent, typicals)
 	if result.State != "" {
@@ -736,7 +754,8 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 		if row.Status == "active" {
 			result = sessionactivity.FromState(ss, row.Agent)
 		} else {
-			result = sessionactivity.Result{State: "stopped", Narration: sessionactivity.FromState(ss, "").Narration}
+			stopped := sessionactivity.FromState(ss, "")
+			result = sessionactivity.Result{State: "stopped", Narration: stopped.Narration, LastMessage: stopped.LastMessage, LastMessageAt: stopped.LastMessageAt}
 		}
 		var running *state.RunningTool
 		if row.Status == "active" {
@@ -795,6 +814,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			LastExchange:      exchangeRow(result),
 			ActiveSubagents:   result.ActiveSubagents,
 			Narration:         result.Narration,
+			LastMessage:       lastMessageRow(result),
 			PiProgress:        result.PiProgress,
 			Cast:              castSnapshot(result, row.Agent, typicals),
 			LatestActivity:    snippet,
@@ -1039,6 +1059,13 @@ func timePtr(t time.Time) *time.Time {
 	}
 	utc := t.UTC()
 	return &utc
+}
+
+func lastMessageRow(result sessionactivity.Result) *LastMessageRow {
+	if result.LastMessage == "" {
+		return nil
+	}
+	return &LastMessageRow{Text: result.LastMessage, At: result.LastMessageAt.UTC()}
 }
 
 func exchangeRow(result sessionactivity.Result) *ExchangeRow {

@@ -499,6 +499,9 @@ func TestHookClaudeLateNarrationKeepsNewerSayOnPlate(t *testing.T) {
 	if got := rec.lastState.Panes["agent"].Narration; got != "All green." {
 		t.Fatalf("plate line = %q, want the newer say", got)
 	}
+	if got := rec.lastState.Panes["agent"].LastMessage; got != "All green." {
+		t.Fatalf("last message = %q, want the say, not the thinking", got)
+	}
 	if thinking, said := claudeThinkingTexts(rec), claudeSayTexts(rec); countOf(thinking, "Checking the final state.") != 1 || countOf(said, "All green.") != 1 {
 		t.Fatalf("thinking texts = %#v, say texts = %#v, want each once", thinking, said)
 	}
@@ -543,6 +546,9 @@ func TestHookClaudeNarrationAfterSayReplacesPlate(t *testing.T) {
 
 	if got := rec.lastState.Panes["agent"].Narration; got != "Now editing the test." {
 		t.Fatalf("plate line = %q, want the newer narration", got)
+	}
+	if got := rec.lastState.Panes["agent"].LastMessage; got != "Looking at the test." {
+		t.Fatalf("last message = %q, want the say, which thinking never replaces", got)
 	}
 }
 

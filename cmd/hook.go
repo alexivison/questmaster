@@ -1314,6 +1314,8 @@ func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text s
 	if kind == "say" || kind == "message" {
 		pane.Narration = state.CapNarration(text)
 		pane.NarrationAt = event.Ts
+		pane.LastMessage = state.CapLastMessage(redactCredentials(text))
+		pane.LastMessageAt = event.Ts
 	}
 	appendChatEntry(event, kind, text, timestamp)
 }
@@ -3406,7 +3408,10 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		if piRunEnded(opts.action) {
 			if !piAgentEndAborted(payload) {
 				if errorMessage := piAgentEndError(payload); errorMessage != "" {
+					// A failed run's error is not something the agent said.
+					lastMessage, lastMessageAt := pane.LastMessage, pane.LastMessageAt
 					addChatEntryAt(ev, &pane, "message", "Error: "+errorMessage, occurredAt)
+					pane.LastMessage, pane.LastMessageAt = lastMessage, lastMessageAt
 				} else if text := piAssistantMessageText(payload); text != "" && pane.State == "done" {
 					addChatEntryAt(ev, &pane, "message", text, occurredAt)
 				}

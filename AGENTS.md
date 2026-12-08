@@ -140,6 +140,8 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   and each `questmaster workers` entry carry the same five keys.
   Tracker rows may carry `pi_progress`, a transient heading from a verified Pi provider summary, omitted
   outside active work (additive).
+  Tracker rows may carry `last_message` `{text, at}`: the agent's latest `say` or final `message` text (all three
+  harnesses; never thinking, tools or errors), line breaks kept, redacted, 1000 runes at most (additive).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never in `state.jsonl` (storage
   and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm chat` and `qm read` show it; `--no-thinking` hides it.
   `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old
