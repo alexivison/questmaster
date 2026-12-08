@@ -5,6 +5,12 @@ logic; `cmd/prune.go` is the flag and output wrapper, which also prunes legacy s
 state root. Read the package before changing what prune removes.
 
 - A run needs a complete tmux inventory (`AuditInventory`); live sessions are never touched.
+- A session's age is its newest sign of life (`lastActivity`): the latest mtime of its manifest,
+  `<root>/<id>/state.json` and `<root>/<id>/state.jsonl`, a missing file counting for nothing. A
+  session that stopped with no close handler (a reboot, a tmux server crash) keeps the manifest's
+  mtime from its last write, but its hooks wrote state until the end, so it is not pruned for
+  being "old" before the cutoff has passed since that. One rule serves plain sessions, master
+  candidates and `--dry-run`.
 - One run removes everything it may. A pruned manifest takes its state directory
   (`<root>/<id>`) and its runtime directory with it, in the same run. State directories with no
   manifest still go by age, and so do runtime directories under `<root>/runtime` with no
@@ -19,7 +25,8 @@ state root. Read the package before changing what prune removes.
   (a dangling entry would otherwise pin an old master forever; a non-live master cannot be
   mid-spawn). A listed worker that is live or has a manifest, of any age, keeps its master.
 - Deregistering a pruned worker from its master uses `Store.RemoveWorkerKeepingModTime`: the
-  master manifest's mtime and `updated_at` stay, so its age does not restart. The ordinary
+  master manifest's mtime and `updated_at` stay, and it does not touch `state.json`, so the
+  master's age does not restart. The ordinary
   `Store.RemoveWorker` (delete) still bumps them.
 - `--dry-run` reports exactly the paths a real run would remove.
 - Lock files: see below.
