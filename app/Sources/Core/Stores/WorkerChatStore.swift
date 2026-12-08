@@ -290,6 +290,24 @@ public final class WorkerChatStore {
         }
     }
 
+    /// The most records of one worker `recentLines` builds from: enough that a run of tool calls folds into its few lines.
+    public static let recentRecordLimit = 40
+
+    /// A worker's newest `limit` lines, folded as its own tab folds them (no other worker's line splits a run, none leads with
+    /// its name), from the records the store holds. A log action in `excluding` is left out before the fold, as the filter
+    /// leaves one out. Oldest first. Empty for a worker the store holds nothing for.
+    public func recentLines(forWorker id: String, limit: Int, excluding: Set<WorkerLogAction> = []) -> [WorkerChatLine] {
+        let mine = records.filter { $0.workerID == id && !excluding.contains($0.kind.logAction) }.suffix(Self.recentRecordLimit)
+        guard !mine.isEmpty, limit > 0 else {
+            return []
+        }
+        let names = feedNames.merging(trackerNames) { _, tracker in tracker }
+        let build = WorkerChatLineBuilder.build(
+            from: Array(mine), names: names, agents: agents, calendar: calendar, home: homeDirectory, showsNames: false
+        )
+        return Array(build.lines.suffix(limit))
+    }
+
     /// Call on every runtime update and dock change. Returns the pull to run now, if any.
     public func sync(selectedSessionID: String?, sessions: [TrackerSession], isVisible: Bool) -> WorkerFeedRequest? {
         guard isVisible else {

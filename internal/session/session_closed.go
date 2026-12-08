@@ -26,9 +26,11 @@ func (s *Service) SessionClosed(ctx context.Context, server, sessionID string) e
 	}
 	lockCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	return s.Store.WithLifecycleLockContext(lockCtx, sessionID, func() error {
+	manifestGone := false
+	err = s.Store.WithLifecycleLockContext(lockCtx, sessionID, func() error {
 		m, err := s.Store.Read(sessionID)
 		if errors.Is(err, state.ErrManifestNotFound) || errors.Is(err, os.ErrNotExist) {
+			manifestGone = true
 			return nil
 		}
 		if err != nil {
@@ -47,9 +49,20 @@ func (s *Service) SessionClosed(ctx context.Context, server, sessionID string) e
 		if _, err := s.recoverResumeID(sessionID, m); err != nil {
 			return err
 		}
-		s.removeRuntimeDir(sessionID)
+		// A launcher that is still stopping its harness holds the directory's
+		// lock; removing it now would let a Continue recreate it, and the old
+		// launcher's cleanup by path would then hit the new launcher's sockets.
+		// The directory stays for that Continue, or for delete or prune.
+		s.removeRuntimeDirIfFree(sessionID)
 		// Manifest writes invalidate the daemon's liveness view; closing no
 		// longer rewrites the parent, so signal through this session instead.
 		return s.Store.Update(sessionID, func(*state.Manifest) {})
 	})
+	if manifestGone {
+		// Delete killed this session and removed its manifest; the wait on the
+		// lifecycle lock above made the lock helper recreate the lock files it
+		// had just unlinked. Remove them again, outside the lock they need.
+		s.removeLockFiles(ctx, []string{sessionID})
+	}
+	return err
 }

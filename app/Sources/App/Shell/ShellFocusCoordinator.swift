@@ -17,6 +17,7 @@ final class ShellFocusCoordinator {
     private let watcherPane: () -> WatcherDockPane?
     private let terminalHost: () -> TerminalPaneHosting?
     private let modalHost: () -> InWindowModalHost?
+    private let dashboardHosting: () -> DashboardHostingView?
     private let updateDockTabs: () -> Void
 
     init(
@@ -34,6 +35,7 @@ final class ShellFocusCoordinator {
         watcherPane: @escaping () -> WatcherDockPane?,
         terminalHost: @escaping () -> TerminalPaneHosting?,
         modalHost: @escaping () -> InWindowModalHost?,
+        dashboardHosting: @escaping () -> DashboardHostingView? = { nil },
         updateDockTabs: @escaping () -> Void
     ) {
         self.navigation = navigation
@@ -50,6 +52,7 @@ final class ShellFocusCoordinator {
         self.watcherPane = watcherPane
         self.terminalHost = terminalHost
         self.modalHost = modalHost
+        self.dashboardHosting = dashboardHosting
         self.updateDockTabs = updateDockTabs
     }
 
@@ -95,7 +98,11 @@ final class ShellFocusCoordinator {
         case .tracker:
             window?.makeFirstResponder(trackerHosting())
         case .terminal:
-            terminalHost()?.focus(in: window)
+            if navigation.isDashboardMode {
+                dashboardHosting()?.focus(in: window)
+            } else {
+                terminalHost()?.focus(in: window)
+            }
         case .dock:
             switch navigation.focusedDockPanel {
             case .top: watcherPane()?.focus(in: window)
@@ -106,6 +113,7 @@ final class ShellFocusCoordinator {
 
     func applyNavigationState(animateDockVisibility: Bool = true) {
         splitView()?.isZenMode = navigation.isZenMode
+        splitView()?.isDashboardMode = navigation.isDashboardMode
         terminalShell()?.isZenMode = navigation.isZenMode
         splitView()?.trackerVisible = navigation.trackerVisible
         splitView()?.setDockVisible(navigation.dockVisible, animated: animateDockVisibility)
@@ -114,7 +122,8 @@ final class ShellFocusCoordinator {
         actionBar()?.update(
             navigation: navigation.state,
             dockPanels: dockPanels(),
-            dockContentMode: dockView()?.currentMode ?? .artifacts
+            dockContentMode: dockView()?.currentMode ?? .artifacts,
+            isDashboardOpen: navigation.isDashboardMode
         )
         updateDockTabs()
         splitView()?.layoutCanonicalFramesIfIdle()

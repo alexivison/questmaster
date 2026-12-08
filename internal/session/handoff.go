@@ -32,6 +32,8 @@ func (s *Service) QueueHandoff(ctx context.Context, masterID string, notes map[s
 	if err := validateSessionID(masterID); err != nil {
 		return state.Handoff{}, err
 	}
+	// Every member carries a note, so this also bounds the record's member list.
+	// The registry is not bounded: stopped workers stay registered for 30 days.
 	if len(notes) > state.MaxHandoffMembers {
 		return state.Handoff{}, fmt.Errorf("handoff accepts at most %d notes", state.MaxHandoffMembers)
 	}
@@ -77,8 +79,6 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 			return nil, fmt.Errorf("a worker-only handoff takes no note for master %s; leave the master out or hand off the whole group", master.SessionID)
 		}
 		candidates = master.Workers
-	} else if len(master.Workers) >= state.MaxHandoffMembers {
-		return nil, fmt.Errorf("handoff accepts at most %d sessions", state.MaxHandoffMembers)
 	}
 	seen := map[string]bool{}
 	liveByServer := map[string]map[string]bool{}
@@ -186,6 +186,11 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 	return members, nil
 }
 
+// handoffQuiet reports whether the member's agent sits at an idle turn boundary.
+// A session that started or was continued and has had no turn since is recorded as
+// starting, and only a client's tracker snapshot folds that to idle. A handoff has
+// to work with no client, so it folds the row itself, as settledActivity does; the
+// fold keeps its own grace period, so a session that started a moment ago still waits.
 func (s *Service) handoffQuiet(member state.HandoffMember) (bool, error) {
 	ss, err := state.LoadSessionStateAt(s.Store.Root(), member.SessionID)
 	if errors.Is(err, os.ErrNotExist) {
@@ -195,6 +200,15 @@ func (s *Service) handoffQuiet(member state.HandoffMember) (bool, error) {
 		return false, err
 	}
 	activity := sessionactivity.FromState(ss, member.Agent)
+	if activity.State == "starting" {
+		if _, err := state.MarkSessionObservedAt(s.Store.Root(), member.SessionID, time.Now()); err != nil {
+			return false, err
+		}
+		if ss, err = state.LoadSessionStateAt(s.Store.Root(), member.SessionID); err != nil {
+			return false, err
+		}
+		activity = sessionactivity.FromState(ss, member.Agent)
+	}
 	return (activity.State == "idle" || activity.State == "done") && activity.ActiveSubagents == 0, nil
 }
 
@@ -223,7 +237,7 @@ func (s *Service) advanceHandoff(ctx context.Context, h state.Handoff) error {
 func (s *Service) beginHandoff(ctx context.Context, h state.Handoff) error {
 	master, err := s.Store.Read(h.MasterID)
 	if err != nil {
-		return s.rejectHandoff(h, err)
+		return s.rejectHandoff(ctx, h, err)
 	}
 	notes := make(map[string]string, len(h.Members))
 	for _, member := range h.Members {
@@ -233,25 +247,25 @@ func (s *Service) beginHandoff(ctx context.Context, h state.Handoff) error {
 		}
 		quiet, err := s.handoffQuiet(member)
 		if err != nil {
-			return s.rejectHandoff(h, err)
+			return s.rejectHandoff(ctx, h, err)
 		}
 		if !quiet {
 			if time.Since(h.QueuedAt) < handoffSettleTimeout {
 				return nil
 			}
-			return s.rejectHandoff(h, fmt.Errorf("%s did not reach an idle turn boundary", member.SessionID))
+			return s.rejectHandoff(ctx, h, fmt.Errorf("%s did not reach an idle turn boundary", member.SessionID))
 		}
 	}
 	members, err := s.handoffMembers(ctx, master, notes, h.WorkersOnly)
 	if err != nil {
-		return s.rejectHandoff(h, err)
+		return s.rejectHandoff(ctx, h, err)
 	}
 	if len(members) != len(h.Members) {
-		return s.rejectHandoff(h, errors.New("master or worker membership changed; prepare fresh notes"))
+		return s.rejectHandoff(ctx, h, errors.New("master or worker membership changed; prepare fresh notes"))
 	}
 	for i, member := range members {
 		if member != h.Members[i] {
-			return s.rejectHandoff(h, fmt.Errorf("%s changed since its note was staged", member.SessionID))
+			return s.rejectHandoff(ctx, h, fmt.Errorf("%s changed since its note was staged", member.SessionID))
 		}
 	}
 	h.Status = state.HandoffRunning
@@ -260,6 +274,9 @@ func (s *Service) beginHandoff(ctx context.Context, h state.Handoff) error {
 
 func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, member *state.HandoffMember) error {
 	fail := func(err error) error {
+		if cutShort(ctx, err) {
+			return err
+		}
 		member.Status, member.Error = state.HandoffFailed, err.Error()
 		return s.Store.SaveHandoff(h)
 	}
@@ -340,10 +357,14 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 		}
 		return s.stopHandoffAgent(ctx, m, pane, fail)
 	case state.HandoffStopping:
-		if !time.Now().Before(member.Deadline) {
-			return fail(errors.New("the original agent did not release its pane and runtime"))
-		}
+		// The deadline is the last test: a pass that comes late (a restarted or
+		// sleeping daemon, a long lock wait) still moves on when the old agent is gone.
+		expired := !time.Now().Before(member.Deadline)
+		releaseTimeout := errors.New("the original agent did not release its pane and runtime")
 		if !pane.Dead {
+			if expired {
+				return fail(releaseTimeout)
+			}
 			pid, _, err := s.Client.PaneIdentity(ctx, pane.ID)
 			if err != nil {
 				return fail(err)
@@ -367,6 +388,9 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 			return fail(err)
 		}
 		if !gone {
+			if expired {
+				return fail(releaseTimeout)
+			}
 			return nil
 		}
 		launch, err := s.buildSavedLaunch(m, member.Note)
@@ -382,9 +406,7 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 		}
 		return nil
 	case state.HandoffStarting:
-		if !time.Now().Before(member.Deadline) {
-			return fail(errors.New("the replacement did not confirm a fresh conversation and first turn"))
-		}
+		// Confirmation outranks the deadline, which is tested last: see Stopping.
 		if pane.Dead {
 			return fail(fmt.Errorf("the replacement stopped (%s); Continue can recover the saved conversation", pane.Exit))
 		}
@@ -408,6 +430,9 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 					return s.Store.SaveHandoff(h)
 				}
 			}
+		}
+		if !time.Now().Before(member.Deadline) {
+			return fail(errors.New("the replacement did not confirm a fresh conversation and first turn"))
 		}
 	}
 	return nil
@@ -511,7 +536,17 @@ func (s *Service) markHandoffLaunch(ctx context.Context, m state.Manifest, launc
 	})
 }
 
-func (s *Service) rejectHandoff(h state.Handoff, err error) error {
+// cutShort reports whether err only says that the pass ran out of time or was
+// cancelled (the daemon is stopping, or the pass's budget ran out). That is not
+// the handoff's outcome: nothing is recorded and a later pass retries.
+func cutShort(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func (s *Service) rejectHandoff(ctx context.Context, h state.Handoff, err error) error {
+	if cutShort(ctx, err) {
+		return err
+	}
 	h.Status, h.Error = state.HandoffFailed, err.Error()
 	// A rejected request never supersedes a previously staged stopped note.
 	for i := range h.Members {

@@ -123,7 +123,8 @@ func runTmux(ctx context.Context, socket string, argv []string) (string, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "tmux", argv...)
+	// -u matches tmux.Server.Run: the same output whatever the locale.
+	cmd := exec.CommandContext(ctx, "tmux", append([]string{"-u"}, argv...)...)
 	cmd.Env = childEnv(os.Environ())
 	out, err := cmd.Output()
 	if err != nil {

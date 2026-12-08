@@ -238,6 +238,7 @@ controlPageAndHalfPageChords()
         expect(Keymap.Command.focusDockTop.displayGlyph == "⇧⌘K" && Keymap.Command.focusDockBottom.displayGlyph == "⇧⌘J", "the dock panel focus chords are shift-command K (up) and J (down), beside ⇧⌘H/L: all navigation shares the modifiers")
         expect(Keymap.Command.focusDockTop.modifiers == Keymap.Command.focusRegionLeft.modifiers && Keymap.Command.focusDockBottom.modifiers == Keymap.Command.focusRegionRight.modifiers, "the dock panel chords use the region chords' modifiers")
         expect(Keymap.Command.toggleCaffeine.modifiers == [.command, .shift], "toggle caffeinate should be command-shift, matching the other dock toggle chords")
+        expect(Keymap.Command.toggleDashboard.displayGlyph == "⌥⌘1" && Keymap.Command.focusTerminal.displayGlyph == "⌥⌘2", "the Dashboard is ⌥⌘1, beside the terminal's ⌥⌘2, and no ⌘-digit session select")
         expect(Keymap.Command.copySessionID.keyEquivalent == "y", "copy session id key was \(Keymap.Command.copySessionID.keyEquivalent)")
         expect(Keymap.Command.copySessionID.modifiers == [.command], "copy session id should be command")
         expect(commandBindings.contains(Keymap.Command.newQuest), "new quest binding missing from command list")
@@ -362,6 +363,7 @@ controlPageAndHalfPageChords()
             Keymap.Command.editFocusedRepo,
             Keymap.Command.deleteFocusedSession,
             Keymap.Command.toggleZenMode,
+            Keymap.Command.toggleDashboard,
             Keymap.Command.toggleTracker,
             Keymap.Command.focusTerminal,
             Keymap.Command.toggleDock,

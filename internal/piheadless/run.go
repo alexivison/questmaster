@@ -83,6 +83,9 @@ var (
 	// busyGrace bounds the wait for get_state when the launcher is signalled, to
 	// learn whether Pi is mid-turn.
 	busyGrace = time.Second
+	// answerGrace bounds the write of an answer to a question: Pi may have
+	// stopped reading its stdin.
+	answerGrace = 5 * time.Second
 	// lockWait is how long a launch waits for a previous launcher to let go of
 	// the runtime directory. A stopping launcher takes at most 2*callGrace + 1s +
 	// refuseGrace + closeGrace + 3*termGrace, which this covers.
@@ -155,7 +158,7 @@ func Run(ctx context.Context, opts Options) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
-	r := &run{opts: opts, log: logFile, exit: make(chan error, 1), pending: map[string]chan response{}}
+	r := &run{opts: opts, log: logFile, server: server, exit: make(chan error, 1), pending: map[string]chan response{}}
 	r.held = launcher.NewHeld(opts.RuntimeDir, r.logf)
 	defer r.held.Clear()
 	// The conversation id exists before Pi does, so nothing a jump or a restart
@@ -207,6 +210,9 @@ type response struct {
 type run struct {
 	opts Options
 	log  *launcher.Log
+	// server is the control socket this launcher bound; a jump closes it
+	// before the exec so only its own socket file is unlinked.
+	server *launcher.Server
 
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
@@ -358,12 +364,29 @@ func (r *run) begin() {
 
 // turnInFlight asks Pi whether it is running a turn, compacting, or holding
 // queued messages. A Pi that does not answer in time is not known to be busy.
+// The question is a write to Pi's stdin, which blocks while Pi is not reading
+// and its pipe is full, so it runs apart: the caller waits at most busyGrace and
+// the stop that follows closes stdin, which frees the writer.
 func (r *run) turnInFlight() bool {
+	grace := busyGrace
+	result := make(chan bool, 1)
+	go func() { result <- r.queryTurnInFlight(grace) }()
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	select {
+	case busy := <-result:
+		return busy
+	case <-timer.C:
+		return false
+	}
+}
+
+func (r *run) queryTurnInFlight(grace time.Duration) bool {
 	ch, err := r.request("get_state", nil)
 	if err != nil {
 		return false
 	}
-	resp, ok := r.await(ch, busyGrace)
+	resp, ok := r.await(ch, grace)
 	if !ok || !resp.Success {
 		return false
 	}
@@ -637,8 +660,10 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	r.stopChild(true)
 	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
 		// Pi is already stopped and the manifest still says headless, so the pane
-		// ends here and Continue resumes the worker headless.
+		// ends here and Continue resumes the worker headless. The flag would only
+		// hide the real exit of whatever runs there next.
 		err = fmt.Errorf("record TUI mode: %w", err)
+		_ = r.opts.Store.Update(r.opts.SessionID, state.ClearTUISwitching)
 		r.exit <- err
 		return launcher.Response{}, nil, err
 	}
@@ -667,7 +692,7 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	env := childEnv(r.opts.Env)
 	return launcher.Response{OK: true, Mode: state.ModeTUI}, func() {
 		// The reply is out. Release the socket and signal handlers, then become Pi.
-		_ = os.Remove(socketPath(r.opts.RuntimeDir))
+		r.server.Close()
 		signal.Reset(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		r.log.Close()
 		// syscall.Exec returns only on failure; an injected stand-in returns nil.
@@ -794,11 +819,6 @@ func (r *run) signalChild(sig syscall.Signal) {
 	}
 }
 
-func socketPath(dir string) string {
-	path, _ := launcher.SocketPath(dir)
-	return path
-}
-
 // promptRecorded reports whether Pi's session file holds a user message, so the
 // assignment is part of the conversation the TUI resumes. The file is Pi's: one
 // JSON entry a line, the first being the session header. It is read to the first
@@ -878,10 +898,12 @@ func recordActual(store *state.Store, sessionID, model, effort string) error {
 	})
 }
 
-// recordMode stores the worker's mode. Only the jump calls it with the TUI; the
+// recordMode stores the worker's mode and ends the switching flag the jump set,
+// so the TUI's own exit hook counts. Only the jump calls it with the TUI; the
 // switch back to headless is a relaunch (session.SwitchToHeadless).
 func recordMode(store *state.Store, sessionID, mode string) error {
 	return store.Update(sessionID, func(m *state.Manifest) {
+		state.ClearTUISwitching(m)
 		for i := range m.Agents {
 			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "pi" {
 				m.Agents[i].Mode = mode

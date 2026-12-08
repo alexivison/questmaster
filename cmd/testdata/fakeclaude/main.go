@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 var (
@@ -115,6 +116,14 @@ func main() {
 	if headless {
 		f.readStdin()
 		logf("stdin closed")
+		// A test makes Claude slow to stop by leaving a linger file (a duration)
+		// beside the executable.
+		if data, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "linger")); err == nil {
+			if d, err := time.ParseDuration(strings.TrimSpace(string(data))); err == nil {
+				time.Sleep(d)
+			}
+		}
+		logf("exiting")
 		return
 	}
 	fmt.Printf("fake claude TUI conversation=%s\n", conversation)

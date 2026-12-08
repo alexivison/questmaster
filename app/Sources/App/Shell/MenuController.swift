@@ -41,6 +41,7 @@ final class MenuController {
         let viewMenu = NSMenu(title: "View")
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleZenMode, action: actions.toggleZenMode, target: target))
         viewMenu.addItem(NSMenuItem.separator())
+        viewMenu.addItem(commandMenuItem(Keymap.Command.toggleDashboard, action: actions.toggleDashboard, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleTracker, action: actions.toggleTracker, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.focusTerminal, action: actions.focusTerminal, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleDock, action: actions.toggleDock, target: target))
@@ -159,6 +160,7 @@ struct CommandKeyActions {
     let focusDockTop: CommandKeyAction
     let focusDockBottom: CommandKeyAction
     let toggleZenMode: CommandKeyAction
+    let toggleDashboard: CommandKeyAction
     let toggleWatcherDock: CommandKeyAction
     let returnToMaster: CommandKeyAction
     let previousWorkerTab: CommandKeyAction
@@ -171,6 +173,7 @@ struct CommandKeyActions {
             (Keymap.Command.focusDockTop, focusDockTop),
             (Keymap.Command.focusDockBottom, focusDockBottom),
             (Keymap.Command.toggleZenMode, toggleZenMode),
+            (Keymap.Command.toggleDashboard, toggleDashboard),
             (Keymap.Command.toggleWatcherDock, toggleWatcherDock),
             (Keymap.Command.returnToMaster, returnToMaster),
             (Keymap.Command.previousWorkerTab, previousWorkerTab),
@@ -192,6 +195,7 @@ struct MenuActions {
     let selectSession: Selector
     let returnToMaster: Selector
     let toggleZenMode: Selector
+    let toggleDashboard: Selector
     let toggleTracker: Selector
     let focusTerminal: Selector
     let toggleDock: Selector

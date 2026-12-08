@@ -5556,6 +5556,7 @@ enum LogicSelfTests {
             ("⇧⌘L", "L", "L", 37, [.command, .shift]),
             ("⇧⌘U", "U", "U", 32, [.command, .shift]),
             ("⌥⌘Z", "Ω", "z", 6, [.command, .option]),
+            ("⌥⌘1", "¡", "1", 18, [.command, .option]),
             ("⇧⌘[", "{", "{", 33, [.command, .shift]),
             ("⇧⌘]", "}", "}", 30, [.command, .shift]),
         ]
@@ -5584,6 +5585,7 @@ enum LogicSelfTests {
             focusDockTop: CommandKeyAction(handles: { dockHasKeys }, run: { ran.append("⇧⌘K") }),
             focusDockBottom: CommandKeyAction(handles: { dockHasKeys }, run: { ran.append("⇧⌘J") }),
             toggleZenMode: .anywhere { ran.append("⌥⌘Z") },
+            toggleDashboard: .anywhere { ran.append("⌥⌘1") },
             toggleWatcherDock: .anywhere { ran.append("⇧⌘R") },
             returnToMaster: .anywhere { ran.append("⇧⌘U") },
             previousWorkerTab: CommandKeyAction(handles: { workerTabsShown }, run: { ran.append("⇧⌘[") }),
@@ -5642,7 +5644,7 @@ enum LogicSelfTests {
                 try expect(result == nil, "\(chord.name) works from every region")
             }
         }
-        try expect(ran == ["⇧⌘R", "⇧⌘H", "⇧⌘L", "⇧⌘U", "⌥⌘Z", "⇧⌘[", "⇧⌘]"], "only the global chords ran outside the dock, got \(ran)")
+        try expect(ran == ["⇧⌘R", "⇧⌘H", "⇧⌘L", "⇧⌘U", "⌥⌘Z", "⌥⌘1", "⇧⌘[", "⇧⌘]"], "only the global chords ran outside the dock, got \(ran)")
         ran.removeAll()
         try send("K", "K", keyCode: 40, [.command, .shift], isARepeat: true)
         try expect(ran.isEmpty, "a held dock chord outside the dock runs nothing either")

@@ -221,3 +221,99 @@ func lastHeadlessConversation(log string) string {
 	}
 	return conversation
 }
+
+// TestIntegrationCloseThenContinueKeepsTheNewLaunchersSocket closes a headless
+// worker whose harness is slow to stop, runs the session-closed hook's handler
+// while the old launcher still holds the runtime directory, then Continues. The
+// old launcher's cleanup must not take the new launcher's sockets.
+func TestIntegrationCloseThenContinueKeepsTheNewLaunchersSocket(t *testing.T) {
+	for _, harness := range []string{"claude", "pi"} {
+		t.Run(harness, func(t *testing.T) { closeThenContinueKeepsSockets(t, harness) })
+	}
+}
+
+func closeThenContinueKeepsSockets(t *testing.T, harness string) {
+	tmuxtest.RequireIntegration(t)
+	binDir, qm, fake := buildHeadlessBinariesFor(t, harness)
+	fakeLog := filepath.Join(binDir, "fake-"+harness+".log")
+	f := newRolloutFixtureFor(t, func() string { return "test_named" }, harness, fake)
+	t.Setenv("QUESTMASTER_BIN", qm)
+	next := time.Now().Unix() - 1000
+	f.svc.Now = func() int64 { next++; return next }
+	ctx := context.Background()
+	logLines := func() string { return readIfPresent(fakeLog) }
+
+	master, err := f.svc.Start(ctx, session.StartOpts{Title: "Master", Cwd: f.store.Root()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := session.StartOpts{Title: "Worker", Cwd: f.store.Root(), MasterID: master.SessionID, Prompt: "first assignment"}
+	if harness == "pi" {
+		opts.Model, opts.ReasoningEffort = "fakeprov/fake-model", "low"
+	}
+	worker, err := f.svc.Start(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := waitForText(t, "fake "+harness+" log", "turn stdin: first assignment", logLines)
+	// What the harness's start hook records; the fakes have no hooks.
+	if err := f.store.Update(worker.SessionID, func(m *state.Manifest) { m.Agents[0].ResumeID = lastHeadlessConversation(log) }); err != nil {
+		t.Fatal(err)
+	}
+	m, err := f.store.Read(worker.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The harness takes a few seconds to exit once its stdin closes, so the
+	// launcher holds the runtime directory through the close and the Continue.
+	if err := os.WriteFile(filepath.Join(binDir, "linger"), []byte("3s"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.new.KillSession(ctx, worker.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	// What tmux's session-closed hook runs.
+	if err := f.svc.SessionClosed(ctx, "test_named", worker.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(m.RuntimeDir); err != nil {
+		t.Fatalf("the close removed the runtime directory a launcher still holds: %v", err)
+	}
+	if _, err := f.svc.Continue(ctx, worker.SessionID); err != nil {
+		t.Fatalf("Continue: %v", err)
+	}
+
+	// The new launcher starts its harness only after the old one has exited:
+	// three starts in all (the master's TUI, the worker, the worker again).
+	waitForText(t, "fake "+harness+" log", "mode=headless", func() string {
+		l := logLines()
+		if strings.Count(l, "start pid=") < 3 {
+			return ""
+		}
+		return l
+	})
+	l := logLines()
+	if exited, second := strings.Index(l, "exiting"), strings.LastIndex(l, "start pid="); exited < 0 || second < exited {
+		t.Fatalf("the second %s started before the first had exited:\n%s", harness, l)
+	}
+	// The old launcher and harness have cleaned up by now; neither may have
+	// taken the new launcher's sockets.
+	socks := []string{"ctl.sock"}
+	if harness == "pi" {
+		socks = append(socks, "pi.sock")
+	}
+	for _, name := range socks {
+		path := filepath.Join(m.RuntimeDir, name)
+		waitForText(t, name, "present", func() string {
+			if _, err := os.Lstat(path); err == nil {
+				return "present"
+			}
+			return ""
+		})
+	}
+	switched, err := f.svc.SwitchToTUI(ctx, worker.SessionID)
+	if err != nil || !switched.Switched {
+		t.Fatalf("SwitchToTUI after close and Continue = %+v, %v", switched, err)
+	}
+}

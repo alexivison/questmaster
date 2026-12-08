@@ -17,17 +17,21 @@ final class ActionBarModel {
     /// The bottom panel's content: artifacts or the worker chat.
     var dockContentMode: DockContentMode
     var dockPanels: DockPanels
+    /// The Dashboard page shows.
+    var isDashboardOpen: Bool
 
     init(
         navigation: AppNavigationState = AppNavigationState(),
         caffeineActive: Bool = false,
         dockContentMode: DockContentMode = .artifacts,
-        dockPanels: DockPanels = DockPanels()
+        dockPanels: DockPanels = DockPanels(),
+        isDashboardOpen: Bool = false
     ) {
         self.navigation = navigation
         self.caffeineActive = caffeineActive
         self.dockContentMode = dockContentMode
         self.dockPanels = dockPanels
+        self.isDashboardOpen = isDashboardOpen
     }
 }
 
@@ -36,6 +40,7 @@ struct ActionBarView: View {
     let onNewSession: () -> Void
     let onShowTracker: () -> Void
     let onHideTracker: () -> Void
+    let onToggleDashboard: () -> Void
     let onOpenArtifacts: () -> Void
     let onOpenQuests: () -> Void
     let onOpenNewQuest: () -> Void
@@ -55,6 +60,13 @@ struct ActionBarView: View {
                 isActive: navState.trackerVisible,
                 action: navState.trackerVisible ? onHideTracker : onShowTracker
             ))
+            ActionBarButton(spec: ActionBarButtonSpec(
+                icon: .dashboardPage,
+                tooltip: tooltip(model.isDashboardOpen ? "Leave Dashboard" : "Show Dashboard", Keymap.Command.toggleDashboard),
+                isActive: model.isDashboardOpen,
+                action: onToggleDashboard
+            ))
+            .padding(.leading, ActionBarMetrics.toggleGap)
             Spacer(minLength: 0)
             HStack(spacing: ActionBarMetrics.groupGap) {
                 group([

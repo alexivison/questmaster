@@ -20,6 +20,7 @@ final class ActionBarShellView: NSView {
     var onNewSession: (() -> Void)?
     var onShowTracker: (() -> Void)?
     var onHideTracker: (() -> Void)?
+    var onToggleDashboard: (() -> Void)?
     var onOpenArtifacts: (() -> Void)?
     var onOpenQuests: (() -> Void)?
     var onOpenNewQuest: (() -> Void)?
@@ -31,7 +32,7 @@ final class ActionBarShellView: NSView {
     init() {
         hostingView = ActionBarHostingView(rootView: ActionBarView(
             model: model,
-            onNewSession: {}, onShowTracker: {}, onHideTracker: {}, onOpenArtifacts: {}, onOpenQuests: {}, onOpenNewQuest: {},
+            onNewSession: {}, onShowTracker: {}, onHideTracker: {}, onToggleDashboard: {}, onOpenArtifacts: {}, onOpenQuests: {}, onOpenNewQuest: {},
             onOpenWorkerChat: {}, onOpenWatcher: {}, onToggleCaffeine: {}, onOpenSettings: {}
         ))
         super.init(frame: .zero)
@@ -41,6 +42,7 @@ final class ActionBarShellView: NSView {
             onNewSession: { [weak self] in self?.onNewSession?() },
             onShowTracker: { [weak self] in self?.onShowTracker?() },
             onHideTracker: { [weak self] in self?.onHideTracker?() },
+            onToggleDashboard: { [weak self] in self?.onToggleDashboard?() },
             onOpenArtifacts: { [weak self] in self?.onOpenArtifacts?() },
             onOpenQuests: { [weak self] in self?.onOpenQuests?() },
             onOpenNewQuest: { [weak self] in self?.onOpenNewQuest?() },
@@ -78,7 +80,8 @@ final class ActionBarShellView: NSView {
         chrome.layout(bounds: bounds)
     }
 
-    func update(navigation: AppNavigationState, dockPanels: DockPanels, dockContentMode: DockContentMode) {
+    func update(navigation: AppNavigationState, dockPanels: DockPanels, dockContentMode: DockContentMode, isDashboardOpen: Bool = false) {
+        model.isDashboardOpen = isDashboardOpen
         if model.navigation != navigation {
             model.navigation = navigation
         }

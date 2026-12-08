@@ -15,7 +15,11 @@ The always-needed tmux rules (name the server and the exact session on every cal
   from route/handle discovery. `qm tmux audit --backfill` upgrades stopped
   manifests to `questmaster`.
   Commands run without TMUX, TMUX_PANE and TMUX_TMPDIR, which describe the
-  caller's own server.
+  caller's own server. `Server.Run` also passes `-u`: a tmux client without a
+  UTF-8 locale rewrites tabs in its output to `_`, which breaks every reader
+  that splits on a tab (`RolePane` then reports no agent pane). `Server.Command`
+  adds no `-u`, so attach keeps the user's terminal as it is; `tmuxtest` mirrors
+  `Run`.
   Session panes receive their recorded label as `QUESTMASTER_TMUX_SERVER`; dev
   panes also receive `QUESTMASTER_TMUX_LABEL` for new CLI creations. Session targets are
   `tmux.SessionTarget` (`=name:`),
@@ -77,6 +81,9 @@ The always-needed tmux rules (name the server and the exact session on every cal
   What one `qm prune` run removes, and the daemon's automatic `session-prune` job: `references/prune.md`.
   The close handler rewrites its own manifest through `Store.Update` to signal
   the daemon's liveness watcher; runtime-directory removal alone is not watched.
+  It removes the runtime directory only when no launcher holds the directory's lock
+  (`launcher.RemoveDirIfFree`): a headless launcher still stopping its harness keeps it, a
+  Continue then reuses it, and delete or prune remove it with the manifest (`references/prune.md`).
 - **A worker's title is unique among its master's workers**, compared trimmed and
   case-insensitively against every worker in the master's `workers` list, running or
   stopped; a worker whose manifest is gone (deleted) does not count, and workers of
@@ -132,6 +139,14 @@ The always-needed tmux rules (name the server and the exact session on every cal
 
 The durable record under `handoffs/` holds sends while pending, for the whole group or only a worker-only handoff's members. The group handoff lock excludes a cutover from hook writes and message submission. Lifecycle operations take the master and then the worker lock before the handoff lock. A distinct launch ID in the manifest and in the pane environment rejects hooks from the previous process. The daemon waits for the outgoing pane process to exit before starting the replacement, then checks the first-turn hook and the new native ID. The session manifest, worker registry, PR watches, artifact links and Worker Log retain their Questmaster IDs across the pane process replacement.
 
+A pass that is cancelled (the daemon is stopping) or runs out of its budget records nothing: `cutShort` makes `rejectHandoff` and a member's `fail` return the error unsaved, so the next pass or daemon retries and only the record's own deadlines end a member. A real tmux error still fails the member or rejects the request.
+
+A member's wall-clock deadline (15 s stopping, 60 s starting) is the last test of a pass, after the success signals: a late pass (daemon down, machine asleep, a long lock wait) still moves a stopped member on to its launch and still accepts a confirmed replacement. A dead replacement pane fails at once. `HandoffJob.Run` logs a pass error (when it changes, else once a minute) and keeps ticking; returning would leave the daemon sleeping a backoff that only grows.
+
+A member is quiet at a recorded `idle` or `done`. `handoffQuiet` folds a `starting` row itself with `state.MarkSessionObservedAt` (as `settledActivity` does), because only a client's tracker snapshot does so otherwise and a handoff has to run with none open; the fold's own grace period still holds a session that started a moment ago.
+
+A handoff holds at most `state.MaxHandoffMembers` (32) members. Every member carries a note, so the cap on notes bounds the record; the master's worker registry is not bounded (stopped workers stay registered until pruned), so a master with more registered workers can still hand off the live ones.
+
 ## Headless Claude workers
 
 A Claude worker's pane runs `qm agent claude` (hidden; `internal/claudeheadless`),
@@ -150,7 +165,7 @@ The launcher holds an exclusive lock on its runtime directory for its whole life
 (`launcher.Lock`, as the Codex supervisor does), so two launchers never run for one
 session. A launcher waits up to 15 s for one that is still stopping its Claude (a
 Continue right after a close), then gives up; either way it never removes the
-other's socket or pid file, and it opens (and truncates) the log only once it holds
+other's socket or pid file (`Server.Close` unlinks only the socket file it bound, by inode), and it opens (and truncates) the log only once it holds
 the lock. It
 chooses the conversation ID itself and starts Claude with `--session-id <uuid>`,
 because Claude names the conversation only when the first turn arrives; a jump
