@@ -321,3 +321,41 @@ func TestHandoffJobSurvivesPassError(t *testing.T) {
 		t.Fatalf("job = %v", err)
 	}
 }
+
+// With no client open nothing folds a starting row to idle, so the handoff does:
+// a member that started or was continued and has had no turn since is quiet once
+// the fold's grace period has passed.
+func TestHandoffQuietFoldsStartingRow(t *testing.T) {
+	tests := []struct {
+		name string
+		age  time.Duration
+		want bool
+	}{
+		{name: "started long ago", age: 10 * time.Minute, want: true},
+		{name: "started a moment ago", age: time.Second, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPassFixture(t)
+			setActivity(t, f.master, "starting", "SessionStart", time.Now().Add(-tt.age))
+			member := state.HandoffMember{SessionID: f.master, Agent: "claude"}
+			quiet, err := f.svc.handoffQuiet(member)
+			if err != nil || quiet != tt.want {
+				t.Fatalf("quiet = %v, %v; want %v", quiet, err, tt.want)
+			}
+		})
+	}
+	t.Run("queued request starts running", func(t *testing.T) {
+		f := newPassFixture(t)
+		setActivity(t, f.master, "starting", "SessionStart", time.Now().Add(-10*time.Minute))
+		if _, err := f.svc.QueueHandoff(t.Context(), f.master, map[string]string{f.master: "note"}, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.job.advance(t.Context(), f.master); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.pending(t); got.Status != state.HandoffRunning || got.Error != "" {
+			t.Fatalf("handoff = %+v; want it running", got.WithoutNotes())
+		}
+	})
+}

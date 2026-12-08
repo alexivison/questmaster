@@ -186,6 +186,11 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 	return members, nil
 }
 
+// handoffQuiet reports whether the member's agent sits at an idle turn boundary.
+// A session that started or was continued and has had no turn since is recorded as
+// starting, and only a client's tracker snapshot folds that to idle. A handoff has
+// to work with no client, so it folds the row itself, as settledActivity does; the
+// fold keeps its own grace period, so a session that started a moment ago still waits.
 func (s *Service) handoffQuiet(member state.HandoffMember) (bool, error) {
 	ss, err := state.LoadSessionStateAt(s.Store.Root(), member.SessionID)
 	if errors.Is(err, os.ErrNotExist) {
@@ -195,6 +200,15 @@ func (s *Service) handoffQuiet(member state.HandoffMember) (bool, error) {
 		return false, err
 	}
 	activity := sessionactivity.FromState(ss, member.Agent)
+	if activity.State == "starting" {
+		if _, err := state.MarkSessionObservedAt(s.Store.Root(), member.SessionID, time.Now()); err != nil {
+			return false, err
+		}
+		if ss, err = state.LoadSessionStateAt(s.Store.Root(), member.SessionID); err != nil {
+			return false, err
+		}
+		activity = sessionactivity.FromState(ss, member.Agent)
+	}
 	return (activity.State == "idle" || activity.State == "done") && activity.ActiveSubagents == 0, nil
 }
 
