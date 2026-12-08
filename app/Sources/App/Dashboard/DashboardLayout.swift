@@ -19,18 +19,18 @@ enum DashboardLayout {
     static let rowRadius = Token.Radius.control
 
     /// A row's round portrait (the v6 design's sizes, larger than the plates' discs: the tracker's 50 and 40), and the room its agent badge
-    /// hangs into past the disc's left and bottom edges, which the row's padding gives it. A worker's row stands in from a master's by the
-    /// master's portrait and a gap, so its portrait is under the master's text.
+    /// hangs into past the disc's left and bottom edges, which the row's padding gives it. A worker's row stands in from a master's by half
+    /// the master's portrait, so the worker portrait's left edge is under the centre of the master's.
     static let masterPortraitDiameter: CGFloat = 70
     static let workerPortraitDiameter: CGFloat = 45
     static let portraitOverhang = TrackerPlateDesign.badgeOverhang
-    static var workerIndent: CGFloat { masterPortraitDiameter + columnSpacing }
+    static var workerIndent: CGFloat { masterPortraitDiameter / 2 }
     /// A worker's meta block (name, model and effort, state) beside its portrait, and the gap before it.
     static let workerMetaWidth: CGFloat = 170
     static let workerMetaGap = Space.row
 
     /// The pull request column's width, at the row's right edge, and the gap between it and the text before it.
-    static let pullRequestColumnWidth: CGFloat = 330
+    static let pullRequestColumnWidth: CGFloat = 450
     static let textGutter = Space.section
     /// The `+N more` line's left inset: under the pull request titles' start, past the git icon.
     static let moreLabelInset = Space.section + Space.row

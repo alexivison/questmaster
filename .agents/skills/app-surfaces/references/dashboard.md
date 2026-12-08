@@ -17,28 +17,51 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   `NavigationStore.focus` does not leave: the terminal asks for focus by itself (its click monitor fires for any click inside its
   bounds, which the page covers; and after a session attaches), and that must not close the page.
 - **Keys.** The page takes the keys while it shows (`DashboardHostingView.keyDown`); every plain press goes to `DashboardNavigator.handle`
-  (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. Two areas, drawn as regions and dock panels are:
-  the sessions list, and the right column, a stack of panels top to bottom (`DashboardArea.column`, today the detail pane alone). The
-  list has the keys when the page opens (`DashboardNavigator.open`), with the cursor on the attached session's row (a worker's too),
-  else the first row; a rebuild keeps the cursor on its row while it is listed, else it lands again.
-  - *Between areas*, the terminal view's chords (no new commands): ⇧⌘H the list, ⇧⌘L the column (the panel that had the keys last),
-    ⇧⌘K and ⇧⌘J the column's top and bottom panel, from anywhere on the page (`moveArea`; `CommandChordRoute.dashboard`; the key
-    monitor, the menu items and `AppDelegate.moveDashboardArea`). Both land on the pane while it is alone. A focused pane lifts its
-    frame (`OutlineLook.frame`), as a focused dock panel does. The pane has no keys of its own yet (a press there is taken).
-  - *Sessions list*: the shared list keys (`ListCapabilities`'s base, plus Return): j/k and the arrows move over every row, masters and
-    workers, in page order, and wrap at the ends like the tracker; `gg` and `G` go to the first and last row; Return and keypad Enter
-    jump to the cursor row exactly as a double click does (`attachSession`). The list scrolls the cursor into view (the rows are the lazy
-    stack's own children). Page and half-page keys are not taken (the tracker takes none either).
-  - *Filter*: `f` (the Worker Log's `toggleFilterMenu` key; nothing in the list keys takes it) from the sessions list opens or closes the Action
-    filter menu (`DashboardStore.handle`); Esc closes an open menu before it would leave the page.
-  - *Anywhere*: Esc leaves the page (unchanged; the user will decide later). There is no `/` and no quest key: quests live in the Quest Log modal.
-  - Not bound on purpose: opening a row's pull request from the keyboard. The detail pane is meant to own the PR keys.
+  (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. Two areas: the sessions list, and the right column,
+  a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
+  (`DashboardNavigator.open`), with the cursor on the attached session's row (a worker's too), else the first row; a rebuild keeps the
+  cursor on its row while it is listed, else it lands again. The cursor is one row, and from a row it may go sideways into that row's pull
+  requests (`pullRequestIndex`) and from there to the pane. **The key map:**
+
+  | Where | Key | Does |
+  |---|---|---|
+  | list, on a row | j / k (and the arrows) | next / previous row, masters and workers alike, wrapping at the ends |
+  | | `gg`, `G` | first / last row |
+  | | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
+  | | `f` | open or close the Action filter menu |
+  | | l | the row's first drawn pull request if it has any (`pullRequestIndex` 0), else straight to the pane |
+  | | h | nothing: the chain ends at the row |
+  | list, on a pull request | j / k | the previous / next drawn pull request of that row (at most 2); stays put at the ends: no wrap, no leaving into another row |
+  | | `gg`, `G` | first / last of them |
+  | | Return, `o` | open the pull request in the browser, as a click on it does |
+  | | l | to the pane |
+  | | h | back to the row |
+  | pane | j / k | scroll a line (`DashboardPaneScroll`); Ctrl-F/B a page, Ctrl-D/U half a page, `gg`/`G` top and bottom |
+  | | h | back one step: to the row's pull requests (the one the cursor left) if it has any, else to the row |
+  | | l | nothing |
+  | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, the master before it; the area with the keys does not change) |
+  | | ⇧⌘H / ⇧⌘L | direct jumps to the list (onto the row) and to the pane (`moveArea`), as the terminal view's region chords |
+  | | Esc | leave the page (an open filter menu closes first) |
+
+  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows walk the chain too. Moving to the pane is only by h/l and
+  ⇧⌘H/⇧⌘L: j and k never leave the list for it. Whichever key moves the cursor to another row puts it on that row, not in its pull
+  requests. The cursor on a pull request shows as the app's cursor look on that `WatcherRow` (`PullRequestDisplayRow.look(isCursor:areaFocused:)`),
+  the row's own fill goes while it is there (`DashboardNavigator.isRowCursor`) and its group stays lit; hover stays the outline. A focused pane
+  lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (the rows are the lazy
+  stack's own children); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
+  `paneScroll` request (a new selection starts at the top). Page and half-page keys are not taken on the list (the tracker takes none either).
+  - *Filter*: `f` on a row (the Worker Log's `toggleFilterMenu` key) opens or closes the Action filter menu (`DashboardStore.handle`); Esc
+    closes an open menu before it would leave the page. No `/` and no quest key: quests live in the Quest Log modal.
   - The cursor and the pointer are independent: hover moves no cursor. A click selects (below).
 - **Click model** (`DashboardNavigator.click(_:count:)`, Core). The first click on a session's row selects it at once: the keyboard cursor moves
   there, so the pane follows, and the sessions list takes the keys if it had not. The second click of a double click jumps (the same
   `attachSession` path as Return). The two gestures run together (`onTapGesture` and a simultaneous `TapGesture(count: 2)`), so selecting
-  never waits out the double-click interval. They sit on a layer under the row's content, so a click on a PR opens the PR and neither
-  selects nor jumps. A click on a worker plate in the pane's Workers section selects that worker's row, as a row click does.
+  never waits out the double-click interval. They sit on the row's own layer under its content, which also carries the row's look and hover (`stateRow`): the content over it
+  takes no hits (the portrait, the header, a worker's meta and its text are `allowsHitTesting(false)`) except the pull requests, so a click on a PR
+  opens the PR and neither selects nor jumps. A `stateRow` on the content itself puts a hit shape over the click target and swallows every click:
+  that was the live bug of PR #732, kept from coming back by `testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt` (a real mouse event
+  through the hosting view; it fails on the old layering). The self-test windows are never active, so a SwiftUI scroll view hands them no click:
+  the test hosts one row, not the page. A click on a worker plate in the pane's Workers section selects that worker's row, as a row click does.
 - **Watch-only.** The one action is the jump: a double click on a row, or Return, calls `attachSession`, which leaves the page and attaches that session. A
   headless worker takes the same path as a click on its Worker Log tag or the tracker's circle, so it switches to its TUI under the same
   rules. Replies happen in the TUI. A click on a PR opens it in the browser.
@@ -47,21 +70,28 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   behind it (a slice per row, rounded at the group's ends); when the keys leave, both go. The pointer is the standard hover
   (`RowLook.hovered`, through `stateRow`): a 1pt `line` outline, no fill, on the row under it only. A cursor row keeps its look under the pointer.
 - **Rows** (the v6 design). One group per master in the tracker's order (`TrackerShellSection.plateSessions`), the master's row first and its
-  workers under it, a hairline between them. No compact or expanded mode; the page scrolls (`ListScrollView`). The rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
+  workers under it, a hairline between the worker rows that runs the worker section's length (from the worker portrait's left edge to the row's right end). No compact or expanded mode; the page scrolls (`ListScrollView`). The rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
   are the rows (`DashboardPage.entries`), each drawing its slice of its group's panel, so the cursor's row can be scrolled to. A line's own
   click is off (`allowsHitTesting(false)`). Shells are not listed, and a worker whose master is gone is dropped (`DashboardModel.build`).
   No plates, health bars or model pills in a row: health and the pill are the pane's. What a row draws never moves with the lit group panel
   (the panel is only a background), and the pull request column is one fixed width at the row's right edge, so its x is the same on every row.
-  - *A master*: a header line (`Title · Project · [State](turn time)`, the project in its colour, a rule out to the right, the age clock
-    `2d 3h 40m` at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the agent badge, its latest message
-    (`TrackerSession.lastMessage`, else `narration`) as plain text (`DashboardPlainText`), clamped to 3 lines, and its pull requests.
-  - *A worker*: indented by the master's portrait and a gap (so its portrait stands under the master's text), a small portrait (45) with its
+  - *A master*: a header line (`Title · Project · [State](turn time)`, the title bold and a size up (`AppFonts.dashboardTitle`), the project
+    in its colour, a rule out to the right, the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
+    agent badge, its latest message (`TrackerSession.lastMessage`, else `narration`) as plain italic text (`DashboardPlainText`,
+    `AppFonts.dashboardMessage`) with no time column, so it starts at the portrait's gap, clamped to `DashboardModel.masterLineLimit` (4) lines, and
+    its pull requests. The master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`, the disc and the
+    ornament ring with the four compass diamonds of `Selected Session.svg`; the status ring sits on its disc as on the plates'); a worker's are
+    its plate's. The pane's master plate keeps the tracker plate's own. **The age clock is the session's age**: from its creation
+    (`TrackerSession.createdAt`, the row's `health.created_at`), not from its last message; nothing shows for a row that carries none.
+  - *A worker*: indented by half the master's portrait (`DashboardLayout.workerIndent`, so its portrait's left edge is under the centre of the
+    master's), a small portrait (45) with its
     badge, a three-line meta block (name; `model · effort`, what the harness reported else what the launch asked for, `WorkerTag.runtime`;
     `[State](turn time)`), its newest Worker Log feed lines in the Worker Log's own vocabulary with no worker-name lead (at most 3 entries
     and 3 text lines in all, `DashboardModel.workerTextLines`, from the lines the Action filter lets through, below), and its pull requests.
   - *The pull requests*: at most 2 `WatcherRow`s (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
     line reads `+N more` in `textMeta`, no link and no key (`morePullRequestsLabel`). The pane lists every one. The rows have a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
-    when it is not the viewer).
+    when it is not the viewer). The column is 450 wide (`DashboardLayout.pullRequestColumnWidth`, measured from the design frame's outlined
+    row), which fits a whole title such as `fix(agent-f): Support independent Edition suggestion`; the text column gives up the room.
   - The badge hangs past the disc's left and bottom edges into the row's padding. `TrackerPortraitOnly` composes the plate's own disc, status
     ring and outline pieces and scales the whole disc; the badge keeps its size.
 - **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 450 wide, in a scooped
@@ -70,11 +100,13 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   portrait, project, id, title, health bar; the worker's `WorkerItemView`, with the `TUI` badge (terminal glyph) before the title while the worker is in its TUI and nothing for
   headless), then a line with the age clock, `[State](turn time)` and the model pill (`DashboardModelPill`). Below, scrolling together, sections
   with a title, a rule and a count at the right (`DashboardSectionHeader`):
-  - a master: *Latest Message* (its time at the right; the whole message as plain paragraphs, not clamped, no space before a paragraph,
-    `DashboardPlainText.paragraphs`), *Pull Requests* (its own, with a count) and *Workers* (a compact plate per worker: portrait, title, id, health bar; no state or model;
-    a click selects the worker);
-  - a worker: *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following the Action ticks)
-    and *Pull Requests*.
+  - a master: *Latest Message* (its time at the right; the whole message in italic as plain paragraphs, never clamped, no space before a paragraph,
+    `DashboardPlainText.paragraphs`), *Workers* (a compact plate per worker: portrait, title, id, health bar; no state or model;
+    a click selects the worker) and *Pull Requests* (its own, with a count), in that order;
+  - a worker: *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following the Action ticks;
+    drawn by the Worker Log's own `WorkerChatRows`, so its item gap, padding, time column and fonts are the Worker Log's, and every line shows in
+    full, none cut to its compact limit) and *Pull Requests*.
+  The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
   A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.revision` bumps on every rebuild so the pane redraws
   when a feed or PR read lands.
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one
@@ -100,3 +132,10 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   follow the ticks (`DashboardModel.excludedActions`): ticks narrow them to the actions they name, cut before the fold as the Worker Log
   cuts them. With none ticked everything shows, thinking included, in the rows and the pane's Log alike: the same rule as the Worker Log, with no
   special case. Thinking needs no extra read: every feed pull already asks for it (`include_thinking`).
+- **The whole message** (`DashboardMessageCache` in `DashboardStore`; `DashboardController` runs it). Rows carry a 1000-rune preview of a master's latest
+  message; the pane wants all of it. Socket method `last_message`, request `{session_id}`, reply `{session_id, text, at}` (text up to 32,000 runes,
+  `at` RFC3339; a session that has said nothing gets only `session_id`; an unknown session is `error_code: session_not_found`). The store asks when
+  the cursor lands on a master with a message and again when that row's `last_message.at` changes (`DashboardNavigator.onCursorChange` and each
+  rebuild), once per message: a reply held for another `at` is not shown. While a read is pending, after one failed, or on a daemon that answers the
+  unknown-method error (`unsupported`, until the page opens again), the pane shows the row's preview. Master and worker feeds, PRs and this read
+  go over the socket under the contract fixtures `last_message_*.json` (`ContractFixtureTests`).

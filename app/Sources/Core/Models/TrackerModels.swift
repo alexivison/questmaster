@@ -302,6 +302,7 @@ private struct WireMessage: Decodable {
 private struct WireHealth: Decodable {
     let score: Double?
     let score_reason: String?
+    let created_at: String?
 }
 
 public struct TrackerSession: Decodable, Equatable {
@@ -349,6 +350,8 @@ public struct TrackerSession: Decodable, Equatable {
     public var healthScore: Double?
     /// The larger term behind the score, like `context 180K of 250K`; empty when there is none.
     public var healthScoreReason: String
+    /// When the session was created (the manifest's `created_at`, which the row's `health` carries); nil when the row reports none.
+    public var createdAt: Date?
     /// How the agent runs: `headless` (no terminal UI) or `tui`. Empty for a plain terminal.
     public var mode: String
     /// The model a headless worker reported at start; empty otherwise.
@@ -394,6 +397,7 @@ public struct TrackerSession: Decodable, Equatable {
         activeSubagents: Int = 0,
         healthScore: Double? = nil,
         healthScoreReason: String = "",
+        createdAt: Date? = nil,
         mode: String = "",
         model: String = "",
         reasoningEffort: String = "",
@@ -433,6 +437,7 @@ public struct TrackerSession: Decodable, Equatable {
         self.activeSubagents = activeSubagents
         self.healthScore = healthScore
         self.healthScoreReason = healthScoreReason
+        self.createdAt = createdAt
         self.mode = mode
         self.model = model
         self.reasoningEffort = reasoningEffort
@@ -540,6 +545,7 @@ public struct TrackerSession: Decodable, Equatable {
         let wireHealth = try? container.decodeIfPresent(WireHealth.self, forKey: .health)
         healthScore = wireHealth?.score
         healthScoreReason = wireHealth?.score_reason ?? ""
+        createdAt = Self.parseInstant(wireHealth?.created_at)
         mode = try container.decodeIfPresent(String.self, forKey: .mode) ?? ""
         model = try container.decodeIfPresent(String.self, forKey: .model) ?? ""
         reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoning_effort) ?? ""

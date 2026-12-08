@@ -286,6 +286,10 @@ enum AppFonts {
     static let settingsButton = monospaced(size: 11, weight: .semibold)
     static let settingsSidebarGroup = monospaced(size: 11, weight: .semibold)
 
+    /// The Battle Report's master title, a size up from the line's 12pt text, and a master's message, italic at that text size.
+    static let dashboardTitle = monospaced(size: 13, weight: .bold)
+    static let dashboardMessage = monospaced(size: 12, italic: true)
+
     /// Worker chat lines at the design's 12pt.
     static let chat = monospaced(size: 12)
     static let chatName = monospaced(size: 12, weight: .bold)

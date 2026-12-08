@@ -24,7 +24,12 @@ struct DashboardTests {
         entriesListEveryRowWithItsPlaceInTheGroup()
         cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds()
         sessionKeysMoveTheCursorAndReturnJumps()
-        areaChordsMoveTheKeysLikeRegionsAndDockPanels()
+        areaChordsJumpBetweenListAndPaneAndMasterChordsStepOverMasters()
+        sidewaysIsAChainFromRowToItsPullRequestsToThePane()
+        pullRequestKeysStayInsideTheRowAndOpenTheLink()
+        paneKeysScrollAndHReturnsOneStep()
+        pullRequestCursorLook()
+        fullMessageIsReadOnSelectionAndWhenTheRowMovesOn()
         rowsShowTwoPullRequestsAndTheRestAsAMoreLine()
         summaryCountsEverySessionByStatus()
         fOpensTheFilterMenuAndEscClosesItBeforeLeaving()
@@ -160,22 +165,24 @@ struct DashboardTests {
     private static func masterTextIsTheLatestMessageThenTheNarration() {
         let at = date("2026-12-08T01:02:03Z") // 10:02 in Tokyo
         let chat = date("2026-12-08T00:02:03Z")
-        var message = master("m", narration: "narration text", lastChatAt: chat)
-        message.lastMessage = TrackerMessage(text: "**Merged** the PR.\n\n- tests pass", at: at)
-        let lines = DashboardModel.masterLines(of: message, calendar: tokyo)
-        expect(lines.count == 1, "a master has one text block")
-        expect(lines[0].line.segments.map(\.text) == ["Merged the PR. tests pass"], "the message shows as plain text, got \(lines[0].line.segments.map(\.text))")
-        expect(lines[0].line.time == "10:02", "the message's own time, in the calendar's zone, got \(lines[0].line.time)")
-        expect(lines[0].lineLimit == 3 && !lines[0].line.showsName, "three lines, with no name")
-
-        let narrating = DashboardModel.masterLines(of: master("m", narration: "Working on `foo`", lastChatAt: chat), calendar: tokyo)
-        expect(narrating[0].line.segments.map(\.text) == ["Working on foo"], "with no message the narration shows, stripped")
-        expect(narrating[0].line.time == "09:02", "the narration's time is the row's last chat time, got \(narrating[0].line.time)")
-        expect(DashboardModel.masterLines(of: master("m", narration: "x"), calendar: tokyo)[0].line.time == "", "no time known shows none")
-        expect(DashboardModel.masterLines(of: master("m"), calendar: tokyo).isEmpty, "no message and no narration shows no text")
+        func message(of session: TrackerSession) -> String {
+            let repos = [TrackerRepo(id: "a", name: "A", sessions: [session])]
+            return DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo).groups[0].master.message
+        }
+        var said = master("m", narration: "narration text", lastChatAt: chat)
+        said.lastMessage = TrackerMessage(text: "**Merged** the PR.\n\n- tests pass", at: at)
+        expect(message(of: said) == "Merged the PR. tests pass", "the message shows as plain text, got \(message(of: said))")
+        expect(DashboardModel.masterLineLimit == 4, "a master's message takes four lines in its row")
+        expect(DashboardModel.masterMessage(of: said, calendar: tokyo)?.time == "10:02", "the pane's time is the message's own, in the calendar's zone")
+        expect(message(of: master("m", narration: "Working on `foo`", lastChatAt: chat)) == "Working on foo", "with no message the narration shows, stripped")
+        expect(DashboardModel.masterMessage(of: master("m", narration: "x", lastChatAt: chat), calendar: tokyo)?.time == "09:02", "the narration's time is the row's last chat time")
+        expect(DashboardModel.masterMessage(of: master("m", narration: "x"), calendar: tokyo)?.time == "", "no time known shows none")
+        expect(message(of: master("m")).isEmpty && DashboardModel.masterMessage(of: master("m"), calendar: tokyo) == nil, "no message and no narration shows no text")
         var blank = master("m")
         blank.lastMessage = TrackerMessage(text: " \n ", at: at)
-        expect(DashboardModel.masterLines(of: blank, calendar: tokyo).isEmpty, "a message that strips to nothing shows no text")
+        expect(message(of: blank).isEmpty, "a message that strips to nothing shows no text")
+        let full = TrackerMessage(text: "The whole message.\n\nSecond paragraph.", at: at)
+        expect(DashboardModel.masterMessage(of: said, full: full, calendar: tokyo)?.paragraphs == ["The whole message.", "Second paragraph."], "the pane takes the whole message when it has it")
     }
 
     private static func workerTextSharesThreeLinesAmongItsNewestEntries() {
@@ -386,9 +393,19 @@ struct DashboardTests {
         expect(page.entries.map(\.groupID) == ["m1", "m1", "m1", "m2"], "and its group")
     }
 
-    private static func navigator(_ ids: [String], attached: String? = nil) -> DashboardNavigator {
+    /// Rows named `m…` are masters'; `links` gives a row that many pull requests, each with a link.
+    private static func navRows(_ ids: [String], links: [String: Int] = [:]) -> [DashboardNavRow] {
+        ids.map { id in
+            DashboardNavRow(
+                id: id, isMaster: id.hasPrefix("m"),
+                pullRequestURLs: (0..<(links[id] ?? 0)).map { URL(string: "https://example.com/\(id)/pull/\($0)") }
+            )
+        }
+    }
+
+    private static func navigator(_ ids: [String], attached: String? = nil, links: [String: Int] = [:]) -> DashboardNavigator {
         let navigator = DashboardNavigator()
-        navigator.update(rowIDs: ids, attachedSessionID: attached)
+        navigator.update(rows: navRows(ids, links: links), attachedSessionID: attached)
         navigator.open(attachedSessionID: attached)
         return navigator
     }
@@ -404,11 +421,11 @@ struct DashboardTests {
         expect(navigator(ids, attached: "elsewhere").cursorID == "m1", "an attached session off the page lands on the first")
         let live = navigator(ids)
         live.select("m2")
-        live.update(rowIDs: ["m1", "m2", "m3"], attachedSessionID: nil)
+        live.update(rows: navRows(["m1", "m2", "m3"]), attachedSessionID: nil)
         expect(live.cursorID == "m2", "a rebuild keeps the cursor on its row")
-        live.update(rowIDs: ["m1", "m3"], attachedSessionID: "m3")
+        live.update(rows: navRows(["m1", "m3"]), attachedSessionID: "m3")
         expect(live.cursorID == "m3", "and lands again when the row is gone")
-        live.update(rowIDs: [], attachedSessionID: nil)
+        live.update(rows: [], attachedSessionID: nil)
         expect(live.cursorID == nil, "an empty page has no cursor")
         let again = live.openCount
         live.open(attachedSessionID: nil)
@@ -441,26 +458,211 @@ struct DashboardTests {
         expect(empty.handle(key(nil, keyCode: 36)) == .none && empty.handle(key("j")) == .none, "an empty page has nothing to move or jump to")
     }
 
-    private static func areaChordsMoveTheKeysLikeRegionsAndDockPanels() {
-        let nav = navigator(["m1"])
+    private static func areaChordsJumpBetweenListAndPaneAndMasterChordsStepOverMasters() {
+        let nav = navigator(["m1", "w1", "w2", "m2", "m3", "w3"])
         expect(nav.hasKeys(.sessions, modalDrawn: false) && !nav.hasKeys(.detail, modalDrawn: false), "the list has the keys at first")
         expect(!nav.hasKeys(.sessions, modalDrawn: true), "a modal over the page takes them")
         nav.moveArea(.right)
-        expect(nav.area == .detail, "⇧⌘L takes the keys to the right column")
+        expect(nav.area == .detail, "⇧⌘L jumps the keys to the pane")
         nav.moveArea(.left)
-        expect(nav.area == .sessions, "⇧⌘H takes them back")
+        expect(nav.area == .sessions, "⇧⌘H jumps them back to the list")
         nav.moveArea(.up)
-        expect(nav.area == .detail, "⇧⌘K lands on the column's top panel, from the list too")
-        nav.moveArea(.left)
         nav.moveArea(.down)
-        expect(nav.area == .detail, "⇧⌘J lands on its bottom panel, the same one while it is alone")
-        nav.moveArea(.left)
-        nav.moveArea(.right)
-        expect(nav.area == .detail, "⇧⌘L returns to the panel that had the keys last")
+        expect(nav.area == .sessions && nav.cursorID == "m1", "the area moves leave ⇧⌘K and ⇧⌘J alone: they are not area jumps")
         expect(DashboardArea.column == [.detail], "the column is a stack, today the detail pane alone")
-        nav.select("m1")
-        expect(nav.handle(key("j")) == .none && nav.handle(key(nil, keyCode: 36)) == .none && nav.cursorID == "m1", "the pane has no keys: a press is taken and nothing moves or jumps")
+
+        nav.moveMaster(.down)
+        expect(nav.cursorID == "m2", "⇧⌘J goes to the next master's row, past the workers, got \(nav.cursorID ?? "none")")
+        nav.moveMaster(.down)
+        expect(nav.cursorID == "m3", "and the next")
+        nav.moveMaster(.down)
+        expect(nav.cursorID == "m1", "past the last master it wraps, as j does")
+        nav.moveMaster(.up)
+        expect(nav.cursorID == "m3", "⇧⌘K goes to the previous master, wrapping back")
+        nav.select("w2")
+        nav.moveMaster(.up)
+        expect(nav.cursorID == "m1", "from a worker, ⇧⌘K goes to its own master")
+        nav.select("w2")
+        nav.moveMaster(.down)
+        expect(nav.cursorID == "m2", "and ⇧⌘J to the next master after it")
+        nav.moveArea(.right)
+        nav.moveMaster(.down)
+        expect(nav.cursorID == "m3" && nav.area == .detail, "from the pane they step the selection and the pane keeps the keys")
+        nav.moveMaster(.left)
+        expect(nav.cursorID == "m3", "a sideways direction is no master step")
+        expect(navigator([]).handle(key("j")) == .none, "an empty page has nothing to move")
+        let empty = navigator([])
+        empty.moveMaster(.down)
+        expect(empty.cursorID == nil, "or to step over")
+        let onlyWorkers = navigator(["w1", "w2"])
+        onlyWorkers.moveMaster(.down)
+        expect(onlyWorkers.cursorID == "w1", "with no masters the cursor stays")
+    }
+
+    /// l from a row with pull requests enters them; from a row with none, it goes to the pane. h walks back.
+    private static func sidewaysIsAChainFromRowToItsPullRequestsToThePane() {
+        let nav = navigator(["m1", "w1", "m2"], links: ["m1": 2, "m2": 0])
+        expect(nav.pullRequestIndex == nil && nav.isRowCursor("m1"), "the cursor starts on the row")
+        expect(nav.handle(key("l")) == .none && nav.pullRequestIndex == 0 && nav.area == .sessions, "l from a row with pull requests puts the cursor on its first")
+        expect(!nav.isRowCursor("m1") && nav.pullRequestCursor(in: "m1") == 0 && nav.pullRequestCursor(in: "w1") == nil, "the pull request shows the cursor, not the row")
+        expect(nav.handle(key("l")) == .none && nav.area == .detail, "l again moves the keys to the pane")
+        expect(nav.handle(key("h")) == .none && nav.area == .sessions && nav.pullRequestIndex == 0, "h from the pane goes back to the row's pull requests, the one it left")
+        expect(nav.handle(key("h")) == .none && nav.pullRequestIndex == nil && nav.isRowCursor("m1"), "h from a pull request goes to its row")
+        expect(nav.handle(key("h")) == .none && nav.cursorID == "m1" && nav.area == .sessions, "h on a row is the end of the chain")
+        _ = nav.handle(key("l"))
+        _ = nav.handle(key("j"))
+        expect(nav.pullRequestIndex == 1, "j moves to the second pull request")
+        _ = nav.handle(key("l"))
+        _ = nav.handle(key("h"))
+        expect(nav.pullRequestIndex == 1 && nav.area == .sessions, "the pane returns to the pull request the cursor left, got \(String(describing: nav.pullRequestIndex))")
+
+        nav.select("w1")
+        expect(nav.handle(key("l")) == .none && nav.area == .detail && nav.pullRequestIndex == nil, "from a row with no pull requests, l goes straight to the pane")
+        expect(nav.handle(key("h")) == .none && nav.area == .sessions && nav.pullRequestIndex == nil && nav.isRowCursor("w1"), "and h comes back to the row")
+        nav.select("m2")
+        _ = nav.handle(key("l"))
+        expect(nav.area == .detail, "so does a master with none")
+
+        let direct = navigator(["m1", "m2"], links: ["m1": 2])
+        direct.moveArea(.right)
+        expect(direct.area == .detail, "⇧⌘L is a direct jump to the pane from a row")
+        _ = direct.handle(key("h"))
+        expect(direct.area == .sessions && direct.pullRequestIndex == 0, "h from it enters the row's pull requests, if it has any")
+        _ = direct.handle(key("l"))
+        direct.moveArea(.left)
+        expect(direct.area == .sessions && direct.pullRequestIndex == nil, "⇧⌘H is a direct jump to the list, onto the row")
+
+        let arrows = navigator(["m1"], links: ["m1": 1])
+        _ = arrows.handle(key(nil, keyCode: 124))
+        expect(arrows.pullRequestIndex == 0, "the right arrow is l, as in the app's other pickers")
+        _ = arrows.handle(key(nil, keyCode: 123))
+        expect(arrows.pullRequestIndex == nil, "and the left arrow is h")
+        let moved = navigator(["m1", "m2"], links: ["m1": 2, "m2": 2])
+        _ = moved.handle(key("l"))
+        moved.moveMaster(.down)
+        expect(moved.cursorID == "m2" && moved.pullRequestIndex == nil, "a new row starts on the row, not in its pull requests")
+        _ = moved.handle(key("l"))
+        moved.select("m1")
+        expect(moved.pullRequestIndex == nil, "selecting a row leaves the pull request section")
+    }
+
+    private static func pullRequestKeysStayInsideTheRowAndOpenTheLink() {
+        let nav = navigator(["m1", "w1"], links: ["m1": 2, "w1": 1])
+        _ = nav.handle(key("l"))
+        _ = nav.handle(key("k"))
+        expect(nav.cursorID == "m1" && nav.pullRequestIndex == 0, "k at the first pull request stays put: no wrap and no leaving into another row")
+        _ = nav.handle(key("j"))
+        _ = nav.handle(key("j"))
+        expect(nav.cursorID == "m1" && nav.pullRequestIndex == 1, "j at the last stays put too, and does not go on to the next row")
+        _ = nav.handle(key("g"))
+        _ = nav.handle(key("g"))
+        expect(nav.pullRequestIndex == 0, "gg goes to the first pull request")
+        _ = nav.handle(key("G"))
+        expect(nav.pullRequestIndex == 1, "G to the last")
+        expect(nav.handle(key(nil, keyCode: 36)) == .openPullRequest(URL(string: "https://example.com/m1/pull/1")!), "Return opens the pull request under the cursor")
+        expect(nav.handle(key("o")) == .openPullRequest(URL(string: "https://example.com/m1/pull/1")!), "and so does o")
+        expect(nav.handle(key("f")) == .none && nav.pullRequestIndex == 1, "other keys are taken and do nothing")
+        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc still leaves the page")
+
+        let linkless = DashboardNavigator()
+        linkless.update(rows: [DashboardNavRow(id: "m1", isMaster: true, pullRequestURLs: [nil, URL(string: "https://example.com/x")])], attachedSessionID: nil)
+        linkless.open(attachedSessionID: nil)
+        _ = linkless.handle(key("l"))
+        expect(linkless.handle(key(nil, keyCode: 36)) == .none, "a pull request with no link opens nothing")
+        _ = linkless.handle(key("j"))
+        expect(linkless.handle(key("o")) == .openPullRequest(URL(string: "https://example.com/x")!), "the next one does")
+
+        let shrinking = navigator(["m1"], links: ["m1": 2])
+        _ = shrinking.handle(key("l"))
+        _ = shrinking.handle(key("j"))
+        shrinking.update(rows: navRows(["m1"], links: ["m1": 1]), attachedSessionID: nil)
+        expect(shrinking.pullRequestIndex == 0, "a rebuild with fewer pull requests keeps the cursor in range")
+        shrinking.update(rows: navRows(["m1"]), attachedSessionID: nil)
+        expect(shrinking.pullRequestIndex == nil, "and on the row when none are left")
+    }
+
+    private static func paneKeysScrollAndHReturnsOneStep() {
+        let nav = navigator(["m1"])
+        expect(nav.paneScroll == nil, "nothing has scrolled")
+        nav.moveArea(.right)
+        _ = nav.handle(key("j"))
+        expect(nav.paneScroll?.step == .lines(1) && nav.cursorID == "m1" && nav.area == .detail, "j in the pane scrolls it a line and moves nothing else")
+        let first = nav.paneScroll?.serial
+        _ = nav.handle(key("j"))
+        expect(nav.paneScroll?.step == .lines(1) && nav.paneScroll?.serial != first, "a second j is a second request")
+        _ = nav.handle(key("k"))
+        expect(nav.paneScroll?.step == .lines(-1), "k scrolls up")
+        _ = nav.handle(key("f", [.control]))
+        expect(nav.paneScroll?.step == .pages(1), "the page keys scroll a page")
+        _ = nav.handle(key("d", [.control]))
+        expect(nav.paneScroll?.step == .pages(0.5), "and half a page")
+        _ = nav.handle(key("G"))
+        expect(nav.paneScroll?.step == .bottom, "G scrolls to the bottom")
+        _ = nav.handle(key("g"))
+        _ = nav.handle(key("g"))
+        expect(nav.paneScroll?.step == .top, "gg to the top")
+        expect(nav.handle(key(nil, keyCode: 36)) == .none && nav.handle(key("o")) == .none && nav.handle(key("f")) == .none, "Return, o and f are not the pane's")
+        expect(nav.handle(key("l")) == .none && nav.area == .detail, "l has nowhere further to go")
         expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves from the pane too")
+        expect(nav.handle(key("h")) == .none && nav.area == .sessions, "h returns to the row")
+        _ = nav.handle(key("j"))
+        expect(nav.cursorID == "m1", "j and k never leave the list for the pane")
+    }
+
+    private static func pullRequestCursorLook() {
+        let row = PullRequestDisplayRow.make(from: [pr(1, watchers: [("m", "2026-12-01T10:00:00Z")])], selectedSessionID: nil, sessions: [])[0]
+        expect(row.look(isCursor: true, areaFocused: true) == .highlighted, "the pull request under the cursor takes the app's cursor look")
+        expect(row.look(isCursor: false, areaFocused: true) == .rest, "the others rest")
+        expect(row.look(isCursor: true, areaFocused: false) == .rest, "and the cursor hides when the keys leave the list")
+        expect(row.look(isCursor: false, areaFocused: true).underPointer(true) == RowLook.hovered, "hover stays the outline")
+    }
+
+    private static func fullMessageIsReadOnSelectionAndWhenTheRowMovesOn() {
+        let store = DashboardStore(calendar: tokyo)
+        var requested: [LastMessageRequest] = []
+        store.onMessageRequest = { requested.append($0) }
+        var repos = group(masters: ["m", "m2"], workers: ["w1"])
+        let first = date("2026-12-01T00:20:00Z")
+        repos[0].sessions[0].lastMessage = TrackerMessage(text: "preview of one", at: first)
+        repos[0].sessions[2].lastMessage = TrackerMessage(text: "preview of two", at: first)
+        _ = store.sync(repos: repos, isVisible: true)
+        expect(requested.map(\.sessionID) == ["m"], "opening the page reads the selected master's whole message, got \(requested.map(\.sessionID))")
+        let json = requested[0].jsonObject(id: "x")
+        expect(json["method"] as? String == "last_message" && (json["data"] as? [String: Any])?["session_id"] as? String == "m", "the request is last_message with the session id")
+        func shown() -> [String]? {
+            if case .message(let message)? = store.pane?.body { return message?.paragraphs }
+            return nil
+        }
+        expect(shown() == ["preview of one"], "until it comes back the pane shows the row's preview, got \(String(describing: shown()))")
+        _ = store.sync(repos: repos, isVisible: true)
+        expect(requested.count == 1, "a pending read is not asked twice")
+        store.receive(LastMessagePayload(sessionID: "m", text: "The whole of one.\n\nMore.", at: "2026-12-01T00:20:00Z"), for: requested[0])
+        expect(shown() == ["The whole of one.", "More."], "then the pane shows the whole message, got \(String(describing: shown()))")
+
+        store.navigator.select("w1")
+        expect(requested.count == 1, "a worker needs no read")
+        store.navigator.select("m2")
+        expect(requested.map(\.sessionID) == ["m", "m2"], "selecting another master reads its message")
+        store.navigator.select("m")
+        expect(requested.count == 2 && shown() == ["The whole of one.", "More."], "going back needs no new read: the whole message is kept")
+
+        repos[0].sessions[0].lastMessage = TrackerMessage(text: "newer preview", at: date("2026-12-01T00:30:00Z"))
+        _ = store.sync(repos: repos, isVisible: true)
+        expect(requested.map(\.sessionID) == ["m", "m2", "m"], "when the row's message moves on the selected master is read again")
+        expect(shown() == ["newer preview"], "and the preview shows meanwhile, not the old whole message, got \(String(describing: shown()))")
+        store.fail(requested[2], error: ServeClientError.connect("down"))
+        _ = store.sync(repos: repos, isVisible: true)
+        expect(requested.count == 3 && shown() == ["newer preview"], "a failed read is not retried for the same message, and the preview stays")
+
+        // A daemon that does not know the method is not asked again; opening the page tries once more.
+        _ = store.sync(repos: repos, isVisible: false)
+        _ = store.sync(repos: repos, isVisible: true)
+        expect(requested.count == 4, "showing the page again asks again, got \(requested.count)")
+        store.fail(requested[3], error: ServeClientError.unknownMethod("last_message"))
+        store.navigator.select("m2")
+        expect(requested.count == 4 && shown() == ["preview of two"], "an unknown method ends the asking and keeps the previews")
+        store.receive(LastMessagePayload(sessionID: "m2", text: nil, at: nil), for: requested[1])
+        expect(shown() == ["preview of two"], "a reply with no message changes nothing")
     }
 
     private static func rowsShowTwoPullRequestsAndTheRestAsAMoreLine() {
@@ -574,7 +776,7 @@ struct DashboardTests {
         let before = store.revision
         _ = store.receive(WorkerFeedPayload(entries: [entry(100, "w1", "say", "newer")]), for: requests.feeds[0])
         expect(store.revision > before, "a read bumps the revision, so the pane redraws")
-        store.navigator.update(rowIDs: [], attachedSessionID: nil)
+        store.navigator.update(rows: [], attachedSessionID: nil)
         expect(store.pane == nil, "an empty page has no pane")
     }
 
