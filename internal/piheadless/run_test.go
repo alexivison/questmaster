@@ -74,7 +74,7 @@ func fakePi(mode string) int {
 		return 3
 	case "deaf":
 		signal.Ignore(syscall.SIGTERM, syscall.SIGHUP)
-		logf("deaf ready")
+		logf("deaf ready pid %d", os.Getpid())
 		time.Sleep(time.Hour)
 		return 0
 	}
@@ -759,6 +759,15 @@ func TestSwitchToTUIStopsPiAndResumesTheConversation(t *testing.T) {
 	if err != nil || ss == nil || ss.Panes["agent"].State != "starting" || ss.Panes["agent"].Agent != "pi" {
 		t.Errorf("row after the jump = %+v, %v; want the starting row", ss, err)
 	}
+	// The flag that kept Pi's own session_shutdown off the row ends with the
+	// stop: a later exit of the TUI must still mark the worker stopped.
+	m, err := h.store.Read(testSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.TUISwitching(m, time.Now()) {
+		t.Error("the switching flag outlived the jump")
+	}
 }
 
 // jumpWithQueue runs a launcher whose Pi answers clear_queue with queue, jumps,
@@ -1234,4 +1243,101 @@ func TestClosingAWorkerMidTurnReportsIt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A Pi that has stopped reading its stdin must not keep a closed pane's launcher
+// alive: the probe for a turn in flight is a write behind a pipe that is full,
+// and the stop that frees it has to be reached. A Pi that reads (here, one that
+// is deaf but has nothing pending) takes the same path.
+func TestClosingAWorkerWhosePiStoppedReadingStillStops(t *testing.T) {
+	oldCall, oldRefuse, oldClose, oldTerm, oldBusy := callGrace, refuseGrace, closeGrace, termGrace, busyGrace
+	callGrace, refuseGrace, closeGrace, termGrace, busyGrace = 100*time.Millisecond, 100*time.Millisecond, 100*time.Millisecond, 100*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() {
+		callGrace, refuseGrace, closeGrace, termGrace, busyGrace = oldCall, oldRefuse, oldClose, oldTerm, oldBusy
+	})
+
+	for name, size := range map[string]int{"prompt past the pipe buffer": 200 << 10, "small prompt": 100} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "deaf")
+			h.opts.Prompt = strings.Repeat("x", size)
+			h.opts.ClosedMidTurn = func() {}
+			r := h.run()
+			waitFor(t, "the deaf child to be ready", func() bool { return strings.Contains(h.fakeLog(), "deaf ready") })
+			time.Sleep(200 * time.Millisecond) // the first prompt is written, and stuck when it is large
+
+			begin := time.Now()
+			r.cancel()
+			select {
+			case <-r.done:
+			case <-time.After(10 * time.Second):
+				h.killFake()
+				t.Fatal("Run has not returned 10s after the stop signal")
+			}
+			if elapsed := time.Since(begin); elapsed > 8*time.Second {
+				t.Errorf("stop took %v", elapsed)
+			}
+		})
+	}
+}
+
+// killFake ends a fake Pi a failed test left running.
+func (h *harness) killFake() {
+	_, rest, ok := strings.Cut(h.fakeLog(), "deaf ready pid ")
+	if !ok {
+		return
+	}
+	var pid int
+	if _, err := fmt.Sscanf(rest, "%d", &pid); err == nil && pid > 1 {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
+
+// blockedStdin is a pipe to a Pi that does not read: a write waits until the
+// pipe is closed.
+type blockedStdin struct{ closed chan struct{} }
+
+func (b blockedStdin) Write([]byte) (int, error) { <-b.closed; return 0, io.ErrClosedPipe }
+func (b blockedStdin) Close() error              { close(b.closed); return nil }
+
+// An answer to a Pi that does not read gives up after answerGrace, so the control
+// goroutine is free to serve the next request (a jump to the TUI).
+func TestAnswerToAPiThatStoppedReadingGivesUp(t *testing.T) {
+	old := answerGrace
+	answerGrace = 100 * time.Millisecond
+	t.Cleanup(func() { answerGrace = old })
+
+	h := newHarness(t, "idle")
+	logFile, err := launcher.OpenLog(h.dir, LogName, maxLogBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logFile.Close()
+	r := &run{opts: h.opts, log: logFile, exit: make(chan error, 1), pending: map[string]chan response{}}
+	r.held = launcher.NewHeld(h.dir, r.logf)
+	stdin := blockedStdin{closed: make(chan struct{})}
+	r.stdin = stdin
+	r.questions = []*question{{id: "u1", method: methodInput, q: launcher.Question{Text: "Name?"}}}
+	r.held.Open("u1")
+
+	returned := make(chan error, 1)
+	go func() {
+		_, _, err := r.answer("blue")
+		returned <- err
+	}()
+	select {
+	case err := <-returned:
+		if err == nil || !strings.Contains(err.Error(), "send the answer to Pi") {
+			t.Errorf("answer err = %v, want a refusal to send", err)
+		}
+	case <-time.After(5 * time.Second):
+		_ = stdin.Close()
+		t.Fatal("answer did not return while Pi was not reading")
+	}
+	r.mu.Lock()
+	open := len(r.questions)
+	r.mu.Unlock()
+	if open != 1 {
+		t.Errorf("%d questions open, want the unanswered one to stay", open)
+	}
+	_ = stdin.Close()
 }

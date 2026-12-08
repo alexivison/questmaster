@@ -83,6 +83,9 @@ var (
 	// busyGrace bounds the wait for get_state when the launcher is signalled, to
 	// learn whether Pi is mid-turn.
 	busyGrace = time.Second
+	// answerGrace bounds the write of an answer to a question: Pi may have
+	// stopped reading its stdin.
+	answerGrace = 5 * time.Second
 	// lockWait is how long a launch waits for a previous launcher to let go of
 	// the runtime directory. A stopping launcher takes at most 2*callGrace + 1s +
 	// refuseGrace + closeGrace + 3*termGrace, which this covers.
@@ -361,12 +364,29 @@ func (r *run) begin() {
 
 // turnInFlight asks Pi whether it is running a turn, compacting, or holding
 // queued messages. A Pi that does not answer in time is not known to be busy.
+// The question is a write to Pi's stdin, which blocks while Pi is not reading
+// and its pipe is full, so it runs apart: the caller waits at most busyGrace and
+// the stop that follows closes stdin, which frees the writer.
 func (r *run) turnInFlight() bool {
+	grace := busyGrace
+	result := make(chan bool, 1)
+	go func() { result <- r.queryTurnInFlight(grace) }()
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	select {
+	case busy := <-result:
+		return busy
+	case <-timer.C:
+		return false
+	}
+}
+
+func (r *run) queryTurnInFlight(grace time.Duration) bool {
 	ch, err := r.request("get_state", nil)
 	if err != nil {
 		return false
 	}
-	resp, ok := r.await(ch, busyGrace)
+	resp, ok := r.await(ch, grace)
 	if !ok || !resp.Success {
 		return false
 	}
@@ -640,8 +660,10 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	r.stopChild(true)
 	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
 		// Pi is already stopped and the manifest still says headless, so the pane
-		// ends here and Continue resumes the worker headless.
+		// ends here and Continue resumes the worker headless. The flag would only
+		// hide the real exit of whatever runs there next.
 		err = fmt.Errorf("record TUI mode: %w", err)
+		_ = r.opts.Store.Update(r.opts.SessionID, state.ClearTUISwitching)
 		r.exit <- err
 		return launcher.Response{}, nil, err
 	}
@@ -876,10 +898,12 @@ func recordActual(store *state.Store, sessionID, model, effort string) error {
 	})
 }
 
-// recordMode stores the worker's mode. Only the jump calls it with the TUI; the
+// recordMode stores the worker's mode and ends the switching flag the jump set,
+// so the TUI's own exit hook counts. Only the jump calls it with the TUI; the
 // switch back to headless is a relaunch (session.SwitchToHeadless).
 func recordMode(store *state.Store, sessionID, mode string) error {
 	return store.Update(sessionID, func(m *state.Manifest) {
+		state.ClearTUISwitching(m)
 		for i := range m.Agents {
 			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "pi" {
 				m.Agents[i].Mode = mode
