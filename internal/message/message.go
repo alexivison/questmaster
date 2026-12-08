@@ -247,10 +247,12 @@ func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send f
 }
 
 func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, fromUser bool) (Delivery, error) {
-	if err := s.nativeDeliverAs(ctx, handle.Client(), m, target, message, nil, fromUser); err == nil {
-		return DeliveryAccepted, nil
-	} else if !errors.Is(err, agent.ErrInboxUnavailable) {
-		return "", err
+	if !typedAsUser(m, fromUser) {
+		if err := s.nativeDeliverAs(ctx, handle.Client(), m, target, message, nil, fromUser); err == nil {
+			return DeliveryAccepted, nil
+		} else if !errors.Is(err, agent.ErrInboxUnavailable) {
+			return "", err
+		}
 	}
 	msg, indirected, err := prepareMessageWith(message, pointer)
 	if err != nil {
@@ -266,6 +268,14 @@ func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tm
 		return "", &HeldError{Reason: string(refusal)}
 	}
 	return keystrokeDelivery(err)
+}
+
+// typedAsUser reports whether a send goes by keystrokes with no native attempt: the
+// user's words to a Claude TUI (a master, or a worker jumped to its TUI). Claude Code
+// frames anything that arrives on its socket as another session's message, so only
+// typing reads as the user. A headless Claude worker has no screen and keeps the socket.
+func typedAsUser(m state.Manifest, fromUser bool) bool {
+	return fromUser && m.AgentName() == "claude" && m.AgentMode() != state.ModeHeadless
 }
 
 // errPaneNotAtPrompt means a keystroke fallback found its pane not at its input
@@ -304,7 +314,11 @@ func paneCheck(client *tmux.Client, m state.Manifest, every bool, commit func() 
 			if err != nil {
 				return err
 			}
-			if reason := tuiscreen.Refusal(harness, screen); reason != "" {
+			refusal := tuiscreen.Refusal
+			if every {
+				refusal = tuiscreen.UserRefusal
+			}
+			if reason := refusal(harness, screen); reason != "" {
 				return paneRefusal(reason)
 			}
 		}

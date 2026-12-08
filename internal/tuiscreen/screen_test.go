@@ -245,3 +245,52 @@ func TestScreenLinesStripEscapes(t *testing.T) {
 		})
 	}
 }
+
+// A working Claude keeps its empty input box and prints "esc to interrupt" in the
+// status line under it (seen on a live Haiku pane). UserRefusal lets a user's message
+// be typed there, where it queues; Refusal, which a switch back to headless asks, does not.
+func TestUserRefusalLetsAWorkingClaudeQueueTheUsersMessage(t *testing.T) {
+	const dim = "\x1b[2m"
+	const reset = "\x1b[0m"
+	working := screen("  The tide rose.", "", testRule+" example ─", "❯ ", testRule, "  Haiku 5.5 medium", "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt")
+	cases := []struct {
+		name    string
+		harness string
+		screen  string
+		user    string // a substring of UserRefusal's reason, "" when the message may be typed
+	}{
+		{"working claude", "claude", working, ""},
+		{"working claude with a message queued", "claude",
+			screen("  ⎿  Queued · ctrl+x ctrl+s to send now", "", testRule, "❯ "+dim+"Press up to edit queued messages"+reset, testRule, "  ⏵⏵ bypass permissions on · esc to interrupt"), ""},
+		{"working claude with typed text", "claude",
+			screen("  The tide rose.", testRule, "❯ half a thought", testRule, "  ⏵⏵ bypass permissions on · esc to interrupt"), "text is typed in the input line"},
+		{"hint inside the box", "claude",
+			screen("  The tide rose.", testRule, "❯ ", "  esc to interrupt", testRule, "  ? for shortcuts"), "the screen shows"},
+		{"another dialog hint beside the working hint", "claude",
+			screen("  The tide rose.", testRule, "❯ ", testRule, "  esc to interrupt · esc to cancel"), "the screen shows"},
+		{"permission dialog while working", "claude",
+			screen(testRule, " Do you want to proceed?", " ❯ 1. Yes", "   2. No", testRule, "  Esc to cancel · esc to interrupt"), "the screen shows"},
+		{"dialog in place of the box while working", "claude",
+			screen("  The tide rose.", " Do you want to run this command?", " ❯ 1. Yes", "   2. No", "  esc to interrupt"), "no input box"},
+		{"working pi stays refused", "pi",
+			screen("working", testRule, "", testRule, "  esc to interrupt"), "esc to interrupt"},
+		{"working codex stays refused", "codex",
+			screen("• Working", "", "› ", "", "  esc to interrupt · gpt-model"), "esc to interrupt"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := UserRefusal(tc.harness, tc.screen)
+			if tc.user == "" && got != "" {
+				t.Fatalf("UserRefusal = %q, want the message typed", got)
+			}
+			if tc.user != "" && !strings.Contains(got, tc.user) {
+				t.Fatalf("UserRefusal = %q, want a reason containing %q", got, tc.user)
+			}
+			// The strict check never lets a working screen through.
+			if strict := Refusal(tc.harness, tc.screen); strict == "" {
+				t.Fatalf("Refusal passed a working screen")
+			}
+		})
+	}
+}

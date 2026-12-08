@@ -16,6 +16,7 @@ import (
 	"context"
 
 	"github.com/alexivison/questmaster/internal/launcher"
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 // idle screens of the three harnesses, drawn to the layouts tuiscreen.Refusal reads.
@@ -134,11 +135,11 @@ func TestSendUserRefusals(t *testing.T) {
 	}
 }
 
-// A native socket that takes the message is accepted, and nothing is read from the
-// screen or typed.
-func TestSendUserNativeSocketIsAccepted(t *testing.T) {
-	store := setupStore(t)
-	createManifest(t, store, "qm-claude-native", "claude", "master")
+// claudeSocketFixture is a Claude session id with a live messaging socket, as its
+// session record names it. frames gets each frame the socket reads; sent collects the
+// text typed by tmux send-keys.
+func claudeSocketFixture(t *testing.T, store *state.Store, id string) (runner *mockRunner, frames chan claudeMessageFrame, sent *[]string) {
+	t.Helper()
 	configDir, err := os.MkdirTemp("/tmp", "qm-claude-native-")
 	if err != nil {
 		t.Fatal(err)
@@ -158,20 +159,25 @@ func TestSendUserNativeSocketIsAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := os.Getpid()
-	canonical := "qm-claude-native:@0.%1"
+	canonical := id + ":@0.%1"
 	record, _ := json.Marshal(claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: listener.Addr().String()})
 	if err := os.WriteFile(filepath.Join(sessionsDir, strconv.Itoa(pid)+".json"), record, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var sent []string
-	base := idleAndSendRunner(&sent)
-	runner := &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
-		if len(args) > 0 && args[0] == "display-message" {
-			return strconv.Itoa(pid) + "\t" + canonical, nil
+	sent = new([]string)
+	base := idleAndSendRunner(sent)
+	runner = &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
+		switch args[0] {
+		case "display-message":
+			if strings.Contains(args[len(args)-1], "#{pane_pid}") {
+				return strconv.Itoa(pid) + "\t" + canonical, nil
+			}
+		case "capture-pane":
+			return idleClaudePrompt, nil
 		}
 		return base.Run(ctx, args...)
 	}}
-	received := make(chan claudeMessageFrame, 1)
+	frames = make(chan claudeMessageFrame, 1)
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -184,16 +190,74 @@ func TestSendUserNativeSocketIsAccepted(t *testing.T) {
 		}
 		var frame claudeMessageFrame
 		if json.Unmarshal(line, &frame) == nil {
-			received <- frame
+			frames <- frame
 		}
 	}()
-	got, err := newService(store, runner).SendUser(t.Context(), "qm-claude-native", "hello")
+	return runner, frames, sent
+}
+
+// A headless Claude worker has no screen: its native socket takes the message, and
+// nothing is read from the screen or typed.
+func TestSendUserToAHeadlessClaudeWorkerUsesTheNativeSocket(t *testing.T) {
+	store := setupStore(t)
+	createManifest(t, store, "qm-claude-native", "master", "master")
+	createWorkerManifest(t, store, "qm-claude-headless", "qm-claude-native")
+	if err := store.Update("qm-claude-headless", func(m *state.Manifest) { m.Agents[0].Mode = state.ModeHeadless }); err != nil {
+		t.Fatal(err)
+	}
+	runner, frames, sent := claudeSocketFixture(t, store, "qm-claude-headless")
+	got, err := newService(store, runner).SendUser(t.Context(), "qm-claude-headless", "hello")
 	if err != nil || got != (UserSend{Delivery: DeliveryAccepted}) {
 		t.Fatalf("SendUser = %+v, %v; want accepted", got, err)
 	}
-	frame := <-received
-	if !strings.Contains(frame.Message.Content, "\nhello\n") || strings.Contains(frame.Message.Content, "[FROM:") || len(sent) != 0 {
-		t.Fatalf("frame = %+v, tmux = %v", frame, sent)
+	frame := <-frames
+	if !strings.Contains(frame.Message.Content, "\nhello\n") || strings.Contains(frame.Message.Content, "[FROM:") || len(*sent) != 0 {
+		t.Fatalf("frame = %+v, tmux = %v", frame, *sent)
+	}
+}
+
+// A Claude TUI, a master or a worker jumped to it, is typed into even though its
+// native socket is open: Claude Code frames a socket message as another session's, and
+// only typing reads as the user.
+func TestSendUserToAClaudeTUISkipsTheNativeSocket(t *testing.T) {
+	for _, id := range []string{"qm-claude-master", "qm-claude-jumped"} {
+		t.Run(id, func(t *testing.T) {
+			store := setupStore(t)
+			createManifest(t, store, "qm-claude-master", "master", "master")
+			if id == "qm-claude-jumped" {
+				createWorkerManifest(t, store, id, "qm-claude-master")
+				if err := store.Update(id, func(m *state.Manifest) { m.Agents[0].Mode = state.ModeTUI }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			runner, frames, sent := claudeSocketFixture(t, store, id)
+			got, err := newService(store, runner).SendUser(t.Context(), id, "hello")
+			if err != nil || got != (UserSend{Delivery: DeliverySubmitted}) {
+				t.Fatalf("SendUser = %+v, %v; want submitted", got, err)
+			}
+			if len(*sent) != 1 || (*sent)[0] != "hello" {
+				t.Fatalf("typed %q, want hello", *sent)
+			}
+			select {
+			case frame := <-frames:
+				t.Fatalf("the native socket got a frame: %+v", frame)
+			default:
+			}
+		})
+	}
+}
+
+// A relayed message to a Claude TUI is unchanged: it tries the native socket first.
+func TestRelayToAClaudeTUIStillTriesTheNativeSocket(t *testing.T) {
+	store := setupStore(t)
+	createManifest(t, store, "qm-claude-master", "master", "master")
+	runner, frames, sent := claudeSocketFixture(t, store, "qm-claude-master")
+	if _, err := newService(store, runner).Relay(t.Context(), "qm-claude-master", "hello"); err != nil {
+		t.Fatalf("Relay: %v", err)
+	}
+	frame := <-frames
+	if !strings.Contains(frame.Message.Content, "hello") || len(*sent) != 0 {
+		t.Fatalf("frame = %+v, tmux = %v", frame, *sent)
 	}
 }
 
@@ -235,4 +299,45 @@ func TestSendUserAnswersAnOpenQuestion(t *testing.T) {
 		t.Fatalf("an answer also reached Pi as a message: %q", msg)
 	case <-time.After(150 * time.Millisecond):
 	}
+}
+
+// A Claude TUI at work shows its empty input box with "esc to interrupt" under it and
+// queues what is typed, so a user send types there. Pi and Codex, whose working screens
+// are unobserved, hold, and so does the strict check a relayed send runs.
+func TestSendUserWhileTheAgentWorks(t *testing.T) {
+	working := promptRule + "\n❯ \n" + promptRule + "\n  Haiku 5.5\n  ⏵⏵ bypass permissions on · esc to interrupt"
+	workingPi := promptRule + "\n\n" + promptRule + "\n  ~/code · esc to interrupt"
+	for _, tc := range []struct {
+		harness string
+		screen  string
+		want    Delivery
+	}{
+		{"claude", working, DeliverySubmitted},
+		{"pi", workingPi, ""},
+	} {
+		t.Run(tc.harness, func(t *testing.T) {
+			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+			store := setupStore(t)
+			createJumpedWorker(t, store)
+			setAgent(t, store, "qm-jumped", tc.harness)
+			pane := &claudePane{screen: tc.screen}
+			got, err := paneService(store, pane).SendUser(t.Context(), "qm-jumped", "hello")
+			if err != nil || got.Delivery != tc.want {
+				t.Fatalf("SendUser = %+v, %v; want %q", got, err, tc.want)
+			}
+			if tc.want == "" {
+				requireNoKeys(t, pane)
+			}
+		})
+	}
+	t.Run("a relayed message to a working Claude is held", func(t *testing.T) {
+		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+		store := setupStore(t)
+		createJumpedWorker(t, store)
+		pane := &claudePane{screen: working}
+		if got, err := paneService(store, pane).Relay(t.Context(), "qm-jumped", "hello"); err != nil || got != "" {
+			t.Fatalf("Relay = %q, %v; want held", got, err)
+		}
+		requireNoKeys(t, pane)
+	})
 }

@@ -155,9 +155,9 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The
   registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session
   (or an unreadable tmux inventory). Reply `{project_id, deleted: true}`.
-  `session.send` `{session_id, text}`: the user's words, untagged, to any agent session; reply `{session_id, delivery:
-  accepted|submitted|"", reason?}`. A keystroke fallback reads the screen first on every harness, and a held send says
-  why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
+  `session.send` `{session_id, text}`: the user's words, untagged; reply `{session_id, delivery, reason?}`. A Claude TUI
+  is typed into as the user; other sends try the native socket first. Typing reads the screen first; a held
+  send says why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
   Managed rows and `qm status` expose optional `health`: a budget of `health_budget_contexts` full contexts of
   `health_limit_tokens` (both set by `health.settings`), spent by compactions and the current context; additive, see
   [session health](docs/session-health-research.md).

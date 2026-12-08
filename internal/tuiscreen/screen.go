@@ -29,12 +29,26 @@ import (
 // Codex's layout is from its source and one idle pane; no live Codex session has
 // confirmed how its dialogs look.
 func Refusal(harness, screen string) string {
+	return refusal(harness, screen, false)
+}
+
+// UserRefusal is Refusal for typing the user's own words into the pane. A working
+// Claude TUI keeps its empty input box, queues what is typed there, and prints
+// "esc to interrupt" in the status line under the box, so a screen whose only sign
+// of work is that hint is not refused. A dialog replaces the input box or fills it,
+// and the hint in the box is still refused. The other harnesses are checked as by
+// Refusal: how Pi and Codex draw and queue while working has not been observed.
+func UserRefusal(harness, screen string) string {
+	return refusal(harness, screen, true)
+}
+
+func refusal(harness, screen string, whileWorking bool) string {
 	lines := screenLines(screen)
 	switch harness {
 	case "claude":
-		return boxedInputRefusal(lines, "❯", true)
+		return boxedInputRefusal(lines, "❯", true, whileWorking)
 	case "pi":
-		return boxedInputRefusal(lines, "", false)
+		return boxedInputRefusal(lines, "", false, false)
 	case "codex":
 		return composerRefusal(lines, "›")
 	}
@@ -55,6 +69,9 @@ var dialogHints = []string{
 	"enter to confirm", "enter to select", "press enter to continue", "do you want to",
 	"(y/n)", "esc to interrupt", "esc to go back",
 }
+
+// workingHint is the phrase a working Claude prints in its status line.
+const workingHint = "esc to interrupt"
 
 // numberedChoice matches a selection marker in front of a numbered option, the
 // shape of a dialog's choices ("❯ 1. Yes", "› 2. No").
@@ -120,7 +137,9 @@ func isRule(line screenLine) bool {
 // boxedInputRefusal checks a screen whose input box sits between its last two
 // rules. marker is the prompt glyph that opens the input line, "" for a box with no
 // glyph; oneLine requires the box to be that single line.
-func boxedInputRefusal(lines []screenLine, marker string, oneLine bool) string {
+//
+// whileWorking leaves the "esc to interrupt" hint alone in the status lines under the box.
+func boxedInputRefusal(lines []screenLine, marker string, oneLine, whileWorking bool) string {
 	var rules []int
 	for i, line := range lines {
 		if isRule(line) {
@@ -138,7 +157,14 @@ func boxedInputRefusal(lines []screenLine, marker string, oneLine bool) string {
 	if len(status) > maxStatusLines {
 		return "the screen has more under its input box than a status line, so a dialog may be up"
 	}
-	if hint := dialogHint(lines[top:]); hint != "" {
+	if hint := dialogHint(lines[top : bottom+1]); hint != "" {
+		return "the screen shows " + strconv.Quote(hint)
+	}
+	skip := ""
+	if whileWorking {
+		skip = workingHint
+	}
+	if hint := dialogHintExcept(status, skip); hint != "" {
 		return "the screen shows " + strconv.Quote(hint)
 	}
 	box := lines[top+1 : bottom]
@@ -191,10 +217,15 @@ func composerRefusal(lines []screenLine, marker string) string {
 
 // dialogHint returns the first dialog phrase one of the lines contains.
 func dialogHint(lines []screenLine) string {
+	return dialogHintExcept(lines, "")
+}
+
+// dialogHintExcept is dialogHint without the phrase skip.
+func dialogHintExcept(lines []screenLine, skip string) string {
 	for _, line := range lines {
 		lower := strings.ToLower(line.plain)
 		for _, hint := range dialogHints {
-			if strings.Contains(lower, hint) {
+			if hint != skip && strings.Contains(lower, hint) {
 				return hint
 			}
 		}
