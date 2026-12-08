@@ -59,7 +59,9 @@ public enum DashboardKeyAction: Equatable, Sendable {
 }
 
 /// How the page looks at its cursor, from one place: the row under it, and the panel its group stands on. The cursor is a pure cursor
-/// (`RowLook.cursor`): it shows while the sessions list has the keys and hides when they leave. The pointer is the standard hover
+/// (`RowLook.cursor`): it shows while the sessions list has the keys and hides when they leave. The group's panel is the selection
+/// instead: it stays under the session the dock shows while the keys are in the dock (its pane, its pull requests, its message
+/// field) and goes only when a modal takes the page's keys. The pointer is the standard hover
 /// (`RowLook.hovered`, applied by `stateRow`) on the row under it only, and never moves the cursor.
 public enum DashboardLook {
     /// The row's look: the lighter fill when it is the cursor and the list has the keys.
@@ -67,9 +69,10 @@ public enum DashboardLook {
         RowLook.cursor(highlighted: isCursor, areaFocused: areaFocused)
     }
 
-    /// Whether a group takes the panel surface: the cursor is in it and shows.
-    public static func groupIsLit(containsCursor: Bool, areaFocused: Bool) -> Bool {
-        PlateBand.showsCursor(highlighted: containsCursor, areaFocused: areaFocused)
+    /// Whether a group takes the panel surface: the session the dock shows is in it, whichever area of the page has the keys. A modal over
+    /// the page takes the keys from every area, and the panel goes with them.
+    public static func groupIsLit(containsCursor: Bool, modalDrawn: Bool) -> Bool {
+        containsCursor && !modalDrawn
     }
 }
 

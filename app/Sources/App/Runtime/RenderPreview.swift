@@ -31,6 +31,10 @@ enum RenderPreview {
         render(dashboardPreviewView(draft: "Please rebase on main\nand run the tests again."), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-worker-text.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-master-empty.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", draft: "Hold off on the symlink change.", sendReply: held), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-master-held.png")
+        // A draft longer than the field: the text stays above the quill's strip.
+        render(dashboardPreviewView(draft: (1...6).map { "Line \($0) of a long message to the worker." }.joined(separator: "\n")), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-long.png")
+        // The keys in the message field: the list's cursor look is off, the cursor's group stays lit.
+        render(dashboardPreviewView(cursorRowID: "qm-22345678-w1", keysInMessageField: true), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-keys-in-field.png")
         render(newSessionView(.initial), size: NewSessionSheetModel.sheetSize, to: "\(outputDir)/new-session-init.png")
         render(newSessionView(.agentsLoading), size: NewSessionSheetModel.sheetSize, to: "\(outputDir)/new-session-agents-loading.png")
         render(newSessionView(.agentsDisabled), size: NewSessionSheetModel.sheetSize, to: "\(outputDir)/new-session-agents-disabled.png")

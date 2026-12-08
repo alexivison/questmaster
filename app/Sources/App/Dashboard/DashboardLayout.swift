@@ -25,6 +25,9 @@ enum DashboardLayout {
     static let workerPortraitDiameter: CGFloat = 45
     static let portraitOverhang = TrackerPlateDesign.badgeOverhang
     static var workerIndent: CGFloat { masterPortraitDiameter / 2 }
+    /// The master's portrait to its text. The portrait's ring and compass diamonds draw about 3.5 past the disc's frame, so the visible gap
+    /// is this less that: the design leaves 11 from the ring's edge to the text, and 15 gives 12 on the 5s (10 gave 7).
+    static let masterTextGap = Space.item + Space.row
     /// A worker's meta block (name, model and effort, state) beside its portrait, and the gap before it.
     static let workerMetaWidth: CGFloat = 170
     static let workerMetaGap = Space.row
@@ -42,10 +45,14 @@ enum DashboardLayout {
     static var paneContentWidth: CGFloat { paneWidth - 2 * paneInset }
 
     /// The message field at the pane's foot: its height (the design frame's), the gap above it, the quill's inset from the field's bottom
-    /// right corner, and the status line's room.
+    /// right corner, and the status line's room. The field's bottom strip (inside its border, no fill) is the quill's own row, so the text
+    /// never runs under it: the quill's height and its inset above and below. `composeBottomInset` is the room below the field, past the
+    /// pane's own padding: the design leaves 25 from the field's bottom edge to the frame's (the pane's inset gives 20).
     static let composeHeight: CGFloat = 100
     static let composeSpacing = Space.row
     static let composeSendInset = Space.item
+    static let composeToolbarHeight = ChromeMetrics.iconHeight + 2 * composeSendInset
+    static let composeBottomInset = Space.row
     static let composeStatusLines = 2
 
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)

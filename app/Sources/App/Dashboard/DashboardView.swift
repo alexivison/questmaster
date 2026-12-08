@@ -6,17 +6,18 @@ import SwiftUI
 /// portrait, its latest message and its pull requests. A worker: its small portrait, a meta block (name, model and effort, state), its newest
 /// feed lines and its pull requests. No plate, health bar or pill: those are the pane's. A click selects the row at once and a double click
 /// jumps to the session; a pull request's own click wins over both. The row is one stop of the cursor and one slice of its group's panel: the
-/// group of the cursor row is lit (`DashboardLook.groupIsLit`) and the cursor row is one step lighter on top, while the list has the keys. The
-/// pointer shows the standard hover outline on the row under it and moves no cursor. What the row draws never moves with the lit panel.
+/// group of the cursor row is lit (`DashboardLook.groupIsLit`) while the page has the keys, wherever they are, and the cursor row is one step
+/// lighter on top only while the list has them. The pointer shows the standard hover outline on the row under it and moves no cursor. What the row draws never moves with the lit panel.
 struct DashboardRowView: View, Equatable {
     let entry: DashboardRowEntry
     let rendered: TrackerRenderedSession
-    /// The cursor is on this row; `groupContainsCursor` says it is on one of this row's group. Whether either shows is
-    /// `areaFocused`'s (the sessions list has the keys).
+    /// The cursor is on this row; it shows only while `areaFocused` (the sessions list has the keys).
     let isCursor: Bool
     /// The keys are in this row's pull request section, on the drawn pull request at this index: that one shows the cursor, not the row.
     var pullRequestCursor: Int?
-    let groupContainsCursor: Bool
+    /// This row's group takes the panel surface (`DashboardLook.groupIsLit`): the session the dock shows is in it. A row of another group
+    /// is unlit before and after the keys move, so it does not draw again.
+    let groupLit: Bool
     let areaFocused: Bool
     /// Whether a group stands above this one: the gap between groups goes on top.
     let followsGroup: Bool
@@ -30,7 +31,7 @@ struct DashboardRowView: View, Equatable {
         lhs.entry == rhs.entry
             && lhs.isCursor == rhs.isCursor
             && lhs.pullRequestCursor == rhs.pullRequestCursor
-            && lhs.groupContainsCursor == rhs.groupContainsCursor
+            && lhs.groupLit == rhs.groupLit
             && lhs.areaFocused == rhs.areaFocused
             && lhs.followsGroup == rhs.followsGroup
             && lhs.previewHovered == rhs.previewHovered
@@ -69,7 +70,7 @@ struct DashboardRowView: View, Equatable {
     /// The group's panel, drawn a slice per row: rounded at the group's top and bottom only.
     @ViewBuilder
     private var panelSlice: some View {
-        if DashboardLook.groupIsLit(containsCursor: groupContainsCursor, areaFocused: areaFocused) {
+        if groupLit {
             let top = entry.isFirstInGroup ? DashboardLayout.groupRadius : 0
             let bottom = entry.isLastInGroup ? DashboardLayout.groupRadius : 0
             UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top)
@@ -190,7 +191,7 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// A master's latest message beside its portrait: italic, with no time column, so it starts at the portrait's gap, and cut at
+    /// A master's latest message beside its portrait: italic, with no time column, so it starts `masterTextGap` from the portrait's frame, and cut at
     /// `masterLineLimit` lines. It ends `textGutter` short of the pull request column.
     private var messageColumn: some View {
         Text(row.message)
@@ -200,6 +201,7 @@ struct DashboardRowView: View, Equatable {
             .truncationMode(.tail)
             .lineSpacing(WorkerChatMetrics.lineSlack)
             .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.leading, DashboardLayout.masterTextGap - DashboardLayout.columnSpacing)
             .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.columnSpacing)
             .allowsHitTesting(false)
     }
@@ -528,6 +530,7 @@ struct DashboardRootView: View {
                 rendered: rendered,
                 navigator: store.navigator,
                 areaFocused: store.navigator.hasKeys(.sessions, modalDrawn: navigation.isModalDrawn),
+                modalDrawn: navigation.isModalDrawn,
                 onClick: click,
                 onOpenPullRequest: onOpenPullRequest
             )
@@ -557,6 +560,8 @@ struct DashboardListView: View {
     let rendered: [String: TrackerRenderedSession]
     let navigator: DashboardNavigator
     let areaFocused: Bool
+    /// A modal is drawn over the page: it takes the keys from every area, and no group is lit.
+    let modalDrawn: Bool
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     let onOpenPullRequest: (URL) -> Void
@@ -575,7 +580,7 @@ struct DashboardListView: View {
                                 rendered: session,
                                 isCursor: navigator.isRowCursor(entry.id),
                                 pullRequestCursor: navigator.pullRequestCursor(in: entry.id),
-                                groupContainsCursor: entry.groupID == cursorGroupID,
+                                groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: modalDrawn),
                                 areaFocused: areaFocused,
                                 followsGroup: index > 0 && entry.isFirstInGroup,
                                 onClick: onClick,

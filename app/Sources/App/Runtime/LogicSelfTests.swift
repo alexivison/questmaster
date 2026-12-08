@@ -12309,7 +12309,7 @@ enum LogicSelfTests {
         var clicks: [Int] = []
         var opened: [URL] = []
         let view = DashboardRowView(
-            entry: entry, rendered: rendered, isCursor: false, groupContainsCursor: false, areaFocused: true, followsGroup: false,
+            entry: entry, rendered: rendered, isCursor: false, groupLit: false, areaFocused: true, followsGroup: false,
             onClick: { _, count in clicks.append(count) }, onOpenPullRequest: { opened.append($0) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {

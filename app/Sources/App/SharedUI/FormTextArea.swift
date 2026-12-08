@@ -26,16 +26,24 @@ struct FormTextArea: View {
     /// A key the field's owner takes before the text does (a send field's Return and Esc): true means it was taken. Not asked while the
     /// text holds marked text (an input method mid-composition), so Return confirms the composition.
     var onKeyDown: ((NSEvent) -> Bool)?
+    /// A transparent strip along the bottom of the box, inside its border: the text ends above it, so nothing typed or scrolled runs
+    /// under what the owner lays over it (a send field's button). The strip has no fill and no divider.
+    var toolbarHeight: CGFloat = 0
 
     var body: some View {
-        FormTextAreaRepresentable(
-            text: $text,
-            placeholder: placeholder,
-            focusNonce: focusNonce,
-            isEditable: isEditable,
-            onFocusChanged: onFocusChanged,
-            onKeyDown: onKeyDown
-        )
+        VStack(spacing: 0) {
+            FormTextAreaRepresentable(
+                text: $text,
+                placeholder: placeholder,
+                focusNonce: focusNonce,
+                isEditable: isEditable,
+                onFocusChanged: onFocusChanged,
+                onKeyDown: onKeyDown
+            )
+            if toolbarHeight > 0 {
+                Color.clear.frame(height: toolbarHeight)
+            }
+        }
         .fieldChrome(focused: focused, invalid: invalid)
     }
 }
