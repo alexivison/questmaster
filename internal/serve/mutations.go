@@ -88,6 +88,7 @@ type mutationPayload struct {
 	Body        string          `json:"body"`
 	Content     string          `json:"content"`
 	Message     string          `json:"message"`
+	Text        string          `json:"text"`
 	Scope       string          `json:"scope"`
 	Repo        string          `json:"repo"`
 	RepoID      string          `json:"repo_identity"`
@@ -175,6 +176,9 @@ var mutationRegistry = map[string]mutationHandler{
 	"project.delete": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 		result, err := s.mutateProjectDelete(ctx, payload)
 		return s.syncThemeAfter(ctx, result, err)
+	},
+	"session.send": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+		return s.mutateSessionSend(ctx, payload)
 	},
 	"instructions.edit": func(s *Server, ctx context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateInstructionsEdit(ctx, req.Data)

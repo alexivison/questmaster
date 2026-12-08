@@ -12,11 +12,12 @@ import (
 )
 
 // Refusal reads a TUI pane's visible screen (with its escape sequences,
-// see tmux.Client.CaptureScreen) and says why it is not safe to take the TUI away:
-// a dialog is up, text is typed in the input line, and a switch would lose it, or the screen is not one this check
+// see tmux.Client.CaptureScreen) and says why it is not safe to take the TUI away or to type into it:
+// a dialog is up, text is typed in the input line, or the screen is not one this check
 // knows. It returns "" only when it positively recognises the idle input box of
 // harness and finds it empty. When in doubt it refuses: a switch back to headless
-// stops the TUI, which would lose typed text and strand a dialog.
+// stops the TUI, which would lose typed text and strand a dialog, and a send would
+// mix its text with what is typed or answer a dialog.
 //
 // The layouts are what the harnesses draw, taken from live panes: Claude's input
 // box is one line, "❯ ", between two full-width rules (the upper one carries the
@@ -149,7 +150,7 @@ func boxedInputRefusal(lines []screenLine, marker string, oneLine bool) string {
 			return "the input box holds a dialog's numbered choices"
 		}
 		if !inputEmpty(line, marker) {
-			return "text is typed in the input line, and a switch would lose it"
+			return "text is typed in the input line"
 		}
 	}
 	return ""
@@ -183,7 +184,7 @@ func composerRefusal(lines []screenLine, marker string) string {
 		}
 	}
 	if !inputEmpty(tail[composer], marker) {
-		return "text is typed in the input line, and a switch would lose it"
+		return "text is typed in the input line"
 	}
 	return ""
 }

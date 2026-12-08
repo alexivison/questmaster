@@ -99,6 +99,49 @@ func (s *Service) Relay(ctx context.Context, workerID, message string) (Delivery
 	return s.deliver(ctx, m, handle, target, prefix+message, peerPointer, prefix)
 }
 
+// UserSend is how a message the user wrote reached a session: its delivery label,
+// or, for a held send (nothing typed, empty label), the reason the screen gave.
+type UserSend struct {
+	Delivery Delivery
+	Reason   string
+}
+
+// SendUser sends the user's own words to a session's agent, master or worker, as
+// Relay does: tagged [FROM:external], the tag a headless worker's open question takes
+// as the user's answer. The native socket takes it first. A keystroke fallback types only after the
+// screen check passes, for every harness; when it fails, nothing is typed and the
+// reply is held with the check's reason.
+func (s *Service) SendUser(ctx context.Context, id, text string) (UserSend, error) {
+	if !state.IsValidSessionID(id) {
+		return UserSend{}, fmt.Errorf("invalid session id: %q", id)
+	}
+	if strings.TrimSpace(text) == "" {
+		return UserSend{}, errors.New("message text is empty")
+	}
+	m, handle, err := s.recipient(id)
+	if err != nil {
+		return UserSend{}, fmt.Errorf("read session manifest: %w", err)
+	}
+	if err := validateRecipient(m, id); err != nil {
+		return UserSend{}, err
+	}
+	client := handle.Client()
+	if err := client.EnsureSessionRunning(ctx, id, m.AgentSessionType()); err != nil {
+		return UserSend{}, err
+	}
+	target, err := client.ResolveRole(ctx, id, agentRole, tmux.WindowWorkspace)
+	if err != nil {
+		return UserSend{}, fmt.Errorf("resolve agent pane in %q: %w", id, err)
+	}
+	const prefix = "[FROM:external] "
+	delivery, err := s.deliverWith(ctx, m, handle, target, prefix+text, userPointer, prefix, true)
+	var held *HeldError
+	if errors.As(err, &held) {
+		return UserSend{Reason: held.Reason}, nil
+	}
+	return UserSend{Delivery: delivery}, err
+}
+
 // RelayFrom sends a message to a worker's agent pane with sender provenance.
 func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message string) (Delivery, error) {
 	if !state.IsValidSessionID(senderID) {
@@ -159,8 +202,14 @@ func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m stat
 // deliver tries the native socket, then tmux send-keys. A native success means the
 // socket accepted the frame; a send-keys success means the text and Enter were typed.
 func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Delivery, error) {
+	return s.deliverWith(ctx, m, handle, target, message, pointer, pointerPrefix, false)
+}
+
+// deliverWith is deliver, where strict makes a keystroke fallback read the screen for
+// every harness, not only Claude, and a refusal comes back as a *HeldError.
+func (s *Service) deliverWith(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, strict bool) (Delivery, error) {
 	return s.withDeliveryLock(ctx, m, func(current state.Manifest) (Delivery, error) {
-		return s.deliverToPane(ctx, current, handle, target, message, pointer, pointerPrefix)
+		return s.deliverToPane(ctx, current, handle, target, message, pointer, pointerPrefix, strict)
 	})
 }
 
@@ -189,7 +238,7 @@ func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send f
 	return delivered, err
 }
 
-func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Delivery, error) {
+func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, strict bool) (Delivery, error) {
 	if err := s.nativeDeliver(ctx, handle.Client(), m, target, message, nil); err == nil {
 		return DeliveryAccepted, nil
 	} else if !errors.Is(err, agent.ErrInboxUnavailable) {
@@ -203,12 +252,29 @@ func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tm
 		msg = pointerPrefix + msg
 	}
 	client := handle.Client()
-	return keystrokeDelivery(client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, msg, keystrokeCheck(client, m, nil)).Err)
+	err = client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, msg, paneCheck(client, m, strict, nil)).Err
+	var refusal paneRefusal
+	if strict && errors.As(err, &refusal) {
+		return "", &HeldError{Reason: string(refusal)}
+	}
+	return keystrokeDelivery(err)
 }
 
 // errPaneNotAtPrompt means a keystroke fallback found its pane not at its input
 // box, so it typed nothing. keystrokeDelivery reports it as a held delivery.
 var errPaneNotAtPrompt = errors.New("pane is not at its prompt")
+
+// paneRefusal is errPaneNotAtPrompt with the screen check's reason.
+type paneRefusal string
+
+func (r paneRefusal) Error() string        { return errPaneNotAtPrompt.Error() + ": " + string(r) }
+func (r paneRefusal) Is(target error) bool { return target == errPaneNotAtPrompt }
+
+// HeldError says a direct send typed nothing, and why: the pane's screen was not
+// the idle, empty input box of its harness.
+type HeldError struct{ Reason string }
+
+func (e *HeldError) Error() string { return "held: " + e.Reason }
 
 // keystrokeCheck is the readiness check a keystroke fallback runs under the pane's
 // send lock, once the pane is resolved, just before it types. A Claude pane is typed
@@ -216,15 +282,22 @@ var errPaneNotAtPrompt = errors.New("pane is not at its prompt")
 // take the Enter as its answer, and Questmaster never answers one. Other harnesses are
 // typed into as before. commit, when set, is the caller's own check and runs after this one.
 func keystrokeCheck(client *tmux.Client, m state.Manifest, commit func() error) func(context.Context, string) error {
-	claude := m.AgentName() == "claude"
+	return paneCheck(client, m, false, commit)
+}
+
+// paneCheck is keystrokeCheck; every reads the screen of any harness's pane, which a
+// direct send from the user does (tuiscreen.Refusal names the harness's idle box, and
+// refuses one it does not know).
+func paneCheck(client *tmux.Client, m state.Manifest, every bool, commit func() error) func(context.Context, string) error {
+	harness := m.AgentName()
 	return func(ctx context.Context, pane string) error {
-		if claude {
+		if every || harness == "claude" {
 			screen, err := client.CaptureScreen(ctx, pane)
 			if err != nil {
 				return err
 			}
-			if tuiscreen.Refusal("claude", screen) != "" {
-				return errPaneNotAtPrompt
+			if reason := tuiscreen.Refusal(harness, screen); reason != "" {
+				return paneRefusal(reason)
 			}
 		}
 		if commit != nil {
@@ -653,6 +726,12 @@ func writeRelayFile(content string) (string, error) {
 // to open the file and act on its contents.
 func relayPointer(path string) string {
 	return "Read and follow the instructions in " + path + ". Act on them now, then report back with results."
+}
+
+// userPointer points at a long message the user wrote. It says whose words they
+// are and that they are to be acted on, which peerPointer does not.
+func userPointer(path string) string {
+	return "The user's message is in " + path + ". Read it and act on it."
 }
 
 func peerPointer(path string) string {

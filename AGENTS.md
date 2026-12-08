@@ -124,15 +124,15 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
 
   The tracker session row carries an optional `last_exchange` object, `{"kind": "instructions" | "report", "at": RFC3339}`,
   set only when a master messages a worker or a worker reports to its master. The class
-  avatar diffs it for its cues (`TrackerAvatarEventDetector`). Old decoders ignore the key (no `ServeProtocolVersion` bump).
+  avatar diffs it for its cues (`TrackerAvatarEventDetector`). Additive.
 
   The row also carries `active_subagents`, the count of running sub-agents. Only Claude reports them: the hooks add an id
   on `SubagentStart` and remove it on `SubagentStop` (an unmatched stop, and a start with no agent type or an
   `internal` one, are ignored); `starting` and `stopped` clear the set, and a finished turn keeps its sub-agents until
-  they stop. Omitted at zero (no `ServeProtocolVersion` bump).
+  they stop. Omitted at zero (additive).
   Quest rows carry optional `attachments` (id, name, stored path, size in bytes). Files are private copies in
   `quest-files`, capped at 20 per quest and 25 MiB each; add/edit accept `attach_paths`, edit accepts `detach_ids`.
-  Removing an attachment or its quest removes the copy. All additive.
+  Removing either removes the copy. All additive.
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the `model` and `reasoning_effort` it
   reported at start, plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever
   the mode; each omitted when the launch took its default). The Worker Log's worker tag shows the reported value, else
@@ -144,20 +144,20 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   Tracker rows, `qm status` and `qm workers` entries may carry `compacting` `{since, trigger: manual|auto}` while an
   agent compacts (`state` is untouched); the feed has kind `compact` (additive; `tmux-lifecycle` `references/compaction.md`).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never `state.jsonl` (storage
-  and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm chat` and `qm read` show it; `--no-thinking` hides it.
+  and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm chat` and `qm read` show it (`--no-thinking` hides it).
   `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old
-  app never asks, so no `ServeProtocolVersion` bump.
+  app never asks (additive).
   A blocked call is its own feed kind, `guard`, not a `status` entry (the app reads `blocked` as Blocked): `text` the
-  command, `reason` the rule, `grant` the approval ID. Old apps drop the kind; old decoders ignore the key (no
-  `ServeProtocolVersion` bump).
+  command, `reason` the rule, `grant` the approval ID. Old apps drop the kind (additive).
   Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped like `pull_requests_rev`. Unknown states are excluded; the object is omitted when all counts are zero. Additive.
-  `project.delete` (`{project_id}`) hides a listed project (no protocol bump): the
-  project leaves the snapshot's `projects` and `unlisted_folders`, and its sessions show ungrouped.
-  It clears the name, order entry and color, and keeps sessions, quests, artifacts and instructions. The registry
-  keeps the folder path with a `hidden` flag, so a discovered repo or added folder stays hidden until `project.add`
-  adds it again. It refuses an unknown project, and one with a running session (or an unreadable tmux inventory).
-  It replies `{project_id, deleted: true}`.
+  `project.delete` (`{project_id}`, no protocol bump) hides a listed project: it leaves `projects` and `unlisted_folders`,
+  its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The
+  registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session
+  (or an unreadable tmux inventory). Reply `{project_id, deleted: true}`.
+  `session.send` `{session_id, text}`: the user's words to any agent session; reply `{session_id, delivery:
+  accepted|submitted|"", reason?}`. A keystroke fallback reads the screen first on every harness, and a held send says
+  why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
   Managed rows and `qm status` expose optional `health`: a budget of `health_budget_contexts` full contexts of
   `health_limit_tokens` (both set by `health.settings`), spent by compactions and the current context; additive, see
   [session health](docs/session-health-research.md).

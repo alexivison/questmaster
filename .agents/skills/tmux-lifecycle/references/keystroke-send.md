@@ -21,7 +21,21 @@ box, empty, between two rules. These fail it: a dialog (one that prints a hint s
 cancel`, or numbered choices, like the workspace-trust prompt), a busy screen (`esc to interrupt`),
 typed text in the box, and a screen with no input box yet.
 
-Pi and Codex keep their fallback as it was, with no screen read.
+Pi and Codex keep their fallback as it was, with no screen read, except for `session.send` (below).
+
+## A send from the user (`session.send`)
+
+The Battle Report sends the user's own words through `message.Service.SendUser` (serve mutation
+`session.send` `{session_id, text}`, reply `{session_id, delivery, reason?}`). The text is tagged
+`[FROM:external]`, the tag a headless worker's open question takes as the user's answer. The native
+inbox is tried first (`accepted`). On the keystroke fallback every harness reads its screen, Claude, Pi
+and Codex alike (`paneCheck` with `every`; `tuiscreen.Refusal(harness, screen)`), and a screen it does
+not positively know as an idle, empty input box is a refusal. A refusal types nothing and returns
+`delivery: ""` with the check's `reason` (a `*message.HeldError`, turned into the reply, not an error).
+Text over 200 characters goes by a file, with a pointer that says it is the user's message to act on.
+An unknown session is `session_not_found`; empty text, a plain terminal session and a session whose
+tmux session is gone are errors. Tests: `internal/message/send_user_test.go`,
+`internal/serve/session_send_test.go`.
 
 ## Outcomes
 
