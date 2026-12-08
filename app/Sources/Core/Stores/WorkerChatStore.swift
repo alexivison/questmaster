@@ -705,6 +705,10 @@ public final class WorkerChatStore {
             default: return nil
             }
         case "guard": return .guardBlock(rule: entry.reason ?? "")
+        case "compact":
+            return WorkerCompactPhase(entryText: text).map {
+                .compact(phase: $0, trigger: entry.reason ?? "", durationMS: entry.durationMS)
+            }
         default: return nil
         }
     }

@@ -9,6 +9,8 @@ public struct WorkerChatSegment: Equatable {
         case working
         case done
         case blocked
+        /// The tag of a compaction line, "Compacting": the compacting colour the plates' pulse shares.
+        case compacting
         /// The tag of a worker's mode line, "Summoner's Will": the colour the worker tag's TUI badge shares.
         case possession
         case rarity(WorkerChatRarity)
@@ -106,6 +108,33 @@ extension WorkerChatLine {
     }
 }
 
+/// How a compaction line reads, from the feed entry's text: `compacting` at the start; at the end `compacted` (the harness said it
+/// finished), `failed` (Pi said it failed or was cancelled) or `ended` (a later event showed it was over, with no claim how it went).
+public enum WorkerCompactPhase: Equatable {
+    case started, compacted, failed, ended
+
+    init?(entryText: String) {
+        switch entryText {
+        case "compacting": self = .started
+        case "compacted": self = .compacted
+        case "failed": self = .failed
+        case "ended": self = .ended
+        default: return nil
+        }
+    }
+
+    /// A compaction's length as the log's note shows it: `41s`, `1m05s`, `1h02m`, and `<1s` under a second.
+    public static func durationText(milliseconds: Int) -> String {
+        let seconds = (max(milliseconds, 0) + 500) / 1000
+        switch seconds {
+        case 0: return "<1s"
+        case ..<60: return "\(seconds)s"
+        case ..<3600: return "\(seconds / 60)m" + String(format: "%02d", seconds % 60) + "s"
+        default: return "\(seconds / 3600)h" + String(format: "%02d", (seconds / 60) % 60) + "m"
+        }
+    }
+}
+
 /// One feed entry the store keeps; `sequence` is its arrival order and gives its line a stable id.
 struct WorkerChatRecord: Equatable {
     enum Kind: Equatable {
@@ -127,6 +156,9 @@ struct WorkerChatRecord: Equatable {
         /// It is a line of its own on every tab. Like a status line, it ends the worker's open Cast run and orders fold, and
         /// on the All tab it cuts another worker's run.
         case guardBlock(rule: String)
+        /// A compaction began or ended. `trigger` is `manual` or `auto` (as the entry's reason says it, "" when it names none), and
+        /// `durationMS` is set only on a finish the harness reported (`compacted`, `failed`). Its own line on every tab, like a status.
+        case compact(phase: WorkerCompactPhase, trigger: String, durationMS: Int?)
     }
 
     let sequence: Int
@@ -143,7 +175,7 @@ extension WorkerChatRecord.Kind {
         case .thinking: .thinking
         case .report: .report
         case .instructions: .orders
-        case .status, .action, .summon, .dismiss, .mode, .guardBlock: .uncut
+        case .status, .action, .summon, .dismiss, .mode, .guardBlock, .compact: .uncut
         }
     }
 }
@@ -354,6 +386,27 @@ public enum WorkerChatLineBuilder {
                 WorkerChatSegment(" " + text, .normal),
             ]
             return rule.isEmpty ? line : line + [WorkerChatSegment(" (\(rule))", .muted)]
+        case .compact(let phase, let trigger, let durationMS):
+            // A muted verb, the tag, then a muted note: the trigger at the start, the time at the end. A finish that claims no
+            // success (`ended`) says only that it is over.
+            let verb: String
+            switch phase {
+            case .started: verb = " Started "
+            case .compacted: verb = " Finished "
+            case .failed: verb = " Failed "
+            case .ended: verb = " Ended "
+            }
+            let note: String?
+            switch phase {
+            case .started: note = ["auto", "manual"].contains(trigger) ? trigger : nil
+            case .compacted, .failed: note = durationMS.map { WorkerCompactPhase.durationText(milliseconds: $0) }
+            case .ended: note = nil
+            }
+            let line = [
+                WorkerChatSegment(verb, .muted),
+                WorkerChatSegment("[Compacting]", phase == .failed ? .blocked : .compacting),
+            ]
+            return note.map { line + [WorkerChatSegment(" (\($0))", .muted)] } ?? line
         case .say, .message, .action:
             return [WorkerChatSegment(" " + text, .normal)]
         case .thinking:

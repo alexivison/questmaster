@@ -61,6 +61,10 @@ enum AppPalette {
     static let trackerWorking = accent
     static let trackerBlocked = NSColor(hex: 0xe5534b)
     static let trackerDone = NSColor(hex: 0x57ab5a)
+    /// A session compacting its context: the portrait's pulse, and the tag of the Worker Log's compaction lines. A violet, `violet` of
+    /// the display colours, taken by no status (gold working, red blocked, green done, blue needs input, orange error, grey idle and
+    /// stopped), by neither tag colour in the log (amber working, Possession's teal) nor a PR chip (the merged indigo is bluer).
+    static let trackerCompacting = NSColor(hex: 0xb886e6)
     /// Idle and stopped sessions, the "none" display colour, and a shown-but-inert control (the model field's effort
     /// segment when the model reports no levels).
     static let inert = NSColor(hex: ThemePalette.displayColors["none"]!)

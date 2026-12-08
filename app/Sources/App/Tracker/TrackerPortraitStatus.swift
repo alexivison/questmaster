@@ -120,6 +120,8 @@ private struct TrackerPortraitStatusView: NSViewRepresentable {
 /// - steady: a still ring in the status colour with its tight glow.
 /// - spinning: a third of the ring, fading from its tail to a light head, orbiting the disc once every
 ///   `WorkingSpinner.period` (`SpinnerRing`, shared with the dock's refresh mark).
+/// - pulsing (a compaction): the same still ring and glow in the compacting colour, flashing up and fading back every
+///   `TrackerCompactingOverlay.pulsePeriod` on the breathing easing, with a lighter flash over the ring at the peak as the done exit has.
 /// - when the session stops working, the ring exits: it sweeps on to full from wherever it is, flashes, and fades out (in the done
 ///   colour when it is done). Into a steady status (blocked, needs input, error) it crossfades instead.
 /// The one-shot steps (the crossfade, the exit's sweep, flash and fade) each take the standard motion step; the spin keeps its own period.
@@ -127,6 +129,9 @@ private struct TrackerPortraitStatusView: NSViewRepresentable {
 /// Animations are built only when the inputs or the window change, and only while in a window.
 final class TrackerPortraitStatusNSView: NSView {
     private static let exitKey = "exit"
+    private static let pulseKey = "pulse"
+    /// The ring and glow's quietest point in a pulse, as a fraction of their opacity.
+    private static let pulseFloor: Float = 0.25
 
     private let glow = CAGradientLayer()
     private let ring = CAShapeLayer()
@@ -135,6 +140,8 @@ final class TrackerPortraitStatusNSView: NSView {
     private let exit = CALayer()
     private let exitArc = CAShapeLayer()
     private let exitFlash = CAShapeLayer()
+    /// The pulse's flash: the ring in a lighter tint, brightest as the pulse peaks.
+    private let pulseFlash = CAShapeLayer()
     private var applied: (geometry: TrackerPortraitStatusGeometry, color: NSColor, ring: TrackerPortraitRing, finishColor: NSColor?, reduceMotion: Bool)?
 
     private var exitLayers: [CALayer] { [exit, exitArc, exitFlash] }
@@ -143,11 +150,11 @@ final class TrackerPortraitStatusNSView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         glow.type = .radial
-        for shape in [ring, exitArc, exitFlash] {
+        for shape in [ring, exitArc, exitFlash, pulseFlash] {
             shape.fillColor = nil
             shape.lineCap = .butt
         }
-        for sublayer in [glow, ring, spinner.layer, exit] {
+        for sublayer in [glow, ring, pulseFlash, spinner.layer, exit] {
             layer?.addSublayer(sublayer)
         }
         exit.addSublayer(exitArc)
@@ -166,6 +173,10 @@ final class TrackerPortraitStatusNSView: NSView {
     /// The running animations, nil when absent. Tests read them to check what animates when.
     var spinAnimation: CABasicAnimation? { spinner.spinAnimation }
     var exitAnimation: CAAnimation? { exit.animation(forKey: Self.exitKey) }
+    /// The ring's pulse while compacting, nil under Reduce Motion or with no window.
+    var pulseAnimation: CAAnimation? { ring.animation(forKey: Self.pulseKey) }
+    /// Whether the pulse's ring and glow are drawn.
+    var showsPulseRing: Bool { !ring.isHidden && !glow.isHidden }
 
     func configure(geometry: TrackerPortraitStatusGeometry, color: NSColor, ring: TrackerPortraitRing, finishColor: NSColor? = nil, reduceMotion: Bool) {
         if let applied, applied.geometry == geometry, applied.color == color, applied.ring == ring, applied.finishColor == finishColor,
@@ -174,7 +185,7 @@ final class TrackerPortraitStatusNSView: NSView {
         }
         let previous = applied?.ring ?? TrackerPortraitRing.none
         let exitStart = previous.isWorking && ring == .none ? currentSweep() : nil
-        let crossfades = previous.isWorking && ring == .steady && window != nil && !reduceMotion
+        let crossfades = previous.isWorking && (ring == .steady || ring == .pulsing) && window != nil && !reduceMotion
         applied = (geometry, color, ring, finishColor, reduceMotion)
         if crossfades {
             let fade = CATransition()
@@ -209,7 +220,7 @@ final class TrackerPortraitStatusNSView: NSView {
     /// Sublayers added by hand render at 1x unless told the window's scale, which blurs the ring on a Retina display.
     private func updateContentsScale() {
         let scale = window?.backingScaleFactor ?? 1
-        for sublayer in [glow, ring] + spinner.layers + exitLayers where sublayer.contentsScale != scale {
+        for sublayer in [glow, ring, pulseFlash] + spinner.layers + exitLayers where sublayer.contentsScale != scale {
             sublayer.contentsScale = scale
         }
     }
@@ -224,7 +235,7 @@ final class TrackerPortraitStatusNSView: NSView {
         let amber = TrackerCastFillNSView.amber
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for sublayer in [glow, ring] {
+        for sublayer in [glow, ring, pulseFlash] {
             sublayer.removeAllAnimations()
             sublayer.frame = bounds
             sublayer.isHidden = true
@@ -238,13 +249,22 @@ final class TrackerPortraitStatusNSView: NSView {
         switch applied.ring {
         case .none:
             break
-        case .steady:
+        case .steady, .pulsing:
             glow.isHidden = false
             ring.isHidden = false
             glow.startPoint = CGPoint(x: middle.x / bounds.width, y: middle.y / bounds.height)
             glow.endPoint = CGPoint(x: (middle.x + geometry.reach) / bounds.width, y: (middle.y + geometry.reach) / bounds.height)
             glow.colors = geometry.glowStops.map { applied.color.withAlphaComponent($0.opacity).cgColor }
             glow.locations = geometry.glowStops.map { NSNumber(value: Double($0.location)) }
+            if applied.ring == .pulsing, !applied.reduceMotion {
+                let light = applied.color.blended(withFraction: 0.5, of: AppPalette.light) ?? applied.color
+                pulseFlash.isHidden = false
+                pulseFlash.path = geometry.ringPath(around: middle)
+                pulseFlash.lineWidth = geometry.ringLineWidth
+                pulseFlash.strokeColor = light.cgColor
+                pulseFlash.opacity = 0
+                animations.append { self.startPulse() }
+            }
         case .spinning:
             if applied.reduceMotion {
                 ring.isHidden = false
@@ -262,6 +282,27 @@ final class TrackerPortraitStatusNSView: NSView {
         CATransaction.commit()
         guard window != nil else { return }
         animations.forEach { $0() }
+    }
+
+    /// The pulse: the ring and glow flash up and fade back, the light flash peaking with them, each `pulsePeriod`, on the breathing
+    /// easing. All three layers start on the same clock, so they breathe together.
+    private func startPulse() {
+        let start = CACurrentMediaTime()
+        func breath(from: Float, to: Float) -> CABasicAnimation {
+            let animation = CABasicAnimation(keyPath: "opacity")
+            animation.fromValue = from
+            animation.toValue = to
+            animation.duration = TrackerCompactingOverlay.pulsePeriod / 2
+            animation.autoreverses = true
+            animation.repeatCount = .infinity
+            animation.timingFunction = Motion.breathingTimingFunction
+            animation.beginTime = start
+            return animation
+        }
+        for layer in [ring, glow] {
+            layer.add(breath(from: Self.pulseFloor, to: 1), forKey: Self.pulseKey)
+        }
+        pulseFlash.add(breath(from: 0, to: TrackerCastFillNSView.flashOpacity), forKey: Self.pulseKey)
     }
 
     /// Where a working ring is right now, for its exit to carry on from: the spinner's arc, from its tail to its head wherever its turn

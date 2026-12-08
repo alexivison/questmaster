@@ -699,6 +699,23 @@ enum LogicSelfTests {
         try expect(status.exitAnimation != nil, "the exit should be playing")
         window.contentView = nil
         try expect(status.exitAnimation == nil, "a ring leaving its window should stop its exit")
+
+        // A compaction: the ring and glow breathe in the compacting colour, each pulse period, and hold still under reduce motion.
+        let pulse = TrackerPortraitStatusNSView(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
+        window.contentView = pulse
+        pulse.configure(geometry: geometry, color: AppPalette.trackerCompacting, ring: .pulsing, reduceMotion: false)
+        guard let breath = pulse.pulseAnimation as? CABasicAnimation else { throw TestFailure("a compacting ring should pulse") }
+        try expect(abs(breath.duration * 2 - TrackerCompactingOverlay.pulsePeriod) < 0.001 && breath.autoreverses && breath.repeatCount == .infinity, "the pulse should flash up and fade back each pulse period, for good")
+        try expect(breath.timingFunction == Motion.breathingTimingFunction, "the pulse should take the breathing easing")
+        try expect(pulse.showsPulseRing && pulse.spinAnimation == nil && pulse.exitAnimation == nil, "a pulse draws the ring and glow, and neither spins nor exits")
+        pulse.configure(geometry: geometry, color: AppPalette.trackerCompacting, ring: .pulsing, reduceMotion: true)
+        try expect(pulse.pulseAnimation == nil && pulse.showsPulseRing, "reduce motion should hold a steady ring and glow, with no pulse")
+        pulse.configure(geometry: geometry, color: AppPalette.accent, ring: .spinning, reduceMotion: false)
+        try expect(pulse.pulseAnimation == nil && pulse.spinAnimation != nil, "when the compaction ends a working session's spinner returns, with no pulse")
+        pulse.configure(geometry: geometry, color: AppPalette.trackerCompacting, ring: .pulsing, reduceMotion: false)
+        try expect(pulse.pulseAnimation != nil && pulse.spinAnimation == nil && pulse.layer?.animation(forKey: kCATransition)?.duration == step, "working into a compaction crossfades and pulses")
+        pulse.configure(geometry: geometry, color: AppPalette.inert, ring: .none, reduceMotion: false)
+        try expect(pulse.pulseAnimation == nil && pulse.exitAnimation == nil && !pulse.showsPulseRing, "an idle session's ring is gone with the compaction, with no exit")
     }
 
     private static func testTrackerBandPrecedence() throws {

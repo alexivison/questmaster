@@ -30,6 +30,8 @@ struct WorkerChatTests {
         modeEntriesDecodeWithAndWithoutAReason()
         guardBlocksNameTheRuleAndKeepTheirOwnLine()
         guardBlocksEndFoldsLikeAStatus()
+        compactionLinesMarkTheStartAndTheFinish()
+        compactionLinesIgnoreWhatTheyDoNotKnowAndEndFolds()
         actionRunCollapsesWithCountsAndNoCommas()
         actionRunSplitsAtCalendarMinute()
         timestampsKeepFormatterOrderingAndStableTies()
@@ -401,6 +403,74 @@ struct WorkerChatTests {
         )
         expect(lastText(store.lines[1]) == " rm -rf ~/x", "a blocked call with no rule should end at its command, got \(lastText(store.lines[1]))")
         expect(store.lines.allSatisfy { $0.action == .status && $0.kind == .uncut }, "blocked calls should file under Status and never be cut, got \(store.lines.map { ($0.action, $0.kind) })")
+    }
+
+    /// A compaction is two lines, a start and a finish, in the Status box: "Started [Compacting] (auto)", then "Finished [Compacting] (41s)",
+    /// "Failed [Compacting] (41s)" (the tag red) or, when a later event only showed it was over, "Ended [Compacting]", which claims no
+    /// success and no time.
+    private static func compactionLinesMarkTheStartAndTheFinish() {
+        func tails(_ entries: [WorkerFeedEntry]) -> [String] {
+            let store = makeStore()
+            feed(store, entries)
+            return store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        }
+        func finish(_ text: String, _ ms: Int?) -> WorkerFeedEntry {
+            WorkerFeedEntry(timestamp: timestamp(41), workerID: "w1", workerTitle: "Worker One", kind: "compact", text: text, reason: "auto", durationMS: ms)
+        }
+        expect(
+            tails([entry(0, "w1", "compact", "compacting", reason: "auto"), finish("compacted", 41_400)])
+                == [" Started [Compacting] (auto)", " Finished [Compacting] (41s)"],
+            "an auto compaction should read as a start naming the trigger and a finish naming its time"
+        )
+        expect(tails([entry(0, "w1", "compact", "compacting", reason: "manual")]) == [" Started [Compacting] (manual)"], "a manual start names its trigger")
+        expect(tails([entry(0, "w1", "compact", "compacting")]) == [" Started [Compacting]"], "a start with no reason names no trigger")
+        expect(tails([entry(0, "w1", "compact", "compacting", reason: "threshold")]) == [" Started [Compacting]"], "an unknown trigger is not named")
+        expect(tails([finish("compacted", nil)]) == [" Finished [Compacting]"], "a finish with no time names none")
+        expect(tails([finish("failed", 65_000)]) == [" Failed [Compacting] (1m05s)"], "a failed compaction names its time")
+        expect(tails([finish("ended", nil)]) == [" Ended [Compacting]"], "an ended compaction claims no success and no time")
+        expect(tails([finish("ended", 5_000)]) == [" Ended [Compacting]"], "an ended compaction never shows a time, even a sent one")
+        expect(WorkerCompactPhase.durationText(milliseconds: 400) == "<1s" && WorkerCompactPhase.durationText(milliseconds: 59_400) == "59s"
+            && WorkerCompactPhase.durationText(milliseconds: 59_600) == "1m00s" && WorkerCompactPhase.durationText(milliseconds: 3_725_000) == "1h02m",
+            "durations should read <1s, 59s, 1m00s, 1h02m")
+
+        let store = makeStore()
+        feed(store, [entry(0, "w1", "compact", "compacting", reason: "auto"), finish("failed", 3_000)])
+        expect(
+            segments(store, 0) == [
+                WorkerChatSegment("Worker One:", .name),
+                WorkerChatSegment(" Started ", .muted),
+                WorkerChatSegment("[Compacting]", .compacting),
+                WorkerChatSegment(" (auto)", .muted),
+            ],
+            "a start's tag takes the compacting colour, got \(segments(store, 0))"
+        )
+        expect(segments(store, 1)[2] == WorkerChatSegment("[Compacting]", .blocked), "a failed compaction's tag takes the Blocked colour")
+        expect(store.lines.allSatisfy { $0.action == .status && $0.kind == .uncut }, "compaction lines file under Status and are never cut")
+    }
+
+    /// An entry whose text is none of the four is dropped, and a compaction line ends a worker's open Cast run and orders fold.
+    private static func compactionLinesIgnoreWhatTheyDoNotKnowAndEndFolds() {
+        let unknown = makeStore()
+        feed(unknown, [entry(0, "w1", "compact", "paused")])
+        expect(unknown.lines.isEmpty, "a compact entry of unknown text should be dropped")
+
+        let runs = makeStore()
+        feed(runs, [
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w1", "compact", "compacting", reason: "manual"),
+            entry(2, "w1", "action", "Bash"),
+        ])
+        expect(
+            runs.lines.map { $0.segments.dropFirst().map(\.text).joined() } == [" Cast [Bash]", " Started [Compacting] (manual)", " Cast [Bash]"],
+            "a compaction line should end a Cast run"
+        )
+        let orders = makeStore()
+        feed(orders, [
+            entry(0, "w1", "instructions", "Go."),
+            entry(1, "w1", "compact", "compacting", reason: "auto"),
+            entry(2, "w1", "status", "working"),
+        ])
+        expect(orders.lines.count == 3, "a compaction line should close the orders fold, so the Working keeps its own line, got \(orders.lines.count)")
     }
 
     /// A blocked call ends a worker's open orders fold and Cast run, and cuts another worker's run on the All tab, as a

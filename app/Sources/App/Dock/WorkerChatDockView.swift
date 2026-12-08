@@ -48,6 +48,7 @@ enum WorkerChatMetrics {
         static let possession = AppPalette.chatPossession
         static let done = AppPalette.trackerDone
         static let blocked = AppPalette.trackerBlocked
+        static let compacting = AppPalette.trackerCompacting
         static let logoTint = AppPalette.muted
     }
 
@@ -59,6 +60,7 @@ enum WorkerChatMetrics {
         case .working: Color.working
         case .done: Color.done
         case .blocked: Color.blocked
+        case .compacting: Color.compacting
         case .possession: Color.possession
         case .rarity(let rarity): color(for: rarity)
         }
