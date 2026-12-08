@@ -24,6 +24,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/config"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
@@ -157,6 +158,18 @@ func (s *Service) removeRuntimeDir(sessionID string) {
 	}
 	if dir, err := m.RuntimeDirOrLegacy(); err == nil {
 		_ = os.RemoveAll(dir)
+	}
+}
+
+// removeRuntimeDirIfFree is removeRuntimeDir for a directory a launcher may
+// still hold: it leaves the directory when the launcher's lock is held.
+func (s *Service) removeRuntimeDirIfFree(sessionID string) {
+	m, err := s.Store.Read(sessionID)
+	if err != nil {
+		return
+	}
+	if dir, err := m.RuntimeDirOrLegacy(); err == nil {
+		_, _ = launcher.RemoveDirIfFree(dir)
 	}
 }
 

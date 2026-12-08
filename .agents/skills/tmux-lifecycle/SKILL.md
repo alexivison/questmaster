@@ -77,6 +77,9 @@ The always-needed tmux rules (name the server and the exact session on every cal
   What one `qm prune` run removes, and the daemon's automatic `session-prune` job: `references/prune.md`.
   The close handler rewrites its own manifest through `Store.Update` to signal
   the daemon's liveness watcher; runtime-directory removal alone is not watched.
+  It removes the runtime directory only when no launcher holds the directory's lock
+  (`launcher.RemoveDirIfFree`): a headless launcher still stopping its harness keeps it, a
+  Continue then reuses it, and delete or prune remove it with the manifest (`references/prune.md`).
 - **A worker's title is unique among its master's workers**, compared trimmed and
   case-insensitively against every worker in the master's `workers` list, running or
   stopped; a worker whose manifest is gone (deleted) does not count, and workers of
@@ -150,7 +153,7 @@ The launcher holds an exclusive lock on its runtime directory for its whole life
 (`launcher.Lock`, as the Codex supervisor does), so two launchers never run for one
 session. A launcher waits up to 15 s for one that is still stopping its Claude (a
 Continue right after a close), then gives up; either way it never removes the
-other's socket or pid file, and it opens (and truncates) the log only once it holds
+other's socket or pid file (`Server.Close` unlinks only the socket file it bound, by inode), and it opens (and truncates) the log only once it holds
 the lock. It
 chooses the conversation ID itself and starts Claude with `--session-id <uuid>`,
 because Claude names the conversation only when the first turn arrives; a jump

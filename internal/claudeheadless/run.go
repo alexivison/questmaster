@@ -174,7 +174,7 @@ func Run(ctx context.Context, opts Options) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
-	r := &run{opts: opts, log: logFile, exit: make(chan error, 1), wake: make(chan struct{}, 1)}
+	r := &run{opts: opts, log: logFile, server: server, exit: make(chan error, 1), wake: make(chan struct{}, 1)}
 	if opts.ResumeID != "" && opts.Prompt != "" {
 		// A resumed conversation may already hold the prompt's words: a jump looks
 		// for it only in what this launch writes.
@@ -222,6 +222,9 @@ func Run(ctx context.Context, opts Options) error {
 type run struct {
 	opts Options
 	log  *launcher.Log
+	// server is the control socket this launcher bound; a jump closes it
+	// before the exec so only its own socket file is unlinked.
+	server *launcher.Server
 
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
@@ -770,7 +773,7 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	env := childEnv(r.opts.Env)
 	return launcher.Response{OK: true, Mode: state.ModeTUI}, func() {
 		// The reply is out. Release the socket and signal handlers, then become Claude.
-		_ = os.Remove(socketPath(r.opts.RuntimeDir))
+		r.server.Close()
 		signal.Reset(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		r.log.Close()
 		// syscall.Exec returns only on failure; an injected stand-in returns nil.
@@ -890,11 +893,6 @@ func (r *run) signalChild(sig syscall.Signal) {
 	if r.cmd.Process != nil {
 		_ = syscall.Kill(-r.cmd.Process.Pid, sig)
 	}
-}
-
-func socketPath(dir string) string {
-	path, _ := launcher.SocketPath(dir)
-	return path
 }
 
 // recordActual stores what Claude reported at start, only when it changed.

@@ -155,7 +155,7 @@ func Run(ctx context.Context, opts Options) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
-	r := &run{opts: opts, log: logFile, exit: make(chan error, 1), pending: map[string]chan response{}}
+	r := &run{opts: opts, log: logFile, server: server, exit: make(chan error, 1), pending: map[string]chan response{}}
 	r.held = launcher.NewHeld(opts.RuntimeDir, r.logf)
 	defer r.held.Clear()
 	// The conversation id exists before Pi does, so nothing a jump or a restart
@@ -207,6 +207,9 @@ type response struct {
 type run struct {
 	opts Options
 	log  *launcher.Log
+	// server is the control socket this launcher bound; a jump closes it
+	// before the exec so only its own socket file is unlinked.
+	server *launcher.Server
 
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
@@ -667,7 +670,7 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	env := childEnv(r.opts.Env)
 	return launcher.Response{OK: true, Mode: state.ModeTUI}, func() {
 		// The reply is out. Release the socket and signal handlers, then become Pi.
-		_ = os.Remove(socketPath(r.opts.RuntimeDir))
+		r.server.Close()
 		signal.Reset(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		r.log.Close()
 		// syscall.Exec returns only on failure; an injected stand-in returns nil.
@@ -792,11 +795,6 @@ func (r *run) signalChild(sig syscall.Signal) {
 	if r.cmd.Process != nil {
 		_ = syscall.Kill(-r.cmd.Process.Pid, sig)
 	}
-}
-
-func socketPath(dir string) string {
-	path, _ := launcher.SocketPath(dir)
-	return path
 }
 
 // promptRecorded reports whether Pi's session file holds a user message, so the

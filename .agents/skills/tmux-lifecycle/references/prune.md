@@ -51,6 +51,10 @@ a newcomer who creates a fresh file both hold "the same" lock.
   Other `*.lock` files (`theme.lock`, the PR registry) are not session locks and stay.
 - `qm delete` removes the locks of the sessions it deleted (a master and its workers) after it
   releases the lifecycle locks it held, and of an unknown ID, so deleting one leaves none.
+- A close removes the runtime directory only when no launcher holds its lock
+  (`launcher.RemoveDirIfFree`). A launcher still stopping its harness keeps the directory, so a
+  Continue reuses it and its new launcher waits on the real lock; delete and prune remove the
+  directory with the manifest, so a closed session that is never continued is still cleaned up.
 
 ## Automatic prune (`session-prune`)
 

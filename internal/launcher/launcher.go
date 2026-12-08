@@ -112,6 +112,9 @@ func SocketPath(dir string) (string, error) {
 type Server struct {
 	listener net.Listener
 	path     string
+	// bound is the socket file this server created, so Close unlinks only
+	// that file and never a successor's socket at the same path.
+	bound os.FileInfo
 }
 
 // Listen binds the control socket in dir, owner-only. A socket left by a dead
@@ -145,11 +148,20 @@ func Listen(dir string) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listen on launcher socket: %w", err)
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
+	// The listener's own Close would unlink by path; Server.Close unlinks only
+	// the file this server bound.
+	listener.(*net.UnixListener).SetUnlinkOnClose(false)
+	bound, err := os.Lstat(path)
+	if err != nil {
 		listener.Close()
 		return nil, err
 	}
-	return &Server{listener: listener, path: path}, nil
+	s := &Server{listener: listener, path: path, bound: bound}
+	if err := os.Chmod(path, 0o600); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 // acceptBackoff bounds the wait before Serve retries a temporary Accept error
@@ -227,12 +239,22 @@ func (s *Server) serveConn(ctx context.Context, conn net.Conn, handle Handler) {
 	}
 }
 
-// Close stops accepting commands and removes the socket. Only the launcher that
-// holds the runtime directory's Lock may call it, which is what keeps it from
-// removing a successor's socket.
+// Close stops accepting commands and removes the socket this server bound. The
+// runtime directory's Lock keeps a successor from starting while this launcher
+// runs; the identity check keeps Close from unlinking a successor's socket at
+// the same path if the directory was replaced under it. It is safe to call
+// more than once.
 func (s *Server) Close() {
+	if s == nil {
+		return
+	}
 	s.listener.Close()
-	_ = os.Remove(s.path)
+	if s.bound == nil {
+		return
+	}
+	if cur, err := os.Lstat(s.path); err == nil && os.SameFile(s.bound, cur) {
+		_ = os.Remove(s.path)
+	}
 }
 
 // Send runs op on the launcher in dir and returns its reply. A missing or

@@ -50,3 +50,30 @@ func Lock(ctx context.Context, dir string, wait time.Duration) (release func(), 
 		}
 	}
 }
+
+// RemoveDirIfFree removes a runtime directory and its contents unless a
+// launcher still holds its Lock, and reports whether it was removed. A launcher
+// that is stopping its harness keeps the lock until its own cleanup is done, and
+// a Continue that recreated the directory meanwhile would otherwise get a new
+// inode, so the old launcher's cleanup by path would hit the new one's files.
+// The directory is removed while this call holds the lock, so no launcher can
+// start between the check and the removal. A missing directory counts as
+// removed. A path that cannot be opened as a directory (a symlink, a plain file)
+// cannot be a launcher's, and is removed as it is.
+func RemoveDirIfFree(dir string) (bool, error) {
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return true, os.RemoveAll(dir)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return false, nil
+		}
+		return false, fmt.Errorf("lock launcher runtime directory: %w", err)
+	}
+	return true, os.RemoveAll(dir)
+}

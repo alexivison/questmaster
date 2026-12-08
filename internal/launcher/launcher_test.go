@@ -479,3 +479,74 @@ func TestLockRefusesAnUnusableDirectory(t *testing.T) {
 		t.Error("a missing runtime directory was accepted")
 	}
 }
+
+func TestServerCloseUnlinksOnlyItsOwnSocket(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	server, err := Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, _ := SocketPath(dir)
+	// The runtime directory is replaced under the old server (a close, then a
+	// Continue): the path now holds the next launcher's socket.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	successor, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer successor.Close()
+	server.Close()
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("Close unlinked the successor's socket: %v", err)
+	}
+	server.Close() // a second call is harmless
+}
+
+func TestServerCloseUnlinksItsSocket(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	server, err := Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, _ := SocketPath(dir)
+	server.Close()
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("socket after Close: %v", err)
+	}
+}
+
+func TestRemoveDirIfFree(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	sub := filepath.Join(dir, "rt")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "f"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release, err := Lock(context.Background(), sub, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := RemoveDirIfFree(sub); err != nil || removed {
+		t.Fatalf("held directory: removed=%v err=%v", removed, err)
+	}
+	if _, err := os.Stat(sub); err != nil {
+		t.Fatal("a held directory was removed", err)
+	}
+	release()
+	if removed, err := RemoveDirIfFree(sub); err != nil || !removed {
+		t.Fatalf("free directory: removed=%v err=%v", removed, err)
+	}
+	if _, err := os.Stat(sub); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("free directory remains: %v", err)
+	}
+	if removed, err := RemoveDirIfFree(sub); err != nil || !removed {
+		t.Fatalf("missing directory: removed=%v err=%v", removed, err)
+	}
+}
