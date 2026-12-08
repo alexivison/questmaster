@@ -165,8 +165,10 @@ public final class NavigationStore {
 
     @discardableResult
     public func toggleTracker() -> NavigationOutcome {
-        // The page hides the tracker; asking for it back is leaving the page.
-        hideDashboard()
+        // The page hides the tracker; asking for it back leaves the page, with the layout as it was.
+        if hideDashboard() {
+            return .focused(state.focusedRegion)
+        }
         return mutate { $0.toggleTracker() }
     }
 

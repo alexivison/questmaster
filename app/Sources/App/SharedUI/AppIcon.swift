@@ -19,6 +19,7 @@ enum AppGlyph {
 enum AppIcon: String, CaseIterable {
     // The action bar. Each one also has a filled drawing, which a button that is on draws.
     case trackerBanner = "tracker-banner"
+    case dashboardPage = "dashboard-page"
     case newSessionHelm = "new-session-helm"
     case questLogScroll = "quest-log-scroll"
     case newQuestScrollQuill = "new-quest-scroll-quill"

@@ -52,6 +52,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         store: pullRequestStore,
         client: { [weak self] in self?.workerFeedClient }
     )
+    private let dashboardStore = DashboardStore()
+    /// The Dashboard's Quest panel keeps its own tab, filter and list, apart from the Quest Log modal's.
+    private let dashboardQuestStore = QuestLogStore()
+    private let dashboardQuestFilter = QuestLogFilter()
+    private lazy var dashboardController = DashboardController(
+        store: dashboardStore,
+        client: { [weak self] in self?.workerFeedClient }
+    )
     private lazy var shellWindowController = ShellWindowController(
         runtimeStore: runtimeStore,
         workerChatStore: workerChatStore,
@@ -60,7 +68,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         newSessionPresenter: newSessionPresenter,
         newQuestPresenter: newQuestPresenter,
         settingsPresenter: settingsPresenter,
-        destructiveConfirmationPresenter: destructiveConfirmationPresenter
+        destructiveConfirmationPresenter: destructiveConfirmationPresenter,
+        dashboard: DashboardWiring(
+            store: dashboardStore,
+            questStore: dashboardQuestStore,
+            questFilter: dashboardQuestFilter,
+            onJump: { [weak self] in self?.attachSession($0) },
+            onOpenPullRequest: { NSWorkspace.shared.open($0) },
+            onOpenQuest: { [weak self] in self?.openQuestLog(on: $0) }
+        )
     )
     private var focusCoordinator: ShellFocusCoordinator!
     private var errorPresenter: ErrorPresentationController!
@@ -133,6 +149,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             watcherPane: { [weak self] in self?.shellHandles?.watcherPane },
             terminalHost: { [weak self] in self?.terminalSessionController.terminalHost },
             modalHost: { [weak self] in self?.shellHandles?.modalHost },
+            dashboardHosting: { [weak self] in self?.shellHandles?.dashboardHosting },
             updateDockTabs: { [weak self] in self?.updateDockTabs() }
         )
         runtimeConnectionController = RuntimeConnectionController(
@@ -181,6 +198,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                 selectSession: #selector(selectTrackerSession(_:)),
                 returnToMaster: #selector(returnToMaster),
                 toggleZenMode: #selector(toggleZenMode),
+                toggleDashboard: #selector(toggleDashboard),
                 toggleTracker: #selector(toggleTracker),
                 focusTerminal: #selector(focusTerminal),
                 toggleDock: #selector(toggleDock),
@@ -211,6 +229,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             focusDockTop: dockPanelKeyAction(.top),
             focusDockBottom: dockPanelKeyAction(.bottom),
             toggleZenMode: .anywhere { [weak self] in self?.toggleZenMode() },
+            toggleDashboard: .anywhere { [weak self] in self?.toggleDashboard() },
             toggleWatcherDock: .anywhere { [weak self] in self?.toggleWatcherDock() },
             returnToMaster: .anywhere { [weak self] in self?.returnToMaster() },
             previousWorkerTab: workerTabAction(.previous),
@@ -328,6 +347,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onNewSession = { [weak self] in self?.openNewSession() }
         handles.actionBar.onShowTracker = { [weak self] in self?.toggleTracker() }
         handles.actionBar.onHideTracker = { [weak self] in self?.hideTracker() }
+        handles.actionBar.onToggleDashboard = { [weak self] in self?.toggleDashboard() }
+        handles.dashboardHosting.onLeave = { [weak self] in self?.toggleDashboard() }
+        handles.dashboardHosting.onFocusFilter = { [weak self] in self?.dashboardQuestFilter.focus() }
+        dashboardQuestFilter.onChange = { [weak self] in self?.syncDashboardQuests() }
+        dashboardQuestFilter.onMoveSelection = { [weak self] command in _ = self?.dashboardQuestStore.handle(command) }
+        dashboardQuestFilter.onLeave = { [weak self] in
+            guard let self, let hosting = self.shellHandles?.dashboardHosting else { return }
+            hosting.focus(in: self.shellHandles?.window)
+        }
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.showArtifactListFromDock() }
         handles.actionBar.onOpenQuests = { [weak self] in self?.toggleQuestLog() }
         handles.actionBar.onOpenNewQuest = { [weak self] in self?.openNewQuest() }
@@ -541,6 +569,58 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         if questLogStore.isOpen {
             syncQuestLog()
         }
+        syncDashboard()
+    }
+
+    /// Reads for the Dashboard while it shows, and keeps its Quest panel current.
+    private func syncDashboard() {
+        let isVisible = navigation.isDashboardMode
+        dashboardController.sync(repos: runtimeStore.snapshot.tracker.repos, isVisible: isVisible)
+        if isVisible {
+            syncDashboardQuests()
+        }
+    }
+
+    private func syncDashboardQuests() {
+        let tracker = runtimeStore.snapshot.tracker
+        dashboardQuestFilter.update(tracker: tracker)
+        dashboardQuestStore.sync(
+            quests: tracker.quests,
+            repos: tracker.repos,
+            projects: tracker.projects,
+            filter: dashboardQuestFilter.search
+        )
+    }
+
+    /// Shows the Dashboard, or leaves it for the layout it hid.
+    @objc private func toggleDashboard() {
+        guard navigation.toggleDashboard(topModal: InWindowModalStack.shared.top?.kind) else {
+            return
+        }
+        focusCoordinator.focusCurrentRegion()
+        syncDashboard()
+    }
+
+    /// Leaves the Dashboard if it shows, putting the panes as they were; reports whether it did.
+    @discardableResult
+    private func leaveDashboard() -> Bool {
+        guard navigation.hideDashboard() else {
+            return false
+        }
+        focusCoordinator.applyNavigationState()
+        syncDashboard()
+        return true
+    }
+
+    /// A click on a quest in the Dashboard's panel opens the Quest Log on it: its tab is All and its filter is cleared, so the quest shows.
+    private func openQuestLog(on questID: String) {
+        guard !questLogStore.isOpen else {
+            return
+        }
+        questLogFilter.setQuery("")
+        toggleQuestLog()
+        questLogStore.selectTab(0)
+        questLogStore.select(questID)
     }
 
     private func syncQuestLog() {
@@ -661,6 +741,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         guard shellHandles != nil, let sessionCoordinator else {
             return
         }
+        // Switching to a session, from the Dashboard's rows or a chord, leaves the page for the terminal.
+        leaveDashboard()
         let rows = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
         guard let session = TrackerActivationTarget.session(openedID: sessionID, selectedID: nil, sessions: rows) else {
             return
@@ -734,7 +816,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func toggleDock() {
-        if DockCommandRouting.shouldHideArtifactDock(isDockVisible: dockCoordinator.state.bottomVisible, content: dockCoordinator.state.dockContent) {
+        // From the Dashboard a dock command leaves the page and shows that dock.
+        let leftDashboard = leaveDashboard()
+        if !leftDashboard, DockCommandRouting.shouldHideArtifactDock(isDockVisible: dockCoordinator.state.bottomVisible, content: dockCoordinator.state.dockContent) {
             hideBottomDock()
             return
         }
@@ -918,7 +1002,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func toggleWorkerChatDock() {
-        if dockCoordinator.state.bottomVisible && dockCoordinator.state.dockContent == .workerChat {
+        let leftDashboard = leaveDashboard()
+        if !leftDashboard && dockCoordinator.state.bottomVisible && dockCoordinator.state.dockContent == .workerChat {
             hideBottomDock()
             return
         }
@@ -939,7 +1024,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         guard navigation.appCommandRoute(.shellChrome) == .allowed else {
             return
         }
-        if dockCoordinator.state.topVisible {
+        let leftDashboard = leaveDashboard()
+        if !leftDashboard && dockCoordinator.state.topVisible {
             hideWatcher()
             return
         }

@@ -107,6 +107,9 @@ struct WorkerItemView: View {
     let worker: TrackerSession
     let title: String
     let strip: String
+    /// Whether the title strip shows the turn's time and the narration strip the session id. The Dashboard's row shows both beside the plate.
+    var showsTime = true
+    var showsID = true
 
     private var portrait: SessionPortrait? { SessionPortrait(session: worker) }
     private var runsAsTUI: Bool { HeadlessJump.runsAsTUI(worker) }
@@ -128,7 +131,8 @@ struct WorkerItemView: View {
                     portrait: portrait,
                     healthScore: worker.healthScore,
                     text: WorkerItemText(
-                        worker: worker, title: title, strip: strip, runsAsTUI: runsAsTUI, rightEdge: artwork.plateWidth - Space.item
+                        worker: worker, title: title, strip: strip, runsAsTUI: runsAsTUI, rightEdge: artwork.plateWidth - Space.item,
+                        showsTime: showsTime, showsID: showsID
                     )
                 )
                 if portrait == nil {
@@ -160,13 +164,16 @@ private struct WorkerItemText: View {
     let runsAsTUI: Bool
     /// The text column's right edge in the plate's canvas.
     let rightEdge: CGFloat
+    let showsTime: Bool
+    let showsID: Bool
 
     var body: some View {
         // The narration strip's right end holds the session id; the model line ends `textGap` short of it.
-        let id = worker.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = showsID ? worker.id.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         let idWidth = min(WorkerItemMetrics.idWidth(id), max(rightEdge - WorkerPlateDesign.textX, 0))
         ZStack(alignment: .topLeading) {
-            TrackerElapsedTime(session: worker) { time in
+            TrackerElapsedTime(session: worker) { shownTime in
+                let time = showsTime ? shownTime : ""
                 // The title strip's right end, from the right: the time (while the worker works), then the TUI badge `textGap` short of it;
                 // the title ends the title row's own gap short of the badge.
                 let badgeRight = time.isEmpty ? rightEdge : rightEdge - TrackerPlateTextLayout.timeWidth(for: time) - WorkerItemMetrics.textGap

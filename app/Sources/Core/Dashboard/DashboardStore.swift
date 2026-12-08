@@ -61,7 +61,10 @@ public final class DashboardStore {
                 requests.pullRequests.append(request)
             }
         }
-        rebuild()
+        // A hidden page isn't read, so it isn't rebuilt either; showing it rebuilds.
+        if isVisible {
+            rebuild()
+        }
         return requests
     }
 
@@ -96,6 +99,9 @@ public final class DashboardStore {
     }
 
     private func rebuild() {
+        guard isVisible else {
+            return
+        }
         var workerLines: [String: [WorkerChatLine]] = [:]
         for session in repos.flatMap({ $0.sessions }) where SessionRoleKind(role: session.role) == .worker {
             let lines = feeds[session.parentID]?.recentLines(

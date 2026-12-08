@@ -1,6 +1,6 @@
 ---
 name: app-surfaces
-description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Decided behaviour and layout of a specific Questmaster app surface - the tracker (header banner, plates, shell section, attached dot), the Worker Log and its filter and tabs, the Watcher dock, the dock column, the action bar header, or the Quest Log. Read before editing or adding to one of these surfaces; it records what is app-wide versus per-master, what hides when, and which view owns the keys.
+description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Decided behaviour and layout of a specific Questmaster app surface - the tracker (header banner, plates, shell section, attached dot), the Worker Log and its filter and tabs, the Watcher dock, the dock column, the action bar header, the Quest Log, or the Dashboard page. Read before editing or adding to one of these surfaces; it records what is app-wide versus per-master, what hides when, and which view owns the keys.
 ---
 
 # Questmaster app surfaces
@@ -14,6 +14,7 @@ These references record decisions the code alone does not explain. Numbers that 
 | The Watcher dock and its pull-request rows | `references/watcher.md` |
 | The dock column, dock titles, the action bar header, startup layout, dock keys | `references/dock-and-action-bar.md` |
 | The Quest Log's list, tabs, filter and size | `references/quest-log.md` |
+| The Dashboard page: its toggle, rows, pull requests, Quest panel and what hides while it shows | `references/dashboard.md` |
 
 Shared facts:
 
