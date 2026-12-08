@@ -45,12 +45,15 @@ public struct DashboardRow: Equatable, Identifiable {
 
 /// A master's row and its workers' rows under it.
 public struct DashboardGroup: Equatable, Identifiable {
+    /// The name of the repo the tracker lists the master under: the plate's tab.
+    public let projectName: String
     public let master: DashboardRow
     public let workers: [DashboardRow]
 
     public var id: String { master.id }
 
-    public init(master: DashboardRow, workers: [DashboardRow]) {
+    public init(projectName: String, master: DashboardRow, workers: [DashboardRow]) {
+        self.projectName = projectName
         self.master = master
         self.workers = workers
     }
@@ -87,16 +90,21 @@ public enum DashboardModel {
         calendar: Calendar = .autoupdatingCurrent
     ) -> DashboardPage {
         let sessions = repos.flatMap(TrackerShellSection.plateSessions(in:))
-        let masters = sessions.filter { SessionRoleKind(role: $0.role) == .master }
+        let masters = repos.flatMap { repo in
+            TrackerShellSection.plateSessions(in: repo)
+                .filter { SessionRoleKind(role: $0.role) == .master }
+                .map { (session: $0, projectName: repo.name) }
+        }
         let workersByMaster = Dictionary(grouping: sessions.filter { SessionRoleKind(role: $0.role) == .worker }, by: \.parentID)
-        let onPage = Set(masters.map(\.id)).union(masters.flatMap { workersByMaster[$0.id] ?? [] }.map(\.id))
+        let onPage = Set(masters.map(\.session.id)).union(masters.flatMap { workersByMaster[$0.session.id] ?? [] }.map(\.id))
         let owned = Dictionary(grouping: assignments(of: pullRequests, onPage: onPage), by: \.owner)
 
         func pullRows(for session: TrackerSession) -> [PullRequestDisplayRow] {
             PullRequestDisplayRow.make(from: (owned[session.id] ?? []).map(\.row), selectedSessionID: nil, sessions: [])
         }
-        let groups = masters.map { master in
+        let groups = masters.map { (master, projectName) in
             DashboardGroup(
+                projectName: projectName,
                 master: DashboardRow(
                     session: master,
                     kind: .master,
