@@ -42,7 +42,7 @@ func recordWorkerFailure(store *state.Store, sessionID, agentName, text string, 
 		Ts: at, Agent: agentName, Role: "agent", Action: "failed",
 		State: paneState, Activity: truncatePromptLine(activity), Kind: "LauncherFailure",
 	}
-	update := trackWorkerAttention(ev, func(ss *state.SessionState) bool {
+	update := trackCompaction(ev, trackWorkerAttention(ev, func(ss *state.SessionState) bool {
 		pane, ok := ss.Panes["agent"]
 		if !ok {
 			pane = state.PaneState{Role: "agent"}
@@ -62,7 +62,7 @@ func recordWorkerFailure(store *state.Store, sessionID, agentName, text string, 
 		ss.Panes["agent"] = pane
 		ss.SeenAt = at
 		return true
-	})
+	}))
 	stateErr := state.UpdateAndLogAt(store.Root(), sessionID, ev, update)
 	// A message, as a Pi error is: the feed shows a status entry only for a state
 	// name, and drops free text.

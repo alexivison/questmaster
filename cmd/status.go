@@ -19,6 +19,8 @@ type statusJSONOutput struct {
 	Status    string              `json:"status"`
 	Manifest  statusManifestJSON  `json:"manifest"`
 	Health    state.SessionHealth `json:"health,omitzero"`
+	// Compacting is set while the agent compacts its context, as in a tracker row.
+	Compacting *state.Compacting `json:"compacting,omitempty"`
 	// The agent's mode, model and effort sit at the top level, as in a tracker row.
 	state.AgentRuntime
 }
@@ -112,7 +114,9 @@ func collectStatusRouted(ctx context.Context, store *state.Store, client *tmux.C
 	if liveErr == nil {
 		result.Status = "stopped"
 		if isLive {
-			result.Status = sessionactivity.Label(sessionactivity.FromState(ss, agentName).State, true)
+			activity := sessionactivity.FromState(ss, agentName)
+			result.Status = sessionactivity.Label(activity.State, true)
+			result.Compacting = activity.Compacting()
 		}
 	}
 

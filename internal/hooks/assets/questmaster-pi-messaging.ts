@@ -1412,8 +1412,11 @@ export default function (pi: ExtensionAPI) {
 		untrackCard((card) => card.customType === message.customType && card.content === content);
 	});
 
-	pi.on("session_before_compact", async () => {
+	pi.on("session_before_compact", async (event) => {
 		compacting = true;
+		// compaction_reason is "manual", "threshold" or "overflow". Another extension may still
+		// cancel the compaction; Pi then sends session_compact_failed, which closes this.
+		await emitHook("compacting", { compaction_reason: cleanString(event?.reason, 40) }, true);
 		await setProgress("");
 	});
 
@@ -1428,9 +1431,10 @@ export default function (pi: ExtensionAPI) {
 		});
 	});
 
-	pi.on("session_compact_failed", () => {
+	pi.on("session_compact_failed", async (event) => {
 		compacting = false;
 		scheduleHeldFlush();
+		await emitHook("compact_failed", { compaction_reason: cleanString(event?.reason, 40) }, true);
 	});
 
 	pi.on("session_shutdown", async () => {

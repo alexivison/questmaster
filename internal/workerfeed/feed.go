@@ -43,6 +43,14 @@ const KindMode = "mode"
 // its grant the ID that approves it.
 const KindGuard = "guard"
 
+// KindCompact is the chat_kind of a context compaction. Each compaction writes two
+// entries: one when it starts (text "compacting") and one when it ends ("compacted"
+// when the harness said it finished, "failed" when Pi said it failed or was
+// cancelled, "ended" when a later event showed it was over and nothing said how it
+// went: Claude and Codex have no failure hook). Reason is the trigger, "manual" or
+// "auto"; DurationMS, on "compacted" and "failed", is how long it ran.
+const KindCompact = "compact"
+
 // Why a worker changed mode.
 const (
 	// ReasonJump is a switch to the TUI: qm tui, the tui mutation or the app.
@@ -79,6 +87,9 @@ type Entry struct {
 	// Reason says why a mode entry's switch happened (ReasonJump, ReasonManual or
 	// ReasonIdle), or which rule blocked a guard entry. Other kinds leave it empty.
 	Reason string `json:"reason,omitempty"`
+	// DurationMS is how long a compact entry's compaction ran, in milliseconds. Only a
+	// "compacted" or "failed" entry has it.
+	DurationMS int64 `json:"duration_ms,omitempty"`
 	// Grant is the ID that approves a guard entry's blocked call. It is empty when the
 	// grant file could not be written.
 	Grant    string `json:"grant,omitempty"`
@@ -430,7 +441,7 @@ func storeRecordableEntries(entries []Entry) []Entry {
 			continue
 		}
 		switch entry.Kind {
-		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindMode, KindGuard, KindThinking:
+		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindMode, KindGuard, KindCompact, KindThinking:
 			kept = append(kept, entry)
 		case "status":
 			switch strings.ToLower(strings.TrimSpace(entry.Text)) {
@@ -1101,8 +1112,13 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 		if kind == "action" {
 			entry.Summary = event.Activity
 		}
-		if kind == KindMode || kind == KindGuard {
+		if kind == KindMode || kind == KindGuard || kind == KindCompact {
 			entry.Reason, _ = fields["chat_reason"].(string)
+		}
+		if kind == KindCompact {
+			if ms, ok := fields["chat_duration_ms"].(float64); ok && ms > 0 {
+				entry.DurationMS = int64(ms)
+			}
 		}
 		if kind == KindGuard {
 			entry.Grant, _ = fields["chat_grant"].(string)
@@ -1114,7 +1130,7 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 
 func validChatKind(kind string) bool {
 	switch kind {
-	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindMode, KindGuard, KindThinking:
+	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindMode, KindGuard, KindCompact, KindThinking:
 		return true
 	default:
 		return false
@@ -1270,6 +1286,8 @@ func renderEntry(entry Entry, expandTools bool) string {
 		return guardText(entry)
 	case KindMode:
 		return "[Mode] " + modeText(entry)
+	case KindCompact:
+		return "[Compact] " + compactText(entry)
 	case "message", "say":
 		return entry.Text
 	default:
@@ -1288,6 +1306,34 @@ func modeText(entry Entry) string {
 	}
 	if entry.Reason != "" {
 		text += " (" + entry.Reason + ")"
+	}
+	return text
+}
+
+// compactText is how a compact entry reads: "Compacting (auto)", "Compacted (manual, 12.3s)",
+// "Compaction failed (auto, 3s)", "Compaction ended (manual)". An unknown text, as a newer
+// version might write, reads as it is.
+func compactText(entry Entry) string {
+	text := entry.Text
+	switch entry.Text {
+	case "compacting":
+		text = "Compacting"
+	case "compacted":
+		text = "Compacted"
+	case "failed":
+		text = "Compaction failed"
+	case "ended":
+		text = "Compaction ended"
+	}
+	var notes []string
+	if entry.Reason != "" {
+		notes = append(notes, entry.Reason)
+	}
+	if entry.DurationMS > 0 {
+		notes = append(notes, (time.Duration(entry.DurationMS) * time.Millisecond).Round(100*time.Millisecond).String())
+	}
+	if len(notes) > 0 {
+		text += " (" + strings.Join(notes, ", ") + ")"
 	}
 	return text
 }

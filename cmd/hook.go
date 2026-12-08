@@ -184,7 +184,7 @@ func toolCommandFromInput(input interface{}) string {
 // It returns the append and update errors separately so callers can keep
 // their agent-specific stderr messages.
 func (r *HookRunner) updateAndLog(ctx context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool) (appendErr, updateErr error) {
-	mutate = trackWorkerAttention(ev, mutate)
+	mutate = trackCompaction(ev, trackWorkerAttention(ev, mutate))
 	var overflowEvents []*state.StateEvent
 	apply := func(ss *state.SessionState) bool {
 		changed := mutate(ss)
@@ -225,7 +225,7 @@ func (r *HookRunner) updateAndLog(ctx context.Context, sessionID string, ev *sta
 // trackWorkerAttention maintains the alert tokens under the same lock as the hook.
 // All harnesses pass through here, including each individual event in a Pi batch.
 func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState) bool) func(*state.SessionState) bool {
-	if ev.Action == "compacted" {
+	if ev.Action == "compacted" || ev.Action == "compacting" {
 		return mutate
 	}
 	return func(ss *state.SessionState) bool {
@@ -687,6 +687,10 @@ func (r *HookRunner) switchingToTUI(sessionID string, now time.Time) bool {
 }
 
 func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.Writer) {
+	if opts.action == "compacting" {
+		handlePreCompact(r, sessionID, opts, stderr)
+		return
+	}
 	if opts.action == "compacted" {
 		handlePostCompact(r, sessionID, opts, stderr)
 		return
@@ -705,6 +709,10 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		AgentType: payload.AgentType,
 		Role:      "agent",
 		Action:    opts.action,
+	}
+	if opts.action == "starting" && sessionStartIsCompaction(payload.Source) {
+		// The SessionStart a compaction re-fires: it ends an open compaction as done.
+		ev.Fields = map[string]interface{}{"source": "compact"}
 	}
 
 	// Compute the desired pane mutation. Subagent suppression is
@@ -2317,6 +2325,10 @@ func catchUpCodexRolloutUnderLock(ctx context.Context, r *HookRunner, sessionID,
 }
 
 func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Writer) {
+	if opts.action == "compacting" {
+		handlePreCompact(r, sessionID, opts, stderr)
+		return
+	}
 	if opts.action == "compacted" {
 		handlePostCompact(r, sessionID, opts, stderr)
 		return
@@ -2343,6 +2355,10 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		AgentType: payload.AgentType,
 		Role:      "agent",
 		Action:    opts.action,
+	}
+	if opts.action == "starting" && sessionStartIsCompaction(payload.Source) {
+		// The SessionStart a compaction re-fires: it ends an open compaction as done.
+		ev.Fields = map[string]interface{}{"source": "compact"}
 	}
 
 	var (
@@ -3058,7 +3074,7 @@ func applyPiBatch(ctx context.Context, r *HookRunner, sessionID string, prepared
 	err := r.updateAndLogEvents(ctx, sessionID, events, func(ss *state.SessionState) bool {
 		changed := false
 		for i := range prepared {
-			if trackWorkerAttention(prepared[i].event, prepared[i].mutate)(ss) {
+			if trackCompaction(prepared[i].event, trackWorkerAttention(prepared[i].event, prepared[i].mutate))(ss) {
 				changed = true
 			}
 		}
@@ -3163,6 +3179,17 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		}}, true
 	}
 	piSessionID := strings.TrimSpace(payload.PiSessionID)
+	if opts.action == "compacting" {
+		event := &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action, Kind: "session_before_compact"}
+		return preparedPiEvent{event: event, mutate: compactingMutate(event, agentName, payload.CompactionReason)}, true
+	}
+	if opts.action == compactFailedAction {
+		// The compaction failed or was cancelled; trackCompaction closes the overlay.
+		return preparedPiEvent{
+			event:  &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action, Kind: "session_compact_failed"},
+			mutate: func(*state.SessionState) bool { return false },
+		}, true
+	}
 	if opts.action == "compacted" {
 		health := healthObservation{
 			agent: agentName, conversation: piSessionID, launchID: opts.launchID, at: occurredAt, compacted: true,

@@ -1775,6 +1775,53 @@ func TestWorkers_UsesHookDerivedPaneState(t *testing.T) {
 	}
 }
 
+func TestWorkers_CarriesTheCompactionOverlayOfLiveWorkers(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	createManifest(t, store, "qm-compact-master", "master", "master")
+	createWorkerManifest(t, store, "qm-compact-live", "qm-compact-master")
+	createWorkerManifest(t, store, "qm-compact-idle", "qm-compact-master")
+	createWorkerManifest(t, store, "qm-compact-dead", "qm-compact-master")
+	since := time.Now().UTC().Add(-30 * time.Second).Truncate(time.Second)
+	for _, id := range []string{"qm-compact-live", "qm-compact-dead"} {
+		writeAgentPaneState(t, id, "working")
+		if err := state.UpdateSessionState(id, func(ss *state.SessionState) bool {
+			pane := ss.Panes[agentRole]
+			pane.CompactingSince, pane.CompactingTrigger = since, "auto"
+			ss.Panes[agentRole] = pane
+			return true
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeAgentPaneState(t, "qm-compact-idle", "idle")
+	runner := &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
+		if len(args) >= 1 && args[0] == "has-session" && args[len(args)-1] != tmux.SessionTarget("qm-compact-dead") {
+			return "", nil
+		}
+		return "", &tmux.ExitError{Code: 1}
+	}}
+	workers, err := newService(store, runner).Workers(t.Context(), "qm-compact-master")
+	if err != nil {
+		t.Fatalf("workers: %v", err)
+	}
+	got := make(map[string]WorkerInfo)
+	for _, w := range workers {
+		got[w.SessionID] = w
+	}
+	live := got["qm-compact-live"]
+	if live.Status != "working" || live.Compacting == nil || live.Compacting.Trigger != "auto" || !live.Compacting.Since.Equal(since) {
+		t.Fatalf("live worker = %+v, want working and compacting since %s", live, since)
+	}
+	if got["qm-compact-idle"].Compacting != nil || got["qm-compact-dead"].Compacting != nil {
+		t.Fatalf("an idle or stopped worker is compacting: %+v, %+v", got["qm-compact-idle"], got["qm-compact-dead"])
+	}
+	data, err := json.Marshal(workers)
+	if err != nil || strings.Count(string(data), `"compacting"`) != 1 {
+		t.Fatalf("workers JSON = %s, err = %v: only the live worker carries compacting", data, err)
+	}
+}
+
 func TestWorkers_NoWorkers(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)

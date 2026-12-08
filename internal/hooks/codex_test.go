@@ -573,3 +573,53 @@ func TestCodexInstallPreservesExistingTopLevelFields(t *testing.T) {
 		t.Errorf("script not written: %v", err)
 	}
 }
+
+// PreCompact is trusted like every other event, and an install made before it existed
+// reads as outdated until the next install adds the hook and its trust entry.
+func TestCodexInstallAddsPreCompactToAnOlderInstall(t *testing.T) {
+	c := newTestCodexInstaller(t)
+	writeCodexConfig(t, c, true)
+	if err := c.Install(); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	trustKey := func() string {
+		entries, err := c.trustEntries()
+		if err != nil {
+			t.Fatalf("trust entries: %v", err)
+		}
+		for _, entry := range entries {
+			if strings.HasSuffix(entry.Key, ":pre_compact:0:0") {
+				return entry.Key
+			}
+		}
+		t.Fatal("no pre_compact trust entry")
+		return ""
+	}
+	key := trustKey()
+	if got := readCodexTrustState(t, c)[key]; !strings.HasPrefix(got, "sha256:") {
+		t.Fatalf("pre_compact trust hash = %q", got)
+	}
+
+	doc := readCodexHooks(t, c)
+	hooks := codexHookMap(t, doc)
+	if _, ok := hooks["PreCompact"]; !ok {
+		t.Fatalf("a fresh install has no PreCompact: %v", hooks)
+	}
+	delete(hooks, "PreCompact")
+	older, _ := json.MarshalIndent(doc, "", "  ")
+	if err := os.WriteFile(c.hooksPath(), older, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Status().Status; got != StatusOutdated {
+		t.Fatalf("status of an install with no PreCompact = %v, want %v", got, StatusOutdated)
+	}
+	if err := c.Install(); err != nil {
+		t.Fatalf("install over the older one: %v", err)
+	}
+	if got := c.Status(); got.Status != StatusCurrent {
+		t.Fatalf("status after install = %+v", got)
+	}
+	if got := readCodexTrustState(t, c)[key]; !strings.HasPrefix(got, "sha256:") {
+		t.Fatalf("pre_compact trust hash after the upgrade = %q", got)
+	}
+}

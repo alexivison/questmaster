@@ -38,7 +38,17 @@ type Result struct {
 	LastMessage     string
 	LastMessageAt   time.Time
 	PiProgress      string
-	RunningTool     *state.RunningTool
+	// CompactingSince and CompactingTrigger are the agent's compaction overlay, set
+	// only for a session that is not stopped.
+	CompactingSince   time.Time
+	CompactingTrigger string
+	RunningTool       *state.RunningTool
+}
+
+// Compacting is the compaction overlay for a tracker row, a status or a worker
+// listing, nil when the agent is not compacting.
+func (r Result) Compacting() *state.Compacting {
+	return state.CompactingOf(r.CompactingSince, r.CompactingTrigger)
 }
 
 // AgentKey namespaces a session's agent-pane activity key.
@@ -108,6 +118,11 @@ func FromState(ss *state.SessionState, agentName string) Result {
 	}
 	var runningTool *state.RunningTool
 	var piProgress string
+	var compactingSince time.Time
+	var compactingTrigger string
+	if stateName != "stopped" {
+		compactingSince, compactingTrigger = p.CompactingSince, p.CompactingTrigger
+	}
 	if stateName == "working" && p.Agent == "pi" {
 		piProgress = p.PiProgress
 	}
@@ -131,6 +146,9 @@ func FromState(ss *state.SessionState, agentName string) Result {
 		LastMessageAt:    p.LastMessageAt,
 		PiProgress:       piProgress,
 		RunningTool:      runningTool,
+
+		CompactingSince:   compactingSince,
+		CompactingTrigger: compactingTrigger,
 	}
 }
 

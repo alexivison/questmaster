@@ -169,6 +169,9 @@ try {
 	assert.equal(hookCalls("compacted").length, 2, "only successful compactions should be reported");
 	assert(hookCalls("compacted").every(({ payload }) => payload.pi_session_id === "pi-session"));
 	assert(hookCalls("compacted").every(({ payload }) => payload.compaction_reason === "manual"));
+	// Every compaction's start is reported with its reason, and a failed one says so.
+	assert.deepEqual(hookCalls("compacting").map(({ payload }) => payload.compaction_reason), ["manual", "threshold", "manual"]);
+	assert.deepEqual(hookCalls("compact_failed").map(({ payload }) => payload.compaction_reason), ["threshold"]);
 	assert.equal(settled.payload.busy, false);
 	assert.equal(settled.payload.phase, "done");
 	assert.equal(settled.payload.message.content, "Done.");
