@@ -110,7 +110,7 @@ func TestServerRunsEveryCommandOnItsSelection(t *testing.T) {
 		server Server
 		prefix []string
 	}{
-		{name: "socket", server: SocketServer("/tmp/qm-private/tmux.sock"), prefix: []string{"-S", "/tmp/qm-private/tmux.sock"}},
+		{name: "socket", server: SocketServer("/tmp/qm-private/tmux.sock"), prefix: []string{"-u", "-S", "/tmp/qm-private/tmux.sock"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := installFakeTmux(t)
@@ -163,6 +163,30 @@ func TestServerCommandKeepsTheRestOfTheEnvironment(t *testing.T) {
 	}
 	if want := []string{"-L", "questmaster", "-f", "/tmp/user.conf", "-f", "/tmp/enforced.conf", "list-sessions"}; !slices.Equal(cmd.Args[1:], want) {
 		t.Errorf("args = %q, want tmux %q", cmd.Args, want)
+	}
+}
+
+// A client that does not consider itself UTF-8 rewrites tabs in its output to
+// "_", which breaks every reader that splits on one. Run therefore forces
+// UTF-8; Command, which attach runs on the user's terminal, does not.
+func TestServerRunIsAUTF8ClientAndCommandIsNot(t *testing.T) {
+	calls := installFakeTmux(t)
+	server := SocketServer("/tmp/qm-private/tmux.sock")
+
+	if _, err := server.Run(t.Context(), "list-sessions"); err != nil {
+		t.Fatal(err)
+	}
+	recorded := calls()
+	if len(recorded) != 1 {
+		t.Fatalf("recorded %d tmux calls, want 1", len(recorded))
+	}
+	if want := []string{"-u", "-S", "/tmp/qm-private/tmux.sock", "list-sessions"}; !slices.Equal(recorded[0].args, want) {
+		t.Errorf("Run argv = %q, want %q", recorded[0].args, want)
+	}
+
+	attach := server.Command(t.Context(), "attach-session", "-t", "=qm-a:")
+	if want := []string{"-S", "/tmp/qm-private/tmux.sock", "attach-session", "-t", "=qm-a:"}; !slices.Equal(attach.Args[1:], want) {
+		t.Errorf("Command argv = %q, want tmux %q", attach.Args, want)
 	}
 }
 

@@ -191,7 +191,7 @@ func TestCheckUsesPrivateSocketOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
-		if !strings.HasPrefix(line, "-S /tmp/") || strings.Contains(line, "-L") {
+		if !strings.HasPrefix(strings.TrimPrefix(line, "-u "), "-S /tmp/") || strings.Contains(line, "-L") {
 			t.Fatalf("unsafe tmux call: %q", line)
 		}
 	}

@@ -260,6 +260,30 @@ func TestIntegrationDefaultProbeOnlyListsOnPrivateSocket(t *testing.T) {
 	assertSessions(t, runner, "shell-example", "qm-example")
 }
 
+// A tmux client in the C locale rewrites tabs in its output to "_". Readers
+// that split on a tab then see one field, so RolePane reports the agent pane as
+// missing and a Continue does nothing. Server.Run forces UTF-8.
+func TestIntegrationReadersParseTabsInTheCLocale(t *testing.T) {
+	tmuxtest.RequireIntegration(t)
+	runner := tmuxtest.NewRunner(t)
+	mustRun(t, runner, "new-session", "-d", "-s", "qm-example", "sleep 60")
+	mustRun(t, runner, "set-option", "-p", "-t", "qm-example", tmux.PaneRoleOption, "agent")
+	t.Setenv("LC_ALL", "C")
+	t.Setenv("LANG", "")
+	t.Setenv("LC_CTYPE", "")
+	client := tmux.NewClient(tmux.SocketServer(runner.Socket()))
+	ctx := t.Context()
+
+	pane, err := client.RolePane(ctx, "qm-example", "agent")
+	if err != nil || pane.Dead || pane.ID == "" {
+		t.Fatalf("RolePane = %+v, %v", pane, err)
+	}
+	pid, canonical, err := client.PaneIdentity(ctx, pane.ID)
+	if err != nil || pid <= 0 || !strings.HasPrefix(canonical, "qm-example:") || !strings.HasSuffix(canonical, "."+pane.ID) {
+		t.Fatalf("PaneIdentity = %d, %q, %v", pid, canonical, err)
+	}
+}
+
 // An inherited TMUX names the caller's own server. A Server must still run
 // every call on the server it selects.
 func TestIntegrationInheritedTMUXDoesNotSteerAServer(t *testing.T) {
