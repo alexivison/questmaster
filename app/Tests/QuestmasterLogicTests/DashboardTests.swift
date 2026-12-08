@@ -16,7 +16,7 @@ struct DashboardTests {
         ageReadsInDaysHoursAndMinutes()
         recentLinesFoldOneWorkersRunsApartFromTheOthers()
         storeReadsOncePerMasterOnlyWhileShown()
-        storeBuildsWorkerLinesFromTheFeedAndLeavesThinkingOut()
+        storeBuildsWorkerLinesFromTheFeedThinkingIncluded()
         storeAssignsPullRequestsFromItsReads()
         storeDropsAMasterThatLeavesAndItsLateResponses()
         navigationDashboardModeIsLikeZenModeButKeepsTheLayout()
@@ -25,6 +25,7 @@ struct DashboardTests {
         cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds()
         sessionKeysMoveTheCursorAndReturnJumps()
         areaChordsMoveTheKeysLikeRegionsAndDockPanels()
+        rowsShowTwoPullRequestsAndTheRestAsAMoreLine()
         summaryCountsEverySessionByStatus()
         fOpensTheFilterMenuAndEscClosesItBeforeLeaving()
         clicksSelectAtOnceAndDoubleClicksJump()
@@ -261,7 +262,7 @@ struct DashboardTests {
         expect(shownAgain.feeds.allSatisfy { $0.jsonObject(id: "x")["method"] as? String == "worker_feed" }, "feed requests are the Worker Log's")
     }
 
-    private static func storeBuildsWorkerLinesFromTheFeedAndLeavesThinkingOut() {
+    private static func storeBuildsWorkerLinesFromTheFeedThinkingIncluded() {
         let store = DashboardStore(calendar: tokyo)
         let repos = group(masters: ["m"], workers: ["w1", "w2"])
         let requests = store.sync(repos: repos, isVisible: true)
@@ -272,9 +273,9 @@ struct DashboardTests {
             entry(3, "w2", "action", "Bash"),
         ]), for: requests.feeds[0])
         let workers = store.page.groups[0].workers
-        expect(workers[0].lines.map(\.line.time) == ["09:00", "09:00"], "w1 shows its status and its message, got \(workers[0].lines.map(\.line.time))")
-        expect(workers[0].lines.map { $0.line.segments.map(\.text).joined() } == ["Started [Working]", "on it"], "thinking stays out, and no line names the worker, got \(workers[0].lines.map { $0.line.segments.map(\.text).joined() })")
-        expect(workers[0].lines.map(\.lineLimit) == [1, 2], "status then message share the three lines")
+        expect(workers[0].lines.map(\.line.time) == ["09:00", "09:00", "09:00"], "w1 shows its status, its message and its thinking, got \(workers[0].lines.map(\.line.time))")
+        expect(workers[0].lines.map { $0.line.segments.map(\.text).joined() } == ["Started [Working]", "on it", "hidden"], "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers[0].lines.map { $0.line.segments.map(\.text).joined() })")
+        expect(workers[0].lines.map(\.lineLimit) == [1, 1, 1], "three entries take a line each")
         expect(workers[1].lines.count == 1, "w2 shows its cast")
         expect(store.page.groups[0].master.lines.isEmpty, "the feed never gives a master text")
     }
@@ -343,7 +344,7 @@ struct DashboardTests {
     // MARK: - Filter
 
     private static func actionTicksNarrowWorkerLinesAndStayOneSetWithTheWorkerLog() {
-        expect(DashboardModel.excludedActions(ticked: []) == [.thinking], "with nothing ticked only thinking stays out")
+        expect(DashboardModel.excludedActions(ticked: []).isEmpty, "with nothing ticked nothing stays out, thinking included, as in the Worker Log")
         expect(DashboardModel.excludedActions(ticked: [.thinking]) == Set(WorkerLogAction.allCases).subtracting([.thinking]), "Thinking ticked shows thinking alone")
         expect(DashboardModel.excludedActions(ticked: [.cast, .thinking]) == Set(WorkerLogAction.allCases).subtracting([.cast, .thinking]), "ticks name what shows")
 
@@ -357,7 +358,7 @@ struct DashboardTests {
             entry(2, "w", "action", "Bash"),
         ]), for: requests.feeds[0])
         func texts() -> [String] { store.page.groups[0].workers[0].lines.map { $0.line.segments.map(\.text).joined() } }
-        expect(texts().count == 2 && !texts().joined().contains("pondering"), "nothing ticked: the message and the cast, no thinking, got \(texts())")
+        expect(texts().count == 3 && texts()[0] == "hello" && texts()[1] == "pondering", "nothing ticked: the message, the thinking and the cast, got \(texts())")
         store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
         expect(log.filter.actions == [.thinking] && store.actions == [.thinking], "ticking on the page sets the Worker Log's own ticks")
         expect(texts() == ["pondering"], "Thinking ticked shows the thinking lines alone, got \(texts())")
@@ -462,6 +463,24 @@ struct DashboardTests {
         expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves from the pane too")
     }
 
+    private static func rowsShowTwoPullRequestsAndTheRestAsAMoreLine() {
+        let store = DashboardStore(calendar: tokyo)
+        let requests = store.sync(repos: group(masters: ["m"], workers: ["w1"], rev: "r1"), isVisible: true)
+        let rows = (1...5).map { pr($0, watchers: [("m", "2026-12-01T10:00:00Z")]) } + [pr(9, watchers: [("w1", "2026-12-01T10:00:00Z")])]
+        _ = store.apply(rows, for: requests.pullRequests[0])
+        let master = store.page.groups[0].master
+        expect(master.pullRequests.count == 5, "the row keeps every pull request it owns, got \(master.pullRequests.count)")
+        expect(master.visiblePullRequests.map(\.pullRequest.key) == master.pullRequests.prefix(2).map(\.pullRequest.key), "it draws the first two in the sort order")
+        expect(master.morePullRequestsLabel == "+3 more", "and a line for the other three, got \(String(describing: master.morePullRequestsLabel))")
+        expect(store.pane?.pullRequestCount == 5 && store.pane?.pullRequests.count == 5, "the pane lists all five")
+        let worker = store.page.groups[0].workers[0]
+        expect(worker.visiblePullRequests.count == 1 && worker.morePullRequestsLabel == nil, "a row with two or fewer has no more line")
+        let two = DashboardRow(session: master.session, kind: .master, lines: [], runtime: [], pullRequests: Array(master.pullRequests.prefix(2)))
+        expect(two.morePullRequestsLabel == nil && two.visiblePullRequests.count == 2, "exactly two show with no more line")
+        let three = DashboardRow(session: master.session, kind: .master, lines: [], runtime: [], pullRequests: Array(master.pullRequests.prefix(3)))
+        expect(three.morePullRequestsLabel == "+1 more", "three show two and +1 more")
+    }
+
     private static func summaryCountsEverySessionByStatus() {
         func session(_ id: String, _ state: String, role: String = "worker", parent: String = "m") -> TrackerSession {
             TrackerSession(id: id, title: id, repoName: "A", agent: "claude", role: role, state: state, parentID: role == "master" ? "" : parent)
@@ -543,8 +562,8 @@ struct DashboardTests {
             expect(false, "a worker's pane is its Worker Log")
             return
         }
-        expect(lines.count == 6 && lines.count > DashboardModel.workerEntryLimit, "it holds more lines than the row's three, got \(lines.count)")
-        expect(!lines.contains { $0.kind == .thinking }, "thinking stays out until ticked")
+        expect(lines.count == 12 && lines.count > DashboardModel.workerEntryLimit, "it holds more lines than the row's three, got \(lines.count)")
+        expect(lines.contains { $0.kind == .thinking }, "with nothing ticked thinking shows, as in the Worker Log")
         expect(store.pane?.pullRequests.isEmpty == true && store.pane?.pullRequestCount == 0, "a session with no PRs shows none")
         if let thinking = WorkerLogAction.allCases.firstIndex(of: .thinking) {
             store.toggleAction(at: thinking)

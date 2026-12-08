@@ -41,6 +41,18 @@ public struct DashboardRow: Equatable, Identifiable {
 
     /// The pill's text: model and effort, `·` between.
     public var runtimeLabel: String { runtime.joined(separator: " \u{00B7} ") }
+
+    /// A row lists this many pull requests at most; the pane lists them all.
+    public static let pullRequestLimit = 2
+
+    /// The pull requests the row draws: the first `pullRequestLimit` in the Watcher's sort order.
+    public var visiblePullRequests: [PullRequestDisplayRow] { Array(pullRequests.prefix(Self.pullRequestLimit)) }
+
+    /// The line under them when more are left out: `+3 more`. Nil when every pull request shows.
+    public var morePullRequestsLabel: String? {
+        let hidden = pullRequests.count - Self.pullRequestLimit
+        return hidden > 0 ? "+\(hidden) more" : nil
+    }
 }
 
 /// A master's row and its workers' rows under it.
@@ -112,11 +124,10 @@ public enum DashboardModel {
     /// A worker's row shows this many of its newest feed entries at most.
     public static let workerEntryLimit = 3
 
-    /// The log actions a worker's lines leave out, from the app-wide Action ticks. Ticks narrow the lines to the actions they name, as
-    /// they do the Worker Log. With none ticked the Worker Log shows everything, thinking included, but the page keeps thinking out
-    /// until Thinking is ticked: it would otherwise drown the three lines a row has.
+    /// The log actions a worker's lines leave out, from the app-wide Action ticks, exactly as the Worker Log has them: with none ticked
+    /// everything shows, thinking included, and ticks narrow the lines to the actions they name.
     public static func excludedActions(ticked: Set<WorkerLogAction>) -> Set<WorkerLogAction> {
-        ticked.isEmpty ? [.thinking] : Set(WorkerLogAction.allCases).subtracting(ticked)
+        ticked.isEmpty ? [] : Set(WorkerLogAction.allCases).subtracting(ticked)
     }
 
     /// - `repos`: the tracker's, whose order the groups follow. A worker whose master the tracker does not list has no group.

@@ -59,7 +59,8 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
     badge, a three-line meta block (name; `model · effort`, what the harness reported else what the launch asked for, `WorkerTag.runtime`;
     `[State](turn time)`), its newest Worker Log feed lines in the Worker Log's own vocabulary with no worker-name lead (at most 3 entries
     and 3 text lines in all, `DashboardModel.workerTextLines`, from the lines the Action filter lets through, below), and its pull requests.
-  - *The pull requests*: `WatcherRow`s with a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
+  - *The pull requests*: at most 2 `WatcherRow`s (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
+    line reads `+N more` in `textMeta`, no link and no key (`morePullRequestsLabel`). The pane lists every one. The rows have a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
     when it is not the viewer).
   - The badge hangs past the disc's left and bottom edges into the row's padding. `TrackerPortraitOnly` composes the plate's own disc, status
     ring and outline pieces and scales the whole disc; the badge keeps its size.
@@ -97,5 +98,5 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   `WorkerChatStore.toggleAction(_:)` (no master need be attached), so a tick here shows in the Worker Log and the other way round. The
   dropdown's open state and cursor are the page's own (`DashboardStore.filterMenu`), mouse only for now (no keys for it). A worker's lines
   follow the ticks (`DashboardModel.excludedActions`): ticks narrow them to the actions they name, cut before the fold as the Worker Log
-  cuts them. With none ticked the Worker Log shows everything, thinking included; the page keeps thinking out until Thinking is ticked
-  (three lines a row would drown in it). Thinking needs no extra read: every feed pull already asks for it (`include_thinking`).
+  cuts them. With none ticked everything shows, thinking included, in the rows and the pane's Log alike: the same rule as the Worker Log, with no
+  special case. Thinking needs no extra read: every feed pull already asks for it (`include_thinking`).

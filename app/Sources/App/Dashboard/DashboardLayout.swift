@@ -32,6 +32,8 @@ enum DashboardLayout {
     /// The pull request column's width, at the row's right edge, and the gap between it and the text before it.
     static let pullRequestColumnWidth: CGFloat = 330
     static let textGutter = Space.section
+    /// The `+N more` line's left inset: under the pull request titles' start, past the git icon.
+    static let moreLabelInset = Space.section + Space.row
 
     /// The detail pane's width and its inner margin; its sections' gaps.
     static let paneWidth: CGFloat = 450

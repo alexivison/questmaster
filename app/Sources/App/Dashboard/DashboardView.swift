@@ -186,10 +186,10 @@ struct DashboardRowView: View, Equatable {
         .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.columnSpacing)
     }
 
-    /// The pull requests the session watches: one fixed width at the row's right edge, so every row's column starts at the same x.
+    /// The pull requests the session watches, two at most with `+N more` under them: one fixed width at the row's right edge, so every row's column starts at the same x.
     private var pullRequestColumn: some View {
         VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
-            ForEach(row.pullRequests, id: \.pullRequest.key) { pull in
+            ForEach(row.visiblePullRequests, id: \.pullRequest.key) { pull in
                 WatcherRow(
                     row: pull,
                     look: pull.look(isCursor: false, areaFocused: true),
@@ -200,6 +200,14 @@ struct DashboardRowView: View, Equatable {
                         }
                     }
                 )
+            }
+            // No link and no key: the pane lists every pull request.
+            if let more = row.morePullRequestsLabel {
+                Text(more)
+                    .font(AppFonts.chat.swiftUI)
+                    .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    .padding(.leading, DashboardLayout.moreLabelInset)
+                    .allowsHitTesting(false)
             }
         }
         .frame(width: DashboardLayout.pullRequestColumnWidth, alignment: .topLeading)
