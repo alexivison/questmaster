@@ -1214,7 +1214,7 @@ struct TrackerPortraitOnly: View {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 TrackerPortraitDisc(artwork: artwork, portrait: portrait)
-                TrackerPortraitStatus(geometry: artwork.statusGeometry, color: status.color, ring: .ring(status: status.kind), finishColor: status.finishColor)
+                TrackerPortraitStatus(geometry: artwork.statusGeometry, color: status.color, ring: status.ring, finishColor: status.finishColor)
                 TrackerPortraitOutline(artwork: artwork, barColor: barColor)
             }
             .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
