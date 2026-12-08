@@ -191,7 +191,13 @@ public final class WorkerChatStore {
             return
         }
         menu.setCursor(index, rowCount: actions.count)
-        filter.toggle(actions[index])
+        toggleAction(actions[index])
+    }
+
+    /// Toggles an Action box with or without a master attached: the ticks are app-wide, so another surface (the Dashboard)
+    /// ticks them too, and the log shows them when it next attaches.
+    public func toggleAction(_ action: WorkerLogAction) {
+        filter.toggle(action)
         refilter()
     }
 

@@ -120,6 +120,7 @@ final class ShellWindowController {
 
         let dashboardHosting = DashboardHostingView(rootView: DashboardRootView(
             runtime: runtimeStore,
+            navigation: dashboard.navigation,
             store: dashboard.store,
             questStore: dashboard.questStore,
             questFilter: dashboard.questFilter,

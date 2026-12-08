@@ -5547,7 +5547,7 @@ enum LogicSelfTests {
             }
             NSApp.sendEvent(event)
         }
-        // keyCodes: K 40, J 38, H 4, L 37, R 15, U 32, Z 6, [ 33, ] 30. Shift types the brackets as { and }.
+        // keyCodes: K 40, J 38, H 4, L 37, R 15, U 32, B 11, Z 6, [ 33, ] 30. Shift types the brackets as { and }.
         let chords: [(name: String, characters: String, plain: String, keyCode: UInt16, flags: NSEvent.ModifierFlags)] = [
             ("⇧⌘K", "K", "K", 40, [.command, .shift]),
             ("⇧⌘J", "J", "J", 38, [.command, .shift]),
@@ -5556,7 +5556,7 @@ enum LogicSelfTests {
             ("⇧⌘L", "L", "L", 37, [.command, .shift]),
             ("⇧⌘U", "U", "U", 32, [.command, .shift]),
             ("⌥⌘Z", "Ω", "z", 6, [.command, .option]),
-            ("⌥⌘1", "¡", "1", 18, [.command, .option]),
+            ("⇧⌘B", "B", "B", 11, [.command, .shift]),
             ("⇧⌘[", "{", "{", 33, [.command, .shift]),
             ("⇧⌘]", "}", "}", 30, [.command, .shift]),
         ]
@@ -5585,7 +5585,7 @@ enum LogicSelfTests {
             focusDockTop: CommandKeyAction(handles: { dockHasKeys }, run: { ran.append("⇧⌘K") }),
             focusDockBottom: CommandKeyAction(handles: { dockHasKeys }, run: { ran.append("⇧⌘J") }),
             toggleZenMode: .anywhere { ran.append("⌥⌘Z") },
-            toggleDashboard: .anywhere { ran.append("⌥⌘1") },
+            toggleDashboard: .anywhere { ran.append("⇧⌘B") },
             toggleWatcherDock: .anywhere { ran.append("⇧⌘R") },
             returnToMaster: .anywhere { ran.append("⇧⌘U") },
             previousWorkerTab: CommandKeyAction(handles: { workerTabsShown }, run: { ran.append("⇧⌘[") }),
@@ -5644,7 +5644,7 @@ enum LogicSelfTests {
                 try expect(result == nil, "\(chord.name) works from every region")
             }
         }
-        try expect(ran == ["⇧⌘R", "⇧⌘H", "⇧⌘L", "⇧⌘U", "⌥⌘Z", "⌥⌘1", "⇧⌘[", "⇧⌘]"], "only the global chords ran outside the dock, got \(ran)")
+        try expect(ran == ["⇧⌘R", "⇧⌘H", "⇧⌘L", "⇧⌘U", "⌥⌘Z", "⇧⌘B", "⇧⌘[", "⇧⌘]"], "only the global chords ran outside the dock, got \(ran)")
         ran.removeAll()
         try send("K", "K", keyCode: 40, [.command, .shift], isARepeat: true)
         try expect(ran.isEmpty, "a held dock chord outside the dock runs nothing either")

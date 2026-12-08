@@ -20,6 +20,13 @@ struct DashboardTests {
         storeAssignsPullRequestsFromItsReads()
         storeDropsAMasterThatLeavesAndItsLateResponses()
         navigationDashboardModeIsLikeZenModeButKeepsTheLayout()
+        actionTicksNarrowWorkerLinesAndStayOneSetWithTheWorkerLog()
+        entriesListEveryRowWithItsPlaceInTheGroup()
+        cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds()
+        sessionKeysMoveTheCursorAndReturnJumps()
+        areaChordsMoveTheKeysLikeRegionsAndDockPanels()
+        questKeysDriveTheQuestLogsListAndOpenAQuest()
+        cursorAndHoverLooks()
         print("DashboardTests: all tests passed")
     }
 
@@ -299,7 +306,8 @@ struct DashboardTests {
         expect(navigation.toggleDashboard() && navigation.isDashboardMode, "the Dashboard shows")
         expect(navigation.state == before, "showing it leaves the layout state alone")
         expect(navigation.focusedRegion == .terminal, "no region has the keys")
-        expect(navigation.commandChordRoute(.left, panels: DockPanels()) == .passThrough, "the region chords step aside")
+        expect(navigation.commandChordRoute(.left, panels: DockPanels()) == .dashboard, "the region chords move the page's areas")
+        expect(navigation.commandChordRoute(.up, panels: DockPanels()) == .dashboard && navigation.commandChordRoute(.down, panels: DockPanels()) == .dashboard, "and so do the dock panel chords")
         expect(navigation.directionalRegionFocus(.right) == .unchanged && navigation.nativeControl(.right) == .unchanged, "the regions' own moves do nothing")
         expect(navigation.appCommandRoute(.shellChrome) == .allowed, "shell chrome commands still run, and leave the page themselves")
         expect(navigation.toggleDashboard() && !navigation.isDashboardMode && navigation.state == before, "toggling again restores the layout exactly")
@@ -325,6 +333,157 @@ struct DashboardTests {
         expect(navigation.toggleDashboard() && navigation.isDashboardMode && !navigation.isZenMode, "and the page from Zen Mode")
         expect(navigation.hideDashboard() && !navigation.hideDashboard(), "hiding reports whether it was showing")
         expect(!navigation.toggleDashboard(topModal: .questLog) && !navigation.isDashboardMode, "a modal blocks the toggle")
+    }
+
+
+    // MARK: - Filter
+
+    private static func actionTicksNarrowWorkerLinesAndStayOneSetWithTheWorkerLog() {
+        expect(DashboardModel.excludedActions(ticked: []) == [.thinking], "with nothing ticked only thinking stays out")
+        expect(DashboardModel.excludedActions(ticked: [.thinking]) == Set(WorkerLogAction.allCases).subtracting([.thinking]), "Thinking ticked shows thinking alone")
+        expect(DashboardModel.excludedActions(ticked: [.cast, .thinking]) == Set(WorkerLogAction.allCases).subtracting([.cast, .thinking]), "ticks name what shows")
+
+        let log = WorkerChatStore()
+        let store = DashboardStore(calendar: tokyo, appLog: log)
+        let repos = group(masters: ["m"], workers: ["w"])
+        let requests = store.sync(repos: repos, isVisible: true)
+        _ = store.receive(WorkerFeedPayload(entries: [
+            entry(0, "w", "say", "hello"),
+            entry(1, "w", "thinking", "pondering"),
+            entry(2, "w", "action", "Bash"),
+        ]), for: requests.feeds[0])
+        func texts() -> [String] { store.page.groups[0].workers[0].lines.map { $0.line.segments.map(\.text).joined() } }
+        expect(texts().count == 2 && !texts().joined().contains("pondering"), "nothing ticked: the message and the cast, no thinking, got \(texts())")
+        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
+        expect(log.filter.actions == [.thinking] && store.actions == [.thinking], "ticking on the page sets the Worker Log's own ticks")
+        expect(texts() == ["pondering"], "Thinking ticked shows the thinking lines alone, got \(texts())")
+        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .message)!)
+        expect(texts() == ["hello", "pondering"], "Message too, in order, got \(texts())")
+        expect(store.actionSummary == "Message, Thinking" && store.filterMenu.cursor == WorkerLogAction.allCases.firstIndex(of: .message), "the chip names them, and the cursor is on the last row ticked")
+        log.toggleAction(.message)
+        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
+        expect(store.actions.isEmpty, "the Worker Log's ticks change the page's too")
+        store.clearActions()
+        expect(store.actions.isEmpty && store.actionSummary == nil, "the chip's x clears")
+        store.toggleFilterMenu()
+        expect(store.filterMenu.isOpen, "the funnel opens the dropdown")
+        _ = store.sync(repos: repos, isVisible: false)
+        expect(!store.filterMenu.isOpen, "leaving the page closes it")
+    }
+
+    // MARK: - Keys
+
+    private static func entriesListEveryRowWithItsPlaceInTheGroup() {
+        let page = DashboardModel.build(repos: group(masters: ["m1", "m2"], workers: ["w1", "w2"]), pullRequests: [], workerLines: [:])
+        expect(page.rowIDs == ["m1", "w1", "w2", "m2"], "masters and workers in page order, got \(page.rowIDs)")
+        let places = page.entries.map { "\($0.isFirstInGroup ? "F" : "-")\($0.isLastInGroup ? "L" : "-")" }
+        expect(places == ["F-", "--", "-L", "FL"], "each row knows its place in its group, got \(places)")
+        expect(page.entries.map(\.groupID) == ["m1", "m1", "m1", "m2"], "and its group")
+    }
+
+    private static func navigator(_ ids: [String], attached: String? = nil) -> DashboardNavigator {
+        let navigator = DashboardNavigator()
+        navigator.update(rowIDs: ids, attachedSessionID: attached)
+        navigator.open(attachedSessionID: attached)
+        return navigator
+    }
+
+    private static func key(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
+        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
+    }
+
+    private static func cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds() {
+        let ids = ["m1", "w1", "m2"]
+        expect(navigator(ids).cursorID == "m1" && navigator(ids).area == .sessions, "the page opens on the first row, with the keys on the list")
+        expect(navigator(ids, attached: "w1").cursorID == "w1", "or on the attached session's row, a worker's too")
+        expect(navigator(ids, attached: "elsewhere").cursorID == "m1", "an attached session off the page lands on the first")
+        let live = navigator(ids)
+        live.select("m2")
+        live.update(rowIDs: ["m1", "m2", "m3"], attachedSessionID: nil)
+        expect(live.cursorID == "m2", "a rebuild keeps the cursor on its row")
+        live.update(rowIDs: ["m1", "m3"], attachedSessionID: "m3")
+        expect(live.cursorID == "m3", "and lands again when the row is gone")
+        live.update(rowIDs: [], attachedSessionID: nil)
+        expect(live.cursorID == nil, "an empty page has no cursor")
+        let again = live.openCount
+        live.open(attachedSessionID: nil)
+        expect(live.openCount == again + 1, "each opening is counted, so the list scrolls to the cursor")
+    }
+
+    private static func sessionKeysMoveTheCursorAndReturnJumps() {
+        let quests = QuestLogStore()
+        let nav = navigator(["m1", "w1", "w2", "m2"])
+        expect(nav.handle(key("j"), quests: quests) == .none && nav.cursorID == "w1", "j moves down over workers too")
+        _ = nav.handle(key("j", keyCode: 125), quests: quests)
+        expect(nav.cursorID == "w2", "the arrows move as in the other lists")
+        _ = nav.handle(key("k"), quests: quests)
+        expect(nav.cursorID == "w1", "k moves up")
+        _ = nav.handle(key("G"), quests: quests)
+        expect(nav.cursorID == "m2", "G goes to the last row")
+        _ = nav.handle(key("j"), quests: quests)
+        expect(nav.cursorID == "m1", "past the last wraps, as the tracker does")
+        _ = nav.handle(key("k"), quests: quests)
+        expect(nav.cursorID == "m2", "and back")
+        expect(nav.handle(key("g"), quests: quests) == .none && nav.cursorID == "m2", "the first g waits")
+        _ = nav.handle(key("g"), quests: quests)
+        expect(nav.cursorID == "m1", "gg goes to the first row")
+        _ = nav.handle(key("j"), quests: quests)
+        expect(nav.handle(key(nil, keyCode: 36), quests: quests) == .jump("w1"), "Return jumps to the cursor row")
+        expect(nav.handle(key(nil, keyCode: 76), quests: quests) == .jump("w1"), "and so does the keypad's Enter")
+        expect(nav.handle(key("x"), quests: quests) == .none && nav.cursorID == "w1", "any other key is taken and does nothing")
+        expect(nav.handle(key(nil, keyCode: 53), quests: quests) == .leave, "Esc leaves the page")
+        expect(nav.handle(key("/"), quests: quests) == .focusFilter && nav.area == .quests, "/ goes to the filter, and the keys with it")
+        let empty = navigator([])
+        expect(empty.handle(key(nil, keyCode: 36), quests: quests) == .none && empty.handle(key("j"), quests: quests) == .none, "an empty page has nothing to move or jump to")
+    }
+
+    private static func areaChordsMoveTheKeysLikeRegionsAndDockPanels() {
+        let nav = navigator(["m1"])
+        expect(nav.hasKeys(.sessions, modalDrawn: false) && !nav.hasKeys(.quests, modalDrawn: false), "the list has the keys at first")
+        expect(!nav.hasKeys(.sessions, modalDrawn: true), "a modal over the page takes them")
+        nav.moveArea(.right)
+        expect(nav.area == .quests, "⇧⌘L takes the keys to the right column")
+        nav.moveArea(.left)
+        expect(nav.area == .sessions, "⇧⌘H takes them back")
+        nav.moveArea(.up)
+        expect(nav.area == .quests, "⇧⌘K lands on the column's top panel, from the list too")
+        nav.moveArea(.left)
+        nav.moveArea(.down)
+        expect(nav.area == .quests, "⇧⌘J lands on its bottom panel, the same one while it is alone")
+        nav.moveArea(.left)
+        nav.moveArea(.right)
+        expect(nav.area == .quests, "⇧⌘L returns to the panel that had the keys last")
+        expect(DashboardArea.column == [.quests], "the column is a stack, today the Quest panel alone")
+    }
+
+    private static func questKeysDriveTheQuestLogsListAndOpenAQuest() {
+        let store = QuestLogStore()
+        let quests = (1...3).map { QuestItem(id: "q\($0)", content: "Quest \($0)", types: [], size: "", projectID: "p", projectName: "P") }
+        store.sync(quests: quests, repos: [])
+        let nav = navigator(["m1"])
+        nav.focus(.quests)
+        let first = store.selectedID
+        expect(first != nil && nav.handle(key("j"), quests: store) == .none && store.selectedID != first, "j moves the Quest Log's selection")
+        expect(nav.handle(key("j", keyCode: 125), quests: store) == .none, "the arrows are not the Quest Log list's keys")
+        let selected = store.selectedID!
+        expect(nav.handle(key(nil, keyCode: 36), quests: store) == .openQuest(selected), "Return opens the selected quest, as a click does")
+        expect(nav.handle(key("o"), quests: store) == .openQuest(selected), "and so does o")
+        expect(nav.handle(key("l"), quests: store) == .none && nav.handle(key(nil, keyCode: 36), quests: store) == .openQuest(selected), "the Quest Log's file row is not for the panel")
+        expect(nav.handle(key("d"), quests: store) == .none && nav.handle(key("e"), quests: store) == .none && nav.handle(key("s"), quests: store) == .none && nav.handle(key(" "), quests: store) == .none && store.markedIDs.isEmpty, "delete, edit, start and mark are the modal's alone")
+        expect(nav.handle(key("/"), quests: store) == .focusFilter, "/ focuses the filter")
+        expect(nav.handle(key("G"), quests: store) == .none && store.selectedID == store.visibleQuests.last?.id, "G goes to the last quest")
+        expect(nav.handle(key(nil, keyCode: 53), quests: store) == .leave, "Esc on the list leaves the page")
+        expect(nav.cursorID == "m1", "the sessions' cursor stays where it was")
+    }
+
+    private static func cursorAndHoverLooks() {
+        expect(DashboardLook.row(isCursor: true, areaFocused: true) == .highlighted, "the cursor row is the lighter fill while the list has the keys")
+        expect(DashboardLook.row(isCursor: true, areaFocused: false) == .rest, "it hides when the keys leave, like every pure cursor")
+        expect(DashboardLook.row(isCursor: false, areaFocused: true) == .rest, "no other row is lit")
+        expect(DashboardLook.groupIsLit(containsCursor: true, areaFocused: true), "the cursor's group takes the panel")
+        expect(!DashboardLook.groupIsLit(containsCursor: true, areaFocused: false) && !DashboardLook.groupIsLit(containsCursor: false, areaFocused: true), "and only while the cursor shows in it")
+        expect(DashboardLook.row(isCursor: false, areaFocused: true).underPointer(true) == RowLook.hovered, "the pointer is the standard hover outline, no fill, on a resting row")
+        expect(DashboardLook.row(isCursor: true, areaFocused: true).underPointer(true) == RowLook.highlighted, "a hovered cursor row keeps its look")
     }
 
     // MARK: - Fixtures
