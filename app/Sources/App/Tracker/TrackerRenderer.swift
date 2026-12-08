@@ -323,7 +323,7 @@ enum TrackerRenderer {
         SessionRoleKind(role: role).rawValue
     }
 
-    private static func color(for kind: TrackerStatusKind) -> NSColor {
+    static func color(for kind: TrackerStatusKind) -> NSColor {
         switch kind {
         case .working:
             return AppPalette.trackerWorking

@@ -14,7 +14,7 @@ These references record decisions the code alone does not explain. Numbers that 
 | The Watcher dock and its pull-request rows | `references/watcher.md` |
 | The dock column, dock titles, the action bar header, startup layout, dock keys | `references/dock-and-action-bar.md` |
 | The Quest Log's list, tabs, filter and size | `references/quest-log.md` |
-| The Dashboard page: its toggle, rows, pull requests, Quest panel and what hides while it shows | `references/dashboard.md` |
+| The Dashboard page (Battle Report): its toggle, rows, pull requests, detail pane, summary bar and what hides while it shows | `references/dashboard.md` |
 
 Shared facts:
 

@@ -54,9 +54,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     )
     /// Its filter sets the Worker Log's app-wide Action ticks, so it holds the log's own store.
     private lazy var dashboardStore = DashboardStore(appLog: workerChatStore)
-    /// The Dashboard's Quest panel keeps its own tab, filter and list, apart from the Quest Log modal's.
-    private let dashboardQuestStore = QuestLogStore()
-    private let dashboardQuestFilter = QuestLogFilter()
     private lazy var dashboardController = DashboardController(
         store: dashboardStore,
         client: { [weak self] in self?.workerFeedClient }
@@ -73,11 +70,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         dashboard: DashboardWiring(
             navigation: navigation,
             store: dashboardStore,
-            questStore: dashboardQuestStore,
-            questFilter: dashboardQuestFilter,
             onJump: { [weak self] in self?.attachSession($0) },
-            onOpenPullRequest: { NSWorkspace.shared.open($0) },
-            onOpenQuest: { [weak self] in self?.openQuestLog(on: $0) }
+            onOpenPullRequest: { NSWorkspace.shared.open($0) }
         )
     )
     private var focusCoordinator: ShellFocusCoordinator!
@@ -351,12 +345,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onHideTracker = { [weak self] in self?.hideTracker() }
         handles.actionBar.onToggleDashboard = { [weak self] in self?.toggleDashboard() }
         handles.dashboardHosting.onPress = { [weak self] press in self?.handleDashboardPress(press) }
-        dashboardQuestFilter.onChange = { [weak self] in self?.syncDashboardQuests() }
-        dashboardQuestFilter.onMoveSelection = { [weak self] command in _ = self?.dashboardQuestStore.handle(command) }
-        dashboardQuestFilter.onLeave = { [weak self] in
-            guard let self, let hosting = self.shellHandles?.dashboardHosting else { return }
-            hosting.focus(in: self.shellHandles?.window)
-        }
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.showArtifactListFromDock() }
         handles.actionBar.onOpenQuests = { [weak self] in self?.toggleQuestLog() }
         handles.actionBar.onOpenNewQuest = { [weak self] in self?.openNewQuest() }
@@ -573,7 +561,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         syncDashboard()
     }
 
-    /// Reads for the Dashboard while it shows, and keeps its Quest panel current.
+    /// Reads for the Dashboard while it shows.
     private func syncDashboard() {
         let isVisible = navigation.isDashboardMode
         dashboardController.sync(
@@ -581,40 +569,22 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             isVisible: isVisible,
             attachedSessionID: runtimeStore.currentTerminalSessionID
         )
-        if isVisible {
-            syncDashboardQuests()
-        }
     }
 
-    private func syncDashboardQuests() {
-        let tracker = runtimeStore.snapshot.tracker
-        dashboardQuestFilter.update(tracker: tracker)
-        dashboardQuestStore.sync(
-            quests: tracker.quests,
-            repos: tracker.repos,
-            projects: tracker.projects,
-            filter: dashboardQuestFilter.search
-        )
-    }
-
-    /// A plain key on the page: the navigator moves the cursor or the Quest panel's list and says what is left for the app to do.
+    /// A plain key on the page: the navigator moves the cursor and says what is left for the app to do.
     private func handleDashboardPress(_ press: Keymap.KeyPress) {
-        switch dashboardStore.navigator.handle(press, quests: dashboardQuestStore) {
-        case .none:
+        switch dashboardStore.handle(press) {
+        case .none, .toggleFilter:
             break
         case .leave:
             toggleDashboard()
-        case .focusFilter:
-            dashboardQuestFilter.focus()
         case .jump(let sessionID):
             attachSession(sessionID)
-        case .openQuest(let questID):
-            openQuestLog(on: questID)
         }
     }
 
     /// ⇧⌘H, J, K and L on the page move the keys between its areas, as in the terminal view they move them between regions and dock
-    /// panels. The page takes the keys back from the Quest panel's filter.
+    /// panels.
     private func moveDashboardArea(_ direction: NavigationDirection) {
         guard navigation.isDashboardMode, InWindowModalStack.shared.isEmpty else {
             return
@@ -641,17 +611,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         focusCoordinator.applyNavigationState()
         syncDashboard()
         return true
-    }
-
-    /// A click on a quest in the Dashboard's panel opens the Quest Log on it: its tab is All and its filter is cleared, so the quest shows.
-    private func openQuestLog(on questID: String) {
-        guard !questLogStore.isOpen else {
-            return
-        }
-        questLogFilter.setQuery("")
-        toggleQuestLog()
-        questLogStore.selectTab(0)
-        questLogStore.select(questID)
     }
 
     private func syncQuestLog() {

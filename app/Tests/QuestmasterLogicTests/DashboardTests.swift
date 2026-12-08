@@ -16,7 +16,7 @@ struct DashboardTests {
         ageReadsInDaysHoursAndMinutes()
         recentLinesFoldOneWorkersRunsApartFromTheOthers()
         storeReadsOncePerMasterOnlyWhileShown()
-        storeBuildsWorkerLinesFromTheFeedAndLeavesThinkingOut()
+        storeBuildsWorkerLinesFromTheFeedThinkingIncluded()
         storeAssignsPullRequestsFromItsReads()
         storeDropsAMasterThatLeavesAndItsLateResponses()
         navigationDashboardModeIsLikeZenModeButKeepsTheLayout()
@@ -25,7 +25,12 @@ struct DashboardTests {
         cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds()
         sessionKeysMoveTheCursorAndReturnJumps()
         areaChordsMoveTheKeysLikeRegionsAndDockPanels()
-        questKeysDriveTheQuestLogsListAndOpenAQuest()
+        rowsShowTwoPullRequestsAndTheRestAsAMoreLine()
+        summaryCountsEverySessionByStatus()
+        fOpensTheFilterMenuAndEscClosesItBeforeLeaving()
+        clicksSelectAtOnceAndDoubleClicksJump()
+        paneFollowsTheCursorAndShowsWhatEachKindShows()
+        plainTextKeepsParagraphsWithoutLeadingSpace()
         cursorAndHoverLooks()
         print("DashboardTests: all tests passed")
     }
@@ -257,7 +262,7 @@ struct DashboardTests {
         expect(shownAgain.feeds.allSatisfy { $0.jsonObject(id: "x")["method"] as? String == "worker_feed" }, "feed requests are the Worker Log's")
     }
 
-    private static func storeBuildsWorkerLinesFromTheFeedAndLeavesThinkingOut() {
+    private static func storeBuildsWorkerLinesFromTheFeedThinkingIncluded() {
         let store = DashboardStore(calendar: tokyo)
         let repos = group(masters: ["m"], workers: ["w1", "w2"])
         let requests = store.sync(repos: repos, isVisible: true)
@@ -268,9 +273,9 @@ struct DashboardTests {
             entry(3, "w2", "action", "Bash"),
         ]), for: requests.feeds[0])
         let workers = store.page.groups[0].workers
-        expect(workers[0].lines.map(\.line.time) == ["09:00", "09:00"], "w1 shows its status and its message, got \(workers[0].lines.map(\.line.time))")
-        expect(workers[0].lines.map { $0.line.segments.map(\.text).joined() } == ["Started [Working]", "on it"], "thinking stays out, and no line names the worker, got \(workers[0].lines.map { $0.line.segments.map(\.text).joined() })")
-        expect(workers[0].lines.map(\.lineLimit) == [1, 2], "status then message share the three lines")
+        expect(workers[0].lines.map(\.line.time) == ["09:00", "09:00", "09:00"], "w1 shows its status, its message and its thinking, got \(workers[0].lines.map(\.line.time))")
+        expect(workers[0].lines.map { $0.line.segments.map(\.text).joined() } == ["Started [Working]", "on it", "hidden"], "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers[0].lines.map { $0.line.segments.map(\.text).joined() })")
+        expect(workers[0].lines.map(\.lineLimit) == [1, 1, 1], "three entries take a line each")
         expect(workers[1].lines.count == 1, "w2 shows its cast")
         expect(store.page.groups[0].master.lines.isEmpty, "the feed never gives a master text")
     }
@@ -339,7 +344,7 @@ struct DashboardTests {
     // MARK: - Filter
 
     private static func actionTicksNarrowWorkerLinesAndStayOneSetWithTheWorkerLog() {
-        expect(DashboardModel.excludedActions(ticked: []) == [.thinking], "with nothing ticked only thinking stays out")
+        expect(DashboardModel.excludedActions(ticked: []).isEmpty, "with nothing ticked nothing stays out, thinking included, as in the Worker Log")
         expect(DashboardModel.excludedActions(ticked: [.thinking]) == Set(WorkerLogAction.allCases).subtracting([.thinking]), "Thinking ticked shows thinking alone")
         expect(DashboardModel.excludedActions(ticked: [.cast, .thinking]) == Set(WorkerLogAction.allCases).subtracting([.cast, .thinking]), "ticks name what shows")
 
@@ -353,7 +358,7 @@ struct DashboardTests {
             entry(2, "w", "action", "Bash"),
         ]), for: requests.feeds[0])
         func texts() -> [String] { store.page.groups[0].workers[0].lines.map { $0.line.segments.map(\.text).joined() } }
-        expect(texts().count == 2 && !texts().joined().contains("pondering"), "nothing ticked: the message and the cast, no thinking, got \(texts())")
+        expect(texts().count == 3 && texts()[0] == "hello" && texts()[1] == "pondering", "nothing ticked: the message, the thinking and the cast, got \(texts())")
         store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
         expect(log.filter.actions == [.thinking] && store.actions == [.thinking], "ticking on the page sets the Worker Log's own ticks")
         expect(texts() == ["pondering"], "Thinking ticked shows the thinking lines alone, got \(texts())")
@@ -411,69 +416,172 @@ struct DashboardTests {
     }
 
     private static func sessionKeysMoveTheCursorAndReturnJumps() {
-        let quests = QuestLogStore()
         let nav = navigator(["m1", "w1", "w2", "m2"])
-        expect(nav.handle(key("j"), quests: quests) == .none && nav.cursorID == "w1", "j moves down over workers too")
-        _ = nav.handle(key("j", keyCode: 125), quests: quests)
+        expect(nav.handle(key("j")) == .none && nav.cursorID == "w1", "j moves down over workers too")
+        _ = nav.handle(key("j", keyCode: 125))
         expect(nav.cursorID == "w2", "the arrows move as in the other lists")
-        _ = nav.handle(key("k"), quests: quests)
+        _ = nav.handle(key("k"))
         expect(nav.cursorID == "w1", "k moves up")
-        _ = nav.handle(key("G"), quests: quests)
+        _ = nav.handle(key("G"))
         expect(nav.cursorID == "m2", "G goes to the last row")
-        _ = nav.handle(key("j"), quests: quests)
+        _ = nav.handle(key("j"))
         expect(nav.cursorID == "m1", "past the last wraps, as the tracker does")
-        _ = nav.handle(key("k"), quests: quests)
+        _ = nav.handle(key("k"))
         expect(nav.cursorID == "m2", "and back")
-        expect(nav.handle(key("g"), quests: quests) == .none && nav.cursorID == "m2", "the first g waits")
-        _ = nav.handle(key("g"), quests: quests)
+        expect(nav.handle(key("g")) == .none && nav.cursorID == "m2", "the first g waits")
+        _ = nav.handle(key("g"))
         expect(nav.cursorID == "m1", "gg goes to the first row")
-        _ = nav.handle(key("j"), quests: quests)
-        expect(nav.handle(key(nil, keyCode: 36), quests: quests) == .jump("w1"), "Return jumps to the cursor row")
-        expect(nav.handle(key(nil, keyCode: 76), quests: quests) == .jump("w1"), "and so does the keypad's Enter")
-        expect(nav.handle(key("x"), quests: quests) == .none && nav.cursorID == "w1", "any other key is taken and does nothing")
-        expect(nav.handle(key(nil, keyCode: 53), quests: quests) == .leave, "Esc leaves the page")
-        expect(nav.handle(key("/"), quests: quests) == .focusFilter && nav.area == .quests, "/ goes to the filter, and the keys with it")
+        _ = nav.handle(key("j"))
+        expect(nav.handle(key(nil, keyCode: 36)) == .jump("w1"), "Return jumps to the cursor row")
+        expect(nav.handle(key(nil, keyCode: 76)) == .jump("w1"), "and so does the keypad's Enter")
+        expect(nav.handle(key("x")) == .none && nav.cursorID == "w1", "any other key is taken and does nothing")
+        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves the page")
+        expect(nav.handle(key("/")) == .none && nav.area == .sessions, "/ is no key of the page: there is no filter to go to")
         let empty = navigator([])
-        expect(empty.handle(key(nil, keyCode: 36), quests: quests) == .none && empty.handle(key("j"), quests: quests) == .none, "an empty page has nothing to move or jump to")
+        expect(empty.handle(key(nil, keyCode: 36)) == .none && empty.handle(key("j")) == .none, "an empty page has nothing to move or jump to")
     }
 
     private static func areaChordsMoveTheKeysLikeRegionsAndDockPanels() {
         let nav = navigator(["m1"])
-        expect(nav.hasKeys(.sessions, modalDrawn: false) && !nav.hasKeys(.quests, modalDrawn: false), "the list has the keys at first")
+        expect(nav.hasKeys(.sessions, modalDrawn: false) && !nav.hasKeys(.detail, modalDrawn: false), "the list has the keys at first")
         expect(!nav.hasKeys(.sessions, modalDrawn: true), "a modal over the page takes them")
         nav.moveArea(.right)
-        expect(nav.area == .quests, "⇧⌘L takes the keys to the right column")
+        expect(nav.area == .detail, "⇧⌘L takes the keys to the right column")
         nav.moveArea(.left)
         expect(nav.area == .sessions, "⇧⌘H takes them back")
         nav.moveArea(.up)
-        expect(nav.area == .quests, "⇧⌘K lands on the column's top panel, from the list too")
+        expect(nav.area == .detail, "⇧⌘K lands on the column's top panel, from the list too")
         nav.moveArea(.left)
         nav.moveArea(.down)
-        expect(nav.area == .quests, "⇧⌘J lands on its bottom panel, the same one while it is alone")
+        expect(nav.area == .detail, "⇧⌘J lands on its bottom panel, the same one while it is alone")
         nav.moveArea(.left)
         nav.moveArea(.right)
-        expect(nav.area == .quests, "⇧⌘L returns to the panel that had the keys last")
-        expect(DashboardArea.column == [.quests], "the column is a stack, today the Quest panel alone")
+        expect(nav.area == .detail, "⇧⌘L returns to the panel that had the keys last")
+        expect(DashboardArea.column == [.detail], "the column is a stack, today the detail pane alone")
+        nav.select("m1")
+        expect(nav.handle(key("j")) == .none && nav.handle(key(nil, keyCode: 36)) == .none && nav.cursorID == "m1", "the pane has no keys: a press is taken and nothing moves or jumps")
+        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves from the pane too")
     }
 
-    private static func questKeysDriveTheQuestLogsListAndOpenAQuest() {
-        let store = QuestLogStore()
-        let quests = (1...3).map { QuestItem(id: "q\($0)", content: "Quest \($0)", types: [], size: "", projectID: "p", projectName: "P") }
-        store.sync(quests: quests, repos: [])
+    private static func rowsShowTwoPullRequestsAndTheRestAsAMoreLine() {
+        let store = DashboardStore(calendar: tokyo)
+        let requests = store.sync(repos: group(masters: ["m"], workers: ["w1"], rev: "r1"), isVisible: true)
+        let rows = (1...5).map { pr($0, watchers: [("m", "2026-12-01T10:00:00Z")]) } + [pr(9, watchers: [("w1", "2026-12-01T10:00:00Z")])]
+        _ = store.apply(rows, for: requests.pullRequests[0])
+        let master = store.page.groups[0].master
+        expect(master.pullRequests.count == 5, "the row keeps every pull request it owns, got \(master.pullRequests.count)")
+        expect(master.visiblePullRequests.map(\.pullRequest.key) == master.pullRequests.prefix(2).map(\.pullRequest.key), "it draws the first two in the sort order")
+        expect(master.morePullRequestsLabel == "+3 more", "and a line for the other three, got \(String(describing: master.morePullRequestsLabel))")
+        expect(store.pane?.pullRequestCount == 5 && store.pane?.pullRequests.count == 5, "the pane lists all five")
+        let worker = store.page.groups[0].workers[0]
+        expect(worker.visiblePullRequests.count == 1 && worker.morePullRequestsLabel == nil, "a row with two or fewer has no more line")
+        let two = DashboardRow(session: master.session, kind: .master, lines: [], runtime: [], pullRequests: Array(master.pullRequests.prefix(2)))
+        expect(two.morePullRequestsLabel == nil && two.visiblePullRequests.count == 2, "exactly two show with no more line")
+        let three = DashboardRow(session: master.session, kind: .master, lines: [], runtime: [], pullRequests: Array(master.pullRequests.prefix(3)))
+        expect(three.morePullRequestsLabel == "+1 more", "three show two and +1 more")
+    }
+
+    private static func summaryCountsEverySessionByStatus() {
+        func session(_ id: String, _ state: String, role: String = "worker", parent: String = "m") -> TrackerSession {
+            TrackerSession(id: id, title: id, repoName: "A", agent: "claude", role: role, state: state, parentID: role == "master" ? "" : parent)
+        }
+        let sessions = [
+            session("m", "done", role: "master"), session("w1", "working"), session("w2", "working"), session("w3", "working"),
+            session("w4", "blocked"), session("w5", "done"), session("w6", "needs-input"),
+        ]
+        let summary = DashboardSummary.make(sessions: sessions)
+        expect(summary.total == 7 && summary.totalLabel == "7 sessions", "the total counts masters and workers, got \(summary.totalLabel)")
+        expect(summary.entries.map(\.label) == ["Working", "Done", "Blocked", "Needs input"], "only statuses with sessions list, in the fixed order, got \(summary.entries.map(\.label))")
+        expect(summary.entries.map(\.count) == [3, 2, 1, 1], "each with its count, got \(summary.entries.map(\.count))")
+        expect(DashboardSummary.make(sessions: [session("m", "working", role: "master")]).totalLabel == "1 session", "one session is singular")
+        expect(DashboardSummary.make(sessions: []).entries.isEmpty && DashboardSummary.make(sessions: []).total == 0, "an empty page lists none")
+        let stopped = TrackerSession(id: "s", title: "s", repoName: "A", agent: "claude", role: "worker", state: "stopped", lifecycle: "stopped", parentID: "m")
+        expect(DashboardSummary.make(sessions: [stopped]).entries.map(\.label) == ["Stopped"], "a stopped session reads Stopped, not its tag's long label")
+        let page = DashboardPage(groups: [DashboardGroup(
+            projectName: "A",
+            master: DashboardRow(session: session("m", "working", role: "master"), kind: .master, lines: [], runtime: [], pullRequests: []),
+            workers: [DashboardRow(session: session("w", "done"), kind: .worker, lines: [], runtime: [], pullRequests: [])]
+        )])
+        expect(page.summary.total == 2 && page.summary.entries.map(\.count) == [1, 1], "the page's summary counts its rows")
+    }
+
+    private static func fOpensTheFilterMenuAndEscClosesItBeforeLeaving() {
+        let store = DashboardStore(calendar: tokyo)
+        _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
+        expect(store.handle(key("f")) == .none && store.filterMenu.isOpen, "f on the sessions list opens the filter menu")
+        expect(store.handle(key("f")) == .none && !store.filterMenu.isOpen, "and closes it again")
+        expect(store.navigator.cursorID == "m", "the cursor stays where it was")
+        _ = store.handle(key("f"))
+        expect(store.handle(key(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "Esc closes an open menu before it leaves the page")
+        expect(store.handle(key(nil, keyCode: 53)) == .leave, "and leaves once it is closed")
         let nav = navigator(["m1"])
-        nav.focus(.quests)
-        let first = store.selectedID
-        expect(first != nil && nav.handle(key("j"), quests: store) == .none && store.selectedID != first, "j moves the Quest Log's selection")
-        expect(nav.handle(key("j", keyCode: 125), quests: store) == .none, "the arrows are not the Quest Log list's keys")
-        let selected = store.selectedID!
-        expect(nav.handle(key(nil, keyCode: 36), quests: store) == .openQuest(selected), "Return opens the selected quest, as a click does")
-        expect(nav.handle(key("o"), quests: store) == .openQuest(selected), "and so does o")
-        expect(nav.handle(key("l"), quests: store) == .none && nav.handle(key(nil, keyCode: 36), quests: store) == .openQuest(selected), "the Quest Log's file row is not for the panel")
-        expect(nav.handle(key("d"), quests: store) == .none && nav.handle(key("e"), quests: store) == .none && nav.handle(key("s"), quests: store) == .none && nav.handle(key(" "), quests: store) == .none && store.markedIDs.isEmpty, "delete, edit, start and mark are the modal's alone")
-        expect(nav.handle(key("/"), quests: store) == .focusFilter, "/ focuses the filter")
-        expect(nav.handle(key("G"), quests: store) == .none && store.selectedID == store.visibleQuests.last?.id, "G goes to the last quest")
-        expect(nav.handle(key(nil, keyCode: 53), quests: store) == .leave, "Esc on the list leaves the page")
-        expect(nav.cursorID == "m1", "the sessions' cursor stays where it was")
+        expect(nav.handle(key("f")) == .toggleFilter, "the navigator reports f for the store")
+        nav.focus(.detail)
+        expect(nav.handle(key("f")) == .none, "f is the sessions list's key, not the pane's")
+        for letter in ["j", "k", "g", "G", "o"] {
+            expect(Keymap.matches(key(letter), .toggleFilterMenu) == false, "\(letter) is not the filter key")
+        }
+        expect(Keymap.Command.toggleDashboard.title == "Battle Report", "the View menu item is named Battle Report")
+    }
+
+    private static func clicksSelectAtOnceAndDoubleClicksJump() {
+        let nav = navigator(["m1", "w1", "m2"])
+        expect(nav.click("w1", count: 1) == .none && nav.cursorID == "w1", "the first click selects the row and does not jump")
+        expect(nav.click("m2", count: 1) == .none && nav.cursorID == "m2", "another row's click moves the cursor there")
+        expect(nav.click("m2", count: 2) == .jump("m2") && nav.cursorID == "m2", "the second click of a double click jumps")
+        expect(nav.click("w1", count: 2) == .jump("w1") && nav.cursorID == "w1", "a double click on another row selects it and jumps to it")
+        nav.focus(.detail)
+        expect(nav.click("m1", count: 1) == .none && nav.area == .sessions && nav.cursorID == "m1", "a click gives the sessions list the keys when it had not")
+        expect(nav.click("gone", count: 2) == .none && nav.cursorID == "m1", "a click on a row the page does not list does nothing")
+        nav.moveArea(.right)
+        _ = nav.click("m2", count: 2)
+        expect(nav.area == .sessions, "a jumping double click takes the keys too")
+    }
+
+    private static func paneFollowsTheCursorAndShowsWhatEachKindShows() {
+        let store = DashboardStore(calendar: tokyo)
+        var repos = group(masters: ["m"], workers: ["w1", "w2"], rev: "r1")
+        let said = date("2026-12-01T00:20:00Z")
+        repos[0].sessions[0].lastMessage = TrackerMessage(text: "**Done.**\n\nSecond paragraph with `code`.\n- one\n- two", at: said)
+        let requests = store.sync(repos: repos, isVisible: true)
+        expect(store.pane?.entry.id == "m" && store.pane?.isMaster == true, "the pane opens on the cursor's session, the first master")
+        let message = { () -> DashboardPaneMessage? in
+            if case .message(let message)? = store.pane?.body { return message }
+            return nil
+        }()
+        expect(message?.paragraphs == ["Done.", "Second paragraph with code. one two"], "a master's pane holds its whole message as plain paragraphs, got \(String(describing: message?.paragraphs))")
+        expect(message?.time == "09:20", "with the message's own time, got \(String(describing: message?.time))")
+        expect(store.pane?.workers.map(\.id) == ["w1", "w2"], "and its workers for the Workers section, in the group's order")
+        _ = store.receive(WorkerFeedPayload(entries: (0..<6).flatMap { (index: Int) -> [WorkerFeedEntry] in
+            [entry(TimeInterval(index * 2), "w1", "say", "line \(index)"), entry(TimeInterval(index * 2 + 1), "w1", "thinking", "hidden \(index)")]
+        }), for: requests.feeds[0])
+        store.navigator.select("w1")
+        expect(store.pane?.entry.id == "w1" && store.pane?.isMaster == false, "the pane follows the cursor onto a worker")
+        expect(store.pane?.workers.isEmpty == true, "a worker's pane has no Workers section")
+        guard case .workerLog(let lines)? = store.pane?.body else {
+            expect(false, "a worker's pane is its Worker Log")
+            return
+        }
+        expect(lines.count == 12 && lines.count > DashboardModel.workerEntryLimit, "it holds more lines than the row's three, got \(lines.count)")
+        expect(lines.contains { $0.kind == .thinking }, "with nothing ticked thinking shows, as in the Worker Log")
+        expect(store.pane?.pullRequests.isEmpty == true && store.pane?.pullRequestCount == 0, "a session with no PRs shows none")
+        if let thinking = WorkerLogAction.allCases.firstIndex(of: .thinking) {
+            store.toggleAction(at: thinking)
+        }
+        if case .workerLog(let ticked)? = store.pane?.body {
+            expect(ticked.allSatisfy { $0.kind == .thinking } && !ticked.isEmpty, "the Action ticks narrow the pane's lines as they do the rows'")
+        }
+        let before = store.revision
+        _ = store.receive(WorkerFeedPayload(entries: [entry(100, "w1", "say", "newer")]), for: requests.feeds[0])
+        expect(store.revision > before, "a read bumps the revision, so the pane redraws")
+        store.navigator.update(rowIDs: [], attachedSessionID: nil)
+        expect(store.pane == nil, "an empty page has no pane")
+    }
+
+    private static func plainTextKeepsParagraphsWithoutLeadingSpace() {
+        expect(DashboardPlainText.paragraphs("  first line\nsecond\n\n\n  Next one  \n") == ["first line second", "Next one"], "paragraphs split on blank lines, with no space before or after any")
+        expect(DashboardPlainText.paragraphs("   \n\n").isEmpty, "blank text has none")
+        expect(DashboardPlainText.paragraphs("# Plan\n\n- a\n- b\n\n```\ncode\n```") == ["Plan", "a b", "code"], "markdown is stripped as on the rows")
     }
 
     private static func cursorAndHoverLooks() {

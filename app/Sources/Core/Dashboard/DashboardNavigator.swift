@@ -1,29 +1,27 @@
 import Foundation
 import Observation
 
-/// The page's keyboard areas: the sessions list at the left and, in the column at the right, the panels stacked top to bottom (today
-/// the Quest panel alone).
+/// The page's keyboard areas: the sessions list at the left and, in the column at the right, the panels stacked top to bottom (today the
+/// detail pane alone).
 public enum DashboardArea: Equatable, Sendable {
     case sessions
-    case quests
+    case detail
 
     /// The right column's panels, top first. ⇧⌘K takes the keys to the first and ⇧⌘J to the last, as they do in the dock.
-    public static let column: [DashboardArea] = [.quests]
+    public static let column: [DashboardArea] = [.detail]
 }
 
-/// What a press on the page asks the App to do. Everything else a press changes (the cursor, the Quest panel's selection and tab) the
-/// navigator has already done.
+/// What a press or a click on the page asks the App to do. Everything else it changes (the cursor, the area with the keys) the navigator
+/// has already done.
 public enum DashboardKeyAction: Equatable, Sendable {
     /// Nothing for the App: the press was taken, or is not the page's. The page swallows every plain key.
     case none
     /// Esc: leave the page.
     case leave
-    /// `/`: put the keys in the Quest panel's filter.
-    case focusFilter
-    /// Return on a session's row: jump to it, as a click does.
+    /// Return on a session's row, or a double click on it: jump to it.
     case jump(String)
-    /// Return or `o` on a quest: open the Quest Log on it, as a click does.
-    case openQuest(String)
+    /// `f` (the Worker Log's filter key) on the sessions list: open or close the Action filter menu. `DashboardStore.handle` acts on it.
+    case toggleFilter
 }
 
 /// How the page looks at its cursor, from one place: the row under it, and the panel its group stands on. The cursor is a pure cursor
@@ -42,8 +40,8 @@ public enum DashboardLook {
 }
 
 /// The page's keyboard state: which area has the keys and where the sessions list's cursor is (one row among every master's and every
-/// worker's, in page order). The keys are the shared list keys (`ListKeyResolver`); the Quest panel borrows the Quest Log's own list
-/// (`QuestLogStore`), so its selection and project tab are that store's. Hover moves nothing here.
+/// worker's, in page order). The keys are the shared list keys (`ListKeyResolver`); the detail pane has none yet and follows the
+/// cursor. Hover moves nothing here.
 ///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
@@ -105,7 +103,7 @@ public final class DashboardNavigator {
         }
     }
 
-    /// Moves the cursor onto a row a click jumped to or the pointer was pressed on.
+    /// Moves the cursor onto a row, as a click on it does.
     public func select(_ id: String) {
         guard rowIDs.contains(id) else {
             return
@@ -113,26 +111,40 @@ public final class DashboardNavigator {
         cursorID = id
     }
 
-    /// Handles a plain key on the page. Esc leaves and `/` goes to the Quest panel's filter, from either area; the rest is the focused
-    /// area's list keys.
-    public func handle(_ press: Keymap.KeyPress, quests: QuestLogStore) -> DashboardKeyAction {
+    /// A click on a session's row. The first click selects at once (the cursor moves there, so the pane follows) and the sessions list
+    /// takes the keys if it had not; a second click of a double click jumps. A click on a row the page does not list does nothing.
+    public func click(_ id: String, count: Int) -> DashboardKeyAction {
+        guard rowIDs.contains(id) else {
+            return .none
+        }
+        if area != .sessions {
+            focus(.sessions)
+        }
+        cursorID = id
+        return count >= 2 ? .jump(id) : .none
+    }
+
+    /// Handles a plain key on the page. Esc leaves, from either area; the rest is the focused area's list keys.
+    public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
         if Keymap.matches(press, .cancel) {
             keys.reset()
             return .leave
         }
-        if Keymap.matches(press, .focusFilter) {
-            focus(.quests)
-            return .focusFilter
-        }
         switch area {
         case .sessions:
             return handleSessions(press)
-        case .quests:
-            return handleQuests(press, store: quests)
+        case .detail:
+            // The pane has no keys yet: the press is taken.
+            keys.reset()
+            return .none
         }
     }
 
     private func handleSessions(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if Keymap.matches(press, .toggleFilterMenu) {
+            keys.reset()
+            return .toggleFilter
+        }
         switch keys.command(for: press, in: Self.sessionKeys) {
         case .move(let delta)?:
             move(by: delta)
@@ -142,31 +154,6 @@ public final class DashboardNavigator {
             cursorID = rowIDs.last ?? cursorID
         case .open?:
             return cursorID.map(DashboardKeyAction.jump) ?? .none
-        default:
-            break
-        }
-        return .none
-    }
-
-    private func handleQuests(_ press: Keymap.KeyPress, store: QuestLogStore) -> DashboardKeyAction {
-        // The panel shows no files, so the Quest Log's file row (h and l) is not for it.
-        if ModalKeys.cycleStep(press) != nil {
-            keys.reset()
-            return .none
-        }
-        // The Quest Log's own list has no open key (its modal opens nothing); the panel opens the quest as a click does.
-        if Keymap.matches(press, .open) || Keymap.matches(press, .openExternal) {
-            keys.reset()
-            return store.selectedID.map(DashboardKeyAction.openQuest) ?? .none
-        }
-        guard let command = store.command(for: press) else {
-            return .none
-        }
-        switch command {
-        case .move, .jumpToTop, .jumpToBottom, .previousTab, .nextTab:
-            _ = store.handle(command)
-        case .focusFilter:
-            return .focusFilter
         default:
             break
         }

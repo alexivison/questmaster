@@ -28,6 +28,8 @@ public struct DashboardRequests: Equatable {
 @Observable
 public final class DashboardStore {
     public private(set) var page = DashboardPage(groups: [])
+    /// Counts rebuilds, so a view of the pane redraws when a feed or pull-request read changed what it shows.
+    public private(set) var revision = 0
     /// The page's keyboard state: the focused area and the sessions list's cursor.
     public let navigator = DashboardNavigator()
     /// The filter dropdown's open state and keyboard-less cursor (the row last ticked).
@@ -51,6 +53,37 @@ public final class DashboardStore {
         self.calendar = calendar
         self.homeDirectory = homeDirectory
         self.appLog = appLog
+    }
+
+    /// The detail pane: the session the keyboard cursor is on. Nil on a page with no rows.
+    public var pane: DashboardPane? {
+        _ = revision
+        guard let id = navigator.cursorID, let entry = page.entries.first(where: { $0.id == id }) else {
+            return nil
+        }
+        var lines: [WorkerChatLine] = []
+        if entry.row.kind == .worker {
+            lines = feeds[entry.row.session.parentID]?.recentLines(
+                forWorker: id, limit: DashboardPane.workerLineLimit, excluding: DashboardModel.excludedActions(ticked: actions)
+            ) ?? []
+        }
+        let workers = entry.row.kind == .master ? (page.groups.first { $0.id == entry.groupID }?.workers ?? []) : []
+        return DashboardPane.make(entry: entry, workerLines: lines, workers: workers, calendar: calendar)
+    }
+
+    /// A plain key on the page. The navigator decides it; this adds what touches the filter menu: `f` opens or closes it, and Esc closes
+    /// an open menu before it would leave the page. What is left for the App comes back (`none` for those two).
+    public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        switch navigator.handle(press) {
+        case .toggleFilter:
+            toggleFilterMenu()
+            return .none
+        case .leave where filterMenu.isOpen:
+            closeFilterMenu()
+            return .none
+        case let action:
+            return action
+        }
     }
 
     public func toggleFilterMenu() {
@@ -171,6 +204,7 @@ public final class DashboardStore {
             workerLines: workerLines,
             calendar: calendar
         )
+        revision &+= 1
         if next != page {
             page = next
         }

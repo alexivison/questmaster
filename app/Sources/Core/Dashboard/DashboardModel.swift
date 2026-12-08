@@ -41,6 +41,18 @@ public struct DashboardRow: Equatable, Identifiable {
 
     /// The pill's text: model and effort, `·` between.
     public var runtimeLabel: String { runtime.joined(separator: " \u{00B7} ") }
+
+    /// A row lists this many pull requests at most; the pane lists them all.
+    public static let pullRequestLimit = 2
+
+    /// The pull requests the row draws: the first `pullRequestLimit` in the Watcher's sort order.
+    public var visiblePullRequests: [PullRequestDisplayRow] { Array(pullRequests.prefix(Self.pullRequestLimit)) }
+
+    /// The line under them when more are left out: `+3 more`. Nil when every pull request shows.
+    public var morePullRequestsLabel: String? {
+        let hidden = pullRequests.count - Self.pullRequestLimit
+        return hidden > 0 ? "+\(hidden) more" : nil
+    }
 }
 
 /// A master's row and its workers' rows under it.
@@ -112,11 +124,10 @@ public enum DashboardModel {
     /// A worker's row shows this many of its newest feed entries at most.
     public static let workerEntryLimit = 3
 
-    /// The log actions a worker's lines leave out, from the app-wide Action ticks. Ticks narrow the lines to the actions they name, as
-    /// they do the Worker Log. With none ticked the Worker Log shows everything, thinking included, but the page keeps thinking out
-    /// until Thinking is ticked: it would otherwise drown the three lines a row has.
+    /// The log actions a worker's lines leave out, from the app-wide Action ticks, exactly as the Worker Log has them: with none ticked
+    /// everything shows, thinking included, and ticks narrow the lines to the actions they name.
     public static func excludedActions(ticked: Set<WorkerLogAction>) -> Set<WorkerLogAction> {
-        ticked.isEmpty ? [.thinking] : Set(WorkerLogAction.allCases).subtracting(ticked)
+        ticked.isEmpty ? [] : Set(WorkerLogAction.allCases).subtracting(ticked)
     }
 
     /// - `repos`: the tracker's, whose order the groups follow. A worker whose master the tracker does not list has no group.
@@ -222,15 +233,13 @@ public enum DashboardModel {
     /// A master's text: its latest message, else its narration, as plain text in one block clamped to the budget. Its time is the
     /// message's own, or the row's last chat time for a narration (the narration itself carries none).
     public static func masterLines(of master: TrackerSession, calendar: Calendar) -> [DashboardTextLine] {
-        let source: String = master.lastMessage?.text ?? master.narration
-        let sentAt: Date? = master.lastMessage?.at ?? master.lastChatAt
-        let text = DashboardPlainText.strip(source)
+        let text = DashboardPlainText.strip(masterSource(of: master))
         guard !text.isEmpty else {
             return []
         }
         let line = WorkerChatLine(
             id: "message-\(master.id)",
-            time: sentAt.map { timeLabel($0, calendar: calendar) } ?? "",
+            time: masterTime(of: master, calendar: calendar),
             agent: master.agent,
             segments: [WorkerChatSegment(text, .normal)],
             workerID: master.id,
@@ -239,6 +248,24 @@ public enum DashboardModel {
             showsName: false
         )
         return [DashboardTextLine(line: line, lineLimit: textLineBudget)]
+    }
+
+    /// A master's latest message in full for the detail pane: its paragraphs as plain text, none clamped, and its time. Nil when it
+    /// has neither a message nor a narration.
+    public static func masterMessage(of master: TrackerSession, calendar: Calendar) -> DashboardPaneMessage? {
+        let paragraphs = DashboardPlainText.paragraphs(masterSource(of: master))
+        guard !paragraphs.isEmpty else {
+            return nil
+        }
+        return DashboardPaneMessage(paragraphs: paragraphs, time: masterTime(of: master, calendar: calendar))
+    }
+
+    private static func masterSource(of master: TrackerSession) -> String {
+        master.lastMessage?.text ?? master.narration
+    }
+
+    private static func masterTime(of master: TrackerSession, calendar: Calendar) -> String {
+        (master.lastMessage?.at ?? master.lastChatAt).map { timeLabel($0, calendar: calendar) } ?? ""
     }
 
     /// A worker's text: its newest entries, at most `workerEntryLimit`, sharing `textLineBudget` lines. Every entry takes one
@@ -256,7 +283,7 @@ public enum DashboardModel {
         return zip(entries, limits).map { DashboardTextLine(line: $0, lineLimit: $1) }
     }
 
-    private static func timeLabel(_ date: Date, calendar: Calendar) -> String {
+    static func timeLabel(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
