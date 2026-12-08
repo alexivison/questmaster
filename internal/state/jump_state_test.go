@@ -184,3 +184,41 @@ func TestTUISwitchingFlagHonorsItsAge(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// A relaunch that stopped the old process and could not start a new one leaves a
+// row that says so, where the switching flag had kept the exit hook from doing it.
+func TestMarkAgentStoppedReplacesAnIdleRowWithTheReason(t *testing.T) {
+	root := setStateRoot(t)
+	id := "qm-mark-stopped"
+	then := time.Now().UTC().Add(-time.Hour)
+	saveAgentPane(t, id, PaneState{
+		Role: "agent", Agent: "claude", State: "idle", Activity: "old", Tool: "Bash", LastKind: "Stop",
+		LastEvent: then, WorkingSince: then, BlockedSince: then, BlockedAlerted: true, LastChatStatus: "done",
+		ActiveSubagents: map[string]string{"a": "x"}, ActiveSubagentStartedAt: map[string]time.Time{"a": then},
+	})
+	now := time.Now().UTC()
+	if err := MarkAgentStoppedAt(root, id, "claude", "the working directory is gone", now); err != nil {
+		t.Fatalf("MarkAgentStoppedAt: %v", err)
+	}
+	ss, err := LoadSessionState(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane := ss.Panes["agent"]
+	if pane.State != "stopped" || pane.Activity != "the working directory is gone" || pane.LastKind != LastKindRelaunchFailed {
+		t.Errorf("pane = %s %q %s, want the stopped row with the reason", pane.State, pane.Activity, pane.LastKind)
+	}
+	if pane.HasBlockedEpisode() || pane.Tool != "" || !pane.WorkingSince.IsZero() || pane.LastChatStatus != "" || len(pane.ActiveSubagents) != 0 {
+		t.Errorf("pane keeps the old run: %+v", pane)
+	}
+	if !pane.LastEvent.Equal(now) {
+		t.Errorf("LastEvent = %v, want %v", pane.LastEvent, now)
+	}
+	log, err := os.ReadFile(SessionStateLogPath(root, id))
+	if err != nil || !strings.Contains(string(log), `"state":"stopped"`) {
+		t.Errorf("state.jsonl = %q, %v; want the stopped event", log, err)
+	}
+	if err := MarkAgentStoppedAt(root, "../escape", "claude", "x", now); err == nil {
+		t.Error("MarkAgentStoppedAt accepted an invalid session ID")
+	}
+}

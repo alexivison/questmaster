@@ -654,8 +654,10 @@ func sessionStartIsCompaction(source string) bool {
 // back to "Starting…". Only working/blocked count as "already mid-session"
 // here: "", "starting", "done" and "stopped" must still let "starting"
 // through, since a resumed session's PaneState.State carries over from
-// before the resume (continue.go doesn't reset it) and a genuine resume's
-// SessionStart has to be able to move it off "done"/"stopped".
+// before the resume and a genuine resume's SessionStart has to be able to move
+// it off "done"/"stopped". Continue seeds "starting" before it launches an
+// agent (state.SeedAgentStartingAt), so a session that stopped with no exit hook
+// does not come back as "working" or "blocked" and have its first start dropped.
 //
 // A row a jump marked blocked because its TUI never opened its inbox
 // (state.LastKindTUIDialogWait) is the exception: the TUI's first SessionStart

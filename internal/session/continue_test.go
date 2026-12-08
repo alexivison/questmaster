@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -348,4 +349,132 @@ func TestCascadeWorkers_MissingVsCorruptManifest(t *testing.T) {
 			t.Error("already-running worker should not appear in failed list")
 		}
 	}
+}
+
+// writeAgentRow records the state a hook last left the agent pane in.
+func writeAgentRow(t *testing.T, svc *Service, id, paneState string) {
+	t.Helper()
+	now := time.Now().Add(-time.Hour).UTC()
+	err := state.UpdateAndLogAt(svc.Store.Root(), id, &state.StateEvent{Ts: now, Action: "test"}, func(ss *state.SessionState) bool {
+		ss.Panes["agent"] = state.PaneState{
+			Role: "agent", Agent: "claude", State: paneState, Activity: "old", LastKind: "UserPromptSubmit",
+			LastEvent: now, WorkingSince: now, BlockedSince: now, LastWorkActivity: now,
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func agentRow(t *testing.T, svc *Service, id string) state.PaneState {
+	t.Helper()
+	ss, err := state.LoadSessionStateAt(svc.Store.Root(), id)
+	if err != nil || ss == nil {
+		t.Fatalf("session state = %v, %v", ss, err)
+	}
+	return ss.Panes["agent"]
+}
+
+// rowAtLaunch records the agent row as it stands when the agent's launch command
+// reaches tmux (the first respawn-pane after the call), so a test can check the
+// seed came before the process.
+func rowAtLaunch(t *testing.T, svc *Service, runner *mockRunner, id string) *string {
+	t.Helper()
+	var seen string
+	runner.fn = func(ctx context.Context, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "respawn-pane" && seen == "" {
+			seen = agentRow(t, svc, id).State
+		}
+		return runner.defaultHandler(ctx, args...)
+	}
+	return &seen
+}
+
+// A session that stopped with no exit hook (a reboot, a killed agent) keeps the row
+// it had. The resumed agent's own start hook is dropped for a working or blocked
+// row, so Continue seeds "starting" itself, before the process launches.
+func TestContinueSeedsTheRowBeforeLaunchingTheAgent(t *testing.T) {
+	for _, prior := range []string{"working", "blocked"} {
+		t.Run("stopped session, "+prior+" row", func(t *testing.T) {
+			setTestStateRoot(t, t.TempDir())
+			svc, runner := setupService(t)
+			id := "qm-seed-" + prior
+			createTestManifest(t, svc.Store, id, "seeded", t.TempDir(), "")
+			writeAgentRow(t, svc, id, prior)
+			atLaunch := rowAtLaunch(t, svc, runner, id)
+
+			if _, err := svc.Continue(t.Context(), id); err != nil {
+				t.Fatalf("Continue: %v", err)
+			}
+			if !runner.sessions[id] {
+				t.Fatal("the session was not relaunched")
+			}
+			if *atLaunch != "starting" {
+				t.Errorf("row = %q when the agent launched, want it seeded before", *atLaunch)
+			}
+			pane := agentRow(t, svc, id)
+			if pane.State != "starting" || !pane.WorkingSince.IsZero() || !pane.BlockedSince.IsZero() || pane.HasBlockedEpisode() {
+				t.Errorf("row = %s working %v blocked %v, want a fresh starting row", pane.State, pane.WorkingSince, pane.BlockedSince)
+			}
+		})
+	}
+
+	t.Run("dead pane restarted", func(t *testing.T) {
+		setTestStateRoot(t, t.TempDir())
+		svc, runner := setupService(t)
+		started, err := svc.Start(t.Context(), StartOpts{Cwd: t.TempDir(), ResumeIDs: map[string]string{"claude": "resume-1"}})
+		if err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		id := started.SessionID
+		writeAgentRow(t, svc, id, "working")
+		runner.deadPanes[runner.sessionPane(id)] = "137"
+		atLaunch := rowAtLaunch(t, svc, runner, id)
+
+		result, err := svc.Continue(t.Context(), id)
+		if err != nil || !result.Respawned {
+			t.Fatalf("Continue = %+v, %v; want the dead agent respawned", result, err)
+		}
+		if *atLaunch != "starting" {
+			t.Errorf("row = %q when the agent launched, want it seeded before", *atLaunch)
+		}
+		pane := agentRow(t, svc, id)
+		if pane.State != "starting" || !pane.WorkingSince.IsZero() || !pane.BlockedSince.IsZero() {
+			t.Errorf("row = %s working %v blocked %v, want a fresh starting row", pane.State, pane.WorkingSince, pane.BlockedSince)
+		}
+	})
+
+	t.Run("a live agent's row is left alone", func(t *testing.T) {
+		setTestStateRoot(t, t.TempDir())
+		svc, _ := setupService(t)
+		started, err := svc.Start(t.Context(), StartOpts{Cwd: t.TempDir(), ResumeIDs: map[string]string{"claude": "resume-1"}})
+		if err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		writeAgentRow(t, svc, started.SessionID, "working")
+
+		if result, err := svc.Continue(t.Context(), started.SessionID); err != nil || !result.Reattach || result.Respawned {
+			t.Fatalf("Continue = %+v, %v; want a plain reattach", result, err)
+		}
+		if pane := agentRow(t, svc, started.SessionID); pane.State != "working" || pane.WorkingSince.IsZero() {
+			t.Errorf("row = %+v, want the live agent's working row untouched", pane)
+		}
+	})
+
+	t.Run("a shell session gets no row", func(t *testing.T) {
+		setTestStateRoot(t, t.TempDir())
+		svc, _ := setupService(t)
+		setMissingAgentRegistry(t, svc)
+		id := "qm-seed-shell"
+		if err := svc.Store.Create(state.Manifest{TmuxServer: "questmaster", SessionID: id, Cwd: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Continue(t.Context(), id); err != nil {
+			t.Fatalf("Continue shell: %v", err)
+		}
+		if ss, err := state.LoadSessionStateAt(svc.Store.Root(), id); err != nil || ss != nil {
+			t.Errorf("session state = %+v, %v; want none for a shell", ss, err)
+		}
+	})
 }

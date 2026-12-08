@@ -15,13 +15,14 @@ both until the launcher's inbox is open (`waitForInbox`, bounded at 10 s, a time
 and then finds the mode the other left. The switch takes only the worker's own lifecycle lock, as
 a running jump does, and never the handoff lock: a new launch ID needs the exclusive handoff lock, which
 comes before the delivery lock, so the switch keeps the session's launch ID
-(`respawnAgent(..., rotateLaunch=false)`).
+(`prepareRespawn(..., rotateLaunch=false)`).
 
 Refusals (`session.ErrReturnRefused`, each with its reason): a master or plain terminal; a worker
 that is already headless; a harness with no headless mode; a pending handoff that holds the worker or a staged handoff
 note; a stopped worker (Continue resumes it as a TUI); a state that is not `idle` or `done` (a
 `starting` row that has been quiet for 15 s counts as idle, as the tracker folds it, so a TUI that
-has been up that long qualifies); and a screen that is not an empty input box.
+has been up that long qualifies); a screen that is not an empty input box; and a launch that cannot
+start (step 4: binary missing, harness disabled, working directory gone), checked before the TUI is stopped.
 
 1. **Screen check** (`tuiscreen.Refusal`, a `capture-pane -p -e` of the visible screen): Claude's
    input box is one `❯` line between the last two full-width `─` rules (Claude puts the session's name in the upper one, which a rule may carry), Pi's is the empty editor
@@ -40,16 +41,23 @@ has been up that long qualifies); and a screen that is not an empty input box.
    (`actual_model`, `actual_reasoning_effort`) replaces the launch request in the manifest, and so
    in the relaunch and in every later Continue; an effort the harness lists as unsupported for the
    model is dropped. What the record does not say stays as it was.
-4. **Stop the TUI** (`relaunchHeadless`): the switching flag (`state.MarkTUISwitching`) keeps the
+4. **Prepare the launch** (`prepareRespawn`), while the TUI is still alive: the saved launch
+   (`buildSavedLaunch`: binary not found, harness disabled in Settings), the resume-id check, the working
+   directory (`savedCwd`), the harness's launch assets and a private runtime dir for a legacy manifest. A
+   failure is a refusal (`ErrReturnRefused`, so the daemon job treats it like any other) and nothing
+   has touched the pane: the TUI keeps running.
+5. **Stop the TUI** (`relaunchHeadless`): the switching flag (`state.MarkTUISwitching`) keeps the
    TUI's exit hook from marking the row `stopped`; remain-on-exit, an inert `exit 0` respawn, then a
    wait for the old pane process to exit (killed by PID after 5 s). The flag is left to expire (30 s)
    rather than cleared, since the old process's hook may run after the respawn.
-5. **Launch** `respawnAgent` with mode `headless`: the saved launch (`buildSavedLaunch`) resumes the
+6. **Launch** (`commitRespawn`) with mode `headless`: the saved launch resumes the
    conversation with the same prompt, instructions, model and effort flags, and records the mode.
-6. **Record**: the row is seeded `starting`, and a `mode` feed entry is written.
+7. **Record**: the row is seeded `starting`, and a `mode` feed entry is written.
 
-A failure after the TUI has stopped leaves the manifest at `tui` with a dead pane, which Continue
-resumes as a TUI.
+A failure after the TUI has stopped (steps 5 and 6) leaves the manifest at `tui` with a dead pane, which
+Continue resumes as a TUI. The row would read `idle`, since the switching flag kept the TUI's exit hook
+from stopping it, so `relaunchHeadless` marks it `stopped` with the error as its activity
+(`state.MarkAgentStoppedAt`, last kind `RelaunchFailed`) and adds an `Error: ...` message to the feed.
 
 ## The daemon job
 
@@ -82,3 +90,11 @@ event field is `chat_reason`). `qm chat --text` and `qm read` print "[Mode] Swit
 "[Mode] Returned to headless (idle)"; a Pi worker's `qm read` returns Pi's own recent lines, which carry
 no switches, so the newest five mode entries follow them (`message.recentSideEntries`, which adds thinking entries). It is additive: no protocol bump, and a decoder that does not
 know the kind drops it.
+
+## Continue seeds the row
+
+A Continue that starts an agent process (the slow path, and the restart of an exited agent in a live pane) seeds
+the agent's row `starting` first (`seedStarting`, which is `state.SeedAgentStartingAt`): a stop with no exit hook
+(reboot, tmux crash, SIGKILL) leaves the row `working` or `blocked`, and the resumed agent's own start hook is
+dropped for such a row (`suppressSpuriousStartingRegression`). A reattach to a live agent and a shell seed nothing;
+a seed failure is logged and does not fail the Continue.

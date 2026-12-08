@@ -34,6 +34,8 @@ func TestHookClaudeSessionStartSourceDecidesState(t *testing.T) {
 		{"compact keeps blocked", "blocked", "compact", "blocked", compactActivity},
 		{"compact keeps working", "working", "compact", "working", compactActivity},
 		{"resume from done starts", "done", "resume", "starting", "started"},
+		// What Continue leaves for the resumed agent's own start hook.
+		{"resume on a row Continue seeded starts", "starting", "resume", "starting", "started"},
 		{"clear from done starts", "done", "clear", "starting", "started"},
 		{"startup from empty starts", "", "startup", "starting", "started"},
 		{"absent source from done starts", "done", nil, "starting", "started"},

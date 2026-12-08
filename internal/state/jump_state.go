@@ -88,6 +88,52 @@ func SeedAgentStartingAt(root, id, agentName string, now time.Time) error {
 	})
 }
 
+// LastKindRelaunchFailed is the LastKind of the stopped row MarkAgentStoppedAt
+// leaves when a relaunch failed after the old process had been stopped.
+const LastKindRelaunchFailed = "RelaunchFailed"
+
+// MarkAgentStoppedAt marks the agent pane stopped, with activity (the reason) as
+// its text, for a worker whose process a relaunch stopped and could not replace.
+// Hooks cannot say it: the switching flag kept the old process's exit hook from
+// marking the row, and the new process never started, so a row left alone would
+// read as an idle worker whose pane is dead. It clears the working and blocked
+// bookkeeping, as a stop does, and logs one "stopped" event. The next hook from a
+// process that does start (a Continue) overwrites it.
+func MarkAgentStoppedAt(root, id, agentName, activity string, now time.Time) error {
+	if !IsValidSessionID(id) {
+		return fmt.Errorf("invalid session id: %q", id)
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	now = now.UTC()
+	return withStateLock(root, id, func() error {
+		ss, err := loadOrResetSessionStateLocked(root, id)
+		if err != nil {
+			return err
+		}
+		pane := ss.Panes["agent"]
+		ClearRunningTools(&pane)
+		pane.Role, pane.Agent = "agent", agentName
+		pane.State, pane.Activity, pane.Tool, pane.LastKind = "stopped", activity, "", LastKindRelaunchFailed
+		pane.BlockedSince, pane.BlockedAlerted = time.Time{}, false
+		pane.WorkingSince, pane.LastWorkActivity, pane.InactivityAlerted = time.Time{}, time.Time{}, false
+		pane.ActiveSubagents, pane.ActiveSubagentStartedAt = nil, nil
+		pane.LastEvent, pane.Seq = now, now.UnixNano()
+		// The next turn's own status entry must not be skipped as a repeat.
+		pane.LastChatStatus = ""
+		ss.Panes["agent"] = pane
+		ss.SeenAt = now
+		ev := StateEvent{
+			Ts: now, Agent: agentName, Role: "agent", Action: "stopped",
+			State: "stopped", Activity: activity, Kind: LastKindRelaunchFailed,
+		}
+		appendErr := appendSessionEvent(root, id, ev)
+		writeErr := writeSessionStateLocked(root, id, ss)
+		return errors.Join(appendErr, writeErr)
+	})
+}
+
 // MarkTUIWaitingOnDialogAt marks a jumped worker's row blocked, with activity as
 // its text, because its TUI did not open its inbox in the time a jump waits: the
 // usual cause is a dialog in its pane (Claude's workspace-trust prompt for a
