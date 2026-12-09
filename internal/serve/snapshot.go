@@ -210,6 +210,9 @@ type ExchangeRow struct {
 type LastMessageRow struct {
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
+	// Final is true when the text is the agent's turn-end reply and false while it is a mid-turn message. Always sent: a client
+	// that finds it missing is talking to a daemon that does not mark them, and takes the text as final.
+	Final bool `json:"final"`
 }
 
 // PullRequestCounts totals the known git states of a master's watched PRs, including its workers' watches.
@@ -509,7 +512,7 @@ func sameLastMessage(a, b *LastMessageRow) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
-	return a.Text == b.Text && a.At.Equal(b.At)
+	return a.Text == b.Text && a.At.Equal(b.At) && a.Final == b.Final
 }
 
 func sameExchange(a, b *ExchangeRow) bool {
@@ -771,7 +774,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			result = sessionactivity.FromState(ss, row.Agent)
 		} else {
 			stopped := sessionactivity.FromState(ss, "")
-			result = sessionactivity.Result{State: "stopped", Narration: stopped.Narration, LastMessage: stopped.LastMessage, LastMessageAt: stopped.LastMessageAt, ConversationAt: stopped.ConversationAt}
+			result = sessionactivity.Result{State: "stopped", Narration: stopped.Narration, LastMessage: stopped.LastMessage, LastMessageAt: stopped.LastMessageAt, LastMessageFinal: stopped.LastMessageFinal, ConversationAt: stopped.ConversationAt}
 		}
 		var running *state.RunningTool
 		if row.Status == "active" {
@@ -1084,7 +1087,7 @@ func lastMessageRow(result sessionactivity.Result) *LastMessageRow {
 	if result.LastMessage == "" {
 		return nil
 	}
-	return &LastMessageRow{Text: state.LastMessagePreview(result.LastMessage), At: result.LastMessageAt.UTC()}
+	return &LastMessageRow{Text: state.LastMessagePreview(result.LastMessage), At: result.LastMessageAt.UTC(), Final: result.LastMessageFinal}
 }
 
 func exchangeRow(result sessionactivity.Result) *ExchangeRow {

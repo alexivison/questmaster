@@ -5,7 +5,7 @@ import SwiftUI
 
 /// One entry of a master's chat in the pane's Log (the v8 design): the user's words are a bubble across the content width, and under it, right-aligned,
 /// the time, behind the receipt mark when there is one (sending, sent, queued, taken; a refused send's bubble and mark take the Blocked
-/// colour), then the Questmaster Q avatar; the agent's reply is italic text across the content width, and under it, left-aligned, the master's
+/// colour), then the Questmaster Q avatar; the agent's reply is upright text across the content width (its mid-turn message, the one live entry, italic and dimmer), and under it, left-aligned, the master's
 /// class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
 /// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardPaneColumn`, `DashboardLogArea`).
 struct DashboardChatEntryView: View, Equatable {
@@ -40,7 +40,7 @@ struct DashboardChatEntryView: View, Equatable {
 
     private var agentEntry: some View {
         VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
-            DashboardChatMarkdown(text: item.text, role: .agent)
+            DashboardChatMarkdown(text: item.text, role: .agent, thinking: item.isThinking)
                 .padding(.horizontal, DashboardLayout.chatTextInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(alignment: .center, spacing: DashboardLayout.chatAgentTimeGap) {
@@ -98,17 +98,19 @@ struct DashboardChatUserAvatar: View {
     }
 }
 
-/// One entry's text as Markdown, in the dock's own text style: the agent's italic, the user's upright. The parse happens once per text
+/// One entry's text as Markdown, in the dock's own text style: upright, except the master's mid-turn message, which is italic and dimmer. The parse happens once per text
 /// and role, not per frame.
 struct DashboardChatMarkdown: View {
     let text: String
     let role: ConversationRole
     /// A user message not yet sent: the meta step of the text greys instead of the body step (`DashboardReceipt.dimsText`).
     var dimmed = false
+    /// The master's mid-turn message: italic and in the dimmer grey, where a turn-end reply is upright.
+    var thinking = false
 
     var body: some View {
         Markdown(DashboardChatMarkdownCache.content(for: text))
-            .markdownTheme(DashboardChatDesign.theme(for: role, dimmed: dimmed))
+            .markdownTheme(DashboardChatDesign.theme(for: role, dimmed: dimmed, thinking: thinking))
             .textSelection(.enabled)
     }
 }
@@ -146,12 +148,16 @@ enum DashboardChatDesign {
     static let codePadding = Space.row
     static let codeRadius = Token.Radius.hairline
 
-    static func theme(for role: ConversationRole, dimmed: Bool = false) -> Theme {
-        role == .agent ? agent : (dimmed ? userDimmed : user)
+    static func theme(for role: ConversationRole, dimmed: Bool = false, thinking: Bool = false) -> Theme {
+        if thinking {
+            return agentThinking
+        }
+        return role == .user && dimmed ? userDimmed : upright
     }
 
-    private static let agent = theme(italic: true, color: AppPalette.muted.swiftUI)
-    private static let user = theme(italic: false, color: AppPalette.muted.swiftUI)
+    /// A turn-end reply and the user's words: upright, in the body grey.
+    private static let upright = theme(italic: false, color: AppPalette.muted.swiftUI)
+    private static let agentThinking = theme(italic: true, color: AppPalette.dim.swiftUI)
     private static let userDimmed = theme(italic: false, color: AppPalette.dim.swiftUI)
 
     private static func theme(italic: Bool, color: Color) -> Theme {

@@ -45,6 +45,18 @@ struct ContractFixtureTests {
         expect(session.narration == "It seems that something is still ...", "tracker narration did not decode")
         expect(session.lastMessage?.text == "The tests pass.\n\nI will open the PR next.", "the tracker row's last_message text did not decode, newlines included")
         expect(session.lastMessage?.at == ISO8601DateFormatter().date(from: "2026-06-19T04:19:00Z"), "the tracker row's last_message time did not decode")
+        expect(session.lastMessage?.isFinal == false, "the tracker row's last_message final flag (false: a mid-turn message) did not decode")
+        let oldDaemonRow = try JSONSerialization.jsonObject(with: fixtureData("tracker_payload.json")) as? [String: Any]
+        if var sessions = oldDaemonRow?["sessions"] as? [[String: Any]], var message = sessions.first?["last_message"] as? [String: Any] {
+            message.removeValue(forKey: "final")
+            sessions[0]["last_message"] = message
+            var payload = oldDaemonRow ?? [:]
+            payload["sessions"] = sessions
+            let old = try JSONDecoder().decode(TrackerSnapshot.self, from: JSONSerialization.data(withJSONObject: payload))
+            expect(old.repos.first?.sessions.first?.lastMessage?.isFinal == true, "a last_message with no final flag (an older daemon) reads as final: nothing is claimed mid-turn")
+        } else {
+            fail("the tracker fixture has no last_message to strip")
+        }
         expect(DashboardPlainText.strip(session.lastMessage?.text ?? "") == "The tests pass. I will open the PR next.", "the contract's last_message shows on the Dashboard as one plain paragraph")
         expect(session.conversationAt == ISO8601DateFormatter().date(from: "2026-06-19T04:19:00Z"), "the tracker row's conversation_at did not decode")
         expect(session.piProgress.isEmpty, "missing Pi progress should decode as empty")

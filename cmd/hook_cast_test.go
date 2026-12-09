@@ -48,6 +48,24 @@ func TestAddChatEntryCapsNarrationToOneTrackerLine(t *testing.T) {
 	}
 }
 
+func TestAddChatEntryMarksOnlyAMessageFinal(t *testing.T) {
+	t.Parallel()
+	pane := state.PaneState{}
+	event := &state.StateEvent{Ts: time.Unix(1, 0)}
+	addChatEntryAt(event, &pane, "say", "mid-turn", time.Time{})
+	if pane.LastMessageFinal {
+		t.Fatal("a say is marked final")
+	}
+	addChatEntryAt(event, &pane, "message", "turn end", time.Time{})
+	if !pane.LastMessageFinal {
+		t.Fatal("a message is not marked final")
+	}
+	addChatEntryAt(event, &pane, "say", "next turn", time.Time{})
+	if pane.LastMessageFinal {
+		t.Fatal("the next turn's say kept the final mark")
+	}
+}
+
 func TestAddChatEntryKeepsLastMessageNewlinesAndCapsIt(t *testing.T) {
 	t.Parallel()
 	pane := state.PaneState{}

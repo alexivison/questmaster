@@ -95,25 +95,24 @@ struct DashboardPaneColumn: Layout {
     }
 }
 
-/// The Log's body: its entries stand at the foot of the area with the newest just above the message field, the room above them empty while
-/// they are few, and the oldest cut at the area's top edge, fading in over `DashboardLayout.logFadeHeight`. The entries are laid out whole
-/// (they are plain stacks, never lazy) and clipped; the area has the height the column gave it.
+/// The Log's body: a scroll view of its entries that opens at the bottom, with the newest just above the message field and the room above
+/// them empty while they are few. It stays pinned to the bottom as entries arrive or the live one grows, until the user scrolls up; it then
+/// holds that place, and scrolling back down pins again (`WorkerChatBottomFollower`, the Worker Log's). The top edge fades over
+/// `DashboardLayout.logFadeHeight` while entries lie above it, the bottom over the list fade while some lie below. The entries are plain stacks, never
+/// lazy, so their wrapped heights are exact; the scroll view has the height the column gave it, and the pane's own scroll (the column, when its
+/// sections leave the Log less than `logMinHeight`) is the one outside it. It scrolls by pointer and trackpad only: the pane's keys
+/// (`DashboardPaneScroller`) move the column.
 struct DashboardLogArea<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        Color.clear
-            .overlay(alignment: .bottomLeading) {
+        GeometryReader { viewport in
+            ListScrollView(fadesTopWhileScrolled: true, scrolledTopFadeHeight: DashboardLayout.logFadeHeight) {
                 content()
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(WorkerChatBottomFollower())
+                    .frame(minHeight: viewport.size.height, alignment: .bottom)
             }
-            .clipped()
-            .mask {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [AppPalette.mask.swiftUI.opacity(0), AppPalette.mask.swiftUI], startPoint: .top, endPoint: .bottom)
-                        .frame(height: DashboardLayout.logFadeHeight)
-                    AppPalette.mask.swiftUI
-                }
-            }
+        }
     }
 }

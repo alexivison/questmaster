@@ -7,6 +7,8 @@ struct ListScrollView<Content: View>: View {
     var topFadeHeight: CGFloat = 0
     /// The top edge also fades, over `Space.item`, while rows lie above it (the Battle Report's lists).
     var fadesTopWhileScrolled = false
+    /// How tall that top fade is.
+    var scrolledTopFadeHeight: CGFloat = Space.item
     @ViewBuilder var content: () -> Content
 
     @State private var moreAbove = false
@@ -30,7 +32,7 @@ struct ListScrollView<Content: View>: View {
                         .frame(height: topFadeHeight)
                 } else if fadesTopWhileScrolled && moreAbove {
                     LinearGradient(colors: [.clear, opaque], startPoint: .top, endPoint: .bottom)
-                        .frame(height: Space.item)
+                        .frame(height: scrolledTopFadeHeight)
                 }
                 opaque
                 if moreBelow {

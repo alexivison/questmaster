@@ -286,16 +286,22 @@ private struct WireCompacting: Decodable {
 public struct TrackerMessage: Equatable {
     public var text: String
     public var at: Date
+    /// True when the message is the agent's turn-end reply, false while it is a mid-turn message (the row's `last_message.final`; a
+    /// daemon before it sends none, so every message reads as mid-turn).
+    public var isFinal: Bool
 
-    public init(text: String, at: Date) {
+    public init(text: String, at: Date, isFinal: Bool = false) {
         self.text = text
         self.at = at
+        self.isFinal = isFinal
     }
 }
 
 private struct WireMessage: Decodable {
     let text: String
     let at: String
+    /// Absent from a daemon that does not mark turn-end replies; the new one always sends it.
+    let final: Bool?
 }
 
 /// The part of a row's `health` object the tracker reads; the rest of it is for other clients.
@@ -541,7 +547,7 @@ public struct TrackerSession: Decodable, Equatable {
         }
         let wireMessage = try? container.decodeIfPresent(WireMessage.self, forKey: .last_message)
         lastMessage = wireMessage.flatMap { wire in
-            TrackerSession.parseInstant(wire.at).map { TrackerMessage(text: wire.text, at: $0) }
+            TrackerSession.parseInstant(wire.at).map { TrackerMessage(text: wire.text, at: $0, isFinal: wire.final ?? true) }
         }
         conversationAt = TrackerSession.parseInstant(try? container.decodeIfPresent(String.self, forKey: .conversation_at))
         let wireCompacting = try? container.decodeIfPresent(WireCompacting.self, forKey: .compacting)

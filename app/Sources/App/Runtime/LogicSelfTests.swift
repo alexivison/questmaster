@@ -356,6 +356,7 @@ enum LogicSelfTests {
         ("testWorkerChatTrimAndResizeEndARunningFade", testWorkerChatTrimAndResizeEndARunningFade),
         ("testWorkerChatLiveScrollCancelsGlide", testWorkerChatLiveScrollCancelsGlide),
         ("testWorkerChatTrimWithWrappedRowsSkipsGlide", testWorkerChatTrimWithWrappedRowsSkipsGlide),
+        ("testDashboardLogAreaScrollsAndFollowsItsBottom", testDashboardLogAreaScrollsAndFollowsItsBottom),
         ("testWorkerChatHostedArrivalGlidesAndFades", testWorkerChatHostedArrivalGlidesAndFades),
         ("testWorkerChatShortFeedArrivalFadesAndLifts", testWorkerChatShortFeedArrivalFadesAndLifts),
         ("testWorkerChatRowsGrowingBeforeTheDocumentKeepTheMaskOverTheirFade", testWorkerChatRowsGrowingBeforeTheDocumentKeepTheMaskOverTheirFade),
@@ -13720,6 +13721,54 @@ enum LogicSelfTests {
 
         hosting.rootView = wrappedFeed(count: 23, revision: 3, trimCount: 1, appended: true)
         try expect(waitUntil { hasGlide(documentView) }, "an arrival after the trim should glide")
+    }
+
+    /// The Battle Report's Log: it opens at the bottom (the newest), a replaced live entry keeps it pinned while the user is at the bottom,
+    /// holds the user's place once they scroll up, and scrolling back down pins it again.
+    private static func testDashboardLogAreaScrollsAndFollowsItsBottom() throws {
+        func log(_ live: String) -> some View {
+            DashboardLogArea {
+                VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
+                    ForEach(0..<30, id: \.self) { index in
+                        Text("entry \(index)").frame(height: 40)
+                    }
+                    Text(live)
+                }
+            }
+            .frame(width: 300, height: 200)
+        }
+        let hosting = NSHostingView(rootView: log("thinking"))
+        let window = HeadlessWindow(size: CGSize(width: 300, height: 200))
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        try expect(waitUntil { descendant(NSScrollView.self, in: hosting) != nil }, "the Log should host a scroll view")
+        guard let scrollView = descendant(NSScrollView.self, in: hosting),
+              let follower = descendant(WorkerChatBottomFollowerView.self, in: hosting),
+              let documentView = scrollView.documentView else {
+            throw TestFailure("the Log should host a scroll view and its follower")
+        }
+        holdMotion(scrollView, true)
+        let origin = { scrollView.contentView.bounds.origin.y }
+        let bottom = { documentView.frame.height - scrollView.contentView.bounds.height }
+        try expect(waitUntil { documentView.frame.height > scrollView.contentView.bounds.height }, "the entries should overflow the Log")
+        try expect(waitUntil { abs(origin() - bottom()) < 1 }, "the Log should open at its bottom, got \(origin()) of \(bottom())")
+
+        hosting.rootView = log("thinking, replaced by a longer one\nwith a second line\nand a third")
+        try expect(waitUntil { abs(origin() - bottom()) < 1 && documentView.frame.height > 1400 }, "a longer live entry keeps the Log at its bottom")
+
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 300))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        follower.sync(scrollView)
+        try expect(!follower.isFollowing, "scrolling up should stop following")
+        hosting.rootView = log("thinking, replaced again by a much longer one\nwith more\nand more\nlines\nstill")
+        try expect(waitUntil { documentView.frame.height > 1430 }, "the live entry should have grown")
+        try expect(abs(origin() - 300) < 1, "a replaced live entry must not move a user who scrolled up, got \(origin())")
+
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: bottom()))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        follower.sync(scrollView)
+        try expect(follower.isFollowing, "scrolling back to the bottom should pin again")
     }
 
     /// Every third entry wraps to several lines at the 300pt test width, unless `wraps` is false. The line count
