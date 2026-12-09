@@ -51,8 +51,11 @@ public final class DashboardStore {
     @ObservationIgnored private var feeds: [String: WorkerChatStore] = [:]
     @ObservationIgnored private var pullRequestStores: [String: PullRequestStore] = [:]
     @ObservationIgnored private var messages = DashboardMessageCache()
+    @ObservationIgnored private var conversations = DashboardConversationCache()
     /// Runs a read of a master's whole message; the App sets it (`DashboardController`).
     @ObservationIgnored public var onMessageRequest: ((LastMessageRequest) -> Void)?
+    /// Runs a read of a master's conversation; the App sets it (`DashboardController`).
+    @ObservationIgnored public var onConversationRequest: ((ConversationRequest) -> Void)?
     /// Runs a `session.send` for the session's draft; the App sets it (`DashboardController`) and answers with `compose.finish`.
     @ObservationIgnored public var onSendRequest: ((String, ServeMutationRequest) -> Void)?
     @ObservationIgnored private var repos: [TrackerRepo] = []
@@ -63,7 +66,7 @@ public final class DashboardStore {
         self.calendar = calendar
         self.homeDirectory = homeDirectory
         self.appLog = appLog
-        navigator.onCursorChange = { [weak self] in self?.requestMessageIfNeeded() }
+        navigator.onCursorChange = { [weak self] in self?.requestReadsIfNeeded() }
     }
 
     /// The detail pane: the session the keyboard cursor is on. Nil on a page with no rows.
@@ -80,7 +83,8 @@ public final class DashboardStore {
         }
         let workers = entry.row.kind == .master ? (page.groups.first { $0.id == entry.groupID }?.workers ?? []) : []
         return DashboardPane.make(
-            entry: entry, workerLines: lines, workers: workers, fullMessage: messages.message(for: entry.row.session), calendar: calendar
+            entry: entry, workerLines: lines, workers: workers, fullMessage: messages.message(for: entry.row.session),
+            conversation: conversations.entries(for: entry.row.session), calendar: calendar
         )
     }
 
@@ -95,14 +99,31 @@ public final class DashboardStore {
         messages.fail(error)
     }
 
-    /// Asks for the whole message the selected master needs, if it needs one.
-    private func requestMessageIfNeeded() {
-        guard isVisible, let id = navigator.cursorID,
-              let row = page.entries.first(where: { $0.id == id })?.row,
-              let request = messages.next(for: row.session) else {
+    /// A master's conversation read came back.
+    public func receive(_ payload: ConversationPayload, for request: ConversationRequest) {
+        conversations.receive(payload, for: request)
+        revision &+= 1
+    }
+
+    /// A conversation read failed; the pane keeps what it held, or falls back to the latest message (a daemon that does not know the method
+    /// is not asked again).
+    public func fail(_ request: ConversationRequest, error: Error) {
+        conversations.fail(error)
+        requestReadsIfNeeded()
+    }
+
+    /// Asks for what the selected master needs: its conversation when its row says it has one, and the whole latest message only where the
+    /// conversation is not to be had (a daemon without the method, or a row with no conversation yet).
+    private func requestReadsIfNeeded() {
+        guard isVisible, let id = navigator.cursorID, let row = page.entries.first(where: { $0.id == id })?.row else {
             return
         }
-        onMessageRequest?(request)
+        if let request = conversations.next(for: row.session) {
+            onConversationRequest?(request)
+        }
+        if conversations.unsupported || row.session.conversationAt == nil, let request = messages.next(for: row.session) {
+            onMessageRequest?(request)
+        }
     }
 
     /// A plain key on the page. The navigator decides it; this adds what touches the filter menu: `f` opens or closes it, and Esc closes
@@ -206,6 +227,7 @@ public final class DashboardStore {
         let live = Set(masterIDs)
         feeds = feeds.filter { live.contains($0.key) }
         messages.keep(live)
+        conversations.keep(live)
         pullRequestStores = pullRequestStores.filter { live.contains($0.key) }
 
         var requests = DashboardRequests()
@@ -225,6 +247,7 @@ public final class DashboardStore {
         if isVisible {
             if opens {
                 messages.reset()
+                conversations.reset()
             }
             rebuild()
             if opens {
@@ -289,7 +312,7 @@ public final class DashboardStore {
             page = next
         }
         navigator.update(rows: next.navRows, attachedSessionID: attachedSessionID)
-        // The selected master may have said something new since its whole message was read.
-        requestMessageIfNeeded()
+        // The selected master may have said something new since its conversation or whole message was read.
+        requestReadsIfNeeded()
     }
 }

@@ -33,16 +33,15 @@ struct TrackerHeader: View {
 }
 
 private struct TrackerHeaderWordmark: View {
-    private static let emblem = TrackerHeaderArt.emblem.map { (color: color(for: $0.role), path: SVGPath.parse($0.d)) }
     private static let letters = SVGPath.parse(TrackerHeaderArt.letters)
 
     var body: some View {
         Canvas { context, _ in
             context.translateBy(x: TrackerHeaderMetrics.svgShift, y: 0)
-            for piece in Self.emblem {
+            for piece in QuestmasterEmblemArt.pieces {
                 context.fill(piece.path, with: .color(piece.color))
             }
-            context.fill(Self.letters, with: .color(Self.color(for: .goldDark)))
+            context.fill(Self.letters, with: .color(QuestmasterEmblemArt.color(for: .goldDark)))
             context.drawLayer { highlight in
                 highlight.clip(to: Self.letters)
                 highlight.opacity = TrackerHeaderMetrics.conicOpacity
@@ -58,22 +57,6 @@ private struct TrackerHeaderWordmark: View {
                     )
                 )
             }
-        }
-    }
-
-    private static func color(for role: TrackerHeaderArt.Role) -> Color {
-        switch role {
-        case .gold: AppPalette.wordmarkGold.swiftUI
-        case .goldLight: AppPalette.wordmarkGoldLight.swiftUI
-        case .goldDark: AppPalette.wordmarkGoldDark.swiftUI
-        case .goldShade: AppPalette.wordmarkGoldShade.swiftUI
-        case .goldDeep: AppPalette.wordmarkGoldDeep.swiftUI
-        case .steel: AppPalette.wordmarkSteel.swiftUI
-        case .steelLight: AppPalette.wordmarkSteelLight.swiftUI
-        case .steelDark: AppPalette.wordmarkSteelDark.swiftUI
-        case .gem: AppPalette.wordmarkGem.swiftUI
-        case .gemDark: AppPalette.wordmarkGemDark.swiftUI
-        case .gemLight: AppPalette.wordmarkGemLight.swiftUI
         }
     }
 }
