@@ -62,6 +62,15 @@ func TestHookConversationClaudeAndCodexRecordPromptAndFinalReply(t *testing.T) {
 	}
 }
 
+// Claude hands a bracketed paste to the hook wrapped in <pasted_content id="…">; the user's
+// words are what is inside, with any text typed beside it.
+func TestHookConversationUnwrapsAPaste(t *testing.T) {
+	r, _, got := conversationRunner(t, "claude", nil)
+	runHookWithStdin(r, "claude", "working", "qm-t", map[string]interface{}{"prompt": "<pasted_content id=\"c7f2\">\nThe layout can stay.\n\nIs the fix in?\n</pasted_content id=\"c7f2\">"})
+	runHookWithStdin(r, "claude", "working", "qm-t", map[string]interface{}{"prompt": "and\n<pasted_content id=\"a1\">\nthis\n</pasted_content id=\"a1\">"})
+	assertConversation(t, *got, []convoWant{{"user", "The layout can stay.\n\nIs the fix in?"}, {"user", "and\nthis"}})
+}
+
 func TestHookConversationSkipsPromptsThatAreNotTheUsers(t *testing.T) {
 	prompts := []string{
 		"[WORKER:qm-9] finished",
@@ -73,6 +82,9 @@ func TestHookConversationSkipsPromptsThatAreNotTheUsers(t *testing.T) {
 		"Message available at /tmp/qm-relay-1.md. Read it if relevant.",
 		"Read and follow the instructions in /tmp/qm-relay-1.md. Act on them now, then report back with results.",
 		"<task-notification>\n<task-id>x</task-id>\n</task-notification>",
+		"<cross-session-message from-name=\"Questmaster\">\n[WORKER:qm-9] finished\n</cross-session-message>",
+		"<cross-session-message from-name=\"someone\">\nno Questmaster tag\n</cross-session-message>",
+		"<pasted_content id=\"c7f2\">\n[FROM:qm-8] hi\n</pasted_content id=\"c7f2\">",
 		"   ",
 		"",
 	}

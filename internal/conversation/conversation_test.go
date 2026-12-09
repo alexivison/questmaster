@@ -43,6 +43,19 @@ func TestClassify(t *testing.T) {
 		{"user pointer with a space in the path", UserPointer("/tmp/my dir/qm-relay-123.md"), UserFile, "/tmp/my dir/qm-relay-123.md"},
 		{"user pointer to another file", UserPointer("/etc/passwd"), Automated, ""},
 		{"user pointer to a relative path", UserPointer("qm-relay-1.md"), Automated, ""},
+		{"pasted text", "<pasted_content id=\"c7f2\">\nfix it\n</pasted_content id=\"c7f2\">", User, ""},
+		{"pasted text beside typed text", "look at\n<pasted_content id=\"a1\">\nx\n</pasted_content id=\"a1\">", User, ""},
+		{"pasted worker report", "<pasted_content id=\"c7f2\">\n[WORKER:qm-1] done\n</pasted_content id=\"c7f2\">", Automated, ""},
+		{"pasted user pointer", "<pasted_content id=\"c7f2\">\n" + UserPointer("/tmp/qm-relay-9.md") + "\n</pasted_content id=\"c7f2\">", UserFile, "/tmp/qm-relay-9.md"},
+		{"pasted empty", "<pasted_content id=\"c7f2\">\n\n</pasted_content id=\"c7f2\">", Automated, ""},
+		{"cross-session worker report", "<cross-session-message from-name=\"Questmaster\">\n[WORKER:qm-1] done\n</cross-session-message>", Automated, ""},
+		{"cross-session peer", "<cross-session-message from-name=\"x\">\n[FROM:qm-2] hi\n</cross-session-message>", Automated, ""},
+		{"cross-session pr alert", "<cross-session-message from-name=\"Questmaster\">\n[PR o/r#1] CI\n</cross-session-message>", Automated, ""},
+		{"cross-session without a tag", "<cross-session-message from-name=\"someone\">\nplease look\n</cross-session-message>", Automated, ""},
+		{"cross-session without attributes", "<cross-session-message>\nhi\n</cross-session-message>", Automated, ""},
+		{"cross-session after space", "  <cross-session-message from-name=\"x\">\nhi", Automated, ""},
+		{"pasted cross-session message", "<pasted_content id=\"c7f2\">\n<cross-session-message from-name=\"x\">\nhi\n</cross-session-message>\n</pasted_content id=\"c7f2\">", User, ""},
+		{"text that only starts like the tag", "<cross-session-messages are a thing", User, ""},
 	}
 	for _, tc := range tests {
 		got := Classify(tc.prompt)
@@ -90,5 +103,35 @@ func TestReadPointerFile(t *testing.T) {
 	}
 	if got, err := ReadPointerFile(big); err != nil || len(got) != maxPointerFileBytes {
 		t.Fatalf("big file read %d bytes, %v; want %d", len(got), err, maxPointerFileBytes)
+	}
+}
+
+func TestUnwrapPaste(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, in, want string }{
+		{"no wrapper", "plain text", "plain text"},
+		{"empty", "", ""},
+		{"whole text", "<pasted_content id=\"c7f2\">\nline one\n\nline two\n</pasted_content id=\"c7f2\">", "line one\n\nline two"},
+		{"crlf padding", "<pasted_content id=\"c7f2\">\r\nx\r\n</pasted_content id=\"c7f2\">", "x"},
+		{"no padding", "<pasted_content id=\"c7f2\">x</pasted_content id=\"c7f2\">", "x"},
+		{"inner spaces kept", "<pasted_content id=\"c7f2\">\n  indented\n</pasted_content id=\"c7f2\">", "  indented"},
+		{"typed text before", "see this:\n<pasted_content id=\"c7f2\">\npasted\n</pasted_content id=\"c7f2\">", "see this:\npasted"},
+		{"typed text after", "<pasted_content id=\"c7f2\">\npasted\n</pasted_content id=\"c7f2\"> and then this", "pasted and then this"},
+		{"text on both sides", "a <pasted_content id=\"1\">\nb\n</pasted_content id=\"1\"> c", "a b c"},
+		{"two pastes", "<pasted_content id=\"1\">\nA\n</pasted_content id=\"1\">\n<pasted_content id=\"2\">\nB\n</pasted_content id=\"2\">", "A\nB"},
+		{"mismatched ids", "<pasted_content id=\"1\">\nA\n</pasted_content id=\"2\">", "<pasted_content id=\"1\">\nA\n</pasted_content id=\"2\">"},
+		{"unclosed", "<pasted_content id=\"1\">\nA", "<pasted_content id=\"1\">\nA"},
+		{"closing tag only", "A\n</pasted_content id=\"1\">", "A\n</pasted_content id=\"1\">"},
+		{"no id", "<pasted_content>\nA\n</pasted_content>", "<pasted_content>\nA\n</pasted_content>"},
+		{"unterminated opening tag", "<pasted_content id=\"1", "<pasted_content id=\"1"},
+		{"malformed one then a good pair", "<pasted_content id=\"x\n\"> <pasted_content id=\"2\">\nB\n</pasted_content id=\"2\">", "<pasted_content id=\"x\n\"> B"},
+		{"unmatched one then a good pair", "<pasted_content id=\"1\">\nA <pasted_content id=\"2\">\nB\n</pasted_content id=\"2\">", "<pasted_content id=\"1\">\nA B"},
+		{"only padding inside", "<pasted_content id=\"1\">\n\n</pasted_content id=\"1\">", ""},
+		{"overlong id", "<pasted_content id=\"" + strings.Repeat("a", 100) + "\">\nA\n</pasted_content id=\"" + strings.Repeat("a", 100) + "\">", "<pasted_content id=\"" + strings.Repeat("a", 100) + "\">\nA\n</pasted_content id=\"" + strings.Repeat("a", 100) + "\">"},
+	}
+	for _, tc := range tests {
+		if got := UnwrapPaste(tc.in); got != tc.want {
+			t.Errorf("%s: UnwrapPaste(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
+		}
 	}
 }

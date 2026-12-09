@@ -43,7 +43,7 @@ func userPromptEntry(r *HookRunner, sessionID, prompt string, at time.Time) (sta
 	text := ""
 	switch class := conversation.Classify(prompt); class.Kind {
 	case conversation.User:
-		text = prompt
+		text = conversation.UnwrapPaste(prompt)
 	case conversation.UserFile:
 		// The user's long message went in as a file; the conversation shows the message.
 		var err error

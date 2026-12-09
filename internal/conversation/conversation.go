@@ -74,9 +74,23 @@ func IsTaskNotification(prompt string) bool {
 	return strings.HasPrefix(strings.TrimSpace(prompt), "<task-notification>")
 }
 
-// Classify says whether prompt, a user turn an agent received, is the user's.
+// IsCrossSessionMessage reports whether Claude fired the prompt for a message another
+// session sent (Questmaster's `send`, a worker report, an alert): Claude Code wraps its text
+// in a <cross-session-message from-name="…"> tag, whatever the sender. It is never what the
+// user typed, with or without a Questmaster tag inside.
+func IsCrossSessionMessage(prompt string) bool {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(prompt), "<cross-session-message")
+	return ok && (rest == "" || rest[0] == ' ' || rest[0] == '>')
+}
+
+// Classify says whether prompt, a user turn an agent received, is the user's. A paste
+// wrapper (UnwrapPaste) is looked through, so a Questmaster tag inside one still reads as
+// automated; a cross-session message is automated whatever it holds.
 func Classify(prompt string) Classification {
-	text := strings.TrimSpace(prompt)
+	if IsCrossSessionMessage(prompt) {
+		return Classification{Kind: Automated}
+	}
+	text := strings.TrimSpace(UnwrapPaste(prompt))
 	if text == "" || IsTaskNotification(text) || tagged.MatchString(text) {
 		return Classification{Kind: Automated}
 	}
