@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -81,10 +81,21 @@ extension RenderPreview {
         }
         let cursorGroupID = page.entries.first { $0.id == cursorRowID }?.groupID
         let cursorEntry = page.entries.first { $0.id == cursorRowID }
+        // The master's conversation: the user's words and the agent's final replies, one with Markdown.
+        func said(_ role: ConversationRole, _ minutesAgo: Int, _ text: String) -> ConversationEntry {
+            ConversationEntry(role: role, text: text, at: now.addingTimeInterval(-Double(minutesAgo) * 60))
+        }
+        let conversation = withConversation ? [
+            said(.user, 50, "Clean up the symlinks in the dotfiles repo."),
+            said(.agent, 48, "On it. I found **three** stale links and will remove them in `bin/`."),
+            said(.user, 12, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),
+            said(.agent, 10, longMessage + "\n\n- `bin/old-tool`\n- `bin/legacy`\n\n```\nrm bin/old-tool\n```"),
+        ] : []
         let pane = cursorEntry.map {
             DashboardPane.make(
                 entry: $0, workerLines: $0.row.kind == .worker ? workerFeed($0.id) : [],
-                workers: $0.row.kind == .master ? (groups.first { $0.id == cursorEntry?.groupID }?.workers ?? []) : [], calendar: calendar
+                workers: $0.row.kind == .master ? (groups.first { $0.id == cursorEntry?.groupID }?.workers ?? []) : [],
+                conversation: $0.row.kind == .master ? conversation : [], calendar: calendar
             )
         }
         // The message field: the draft of the selected session, and the reply to a send of it.

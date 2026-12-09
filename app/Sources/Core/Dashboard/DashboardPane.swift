@@ -11,9 +11,11 @@ public struct DashboardPaneMessage: Equatable {
     }
 }
 
-/// What a kind of session shows under its header in the pane: a master its latest message, a worker its Worker Log.
+/// What a kind of session shows under its header in the pane: a master its chat with the user, a worker its Worker Log.
 public enum DashboardPaneBody: Equatable {
-    /// A master's latest message; nil when it has said nothing.
+    /// A master's conversation with the user: the user's words and the agent's final reply of each turn.
+    case conversation(DashboardPaneChat)
+    /// A master's latest message, when its conversation is not there (an older daemon, or one not read yet); nil when it has said nothing.
     case message(DashboardPaneMessage?)
     /// A worker's newest feed lines, oldest first, as the Worker Log draws them.
     case workerLog([WorkerChatLine])
@@ -43,14 +45,17 @@ public struct DashboardPane: Equatable {
     public var pullRequests: [PullRequestDisplayRow] { row.pullRequests }
     public var pullRequestCount: Int { row.pullRequests.count }
 
-    /// The pane for `entry`: a master shows its latest message (`fullMessage` when the daemon has sent the whole one) and its `workers`, a
-    /// worker the `workerLines` it was given (the store reads them).
+    /// The pane for `entry`: a master shows its `conversation` once it has one, else its latest message (`fullMessage` when the daemon has
+    /// sent the whole one), and its `workers`; a worker the `workerLines` it was given (the store reads them).
     public static func make(
         entry: DashboardRowEntry, workerLines: [WorkerChatLine], workers: [DashboardRow] = [], fullMessage: TrackerMessage? = nil,
-        calendar: Calendar
+        conversation: [ConversationEntry] = [], calendar: Calendar
     ) -> DashboardPane {
         switch entry.row.kind {
         case .master:
+            if let chat = DashboardChat.make(entries: conversation, calendar: calendar) {
+                return DashboardPane(entry: entry, body: .conversation(chat), workers: workers)
+            }
             return DashboardPane(
                 entry: entry,
                 body: .message(DashboardModel.masterMessage(of: entry.row.session, full: fullMessage, calendar: calendar)),

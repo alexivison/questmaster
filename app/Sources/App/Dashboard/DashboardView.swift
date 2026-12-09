@@ -336,6 +336,12 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func bodySection(_ pane: DashboardPane) -> some View {
         switch pane.body {
+        case .conversation(let chat):
+            // The chat sits close under its header, as the design draws it (the other sections stand a step off theirs).
+            VStack(alignment: .leading, spacing: DashboardLayout.chatHeaderGap) {
+                DashboardSectionHeader(title: "Log")
+                DashboardChatView(chat: chat, portrait: SessionPortrait(session: pane.row.session))
+            }
         case .message(let message?):
             DashboardSectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time)
             VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {

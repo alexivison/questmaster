@@ -59,6 +59,18 @@ enum DashboardLayout {
     static let composeBottomInset = Space.row
     static let composeStatusLines = 2
 
+    /// The chat in a master's pane (the v6 chat design): the round avatars at an entry's bottom corner and the gap to the text beside them,
+    /// the user's bubble (radius and padding), and the emblem's margin inside the user's avatar. The agent's text stands in by an avatar and its gap.
+    static let chatAvatarDiameter: CGFloat = 20
+    static let chatAvatarGap = Space.row
+    static let chatBubblePadding = EdgeInsets(top: Token.Size.hairline, leading: Space.row, bottom: Token.Size.hairline, trailing: Space.row)
+    static let chatBubbleRadius = Token.Radius.segment
+    static let chatEmblemMargin = Space.row
+    static let chatEntrySpacing = Space.row
+    static let chatHeaderGap = Token.Size.hairline
+    /// A time under an entry sits this far under its text.
+    static let chatTimeGap = Space.row
+
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
     /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.
     static let pillHeight: CGFloat = 20

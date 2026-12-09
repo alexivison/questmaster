@@ -129,13 +129,23 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   portrait, project, id, title, health bar; the worker's `WorkerItemView`, with the `TUI` badge (terminal glyph) before the title while the worker is in its TUI and nothing for
   headless), then a line with the age clock, `[State](turn time)` and the model pill (`DashboardModelPill`). Below, scrolling together, sections
   with a title, a rule and a count at the right (`DashboardSectionHeader`):
-  - a master: *Latest Message* (its time at the right; the whole message in italic as plain paragraphs, never clamped, no space before a paragraph,
-    `DashboardPlainText.paragraphs`), *Workers* (a compact plate per worker: portrait, title, id, health bar; no state or model;
+  - a master: *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there, *Latest Message* (its time at
+    the right; the whole message in italic as plain paragraphs, never clamped, no space before a paragraph, `DashboardPlainText.paragraphs`),
+    *Workers* (a compact plate per worker: portrait, title, id, health bar; no state or model;
     a click selects the worker) and *Pull Requests* (its own, with a count), in that order;
   - a worker: *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following the Action ticks;
     drawn by the Worker Log's own `WorkerChatRows`, so its item gap, padding, time column and fonts are the Worker Log's, and every line shows in
     full, none cut to its compact limit) and *Pull Requests*.
   The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
+  The chat (v6 chat design): oldest entry at the top, the newest at the bottom, 5 apart. The user's words are a bubble in the `item` fill (5 radius,
+  5 across and 2 down inside), upright, full width less the avatar, with the time under it at the right and, beside the bubble and bottom-aligned
+  with the time, a 20pt dark disc holding the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem, fitted by its own path bounds with 5
+  clear on every side; the header shares its pieces through `QuestmasterEmblemArt`). The agent's reply is italic with no bubble, in a column 25 in
+  from the left; at its bottom left a 20pt portrait disc (the master's class, `SessionPortraitDisc(diameter:)`) with the time to its right under the
+  text. Text is `textBody` grey; times `textMeta`. Each entry's text is Markdown (MarkdownUI, `DashboardChatDesign.theme`: headings scaled down, code on
+  the `well` fill) parsed once per text (`DashboardChatMarkdownCache`). The chat sits 2 under its header, not 10 as the other sections do.
+  The pane scrolls as one column, so the chat does not scroll inside it: `DashboardChat.make` keeps whole entries, newest first, until
+  `lineBudget` (40 lines, estimated from the text's width in columns) is spent, and the newest entry is always whole however long.
   A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.revision` bumps on every rebuild so the pane redraws
   when a feed or PR read lands.
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one
@@ -168,3 +178,8 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   rebuild), once per message: a reply held for another `at` is not shown. While a read is pending, after one failed, or on a daemon that answers the
   unknown-method error (`unsupported`, until the page opens again), the pane shows the row's preview. Master and worker feeds, PRs and this read
   go over the socket under the contract fixtures `last_message_*.json` (`ContractFixtureTests`).
+- **The conversation** (`DashboardConversationCache` in `DashboardStore`; `DashboardController` runs it). Socket method `conversation` (see `tmux-lifecycle`
+  `references/conversation.md`). The store asks when the cursor lands on a master whose row has a `conversation_at` the held read was not for, and again
+  whenever that changes; what is held stays while a read is out or after one failed. A daemon that answers the unknown-method error (`unsupported`) is
+  not asked again until the page opens, and the latest message is read instead, as before. The latest message is read only then, or for a row with no
+  conversation yet.

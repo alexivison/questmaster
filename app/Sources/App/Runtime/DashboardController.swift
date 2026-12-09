@@ -12,6 +12,7 @@ final class DashboardController {
         self.store = store
         self.client = client
         store.onMessageRequest = { [weak self] request in self?.pull(request) }
+        store.onConversationRequest = { [weak self] request in self?.pull(request) }
         store.onSendRequest = { [weak self] sessionID, request in self?.send(request, to: sessionID) }
         store.compose.onStatus = { serial, lifetime in
             DispatchQueue.main.asyncAfter(deadline: .now() + lifetime) { [weak store] in
@@ -47,6 +48,24 @@ final class DashboardController {
             return
         }
         client.fetchLastMessage(request) { [weak self] result in
+            Task { @MainActor in
+                guard let self else {
+                    return
+                }
+                switch result {
+                case .success(let payload): self.store.receive(payload, for: request)
+                case .failure(let error): self.store.fail(request, error: error)
+                }
+            }
+        }
+    }
+
+    private func pull(_ request: ConversationRequest) {
+        guard let client = client() else {
+            store.fail(request, error: ServeClientError.connect("no daemon client"))
+            return
+        }
+        client.fetchConversation(request) { [weak self] result in
             Task { @MainActor in
                 guard let self else {
                     return
