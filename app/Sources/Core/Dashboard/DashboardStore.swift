@@ -24,6 +24,11 @@ public struct DashboardRequests: Equatable {
 /// The Worker Log's Action ticks are app-wide, and the page sets them too: `appLog` is the app's own Worker Log store, whose ticks the
 /// page's filter changes and its worker lines follow (`DashboardModel.excludedActions`). The page's filter dropdown (`filterMenu`) is its own.
 ///
+/// A rebuild is cheap when little changed: each worker's lines and each master's plain message are kept until what they are built from
+/// changes (`DashboardWorkerLinesCache`, `DashboardPlainTextCache`), and the per-master feed stores keep records only (`WorkerChatStore`'s
+/// `recordsOnly`), since the page never draws the Worker Log's history. A feed or pull-request reply marks the page dirty only when it
+/// changed something, and the rebuild itself runs once per run-loop turn however many replies landed in it.
+///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
 public final class DashboardStore {
@@ -69,11 +74,30 @@ public final class DashboardStore {
     @ObservationIgnored private var repos: [TrackerRepo] = []
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var attachedSessionID: String?
+    @ObservationIgnored private var plainMessages = DashboardPlainTextCache()
+    @ObservationIgnored private var workerLines = DashboardWorkerLinesCache()
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let schedule: (@escaping () -> Void) -> Void
+    @ObservationIgnored private var rebuildPending = false
+    /// How many rebuilds ran, how many workers' lines they built and how many messages they stripped: what the caches save, for the tests.
+    @ObservationIgnored public private(set) var rebuildCount = 0
+    @ObservationIgnored public var lineBuildCount: Int { workerLines.builds }
+    @ObservationIgnored public var stripCount: Int { plainMessages.strips }
 
-    public init(calendar: Calendar = .autoupdatingCurrent, homeDirectory: String = NSHomeDirectory(), appLog: WorkerChatStore = WorkerChatStore()) {
+    /// `now` is the clock the line cache's day comes from. `schedule` runs the coalesced rebuild a reply asks for: the main queue's next
+    /// turn unless a test says otherwise (`flushPendingRebuild`).
+    public init(
+        calendar: Calendar = .autoupdatingCurrent,
+        homeDirectory: String = NSHomeDirectory(),
+        appLog: WorkerChatStore = WorkerChatStore(),
+        now: @escaping () -> Date = Date.init,
+        schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
+    ) {
         self.calendar = calendar
         self.homeDirectory = homeDirectory
         self.appLog = appLog
+        self.now = now
+        self.schedule = schedule
         navigator.onCursorChange = { [weak self] in self?.requestReadsIfNeeded() }
     }
 
@@ -302,11 +326,13 @@ public final class DashboardStore {
         feeds = feeds.filter { live.contains($0.key) }
         messages.keep(live)
         conversations.keep(live)
+        plainMessages.keep(live)
+        workerLines.keep(masters: live)
         pullRequestStores = pullRequestStores.filter { live.contains($0.key) }
 
         var requests = DashboardRequests()
         for id in masterIDs {
-            let feed = feeds[id] ?? WorkerChatStore(calendar: calendar, homeDirectory: homeDirectory)
+            let feed = feeds[id] ?? WorkerChatStore(calendar: calendar, homeDirectory: homeDirectory, recordsOnly: true)
             let pulls = pullRequestStores[id] ?? PullRequestStore()
             feeds[id] = feed
             pullRequestStores[id] = pulls
@@ -337,8 +363,11 @@ public final class DashboardStore {
         guard let feed = feeds[request.masterID] else {
             return nil
         }
+        let before = feed.recordsRevision
         let followUp = feed.receive(payload, for: request)
-        rebuild()
+        if feed.recordsRevision != before {
+            rebuildSoon()
+        }
         return followUp
     }
 
@@ -352,8 +381,11 @@ public final class DashboardStore {
         guard let store = pullRequestStores[request.sessionID] else {
             return nil
         }
+        let before = store.rows
         let followUp = store.apply(response: response, for: request)
-        rebuild()
+        if store.rows != before {
+            rebuildSoon()
+        }
         return followUp
     }
 
@@ -362,27 +394,55 @@ public final class DashboardStore {
         pullRequestStores[request.sessionID]?.fail(error: error, for: request)
     }
 
+    /// Marks the page dirty and asks for one rebuild on the next run-loop turn, however many replies ask in this one. A hidden page is not
+    /// rebuilt; showing it is.
+    private func rebuildSoon() {
+        guard isVisible, !rebuildPending else {
+            return
+        }
+        rebuildPending = true
+        schedule { [weak self] in self?.flushPendingRebuild() }
+    }
+
+    /// Runs the rebuild a reply asked for, now. The scheduled turn calls it; so may a test.
+    public func flushPendingRebuild() {
+        if rebuildPending {
+            rebuild()
+        }
+    }
+
     /// `landingOnFirst`: the list's rows were just narrowed or widened by the filter, so a cursor that lost its row lands on the first row of the
     /// list, not on the attached session's.
     private func rebuild(landingOnFirst: Bool = false) {
+        rebuildPending = false
         guard isVisible else {
             return
         }
-        var workerLines: [String: [WorkerChatLine]] = [:]
+        rebuildCount += 1
+        var lines: [String: [WorkerChatLine]] = [:]
+        var workerIDs = Set<String>()
         let excluded = DashboardModel.excludedActions(ticked: actions)
+        let day = calendar.startOfDay(for: now())
         for session in repos.flatMap({ $0.sessions }) where SessionRoleKind(role: session.role) == .worker {
-            let lines = feeds[session.parentID]?.recentLines(
-                forWorker: session.id, limit: DashboardModel.workerEntryLimit, excluding: excluded
-            ) ?? []
-            if !lines.isEmpty {
-                workerLines[session.id] = lines
+            workerIDs.insert(session.id)
+            guard let feed = feeds[session.parentID] else {
+                continue
+            }
+            let key = DashboardWorkerLinesCache.Key(masterID: session.parentID, recordsRevision: feed.recordsRevision, excluded: excluded, day: day)
+            let recent = workerLines.lines(for: session.id, key: key) {
+                feed.recentLines(forWorker: session.id, limit: DashboardModel.workerEntryLimit, excluding: excluded)
+            }
+            if !recent.isEmpty {
+                lines[session.id] = recent
             }
         }
+        workerLines.keep(workers: workerIDs)
         var next = DashboardModel.build(
             repos: repos,
             pullRequests: pullRequestStores.values.flatMap(\.rows),
-            workerLines: workerLines,
-            calendar: calendar
+            workerLines: lines,
+            calendar: calendar,
+            plainMessage: { plainMessages.plain($1, for: $0) }
         )
         if let projectFilter {
             next = next.filtered(toProject: projectFilter)
