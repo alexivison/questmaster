@@ -23,8 +23,9 @@ public enum DashboardRowKind: Equatable {
 public struct DashboardRow: Equatable, Identifiable {
     public let session: TrackerSession
     public let kind: DashboardRowKind
-    /// A worker's newest feed lines, as the Worker Log draws them; empty for a master.
-    public let lines: [DashboardTextLine]
+    /// A worker's newest feed entries (at most `DashboardModel.workerEntryLimit`), oldest first, as the Worker Log draws them; empty for a master.
+    /// The row decides how many lines each takes once it knows its width (`DashboardModel.workerTextLines(from:naturalLines:)`).
+    public let lines: [WorkerChatLine]
     /// A master's latest message (else its narration) as plain text, whole; the row clamps it to `DashboardModel.masterLineLimit` lines.
     /// Empty for a worker and for a master that has said nothing.
     public let message: String
@@ -36,7 +37,7 @@ public struct DashboardRow: Equatable, Identifiable {
     public var id: String { session.id }
 
     public init(
-        session: TrackerSession, kind: DashboardRowKind, lines: [DashboardTextLine] = [], message: String = "",
+        session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "",
         runtime: [String], pullRequests: [PullRequestDisplayRow]
     ) {
         self.session = session
@@ -50,21 +51,9 @@ public struct DashboardRow: Equatable, Identifiable {
     /// The pill's text: model and effort, `·` between.
     public var runtimeLabel: String { runtime.joined(separator: " \u{00B7} ") }
 
-    /// A row lists this many pull requests at most; the pane lists them all.
-    public static let pullRequestLimit = 2
-
-    /// The pull requests the row draws: the first `pullRequestLimit` in the Watcher's sort order.
-    public var visiblePullRequests: [PullRequestDisplayRow] { Array(pullRequests.prefix(Self.pullRequestLimit)) }
-
-    /// The row as the page's keys see it: a stop of the cursor with the links of the pull requests it draws.
+    /// The row as the page's keys see it: a stop of the cursor with the links of its pull requests, all of which it draws.
     var navRow: DashboardNavRow {
-        DashboardNavRow(id: id, isMaster: kind == .master, pullRequestURLs: visiblePullRequests.map(\.url))
-    }
-
-    /// The line under them when more are left out: `+3 more`. Nil when every pull request shows.
-    public var morePullRequestsLabel: String? {
-        let hidden = pullRequests.count - Self.pullRequestLimit
-        return hidden > 0 ? "+\(hidden) more" : nil
+        DashboardNavRow(id: id, isMaster: kind == .master, pullRequestURLs: pullRequests.map(\.url))
     }
 }
 
@@ -141,7 +130,9 @@ public struct DashboardPage: Equatable {
 /// workers under it, each row with its text and the pull requests it owns. The App draws it and jumps to a clicked row.
 public enum DashboardModel {
     /// A worker's row text takes at most this many lines in all, over its newest feed entries.
-    public static let textLineBudget = 3
+    public static let textLineBudget = 4
+    /// One entry of a worker's row wraps onto at most this many lines, then ends in an ellipsis.
+    public static let workerEntryLineLimit = 2
     /// A master's message takes at most this many lines in its row (the pane shows all of it).
     public static let masterLineLimit = 4
     /// A worker's row shows this many of its newest feed entries at most.
@@ -189,7 +180,7 @@ public enum DashboardModel {
                     DashboardRow(
                         session: worker,
                         kind: .worker,
-                        lines: workerTextLines(from: workerLines[worker.id] ?? []),
+                        lines: Array((workerLines[worker.id] ?? []).suffix(workerEntryLimit)),
                         runtime: runtime(of: worker),
                         pullRequests: pullRows(for: worker)
                     )
@@ -272,19 +263,21 @@ public enum DashboardModel {
         (master.lastMessage?.at ?? master.lastChatAt).map { timeLabel($0, calendar: calendar) } ?? ""
     }
 
-    /// A worker's text: its newest entries, at most `workerEntryLimit`, sharing `textLineBudget` lines. Every entry takes one
-    /// line, and the lines left go to the newest entry the Worker Log would cut (its text, a report or the orders), so a short
-    /// run of status and cast lines is one line each and a lone message takes all three.
-    public static func workerTextLines(from lines: [WorkerChatLine]) -> [DashboardTextLine] {
-        let entries = Array(lines.suffix(workerEntryLimit))
-        guard !entries.isEmpty else {
-            return []
+    /// A worker's text: its newest entries, at most `workerEntryLimit`, sharing `textLineBudget` lines. Each entry takes the lines it needs
+    /// (`naturalLines`, at the row's width) up to `workerEntryLineLimit`. The budget goes newest first: an entry that would pass it is
+    /// cut to the lines left (one at least), and the older entries after it are dropped. The result is oldest first, as the row draws it.
+    public static func workerTextLines(from lines: [WorkerChatLine], naturalLines: (WorkerChatLine) -> Int) -> [DashboardTextLine] {
+        var left = textLineBudget
+        var shown: [DashboardTextLine] = []
+        for line in lines.suffix(workerEntryLimit).reversed() {
+            guard left > 0 else {
+                break
+            }
+            let limit = min(max(naturalLines(line), 1), workerEntryLineLimit, left)
+            shown.append(DashboardTextLine(line: line, lineLimit: limit))
+            left -= limit
         }
-        var limits = entries.map { _ in 1 }
-        if let newestCut = entries.lastIndex(where: { $0.kind.compactLimit != nil }) {
-            limits[newestCut] += max(0, textLineBudget - entries.count)
-        }
-        return zip(entries, limits).map { DashboardTextLine(line: $0, lineLimit: $1) }
+        return shown.reversed()
     }
 
     static func timeLabel(_ date: Date, calendar: Calendar) -> String {

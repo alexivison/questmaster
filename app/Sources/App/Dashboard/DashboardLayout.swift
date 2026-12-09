@@ -28,9 +28,10 @@ enum DashboardLayout {
     static var workerRuleInset: CGFloat { masterPortraitDiameter / 2 }
     static let workerPortraitInset = Space.item
     static var workerIndent: CGFloat { workerRuleInset + workerPortraitInset }
-    /// The master's portrait to its text. The portrait's ring and compass diamonds draw about 3.5 past the disc's frame, so the visible gap
-    /// is this less that: the design leaves 11 from the ring's edge to the text, and 15 gives 12 on the 5s (10 gave 7).
-    static let masterTextGap = Space.item + Space.row
+    /// The master's portrait to its text (the snippet beside it) and to its header line above it: 10 from the portrait's frame each way, as the
+    /// design measures (the snippet starts 10 from the disc's right edge; the header's descenders end 10 above the compass diamond). The ring and
+    /// diamonds draw about 3.5 past the frame, so the visible gap is less.
+    static let masterTextGap = Space.item
     /// A worker's meta block (name, model and effort, state) beside its portrait, and the gap before it.
     /// 160, so the text column after it starts where the design's does (x 295 on the page) with the portrait 10 further in.
     static let workerMetaWidth: CGFloat = 160
@@ -39,8 +40,22 @@ enum DashboardLayout {
     /// The pull request column's width, at the row's right edge, and the gap between it and the text before it.
     static let pullRequestColumnWidth: CGFloat = 450
     static let textGutter = Space.section
-    /// The `+N more` line's left inset: under the pull request titles' start, past the git icon.
-    static let moreLabelInset = Space.section + Space.row
+    /// A worker's pull request column stands this far left of a master's, as the design draws them (977 against 987 on its 1962 page); the log
+    /// column still ends where a master's message does, so its gutter is this much shorter.
+    static let workerPullRequestShift = Space.item
+
+    /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the pane, with a column gap between each.
+    static func listWidth(pageWidth: CGFloat, sidebarShown: Bool) -> CGFloat {
+        pageWidth - 2 * inset - paneWidth - columnGap - (sidebarShown ? sidebarWidth + columnGap : 0)
+    }
+
+    /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, the indent and portrait, the meta block, the
+    /// gap before the column, the gutter after it (it ends where a master's message does, `textGutter` short of the pull request column) and
+    /// the pull request column. The entries wrap and cut at it (`DashboardModel.workerTextLines`).
+    static func workerTextWidth(listWidth: CGFloat) -> CGFloat {
+        listWidth - 2 * rowPadding - workerIndent - workerPortraitDiameter - workerMetaGap - workerMetaWidth - columnSpacing - (textGutter - workerPullRequestShift)
+            - (pullRequestColumnWidth + workerPullRequestShift)
+    }
 
     /// The detail pane's width and its inner margin; its sections' gaps.
     static let paneWidth: CGFloat = 480

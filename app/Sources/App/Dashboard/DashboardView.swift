@@ -13,12 +13,14 @@ struct DashboardRowView: View, Equatable {
     let rendered: TrackerRenderedSession
     /// The cursor is on this row; it shows only while `areaFocused` (the sessions list has the keys).
     let isCursor: Bool
-    /// The keys are in this row's pull request section, on the drawn pull request at this index: that one shows the cursor, not the row.
+    /// The keys are in this row's pull request section, on the pull request at this index: that one shows the cursor, not the row.
     var pullRequestCursor: Int?
     /// This row's group takes the panel surface (`DashboardLook.groupIsLit`): the session the dock shows is in it. A row of another group
     /// is unlit before and after the keys move, so it does not draw again.
     let groupLit: Bool
     let areaFocused: Bool
+    /// The width of a worker's log column (`DashboardLayout.workerTextWidth`): the entries wrap and cut at it.
+    let textWidth: CGFloat
     /// Whether a group stands above this one: the gap between groups goes on top.
     let followsGroup: Bool
     /// The pointer drawn over the row, for the renders.
@@ -33,6 +35,7 @@ struct DashboardRowView: View, Equatable {
             && lhs.pullRequestCursor == rhs.pullRequestCursor
             && lhs.groupLit == rhs.groupLit
             && lhs.areaFocused == rhs.areaFocused
+            && lhs.textWidth == rhs.textWidth
             && lhs.followsGroup == rhs.followsGroup
             && lhs.previewHovered == rhs.previewHovered
             && lhs.rendered.status.kind == rhs.rendered.status.kind
@@ -110,7 +113,7 @@ struct DashboardRowView: View, Equatable {
     }
 
     private var masterContent: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: DashboardLayout.masterTextGap) {
             headerLine
                 .allowsHitTesting(false)
             HStack(alignment: .top, spacing: DashboardLayout.columnSpacing) {
@@ -165,6 +168,7 @@ struct DashboardRowView: View, Equatable {
             textColumn
                 .padding(.leading, DashboardLayout.columnSpacing)
             pullRequestColumn
+                .padding(.trailing, DashboardLayout.workerPullRequestShift)
         }
     }
 
@@ -206,23 +210,29 @@ struct DashboardRowView: View, Equatable {
             .allowsHitTesting(false)
     }
 
-    /// A worker's newest feed lines beside its meta block, ending `textGutter` short of the pull request column.
+    /// A worker's newest feed lines beside its meta block, ending where a master's message does (`textGutter` short of a master's pull request column).
     private var textColumn: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(row.lines) { entry in
+        VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
+            ForEach(textLines) { entry in
                 // A line has a click of its own (it opens a cut line in the Worker Log); here the row's click is the one.
                 WorkerChatLineView(line: entry.line, style: .dashboard, lineLimit: entry.lineLimit)
                     .allowsHitTesting(false)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.columnSpacing)
+        .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.workerPullRequestShift)
     }
 
-    /// The pull requests the session watches, two at most with `+N more` under them: one fixed width at the row's right edge, so every row's column starts at the same x.
+    /// The entries that fit the row, each with the lines it takes at the column's width.
+    private var textLines: [DashboardTextLine] {
+        let textWidth = textWidth - WorkerChatLineStyle.dashboard.timeColumnWidth
+        return DashboardModel.workerTextLines(from: row.lines) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
+    }
+
+    /// Every pull request the session watches, one fixed width at the row's right edge: the row grows to fit them.
     private var pullRequestColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(row.visiblePullRequests.enumerated()), id: \.element.pullRequest.key) { index, pull in
+            ForEach(Array(row.pullRequests.enumerated()), id: \.element.pullRequest.key) { index, pull in
                 WatcherRow(
                     row: pull,
                     look: pull.look(isCursor: pullRequestCursor == index, areaFocused: areaFocused),
@@ -234,14 +244,6 @@ struct DashboardRowView: View, Equatable {
                         }
                     }
                 )
-            }
-            // No link and no key: the pane lists every pull request.
-            if let more = row.morePullRequestsLabel {
-                Text(more)
-                    .font(AppFonts.dashboardChat.swiftUI)
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
-                    .padding(.leading, DashboardLayout.moreLabelInset)
-                    .allowsHitTesting(false)
             }
         }
         .frame(width: DashboardLayout.pullRequestColumnWidth, alignment: .topLeading)
@@ -482,11 +484,12 @@ struct DashboardRootView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            page(sidebarShown: DashboardSidebarVisibility.shows(pageWidth: proxy.size.width))
+            let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: proxy.size.width)
+            page(sidebarShown: sidebarShown, listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown))
         }
     }
 
-    private func page(sidebarShown: Bool) -> some View {
+    private func page(sidebarShown: Bool, listWidth: CGFloat) -> some View {
         let rendered = renderedSessions()
         return ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
@@ -496,7 +499,7 @@ struct DashboardRootView: View {
                 }
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
                     DashboardSummaryBar(store: store, summary: store.page.summary)
-                    list(rendered)
+                    list(rendered, listWidth: listWidth)
                 }
                 let pane = store.pane
                 DashboardPaneView(
@@ -564,7 +567,7 @@ struct DashboardRootView: View {
     }
 
     @ViewBuilder
-    private func list(_ rendered: [String: TrackerRenderedSession]) -> some View {
+    private func list(_ rendered: [String: TrackerRenderedSession], listWidth: CGFloat) -> some View {
         if store.page.isEmpty {
             EmptyState()
         } else {
@@ -574,6 +577,7 @@ struct DashboardRootView: View {
                 navigator: store.navigator,
                 areaFocused: store.navigator.hasKeys(.sessions, modalDrawn: navigation.isModalDrawn),
                 modalDrawn: navigation.isModalDrawn,
+                textWidth: DashboardLayout.workerTextWidth(listWidth: listWidth),
                 onClick: click,
                 onOpenPullRequest: onOpenPullRequest
             )
@@ -605,6 +609,8 @@ struct DashboardListView: View {
     let areaFocused: Bool
     /// A modal is drawn over the page: it takes the keys from every area, and no group is lit.
     let modalDrawn: Bool
+    /// The width of a worker's log column, from the list's width (`DashboardLayout.workerTextWidth`).
+    let textWidth: CGFloat
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     let onOpenPullRequest: (URL) -> Void
@@ -625,6 +631,7 @@ struct DashboardListView: View {
                                 pullRequestCursor: navigator.pullRequestCursor(in: entry.id),
                                 groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: modalDrawn),
                                 areaFocused: areaFocused,
+                                textWidth: textWidth,
                                 followsGroup: index > 0 && entry.isFirstInGroup,
                                 onClick: onClick,
                                 onOpenPullRequest: onOpenPullRequest

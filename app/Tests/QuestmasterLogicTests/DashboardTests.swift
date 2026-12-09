@@ -11,7 +11,7 @@ struct DashboardTests {
         pullRequestsOnlyShowOnSessionsOnThePage()
         pullRequestsSortLikeTheWatcher()
         masterTextIsTheLatestMessageThenTheNarration()
-        workerTextSharesThreeLinesAmongItsNewestEntries()
+        workerTextSharesFourLinesAmongItsNewestEntries()
         runtimeComesFromTheWorkerTagsSource()
         ageReadsInDaysHoursAndMinutes()
         recentLinesFoldOneWorkersRunsApartFromTheOthers()
@@ -30,7 +30,7 @@ struct DashboardTests {
         paneKeysScrollAndHReturnsOneStep()
         pullRequestCursorLook()
         fullMessageIsReadOnSelectionAndWhenTheRowMovesOn()
-        rowsShowTwoPullRequestsAndTheRestAsAMoreLine()
+        rowsShowEveryPullRequestTheyOwn()
         summaryCountsEverySessionByStatus()
         fOpensTheFilterMenuAndEscClosesItBeforeLeaving()
         clicksSelectAtOnceAndDoubleClicksJump()
@@ -191,23 +191,33 @@ struct DashboardTests {
         expect(DashboardModel.masterMessage(of: said, full: full, calendar: tokyo)?.paragraphs == ["The whole message.", "Second paragraph."], "the pane takes the whole message when it has it")
     }
 
-    private static func workerTextSharesThreeLinesAmongItsNewestEntries() {
-        func line(_ id: String, _ kind: WorkerChatLineKind) -> WorkerChatLine {
-            WorkerChatLine(id: id, time: "09:00", agent: "codex", segments: [WorkerChatSegment(id, .normal)], kind: kind, showsName: false)
+    private static func workerTextSharesFourLinesAmongItsNewestEntries() {
+        func line(_ id: String) -> WorkerChatLine {
+            WorkerChatLine(id: id, time: "09:00", agent: "codex", segments: [WorkerChatSegment(id, .normal)], showsName: false)
         }
-        func limits(_ kinds: [WorkerChatLineKind]) -> [Int] {
-            DashboardModel.workerTextLines(from: kinds.enumerated().map { line("l\($0.offset)", $0.element) }).map(\.lineLimit)
+        /// Entries l0, l1, ... whose natural line counts are `natural`, in the order given (oldest first).
+        func fit(_ natural: [Int]) -> [DashboardTextLine] {
+            let lines = natural.indices.map { line("l\($0)") }
+            return DashboardModel.workerTextLines(from: lines) { natural[lines.firstIndex(of: $0)!] }
         }
-        expect(DashboardModel.workerTextLines(from: []).isEmpty, "no feed lines show no text")
-        expect(limits([.speech]) == [3], "a lone message takes all three lines")
-        expect(limits([.uncut]) == [1], "a lone status line is one line")
-        expect(limits([.uncut, .speech]) == [1, 2], "status then message: one and two")
-        expect(limits([.report, .uncut]) == [2, 1], "a report followed by status: two and one")
-        expect(limits([.speech, .speech]) == [1, 2], "two messages: the newer takes the spare line")
-        expect(limits([.uncut, .uncut]) == [1, 1], "two uncut lines take one each")
-        expect(limits([.uncut, .uncut, .uncut]) == [1, 1, 1], "three uncut lines fill the budget")
-        expect(limits([.speech, .uncut, .speech]) == [1, 1, 1], "three entries leave no spare line")
-        let many = DashboardModel.workerTextLines(from: (0..<6).map { line("l\($0)", .uncut) })
+        func limits(_ natural: [Int]) -> [Int] { fit(natural).map(\.lineLimit) }
+        expect(DashboardModel.workerTextLines(from: [], naturalLines: { _ in 1 }).isEmpty, "no feed lines show no text")
+        expect(limits([1]) == [1], "a short entry is one line")
+        expect(limits([2]) == [2], "an entry of two lines takes both")
+        expect(limits([5]) == [2], "a longer entry wraps onto two lines and then ends in an ellipsis")
+        expect(limits([0]) == [1], "an entry measured at nothing still takes a line")
+        expect(limits([1, 1, 1]) == [1, 1, 1], "three short entries take a line each")
+        expect(limits([2, 2]) == [2, 2], "two wrapping entries fill the four lines")
+        expect(limits([3, 4]) == [2, 2], "each of two long entries is cut at two lines")
+        expect(limits([2, 2, 2]) == [2, 2], "a third entry the four lines have no room for is dropped, the oldest first")
+        expect(fit([2, 2, 2]).map(\.id) == ["l1", "l2"], "the newest two stay, oldest first, got \(fit([2, 2, 2]).map(\.id))")
+        expect(limits([2, 2, 1]) == [1, 2, 1], "a one-line newest entry leaves the oldest the one line that is left")
+        expect(limits([2, 1, 2]) == [1, 1, 2], "a middle entry of one line leaves one line for the oldest, which is cut to it")
+        expect(limits([3, 1, 2]) == [1, 1, 2], "an oldest entry that would pass the cap is cut to the line that is left")
+        expect(limits([1, 1, 2]) == [1, 1, 2], "two short entries and a wrapping one make four lines")
+        expect(limits([2, 1, 1]) == [2, 1, 1], "a wrapping entry and two short ones make four lines")
+        expect(limits([2, 2, 1, 1]) == [2, 1, 1], "only the newest three entries are considered")
+        let many = DashboardModel.workerTextLines(from: (0..<6).map { line("l\($0)") }, naturalLines: { _ in 1 })
         expect(many.map(\.id) == ["l3", "l4", "l5"], "only the newest three entries show, oldest first, got \(many.map(\.id))")
     }
 
@@ -286,9 +296,8 @@ struct DashboardTests {
             entry(3, "w2", "action", "Bash"),
         ]), for: requests.feeds[0])
         let workers = store.page.groups[0].workers
-        expect(workers[0].lines.map(\.line.time) == ["09:00", "09:00", "09:00"], "w1 shows its status, its message and its thinking, got \(workers[0].lines.map(\.line.time))")
-        expect(workers[0].lines.map { $0.line.segments.map(\.text).joined() } == ["Started [Working]", "on it", "hidden"], "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers[0].lines.map { $0.line.segments.map(\.text).joined() })")
-        expect(workers[0].lines.map(\.lineLimit) == [1, 1, 1], "three entries take a line each")
+        expect(workers[0].lines.map(\.time) == ["09:00", "09:00", "09:00"], "w1 shows its status, its message and its thinking, got \(workers[0].lines.map(\.time))")
+        expect(workers[0].lines.map { $0.segments.map(\.text).joined() } == ["Started [Working]", "on it", "hidden"], "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers[0].lines.map { $0.segments.map(\.text).joined() })")
         expect(workers[1].lines.count == 1, "w2 shows its cast")
         expect(store.page.groups[0].master.lines.isEmpty, "the feed never gives a master text")
     }
@@ -370,7 +379,7 @@ struct DashboardTests {
             entry(1, "w", "thinking", "pondering"),
             entry(2, "w", "action", "Bash"),
         ]), for: requests.feeds[0])
-        func texts() -> [String] { store.page.groups[0].workers[0].lines.map { $0.line.segments.map(\.text).joined() } }
+        func texts() -> [String] { store.page.groups[0].workers[0].lines.map { $0.segments.map(\.text).joined() } }
         expect(texts().count == 3 && texts()[0] == "hello" && texts()[1] == "pondering", "nothing ticked: the message, the thinking and the cast, got \(texts())")
         store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
         expect(log.filter.actions == [.thinking] && store.actions == [.thinking], "ticking on the page sets the Worker Log's own ticks")
@@ -671,22 +680,17 @@ struct DashboardTests {
         expect(shown() == ["preview of two"], "a reply with no message changes nothing")
     }
 
-    private static func rowsShowTwoPullRequestsAndTheRestAsAMoreLine() {
+    private static func rowsShowEveryPullRequestTheyOwn() {
         let store = DashboardStore(calendar: tokyo)
         let requests = store.sync(repos: group(masters: ["m"], workers: ["w1"], rev: "r1"), isVisible: true)
         let rows = (1...5).map { pr($0, watchers: [("m", "2026-12-01T10:00:00Z")]) } + [pr(9, watchers: [("w1", "2026-12-01T10:00:00Z")])]
         _ = store.apply(rows, for: requests.pullRequests[0])
         let master = store.page.groups[0].master
         expect(master.pullRequests.count == 5, "the row keeps every pull request it owns, got \(master.pullRequests.count)")
-        expect(master.visiblePullRequests.map(\.pullRequest.key) == master.pullRequests.prefix(2).map(\.pullRequest.key), "it draws the first two in the sort order")
-        expect(master.morePullRequestsLabel == "+3 more", "and a line for the other three, got \(String(describing: master.morePullRequestsLabel))")
+        expect(store.page.navRows[0].pullRequestURLs.count == 5, "and the keys step through all five, got \(store.page.navRows[0].pullRequestURLs.count)")
         expect(store.pane?.pullRequestCount == 5 && store.pane?.pullRequests.count == 5, "the pane lists all five")
         let worker = store.page.groups[0].workers[0]
-        expect(worker.visiblePullRequests.count == 1 && worker.morePullRequestsLabel == nil, "a row with two or fewer has no more line")
-        let two = DashboardRow(session: master.session, kind: .master, lines: [], runtime: [], pullRequests: Array(master.pullRequests.prefix(2)))
-        expect(two.morePullRequestsLabel == nil && two.visiblePullRequests.count == 2, "exactly two show with no more line")
-        let three = DashboardRow(session: master.session, kind: .master, lines: [], runtime: [], pullRequests: Array(master.pullRequests.prefix(3)))
-        expect(three.morePullRequestsLabel == "+1 more", "three show two and +1 more")
+        expect(worker.pullRequests.count == 1 && store.page.navRows[1].pullRequestURLs.count == 1, "a worker's row has its own one")
     }
 
     private static func summaryCountsEverySessionByStatus() {

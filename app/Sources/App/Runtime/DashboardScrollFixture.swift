@@ -51,7 +51,7 @@ enum DashboardScrollFixture {
             ]
             return DashboardRow(
                 session: session, kind: kind,
-                lines: kind == .master ? [] : DashboardModel.workerTextLines(from: Array(feed.prefix(1 + random(3)))),
+                lines: kind == .master ? [] : Array(feed.prefix(1 + random(3))),
                 message: kind == .master ? text() + text() : "", runtime: [session.model, session.reasoningEffort], pullRequests: []
             )
         }
@@ -92,7 +92,8 @@ enum DashboardScrollFixture {
         navigator.update(rows: page.navRows, attachedSessionID: nil)
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
-            page: page, rendered: rendered, navigator: navigator, areaFocused: true, modalDrawn: false, onClick: { _, _ in }, onOpenPullRequest: { _ in }
+            page: page, rendered: rendered, navigator: navigator, areaFocused: true, modalDrawn: false,
+            textWidth: DashboardLayout.workerTextWidth(listWidth: size.width), onClick: { _, _ in }, onOpenPullRequest: { _ in }
         )
         let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))
         let window = HeadlessWindow(size: size)
