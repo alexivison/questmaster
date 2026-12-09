@@ -334,27 +334,31 @@ struct DashboardPaneView: View {
         }
     }
 
-    /// The scrolling column: a master's chat is fitted to the height the pane has (`DashboardFitColumn`); the other bodies stand in a plain stack.
+    /// The scrolling column (`DashboardFitColumn`): the body at the top (a master's chat is fitted to the height the pane has), and the Workers
+    /// and Pull Requests sections at the foot, just above the message field, whatever of them the session has. The room left over lies between
+    /// them and the body.
     @ViewBuilder
     private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
-        if case .conversation(let chat) = pane.body {
-            let portrait = SessionPortrait(session: pane.row.session)
-            DashboardFitColumn(viewportHeight: viewportHeight) {
+        DashboardFitColumn(viewportHeight: viewportHeight) {
+            if case .conversation(let chat) = pane.body {
+                let portrait = SessionPortrait(session: pane.row.session)
                 DashboardSectionHeader(title: "Log").fitRole(.chatHeader)
                 ForEach(chat.items) { item in
                     DashboardChatEntryView(item: item, portrait: portrait)
                         .equatable()
                         .fitRole(.chatEntry)
                 }
-                workersSection(pane)
-                pullRequestSection(pane)
+            } else {
+                VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
+                    bodySection(pane)
+                }
+                .fitRole(.other)
             }
-        } else {
             VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
-                bodySection(pane)
                 workersSection(pane)
                 pullRequestSection(pane)
             }
+            .fitRole(.bottom)
         }
     }
 
@@ -476,8 +480,6 @@ struct DashboardRootView: View {
     let store: DashboardStore
     let onJump: (String) -> Void
     let onOpenPullRequest: (URL) -> Void
-    /// A click or Return on a project's row in the sidebar: open that project's page in Settings.
-    let onOpenProject: (String) -> Void
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
 
@@ -492,7 +494,7 @@ struct DashboardRootView: View {
         return ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
                 if sidebarShown {
-                    DashboardSidebarView(store: store, navigation: navigation, onJump: onJump, onOpenProject: onOpenProject)
+                    DashboardSidebarView(store: store, navigation: navigation, onJump: onJump)
                         .equatable()
                 }
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
@@ -656,7 +658,6 @@ struct DashboardWiring {
     let store: DashboardStore
     let onJump: (String) -> Void
     let onOpenPullRequest: (URL) -> Void
-    let onOpenProject: (String) -> Void
     let onFocusPage: () -> Void
 }
 

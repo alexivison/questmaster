@@ -52,10 +52,12 @@ enum DashboardLayout {
     /// right corner, and the status line's room. The field's bottom strip (inside its border, no fill) is the quill's own row, so the text
     /// never runs under it: the quill's height and its inset above and below. `composeBottomInset` is the room below the field, past the
     /// pane's own padding: the design leaves 25 from the field's bottom edge to the frame's (the pane's inset gives 20).
-    static let composeHeight: CGFloat = 100
+    static let composeHeight: CGFloat = 120
     static let composeSpacing = Space.row
+    /// The quill's inset from the field's right edge, and above and below it (the strip is the quill's height and twice the latter).
     static let composeSendInset = Space.item
-    static let composeToolbarHeight = ChromeMetrics.iconHeight + 2 * composeSendInset
+    static let composeSendVerticalInset = Space.row
+    static let composeToolbarHeight = ChromeMetrics.iconHeight + 2 * composeSendVerticalInset
     static let composeBottomInset = Space.row
     static let composeStatusLines = 2
 
@@ -63,7 +65,7 @@ enum DashboardLayout {
     /// the user's bubble (radius and padding), and the emblem's margin inside the user's avatar. The agent's text stands in by an avatar and its gap.
     static let chatAvatarDiameter: CGFloat = 20
     static let chatAvatarGap = Space.row
-    static let chatBubblePadding = EdgeInsets(top: Token.Size.hairline, leading: Space.row, bottom: Token.Size.hairline, trailing: Space.row)
+    static let chatBubblePadding = EdgeInsets(top: Space.row, leading: Space.item, bottom: Space.row, trailing: Space.item)
     static let chatBubbleRadius = Token.Radius.segment
     static let chatEmblemMargin = Space.row
     static let chatEntrySpacing = Space.row

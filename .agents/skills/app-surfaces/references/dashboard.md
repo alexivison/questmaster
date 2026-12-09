@@ -27,7 +27,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   |---|---|---|
   | sidebar | j / k (and the arrows) | next / previous stop, the projects then the Attention rows as one list, wrapping at the ends |
   | | `gg`, `G` | first / last stop |
-  | | Return (keypad Enter) | a project: open its page in Settings. An Attention row: jump to its master, as Return on a list row does |
+  | | Return (keypad Enter) | a project: filter the list to it, or clear the filter when it is the active one. An Attention row: jump to its master, as Return on a list row does |
+  | | Esc | clears the project filter if one is set; with none, leaves the page |
   | | l | to the list; from an Attention row its master's row is selected first (the list and the pane show it) |
   | | h | nothing: the chain ends here |
   | list, on a row | j / k (and the arrows) | next / previous row, masters and workers alike, wrapping at the ends |
@@ -75,9 +76,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   under the same rules. A click on a PR opens it in the browser. Everything else is watching. The page was watch-only until 2026-12-08, when the
   user reversed it (qst-1796712073): the field sends one message at a time, it is not a chat, and replies show in the pane as they arrive.
 - **Message field** (`DashboardComposeView` in `DashboardPieces.swift` over the shared `FormTextArea`; Core `DashboardCompose`, `DashboardStore.compose`).
-  At the foot of the detail pane, for a master and a worker alike: a multi-line box 100 high (`DashboardLayout.composeHeight`), the placeholder
+  At the foot of the detail pane, for a master and a worker alike: a multi-line box 120 high (`DashboardLayout.composeHeight`; the user asked for a taller field, 2026-12-09, the v6 design's 100 being older), the placeholder
   `Send a message to the session...`, the quill (`castEditQuill`, a `ChromeIconButton`) at the right end of a transparent strip along the field's
-  bottom (`FormTextArea.toolbarHeight`, `DashboardLayout.composeToolbarHeight`: the quill's height and its inset above and below). The strip is inside the
+  bottom (`FormTextArea.toolbarHeight`, `DashboardLayout.composeToolbarHeight`: the quill's height and 5 above and below it, so 30 in all; the quill stands 10 from the right edge). The strip is inside the
   border and has no fill or divider; the text and its scrolling end above it, so nothing runs under the quill. The field sits 20 in from the pane
   frame's sides (the pane's padding) and 25 above its bottom edge (`composeBottomInset` on top of the padding), as the design draws it. It sends to the session the pane shows
   through `session.send` `{session_id, text}` (`ServeMutationRequests.sessionSend`; reply `{session_id, delivery, reason?}`, the contract fixtures
@@ -145,17 +146,20 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   right edge is the worker plates' and the pull requests' (the content inset), not the frame's. Its project / id tab is 4 taller than the tracker's and has a 2 border, its text centred in it:
   portrait, project, id, title, health bar; the worker's `WorkerItemView`, with the `TUI` badge (terminal glyph) before the title while the worker is in its TUI and nothing for
   headless), then a line with the age clock, `[State](turn time)` and the model pill (`DashboardModelPill`). Below, scrolling together, sections
-  with a title, a rule and a count at the right (`DashboardSectionHeader`):
+  with a title, a rule and a count at the right (`DashboardSectionHeader`). *Workers* and *Pull Requests* stand at the foot of the scroll area, just
+  above the message field (the usual 10 section gap), whichever of them the session has; the room left lies between them and the body above
+  and goes to the Log, so the chat fits more whole entries (`DashboardFitColumn`: the `.bottom` children sit at the column's foot, and the
+  column is at least the scroll area's height; a child with no height stands in no gap):
   - a master: *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there, *Latest Message* (its time at
     the right; the whole message in italic as plain paragraphs, never clamped, no space before a paragraph, `DashboardPlainText.paragraphs`),
     *Workers* (a compact plate per worker: portrait, title, id, health bar; no state or model;
-    a click selects the worker) and *Pull Requests* (its own, with a count), in that order;
+    a click selects the worker) and *Pull Requests* (its own, with a count), in that order, at the foot;
   - a worker: *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following the Action ticks;
     drawn by the Worker Log's own `WorkerChatRows`, so its item gap, padding, time column and fonts are the Worker Log's, and every line shows in
     full, none cut to its compact limit) and *Pull Requests*.
   The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
   The chat (v6 chat design): oldest entry at the top, the newest at the bottom, 5 apart, 2 under its header (the other sections stand 10 off theirs).
-  The user's words are a bubble in the `item` fill (5 radius, 5 across and 2 down inside) that ends short of the right edge, with the time under
+  The user's words are a bubble in the `item` fill (5 radius, 10 across and 5 down inside) that ends short of the right edge, with the time under
   it, right-aligned to its right edge, and to its right a 20pt dark disc holding the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem,
   fitted by its own path bounds with 5 clear on every side; the header shares its pieces through `QuestmasterEmblemArt`). The agent's reply is
   italic with no bubble, in a column 25 in from the left; at its bottom left a 20pt portrait disc (the master's class,
@@ -207,12 +211,19 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 - **Sidebar** (`DashboardSidebarView` in `DashboardSidebarView.swift`; Core `DashboardSidebar`, `DashboardStore.sidebar`). A 320 wide
   column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Two sections under the
   pane's section header (title, rule, muted count at the right), 10 apart in a plain `VStack` in a `ListScrollView` (never lazy), rows on
-  the `panel` fill with the shared looks on top (the cursor's `item` fill only while the sidebar has the keys, the hover outline under the
+  the `panel` fill with the shared looks on top (the cursor's outline only while the sidebar has the keys, the hover outline under the
   pointer).
   - *Projects*: one row per listed (non-hidden) project in Settings' order (`TrackerSnapshot.projects`), 30 high: a short bar in the
     project's colour (`TrackerNameplateColor.barLightness`), its name, and at the right the live masters it holds (not workers, shells or
-    stopped masters; `DashboardSidebar.make`). The count in the header is the number of projects. A click, or Return with the keys on it, opens
-    that project's page in Settings (`DashboardKeyAction.openProject`; `DashboardWiring.onOpenProject`, `SettingsSheetPresentation.openingProjectID`).
+    stopped masters; `DashboardSidebar.make`). The count in the header is the number of projects. The rows are **filters** (decided
+    2026-12-09, replacing a route to the project's Settings page): a click, or Return with the keys on it, filters the sessions list to that
+    project's masters and their workers; one project at a time; the active row again, or Esc with the keys on the sidebar, clears it. The
+    state is `DashboardStore.projectFilter` (Core, in memory, not saved); the page, so the summary bar, the navigator's rows and the pane's
+    workers all follow it. A cursor whose row the filter drops lands on the filtered list's first row (not the attached session's);
+    an empty result is the list's empty icon. The filter clears when the sidebar hides (the list is never filtered invisibly) and when
+    the project leaves the listed ones. The active row is the shared lasting selection (`DashboardLook.sidebarRow`, `RowLook.selected`: the `item`
+    fill and bold `textSelected`); the sidebar cursor is the shell rows' (`ShellRowStyle`): a 1pt `controlBorder` outline inside the row, its fill and
+    text unchanged (`RowLook.shellCursor`), and on the active row both (`shellSelectedCursor`). Attention rows' cursor is the same outline. Attention is never filtered.
   - *Attention*: the `NeedsYou` items, 50 high: the master's small class portrait (a 20 disc, `SessionPortraitDisc`) in a 30 ring coloured
     by kind (`AppPalette.needsYou`: the Blocked red, the gold of Working for low health), its title, and the reason under it as a
     `DashboardBracketTag` (`[Blocked]`, `[Low Health]`; the list's state tags are the same component). A master both blocked and low is one

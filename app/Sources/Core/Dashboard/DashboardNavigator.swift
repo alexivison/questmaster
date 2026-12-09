@@ -57,8 +57,9 @@ public enum DashboardKeyAction: Equatable, Sendable {
     case openPullRequest(URL)
     /// `i` (`Keymap.Action.composeMessage`): the keys go to the message field. `DashboardStore.handle` acts on it.
     case focusCompose
-    /// Return on a project's row in the sidebar, or a click on it: open that project's page in Settings.
-    case openProject(String)
+    /// Return on a project's row in the sidebar: filter the list to that project, or clear the filter when it is the active one.
+    /// `DashboardStore.handle` acts on it. A click does the same through `DashboardStore.clickSidebar`.
+    case toggleProjectFilter(String)
 }
 
 /// How the page looks at its cursor, from one place: the row under it, and the panel its group stands on. The cursor is a pure cursor
@@ -67,6 +68,13 @@ public enum DashboardKeyAction: Equatable, Sendable {
 /// field) and goes only when a modal takes the page's keys. The pointer is the standard hover
 /// (`RowLook.hovered`, applied by `stateRow`) on the row under it only, and never moves the cursor.
 public enum DashboardLook {
+    /// A row of the sidebar, as a shell row of the tracker looks (`ShellRowStyle`): the active project filter is the lasting selection
+    /// (`RowLook.selected`, the `item` fill and bold); the cursor, only while the sidebar has the keys, is a 1pt `controlBorder` outline with the
+    /// row's own fill and text (`shellCursor`); on the active row it is both (`shellSelectedCursor`). An Attention row is never active.
+    public static func sidebarRow(isActive: Bool, isCursor: Bool, areaFocused: Bool) -> RowLook {
+        ShellRowStyle.look(viewed: isActive, cursor: PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused))
+    }
+
     /// The row's look: the lighter fill when it is the cursor and the list has the keys.
     public static func row(isCursor: Bool, areaFocused: Bool) -> RowLook {
         RowLook.cursor(highlighted: isCursor, areaFocused: areaFocused)
@@ -285,7 +293,7 @@ public final class DashboardNavigator {
         return count >= 2 ? .jump(id) : .none
     }
 
-    /// A click on a sidebar row. A project's opens its page in Settings (the sidebar keeps the cursor on it). An Attention row selects its
+    /// A click on a sidebar row. A project's filters the list to it (the sidebar keeps the cursor on it). An Attention row selects its
     /// master in the list and the pane, as a click on the list's row does, and a second click of a double click jumps. A master the list does
     /// not show is left alone.
     public func clickSidebar(_ stop: DashboardSidebarStop, count: Int) -> DashboardKeyAction {
@@ -298,7 +306,7 @@ public final class DashboardNavigator {
             if area != .sidebar {
                 focus(.sidebar)
             }
-            return count == 1 ? .openProject(id) : .none
+            return count == 1 ? .toggleProjectFilter(id) : .none
         case .attention(let id):
             sidebarCursor = sidebarStops.contains(stop) ? stop : sidebarCursor
             return click(id, count: count)
@@ -384,7 +392,7 @@ public final class DashboardNavigator {
             sidebarCursor = sidebarStops.last ?? sidebarCursor
         case .open?:
             switch sidebarCursor {
-            case .project(let id)?: return .openProject(id)
+            case .project(let id)?: return .toggleProjectFilter(id)
             case .attention(let id)?: return rowIDs.contains(id) ? .jump(id) : .none
             case nil: break
             }
