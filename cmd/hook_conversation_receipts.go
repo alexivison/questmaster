@@ -136,12 +136,12 @@ func resolveClaudeQueued(ctx context.Context, r *HookRunner, sessionID, transcri
 	if len(queued) == 0 {
 		return
 	}
-	data, err := readTranscriptTail(transcriptPath)
+	data, whole, err := readTranscriptTail(transcriptPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "questmaster hook claude: read transcript queue: %v\n", err)
 		return
 	}
-	out, direct := claudeReceipts(queued, parseClaudeQueueEvents(data))
+	out, direct := claudeReceipts(queued, parseClaudeQueueEvents(data), whole)
 	if len(direct) > 0 {
 		// Entries with no enqueue line may have run directly (the state was stale): their user line is the take.
 		out = append(out, claudeDirectReceipts(direct, parseClaudeUserLines(data))...)
@@ -154,16 +154,25 @@ func resolveClaudeQueued(ctx context.Context, r *HookRunner, sessionID, transcri
 // popAll empties it), so each queued entry is resolved by the event that takes that message and
 // no other. A message is taken by a remove for the reason absorbed_mid_turn or delivered_to_agent,
 // or by a dequeue; a remove for any other reason leaves the queue without a take, so the entry is
-// left to expire. An entry is matched to its enqueue line by its words and by time, after the
+// left to expire. The replay knows only the queue lines of the tail: a dequeue or popAll is the
+// entry's own only when the tail is the whole file (whole) or starts before the entry's moment
+// (an enqueue of an older message, still queued, cannot then lie before the tail), and no
+// dequeue found the queue empty (it took a message the tail never saw). Otherwise the entry is
+// left pending; a remove names its words, so it is safe either way. An entry is matched to its enqueue line by its words and by time, after the
 // moment the hook recorded it. The entries with no enqueue line are returned apart.
-func claudeReceipts(queued []state.QueuedMessage, events []claudeQueueEvent) (out []state.ConversationResolution, noEnqueue []state.QueuedMessage) {
+func claudeReceipts(queued []state.QueuedMessage, events []claudeQueueEvent, whole bool) (out []state.ConversationResolution, noEnqueue []state.QueuedMessage) {
 	type item struct {
 		sum    string
 		at     time.Time
 		fate   string
 		fateAt time.Time
 		used   bool
+		// byOrder: the fate came from the queue's order (dequeue, popAll), not from the message's words.
+		byOrder bool
+		// lost: the replay had missed a message when the fate came.
+		lost bool
 	}
+	lost := false
 	var items []*item
 	var live []*item
 	for _, e := range events {
@@ -183,13 +192,15 @@ func claudeReceipts(queued []state.QueuedMessage, events []claudeQueueEvent) (ou
 				}
 			}
 		case "dequeue":
-			if len(live) > 0 {
-				live[0].fate, live[0].fateAt = state.ConversationReceiptTaken, e.at
-				live = live[1:]
+			if len(live) == 0 {
+				lost = true
+				break
 			}
+			live[0].fate, live[0].fateAt, live[0].byOrder, live[0].lost = state.ConversationReceiptTaken, e.at, true, lost
+			live = live[1:]
 		case "popAll":
 			for _, it := range live {
-				it.fate, it.fateAt = state.ConversationReceiptWithdrawn, e.at
+				it.fate, it.fateAt, it.byOrder, it.lost = state.ConversationReceiptWithdrawn, e.at, true, lost
 			}
 			live = nil
 		}
@@ -210,6 +221,9 @@ func claudeReceipts(queued []state.QueuedMessage, events []claudeQueueEvent) (ou
 			continue
 		}
 		match.used = true
+		if match.byOrder && (match.lost || !(whole || (len(events) > 0 && events[0].at.Before(q.At.Add(-queueClockSlack))))) {
+			continue
+		}
 		if match.fate != "" {
 			out = append(out, state.ConversationResolution{For: q.At, Receipt: match.fate, At: match.fateAt})
 		}
@@ -235,31 +249,31 @@ func claudeDirectReceipts(queued []state.QueuedMessage, lines []claudeUserLine) 
 }
 
 // readTranscriptTail reads the last transcriptTailRead bytes of a transcript or rollout, from
-// the start of a line.
-func readTranscriptTail(path string) ([]byte, error) {
+// the start of a line. whole says the read began at the start of the file.
+func readTranscriptTail(path string) (data []byte, whole bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	start := max(info.Size()-transcriptTailRead, 0)
-	data := make([]byte, info.Size()-start)
+	data = make([]byte, info.Size()-start)
 	if _, err := f.ReadAt(data, start); err != nil && err != io.EOF {
-		return nil, err
+		return nil, false, err
 	}
 	if start > 0 {
 		// The first line is cut by the read.
 		nl := bytes.IndexByte(data, '\n')
 		if nl < 0 {
-			return nil, nil
+			return nil, false, nil
 		}
 		data = data[nl+1:]
 	}
-	return data, nil
+	return data, start == 0, nil
 }
 
 // forEachLine calls fn with each line of data that contains one of the markers.
@@ -373,7 +387,7 @@ func resolveCodexQueued(ctx context.Context, r *HookRunner, sessionID, rolloutPa
 	if len(queued) == 0 {
 		return
 	}
-	data, err := readTranscriptTail(rolloutPath)
+	data, _, err := readTranscriptTail(rolloutPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "questmaster hook codex: read rollout user messages: %v\n", err)
 		return

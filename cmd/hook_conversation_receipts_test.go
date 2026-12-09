@@ -289,6 +289,64 @@ func TestClaudeQueueTailIsOneBoundedRead(t *testing.T) {
 	}
 }
 
+// padLines is 1.6 MB of tool results, more than a transcript tail reads.
+func padLines() []string {
+	pad := strings.Repeat("x", 4096)
+	lines := make([]string, 0, 400)
+	for i := 0; i < 400; i++ {
+		lines = append(lines, `{"type":"user","timestamp":"`+hookNow.Add(-time.Hour).Format(time.RFC3339Nano)+`","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":"`+pad+`"}]}}`)
+	}
+	return lines
+}
+
+func TestClaudeDequeueInACutTailIsNotTrusted(t *testing.T) {
+	r, root, working := receiptRunner(t, "claude")
+	*working = true
+	runHookWithStdin(r, "claude", "working", "qm-t", map[string]any{"prompt": "U: the docs too"})
+	*working = false
+	// W's enqueue lies before the tail: the dequeue may be W's, so U stays pending.
+	lines := append([]string{queueLine("enqueue", hookNow.Add(-time.Hour), "[WORKER:qm-9] done")}, padLines()...)
+	lines = append(lines,
+		queueLine("enqueue", hookNow.Add(30*time.Millisecond), "U: the docs too"),
+		queueLine("dequeue", hookNow.Add(2*time.Second), ""))
+	runHookWithStdin(r, "claude", "tool_start", "qm-t", map[string]any{"tool_name": "Bash", "transcript_path": writeLines(t, lines...)})
+	if got := takenAt(t, root)["U: the docs too"]; !got.IsZero() {
+		t.Fatalf("taken at %v by a dequeue the tail cannot attribute", got)
+	}
+}
+
+func TestClaudeDequeueOnAnEmptyReplayIsNotTrusted(t *testing.T) {
+	// The tail begins inside the queue's history: a dequeue pops a message it never saw enqueued.
+	r, root, working := receiptRunner(t, "claude")
+	*working = true
+	runHookWithStdin(r, "claude", "working", "qm-t", map[string]any{"prompt": "U: the docs too"})
+	*working = false
+	lines := append(padLines(),
+		queueLine("dequeue", hookNow.Add(-time.Second), ""),
+		queueLine("enqueue", hookNow.Add(30*time.Millisecond), "U: the docs too"),
+		queueLine("dequeue", hookNow.Add(2*time.Second), ""))
+	runHookWithStdin(r, "claude", "tool_start", "qm-t", map[string]any{"tool_name": "Bash", "transcript_path": writeLines(t, lines...)})
+	if got := takenAt(t, root)["U: the docs too"]; !got.IsZero() {
+		t.Fatalf("taken at %v", got)
+	}
+}
+
+func TestClaudeDequeueIsTrustedWhenTheTailReachesBackPastTheEntry(t *testing.T) {
+	r, root, working := receiptRunner(t, "claude")
+	*working = true
+	runHookWithStdin(r, "claude", "working", "qm-t", map[string]any{"prompt": "U: the docs too"})
+	*working = false
+	// The tail's first queue line is older than the entry by more than the slack, and the queue is whole from there.
+	lines := []string{queueLine("enqueue", hookNow.Add(-time.Hour), "old"), queueLine("dequeue", hookNow.Add(-time.Hour+time.Second), "")}
+	small := writeLines(t, append(lines,
+		queueLine("enqueue", hookNow.Add(30*time.Millisecond), "U: the docs too"),
+		queueLine("dequeue", hookNow.Add(2*time.Second), ""))...)
+	runHookWithStdin(r, "claude", "tool_start", "qm-t", map[string]any{"tool_name": "Bash", "transcript_path": small})
+	if got := takenAt(t, root)["U: the docs too"]; !got.Equal(hookNow.Add(2 * time.Second)) {
+		t.Fatalf("taken at %v", got)
+	}
+}
+
 func TestQueuedEntriesClearWhenTheConversationEnds(t *testing.T) {
 	for _, tc := range []struct {
 		name, action string

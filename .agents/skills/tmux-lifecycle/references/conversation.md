@@ -44,7 +44,7 @@ A user entry says whether the agent took the message. The file is append-only, s
     as Claude Code's FIFO queue (`claudeReceipts`): `enqueue` pushes (content = the text), `remove` deletes the first message with the
     same words, `dequeue` (no content) pops the head, `popAll` (the user pulled the queue back with Up) empties it. An entry is matched to
     its enqueue line by text sum and time, from 0.5 s before to 10 s after the moment the hook recorded it, each line once, and is
-    resolved only by the event that takes that message: a `dequeue` of an earlier message (a worker's) leaves it queued. Taken: a
+    resolved only by the event that takes that message: a `dequeue` of an earlier message (a worker's) leaves it queued. The replay sees only the tail, so a `dequeue` or `popAll` counts only if the tail is the whole file or its first queue line is older than the entry by 0.5 s, and no `dequeue` found the replayed queue empty (it popped a message the tail never saw); else the entry stays pending (a `remove` names its words, so it is safe). Taken: a
     `remove` with `reason` `absorbed_mid_turn` or `delivered_to_agent`, or a `dequeue`; withdrawn: `popAll`; a `remove` with any other
     reason is no take, so the entry waits and expires. Only an entry with no enqueue line in the tail is looked up among the `user`
     lines (decoded only then, since every tool result is one): a line with its words, no earlier than 0.5 s before the entry, ran
