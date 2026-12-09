@@ -122,6 +122,7 @@ enum LogicSelfTests {
         ("testElapsedTimeShowsOnlyWhileWorkingAndIsLiveOnlyWhenCounting", testElapsedTimeShowsOnlyWhileWorkingAndIsLiveOnlyWhenCounting),
         ("testDurationClockHasOneTimerWhateverTheSubscribers", testDurationClockHasOneTimerWhateverTheSubscribers),
         ("testOnlyLiveElapsedTimesSubscribeToTheDurationClock", testOnlyLiveElapsedTimesSubscribeToTheDurationClock),
+        ("testAHiddenPagesLiveTimesStopTheClockAndAreCurrentWhenItShows", testAHiddenPagesLiveTimesStopTheClockAndAreCurrentWhenItShows),
         ("testSelectedSessionPanelNamesTheAttachedSessionsProject", testSelectedSessionPanelNamesTheAttachedSessionsProject),
         ("testSelectedSessionPanelFrameKeepsItsRoundedCorners", testSelectedSessionPanelFrameKeepsItsRoundedCorners),
         ("testSelectedSessionPanelFadesItsIconInWhenTheSessionChanges", testSelectedSessionPanelFadesItsIconInWhenTheSessionChanges),
@@ -1412,6 +1413,64 @@ enum LogicSelfTests {
 
         hosting.rootView = column(idleEntries)
         try expect(waitUntil { !clock.isRunning }, "the clock should stop when the live times go")
+    }
+
+    /// A hidden page's views never get `onDisappear`, so the page's own flag stops the shared clock for them: a hidden page's live
+    /// time reads no tick (a tick redraws nothing), and the clock stops when no shown page wants it. Showing the page again redraws
+    /// the time from the instant of that redraw, with no tick waited for, so the first frame has the current time.
+    private static func testAHiddenPagesLiveTimesStopTheClockAndAreCurrentWhenItShows() throws {
+        let clock = TrackerPulseClock.durations
+        let session = TrackerSession(
+            id: "session", title: "Session", repoName: "Preview", agent: "codex", role: "master", state: "working",
+            elapsedSince: Date().addingTimeInterval(-30)
+        )
+        final class Shown { var labels: [String] = [] }
+        let shown = Shown()
+        let page = PageVisibility(isShowing: true)
+        let hosting = NSHostingView(rootView: TrackerElapsedTime(session: session) { time -> Text in
+            shown.labels.append(time)
+            return Text(time)
+        }.environment(\.pageVisibility, page))
+        let window = HeadlessWindow(size: CGSize(width: 200, height: 40))
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        try expect(waitUntil { clock.isRunning }, "a live time on a page that shows should run the clock")
+        guard let firstLabel = shown.labels.last else {
+            throw TestFailure("the live time should have drawn")
+        }
+
+        page.setShowing(false)
+        hosting.isHidden = true
+        try expect(waitUntil { !clock.isRunning }, "the clock should stop while the only page that wants it is hidden")
+        let drawsWhenHidden = shown.labels.count
+        for step in 1...5 {
+            clock.tick(at: Date().addingTimeInterval(TimeInterval(step)))
+        }
+        try pumpOneMainRunLoopTurn()
+        try expect(shown.labels.count == drawsWhenHidden, "a tick should redraw nothing on a hidden page, drew \(shown.labels.count - drawsWhenHidden) times")
+
+        // The time moves on while hidden; showing the page redraws it at once, with no tick.
+        let resume = Date().addingTimeInterval(1.1)
+        while Date() < resume {
+            _ = RunLoop.main.run(mode: .default, before: resume)
+        }
+        let ticksBefore = clock.ticks
+        hosting.isHidden = false
+        page.setShowing(true)
+        try pumpOneMainRunLoopTurn()
+        let expected = TrackerSession.unitTime(TrackerRenderer.durationLabel(for: session))
+        try expect(expected != firstLabel, "the fixture's time should have moved on while hidden")
+        try expect(shown.labels.last == expected, "the first redraw after showing should have the current time \(expected), got \(shown.labels.last ?? "none")")
+        try expect(clock.ticks == ticksBefore, "the current time should come from the redraw on show, not a tick")
+        try expect(waitUntil { clock.isRunning }, "the clock should run again once the page shows")
+
+        page.setShowing(false)
+        try expect(waitUntil { !clock.isRunning }, "the clock should stop again when the page is hidden")
+        window.contentView = nil
+        page.setShowing(true)
+        try pumpOneMainRunLoopTurn()
+        try expect(!clock.isRunning, "a page that shows with no live time on it should not start the clock")
     }
 
     /// The cast bar's inside runs in Core Animation: a learned duration gets one linear fill to full at the typical

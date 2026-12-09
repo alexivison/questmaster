@@ -32,6 +32,8 @@ final class ShellWindowController {
     private let settingsPresenter: SettingsSheetPresenter
     private let destructiveConfirmationPresenter: DestructiveConfirmationPresenter
     private let dashboard: DashboardWiring
+    /// Which page shows (`MainSplitView.pages`): the views on a page follow it, and the app holds the stores under a page that is hidden.
+    let pages: ShellPages
 
     private var handles: Handles?
 
@@ -44,8 +46,10 @@ final class ShellWindowController {
         newQuestPresenter: NewQuestSheetPresenter,
         settingsPresenter: SettingsSheetPresenter,
         destructiveConfirmationPresenter: DestructiveConfirmationPresenter,
-        dashboard: DashboardWiring
+        dashboard: DashboardWiring,
+        pages: ShellPages
     ) {
+        self.pages = pages
         self.runtimeStore = runtimeStore
         self.workerChatStore = workerChatStore
         self.pullRequestStore = pullRequestStore
@@ -77,6 +81,7 @@ final class ShellWindowController {
         window.center()
 
         let splitView = MainSplitView(frame: frame)
+        splitView.pages = pages
         splitView.wantsLayer = true
         splitView.layer?.backgroundColor = AppPalette.window.cgColor
 
@@ -86,6 +91,7 @@ final class ShellWindowController {
             store: runtimeStore,
             navigation: navigation,
             keyboardBridge: keyboardBridge,
+            page: pages.terminal,
             newSessionPresenter: newSessionPresenter,
             destructiveConfirmationPresenter: destructiveConfirmationPresenter,
             onEffect: { [weak trackerEffectExecutor] effect in
@@ -93,7 +99,7 @@ final class ShellWindowController {
             }
         ), keyboardBridge: keyboardBridge)
         let watcherPane = WatcherDockPane(store: pullRequestStore)
-        let dockView = SwiftUIDockPane(store: runtimeStore, workerChatStore: workerChatStore, newQuestPresenter: newQuestPresenter, settingsPresenter: settingsPresenter)
+        let dockView = SwiftUIDockPane(store: runtimeStore, workerChatStore: workerChatStore, newQuestPresenter: newQuestPresenter, settingsPresenter: settingsPresenter, page: pages.terminal)
         let terminalHost = DeferredTerminalHost(
             title: "Terminal starting",
             detail: "Preparing terminal environment.",
@@ -123,7 +129,8 @@ final class ShellWindowController {
             store: dashboard.store,
             onJump: dashboard.onJump,
             onOpenPullRequest: dashboard.onOpenPullRequest,
-            onFocusPage: dashboard.onFocusPage
+            onFocusPage: dashboard.onFocusPage,
+            page: pages.dashboard
         ))
         // The split view sets the page's frame; its content mustn't push back on it.
         dashboardHosting.sizingOptions = []

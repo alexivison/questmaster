@@ -228,6 +228,8 @@ struct TrackerRootView: View {
     let store: RuntimeStore
     let navigation: NavigationStore
     var onEffect: (TrackerEffect) -> Bool
+    /// The terminal page, which the tracker is on: its live times stop their clock while the Battle Report covers it.
+    private let page: PageVisibility
 
     private let keyboardBridge: TrackerKeyboardBridge?
     @ObservedObject private var newSessionPresenter: NewSessionSheetPresenter
@@ -251,10 +253,12 @@ struct TrackerRootView: View {
         store: RuntimeStore,
         navigation: NavigationStore = NavigationStore(state: AppNavigationState(focusedRegion: .tracker)),
         keyboardBridge: TrackerKeyboardBridge? = nil,
+        page: PageVisibility = .alwaysShowing,
         newSessionPresenter: NewSessionSheetPresenter,
         destructiveConfirmationPresenter: DestructiveConfirmationPresenter,
         onEffect: @escaping (TrackerEffect) -> Bool = { _ in false }
     ) {
+        self.page = page
         self.store = store
         self.navigation = navigation
         self.keyboardBridge = keyboardBridge
@@ -280,6 +284,7 @@ struct TrackerRootView: View {
         }
         // Under the full-size-content titlebar, the safe area would lower the Tracker relative to the action bar.
         .ignoresSafeArea()
+        .environment(\.pageVisibility, page)
         .background(TrackerKeyboardHandlerUpdater(
             bridge: keyboardBridge,
             onKeyDown: { handleKeyDown($0) },
@@ -1002,16 +1007,50 @@ final class TrackerPulseClock {
     }
 }
 
-/// A view that reads a clock only while it is on screen and has something to show on it. Not private: the worker tag's
-/// turn time counts on the same clock.
+/// The page a view is on, for what it does only while that page shows: the shell sets it on the roots of the tracker, the dock
+/// and the Battle Report. A view built outside the shell sees a page that always shows.
+private struct PageVisibilityKey: EnvironmentKey {
+    static let defaultValue = PageVisibility.alwaysShowing
+}
+
+extension EnvironmentValues {
+    var pageVisibility: PageVisibility {
+        get { self[PageVisibilityKey.self] }
+        set { self[PageVisibilityKey.self] = newValue }
+    }
+}
+
+/// A view that reads a clock only while it is on screen, its page shows and it has something to show on it. Not private: the
+/// worker tag's turn time counts on the same clock. A hidden page's views never get `onDisappear`, so the page's own flag
+/// (`PageVisibility`) stops the clock for them.
 struct TrackerPulseSubscription: ViewModifier {
     let isActive: Bool
     let clock: TrackerPulseClock
+    @Environment(\.pageVisibility) private var page
+    @State private var onScreen = false
+    @State private var gate = ClockSubscriptionGate()
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if isActive { clock.subscribe() } }
-            .onDisappear { if isActive { clock.unsubscribe() } }
+            .onAppear {
+                onScreen = true
+                follow(pageShows: page.isShowing, onScreen: true)
+            }
+            .onDisappear {
+                onScreen = false
+                follow(pageShows: page.isShowing, onScreen: false)
+            }
+            .onChange(of: page.isShowing) { _, shows in
+                follow(pageShows: shows, onScreen: onScreen)
+            }
+    }
+
+    private func follow(pageShows: Bool, onScreen: Bool) {
+        switch gate.update(wantsClock: isActive, onScreen: onScreen, pageShows: pageShows) {
+        case .subscribe: clock.subscribe()
+        case .unsubscribe: clock.unsubscribe()
+        case nil: break
+        }
     }
 }
 
@@ -1387,8 +1426,14 @@ private struct TrackerLiveElapsedTime<Content: View>: View {
     let session: TrackerSession
     let content: (String) -> Content
 
+    @Environment(\.pageVisibility) private var page
+
     var body: some View {
-        let _ = TrackerPulseClock.durations.time
+        // A hidden page reads no tick, so the shared clock does not redraw it. Reading the flag redraws it on show, from the instant of
+        // that redraw: the time is current on the first frame, with no tick waited for.
+        if page.isShowing {
+            let _ = TrackerPulseClock.durations.time
+        }
         content(TrackerSession.unitTime(TrackerRenderer.durationLabel(for: session)))
             .modifier(TrackerPulseSubscription(isActive: true, clock: .durations))
     }

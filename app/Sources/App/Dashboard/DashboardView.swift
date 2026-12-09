@@ -494,12 +494,15 @@ struct DashboardRootView: View {
     let onOpenPullRequest: (URL) -> Void
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
+    /// The Battle Report's own page: its live times stop while the terminal page shows.
+    var page: PageVisibility = .alwaysShowing
 
     var body: some View {
         GeometryReader { proxy in
             let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: proxy.size.width)
             page(sidebarShown: sidebarShown, listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown))
         }
+        .environment(\.pageVisibility, self.page)
     }
 
     private func page(sidebarShown: Bool, listWidth: CGFloat) -> some View {

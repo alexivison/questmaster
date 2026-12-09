@@ -47,6 +47,7 @@ timed("ProjectMutationRequestTests") { ProjectMutationRequestTests.run() }
         timed("PullRequestStoreTests") { PullRequestStoreTests.run() }
         timed("RuntimeStoreTests") { RuntimeStoreTests.run() }
         timed("NavigationStoreTests") { NavigationStoreTests.run() }
+        timed("PageVisibilityTests") { PageVisibilityTests.run() }
         timed("DockStateTests") { DockStateTests.run() }
         timed("DisplayClassificationTests") { DisplayClassificationTests.run() }
         timed("ArtifactCoreTests") { ArtifactCoreTests.run() }
