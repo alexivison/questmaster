@@ -125,8 +125,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (the panel is only a background), and the pull request column is one fixed width at the row's right edge, so its x is the same on every master's row (a worker's stands 10 left).
   - *A master*: a header line (`Title · Project · [State](turn time)`, the title bold and a size up (`AppFonts.dashboardTitle`), the project
     in its colour, a rule out to the right, the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
-    agent badge, its latest message (`TrackerSession.lastMessage`, else `narration`) as plain italic text (`DashboardPlainText`,
-    `AppFonts.dashboardMessage`) with no time column, so it starts `DashboardLayout.masterTextGap` (10) from the portrait's frame, clamped to `DashboardModel.masterLineLimit` (4) lines, and
+    agent badge, its latest message (`TrackerSession.lastMessage`, else `narration`) as plain text (`DashboardPlainText`) with no time column,
+    upright in the body grey (`AppFonts.dashboardChat`) when it is the turn-end reply (`DashboardRow.messageIsFinal`, from `last_message.final`), italic and in the dimmer grey
+    (`AppFonts.dashboardMessage`, `AppPalette.dim`) when it is a mid-turn message or the narration fallback, so it starts `DashboardLayout.masterTextGap` (10) from the portrait's frame, clamped to `DashboardModel.masterLineLimit` (4) lines, and
     its pull requests. The header line stands the same `masterTextGap` above the portrait's frame (the design measures 10 both ways: the snippet's
     first glyph 10 from the disc's right edge, the title's descenders 10 above the compass diamond; it was 15 and 0 before 2026-12-09). The ring and
     compass diamonds draw about 3.5 past the frame (the design's worker gap, portrait to meta block, is 5 and already matched). The master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`, the disc and the
@@ -171,12 +172,16 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   always has). The Log itself is not a scroll view:
   - a master: *Workers* (a `DashboardWorkerPlate` per worker, 5 apart: 45 portrait with no badge, title, id at the right, health bar; no state or model; a click selects the worker), *Pull
     Requests* (its own, with a count), then *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there,
-    *Latest Message* (its time at the right; the whole message in italic as plain paragraphs, never clamped, no space before a paragraph,
-    `DashboardPlainText.paragraphs`);
+    *Latest Message* (its time at the right; the whole message as plain paragraphs, never clamped, no space before a paragraph,
+    `DashboardPlainText.paragraphs`; upright or italic and dim by the same rule as the row's snippet, `DashboardPaneMessage.isFinal`);
   - a worker: *Pull Requests*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following
     the Action ticks; drawn by the Worker Log's own `WorkerChatRows` at the Dashboard's 11pt `WorkerChatLineStyle.dashboard`, every line in full).
-  The Log's entries anchor to its bottom (`DashboardLogArea`: an overlay at `.bottomLeading`, clipped): few entries leave the room above empty;
-  more than fit cut the oldest at the Log's top, where a 30 fade (`logFadeHeight`, a mask in `AppPalette.mask`) takes them out. The Dashboard sets
+  The Log scrolls (`DashboardLogArea`: a `ListScrollView` inside the pane's own, whose column gives it the room left): it opens at the bottom, the
+  newest entry just above the message field, with few entries leaving the room above empty, and stays pinned to the bottom as entries arrive or the
+  live one is replaced (`WorkerChatBottomFollower`, the Worker Log's; no lazy stack, so wrapped heights are exact). Once the user scrolls up it holds that place
+  and scrolling back to the bottom pins again. The top edge fades over `logFadeHeight` (30) while entries lie above it, the bottom over the list fade while some lie below.
+  Another session opens at its bottom (the pane's `.id`). Pointer and trackpad only: the pane's keys (`DashboardPaneScroller`) move the outer column. It scrolls only
+  through the entries held (the conversation read's `limit`, `DashboardChat.maxItems`, 20, and the worker's `workerLineLimit`); there is no paging. The Dashboard sets
   its list rows, chat and worker Log in 11pt (pitch 15) through `WorkerChatLineStyle`, whose Dashboard style also hangs wrapped lines under the text (after the time, not back under it) and draws the time in `line`; the Worker Log dock and the Watcher stay at 12 and wrap under the time.
   The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
   The chat (v8 chat design, read from its SVG at scale 1: its numbers are whole, so the frame is not scaled): oldest entry at the top, the newest at the
@@ -185,12 +190,20 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   and 5 down inside; the design draws about 6.5 down, which the 5 scale cannot) in 11pt (`AppFonts.dashboardChat`, line pitch 15: `DashboardChatDesign.lineSpacing`
   adds the 1 the font's 14 lacks); under it, 5 down and right-aligned to the content edge, the receipt words and the time, then a 20pt dark disc holding
   the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem, fitted by its own path bounds with 5 clear on every side; the header shares its
-  pieces through `QuestmasterEmblemArt`), 5 apart. The agent's reply is italic with no bubble, across the content width with the bubble's 10 inset on
+  pieces through `QuestmasterEmblemArt`), 5 apart. The agent's reply is upright with no bubble, across the content width with the bubble's 10 inset on
   both sides (so both texts start at one x); under it, 5 down and left-aligned, a 20pt portrait disc (the master's class,
-  `SessionPortraitDisc(diameter:)`) then the time, 10 apart. In both lines the time is centred on the avatar. Text is `textBody` grey; times 10pt in the
+  `SessionPortraitDisc(diameter:)`) then the time, 10 apart. The last entry may be the *thinking* entry (below): the same, with its text italic in the dimmer grey
+  (`AppPalette.dim`) and `Thinking...` in the time's font and grey where the time goes (v9 design). In both lines the time is centred on the avatar. Text is `textBody` grey; times 10pt in the
   `line` grey, the faintest. Each entry's text is Markdown (MarkdownUI, `DashboardChatDesign.theme`: headings scaled down, code on the `well` fill) parsed once per text
   (`DashboardChatMarkdownCache`).
-  The store holds at most `DashboardChat.maxItems` (20) entries; the Log's area clips what does not fit (above).
+  The store holds at most `DashboardChat.maxItems` (20) entries; the Log scrolls through them (above).
+  **The thinking entry** (`DashboardChat.thinking(of:full:)`) is a master's mid-turn message: its `last_message` while that is not a turn-end reply
+  (`last_message.final` false, set by the backend for Claude, Codex and Pi alike: `tmux-lifecycle` `references/last-message.md`), the session is working
+  or blocked (so it goes when the turn ends, and never doubles the reply, which is a conversation entry and final), and the message is from this turn
+  (not before the row's `elapsed_since`, with the 2 s slack of the send match). One entry, always last (under the user's pending sends), id
+  `DashboardChatItem.thinkingID`, so each later message replaces it in place and the other entries' views (equatable) do not redraw; its text is the whole message once
+  the `last_message` read has it, else the row's preview. It is not the model's hidden reasoning (the `thinking` feed kind). An older daemon sends no `final`, so
+  nothing is thinking there.
   A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.revision` bumps on every rebuild so the pane redraws
   when a feed or PR read lands.
 - **Pull request rows** (the pane's section and the list's column) use `WatcherRowStyle.dashboard`, the v8 design at scale 1: rows 37 apart (no gap), 11pt

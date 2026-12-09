@@ -392,10 +392,11 @@ struct WorkerChatFeedView: View {
 /// scrolls above the bottom; scrolling back down (or `G`) resumes following. Observes the clip and
 /// document views directly, so mouse, trackpad and key scrolling all count, with no per-frame work.
 /// While following, arrivals glide in from their old place and fade in as they arrive.
-private struct WorkerChatBottomFollower: NSViewRepresentable {
-    let revision: Int
-    let trimCount: Int
-    let appended: Bool
+struct WorkerChatBottomFollower: NSViewRepresentable {
+    /// The Worker Log's feed reports its lines' update; a scroller that holds no feed of lines (the Battle Report's Log) passes none and only follows.
+    var revision = 0
+    var trimCount = 0
+    var appended = false
 
     func makeNSView(context: Context) -> WorkerChatBottomFollowerView {
         WorkerChatBottomFollowerView()

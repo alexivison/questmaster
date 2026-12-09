@@ -1131,8 +1131,13 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			if opts.action == "tool_start" || opts.action == "done" {
 				addClaudeNarration(&ev, &pane, payload.TranscriptPath, stderr)
 			}
-			if opts.action == "done" && finalMessage != "" && pane.State == "done" && !suppressFinalMessage {
-				addChatEntry(&ev, &pane, "message", finalMessage)
+			if opts.action == "done" && finalMessage != "" && pane.State == "done" {
+				if suppressFinalMessage {
+					// The turn's last say is its final reply, already the latest message.
+					pane.LastMessageFinal = true
+				} else {
+					addChatEntry(&ev, &pane, "message", finalMessage)
+				}
 			}
 			if opts.action == "tool_start" && payload.ToolName != "" {
 				if pane.State != prev.State {
@@ -1365,6 +1370,7 @@ func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text s
 		pane.NarrationAt = event.Ts
 		pane.LastMessage = state.CapLastMessage(redactCredentials(text))
 		pane.LastMessageAt = event.Ts
+		pane.LastMessageFinal = kind == "message"
 	}
 	appendChatEntry(event, kind, text, timestamp)
 }
@@ -3536,9 +3542,9 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 			if !piAgentEndAborted(payload) {
 				if errorMessage := piAgentEndError(payload); errorMessage != "" {
 					// A failed run's error is not something the agent said.
-					lastMessage, lastMessageAt := pane.LastMessage, pane.LastMessageAt
+					lastMessage, lastMessageAt, lastMessageFinal := pane.LastMessage, pane.LastMessageAt, pane.LastMessageFinal
 					addChatEntryAt(ev, &pane, "message", "Error: "+errorMessage, occurredAt)
-					pane.LastMessage, pane.LastMessageAt = lastMessage, lastMessageAt
+					pane.LastMessage, pane.LastMessageAt, pane.LastMessageFinal = lastMessage, lastMessageAt, lastMessageFinal
 				} else if text := piAssistantMessageText(payload); text != "" && pane.State == "done" {
 					addChatEntryAt(ev, &pane, "message", text, occurredAt)
 				}

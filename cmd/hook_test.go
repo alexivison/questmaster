@@ -171,6 +171,9 @@ func TestHookLastMessageForHarnesses(t *testing.T) {
 			if pane.LastMessageAt.IsZero() {
 				t.Fatal("last message time is unset")
 			}
+			if !pane.LastMessageFinal {
+				t.Fatal("the turn-end reply is not marked final")
+			}
 
 			long := strings.Repeat("猫", 5000)
 			runHookWithStdin(r, tc.agent, tc.finalEvent, "qm-chat", tc.payload(long))
@@ -4660,6 +4663,24 @@ func TestHookPiAgentEndErrorKeepsLastMessage(t *testing.T) {
 	after := rec.lastState.Panes["agent"]
 	if before.LastMessage != "Running the suite." || after.LastMessage != before.LastMessage || !after.LastMessageAt.Equal(before.LastMessageAt) {
 		t.Fatalf("last message before %q at %v, after %q at %v: an error is not the agent's text", before.LastMessage, before.LastMessageAt, after.LastMessage, after.LastMessageAt)
+	}
+}
+
+func TestHookPiLastMessageIsFinalOnlyAtTurnEnd(t *testing.T) {
+	r, rec := newTestRunner(t)
+	runHookWithStdin(r, "pi", "say", "qm-chat", map[string]interface{}{
+		"message": map[string]interface{}{"role": "assistant", "content": "Running the suite."},
+	})
+	if pane := rec.lastState.Panes["agent"]; pane.LastMessage != "Running the suite." || pane.LastMessageFinal {
+		t.Fatalf("mid-turn message %q final = %v, want a message that is not final", pane.LastMessage, pane.LastMessageFinal)
+	}
+	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{"stopReason": "error", "errorMessage": "Token expired."})
+	if pane := rec.lastState.Panes["agent"]; pane.LastMessageFinal {
+		t.Fatal("an error turn end marked the mid-turn message final")
+	}
+	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": "All done."}})
+	if pane := rec.lastState.Panes["agent"]; pane.LastMessage != "All done." || !pane.LastMessageFinal {
+		t.Fatalf("turn-end reply %q final = %v, want final", pane.LastMessage, pane.LastMessageFinal)
 	}
 }
 

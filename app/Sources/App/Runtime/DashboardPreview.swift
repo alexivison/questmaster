@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, turn: DashboardPreviewTurn? = nil, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -31,14 +31,26 @@ extension RenderPreview {
                 id: id, title: title, repoIdentity: "/p/\(project.lowercased())", repoName: project, displayColor: color, sessionClass: sessionClass, agent: agent, role: role,
                 state: state, parentID: parent, elapsedSince: state == "working" ? now.addingTimeInterval(-5400) : nil,
                 lastChatAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), narration: lorem,
-                lastMessage: role == "master" ? TrackerMessage(text: longMessage, at: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60))) : nil,
+                lastMessage: role == "master" ? TrackerMessage(text: longMessage, at: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), isFinal: true) : nil,
                 healthScore: 0.6,
                 createdAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)),
                 mode: mode, model: model, reasoningEffort: effort
             )
         }
         let masterA = session("qm-12345678", "Refactor Skills", role: "master", state: "done", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh")
-        let masterB = session("qm-22345678", "Clean Up Symlinks", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "druid")
+        var masterB = session("qm-22345678", "Clean Up Symlinks", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "druid")
+        let finalReply = "Removed:\n\n- `bin/old-tool`\n- `bin/legacy`\n\n```\nrm bin/old-tool\n```"
+        switch turn {
+        case .running?:
+            // Mid-turn: the latest message is not the turn's last reply, so the chat's one live entry shows it.
+            masterB.lastMessage = TrackerMessage(text: "Found **three** stale links. Checking `bin/` once more before I remove anything, then I will run the tests.", at: now.addingTimeInterval(-30), isFinal: false)
+        case .ended?:
+            masterB.state = "done"
+            masterB.elapsedSince = nil
+            masterB.lastMessage = TrackerMessage(text: finalReply, at: now.addingTimeInterval(-600), isFinal: true)
+        case nil:
+            break
+        }
         let worker1 = session("qm-22345678-w1", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker2 = session("qm-22345678-w2", "worker-title-work", role: "worker", parent: masterB.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker3 = session("qm-22345678-w3", "Worker Title", role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", mode: "tui")
@@ -88,6 +100,7 @@ extension RenderPreview {
                 session: session, kind: kind,
                 lines: kind == .master ? [] : Array(rowFeed(session.id).suffix(DashboardModel.workerEntryLimit)),
                 message: kind == .master ? DashboardPlainText.strip(session.lastMessage?.text ?? session.narration) : "",
+                messageIsFinal: session.lastMessage?.isFinal ?? false,
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls
             )
         }
@@ -163,7 +176,7 @@ extension RenderPreview {
             said(.user, 30, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),
             said(.agent, 28, "On it. I found **three** stale links and will remove them in `bin/`."),
             said(.user, 12, "Go ahead, then run the tests.", takenMinutesAfter: 0),
-            said(.agent, 10, "Removed:\n\n- `bin/old-tool`\n- `bin/legacy`\n\n```\nrm bin/old-tool\n```"),
+            said(.agent, 10, finalReply),
         ] + receiptEntries : []
         func pendingText(_ state: DashboardPendingSend.State) -> String {
             switch state {
@@ -239,6 +252,11 @@ extension RenderPreview {
 }
 
 /// Which part of the Dashboard a preview shows: the whole page, the detail pane alone (as the design frames show it) or the list's rows alone.
+/// A master's turn in the preview: running (its latest message is a mid-turn one, the chat's live entry) or ended (the latest message is the turn-end reply).
+enum DashboardPreviewTurn {
+    case running, ended
+}
+
 enum DashboardPreviewPart {
     case page, pane, rows
 }

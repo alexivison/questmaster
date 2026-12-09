@@ -3003,6 +3003,7 @@ func TestSnapshotterTrackerIncludesNarrationCastAndTypicalDuration(t *testing.T)
 		pane.Narration = "It seems that something is still running."
 		pane.LastMessage = "It seems that something is still running.\n\nWaiting."
 		pane.LastMessageAt = startedAt
+		pane.LastMessageFinal = true
 		pane.RunningTools = []state.RunningTool{{CallID: "call-1", Tool: "Bash", Command: "go test", StartedAt: startedAt}}
 		pane.Tool = "Bash"
 		ss.Panes["agent"] = pane
@@ -3024,7 +3025,7 @@ func TestSnapshotterTrackerIncludesNarrationCastAndTypicalDuration(t *testing.T)
 	if got.Narration != "It seems that something is still running." {
 		t.Fatalf("narration = %q", got.Narration)
 	}
-	if got.LastMessage == nil || got.LastMessage.Text != "It seems that something is still running.\n\nWaiting." || !got.LastMessage.At.Equal(startedAt) {
+	if got.LastMessage == nil || got.LastMessage.Text != "It seems that something is still running.\n\nWaiting." || !got.LastMessage.At.Equal(startedAt) || !got.LastMessage.Final {
 		t.Fatalf("last message = %+v", got.LastMessage)
 	}
 	if got.Cast == nil || got.Cast.Tool != "Bash" || !got.Cast.StartedAt.Equal(startedAt) || got.Cast.TypicalMS != 6000 {

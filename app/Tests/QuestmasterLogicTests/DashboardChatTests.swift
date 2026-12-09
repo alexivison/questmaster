@@ -13,6 +13,9 @@ struct DashboardChatTests {
         composeTracksASendThroughItsStates()
         composeTellsItsObserversWhenASentDraftClears()
         storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt()
+        thinkingIsTheMidTurnMessageWhileTheTurnRuns()
+        thinkingEntryIsLastAndReplacedInPlace()
+        rowSnippetKnowsATurnEndReplyFromAMidTurnMessage()
     }
 
     private static let tokyo: Calendar = {
@@ -278,5 +281,60 @@ struct DashboardChatTests {
         if case .conversation(let chat)? = store.pane?.body {
             expect(chat.items.first?.receipt == .queued, "the entry's receipt shows")
         }
+    }
+
+    private static func running(_ state: String = "working", message: TrackerMessage?, since: Date? = nil) -> TrackerSession {
+        TrackerSession(id: "m", title: "Master", repoName: "Repo", agent: "claude", role: "master", state: state, elapsedSince: since, lastMessage: message)
+    }
+
+    private static func thinkingIsTheMidTurnMessageWhileTheTurnRuns() {
+        let mid = TrackerMessage(text: "Checking the links.", at: t0, isFinal: false)
+        let final = TrackerMessage(text: "All done.", at: t0, isFinal: true)
+        expect(DashboardChat.thinking(of: running(message: mid))?.text == "Checking the links.", "a working master's mid-turn message is its thinking entry")
+        expect(DashboardChat.thinking(of: running(message: final)) == nil, "a turn-end reply is a conversation entry, never the thinking one")
+        expect(DashboardChat.thinking(of: running(message: nil)) == nil, "no message, no thinking entry")
+        for state in ["done", "idle", "stopped", "error"] {
+            expect(DashboardChat.thinking(of: running(state, message: mid)) == nil, "no thinking entry once the turn is \(state)")
+        }
+        expect(DashboardChat.thinking(of: running("blocked", message: mid)) != nil, "a master waiting on the user mid-turn keeps its thinking entry")
+        expect(DashboardChat.thinking(of: running(message: mid, since: t0.addingTimeInterval(60))) == nil, "a message from before the turn began is an earlier turn's")
+        expect(DashboardChat.thinking(of: running(message: mid, since: t0.addingTimeInterval(-60))) != nil, "a message said in this turn shows")
+        let whole = TrackerMessage(text: "Checking the links. All of them.", at: t0.addingTimeInterval(0.2))
+        expect(DashboardChat.thinking(of: running(message: mid), full: whole)?.text == whole.text, "the whole message replaces the preview's text")
+    }
+
+    private static func thinkingEntryIsLastAndReplacedInPlace() {
+        let entries = [entry(.user, "go", 0), entry(.agent, "first reply", 1)]
+        let pending = [DashboardPendingSend(id: 0, text: "and more", at: t0.addingTimeInterval(600), state: .sending)]
+        func chat(_ text: String) -> [DashboardChatItem] {
+            DashboardChat.make(entries: entries, pending: pending, thinking: TrackerMessage(text: text, at: t0.addingTimeInterval(120)), calendar: tokyo)?.items ?? []
+        }
+        let first = chat("one"), second = chat("two")
+        expect(first.map(\.text) == ["go", "first reply", "and more", "one"], "the thinking entry is last, under the user's pending send, got \(first.map(\.text))")
+        expect(first.last?.isThinking == true && first.last?.role == .agent && first.dropLast().allSatisfy { !$0.isThinking }, "only the last entry is the thinking one")
+        expect(first.last?.time == "Thinking...", "the thinking entry's line reads Thinking... where a time would be")
+        expect(first.last?.id == second.last?.id && second.last?.text == "two", "the next message replaces the thinking entry under the same id")
+        expect(Array(first.dropLast()) == Array(second.dropLast()), "the other entries are equal across a replacement, so they are not redrawn")
+        expect(DashboardChat.make(entries: [], thinking: TrackerMessage(text: "first words", at: t0), calendar: tokyo)?.items.count == 1, "a turn with only a thinking entry is a chat")
+        let ended = DashboardChat.make(entries: entries + [entry(.agent, "the reply", 3)], thinking: nil, calendar: tokyo)?.items ?? []
+        expect(ended.last?.text == "the reply" && ended.allSatisfy { !$0.isThinking }, "after the turn the reply is a normal entry and the thinking one is gone")
+        guard let master = page([running(message: TrackerMessage(text: "mid", at: t0))]).entries.first else {
+            expect(false, "the page lists the master")
+            return
+        }
+        let pane = DashboardPane.make(entry: master, workerLines: [], conversation: entries, calendar: tokyo)
+        if case .conversation(let chat) = pane.body {
+            expect(chat.items.last?.isThinking == true, "a working master's pane ends with its thinking entry")
+        } else {
+            expect(false, "the pane shows the conversation")
+        }
+    }
+
+    private static func rowSnippetKnowsATurnEndReplyFromAMidTurnMessage() {
+        func row(_ session: TrackerSession) -> DashboardRow? { page([session]).entries.first?.row }
+        expect(row(running(message: TrackerMessage(text: "mid", at: t0, isFinal: true)))?.messageIsFinal == true, "a turn-end reply is an upright snippet")
+        expect(row(running(message: TrackerMessage(text: "mid", at: t0, isFinal: false)))?.messageIsFinal == false, "a mid-turn message is an italic, dim snippet")
+        let narrated = TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master", narration: "reading files")
+        expect(row(narrated)?.message == "reading files" && row(narrated)?.messageIsFinal == false, "the narration fallback is italic and dim")
     }
 }

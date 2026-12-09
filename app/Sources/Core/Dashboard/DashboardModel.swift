@@ -29,6 +29,8 @@ public struct DashboardRow: Equatable, Identifiable {
     /// A master's latest message (else its narration) as plain text, whole; the row clamps it to `DashboardModel.masterLineLimit` lines.
     /// Empty for a worker and for a master that has said nothing.
     public let message: String
+    /// Whether `message` is the master's turn-end reply (drawn upright, in the body grey) and not a mid-turn message or the narration (italic and dimmer).
+    public let messageIsFinal: Bool
     /// The model and then the effort the Worker Log's worker tag names (`WorkerTag.runtime`): what the harness reported,
     /// else what the launch asked for. Empty when neither is known.
     public let runtime: [String]
@@ -37,13 +39,14 @@ public struct DashboardRow: Equatable, Identifiable {
     public var id: String { session.id }
 
     public init(
-        session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "",
+        session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false,
         runtime: [String], pullRequests: [PullRequestDisplayRow]
     ) {
         self.session = session
         self.kind = kind
         self.lines = lines
         self.message = message
+        self.messageIsFinal = messageIsFinal
         self.runtime = runtime
         self.pullRequests = pullRequests
     }
@@ -173,6 +176,7 @@ public enum DashboardModel {
                     session: master,
                     kind: .master,
                     message: DashboardPlainText.strip(masterSource(of: master)),
+                    messageIsFinal: master.lastMessage?.isFinal ?? false,
                     runtime: runtime(of: master),
                     pullRequests: pullRows(for: master)
                 ),
@@ -252,7 +256,7 @@ public enum DashboardModel {
         guard !paragraphs.isEmpty else {
             return nil
         }
-        return DashboardPaneMessage(paragraphs: paragraphs, time: masterTime(of: master, calendar: calendar))
+        return DashboardPaneMessage(paragraphs: paragraphs, time: masterTime(of: master, calendar: calendar), isFinal: master.lastMessage?.isFinal ?? false)
     }
 
     private static func masterSource(of master: TrackerSession) -> String {

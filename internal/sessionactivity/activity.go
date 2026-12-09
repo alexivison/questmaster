@@ -32,11 +32,12 @@ type Result struct {
 	LastExchangeKind string
 	LastExchangeAt   time.Time
 	// ActiveSubagents counts the sub-agents the session has running (Claude reports them; see cmd/hook.go).
-	ActiveSubagents int
-	Agent           string
-	Narration       string
-	LastMessage     string
-	LastMessageAt   time.Time
+	ActiveSubagents  int
+	Agent            string
+	Narration        string
+	LastMessage      string
+	LastMessageAt    time.Time
+	LastMessageFinal bool
 	// ConversationAt moves forward with every entry of the session's conversation.
 	ConversationAt time.Time
 	PiProgress     string
@@ -146,6 +147,7 @@ func FromState(ss *state.SessionState, agentName string) Result {
 		Narration:        p.Narration,
 		LastMessage:      p.LastMessage,
 		LastMessageAt:    p.LastMessageAt,
+		LastMessageFinal: p.LastMessageFinal,
 		ConversationAt:   p.ConversationAt,
 		PiProgress:       piProgress,
 		RunningTool:      runningTool,

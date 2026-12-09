@@ -4,10 +4,13 @@ import Foundation
 public struct DashboardPaneMessage: Equatable {
     public let paragraphs: [String]
     public let time: String
+    /// Whether it is the turn-end reply (upright, the body grey) and not a mid-turn message or the narration (italic, dimmer).
+    public let isFinal: Bool
 
-    public init(paragraphs: [String], time: String) {
+    public init(paragraphs: [String], time: String, isFinal: Bool = false) {
         self.paragraphs = paragraphs
         self.time = time
+        self.isFinal = isFinal
     }
 }
 
@@ -61,7 +64,8 @@ public struct DashboardPane: Equatable {
     ) -> DashboardPane {
         switch entry.row.kind {
         case .master:
-            if let chat = DashboardChat.make(entries: conversation, pending: pending, calendar: calendar) {
+            let thinking = DashboardChat.thinking(of: entry.row.session, full: fullMessage)
+            if let chat = DashboardChat.make(entries: conversation, pending: pending, thinking: thinking, calendar: calendar) {
                 return DashboardPane(entry: entry, body: .conversation(chat), workers: workers)
             }
             return DashboardPane(

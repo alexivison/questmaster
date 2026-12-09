@@ -32,6 +32,13 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-v8-worker.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", workerFeedRepeats: 3, part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-v8-worker-overflow.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", part: .rows), size: CGSize(width: 1547, height: 800), to: "\(outputDir)/dashboard-v8-rows.png")
+        // A master mid-turn (its latest message is the chat's italic, dimmer live entry; the list row's snippet is the same) and after the turn (the reply upright in both).
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-turn-running.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-turn-ended.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-pane-turn-running.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-pane-turn-ended.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-running.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-ended.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 800), to: "\(outputDir)/dashboard-master-short.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678", withConversation: false), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master-latest-message.png")
         // The receipts: taken and queued entries, then sends the conversation does not hold yet (sending, sent, and a held one).

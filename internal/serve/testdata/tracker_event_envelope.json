@@ -26,7 +26,8 @@
         "narration": "It seems that something is still ...",
         "last_message": {
           "text": "The tests pass.\n\nI will open the PR next.",
-          "at": "2026-06-19T04:19:00Z"
+          "at": "2026-06-19T04:19:00Z",
+          "final": false
         },
         "conversation_at": "2026-06-19T04:19:00Z",
         "cast": {

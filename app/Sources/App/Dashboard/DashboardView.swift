@@ -195,12 +195,13 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// A master's latest message beside its portrait: italic, with no time column, so it starts `masterTextGap` from the portrait's frame, and cut at
-    /// `masterLineLimit` lines. It ends `textGutter` short of the pull request column.
+    /// A master's latest message beside its portrait, with no time column, so it starts `masterTextGap` from the portrait's frame, and cut at
+    /// `masterLineLimit` lines: upright in the body grey when it is the turn-end reply, italic and dimmer when it is a mid-turn message or the
+    /// narration. It ends `textGutter` short of the pull request column.
     private var messageColumn: some View {
         Text(row.message)
-            .font(AppFonts.dashboardMessage.swiftUI)
-            .foregroundStyle(AppPalette.muted.swiftUI)
+            .font((row.messageIsFinal ? AppFonts.dashboardChat : AppFonts.dashboardMessage).swiftUI)
+            .foregroundStyle((row.messageIsFinal ? AppPalette.muted : AppPalette.dim).swiftUI)
             .lineLimit(DashboardModel.masterLineLimit)
             .truncationMode(.tail)
             .lineSpacing(WorkerChatLineStyle.dashboard.lineSlack)
@@ -372,8 +373,8 @@ struct DashboardPaneView: View {
                 VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
                     ForEach(Array(message.paragraphs.enumerated()), id: \.offset) { _, paragraph in
                         Text(paragraph)
-                            .font(AppFonts.dashboardMessage.swiftUI)
-                            .foregroundStyle(AppPalette.muted.swiftUI)
+                            .font((message.isFinal ? AppFonts.dashboardChat : AppFonts.dashboardMessage).swiftUI)
+                            .foregroundStyle((message.isFinal ? AppPalette.muted : AppPalette.dim).swiftUI)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }

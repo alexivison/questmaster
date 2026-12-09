@@ -107,6 +107,7 @@ type PaneState struct {
 	NarrationAt             time.Time            `json:"narration_at,omitempty"`
 	LastMessage             string               `json:"last_message,omitempty"`
 	LastMessageAt           time.Time            `json:"last_message_at,omitempty"`
+	LastMessageFinal        bool                 `json:"last_message_final,omitempty"` // a turn-end reply, not a mid-turn say
 	ConversationAt          time.Time            `json:"conversation_at,omitempty"`
 	ConversationQueued      []QueuedMessage      `json:"conversation_queued,omitempty"`
 	PiProgress              string               `json:"pi_progress,omitempty"`
