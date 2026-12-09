@@ -772,6 +772,8 @@ public final class GhosttyTerminalSession {
         if let surface, let scheme = resolvedColorScheme(configuration.colorScheme, appearance: view.effectiveAppearance) {
             ghostty_surface_set_color_scheme(surface, scheme)
         }
+        // The window's occlusion and the host's hiding were recorded before the surface existed: land them now.
+        applyOcclusion()
     }
 
     private func performCommand(_ selector: Selector) -> Bool {
