@@ -23,12 +23,16 @@ public struct DashboardSummary: Equatable {
     ]
 
     public static func make(sessions: [TrackerSession]) -> DashboardSummary {
+        make(statuses: sessions.map { TrackerStatusClassifier.classify($0).kind })
+    }
+
+    public static func make(statuses: [TrackerStatusKind]) -> DashboardSummary {
         var counts: [TrackerStatusKind: Int] = [:]
-        for session in sessions {
-            counts[TrackerStatusClassifier.classify(session).kind, default: 0] += 1
+        for kind in statuses {
+            counts[kind, default: 0] += 1
         }
         return DashboardSummary(
-            total: sessions.count,
+            total: statuses.count,
             entries: order.compactMap { kind, label in
                 counts[kind].map { Entry(kind: kind, label: label, count: $0) }
             }
@@ -39,6 +43,6 @@ public struct DashboardSummary: Equatable {
 extension DashboardPage {
     /// Every session the page lists, masters and workers.
     public var summary: DashboardSummary {
-        DashboardSummary.make(sessions: groups.flatMap { $0.rows.map(\.session) })
+        DashboardSummary.make(statuses: groups.flatMap { $0.rows.map(\.status.kind) })
     }
 }

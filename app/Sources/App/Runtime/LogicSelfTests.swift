@@ -369,6 +369,7 @@ enum LogicSelfTests {
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
+        ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
         ("testDashboardWorkerLogWrapsAtItsColumn", testDashboardWorkerLogWrapsAtItsColumn),
         ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
@@ -12424,12 +12425,11 @@ enum LogicSelfTests {
             pullRequests: PullRequestDisplayRow.make(from: [pullRow], selectedSessionID: nil, sessions: [])
         )
         let entry = DashboardRowEntry(row: row, projectName: "Repo", groupID: "qm-a", isFirstInGroup: true, isLastInGroup: true)
-        let rendered = TrackerRenderedSession(session: session, status: TrackerRenderer.status(for: session), groupColor: AppPalette.muted, recolorEditHint: nil)
         var clicks: [Int] = []
         var opened: [URL] = []
         let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
-            entry: entry, rendered: rendered, variant: .master, isCursor: false, groupLit: false, areaFocused: true, listWidth: size.width, followsGroup: false,
+            entry: entry, variant: .master, isCursor: false, groupLit: false, areaFocused: true, listWidth: size.width, followsGroup: false,
             onClick: { _, count in clicks.append(count) }, onOpenPullRequest: { opened.append($0) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {
@@ -12470,6 +12470,56 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
         try click(x: size.width - DashboardLayout.rowPadding - DashboardLayout.pullRequestColumnWidth(listWidth: size.width) / 2, top: bodyTop - 20)
         try expect(opened.count == 1 && clicks.count == heard, "a click on a pull request should open it and not select the row, got \(opened.count) opened, \(clicks)")
+    }
+
+    /// The Battle Report page takes each row's state and its group's colour from the row (`DashboardRow.status`, `groupColor`), not from a render
+    /// of the tracker. For every colour a group can take (its own, its project's, the project row's, the ungrouped bucket's, none) and for
+    /// working, compacting and stopped rows, the row gives what the tracker's render gives.
+    @MainActor
+    private static func testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives() throws {
+        func master(_ id: String, display: String = "", repoColor: String = "") -> TrackerSession {
+            TrackerSession(id: id, title: id, repoName: "R", repoColor: repoColor, displayColor: display, agent: "claude", role: "master", state: "working")
+        }
+        func worker(_ id: String, of parent: String, state: String, lifecycle: String = "active", compacting: Bool = false) -> TrackerSession {
+            var session = TrackerSession(id: id, title: id, repoName: "R", agent: "codex", role: "worker", state: state, lifecycle: lifecycle, parentID: parent)
+            if compacting {
+                session.compacting = TrackerCompacting(since: Date(timeIntervalSince1970: 1_800_000_000), trigger: "auto")
+            }
+            return session
+        }
+        let repos = [
+            TrackerRepo(id: "a", name: "A", color: "green", sessions: [
+                master("own", display: "magenta", repoColor: "green"), worker("own-w", of: "own", state: "working", compacting: true),
+                master("project", repoColor: "orange"), worker("project-w", of: "project", state: "done"),
+                master("row-only", repoColor: "not-a-colour"), worker("row-only-w", of: "row-only", state: "idle", lifecycle: "stopped"),
+                master("bare"), worker("bare-w", of: "bare", state: "blocked"),
+            ]),
+            TrackerRepo(id: "b", name: "B", color: "not-a-colour", sessions: [
+                master("row-unknown", repoColor: "not-a-colour"), worker("row-unknown-w", of: "row-unknown", state: "error"),
+            ]),
+            TrackerRepo(id: "ungrouped", name: "ungrouped", color: "green", sessions: [
+                master("loose", repoColor: "green"), worker("loose-w", of: "loose", state: "working"),
+            ]),
+        ]
+        var snapshot = RuntimeSnapshot.empty(sourceLabel: "test")
+        snapshot.tracker = TrackerSnapshot(repos: repos)
+        var rendered: [String: TrackerRenderedSession] = [:]
+        for repo in TrackerRenderer.tracker(snapshot).repos {
+            for group in repo.groups {
+                for session in [group.root] + group.workers {
+                    rendered[session.session.id] = session
+                }
+            }
+        }
+        let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: Calendar(identifier: .gregorian))
+        try expect(page.rowIDs.count == 12 && rendered.count == 12, "every master and worker is on the page and in the render, got \(page.rowIDs.count) and \(rendered.count)")
+        for row in page.groups.flatMap(\.rows) {
+            guard let expected = rendered[row.id] else {
+                throw TestFailure("\(row.id) has no tracker render")
+            }
+            try expect(row.rendered.groupColor == expected.groupColor, "\(row.id) takes the tracker's group colour, got \(row.rendered.groupColor) for \(expected.groupColor)")
+            try expect(row.rendered.status == expected.status, "\(row.id) takes the tracker's status")
+        }
     }
 
     /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it

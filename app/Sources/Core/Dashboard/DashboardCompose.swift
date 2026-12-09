@@ -99,7 +99,9 @@ public final class DashboardCompose {
     /// Counts focus requests, so the field takes the keyboard when it changes (`i`).
     public private(set) var focusRequest = 0
     /// The sends of each session's chat that its conversation does not hold yet, oldest first. Observed: the pane reads it.
-    public private(set) var pendingSends: [String: [DashboardPendingSend]] = [:]
+    public private(set) var pendingSends: [String: [DashboardPendingSend]] = [:] {
+        didSet { onPendingChange?() }
+    }
 
     /// The most sends one session's chat keeps: a refused send's bubble goes with the next edit or send, a delivered one with its entry.
     public static let maxPending = 8
@@ -114,6 +116,8 @@ public final class DashboardCompose {
     @ObservationIgnored private let now: () -> Date
     /// Asked to run when a line shows, with its serial and how long it stays; the App schedules `expire`.
     @ObservationIgnored public var onStatus: ((Int, TimeInterval) -> Void)?
+    /// Called whenever `pendingSends` is set, for the store, which makes the pane's chat again.
+    @ObservationIgnored public var onPendingChange: (() -> Void)?
 
     public init(now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -219,7 +223,10 @@ public final class DashboardCompose {
 
     /// The page opens: a delivered send the conversation never held (a harness that records no entry for it) does not stay for ever.
     public func resetPending() {
-        pendingSends = pendingSends.mapValues { $0.filter { $0.state == .sending } }.filter { !$0.value.isEmpty }
+        let kept = pendingSends.mapValues { $0.filter { $0.state == .sending } }.filter { !$0.value.isEmpty }
+        if kept != pendingSends {
+            pendingSends = kept
+        }
     }
 
     private func dropRefused(for sessionID: String) {
@@ -235,7 +242,9 @@ public final class DashboardCompose {
         drafts = drafts.filter { ids.contains($0.key) }
         sending = sending.filter { ids.contains($0.key) }
         trackedSends = trackedSends.filter { ids.contains($0.key) }
-        pendingSends = pendingSends.filter { ids.contains($0.key) }
+        if pendingSends.contains(where: { !ids.contains($0.key) }) {
+            pendingSends = pendingSends.filter { ids.contains($0.key) }
+        }
         if let status, !ids.contains(status.sessionID) {
             self.status = nil
         }

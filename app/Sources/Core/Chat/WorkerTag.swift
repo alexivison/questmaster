@@ -99,7 +99,7 @@ private struct Drawn: Equatable {
 
 /// The source `TrackerSession.duration(at:)` reads the turn's time from. It takes the first one set, in this order, so
 /// only that one can change what the tag draws.
-private enum TurnClock: Equatable {
+enum TurnClock: Equatable {
     case since(Date)
     case seed(Int)
     case text(String)

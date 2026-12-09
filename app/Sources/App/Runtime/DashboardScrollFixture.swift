@@ -22,7 +22,7 @@ enum DashboardScrollFixture {
         var viewportHeight: CGFloat = 0
     }
 
-    static func page(groups groupCount: Int, workers workerCount: Int) -> (DashboardPage, [String: TrackerRenderedSession]) {
+    static func page(groups groupCount: Int, workers workerCount: Int) -> DashboardPage {
         let now = Date()
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue."
         var seed: UInt64 = 12345
@@ -52,11 +52,11 @@ enum DashboardScrollFixture {
             return DashboardRow(
                 session: session, kind: kind,
                 lines: kind == .master ? [] : Array(feed.prefix(1 + random(3))),
-                message: kind == .master ? text() + text() : "", runtime: [session.model, session.reasoningEffort], pullRequests: []
+                message: kind == .master ? text() + text() : "", runtime: [session.model, session.reasoningEffort], pullRequests: [],
+                groupColor: DashboardGroupColor(sessionColor: "green")
             )
         }
         var groups: [DashboardGroup] = []
-        var rendered: [String: TrackerRenderedSession] = [:]
         for index in 0..<groupCount {
             let master = session("qm-\(1000 + index)", "Master \(index)", role: "master", state: index.isMultiple(of: 2) ? "working" : "idle")
             let workers = (0..<workerCount).map {
@@ -64,14 +64,8 @@ enum DashboardScrollFixture {
             }
             let group = DashboardGroup(projectName: "Example", master: row(master, .master), workers: workers.map { row($0, .worker) })
             groups.append(group)
-            for member in group.rows {
-                rendered[member.id] = TrackerRenderedSession(
-                    session: member.session, status: TrackerRenderer.status(for: member.session),
-                    groupColor: AppPalette.displayColor("green") ?? AppPalette.muted, recolorEditHint: nil
-                )
-            }
         }
-        return (DashboardPage(groups: groups), rendered)
+        return DashboardPage(groups: groups)
     }
 
     private static func scrollView(in view: NSView) -> NSScrollView? {
@@ -86,13 +80,13 @@ enum DashboardScrollFixture {
     }
 
     static func run(groups: Int, workers: Int, step: CGFloat = 150) throws -> Outcome {
-        let (page, rendered) = page(groups: groups, workers: workers)
+        let page = page(groups: groups, workers: workers)
         let first = DashboardRowView.bodyEvaluations
         let navigator = DashboardNavigator()
         navigator.update(rows: page.navRows, attachedSessionID: nil)
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
-            page: page, rendered: rendered, navigator: navigator, areaFocused: true, modalDrawn: false,
+            page: page, navigator: navigator, areaFocused: true, modalDrawn: false,
             listWidth: size.width, onClick: { _, _ in }, onOpenPullRequest: { _ in }
         )
         let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))
@@ -144,13 +138,13 @@ enum DashboardScrollFixture {
     /// The page opens with the cursor on each of `rows` in turn (a restored selection far down the list, a worker, the last row), and the
     /// cursor's whole group must stand inside the viewport each time. Returns whether it did, and writes the last one's snapshot to `path`.
     static func reopen(groups: Int, workers: Int, rows rowIndexes: [Int], snapshotTo path: String? = nil) throws -> [Bool] {
-        let (page, rendered) = page(groups: groups, workers: workers)
+        let page = page(groups: groups, workers: workers)
         let navigator = DashboardNavigator()
         navigator.update(rows: page.navRows, attachedSessionID: nil)
         let scroller = DashboardListScroller()
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
-            page: page, rendered: rendered, navigator: navigator, areaFocused: true, modalDrawn: false,
+            page: page, navigator: navigator, areaFocused: true, modalDrawn: false,
             listWidth: size.width, onClick: { _, _ in }, onOpenPullRequest: { _ in }, injectedScroller: scroller
         )
         let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))

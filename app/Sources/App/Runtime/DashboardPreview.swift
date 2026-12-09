@@ -109,7 +109,8 @@ extension RenderPreview {
                 lines: kind == .master ? [] : Array(rowFeed(session.id).suffix(DashboardModel.workerEntryLimit)),
                 message: kind == .master ? DashboardPlainText.strip(session.lastMessage?.text ?? session.narration) : "",
                 messageIsFinal: session.lastMessage?.isFinal ?? false,
-                runtime: [session.model, session.reasoningEffort], pullRequests: pulls
+                runtime: [session.model, session.reasoningEffort], pullRequests: pulls,
+                groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
         }
         let v10Groups = [
@@ -128,14 +129,6 @@ extension RenderPreview {
             DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: []),
         ]
         let groups = allGroups.filter { projectFilter == nil || $0.master.session.repoIdentity == projectFilter }
-        var rendered: [String: TrackerRenderedSession] = [:]
-        for group in groups {
-            for row in group.rows {
-                rendered[row.id] = TrackerRenderedSession(
-                    session: row.session, status: TrackerRenderer.status(for: row.session), groupColor: AppPalette.displayColor(row.session.displayColor) ?? AppPalette.muted, recolorEditHint: nil
-                )
-            }
-        }
         let page = DashboardPage(groups: groups)
         // The page's filter bar over the list, with one Action ticked so the chip shows too.
         let dashboardStore = DashboardStore(calendar: calendar)
@@ -226,7 +219,7 @@ extension RenderPreview {
             compose: compose, focused: keysInMessageField || !draft.isEmpty, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
         )
         let paneView = DashboardPaneView(
-            pane: pane, rendered: cursorEntry.flatMap { rendered[$0.id] }, hasKeys: false, compose: composeBinding,
+            pane: pane, hasKeys: false, compose: composeBinding,
             onOpenPullRequest: { _ in }
         )
         // The list's width on a page of `pageWidth`, as the real page's layout makes it (the `.rows` part stands alone at 1547 wide).
@@ -235,17 +228,15 @@ extension RenderPreview {
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
-                if let session = rendered[entry.id] {
-                    DashboardRowView(
-                        entry: entry, rendered: session,
-                        variant: DashboardRowVariant(kind: entry.row.kind, inSelectedGroup: entry.groupID == cursorGroupID),
-                        isCursor: entry.id == cursorRowID,
-                        groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
-                        listWidth: listWidth,
-                        followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
-                        onClick: { _, _ in }, onOpenPullRequest: { _ in }
-                    )
-                }
+                DashboardRowView(
+                    entry: entry,
+                    variant: DashboardRowVariant(kind: entry.row.kind, inSelectedGroup: entry.groupID == cursorGroupID),
+                    isCursor: entry.id == cursorRowID,
+                    groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
+                    listWidth: listWidth,
+                    followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
+                    onClick: { _, _ in }, onOpenPullRequest: { _ in }
+                )
             }
         }
         .fixedSize(horizontal: false, vertical: true)

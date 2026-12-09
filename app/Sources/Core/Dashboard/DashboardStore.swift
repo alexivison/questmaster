@@ -33,8 +33,10 @@ public struct DashboardRequests: Equatable {
 @Observable
 public final class DashboardStore {
     public private(set) var page = DashboardPage(groups: [])
-    /// Counts rebuilds, so a view of the pane redraws when a feed or pull-request read changed what it shows.
-    public private(set) var revision = 0
+    /// The detail pane: the session the keyboard cursor is on, nil on a page with no rows. Assigned only when it differs, so a view of it
+    /// redraws for what it shows and no other push. It is made again when the page is rebuilt, the cursor moves, a conversation or whole
+    /// message lands (or one fails) and the chat's pending sends change.
+    public private(set) var pane: DashboardPane?
     /// The masters that need the user (the Needs You section), derived from the tracker's rows on each update. It only changes when the
     /// list does, so the page's rows do not read it and do not redraw for it.
     public private(set) var needsYou: [NeedsYouItem] = []
@@ -72,6 +74,7 @@ public final class DashboardStore {
     /// Runs a `session.send` for the session's draft; the App sets it (`DashboardController`) and answers with `compose.finish`.
     @ObservationIgnored public var onSendRequest: ((String, ServeMutationRequest) -> Void)?
     @ObservationIgnored private var repos: [TrackerRepo] = []
+    @ObservationIgnored private var sessionsByID: [String: TrackerSession] = [:]
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var attachedSessionID: String?
     @ObservationIgnored private var plainMessages = DashboardPlainTextCache()
@@ -98,18 +101,43 @@ public final class DashboardStore {
         self.appLog = appLog
         self.now = now
         self.schedule = schedule
-        navigator.onCursorChange = { [weak self] in self?.requestReadsIfNeeded() }
+        navigator.onCursorChange = { [weak self] in
+            self?.refreshPane()
+            self?.requestReadsIfNeeded()
+        }
+        compose.onPendingChange = { [weak self] in self?.refreshPane() }
     }
 
-    /// The detail pane: the session the keyboard cursor is on. Nil on a page with no rows.
-    public var pane: DashboardPane? {
-        _ = revision
-        guard let id = navigator.cursorID, let entry = page.entries.first(where: { $0.id == id }) else {
+    /// The tracker's latest row of a session on the page. The page's own rows hold what they draw; a reader of anything else (the
+    /// conversation's change signal, the latest message's time) reads it here.
+    public func session(for id: String) -> TrackerSession? {
+        sessionsByID[id]
+    }
+
+    /// Makes the pane for the cursor's row and assigns it when it differs from the one held.
+    private func refreshPane() {
+        guard isVisible else {
+            return
+        }
+        let next = makePane()
+        if next != pane {
+            pane = next
+        }
+    }
+
+    private func makePane() -> DashboardPane? {
+        guard let id = navigator.cursorID, var entry = page.entries.first(where: { $0.id == id }) else {
             return nil
         }
+        // The page's row may hold an older tracker row, in fields it does not draw; the pane reads the latest.
+        let session = sessionsByID[id] ?? entry.row.session
+        entry = DashboardRowEntry(
+            row: entry.row.replacing(session: session), projectName: entry.projectName, groupID: entry.groupID,
+            isFirstInGroup: entry.isFirstInGroup, isLastInGroup: entry.isLastInGroup, workerCount: entry.workerCount, followsMaster: entry.followsMaster
+        )
         var lines: [WorkerChatLine] = []
         if entry.row.kind == .worker {
-            lines = feeds[entry.row.session.parentID]?.recentLines(
+            lines = feeds[session.parentID]?.recentLines(
                 forWorker: id, limit: DashboardPane.workerLineLimit, excluding: DashboardModel.excludedActions(ticked: actions)
             ) ?? []
         }
@@ -117,46 +145,48 @@ public final class DashboardStore {
         // A daemon that does not know the conversation shows the latest message, which has no bubbles.
         let sends = conversations.unsupported ? [] : compose.pending(for: id)
         return DashboardPane.make(
-            entry: entry, workerLines: lines, group: group, fullMessage: messages.message(for: entry.row.session),
-            conversation: conversations.entries(for: entry.row.session), pending: sends, calendar: calendar
+            entry: entry, workerLines: lines, group: group, fullMessage: messages.message(for: session),
+            conversation: conversations.entries(for: session), pending: sends, calendar: calendar
         )
     }
 
     /// A master's whole-message read came back.
     public func receive(_ payload: LastMessagePayload, for request: LastMessageRequest) {
         messages.receive(payload)
-        revision &+= 1
+        refreshPane()
     }
 
     /// A whole-message read failed; the pane keeps the row's preview (a daemon that does not know the method is not asked again).
     public func fail(_ request: LastMessageRequest, error: Error) {
         messages.fail(error)
+        refreshPane()
     }
 
     /// A master's conversation read came back.
     public func receive(_ payload: ConversationPayload, for request: ConversationRequest) {
         conversations.receive(payload, for: request)
         compose.reconcile(sessionID: payload.sessionID, entries: payload.entries)
-        revision &+= 1
+        refreshPane()
     }
 
     /// A conversation read failed; the pane keeps what it held, or falls back to the latest message (a daemon that does not know the method
     /// is not asked again).
     public func fail(_ request: ConversationRequest, error: Error) {
         conversations.fail(error)
+        refreshPane()
         requestReadsIfNeeded()
     }
 
     /// Asks for what the selected master needs: its conversation when its row says it has one, and the whole latest message only where the
     /// conversation is not to be had (a daemon without the method, or a row with no conversation yet).
     private func requestReadsIfNeeded() {
-        guard isVisible, let id = navigator.cursorID, let row = page.entries.first(where: { $0.id == id })?.row else {
+        guard isVisible, let id = navigator.cursorID, let session = sessionsByID[id], page.rowIDs.contains(id) else {
             return
         }
-        if let request = conversations.next(for: row.session) {
+        if let request = conversations.next(for: session) {
             onConversationRequest?(request)
         }
-        if conversations.unsupported || row.session.conversationAt == nil, let request = messages.next(for: row.session) {
+        if conversations.unsupported || session.conversationAt == nil, let request = messages.next(for: session) {
             onMessageRequest?(request)
         }
     }
@@ -300,6 +330,7 @@ public final class DashboardStore {
     public func sync(repos: [TrackerRepo], projects: [TrackerProject] = [], isVisible: Bool, attachedSessionID: String? = nil) -> DashboardRequests {
         let opens = isVisible && !self.isVisible
         self.repos = repos
+        sessionsByID = Dictionary(repos.flatMap { $0.sessions }.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         self.attachedSessionID = attachedSessionID
         self.isVisible = isVisible
         if !isVisible {
@@ -447,11 +478,11 @@ public final class DashboardStore {
         if let projectFilter {
             next = next.filtered(toProject: projectFilter)
         }
-        revision &+= 1
         if next != page {
             page = next
         }
         navigator.update(rows: next.navRows, attachedSessionID: landingOnFirst ? nil : attachedSessionID)
+        refreshPane()
         // The selected master may have said something new since its conversation or whole message was read.
         requestReadsIfNeeded()
     }

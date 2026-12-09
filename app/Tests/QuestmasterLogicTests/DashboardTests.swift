@@ -861,10 +861,10 @@ struct DashboardTests {
         if case .workerLog(let ticked)? = store.pane?.body {
             expect(ticked.allSatisfy { $0.kind == .thinking } && !ticked.isEmpty, "the Action ticks narrow the pane's lines as they do the rows'")
         }
-        let before = store.revision
-        _ = store.receive(WorkerFeedPayload(entries: [entry(100, "w1", "say", "newer")]), for: requests.feeds[0])
+        let before = store.pane
+        _ = store.receive(WorkerFeedPayload(entries: [entry(100, "w1", "thinking", "newer")]), for: requests.feeds[0])
         store.flushPendingRebuild()
-        expect(store.revision > before, "a read bumps the revision, so the pane redraws")
+        expect(store.pane != before, "a read that lands changes the pane, so it redraws")
         store.navigator.update(rows: [], attachedSessionID: nil)
         expect(store.pane == nil, "an empty page has no pane")
     }

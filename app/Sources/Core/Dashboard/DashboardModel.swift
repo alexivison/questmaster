@@ -20,8 +20,19 @@ public enum DashboardRowKind: Equatable {
 }
 
 /// One session's row: its plate's session, the text beside it, the model it runs on, and the pull requests it watches.
+///
+/// Two rows are equal when they would draw the same: `session` is compared through what the row, its plate and the pane draw of it
+/// (`Drawn`), so a push that changes only the rest of the tracker row (its activity, the tool it runs, its counters) leaves the page equal
+/// and nothing observing it runs again. `session` itself may therefore be older than the tracker's in those fields; a reader that wants one
+/// of them reads the tracker's row (`DashboardStore.session(for:)`).
 public struct DashboardRow: Equatable, Identifiable {
     public let session: TrackerSession
+    /// The session's state as the tracker classifies it, which the ring, the state tag and the summary draw.
+    public let status: TrackerStatusClassification
+    /// A compaction overlays the status (`TrackerCompactingOverlay`).
+    public let isCompacting: Bool
+    /// What the group's colour is chosen from; the same for every row of a group.
+    public let groupColor: DashboardGroupColor
     public let kind: DashboardRowKind
     /// A worker's newest feed entries (at most `DashboardModel.workerEntryLimit`), oldest first, as the Worker Log draws them; empty for a master.
     /// The row decides how many lines each takes once it knows its width (`DashboardModel.workerTextLines(from:naturalLines:)`).
@@ -40,9 +51,12 @@ public struct DashboardRow: Equatable, Identifiable {
 
     public init(
         session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false,
-        runtime: [String], pullRequests: [PullRequestDisplayRow]
+        runtime: [String], pullRequests: [PullRequestDisplayRow], groupColor: DashboardGroupColor = DashboardGroupColor()
     ) {
         self.session = session
+        self.status = TrackerStatusClassifier.classify(session)
+        self.isCompacting = TrackerCompactingOverlay.isShown(for: session)
+        self.groupColor = groupColor
         self.kind = kind
         self.lines = lines
         self.message = message
@@ -53,6 +67,52 @@ public struct DashboardRow: Equatable, Identifiable {
 
     /// The pill's text: model and effort, `·` between.
     public var runtimeLabel: String { runtime.joined(separator: " \u{00B7} ") }
+
+    /// The same row for the tracker's newer `session`, which the page has not drawn differently.
+    public func replacing(session next: TrackerSession) -> DashboardRow {
+        DashboardRow(
+            session: next, kind: kind, lines: lines, message: message, messageIsFinal: messageIsFinal,
+            runtime: runtime, pullRequests: pullRequests, groupColor: groupColor
+        )
+    }
+
+    public static func == (lhs: DashboardRow, rhs: DashboardRow) -> Bool {
+        lhs.kind == rhs.kind
+            && lhs.drawn == rhs.drawn
+            && lhs.lines == rhs.lines
+            && lhs.message == rhs.message
+            && lhs.messageIsFinal == rhs.messageIsFinal
+            && lhs.runtime == rhs.runtime
+            && lhs.pullRequests == rhs.pullRequests
+    }
+
+    /// The fields of `session` that the row, its plate, the pane's plate and state line draw, each one a view reads (the model and effort are
+    /// `runtime`, the message `message`). `DashboardRowDrawnTests` lists every field of a session against this, so a field a view starts to
+    /// read cannot be left out without that test failing.
+    struct Drawn: Equatable {
+        let id: String
+        let title: String
+        let agent: String
+        /// The class portrait or familiar: the session's class and its role.
+        let portrait: SessionPortrait?
+        let status: TrackerStatusClassification
+        let isCompacting: Bool
+        /// The turn's time, only while the status is working: no other status shows one.
+        let clock: TurnClock?
+        let healthScore: Double?
+        let createdAt: Date?
+        /// The worker's plate carries the TUI badge only while it runs as a TUI.
+        let runsAsTUI: Bool
+        let groupColor: DashboardGroupColor
+    }
+
+    var drawn: Drawn {
+        Drawn(
+            id: session.id, title: session.title, agent: session.agent, portrait: SessionPortrait(session: session), status: status,
+            isCompacting: isCompacting, clock: status.kind == .working ? TurnClock(session) : nil, healthScore: session.healthScore,
+            createdAt: session.createdAt, runsAsTUI: HeadlessJump.runsAsTUI(session), groupColor: groupColor
+        )
+    }
 }
 
 /// A master's row and its workers' rows under it.
@@ -177,7 +237,7 @@ public enum DashboardModel {
         let masters = repos.flatMap { repo in
             TrackerShellSection.plateSessions(in: repo)
                 .filter { SessionRoleKind(role: $0.role) == .master }
-                .map { (session: $0, projectName: repo.name) }
+                .map { (session: $0, projectName: repo.name, repo: repo) }
         }
         let workersByMaster = Dictionary(grouping: sessions.filter { SessionRoleKind(role: $0.role) == .worker }, by: \.parentID)
         let onPage = Set(masters.map(\.session.id)).union(masters.flatMap { workersByMaster[$0.session.id] ?? [] }.map(\.id))
@@ -186,8 +246,9 @@ public enum DashboardModel {
         func pullRows(for session: TrackerSession) -> [PullRequestDisplayRow] {
             PullRequestDisplayRow.make(from: (owned[session.id] ?? []).map(\.row), selectedSessionID: nil, sessions: [])
         }
-        let groups = masters.map { (master, projectName) in
-            DashboardGroup(
+        let groups = masters.map { (master, projectName, repo) in
+            let groupColor = DashboardGroupColor(master: master, repo: repo)
+            return DashboardGroup(
                 projectName: projectName,
                 master: DashboardRow(
                     session: master,
@@ -195,7 +256,8 @@ public enum DashboardModel {
                     message: plainMessage(master.id, masterSource(of: master)),
                     messageIsFinal: master.lastMessage?.isFinal ?? false,
                     runtime: runtime(of: master),
-                    pullRequests: pullRows(for: master)
+                    pullRequests: pullRows(for: master),
+                    groupColor: groupColor
                 ),
                 workers: (workersByMaster[master.id] ?? []).map { worker in
                     DashboardRow(
@@ -203,7 +265,8 @@ public enum DashboardModel {
                         kind: .worker,
                         lines: Array((workerLines[worker.id] ?? []).suffix(workerEntryLimit)),
                         runtime: runtime(of: worker),
-                        pullRequests: pullRows(for: worker)
+                        pullRequests: pullRows(for: worker),
+                        groupColor: groupColor
                     )
                 }
             )
