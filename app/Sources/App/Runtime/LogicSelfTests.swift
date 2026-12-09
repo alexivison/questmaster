@@ -368,6 +368,7 @@ enum LogicSelfTests {
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
+        ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
         ("testDashboardWorkerLogWrapsAtItsColumn", testDashboardWorkerLogWrapsAtItsColumn),
         ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
@@ -12293,8 +12294,10 @@ enum LogicSelfTests {
         let style = WorkerChatLineStyle.dashboard
         let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
         try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
-        let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        try expect(column == 327, "the log column is 327 wide, ending a gutter short of the pull request column as a master's message does, got \(column)")
+        let column = DashboardLayout.workerTextWidth(listWidth: listWidth, variant: .worker)
+        try expect(column == 337, "the log column is 337 wide, ending a gutter short of the pull request column as a master's message does, got \(column)")
+        let focused = DashboardLayout.workerTextWidth(listWidth: listWidth, variant: .workerFocused)
+        try expect(focused - column == DashboardLayout.pullRequestColumnWidth + DashboardLayout.textGutter + DashboardLayout.workerIndent - 2 * DashboardLayout.focusedRowInset, "the selected group's log takes the pull request column's room and the gutter, got \(focused - column)")
         let width = column - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
@@ -12331,14 +12334,14 @@ enum LogicSelfTests {
         let rendered = TrackerRenderedSession(session: session, status: TrackerRenderer.status(for: session), groupColor: AppPalette.muted, recolorEditHint: nil)
         var clicks: [Int] = []
         var opened: [URL] = []
+        let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
-            entry: entry, rendered: rendered, isCursor: false, groupLit: false, areaFocused: true, textWidth: 0, followsGroup: false,
+            entry: entry, rendered: rendered, variant: .master, isCursor: false, groupLit: false, areaFocused: true, listWidth: size.width, followsGroup: false,
             onClick: { _, count in clicks.append(count) }, onOpenPullRequest: { opened.append($0) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {
             override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         }
-        let size = CGSize(width: 1000, height: 300)
         let hosting = FirstMouseHosting(rootView: AnyView(view.frame(width: size.width, height: size.height, alignment: .top)))
         let window = HeadlessWindow(size: size)
         window.actsAsKeyForMouse = true
@@ -12393,6 +12396,13 @@ enum LogicSelfTests {
         try expect(redrawn <= outcome.cursorMoves * 2 * outcome.groupSize, "a cursor move should redraw at most two groups, got \(redrawn) bodies for \(outcome.cursorMoves) moves")
         try expect(outcome.documentHeights.count == 1, "the scroll content's height should not move while scrolling, got \(outcome.documentHeights.sorted())")
         try expect(outcome.slowestStep < 1, "every scroll step should settle within a second, the slowest took \(outcome.slowestStep)s")
+    }
+
+    /// A page that opens on a row far down the list (an Attention row, a restored selection) shows the cursor's whole group, not only its master.
+    private static func testDashboardOpeningOnALowerGroupShowsTheWholeGroup() throws {
+        // 16 groups of five rows: the last row of a lower group, a worker in the middle, the top, and the very last row.
+        let shown = try DashboardScrollFixture.reopen(groups: 16, workers: 4, rows: [59, 43, 0, 79, 21])
+        try expect(!shown.contains(false), "each group should stand fully inside the viewport after the page opens on it, got \(shown)")
     }
 
     /// The page switch goes through `MainSplitView.show`: the Dashboard hides the terminal pane but keeps its frame (so

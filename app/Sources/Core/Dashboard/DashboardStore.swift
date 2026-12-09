@@ -89,11 +89,11 @@ public final class DashboardStore {
                 forWorker: id, limit: DashboardPane.workerLineLimit, excluding: DashboardModel.excludedActions(ticked: actions)
             ) ?? []
         }
-        let workers = entry.row.kind == .master ? (page.groups.first { $0.id == entry.groupID }?.workers ?? []) : []
+        let group = entry.row.kind == .master ? page.groups.first { $0.id == entry.groupID } : nil
         // A daemon that does not know the conversation shows the latest message, which has no bubbles.
         let sends = conversations.unsupported ? [] : compose.pending(for: id)
         return DashboardPane.make(
-            entry: entry, workerLines: lines, workers: workers, fullMessage: messages.message(for: entry.row.session),
+            entry: entry, workerLines: lines, group: group, fullMessage: messages.message(for: entry.row.session),
             conversation: conversations.entries(for: entry.row.session), pending: sends, calendar: calendar
         )
     }
@@ -217,6 +217,7 @@ public final class DashboardStore {
         } else if sidebarShown, sidebar.projects.contains(where: { $0.id == projectID }) {
             projectFilter = projectID
             rebuild(landingOnFirst: true)
+            navigator.revealCursorGroup()
         }
     }
 
@@ -226,6 +227,7 @@ public final class DashboardStore {
         }
         projectFilter = nil
         rebuild(landingOnFirst: true)
+        navigator.revealCursorGroup()
     }
 
     /// A click on a sidebar row: a project's filters the list, an Attention row's selects its master (and a double click jumps, which is left to

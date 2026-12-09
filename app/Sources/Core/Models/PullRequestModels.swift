@@ -253,12 +253,22 @@ public struct PullRequestDisplayRow: Equatable {
             let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
             return (session.id, PullRequestWatcherTag(title: title.isEmpty ? session.id : title, agent: session.agent))
         }, uniquingKeysWith: { _, latest in latest })
-        return rows.map { row in
+        return sorted(rows.map { row in
             let tags = selected?.role == "master"
                 ? row.watchers.compactMap { workers[$0.sessionID] }
                 : []
             return Self(pullRequest: row, watcherTags: tags)
-        }.sorted { lhs, rhs in
+        })
+    }
+
+    /// The row tagged with one session as its watcher, replacing whatever tags it had.
+    public func labelled(by tag: PullRequestWatcherTag) -> Self {
+        Self(pullRequest: pullRequest, watcherTags: [tag])
+    }
+
+    /// The Watcher's order: open, then closed, merged and the rest, newest update first, by key at a tie.
+    public static func sorted(_ rows: [Self]) -> [Self] {
+        rows.sorted { lhs, rhs in
             let left = lhs.pullRequest
             let right = rhs.pullRequest
             let leftGroup = sortGroup(left)

@@ -49,7 +49,7 @@ struct DashboardSidebarTests {
     }
 
     private static func navRows(_ ids: [String]) -> [DashboardNavRow] {
-        ids.map { DashboardNavRow(id: $0, isMaster: true) }
+        ids.map { DashboardNavRow(id: $0, isMaster: true, groupID: $0) }
     }
 
     /// A navigator on a page of the masters `ids` with a sidebar of projects `a` and `b` and the Attention rows `attention`.
@@ -136,7 +136,7 @@ struct DashboardSidebarTests {
         expect(nav.area == .sessions && nav.cursorID == "m1", "l from a project goes to the list and leaves its cursor")
         nav.focus(.sidebar)
         _ = nav.handle(key("G"))
-        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "m3" && nav.pullRequestIndex == nil, "l from an Attention row selects its master in the list (and so the pane) and moves there")
+        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "m3", "l from an Attention row selects its master in the list (and so the pane) and moves there")
         expect(nav.sidebarCursor == .attention("m3"), "the sidebar remembers where it was")
     }
 
@@ -149,13 +149,6 @@ struct DashboardSidebarTests {
         expect(nav.area == .sessions, "l goes back to the list")
         _ = nav.handle(key("h"))
         expect(nav.sidebarCursor == .project("b"), "h returns to the stop the cursor left")
-        let withLinks = DashboardNavigator()
-        withLinks.update(rows: [DashboardNavRow(id: "m1", isMaster: true, pullRequestURLs: [nil])], attachedSessionID: nil)
-        withLinks.update(sidebar: [.project("a")])
-        withLinks.open(attachedSessionID: nil)
-        _ = withLinks.handle(key("l"))
-        _ = withLinks.handle(key("h"))
-        expect(withLinks.area == .sessions && withLinks.pullRequestIndex == nil, "h from a pull request still goes to its row first, not the sidebar")
         let bare = DashboardNavigator()
         bare.update(rows: navRows(["m1"]), attachedSessionID: nil)
         bare.open(attachedSessionID: nil)
@@ -194,7 +187,7 @@ struct DashboardSidebarTests {
         expect(nav.clickSidebar(.project("b"), count: 2) == .none, "the second click of a double click does not open it again")
         expect(nav.clickSidebar(.project("zzz"), count: 1) == .none, "a project the sidebar does not list does nothing")
         expect(nav.clickSidebar(.attention("m2"), count: 1) == .none, "a click on an Attention row selects")
-        expect(nav.cursorID == "m2" && nav.area == .sessions && nav.pullRequestIndex == nil, "the master's row in the list (and so the pane) and the list takes the keys, as a click on the row does")
+        expect(nav.cursorID == "m2" && nav.area == .sessions, "the master's row in the list (and so the pane) and the list takes the keys, as a click on the row does")
         expect(nav.clickSidebar(.attention("m2"), count: 2) == .jump("m2"), "the second click of a double click jumps")
         let other = navigator(["m1"], attention: ["m9"])
         expect(other.clickSidebar(.attention("m9"), count: 1) == .none && other.cursorID == "m1", "a master the list does not show is left alone")

@@ -21,6 +21,20 @@ enum RenderPreview {
             TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
         }
 
+        // The v10 design frames (scale 1): the whole page with a group selected at the design's 1962 and at 1920 and 1400, the rows alone with a group
+        // selected and with none, and the master pane with pull requests from the master and two workers.
+        let v10Rows = CGSize(width: 1547, height: 1100)
+        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-v10-page.png")
+        render(dashboardPreviewView(pageWidth: 1920, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1920, height: 1075), to: "\(outputDir)/dashboard-v10-page-1920.png")
+        render(dashboardPreviewView(pageWidth: 1400, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1400, height: 1075), to: "\(outputDir)/dashboard-v10-page-1400.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678-w2", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-selected.png")
+        render(dashboardPreviewView(cursorRowID: "qm-12345678", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-unselected.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1155), to: "\(outputDir)/dashboard-v10-pane.png")
+        // The page opened on a row far down a long list: the selected group stands whole in the viewport.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-v10-reopen") == true {
+            let shown = try? DashboardScrollFixture.reopen(groups: 16, workers: 4, rows: [59, 43], snapshotTo: "\(outputDir)/dashboard-v10-reopen.png")
+            print("RenderPreview: reopen shows the whole group: \(String(describing: shown))")
+        }
         render(dashboardPreviewView(pageWidth: 1500), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master.png")
         // The v8 design frames (scale 1): the pane alone, 480 wide and as tall as the master (1155) and worker (970) frames, and the list's rows alone.
@@ -44,7 +58,6 @@ enum RenderPreview {
         // The receipts: taken and queued entries, then sends the conversation does not hold yet (sending, sent, and a held one).
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending]), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-receipts.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending, .held("a dialog is open")]), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-receipt-held.png")
-        render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678", pullRequestCursor: 1), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-pr-cursor.png")
         render(dashboardPreviewView(pageWidth: 1500, hoveredRowID: "qm-22345678-w2"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-hover.png")
         // The project filter (Questmaster) with the keys in the list and in the sidebar; the pane's Workers and Pull Requests at its foot
         // with many, few and no workers or pull requests.

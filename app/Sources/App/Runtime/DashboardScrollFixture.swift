@@ -93,7 +93,7 @@ enum DashboardScrollFixture {
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
             page: page, rendered: rendered, navigator: navigator, areaFocused: true, modalDrawn: false,
-            textWidth: DashboardLayout.workerTextWidth(listWidth: size.width), onClick: { _, _ in }, onOpenPullRequest: { _ in }
+            listWidth: size.width, onClick: { _, _ in }, onOpenPullRequest: { _ in }
         )
         let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))
         let window = HeadlessWindow(size: size)
@@ -107,13 +107,17 @@ enum DashboardScrollFixture {
         }
         var outcome = Outcome(rowCount: page.entries.count, viewportHeight: scroll.contentView.bounds.height)
         outcome.bodiesAfterLayout = DashboardRowView.bodyEvaluations - first
+        // The list's height follows which group is selected (its master collapses), so only scrolling is held to one height.
+        var recordsHeights = true
         func settle(_ move: () -> Void) {
             let started = Date()
             move()
             hosting.layoutSubtreeIfNeeded()
             pump(0.02)
             outcome.slowestStep = max(outcome.slowestStep, Date().timeIntervalSince(started))
-            outcome.documentHeights.insert(Int(document.frame.height.rounded()))
+            if recordsHeights {
+                outcome.documentHeights.insert(Int(document.frame.height.rounded()))
+            }
         }
         let bottom = max(0, document.frame.height - scroll.contentView.bounds.height)
         outcome.scrolledTo = bottom
@@ -125,6 +129,7 @@ enum DashboardScrollFixture {
             }
         }
         outcome.bodiesAfterScrolling = DashboardRowView.bodyEvaluations - first
+        recordsHeights = false
         // The cursor to rows across the list: each move scrolls to its row.
         let ids = page.rowIDs
         outcome.cursorMoves = 60
@@ -134,6 +139,43 @@ enum DashboardScrollFixture {
         }
         outcome.bodiesAfterCursorMoves = DashboardRowView.bodyEvaluations - first
         return outcome
+    }
+
+    /// The page opens with the cursor on each of `rows` in turn (a restored selection far down the list, a worker, the last row), and the
+    /// cursor's whole group must stand inside the viewport each time. Returns whether it did, and writes the last one's snapshot to `path`.
+    static func reopen(groups: Int, workers: Int, rows rowIndexes: [Int], snapshotTo path: String? = nil) throws -> [Bool] {
+        let (page, rendered) = page(groups: groups, workers: workers)
+        let navigator = DashboardNavigator()
+        navigator.update(rows: page.navRows, attachedSessionID: nil)
+        let scroller = DashboardListScroller()
+        let size = CGSize(width: 1000, height: 800)
+        let list = DashboardListView(
+            page: page, rendered: rendered, navigator: navigator, areaFocused: true, modalDrawn: false,
+            listWidth: size.width, onClick: { _, _ in }, onOpenPullRequest: { _ in }, injectedScroller: scroller
+        )
+        let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))
+        let window = HeadlessWindow(size: size)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        pump(0.3)
+        let ids = page.rowIDs
+        var shown: [Bool] = []
+        for index in rowIndexes {
+            navigator.open(attachedSessionID: ids[index])
+            pump(0.4)
+            guard case .revealGroup(let first, let last)? = navigator.revealIntent(), let span = scroller.span(from: first, to: last) else {
+                shown.append(false)
+                continue
+            }
+            shown.append(span.top >= 0 && span.bottom <= span.viewport)
+        }
+        if let path, let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
+            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+        return shown
     }
 }
 #endif

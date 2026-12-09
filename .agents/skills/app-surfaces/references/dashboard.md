@@ -23,8 +23,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. Three areas, left to right: the sidebar
   (`DashboardArea.sidebar`), the sessions list, and the right column, a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
   (`DashboardNavigator.open`), with the cursor on the attached session's row (a worker's too), else the first row; a rebuild keeps the
-  cursor on its row while it is listed, else it lands again. The cursor is one row, and from a row it may go sideways into that row's pull
-  requests (`pullRequestIndex`) and from there to the pane. **The key map:**
+  cursor on its row while it is listed, else it lands again. The cursor is one row; there is no cursor in a row's pull requests (removed
+  2026-12-09 with the v10 rows: the selected group shows none, and the pane lists them), and a click on one still opens it. **The key map:**
 
   | Where | Key | Does |
   |---|---|---|
@@ -39,15 +39,10 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
   | | `f` | open or close the Action filter menu |
   | | `i` | put the keys in the message field (also from a pull request and from the pane) |
-  | | l | the row's first pull request if it has any (`pullRequestIndex` 0), else straight to the pane |
-  | | h | to the sidebar (nothing while the sidebar has no stops: the chain ends at the row) |
-  | list, on a pull request | j / k | the previous / next pull request of that row (all of them are drawn); stays put at the ends: no wrap, no leaving into another row |
-  | | `gg`, `G` | first / last of them |
-  | | Return, `o` | open the pull request in the browser, as a click on it does |
   | | l | to the pane |
-  | | h | back to the row |
+  | | h | to the sidebar (nothing while the sidebar has no stops: the chain ends at the row) |
   | pane | j / k | scroll a line (`DashboardPaneScroll`); Ctrl-F/B a page, Ctrl-D/U half a page, `gg`/`G` top and bottom |
-  | | h | back one step: to the row's pull requests (the one the cursor left) if it has any, else to the row |
+  | | h | back to the row |
   | | l | nothing |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
   | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, the master before it; the area with the keys does not change) |
@@ -55,10 +50,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | Esc | leave the page (an open filter menu closes first) |
 
   h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows walk the chain too. Moving to the pane is only by h/l and
-  ⇧⌘H/⇧⌘L: j and k never leave the list for it. Whichever key moves the cursor to another row puts it on that row, not in its pull
-  requests. The cursor on a pull request shows as the app's cursor look on that `WatcherRow` (`PullRequestDisplayRow.look(isCursor:areaFocused:)`),
-  the row's own fill goes while it is there (`DashboardNavigator.isRowCursor`) and its group stays lit; hover stays the outline. A focused pane
-  lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (`DashboardListView`: the rows are a plain
+  ⇧⌘H/⇧⌘L: j and k never leave the list for it. A focused pane
+  lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (`DashboardListView`, *Scrolling* below: the rows are a plain
   `VStack`'s own children, never a `LazyVStack`, whose estimate, place and item-phase cycle hung the main thread for minutes in a scroll on
   2026-12-08; `testDashboardListScrollsWithoutDrawingRowsAgain` keeps it so); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
   `paneScroll` request (a new selection starts at the top). Page and half-page keys are not taken on the list (the tracker takes none either).
@@ -73,7 +66,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   opens the PR and neither selects nor jumps. A `stateRow` on the content itself puts a hit shape over the click target and swallows every click:
   that was the live bug of PR #732, kept from coming back by `testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt` (a real mouse event
   through the hosting view; it fails on the old layering). The self-test windows are never active, so a SwiftUI scroll view hands them no click:
-  the test hosts one row, not the page. A click on a worker plate in the pane's Workers section selects that worker's row, as a row click does.
+  the test hosts one row, not the page. The pane has no Workers section any more (v10): the list's worker rows are the way to a worker.
 - **Actions.** Two: the jump, and the message field below. The jump is a double click on a row, or Return: `attachSession`, which leaves the page and
   attaches that session. A headless worker takes the same path as a click on its Worker Log tag or the tracker's circle, so it switches to its TUI
   under the same rules. A click on a PR opens it in the browser. Everything else is watching. The page was watch-only until 2026-12-08, when the
@@ -87,7 +80,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   through `session.send` `{session_id, text}` (`ServeMutationRequests.sessionSend`; reply `{session_id, delivery, reason?}`, the contract fixtures
   `session_send_*.json`; the backend reads each TUI's screen before typing, `tmux-lifecycle` `references/keystroke-send.md`).
   - *Keys.* `i` (`Keymap.Action.composeMessage`) from the list (on a row or a pull request) or the pane puts the keys in the field
-    (`DashboardArea.compose`; the navigator keeps the area it came from, and the cursor and pull request cursor stay). In the field the text takes every key
+    (`DashboardArea.compose`; the navigator keeps the area it came from, and the cursor stays). In the field the text takes every key
     but three, which `DashboardNavigator.composeKey` reads: Return (or keypad Enter, ⌘Return) sends, Shift-Return is a new line, Esc leaves the field
     (not the page) and returns the keys to the area they came from. An input method's marked text takes Return and Esc first. Clicking in the field enters it
     too; the field losing the keyboard otherwise returns the keys and the page's view takes the keyboard back (`onFocusPage`), so the page is never left dead.
@@ -111,20 +104,30 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     `DashboardCompose.maxPending` (8) bubbles a chat; opening the page drops delivered sends the conversation never held. A worker has no
     bubbles.
 - **Looks** (`DashboardLook`, Core; the one place for both). Two things, with two rules. The cursor is a pure cursor (`RowLook.cursor`): while the
-  sessions list has the keys and no modal is drawn, the cursor row takes the lighter `item` fill, and the pull request cursor shows only then too;
-  when the keys leave, both go. The group's `panel` surface is the selection instead (`DashboardLook.groupIsLit`, a slice per row, rounded at the
+  sessions list has the keys and no modal is drawn, the cursor row takes the lighter `item` fill, when the keys leave, it goes. The group's `panel` surface is the selection instead (`DashboardLook.groupIsLit`, a slice per row, rounded at the
   group's ends): the group of the session the dock shows stays lit whichever area has the keys (the list, the pane, its pull requests or the message
   field) and goes only while a modal is drawn. `DashboardRowView` takes the decision as one input, `groupLit`, so rows of other groups draw nothing new
-  when the keys move; the cursor and pull request cursor inputs still follow `areaFocused`. The pointer is the standard hover
+  when the keys move; the cursor input still follows `areaFocused`. The pointer is the standard hover
   (`RowLook.hovered`, through `stateRow`): a 1pt `line` outline, no fill, on the row under it only. A cursor row keeps its look under the pointer.
 - **Rows** (the v6 design). One group per master in the tracker's order (`TrackerShellSection.plateSessions`), the master's row first and its
   workers under it, a hairline between the worker rows that runs the worker section's length (from under the master portrait's centre to the row's right end). No compact or expanded mode; the page scrolls (`ListScrollView`). The rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
   are the rows (`DashboardPage.entries`), each drawing its slice of its group's panel, so the cursor's row can be scrolled to. A line's own
   click is off (`allowsHitTesting(false)`). Shells are not listed, and a worker whose master is gone is dropped (`DashboardModel.build`).
-  No plates, health bars or model pills in a row: health and the pill are the pane's. What a row draws never moves with the lit group panel
-  (the panel is only a background), and the pull request column is one fixed width at the row's right edge, so its x is the same on every master's row (a worker's stands 10 left).
+  **v10 (Master Focus, decided 2026-12-09)** replaces the v6 look below where they differ: the selected group (the cursor's group, the one the pane shows)
+  is the focus, and each row draws as one of four variants (`DashboardRowVariant`, Core; the list hands each row its own, so a selection change
+  redraws only the rows whose variant changed): `master` (a master of another group: the whole row, plus a health bar and the worker count in its
+  header), `masterCollapsed` (the selected group's master: its header line only: title, project, rule, worker count, age; no portrait, message, pull requests, health bar or state tag, the collapse is
+  instant), `worker` (another group's worker: plate, log, pull request column) and `workerFocused` (the selected group's worker: plate and log, the
+  log across the full width, no pull request column, and the row inset 10 from the panel's edge with no indent, as the design's cursor box is). The pane lists the selected group's pull requests instead.
+  What a row draws never moves with the lit group panel (the panel is only a background), and the pull request column is one fixed width at the row's right edge, so its x is the same on every master's row (a worker's stands 10 left).
+  - *Scrolling* (`DashboardListScroller` over the list's `NSScrollView`, each row reporting its frame through a `DashboardRowProbe`; the rules and offsets are Core's:
+    `DashboardScrollAnchor`, `DashboardScrollTarget`, `DashboardSelectionSource`). A selection change reshapes the list (the group left regrows, the group entered collapses), so the list is anchored:
+    a **key** (j/k/gg/G, ⇧⌘J/K) into another group holds the new group's header line where it stood, a **click** holds the clicked row under the pointer, and moving within a group changes nothing.
+    A **jump** (an Attention row, a project filter, the page opening or coming back, any programmatic select) brings the whole group into view by the least scroll (a group taller than the list puts its header at the top).
+    After either, the cursor's row ends fully visible (the least scroll again, inside the list's fade). The anchor is measured when the cursor moves (before layout) and restored after, with no animation.
   - *A master*: a header line (`Title · Project · [State](turn time)`, the title bold and a size up (`AppFonts.dashboardTitle`), the project
-    in its colour, a rule out to the right, the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
+    in its colour, a rule out to the right, then with a dot between each: the health bar (v10: a well 300 by 10 with ten pips, `DashboardHeaderHealthBar`, an empty well with no score; it gives way to the title in a narrow list), the worker count
+    (a people glyph drawn as a Path like the clock, 12 box, 1 stroke, and the number; only a group with workers) and the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
     agent badge, its latest message (`TrackerSession.lastMessage`, else `narration`) as plain text (`DashboardPlainText`) with no time column,
     upright in the body grey (`AppFonts.dashboardChat`) when it is the turn-end reply (`DashboardRow.messageIsFinal`, from `last_message.final`), italic and in the dimmer grey
     (`AppFonts.dashboardMessage`, `AppPalette.dim`) when it is a mid-turn message or the narration fallback, so it starts `DashboardLayout.masterTextGap` (10) from the portrait's frame, clamped to `DashboardModel.masterLineLimit` (4) lines, and
@@ -134,11 +137,10 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     ornament ring with the four compass diamonds of `Selected Session.svg`; the status ring sits on its disc as on the plates'); a worker's are
     its plate's. The pane's master plate is its own (`DashboardPlateDesign`; below). **The age clock is the session's age**: from its creation
     (`TrackerSession.createdAt`, the row's `health.created_at`), not from its last message; nothing shows for a row that carries none.
-  - *A worker*: indented by half the master's portrait plus 10 (`DashboardLayout.workerIndent`; the hairline starts at the half, under the centre
-    of the master's portrait, and the worker's ring starts 10 in from it, as the design draws it), a small portrait (45) with its
-    badge, a three-line meta block (name; `model · effort`, what the harness reported else what the launch asked for, `WorkerTag.runtime`;
-    `[State](turn time)`), its newest Worker Log feed entries in the Worker Log's own vocabulary with no worker-name lead (from the lines the Action filter lets through, below; the
-    log column's rule follows), and its pull requests.
+  - *A worker* (v10): a small plate (`DashboardRowPlate`: the 45 disc with its ring and agent badge, a title strip with the title and the turn time at its right in the Worker Log's format (`01h30m`; nothing while it is not
+    working), the 10 high health bar under it, 200 across in all) and under it the model pill (`DashboardModelPill`: 19 high, `model · effort`, right-aligned to the plate's edge, 5.5 under it), then its newest Worker Log feed entries in the Worker Log's own vocabulary with no worker-name lead (from the lines the Action filter lets through, below; the
+    log column's rule follows), and, in another group's row, its pull requests. A `worker` row is indented by half the master's portrait plus 10 (`DashboardLayout.workerIndent`; the hairline starts at the half, under the centre
+    of the master's portrait); a `workerFocused` row has no indent. The health bar's score is the worker's `healthScore` (an empty well without one).
   - *A worker's log column* (`DashboardRowView.textColumn`, rule in Core `DashboardModel.workerTextLines(from:naturalLines:)`). An entry wraps onto at most
     `workerEntryLineLimit` (2) lines, hanging under the text after the time (`WorkerChatLineStyle.dashboard`'s `hangsWrap`), then ends in an ellipsis. A row
     shows at most `workerEntryLimit` (3) entries and `textLineBudget` (4) lines in all. The budget goes **newest first**: each entry takes the
@@ -147,7 +149,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     the 4-line total and the 3 entries are the master's call and may change (`DashboardModel` constants). The entry's lines are counted by `DashboardLineMeasure`
     (TextKit, at the entry's own fonts) over the column's width after the time, which the row is handed (`textWidth`, an input of its `Equatable`): the page works
     it out from its width (`DashboardLayout.listWidth(pageWidth:sidebarShown:)`, `workerTextWidth(listWidth:)`), so a resize redraws the rows, and a
-    scroll does not. The column ends where a master's message does, `textGutter` (20) short of a master's pull request column. A worker's pull request column
+    scroll does not. The column ends where a master's message does, `textGutter` (20) short of a master's pull request column; in the selected group it runs to the row's padding. A worker's pull request column
     stands `workerPullRequestShift` (10) left of a master's, as the design draws them (977 against 987 on its 1962 page), so a worker's gutter is 10.
     The speech text is the Regular face (as the dock's); macOS draws it about 1.3 times heavier than the design frame does, as it does all the page's text.
     The time is the `line` grey (the design's #444C56 is the palette's #474F59). The portrait's status ring is the plate's (an arc inside the disc's edge, as the design draws it).
@@ -156,7 +158,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     row), which fits a whole title such as `fix(agent-f): Support independent Edition suggestion`; the text column gives up the room.
   - The badge hangs past the disc's left and bottom edges into the row's padding. `TrackerPortraitOnly` composes the plate's own disc, status
     ring and outline pieces and scales the whole disc; the badge keeps its size.
-- **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 480 wide (the design frame's), in a scooped
+- **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 560 wide (`DashboardLayout.paneWidth`; widened from 480 on 2026-12-09, the chat having moved into the pane, so it gets the room), in a scooped
   panel. It follows the keyboard cursor (the selection), never the pointer: a master selected shows that master, a worker that worker.
   At the top, fixed: the plate. A master's (`DashboardMasterPlate`, from the v8 Master Detail View, scale 1) is drawn by `DashboardPlateDesign`
   in points from the disc's frame: the 70 disc on the content's left edge (the badge hangs outside it, the ornaments reach 3 past its frame, so
@@ -170,8 +172,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   each 5 under its header, in the design's order, laid out by `DashboardPaneColumn` (a `Layout`): the sections at their natural height, then the
   Log, whose body fills what is left down to the message field (at least `logMinHeight`, 100; shorter room makes the column scroll as the pane
   always has). The Log itself is not a scroll view:
-  - a master: *Workers* (a `DashboardWorkerPlate` per worker, 5 apart: 45 portrait with no badge, title, id at the right, health bar; no state or model; a click selects the worker), *Pull
-    Requests* (its own, with a count), then *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there,
+  - a master (v10: the plate carries the turn time at its title strip's right, the stats line has no state tag, and there is no Workers section): *Pull
+    Requests* (every pull request of the master and its workers, each labelled with its session's title the way the Watcher does, `PullRequestWatcherTag`, in the Dashboard style, 37 apart, 11pt; the count is the total; `DashboardGroup.allPullRequests`), then *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there,
     *Latest Message* (its time at the right; the whole message as plain paragraphs, never clamped, no space before a paragraph,
     `DashboardPlainText.paragraphs`; upright or italic and dim by the same rule as the row's snippet, `DashboardPaneMessage.isFinal`);
   - a worker: *Pull Requests*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following
@@ -248,7 +250,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   whenever that changes; what is held stays while a read is out or after one failed. A daemon that answers the unknown-method error (`unsupported`) is
   not asked again until the page opens, and the latest message is read instead, as before. The latest message is read only then, or for a row with no
   conversation yet.
-- **Sidebar** (`DashboardSidebarView` in `DashboardSidebarView.swift`; Core `DashboardSidebar`, `DashboardStore.sidebar`). A 320 wide
+- **Sidebar** (`DashboardSidebarView` in `DashboardSidebarView.swift`; Core `DashboardSidebar`, `DashboardStore.sidebar`). A 240 wide (narrowed from 320 on 2026-12-09 with the pane's widening; the list's width is unchanged, so the 1400 rule holds)
   column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Two sections under the
   pane's section header (title, rule, muted count at the right), 10 apart in a plain `VStack` in a `ListScrollView` (never lazy), rows on
   the `panel` fill with the shared looks on top (the cursor's outline only while the sidebar has the keys, the hover outline under the

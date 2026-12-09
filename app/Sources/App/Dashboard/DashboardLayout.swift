@@ -1,4 +1,5 @@
 import AppKit
+import QuestmasterCore
 import SwiftUI
 
 /// The Dashboard's geometry, every number in one place. The page is a list of groups (a master's row, its workers' rows under it) beside
@@ -28,14 +29,34 @@ enum DashboardLayout {
     static var workerRuleInset: CGFloat { masterPortraitDiameter / 2 }
     static let workerPortraitInset = Space.item
     static var workerIndent: CGFloat { workerRuleInset + workerPortraitInset }
+    /// The selected group's worker rows stand inside its panel (the design's cursor box starts 10 in from the panel's edge) and have no indent:
+    /// the plate stands at the row's padding.
+    static let focusedRowInset = Space.item
+    static func workerIndent(for variant: DashboardRowVariant) -> CGFloat { variant == .worker ? workerIndent : 0 }
+    static func rowInset(for variant: DashboardRowVariant) -> CGFloat { variant == .workerFocused ? focusedRowInset : 0 }
     /// The master's portrait to its text (the snippet beside it) and to its header line above it: 10 from the portrait's frame each way, as the
     /// design measures (the snippet starts 10 from the disc's right edge; the header's descenders end 10 above the compass diamond). The ring and
     /// diamonds draw about 3.5 past the frame, so the visible gap is less.
     static let masterTextGap = Space.item
-    /// A worker's meta block (name, model and effort, state) beside its portrait, and the gap before it.
-    /// 160, so the text column after it starts where the design's does (x 295 on the page) with the portrait 10 further in.
-    static let workerMetaWidth: CGFloat = 160
-    static let workerMetaGap = Space.row
+    /// A worker's plate in a row (v10): 200 across from the disc's left edge, the model pill under it, and the gap from the plate to the log
+    /// column (the design's time column starts 11 past the plate, 10 and the glyph's bearing). The plate stands `workerPlateTopInset` under the
+    /// row's top, the log and pull request columns `workerTextTopInset` further down, as the design draws them. The pill's top is 5.5 under
+    /// the disc (the design's, off the 5s).
+    static let rowPlateWidth: CGFloat = 200
+    static let rowPlateToText = Space.item
+    static let workerPlateTopInset = Space.row
+    static let workerTextTopInset = Space.row
+    static let svgRowPillGap: CGFloat = 5.5
+
+    /// The master's header health bar (v10): 300 across and 10 high, ten pips (28.2 wide, 2 apart), between the rule and the worker count, 10
+    /// from each. The worker count is a 12 point glyph of two people and the number; the dots between the header's items are 2.8 across.
+    static let headerHealthWidth: CGFloat = 300
+    /// The least the bar shrinks to in a narrow list (ten pips and their gaps).
+    static let headerHealthMinWidth: CGFloat = 100
+    static let headerHealthHeight: CGFloat = 10
+    static let headerHealthRadius: CGFloat = 2
+    static let peopleGlyphSide: CGFloat = 12
+    static let svgHeaderDotSide: CGFloat = 2.8
 
     /// The pull request column's width, at the row's right edge, and the gap between it and the text before it.
     static let pullRequestColumnWidth: CGFloat = 450
@@ -49,16 +70,20 @@ enum DashboardLayout {
         pageWidth - 2 * inset - paneWidth - columnGap - (sidebarShown ? sidebarWidth + columnGap : 0)
     }
 
-    /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, the indent and portrait, the meta block, the
-    /// gap before the column, the gutter after it (it ends where a master's message does, `textGutter` short of the pull request column) and
-    /// the pull request column. The entries wrap and cut at it (`DashboardModel.workerTextLines`).
-    static func workerTextWidth(listWidth: CGFloat) -> CGFloat {
-        listWidth - 2 * rowPadding - workerIndent - workerPortraitDiameter - workerMetaGap - workerMetaWidth - columnSpacing - (textGutter - workerPullRequestShift)
-            - (pullRequestColumnWidth + workerPullRequestShift)
+    /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, the indent and plate, the gap before the
+    /// column and, in a group whose rows show pull requests, the gutter after it (it ends where a master's message does, `textGutter` short of
+    /// the pull request column) and the pull request column. The selected group's rows have none, so the log runs to the row's padding. The
+    /// entries wrap and cut at it (`DashboardModel.workerTextLines`).
+    static func workerTextWidth(listWidth: CGFloat, variant: DashboardRowVariant) -> CGFloat {
+        let base = listWidth - 2 * rowPadding - 2 * rowInset(for: variant) - workerIndent(for: variant) - rowPlateWidth - rowPlateToText
+        guard variant.showsPullRequests else {
+            return base
+        }
+        return base - (textGutter - workerPullRequestShift) - (pullRequestColumnWidth + workerPullRequestShift)
     }
 
     /// The detail pane's width and its inner margin; its sections' gaps.
-    static let paneWidth: CGFloat = 480
+    static let paneWidth: CGFloat = 560
     static let paneInset = PanelMetrics.contentInset
     static let paneSpacing = Space.item
     static var paneContentWidth: CGFloat { paneWidth - 2 * paneInset }
@@ -97,15 +122,13 @@ enum DashboardLayout {
     /// 5 scale) makes here. The Log's header to its body is 5: the chat's first bubble starts 22 under the cap line with it.
     static let svgSectionHeaderGap: CGFloat = 7
     static let logHeaderGap = Space.row
-    /// The Workers section's plates stand 5 apart (a pitch of 50 for a 45 plate).
-    static let workerPlateGap = Space.row
     /// The Log's room is at least this tall; below it the pane's column scrolls. The oldest entry fades in over `logFadeHeight` at the Log's top.
     static let logMinHeight: CGFloat = 100
     static let logFadeHeight: CGFloat = 30
 
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
     /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.
-    static let pillHeight: CGFloat = 20
+    static let svgPillHeight: CGFloat = 19
     static let pillPadding = Space.item
     static let pillGap = Space.row
     /// The brain in its circle, 12.5 of 20 as the design draws it (10 read as a plus in a circle). Off the 5s on purpose: the design's size.
@@ -113,7 +136,7 @@ enum DashboardLayout {
 
     /// The sidebar at the page's left: its width (the design's), the gap between its rows and sections, a project row's colour bar and the
     /// room round it, an Attention row's height and its portrait ring (the disc sits inside it, with a gap).
-    static let sidebarWidth: CGFloat = 320
+    static let sidebarWidth: CGFloat = 240
     static let sidebarSpacing = Space.item
     static let projectRowHeight = ControlHeight.control
     static let projectBarWidth = Token.Size.hairline
@@ -134,6 +157,35 @@ enum DashboardLayout {
     /// The clock glyph's side: 12, as the design draws it.
     static let clockGlyphSide: CGFloat = 12
     static let stateLineHeight: CGFloat = 19
+
+    /// The people glyph's two persons, in its 12 unit box (the design's, `Dashboard Master Item.svg`): the front one's head and shoulders, and the back
+    /// one's head and shoulder arc, which the front one cuts into.
+    static var peopleFront: (head: Path, body: Path) {
+        var head = Path()
+        head.addEllipse(in: CGRect(x: 2.14, y: 2.47, width: 3.73, height: 3.73))
+        var body = Path()
+        body.move(to: CGPoint(x: 0.34, y: 11.667))
+        body.addLine(to: CGPoint(x: 0.34, y: 11))
+        body.addCurve(to: CGPoint(x: 1.41, y: 8.407), control1: CGPoint(x: 0.34, y: 10.028), control2: CGPoint(x: 0.72, y: 9.095))
+        body.addCurve(to: CGPoint(x: 4.0, y: 7.333), control1: CGPoint(x: 2.10, y: 7.72), control2: CGPoint(x: 3.03, y: 7.333))
+        body.addCurve(to: CGPoint(x: 6.59, y: 8.407), control1: CGPoint(x: 4.97, y: 7.333), control2: CGPoint(x: 5.91, y: 7.72))
+        body.addCurve(to: CGPoint(x: 7.67, y: 11), control1: CGPoint(x: 7.28, y: 9.095), control2: CGPoint(x: 7.67, y: 10.028))
+        body.addLine(to: CGPoint(x: 7.67, y: 11.667))
+        body.closeSubpath()
+        return (head, body)
+    }
+
+    static var peopleBack: Path {
+        var path = Path()
+        path.addEllipse(in: CGRect(x: 6.67, y: 1.33, width: 3.33, height: 3.33))
+        path.move(to: CGPoint(x: 5.67, y: 11))
+        path.addLine(to: CGPoint(x: 5.67, y: 10.333))
+        path.addCurve(to: CGPoint(x: 6.33, y: 8.495), control1: CGPoint(x: 5.68, y: 9.664), control2: CGPoint(x: 5.91, y: 9.017))
+        path.addCurve(to: CGPoint(x: 7.98, y: 7.454), control1: CGPoint(x: 6.75, y: 7.974), control2: CGPoint(x: 7.33, y: 7.607))
+        path.addCurve(to: CGPoint(x: 9.92, y: 7.65), control1: CGPoint(x: 8.63, y: 7.30), control2: CGPoint(x: 9.32, y: 7.369))
+        path.addCurve(to: CGPoint(x: 11.34, y: 9), control1: CGPoint(x: 10.53, y: 7.93), control2: CGPoint(x: 11.03, y: 8.405))
+        return path
+    }
 
     /// The clock glyph's face is a ring; its hands run from the centre up and to the right, as fractions of the face.
     static func clockHands(in side: CGFloat) -> Path {
