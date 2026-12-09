@@ -106,7 +106,8 @@ public final class DashboardCompose {
 
     /// Observed: the field's view reads `draft(for:)`, so a draft cleared by a delivered send redraws it (it was not, and the text stayed).
     private var drafts: [String: String] = [:]
-    @ObservationIgnored private var sending: [String: String] = [:]
+    /// The text of each session's send in flight. Observed: the field's view reads `isInputDisabled(for:)`, so a reply re-enables it.
+    private var sending: [String: String] = [:]
     @ObservationIgnored private var serial = 0
     @ObservationIgnored private var pendingSerial = 0
     @ObservationIgnored private var trackedSends: [String: Int] = [:]
@@ -142,6 +143,13 @@ public final class DashboardCompose {
 
     public func isSending(_ sessionID: String) -> Bool {
         sending[sessionID] != nil
+    }
+
+    /// Whether the field of `sessionID` takes no typing: while its send is in flight (Return pressed, no reply yet) the field is disabled, and
+    /// Return sends nothing. The reply (sent, held or failed, and a send that got no reply fails when the socket's read times out, 35 s) enables
+    /// it again; a held or failed send keeps the text. Per session: another session's field is its own.
+    public func isInputDisabled(for sessionID: String) -> Bool {
+        isSending(sessionID)
     }
 
     public func requestFocus() {

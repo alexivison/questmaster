@@ -71,6 +71,10 @@ enum RenderPreview {
         render(dashboardPreviewView(pageWidth: 1500, draft: "Please rebase on main\nand run the tests again."), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-worker-text.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-master-empty.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678", draft: "Hold off on the symlink change.", sendReply: held), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-master-held.png")
+        // A send in flight: the field takes no input, in the shared disabled look, with its text kept; the same draft at rest beside it.
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", draft: "Hold off on the symlink change.", keysInMessageField: true, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-send-master-rest-keys.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", draft: "Hold off on the symlink change.", sending: true, keysInMessageField: true, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-send-master-sending.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", draft: "Please rebase on main\nand run the tests again.", sending: true, part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-send-worker-sending.png")
         // A draft longer than the field, scrolled to its end and to its start: the text stays above the quill's strip.
         let longDraft = (1...6).map { "Line \($0) of a long message to the worker." }.joined(separator: "\n")
         for (name, toEnd) in [("dashboard-send-long-end", true), ("dashboard-send-long-start", false)] {

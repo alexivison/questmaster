@@ -12,6 +12,7 @@ struct DashboardChatTests {
         sendsAreBubblesUntilTheConversationHoldsThem()
         composeTracksASendThroughItsStates()
         composeTellsItsObserversWhenASentDraftClears()
+        composeDisablesTheFieldWhileItsSendIsInFlight()
         storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt()
         thinkingIsTheMidTurnMessageWhileTheTurnRuns()
         thinkingEntryIsLastAndReplacedInPlace()
@@ -248,6 +249,33 @@ struct DashboardChatTests {
         compose.setDraft("keep me, and more", for: "m")
         compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
         expect(compose.draft(for: "m") == "keep me, and more", "a draft edited after Return is not cleared")
+    }
+
+    /// The field takes no input while its own session's send waits for the daemon, and takes it again on any reply, a failure included.
+    private static func composeDisablesTheFieldWhileItsSendIsInFlight() {
+        let compose = DashboardCompose()
+        compose.setDraft("deploy it", for: "m")
+        compose.setDraft("other", for: "n")
+        expect(!compose.isInputDisabled(for: "m"), "a field at rest takes input")
+        _ = compose.begin(sessionID: "m")
+        expect(compose.isInputDisabled(for: "m"), "Return pressed, no reply yet: the field is disabled")
+        expect(!compose.isInputDisabled(for: "n"), "another session's field is not affected")
+        expect(compose.begin(sessionID: "m") == nil, "Return in a disabled field sends nothing")
+        expect(compose.draft(for: "m") == "deploy it", "the text stays while the field is disabled")
+        var told = 0
+        withObservationTracking({ _ = compose.isInputDisabled(for: "m") }, onChange: { told += 1 })
+        compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "", reason: "dialog open")))
+        expect(told == 1, "the view reading the disabled state is told when the reply lands, told \(told)")
+        expect(!compose.isInputDisabled(for: "m") && compose.draft(for: "m") == "deploy it", "a held send enables the field and keeps its text")
+        _ = compose.begin(sessionID: "m")
+        compose.finish(sessionID: "m", result: .failure(ServeClientError.connect("no daemon client")))
+        expect(!compose.isInputDisabled(for: "m") && compose.draft(for: "m") == "deploy it", "a failed send, a read that timed out among them, enables the field and keeps its text")
+        _ = compose.begin(sessionID: "m")
+        compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
+        expect(!compose.isInputDisabled(for: "m") && compose.draft(for: "m").isEmpty, "a sent message enables the field, cleared")
+        _ = compose.begin(sessionID: "n")
+        compose.keep(["m"])
+        expect(!compose.isInputDisabled(for: "n"), "a session that left the page has no disabled field")
     }
 
     private static func storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt() {

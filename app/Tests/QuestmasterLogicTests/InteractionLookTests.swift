@@ -47,6 +47,8 @@ struct InteractionLookTests {
         expect(OutlineLook.tab(selected: true, areaFocused: false) == .tabSelectedUnfocused, "a selected tab in an unfocused row dims")
         expect(OutlineLook.field(focused: false) == .fieldRest, "a field at rest")
         expect(OutlineLook.field(focused: true) == .fieldFocused, "a focused field")
+        expect(OutlineLook.field(focused: false, disabled: true) == .fieldDisabled && OutlineLook.field(focused: true, disabled: true) == .fieldDisabled, "a disabled field looks disabled, focused or not")
+        expect(OutlineLook.fieldDisabled.border == .item && OutlineLook.fieldDisabled.label == .textMeta && OutlineLook.fieldDisabled.fill == nil, "the disabled field's border is item and its text meta")
         expect(OutlineLook.frame(focused: false) == .frameRest && OutlineLook.frame(focused: true) == .frameFocused, "a dock frame lifts with focus")
         expect(OutlineLook.tabSelected.recessed && OutlineLook.tabSelectedUnfocused.recessed, "a selected tab's disc is recessed")
         expect(!OutlineLook.tabRest.recessed, "a resting tab's disc is not recessed")
@@ -110,7 +112,7 @@ struct InteractionLookTests {
         expectBrighter([RowLook.shellRest, .shellCursor, .shellSelectedCursor].map(levels), "shell rows: rest, the cursor, the viewed shell under it")
         expectBrighter([RowLook.shellRest, .selected, .shellSelectedCursor].map(levels), "shell rows: rest, the viewed shell, the viewed shell under the cursor")
         expectBrighter([OutlineLook.tabRest, .tabSelectedUnfocused, .tabSelected].map(levels), "tabs")
-        expectBrighter([OutlineLook.fieldRest, .fieldFocused].map(levels), "fields")
+        expectBrighter([OutlineLook.fieldDisabled, .fieldRest, .fieldFocused].map(levels), "fields")
         expectBrighter([OutlineLook.frameRest, .frameFocused].map(levels), "dock frames")
         let button = { (active: Bool, hovered: Bool) in ActionBarButtonLook.of(active: active, on: false, hovered: hovered) }
         expectBrighter([button(false, false), button(true, false)].map { [$0.fill.luminance] }, "action-bar fills: the recessed well, then the raised tile")
@@ -129,7 +131,7 @@ struct InteractionLookTests {
         let rows = [RowLook.rest, .hovered, .highlighted, .highlightedUnfocused, .selected, .shellRest, .shellCursor, .shellSelectedCursor]
         expect(rows.filter(\.bold) == [.selected, .shellSelectedCursor], "only a lasting selection (the viewed shell, under the cursor or not) should be bold")
         let rowColors = rows.flatMap { [$0.fill, $0.outline, $0.text, $0.meta, $0.icon, $0.iconBorder].compactMap { $0 } }
-        let outlineColors = [OutlineLook.tabRest, .tabSelected, .tabSelectedUnfocused, .fieldRest, .fieldFocused, .frameRest, .frameFocused].flatMap { [$0.border, $0.label] + [$0.fill].compactMap { $0 } }
+        let outlineColors = [OutlineLook.tabRest, .tabSelected, .tabSelectedUnfocused, .fieldRest, .fieldFocused, .fieldDisabled, .frameRest, .frameFocused].flatMap { [$0.border, $0.label] + [$0.fill].compactMap { $0 } }
         for color in rowColors + outlineColors {
             expect(color != .accent && color != .brassActive, "rows, tabs and fields carry no gold or brass, got \(color)")
         }

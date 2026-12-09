@@ -19,6 +19,9 @@ struct FormTextArea: View {
     /// Draws the focused border: the page's keys are on this field.
     let focused: Bool
     var isEditable = true
+    /// The field takes no input for now (a send in flight): the shared disabled look, no typing. It keeps the keyboard if it has it, so the
+    /// keys the owner routes (Esc) still arrive and typing resumes the moment it is enabled again.
+    var isDisabled = false
     /// The text can't be saved: the border is the deleted red.
     var invalid = false
     /// The field gained or lost the keyboard, as a click or the page's keys do.
@@ -36,7 +39,8 @@ struct FormTextArea: View {
                 text: $text,
                 placeholder: placeholder,
                 focusNonce: focusNonce,
-                isEditable: isEditable,
+                isEditable: isEditable && !isDisabled,
+                isDisabled: isDisabled,
                 onFocusChanged: onFocusChanged,
                 onKeyDown: onKeyDown
             )
@@ -44,7 +48,7 @@ struct FormTextArea: View {
                 Color.clear.frame(height: toolbarHeight)
             }
         }
-        .fieldChrome(focused: focused, invalid: invalid)
+        .fieldChrome(focused: focused, invalid: invalid, disabled: isDisabled)
     }
 }
 
@@ -53,6 +57,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
     let placeholder: String
     let focusNonce: Int
     let isEditable: Bool
+    let isDisabled: Bool
     let onFocusChanged: (Bool) -> Void
     let onKeyDown: ((NSEvent) -> Bool)?
 
@@ -104,6 +109,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
         }
         textView.placeholder = placeholder
         textView.isEditable = isEditable
+        textView.textColor = (isDisabled ? AppPalette.textMeta : AppPalette.textBody)
         textView.onKeyDown = onKeyDown
         textView.insertionPointColor = AppPalette.accent
         if textView.string != text {
@@ -203,7 +209,6 @@ private final class FormTextAreaScrollView: NSScrollView {
 private final class FormTextAreaTextView: NSTextView {
     var onFirstResponderChange: ((Bool) -> Void)?
     var onKeyDown: ((NSEvent) -> Bool)?
-
     override func keyDown(with event: NSEvent) {
         if !hasMarkedText(), onKeyDown?(event) == true {
             return

@@ -154,6 +154,9 @@ public struct OutlineLook: Equatable, Sendable {
     public static let tabSelectedUnfocused = OutlineLook(border: .controlBorder, label: .textBody, fill: .line, recessed: true)
     public static let fieldRest = OutlineLook(border: .line, label: .textBody, recessed: false)
     public static let fieldFocused = OutlineLook(border: .controlBorder, label: .textBody, recessed: false)
+    /// A field that takes no input for now (a send in flight): the border drops to the `item` grey and the text to meta, as a disabled
+    /// button's border and label do. Focus does not lift it: the keys may stay in the field, but it shows that it is not taking them.
+    public static let fieldDisabled = OutlineLook(border: .item, label: .textMeta, recessed: false)
     /// A dock's 2pt frame: it lifts one step while the dock has keyboard focus.
     public static let frameRest = OutlineLook(border: .lineSoftSubtle, label: .textBody, recessed: false)
     public static let frameFocused = OutlineLook(border: .controlBorder, label: .textBody, recessed: false)
@@ -165,8 +168,9 @@ public struct OutlineLook: Equatable, Sendable {
         return areaFocused ? .tabSelected : .tabSelectedUnfocused
     }
 
-    public static func field(focused: Bool) -> OutlineLook {
-        focused ? .fieldFocused : .fieldRest
+    public static func field(focused: Bool, disabled: Bool = false) -> OutlineLook {
+        guard !disabled else { return .fieldDisabled }
+        return focused ? .fieldFocused : .fieldRest
     }
 
     public static func frame(focused: Bool) -> OutlineLook {

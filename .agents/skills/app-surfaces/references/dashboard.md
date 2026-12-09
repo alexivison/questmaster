@@ -100,6 +100,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     other (a worker, or a master on a daemon without the conversation read) has the status line above the field in `AppFonts.chat`: `Accepted` or
     `Submitted` in `textMeta` for 3 s, `Held: <reason>` or `Not sent: <error>` in the Blocked colour for 8 s (`DashboardSendOutcome.lifetime`;
     `DashboardController` schedules the expiry), and any typing drops a refusal's line. The labels say what happened and never "received".
+    *While a send is in flight the field is disabled* (decided 2026-12-09; `DashboardCompose.isInputDisabled(for:)`, Core, per session): no typing, Return sends nothing, and
+    it wears the shared disabled field look (`OutlineLook.fieldDisabled`: `item` border and meta text, focused or not; `FormTextArea.isDisabled`). It keeps the keyboard, so Esc and the area keys still work and typing
+    resumes the moment the reply lands (sent: cleared; held or failed: text kept). A send with no reply ends through the socket's 35 s read timeout, a failure like any other (`ServeMutationTimeout.standard`).
   - *Receipts in the chat* (`DashboardReceipt`, `DashboardPendingSend`, Core `DashboardCompose.pendingSends`). A send to a master makes a user bubble at
     once (*sending*), which `finish` moves to *sent* (`accepted` or `submitted`: the harness's socket or the screen took it, not that the agent
     has it), or to a refusal: *held: <reason>* or *not sent: <error>*, the bubble outlined and its mark in the Blocked colour, the draft kept. The
