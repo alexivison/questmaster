@@ -40,6 +40,9 @@ enum DashboardLayout {
     /// The pull request column's width, at the row's right edge, and the gap between it and the text before it.
     static let pullRequestColumnWidth: CGFloat = 450
     static let textGutter = Space.section
+    /// A worker's pull request column stands this far left of a master's, as the design draws them (977 against 987 on its 1962 page); the log
+    /// column still ends where a master's message does, so its gutter is this much shorter.
+    static let workerPullRequestShift = Space.item
     /// The `+N more` line's left inset: under the pull request titles' start, past the git icon.
     static let moreLabelInset = Space.section + Space.row
 
@@ -52,7 +55,8 @@ enum DashboardLayout {
     /// gap before the column, the gutter after it (it ends where a master's message does, `textGutter` short of the pull request column) and
     /// the pull request column. The entries wrap and cut at it (`DashboardModel.workerTextLines`).
     static func workerTextWidth(listWidth: CGFloat) -> CGFloat {
-        listWidth - 2 * rowPadding - workerIndent - workerPortraitDiameter - workerMetaGap - workerMetaWidth - columnSpacing - textGutter - pullRequestColumnWidth
+        listWidth - 2 * rowPadding - workerIndent - workerPortraitDiameter - workerMetaGap - workerMetaWidth - columnSpacing - (textGutter - workerPullRequestShift)
+            - (pullRequestColumnWidth + workerPullRequestShift)
     }
 
     /// The detail pane's width and its inner margin; its sections' gaps.

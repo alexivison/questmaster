@@ -168,6 +168,7 @@ struct DashboardRowView: View, Equatable {
             textColumn
                 .padding(.leading, DashboardLayout.columnSpacing)
             pullRequestColumn
+                .padding(.trailing, DashboardLayout.workerPullRequestShift)
         }
     }
 
@@ -209,7 +210,7 @@ struct DashboardRowView: View, Equatable {
             .allowsHitTesting(false)
     }
 
-    /// A worker's newest feed lines beside its meta block, ending `textGutter` short of the pull request column.
+    /// A worker's newest feed lines beside its meta block, ending where a master's message does (`textGutter` short of a master's pull request column).
     private var textColumn: some View {
         VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
             ForEach(textLines) { entry in
@@ -219,7 +220,7 @@ struct DashboardRowView: View, Equatable {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(.trailing, DashboardLayout.textGutter)
+        .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.workerPullRequestShift)
     }
 
     /// The entries that fit the row, each with the lines it takes at the column's width.

@@ -122,7 +122,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   are the rows (`DashboardPage.entries`), each drawing its slice of its group's panel, so the cursor's row can be scrolled to. A line's own
   click is off (`allowsHitTesting(false)`). Shells are not listed, and a worker whose master is gone is dropped (`DashboardModel.build`).
   No plates, health bars or model pills in a row: health and the pill are the pane's. What a row draws never moves with the lit group panel
-  (the panel is only a background), and the pull request column is one fixed width at the row's right edge, so its x is the same on every row.
+  (the panel is only a background), and the pull request column is one fixed width at the row's right edge, so its x is the same on every master's row (a worker's stands 10 left).
   - *A master*: a header line (`Title · Project · [State](turn time)`, the title bold and a size up (`AppFonts.dashboardTitle`), the project
     in its colour, a rule out to the right, the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
     agent badge, its latest message (`TrackerSession.lastMessage`, else `narration`) as plain italic text (`DashboardPlainText`,
@@ -146,8 +146,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     the 4-line total and the 3 entries are the master's call and may change (`DashboardModel` constants). The entry's lines are counted by `DashboardLineMeasure`
     (TextKit, at the entry's own fonts) over the column's width after the time, which the row is handed (`textWidth`, an input of its `Equatable`): the page works
     it out from its width (`DashboardLayout.listWidth(pageWidth:sidebarShown:)`, `workerTextWidth(listWidth:)`), so a resize redraws the rows, and a
-    scroll does not. The column ends where a master's message does, `textGutter` (20) short of the pull request column; the pull request column
-    keeps its x on every row (the design draws a worker's 10 left of a master's, which is not matched).
+    scroll does not. The column ends where a master's message does, `textGutter` (20) short of a master's pull request column. A worker's pull request column
+    stands `workerPullRequestShift` (10) left of a master's, as the design draws them (977 against 987 on its 1962 page), so a worker's gutter is 10.
+    The speech text is the Regular face (as the dock's); macOS draws it about 1.3 times heavier than the design frame does, as it does all the page's text.
     The time is the `line` grey (the design's #444C56 is the palette's #474F59). The portrait's status ring is the plate's (an arc inside the disc's edge, as the design draws it).
   - *The pull requests*: at most 2 `WatcherRow`s (in the Dashboard style, `WatcherRowStyle.dashboard`: see Pull requests below) (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
     line reads `+N more` in `textMeta`, no link and no key (`morePullRequestsLabel`). The pane lists every one. The rows have a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
