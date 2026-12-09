@@ -4,7 +4,7 @@ import QuestmasterCore
 import SwiftUI
 
 /// One entry of a master's chat in the pane's Log (the v8 design): the user's words are a bubble across the content width, and under it, right-aligned,
-/// the time, behind the receipt mark when there is one (sending, sent, queued, taken; a refused send's bubble and mark take the Blocked
+/// the time, behind the receipt mark when there is one (sending, sent, queued; a taken message has none: `DashboardReceipt.showsMark`; a refused send's bubble and mark take the Blocked
 /// colour), then the Questmaster Q avatar; the agent's reply is italic text across the content width, and under it, left-aligned, the master's
 /// class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
 /// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardPaneColumn`, `DashboardLogArea`).
@@ -63,7 +63,7 @@ struct DashboardChatEntryView: View, Equatable {
     /// may wrap, so the mark takes the room the time and the avatar leave.
     private var userLine: some View {
         HStack(alignment: .center, spacing: DashboardLayout.chatMetaGap) {
-            if let receipt = item.receipt {
+            if let receipt = item.receipt, receipt.showsMark {
                 Text(receipt.text)
                     .font(AppFonts.chatTime.swiftUI)
                     .foregroundStyle(receipt.statusKind.map { TrackerRenderer.color(for: $0).swiftUI } ?? AppPalette.line.swiftUI)

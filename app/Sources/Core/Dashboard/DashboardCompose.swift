@@ -104,7 +104,8 @@ public final class DashboardCompose {
     /// The most sends one session's chat keeps: a refused send's bubble goes with the next edit or send, a delivered one with its entry.
     public static let maxPending = 8
 
-    @ObservationIgnored private var drafts: [String: String] = [:]
+    /// Observed: the field's view reads `draft(for:)`, so a draft cleared by a delivered send redraws it (it was not, and the text stayed).
+    private var drafts: [String: String] = [:]
     @ObservationIgnored private var sending: [String: String] = [:]
     @ObservationIgnored private var serial = 0
     @ObservationIgnored private var pendingSerial = 0
