@@ -78,9 +78,13 @@ enum DashboardLayout {
     static let chatAgentTimeGap = Space.item
     /// The lines a refusal's reason may take beside the time.
     static let chatReceiptLines = 2
-    /// The Log's header to its first entry. The design puts the first entry about 22.8 under the header's cap line, as it does the Workers
-    /// plates; the line's own room and 5 make 22 here (10 made 27).
-    static let chatHeaderGap = Space.row
+    /// A section's header to its content, and the Log's header to its body: the design puts the content about 22.8 under the header's cap
+    /// line, and the header's own room with 5 makes 22 here (10 made 26).
+    static let sectionHeaderGap = Space.row
+    static let logHeaderGap = Space.row
+    /// The Log's room is at least this tall; below it the pane's column scrolls. The oldest entry fades in over `logFadeHeight` at the Log's top.
+    static let logMinHeight: CGFloat = 100
+    static let logFadeHeight: CGFloat = 30
 
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
     /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.
@@ -110,8 +114,9 @@ enum DashboardLayout {
     static let summaryBarGap = Space.row
 
     /// The header line and the state lines: the clock, the age, then the state label and the turn's time.
-    static let clockSide: CGFloat = 15
-    static let stateLineHeight = ControlHeight.compact
+    /// The clock glyph's side: 12, as the design draws it.
+    static let clockGlyphSide: CGFloat = 12
+    static let stateLineHeight: CGFloat = 20
 
     /// The clock glyph's face is a ring; its hands run from the centre up and to the right, as fractions of the face.
     static func clockHands(in side: CGFloat) -> Path {

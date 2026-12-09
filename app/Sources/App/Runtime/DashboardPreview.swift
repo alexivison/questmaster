@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -42,6 +42,7 @@ extension RenderPreview {
         let worker1 = session("qm-22345678-w1", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker2 = session("qm-22345678-w2", "worker-title-work", role: "worker", parent: masterB.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker3 = session("qm-22345678-w3", "Worker Title", role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", mode: "tui")
+        let worker4 = session("qm-22345678-w4", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let masterC = session("qm-32345678", "Memory Feature v2", role: "master", state: "done", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", sessionClass: "paladin", project: "Questmaster", color: "orange")
         let workerC = session("qm-32345678-w1", "worker-title-work", role: "worker", parent: masterC.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Questmaster", color: "orange")
         let masterD = session("qm-42345678", "Performance Tuning", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "rogue", project: "Questmaster", color: "orange")
@@ -49,12 +50,15 @@ extension RenderPreview {
             WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
         }
         func workerFeed(_ worker: String) -> [WorkerChatLine] {
-            [
-                feedLine("\(worker)-1", worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Working]", .working)]),
-                feedLine("\(worker)-2", worker: worker, .speech, [WorkerChatSegment(lorem, .normal)]),
-                feedLine("\(worker)-3", worker: worker, .uncut, [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash](x2) [Edit](x4)", .normal)]),
-                feedLine("\(worker)-4", worker: worker, .report, [WorkerChatSegment("Used item ", .muted), WorkerChatSegment("[Debriefing Stone]: ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)]),
-            ]
+            (0..<workerFeedRepeats).flatMap { round in
+                [
+                    feedLine("\(worker)-\(round)-1", worker: worker, .uncut, [WorkerChatSegment("Received item ", .muted), WorkerChatSegment("[Scroll of Orders]", .rarity(.epic))]),
+                    feedLine("\(worker)-\(round)-2", worker: worker, .speech, [WorkerChatSegment(lorem, .normal)]),
+                    feedLine("\(worker)-\(round)-3", worker: worker, .uncut, [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash](x2) [Edit](x4)", .normal)]),
+                    feedLine("\(worker)-\(round)-4", worker: worker, .report, [WorkerChatSegment("Used item ", .muted), WorkerChatSegment("[Debriefing Stone]: ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)]),
+                    feedLine("\(worker)-\(round)-5", worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Done]", .done)]),
+                ]
+            }
         }
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, _ pulls: [PullRequestDisplayRow]) -> DashboardRow {
             DashboardRow(
@@ -66,7 +70,7 @@ extension RenderPreview {
         }
         let allGroups = [
             DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
-            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(97620 + $0) }), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, []), row(worker3, .worker, [pull(97615), pull(97616, author: "john-doe")])]),
+            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(97620 + $0) }), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, []), row(worker3, .worker, (1...5).map { pull(97630 + $0, author: "alexivison") }), row(worker4, .worker, [])]),
             DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630)]), workers: [row(workerC, .worker, [])]),
             DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: []),
         ]

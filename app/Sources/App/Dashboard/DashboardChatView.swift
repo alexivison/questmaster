@@ -7,7 +7,7 @@ import SwiftUI
 /// the time, behind the receipt mark when there is one (sending, sent, queued, taken; a refused send's bubble and mark take the Blocked
 /// colour), then the Questmaster Q avatar; the agent's reply is italic text across the content width, and under it, left-aligned, the master's
 /// class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
-/// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardFitColumn`).
+/// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardPaneColumn`, `DashboardLogArea`).
 struct DashboardChatEntryView: View, Equatable {
     let item: DashboardChatItem
     let portrait: SessionPortrait?

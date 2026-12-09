@@ -567,8 +567,44 @@ final class WorkerChatBottomFollowerView: NSView {
     }
 }
 
+extension WorkerChatLineView {
+    /// A line at `style`'s sizes.
+    init(line: WorkerChatLine, style: WorkerChatLineStyle, lineLimit: Int? = nil) {
+        self.init(line: line, chatFont: style.chatFont, nameFont: style.nameFont, lineHeight: style.lineHeight, timeAdvance: style.timeAdvance, lineLimit: lineLimit)
+    }
+}
+
+/// What differs between the Worker Log dock's lines and the Battle Report's: the text's size (12 in the dock; the Battle Report's
+/// 11, as its design sets it), so the line it stands on, the time column in front of the text and the slack that tops a line up to
+/// its pitch. The dock's is the default.
+struct WorkerChatLineStyle: Equatable {
+    var chatFont = AppFonts.chat
+    var nameFont = AppFonts.chatName
+    /// The line's pitch: typography rather than spacing, the font's own line ceiled (JetBrains Mono 12: 16, 11: 15).
+    var lineHeight = WorkerChatMetrics.lineHeight
+    /// The HH:MM time's five character advances.
+    var timeAdvance = WorkerChatMetrics.timeAdvance
+
+    static let dock = WorkerChatLineStyle()
+    /// The Battle Report's lines: 11pt text on a 15 pitch.
+    static let dashboard = WorkerChatLineStyle(
+        chatFont: AppFonts.dashboardChat, nameFont: AppFonts.dashboardChatName, lineHeight: 15,
+        timeAdvance: (5 * (("0" as NSString).size(withAttributes: [.font: AppFonts.dashboardChat]).width)).rounded()
+    )
+
+    var timeColumnWidth: CGFloat { timeAdvance + Space.row }
+    /// Where the text starts on the first line of a line with no name, measured from the wrapped lines' left edge.
+    var textLead: CGFloat { timeColumnWidth - WorkerChatMetrics.wrapIndent }
+    var nameLead: CGFloat { textLead + WorkerChatMetrics.logoColumnWidth }
+    /// The shortfall of the font's own line to the pitch, added between wrapped lines and under each entry.
+    var lineSlack: CGFloat {
+        lineHeight - (chatFont.ascender - chatFont.descender + chatFont.leading).rounded(.up)
+    }
+}
+
 struct WorkerChatRows: View {
     let lines: [WorkerChatLine]
+    var style = WorkerChatLineStyle.dock
     /// Draws every line in full. The dock passes its store's mode; the design renders and the scroll tests keep the default.
     var fullTranscript = true
     var openedLineIDs: Set<String> = []
@@ -578,7 +614,7 @@ struct WorkerChatRows: View {
         // Blocks of lines, a block's gap apart as its lines are: one stack of every line is laid out whole for each entry.
         VStack(alignment: .leading, spacing: WorkerChatMetrics.itemGap) {
             ForEach(WorkerChatBlock.blocks(of: lines, size: WorkerChatMetrics.blockLines)) { block in
-                WorkerChatBlockRows(lines: block.lines, fullTranscript: fullTranscript, openedLineIDs: openedLineIDs, onToggleLine: onToggleLine)
+                WorkerChatBlockRows(lines: block.lines, style: style, fullTranscript: fullTranscript, openedLineIDs: openedLineIDs, onToggleLine: onToggleLine)
                     .equatable()
             }
         }
@@ -589,10 +625,11 @@ struct WorkerChatRows: View {
 /// entry draws only the last block, and in it only its own line.
 private struct WorkerChatBlockRows: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.lines == rhs.lines && lhs.fullTranscript == rhs.fullTranscript && lhs.openedLineIDs == rhs.openedLineIDs
+        lhs.lines == rhs.lines && lhs.style == rhs.style && lhs.fullTranscript == rhs.fullTranscript && lhs.openedLineIDs == rhs.openedLineIDs
     }
 
     let lines: [WorkerChatLine]
+    let style: WorkerChatLineStyle
     let fullTranscript: Bool
     let openedLineIDs: Set<String>
     let onToggleLine: (String) -> Void
@@ -602,6 +639,10 @@ private struct WorkerChatBlockRows: View, Equatable {
             ForEach(lines) { line in
                 WorkerChatLineView(
                     line: line,
+                    chatFont: style.chatFont,
+                    nameFont: style.nameFont,
+                    lineHeight: style.lineHeight,
+                    timeAdvance: style.timeAdvance,
                     lineLimit: line.visibleLineLimit(fullTranscript: fullTranscript, isOpened: openedLineIDs.contains(line.id)),
                     opensOnClick: line.opensOnClick(fullTranscript: fullTranscript),
                     onToggle: { onToggleLine(line.id) }
@@ -617,12 +658,14 @@ private struct WorkerChatBlockRows: View, Equatable {
 struct WorkerChatLineView: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.line == rhs.line && lhs.lineLimit == rhs.lineLimit && lhs.opensOnClick == rhs.opensOnClick
-            && lhs.chatFont == rhs.chatFont && lhs.nameFont == rhs.nameFont
+            && lhs.chatFont == rhs.chatFont && lhs.nameFont == rhs.nameFont && lhs.lineHeight == rhs.lineHeight && lhs.timeAdvance == rhs.timeAdvance
     }
 
     let line: WorkerChatLine
     var chatFont = AppFonts.chat
     var nameFont = AppFonts.chatName
+    var lineHeight = WorkerChatMetrics.lineHeight
+    var timeAdvance = WorkerChatMetrics.timeAdvance
     /// The most lines the text takes, nil for all of them (`WorkerChatLine.visibleLineLimit`). A cut line ends in a tail ellipsis.
     var lineLimit: Int?
     /// Whether a click calls `onToggle`, which opens or closes the line (`WorkerChatLine.opensOnClick`).
@@ -636,8 +679,8 @@ struct WorkerChatLineView: View, Equatable {
         text
             .lineLimit(lineLimit)
             .truncationMode(.tail)
-            .lineSpacing(WorkerChatMetrics.lineSlack)
-            .padding(.bottom, WorkerChatMetrics.lineSlack)
+            .lineSpacing(style.lineSlack)
+            .padding(.bottom, style.lineSlack)
             .padding(.leading, WorkerChatMetrics.wrapIndent)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topLeading) { time }
@@ -654,6 +697,11 @@ struct WorkerChatLineView: View, Equatable {
             }
     }
 
+    /// The sizes this line is drawn at, as a style: the dock's by default.
+    private var style: WorkerChatLineStyle {
+        WorkerChatLineStyle(chatFont: chatFont, nameFont: nameFont, lineHeight: lineHeight, timeAdvance: timeAdvance)
+    }
+
     private var time: some View {
         Text(line.time)
             .font(chatFont.swiftUI)
@@ -663,7 +711,7 @@ struct WorkerChatLineView: View, Equatable {
     /// A space kerned out to the name (or, with no name, to the text's column) leads the first line. It sits on the first line only, so
     /// wrapped lines start at the block's left edge and run under the time. The kerning tops the space up to the full lead.
     private var text: Text {
-        let lead = line.showsName ? WorkerChatMetrics.nameLead : WorkerChatMetrics.textLead
+        let lead = line.showsName ? style.nameLead : style.textLead
         return line.segments.reduce(
             Text(" ").font(chatFont.swiftUI).kerning(lead - spaceAdvance)
         ) { text, segment in
@@ -688,7 +736,7 @@ struct WorkerChatLineView: View, Equatable {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: WorkerChatMetrics.logoSide, height: WorkerChatMetrics.logoSide)
-                .padding(.leading, WorkerChatMetrics.timeColumnWidth)
+                .padding(.leading, style.timeColumnWidth)
         }
     }
 }

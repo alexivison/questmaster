@@ -137,7 +137,7 @@ struct DashboardRowView: View, Equatable {
                 .lineLimit(1)
                 .truncationMode(.tail)
             dot
-            DashboardStateTag(session: row.session, status: rendered.status, timeColor: AppPalette.text)
+            DashboardStateTag(session: row.session, status: rendered.status, timeColor: AppPalette.muted)
             Rectangle()
                 .fill(AppPalette.line.swiftUI)
                 .frame(height: Token.Size.divider)
@@ -180,12 +180,12 @@ struct DashboardRowView: View, Equatable {
     private var workerMeta: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(AppFonts.chat.swiftUI)
+                .font(AppFonts.dashboardChat.swiftUI)
                 .foregroundStyle(AppPalette.text.swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
             if !row.runtime.isEmpty {
-                DashboardRuntimeText(parts: row.runtime)
+                DashboardRuntimeText(parts: row.runtime, color: AppPalette.textMeta)
             }
             DashboardStateTag(session: row.session, status: rendered.status)
         }
@@ -196,10 +196,10 @@ struct DashboardRowView: View, Equatable {
     private var messageColumn: some View {
         Text(row.message)
             .font(AppFonts.dashboardMessage.swiftUI)
-            .foregroundStyle(AppPalette.text.swiftUI)
+            .foregroundStyle(AppPalette.muted.swiftUI)
             .lineLimit(DashboardModel.masterLineLimit)
             .truncationMode(.tail)
-            .lineSpacing(WorkerChatMetrics.lineSlack)
+            .lineSpacing(WorkerChatLineStyle.dashboard.lineSlack)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(.leading, DashboardLayout.masterTextGap - DashboardLayout.columnSpacing)
             .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.columnSpacing)
@@ -211,7 +211,7 @@ struct DashboardRowView: View, Equatable {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(row.lines) { entry in
                 // A line has a click of its own (it opens a cut line in the Worker Log); here the row's click is the one.
-                WorkerChatLineView(line: entry.line, lineLimit: entry.lineLimit)
+                WorkerChatLineView(line: entry.line, style: .dashboard, lineLimit: entry.lineLimit)
                     .allowsHitTesting(false)
             }
         }
@@ -294,16 +294,14 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func plate(_ pane: DashboardPane, _ rendered: TrackerRenderedSession) -> some View {
         if pane.isMaster {
-            // The plate stands in from the left by the badge's overhang and ends where the worker plates and the pull requests do, at the
-            // pane's content inset: its width is the content width less that overhang.
-            DashboardMasterPlate(rendered: rendered, projectName: pane.entry.projectName, width: DashboardLayout.paneContentWidth - DashboardLayout.portraitOverhang)
-                .padding(.leading, DashboardLayout.portraitOverhang)
+            // The portrait stands on the content's left edge; the badge hangs outside it.
+            DashboardMasterPlate(rendered: rendered, projectName: pane.entry.projectName, width: DashboardLayout.paneContentWidth)
                 .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
         } else {
             WorkerItemView(
                 worker: pane.row.session,
                 title: pane.row.session.title.isEmpty ? pane.row.id : pane.row.session.title,
-                strip: "", showsTime: false, showsID: true, badgeLeadsTitle: true, idOnTitleLine: true
+                strip: "", showsTime: false, showsID: false, badgeLeadsTitle: true, idOnTitleLine: true
             )
             .padding(.leading, DashboardLayout.portraitOverhang)
             .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
@@ -315,7 +313,7 @@ struct DashboardPaneView: View {
     private func stateLine(_ pane: DashboardPane, _ rendered: TrackerRenderedSession) -> some View {
         let clockAndState = HStack(spacing: Space.item) {
             DashboardAgeClock(session: pane.row.session)
-            DashboardStateTag(session: pane.row.session, status: rendered.status, timeColor: AppPalette.text)
+            DashboardStateTag(session: pane.row.session, status: rendered.status, timeColor: AppPalette.muted)
         }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.item) {
@@ -334,55 +332,51 @@ struct DashboardPaneView: View {
         }
     }
 
-    /// The scrolling column (`DashboardFitColumn`): the body at the top (a master's chat is fitted to the height the pane has), and the Workers
-    /// and Pull Requests sections at the foot, just above the message field, whatever of them the session has. The room left over lies between
-    /// them and the body.
+    /// The scrolling column (`DashboardPaneColumn`, the v8 design): a master's Workers and Pull Requests (a worker's Pull Requests) at the top, then
+    /// the Log, which takes the rest of the scroll area down to the message field with its entries standing at its foot (`DashboardLogArea`).
     @ViewBuilder
     private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
-        DashboardFitColumn(viewportHeight: viewportHeight) {
-            if case .conversation(let chat) = pane.body {
+        DashboardPaneColumn(viewportHeight: viewportHeight) {
+            workersSection(pane)
+            pullRequestSection(pane)
+            switch pane.body {
+            case .conversation(let chat):
                 let portrait = SessionPortrait(session: pane.row.session)
-                DashboardSectionHeader(title: "Log").fitRole(.chatHeader)
-                ForEach(chat.items) { item in
-                    DashboardChatEntryView(item: item, portrait: portrait)
-                        .equatable()
-                        .fitRole(.chatEntry)
+                DashboardSectionHeader(title: "Log").columnRole(.logHeader)
+                DashboardLogArea {
+                    VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
+                        ForEach(chat.items) { item in
+                            DashboardChatEntryView(item: item, portrait: portrait)
+                                .equatable()
+                        }
+                    }
                 }
-            } else {
-                VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
-                    bodySection(pane)
-                }
-                .fitRole(.other)
+                .columnRole(.logBody)
+            case .workerLog(let lines) where !lines.isEmpty:
+                DashboardSectionHeader(title: "Log").columnRole(.logHeader)
+                // The Worker Log's own rows: its spacing, padding and time column, every line in full, at the Battle Report's size.
+                DashboardLogArea { WorkerChatRows(lines: lines, style: .dashboard) }
+                    .columnRole(.logBody)
+            default:
+                bodySection(pane)
             }
-            VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
-                workersSection(pane)
-                pullRequestSection(pane)
-            }
-            .fitRole(.bottom)
         }
     }
 
     @ViewBuilder
     private func bodySection(_ pane: DashboardPane) -> some View {
-        switch pane.body {
-        case .conversation:
-            EmptyView()
-        case .message(let message?):
-            DashboardSectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time)
-            VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
-                ForEach(Array(message.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                    Text(paragraph)
-                        .font(AppFonts.dashboardMessage.swiftUI)
-                        .foregroundStyle(AppPalette.text.swiftUI)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        if case .message(let message?) = pane.body {
+            VStack(alignment: .leading, spacing: DashboardLayout.sectionHeaderGap) {
+                DashboardSectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time)
+                VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
+                    ForEach(Array(message.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                        Text(paragraph)
+                            .font(AppFonts.dashboardMessage.swiftUI)
+                            .foregroundStyle(AppPalette.muted.swiftUI)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             }
-        case .workerLog(let lines) where !lines.isEmpty:
-            DashboardSectionHeader(title: "Log")
-            // The Worker Log's own rows: its spacing, padding and time column, every line in full.
-            WorkerChatRows(lines: lines)
-        default:
-            EmptyView()
         }
     }
 
@@ -390,17 +384,19 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func workersSection(_ pane: DashboardPane) -> some View {
         if !pane.workers.isEmpty {
-            DashboardSectionHeader(title: "Workers", trailing: "\(pane.workers.count)")
-            VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
-                ForEach(pane.workers) { worker in
-                    WorkerItemView(
-                        worker: worker.session, title: worker.session.title.isEmpty ? worker.id : worker.session.title,
-                        strip: "", showsTime: false, showsID: true, showsMode: false, idOnTitleLine: true
-                    )
-                    .padding(.leading, DashboardLayout.portraitOverhang)
-                    .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onSelect(worker.id) }
+            VStack(alignment: .leading, spacing: DashboardLayout.sectionHeaderGap) {
+                DashboardSectionHeader(title: "Workers", trailing: "\(pane.workers.count)")
+                VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
+                    ForEach(pane.workers) { worker in
+                        WorkerItemView(
+                            worker: worker.session, title: worker.session.title.isEmpty ? worker.id : worker.session.title,
+                            strip: "", showsTime: false, showsID: true, showsMode: false, idOnTitleLine: true
+                        )
+                        .padding(.leading, DashboardLayout.portraitOverhang)
+                        .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { onSelect(worker.id) }
+                    }
                 }
             }
         }
@@ -409,19 +405,21 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func pullRequestSection(_ pane: DashboardPane) -> some View {
         if pane.pullRequestCount > 0 {
-            DashboardSectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
-            VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
-                ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
-                    WatcherRow(
-                        row: pull,
-                        look: pull.look(isCursor: false, areaFocused: true),
-                        horizontalInset: 0,
-                        action: {
-                            if let url = pull.url {
-                                onOpenPullRequest(url)
+            VStack(alignment: .leading, spacing: DashboardLayout.sectionHeaderGap) {
+                DashboardSectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
+                VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
+                    ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
+                        WatcherRow(
+                            row: pull,
+                            look: pull.look(isCursor: false, areaFocused: true),
+                            horizontalInset: 0,
+                            action: {
+                                if let url = pull.url {
+                                    onOpenPullRequest(url)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }

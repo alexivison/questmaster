@@ -293,9 +293,9 @@ enum AppFonts {
     static let settingsButton = monospaced(size: 11, weight: .semibold)
     static let settingsSidebarGroup = monospaced(size: 11, weight: .semibold)
 
-    /// The Battle Report's master title, a size up from the line's 12pt text, and a master's message, italic at that text size.
-    static let dashboardTitle = monospaced(size: 13, weight: .bold)
-    static let dashboardMessage = monospaced(size: 12, italic: true)
+    /// The Battle Report's master title, 15pt bold as the v8 design sets it, and a master's message, italic at the design's 11pt.
+    static let dashboardTitle = monospaced(size: 15, weight: .bold)
+    static let dashboardMessage = monospaced(size: 11, italic: true)
 
     /// Worker chat lines at the design's 12pt.
     static let chat = monospaced(size: 12)
@@ -304,6 +304,7 @@ enum AppFonts {
     static let chatTime = monospaced(size: 10)
     /// A Battle Report chat entry's text, 11pt as the v8 design sets it (the Worker Log's lines stay at 12).
     static let dashboardChat = monospaced(size: 11)
+    static let dashboardChatName = monospaced(size: 11, weight: .bold)
 
     /// Tracker plate titles at 12pt semibold, as the plate SVGs set them.
     static let trackerTitle = monospaced(size: 12, weight: .semibold)

@@ -126,8 +126,9 @@ enum TrackerPlateDesign {
 
 extension TrackerPlateDesign {
     /// The old selected-session panel's portrait (`Selected Session.svg`): its disc and its ring, with the diamonds at the four compass
-    /// points. The Battle Report draws a master's round portrait in it. The disc's outer edge is 64 across and its centre (38, 38), as
-    /// the panel drew it; the disc's stroke is the 3 the plates' discs have, so the status ring sits where it does on them. Only the disc
+    /// points. The Battle Report draws a master's round portrait in it. The disc's outer edge is 70 across and its centre (38, 38): the
+    /// ornaments sit as the Battle Report's designs draw them round a 70 disc, so a 70 portrait draws them at scale 1. The disc's stroke is the 3
+    /// the plates' discs have, so the status ring sits where it does on them. Only the disc
     /// and the ornaments are used: the panel's strips are the shapes the artwork needs a path for.
     static let panelPortrait = TrackerPlateArtwork(
         size: CGSize(width: 76, height: 76),
@@ -137,7 +138,7 @@ extension TrackerPlateDesign {
         titleStrip: TrackerPlateShapes.panelTitleStrip,
         bar: TrackerPlateShapes.panelBar,
         snippetStrip: nil,
-        disc: TrackerPlateDisc(center: CGPoint(x: 38, y: 38), radius: 30.5, stroke: 3),
+        disc: TrackerPlateDisc(center: CGPoint(x: 38, y: 38), radius: 33.5, stroke: 3),
         ornaments: TrackerPlateShapes.panelOrnaments,
         offset: .zero
     )
