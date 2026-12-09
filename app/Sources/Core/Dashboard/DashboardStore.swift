@@ -30,6 +30,9 @@ public final class DashboardStore {
     public private(set) var page = DashboardPage(groups: [])
     /// Counts rebuilds, so a view of the pane redraws when a feed or pull-request read changed what it shows.
     public private(set) var revision = 0
+    /// The masters that need the user (the Needs You section), derived from the tracker's rows on each update. It only changes when the
+    /// list does, so the page's rows do not read it and do not redraw for it.
+    public private(set) var needsYou: [NeedsYouItem] = []
     /// The page's keyboard state: the focused area and the sessions list's cursor.
     public let navigator = DashboardNavigator()
     /// The message field at the pane's foot: drafts, the send in flight and the status line.
@@ -215,6 +218,10 @@ public final class DashboardStore {
             navigator.leaveCompose()
         }
         let sessions = repos.flatMap { $0.sessions }
+        let items = NeedsYou.items(sessions: sessions)
+        if items != needsYou {
+            needsYou = items
+        }
         compose.keep(Set(sessions.map(\.id)))
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)

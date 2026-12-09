@@ -187,3 +187,21 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   whenever that changes; what is held stays while a read is out or after one failed. A daemon that answers the unknown-method error (`unsupported`) is
   not asked again until the page opens, and the latest message is read instead, as before. The latest message is read only then, or for a row with no
   conversation yet.
+
+- **Needs You** (the sidebar section; logic only so far: `NeedsYou.items(sessions:)` in `DashboardNeedsYou.swift`, Core, and
+  `DashboardStore.needsYou`; no view yet). The live masters whose next move is the user's. Decided 2026-12-09: two kinds only, **blocked**
+  and **low health**, no PRs, CI or unread replies (sessions handle those and stop if they cannot). Masters only: a blocked worker is its
+  master's job (the worker-attention alert reaches the master), so workers and shells never appear; a stopped or exited master does not
+  either. *Blocked* is the tracker's Blocked status (`TrackerStatusClassifier`). *Low health* is 80% or more of the budget spent
+  (`NeedsYou.lowHealthSpent`, one constant, not a Setting yet), judged by the plate's own pips (`TrackerHealthPips.filled(score:)`, the
+  score 1 fresh to 0 hand off): the last two of the ten pips or fewer left. No score, no item. Nothing is stored or dismissed: an item
+  goes when its condition does.
+  - **One item per master.** `NeedsYouItem` is `{sessionID, kind: blocked | lowHealth, since: Date?, healthRemaining: Double?}`. A master
+    both blocked and low is one item: `kind` blocked (the main reason), with `healthRemaining` set so the row shows both;
+    `healthRemaining` is set for every low-health master and nil otherwise.
+  - **`since`.** Blocked: the row's `elapsed_since`, which the daemon sets to the last recorded event while the state is not working, so it is
+    when the block began unless the session recorded something since (the wire row has no `blocked_since`). Low health: nil, since the score is
+    recomputed at each snapshot and the crossing is not recorded.
+  - **Order.** Blocked before low health; blocked longest-waiting first (no time last); low health least left first; ties by session id.
+  - **Store.** `DashboardStore.sync` derives the list on every runtime update (hidden page too) and assigns it only when it changed, so a view
+    of it redraws on a real change and the rows, which read `page`, do not.
