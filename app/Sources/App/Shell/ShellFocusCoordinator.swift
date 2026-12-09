@@ -113,7 +113,7 @@ final class ShellFocusCoordinator {
 
     func applyNavigationState(animateDockVisibility: Bool = true) {
         splitView()?.isZenMode = navigation.isZenMode
-        splitView()?.isDashboardMode = navigation.isDashboardMode
+        splitView()?.show(navigation.isDashboardMode ? .dashboard : .terminal)
         terminalShell()?.isZenMode = navigation.isZenMode
         splitView()?.trackerVisible = navigation.trackerVisible
         splitView()?.setDockVisible(navigation.dockVisible, animated: animateDockVisibility)

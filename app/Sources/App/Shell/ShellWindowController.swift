@@ -137,6 +137,7 @@ final class ShellWindowController {
         window.modalHost = modalHost
         window.contentView = root
 
+        splitView.onTerminalWillShow = { [weak terminalHost] in terminalHost?.terminalWillShow() }
         splitView.cellMetricsProvider = { [weak terminalHost] in terminalHost?.cellMetrics ?? .unavailable }
         terminalHost.onCellMetricsChanged = { [weak self, weak splitView, weak terminalHost] in
             guard let terminalHost else { return }
