@@ -36,6 +36,16 @@ protocol TerminalPaneHosting: AnyObject {
     func stop()
     func focus(in window: NSWindow?)
     func connect(to config: TerminalLaunchConfig, completion: @escaping (Result<String?, Error>) -> Void)
+    /// The terminal page is about to show (`true`): draw once so the first frame is current. The shell hides the pane under
+    /// another page without removing it, so the surface stays attached.
+    func terminalWillShow()
+    /// The terminal page is fully hidden: the surface may stop drawing until `terminalWillShow`.
+    func terminalDidHide()
+}
+
+extension TerminalPaneHosting {
+    func terminalWillShow() {}
+    func terminalDidHide() {}
 }
 
 @MainActor
@@ -139,6 +149,14 @@ final class DeferredTerminalHost: TerminalPaneHosting {
         (host ?? placeholder).focus(in: window)
     }
 
+    func terminalWillShow() {
+        host?.terminalWillShow()
+    }
+
+    func terminalDidHide() {
+        host?.terminalDidHide()
+    }
+
     func connect(to config: TerminalLaunchConfig, completion: @escaping (Result<String?, Error>) -> Void) {
         (host ?? placeholder).connect(to: config, completion: completion)
     }
@@ -239,6 +257,8 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
     private var currentTitle: String
     private var session: GhosttyTerminalSession?
     private var terminalView: GhosttyTerminalView?
+    /// Whether another page covers the terminal, kept so a surface created meanwhile starts occluded too.
+    private var pageHidden = false
     private var focusClickMonitor: Any?
     private var embeddedClient: TrackedTmuxClient?
     private var attachedRoute: TmuxRoute?
@@ -342,6 +362,17 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
 
     func focus(in window: NSWindow?) {
         terminalView?.requestFocus()
+    }
+
+    func terminalWillShow() {
+        pageHidden = false
+        session?.hiddenByHost = false
+        terminalView?.requestRender()
+    }
+
+    func terminalDidHide() {
+        pageHidden = true
+        session?.hiddenByHost = true
     }
 
     func connect(to config: TerminalLaunchConfig, completion: @escaping (Result<String?, Error>) -> Void) {
@@ -486,6 +517,7 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
         applyGhosttyProcessEnvironment(launch.environment)
         terminalDebugLog("createSurface target=\(terminalDebugValue(sessionID)) baseline=\(terminalDebugNames(baseline))")
         let session = host.makeSession(configuration: launch)
+        session.hiddenByHost = pageHidden
         let terminalView = session.makeView()
         configure(session: session)
         containerView.setTerminalView(terminalView)
@@ -570,8 +602,9 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
     }
 
     private func requestFocusIfClickIsInside(_ event: NSEvent) {
+        // A page over the terminal hides its pane, so a hidden ancestor counts as hidden.
         guard let terminalView,
-              !terminalView.isHidden,
+              !terminalView.isHiddenOrHasHiddenAncestor,
               let window = terminalView.window,
               event.window === window,
               terminalView.bounds.contains(terminalView.convert(event.locationInWindow, from: nil)) else {

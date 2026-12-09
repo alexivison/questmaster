@@ -487,9 +487,24 @@ public final class GhosttyTerminalSession {
         ghostty_surface_set_focus(surface, focused)
     }
 
+    /// The window's occlusion, as its view reports it.
+    private var windowOccluded = false
+    /// Set by the host while another page covers this surface: the surface counts as occluded too, so libghostty stops drawing it.
+    public var hiddenByHost = false {
+        didSet {
+            guard hiddenByHost != oldValue else { return }
+            applyOcclusion()
+        }
+    }
+
     public func setOccluded(_ occluded: Bool) {
+        windowOccluded = occluded
+        applyOcclusion()
+    }
+
+    private func applyOcclusion() {
         guard let surface else { return }
-        ghostty_surface_set_occlusion(surface, !occluded)
+        ghostty_surface_set_occlusion(surface, !(windowOccluded || hiddenByHost))
     }
 
     public func setDisplayID(_ displayID: CGDirectDisplayID?) {
@@ -757,6 +772,8 @@ public final class GhosttyTerminalSession {
         if let surface, let scheme = resolvedColorScheme(configuration.colorScheme, appearance: view.effectiveAppearance) {
             ghostty_surface_set_color_scheme(surface, scheme)
         }
+        // The window's occlusion and the host's hiding were recorded before the surface existed: land them now.
+        applyOcclusion()
     }
 
     private func performCommand(_ selector: Selector) -> Bool {

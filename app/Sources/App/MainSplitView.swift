@@ -43,6 +43,12 @@ private final class DockResizeDividerView: NSView {
     }
 }
 
+/// The full-window pages the shell switches between. Both views stay in the hierarchy; only one shows.
+enum ShellPage: Equatable {
+    case terminal
+    case dashboard
+}
+
 final class MainSplitView: NSView {
     private let firstDivider = NSView()
     private let secondDividerGrab = DockResizeDividerView()
@@ -87,14 +93,34 @@ final class MainSplitView: NSView {
         }
     }
 
-    /// Whether the Dashboard page shows: it covers the terminal, and the tracker and the dock are hidden. The panes keep their
-    /// own layout, so leaving the page restores it exactly.
-    var isDashboardMode = false {
-        didSet {
-            guard isDashboardMode != oldValue else {
-                return
-            }
-            applyCanonicalLayout()
+    /// The page that shows. Set only through `show(_:)`, the one place a page switch goes through, so a later transition
+    /// (a crossfade, a slide) has one method to wrap. Both pages' views stay alive: a switch hides one and shows the other,
+    /// never removes or recreates either.
+    private(set) var currentPage: ShellPage = .terminal
+
+    private var isDashboardMode: Bool { currentPage == .dashboard }
+
+    /// Called just before the terminal page starts to show, so the terminal can be ready (visible to its renderer, drawn once)
+    /// by the first frame the user sees of it.
+    var onTerminalWillShow: (() -> Void)?
+    /// Called once the terminal page is fully hidden, so the terminal can stop drawing what nobody can see.
+    var onTerminalDidHide: (() -> Void)?
+
+    /// Shows a page: the Dashboard covers the layout (the tracker and the dock hide, the terminal pane hides under it, the
+    /// header takes the full width); the terminal page puts the panes back as they were. The panes keep their own frames in
+    /// both, so the terminal is never resized by a switch. Today the switch is immediate; a transition would run between
+    /// `onTerminalWillShow` and `onTerminalDidHide`.
+    func show(_ page: ShellPage) {
+        guard page != currentPage else {
+            return
+        }
+        if page == .terminal {
+            onTerminalWillShow?()
+        }
+        currentPage = page
+        applyCanonicalLayout()
+        if page == .dashboard {
+            onTerminalDidHide?()
         }
     }
 
@@ -259,7 +285,7 @@ final class MainSplitView: NSView {
 
         let cell = cellMetricsProvider?() ?? .unavailable
         let layout = TerminalCellSnapping.applying(to: planned, cell: cell, dockVisible: dockVisible)
-        let page = ShellSplitLayoutPlanner.layout(
+        let pageLayout = ShellSplitLayoutPlanner.layout(
             size: ShellSplitSize(width: Double(bounds.width), height: Double(bounds.height)),
             metrics: ShellMetrics.splitLayoutMetrics,
             trackerVisible: false,
@@ -270,13 +296,13 @@ final class MainSplitView: NSView {
 
         return CanonicalLayout(
             trackerFrame: nsRect(layout.trackerFrame),
-            headerFrame: nsRect(isDashboardMode ? (page?.headerFrame ?? layout.headerFrame) : layout.headerFrame),
+            headerFrame: nsRect(isDashboardMode ? (pageLayout?.headerFrame ?? layout.headerFrame) : layout.headerFrame),
             terminalFrame: nsRect(layout.terminalFrame),
             dockFrame: nsRect(layout.dockFrame),
             firstDividerFrame: nsRect(layout.firstDividerFrame),
             secondDividerFrame: nsRect(layout.secondDividerFrame),
             dockWidth: CGFloat(layout.dockWidth),
-            dashboardFrame: nsRect(page?.terminalFrame ?? layout.terminalFrame)
+            dashboardFrame: nsRect(pageLayout?.terminalFrame ?? layout.terminalFrame)
         )
     }
 
@@ -288,6 +314,8 @@ final class MainSplitView: NSView {
         header?.isHidden = isZenMode
         dashboard?.isHidden = !isDashboardMode
         panes[0].isHidden = !showTracker
+        // The terminal pane hides under the Dashboard but stays in the hierarchy, so its surface lives on and nothing re-attaches.
+        panes[1].isHidden = isDashboardMode
         panes[2].isHidden = !showDock
         firstDivider.isHidden = true
         secondDividerGrab.isHidden = !showDock
