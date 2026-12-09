@@ -141,7 +141,7 @@ struct WatcherRowStyle: Equatable {
     var lineBaseline = WatcherMetrics.lineBaseline
     var lineGap = WatcherMetrics.lineGap
     var rowHeight = WatcherMetrics.rowHeight
-    /// Above the first line.
+    /// Above the first line. The line is the text's own: an icon or a divider is centred on its height (`WatcherRow.onLine`).
     var topInset = WatcherMetrics.rowInset
     /// The gap after an icon and between the pieces of the detail line.
     var itemGap = Space.item
@@ -154,8 +154,9 @@ struct WatcherRowStyle: Equatable {
 
     static let dock = WatcherRowStyle()
     /// The Battle Report's rows (the v8 design, scale 1): 11pt regular text on a 16 pitch in rows 37 apart, the icons at two thirds of the
-    /// Watcher's 15, the title in the body grey.
-    private static let svgTopInset: CGFloat = 6
+    /// Watcher's 15, the title in the body grey. The first line's box starts 3 down, so its baseline is 15 down and a 10 icon centred on the line
+    /// stands 6 down, as the design draws both (the line's cap height centre, 10.5, is the icon's too).
+    private static let svgTopInset: CGFloat = 3
     static let dashboard = WatcherRowStyle(
         font: AppFonts.dashboardChat, lineHeight: 16, lineBaseline: 12, lineGap: 0, rowHeight: 37, topInset: svgTopInset, itemGap: Space.row, iconSide: 10,
         dividerHeight: 10, restingTitleColor: AppPalette.textBody, joinsNumber: true
@@ -304,15 +305,23 @@ struct WatcherRow: View {
         }
     }
 
-    /// A hairline as tall as the line, between the label and the counters.
+    /// A hairline between the label and the counters, `dividerHeight` tall and centred on the line.
     private var divider: some View {
-        Rectangle()
-            .fill(AppPalette.lineSoftSubtle.swiftUI)
-            .frame(width: Token.Size.divider, height: style.dividerHeight)
+        onLine(
+            Rectangle()
+                .fill(AppPalette.lineSoftSubtle.swiftUI)
+                .frame(width: Token.Size.divider, height: style.dividerHeight)
+        )
     }
 
     private var emptySlot: some View {
-        Color.clear.frame(width: style.iconSide, height: style.iconSide)
+        onLine(Color.clear.frame(width: style.iconSide, height: style.iconSide))
+    }
+
+    /// An icon or a divider on its text line: centred on the line's height, as the design centres them on the text's cap height. The dock's
+    /// icons are as tall as its line, so they stand where they did.
+    private func onLine(_ content: some View) -> some View {
+        content.frame(height: style.lineHeight)
     }
 
     /// One watcher: its logo, then its title, which truncates.
@@ -342,10 +351,12 @@ struct WatcherRow: View {
     @ViewBuilder
     private func agentLogo(_ agent: String) -> some View {
         if let logo = TrackerAgentMark.image(for: agent, side: style.iconSide, tint: AppPalette.agentMarkTint) {
-            Image(nsImage: logo)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: style.iconSide, height: style.iconSide)
+            onLine(
+                Image(nsImage: logo)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: style.iconSide, height: style.iconSide)
+            )
         } else {
             emptySlot
         }
@@ -358,7 +369,7 @@ struct WatcherRow: View {
     }
 
     private func slot(_ glyph: (icon: PullRequestIcon, color: NSColor)) -> some View {
-        PullRequestIconView(icon: glyph.icon, color: tint(glyph.color), side: style.iconSide)
+        onLine(PullRequestIconView(icon: glyph.icon, color: tint(glyph.color), side: style.iconSide))
     }
 
     /// The design's colour while the row's data is current; the look's icon colour once it isn't. `dim` colours are the

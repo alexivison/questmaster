@@ -19,6 +19,8 @@ struct DashboardRowView: View, Equatable {
     /// is unlit before and after the keys move, so it does not draw again.
     let groupLit: Bool
     let areaFocused: Bool
+    /// The width of a worker's log column (`DashboardLayout.workerTextWidth`): the entries wrap and cut at it.
+    let textWidth: CGFloat
     /// Whether a group stands above this one: the gap between groups goes on top.
     let followsGroup: Bool
     /// The pointer drawn over the row, for the renders.
@@ -33,6 +35,7 @@ struct DashboardRowView: View, Equatable {
             && lhs.pullRequestCursor == rhs.pullRequestCursor
             && lhs.groupLit == rhs.groupLit
             && lhs.areaFocused == rhs.areaFocused
+            && lhs.textWidth == rhs.textWidth
             && lhs.followsGroup == rhs.followsGroup
             && lhs.previewHovered == rhs.previewHovered
             && lhs.rendered.status.kind == rhs.rendered.status.kind
@@ -110,7 +113,7 @@ struct DashboardRowView: View, Equatable {
     }
 
     private var masterContent: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: DashboardLayout.masterTextGap) {
             headerLine
                 .allowsHitTesting(false)
             HStack(alignment: .top, spacing: DashboardLayout.columnSpacing) {
@@ -208,15 +211,21 @@ struct DashboardRowView: View, Equatable {
 
     /// A worker's newest feed lines beside its meta block, ending `textGutter` short of the pull request column.
     private var textColumn: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(row.lines) { entry in
+        VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
+            ForEach(textLines) { entry in
                 // A line has a click of its own (it opens a cut line in the Worker Log); here the row's click is the one.
                 WorkerChatLineView(line: entry.line, style: .dashboard, lineLimit: entry.lineLimit)
                     .allowsHitTesting(false)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.columnSpacing)
+        .padding(.trailing, DashboardLayout.textGutter)
+    }
+
+    /// The entries that fit the row, each with the lines it takes at the column's width.
+    private var textLines: [DashboardTextLine] {
+        let textWidth = textWidth - WorkerChatLineStyle.dashboard.timeColumnWidth
+        return DashboardModel.workerTextLines(from: row.lines) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
     }
 
     /// The pull requests the session watches, two at most with `+N more` under them: one fixed width at the row's right edge, so every row's column starts at the same x.
@@ -482,11 +491,12 @@ struct DashboardRootView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            page(sidebarShown: DashboardSidebarVisibility.shows(pageWidth: proxy.size.width))
+            let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: proxy.size.width)
+            page(sidebarShown: sidebarShown, listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown))
         }
     }
 
-    private func page(sidebarShown: Bool) -> some View {
+    private func page(sidebarShown: Bool, listWidth: CGFloat) -> some View {
         let rendered = renderedSessions()
         return ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
@@ -496,7 +506,7 @@ struct DashboardRootView: View {
                 }
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
                     DashboardSummaryBar(store: store, summary: store.page.summary)
-                    list(rendered)
+                    list(rendered, listWidth: listWidth)
                 }
                 let pane = store.pane
                 DashboardPaneView(
@@ -564,7 +574,7 @@ struct DashboardRootView: View {
     }
 
     @ViewBuilder
-    private func list(_ rendered: [String: TrackerRenderedSession]) -> some View {
+    private func list(_ rendered: [String: TrackerRenderedSession], listWidth: CGFloat) -> some View {
         if store.page.isEmpty {
             EmptyState()
         } else {
@@ -574,6 +584,7 @@ struct DashboardRootView: View {
                 navigator: store.navigator,
                 areaFocused: store.navigator.hasKeys(.sessions, modalDrawn: navigation.isModalDrawn),
                 modalDrawn: navigation.isModalDrawn,
+                textWidth: DashboardLayout.workerTextWidth(listWidth: listWidth),
                 onClick: click,
                 onOpenPullRequest: onOpenPullRequest
             )
@@ -605,6 +616,8 @@ struct DashboardListView: View {
     let areaFocused: Bool
     /// A modal is drawn over the page: it takes the keys from every area, and no group is lit.
     let modalDrawn: Bool
+    /// The width of a worker's log column, from the list's width (`DashboardLayout.workerTextWidth`).
+    let textWidth: CGFloat
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     let onOpenPullRequest: (URL) -> Void
@@ -625,6 +638,7 @@ struct DashboardListView: View {
                                 pullRequestCursor: navigator.pullRequestCursor(in: entry.id),
                                 groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: modalDrawn),
                                 areaFocused: areaFocused,
+                                textWidth: textWidth,
                                 followsGroup: index > 0 && entry.isFirstInGroup,
                                 onClick: onClick,
                                 onOpenPullRequest: onOpenPullRequest

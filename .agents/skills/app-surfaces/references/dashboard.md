@@ -126,17 +126,29 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   - *A master*: a header line (`Title · Project · [State](turn time)`, the title bold and a size up (`AppFonts.dashboardTitle`), the project
     in its colour, a rule out to the right, the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
     agent badge, its latest message (`TrackerSession.lastMessage`, else `narration`) as plain italic text (`DashboardPlainText`,
-    `AppFonts.dashboardMessage`) with no time column, so it starts `DashboardLayout.masterTextGap` (15) from the portrait's frame, clamped to `DashboardModel.masterLineLimit` (4) lines, and
-    its pull requests. The ring and compass diamonds draw about 3.5 past the portrait's frame, so the gap the user sees, from the ring's edge to the text, is
-    11 to 12, which is the design's (the design's worker gap, portrait to meta block, is 5 and already matched). The master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`, the disc and the
+    `AppFonts.dashboardMessage`) with no time column, so it starts `DashboardLayout.masterTextGap` (10) from the portrait's frame, clamped to `DashboardModel.masterLineLimit` (4) lines, and
+    its pull requests. The header line stands the same `masterTextGap` above the portrait's frame (the design measures 10 both ways: the snippet's
+    first glyph 10 from the disc's right edge, the title's descenders 10 above the compass diamond; it was 15 and 0 before 2026-12-09). The ring and
+    compass diamonds draw about 3.5 past the frame (the design's worker gap, portrait to meta block, is 5 and already matched). The master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`, the disc and the
     ornament ring with the four compass diamonds of `Selected Session.svg`; the status ring sits on its disc as on the plates'); a worker's are
     its plate's. The pane's master plate is its own (`DashboardPlateDesign`; below). **The age clock is the session's age**: from its creation
     (`TrackerSession.createdAt`, the row's `health.created_at`), not from its last message; nothing shows for a row that carries none.
   - *A worker*: indented by half the master's portrait plus 10 (`DashboardLayout.workerIndent`; the hairline starts at the half, under the centre
     of the master's portrait, and the worker's ring starts 10 in from it, as the design draws it), a small portrait (45) with its
     badge, a three-line meta block (name; `model · effort`, what the harness reported else what the launch asked for, `WorkerTag.runtime`;
-    `[State](turn time)`), its newest Worker Log feed lines in the Worker Log's own vocabulary with no worker-name lead (at most 3 entries
-    and 3 text lines in all, `DashboardModel.workerTextLines`, from the lines the Action filter lets through, below), and its pull requests.
+    `[State](turn time)`), its newest Worker Log feed entries in the Worker Log's own vocabulary with no worker-name lead (from the lines the Action filter lets through, below; the
+    log column's rule follows), and its pull requests.
+  - *A worker's log column* (`DashboardRowView.textColumn`, rule in Core `DashboardModel.workerTextLines(from:naturalLines:)`). An entry wraps onto at most
+    `workerEntryLineLimit` (2) lines, hanging under the text after the time (`WorkerChatLineStyle.dashboard`'s `hangsWrap`), then ends in an ellipsis. A row
+    shows at most `workerEntryLimit` (3) entries and `textLineBudget` (4) lines in all. The budget goes **newest first**: each entry takes the
+    lines it needs (up to 2, measured), an entry that would pass the budget is cut to the lines left (one at least) and the older entries after
+    it are dropped; the entries draw oldest first, 5 apart (`WorkerChatLineStyle.itemGap`, plus the pitch's 1). *Decided 2026-12-09*: the user set the 2-line wrap;
+    the 4-line total and the 3 entries are the master's call and may change (`DashboardModel` constants). The entry's lines are counted by `DashboardLineMeasure`
+    (TextKit, at the entry's own fonts) over the column's width after the time, which the row is handed (`textWidth`, an input of its `Equatable`): the page works
+    it out from its width (`DashboardLayout.listWidth(pageWidth:sidebarShown:)`, `workerTextWidth(listWidth:)`), so a resize redraws the rows, and a
+    scroll does not. The column ends where a master's message does, `textGutter` (20) short of the pull request column; the pull request column
+    keeps its x on every row (the design draws a worker's 10 left of a master's, which is not matched).
+    The time is the `line` grey (the design's #444C56 is the palette's #474F59). The portrait's status ring is the plate's (an arc inside the disc's edge, as the design draws it).
   - *The pull requests*: at most 2 `WatcherRow`s (in the Dashboard style, `WatcherRowStyle.dashboard`: see Pull requests below) (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
     line reads `+N more` in `textMeta`, no link and no key (`morePullRequestsLabel`). The pane lists every one. The rows have a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
     when it is not the viewer). The column is 450 wide (`DashboardLayout.pullRequestColumnWidth`, measured from the design frame's outlined
@@ -184,8 +196,10 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 - **Pull request rows** (the pane's section and the list's column) use `WatcherRowStyle.dashboard`, the v8 design at scale 1: rows 37 apart (no gap), 11pt
   regular text on a 16 line pitch, the `#number title` one text in `textBody` while the row rests (the look's colour under a cursor or hover), the git and
   review icons at 10 (two thirds of the 15 box the Watcher draws), 5 between the icon, the `CI` label, the divider and the counters, the author at the
-  right edge in `textMeta`. The Watcher dock keeps `WatcherRowStyle.dock` (12pt, 45 high rows). The Dashboard style's first line stands `svgTopInset` (6) under the
-  row's top so a section's header is 28 above its first row's ink, as the design draws it.
+  right edge in `textMeta`. The Watcher dock keeps `WatcherRowStyle.dock` (12pt, 45 high rows). The Dashboard style's first line box stands `svgTopInset` (3) under the
+  row's top, so its baseline is 15 down and the section's header is 28 above the first row's ink, as the design draws it. The git and review icons and
+  the divider are centred on their text line (`WatcherRow.onLine`; the design's icon centre and cap-height centre are one, 10.5 and 26.5 down the row; the divider is the
+  icon's 10 tall), not hung from its top. The dock's icons are as tall as its line (15), so they stand where they did.
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one
   watcher on the page it goes to the newest `added_at` (ties to the first listed). No PR chips anywhere else. The author shows only
   when it is not the viewer: the backend omits the viewer's own, so a missing viewer login means no authors at all.

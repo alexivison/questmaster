@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -43,6 +43,8 @@ extension RenderPreview {
         let worker2 = session("qm-22345678-w2", "worker-title-work", role: "worker", parent: masterB.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker3 = session("qm-22345678-w3", "Worker Title", role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", mode: "tui")
         let worker4 = session("qm-22345678-w4", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let worker5 = session("qm-22345678-w5", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let worker6 = session("qm-22345678-w6", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh")
         let masterC = session("qm-32345678", "Memory Feature v2", role: "master", state: "done", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", sessionClass: "paladin", project: "Questmaster", color: "orange")
         let workerC = session("qm-32345678-w1", "worker-title-work", role: "worker", parent: masterC.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Questmaster", color: "orange")
         let masterD = session("qm-42345678", "Performance Tuning", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "rogue", project: "Questmaster", color: "orange")
@@ -60,17 +62,38 @@ extension RenderPreview {
                 ]
             }
         }
+        /// The log entries of the v8 design's worker rows (the Master Focus frame) and of two more: many entries, and three long ones.
+        func designFeed(_ worker: String) -> [WorkerChatLine] {
+            func id(_ n: Int) -> String { "\(worker)-d\(n)" }
+            let status = { (n: Int, _ state: String, _ style: WorkerChatSegment.Style) in
+                feedLine(id(n), worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[\(state)]", style)])
+            }
+            let cast = feedLine(id(1), worker: worker, .uncut, [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash](x2) [Edit](x4)", .normal)])
+            let say = feedLine(id(2), worker: worker, .speech, [WorkerChatSegment(lorem, .normal)])
+            let report = feedLine(id(3), worker: worker, .report, [WorkerChatSegment("Used item ", .muted), WorkerChatSegment("[Debriefing Stone]: ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)])
+            switch worker {
+            case "qm-22345678-w1": return [status(0, "Working", .working), say]
+            case "qm-22345678-w2": return [report, status(4, "Done", .done)]
+            case "qm-22345678-w3": return [cast, feedLine(id(5), worker: worker, .uncut, [WorkerChatSegment("Summoned ", .muted), WorkerChatSegment("[Familiar]", .normal)])]
+            case "qm-22345678-w4": return [feedLine(id(6), worker: worker, .uncut, [WorkerChatSegment("Received item ", .muted), WorkerChatSegment("[Scroll of Orders]", .rarity(.epic))]), say]
+            case "qm-22345678-w5": return [cast, say, cast, report, status(4, "Done", .done)]
+            default: return [say, report, say]
+            }
+        }
+        func rowFeed(_ worker: String) -> [WorkerChatLine] {
+            designRows ? designFeed(worker) : workerFeed(worker)
+        }
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, _ pulls: [PullRequestDisplayRow]) -> DashboardRow {
             DashboardRow(
                 session: session, kind: kind,
-                lines: kind == .master ? [] : DashboardModel.workerTextLines(from: workerFeed(session.id)),
+                lines: kind == .master ? [] : Array(rowFeed(session.id).suffix(DashboardModel.workerEntryLimit)),
                 message: kind == .master ? DashboardPlainText.strip(session.lastMessage?.text ?? session.narration) : "",
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls
             )
         }
         let allGroups = [
             DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
-            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(97620 + $0) }), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, []), row(worker3, .worker, (1...5).map { pull(97630 + $0, author: "alexivison") }), row(worker4, .worker, [])]),
+            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(97620 + $0) }), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, []), row(worker3, .worker, (1...5).map { pull(97630 + $0, author: "alexivison") }), row(worker4, .worker, [])] + (designRows ? [row(worker5, .worker, [pull(97640)]), row(worker6, .worker, [])] : [])),
             DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630)]), workers: [row(workerC, .worker, [])]),
             DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: []),
         ]
@@ -174,6 +197,9 @@ extension RenderPreview {
             pane: pane, rendered: cursorEntry.flatMap { rendered[$0.id] }, hasKeys: false, compose: composeBinding,
             onSelect: { _ in }, onOpenPullRequest: { _ in }
         )
+        // The list's width on a page of `pageWidth`, as the real page's layout makes it (the `.rows` part stands alone at 1547 wide).
+        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: true)
+        // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
                 if let session = rendered[entry.id] {
@@ -181,12 +207,14 @@ extension RenderPreview {
                         entry: entry, rendered: session, isCursor: entry.id == cursorRowID && pullRequestCursor == nil,
                         pullRequestCursor: entry.id == cursorRowID ? pullRequestCursor : nil,
                         groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
+                        textWidth: DashboardLayout.workerTextWidth(listWidth: listWidth),
                         followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
                         onClick: { _, _ in }, onOpenPullRequest: { _ in }
                     )
                 }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         return Group {
             switch part {
             case .pane:
