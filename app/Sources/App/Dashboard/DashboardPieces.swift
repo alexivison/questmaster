@@ -611,6 +611,7 @@ struct DashboardComposeView: View {
                     placeholder: "Send a message to the session...",
                     focusNonce: compose.focusRequest,
                     focused: binding.focused,
+                    isDisabled: compose.isInputDisabled(for: sessionID),
                     onFocusChanged: { focused in
                         if binding.onFocusChanged(focused) {
                             binding.onLeave()

@@ -58,9 +58,9 @@ struct FormFieldSegment: View {
 
 extension View {
     /// A text field's box, as the Quest Log filter draws it: window fill and a 1pt border in the field's state
-    /// look, or the deleted red when `invalid`. Colour only: no ornaments, glow or size change.
-    func fieldChrome(focused: Bool, invalid: Bool = false, cornerRadius: CGFloat = FormFieldMetrics.cornerRadius) -> some View {
-        let border = invalid ? AppPalette.deleted : OutlineLook.field(focused: focused).border.color
+    /// look, or the deleted red when `invalid`, or the disabled border while `disabled`. Colour only: no ornaments, glow or size change.
+    func fieldChrome(focused: Bool, invalid: Bool = false, disabled: Bool = false, cornerRadius: CGFloat = FormFieldMetrics.cornerRadius) -> some View {
+        let border = invalid && !disabled ? AppPalette.deleted : OutlineLook.field(focused: focused, disabled: disabled).border.color
         return background(RoundedRectangle(cornerRadius: cornerRadius).fill(AppPalette.window.swiftUI))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius)
