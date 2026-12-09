@@ -148,6 +148,8 @@ struct DashboardChatTests {
         expect(DashboardReceipt.held("dialog open").text == "held: dialog open" && DashboardReceipt.failed("no daemon").text == "not sent: no daemon", "a refusal's mark says why")
         expect(DashboardReceipt.held("x").statusKind == .blocked && DashboardReceipt.failed("x").statusKind == .blocked, "a refusal takes the Blocked colour")
         expect([.sending, .sent, .queued, .taken].allSatisfy { ($0 as DashboardReceipt).statusKind == nil }, "the receipts of a delivered message are plain")
+        expect([DashboardReceipt.sending, .held("x"), .failed("x")].allSatisfy(\.dimsText), "an unsent message's text is dimmer")
+        expect([DashboardReceipt.sent, .queued, .taken].allSatisfy { !$0.dimsText }, "a sent message's text is full")
     }
 
     private static func sendsAreBubblesUntilTheConversationHoldsThem() {
