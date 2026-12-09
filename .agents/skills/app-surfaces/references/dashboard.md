@@ -15,6 +15,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   Ghostty surface and its tmux client stay). Every page switch goes through `MainSplitView.show(_:)`, which tells the terminal first
   (`onTerminalWillShow`: un-occlude and draw) and, once the pane is hidden, `onTerminalDidHide` (occlude), so a later transition can wrap
   them.
+  The same switch sets `ShellPages` (Core), one `PageVisibility` flag per page: a hidden `NSHostingView` keeps updating and its views never get
+  `onDisappear`, so the 1 Hz duration clock (`TrackerPulseSubscription`) runs only for a page that shows, and a hidden page's live times read no
+  tick. Showing a page redraws its times from the instant of that redraw, so the first frame has the current time.
 - **Leaving.** Only the user leaves: Esc, the toggle, Focus Terminal, a dock command (which also shows that dock), the tracker
   toggle (which only leaves; the tracker stays as it was), or a session switch (`attachSession`, so a row's jump and the session chords).
   `NavigationStore.focus` does not leave: the terminal asks for focus by itself after a session attaches, and that must not close the

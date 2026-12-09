@@ -43,12 +43,6 @@ private final class DockResizeDividerView: NSView {
     }
 }
 
-/// The full-window pages the shell switches between. Both views stay in the hierarchy; only one shows.
-enum ShellPage: Equatable {
-    case terminal
-    case dashboard
-}
-
 final class MainSplitView: NSView {
     private let firstDivider = NSView()
     private let secondDividerGrab = DockResizeDividerView()
@@ -98,6 +92,10 @@ final class MainSplitView: NSView {
     /// never removes or recreates either.
     private(set) var currentPage: ShellPage = .terminal
 
+    /// Which page shows, for the views on each page. Set at the start of every switch, before the terminal is told, so what a page
+    /// held while hidden catches up before its first frame.
+    var pages = ShellPages()
+
     private var isDashboardMode: Bool { currentPage == .dashboard }
 
     /// Called just before the terminal page starts to show, so the terminal can be ready (visible to its renderer, drawn once)
@@ -114,6 +112,7 @@ final class MainSplitView: NSView {
         guard page != currentPage else {
             return
         }
+        pages.show(page)
         if page == .terminal {
             onTerminalWillShow?()
         }

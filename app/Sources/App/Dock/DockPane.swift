@@ -21,7 +21,8 @@ final class SwiftUIDockPane: NSHostingView<DockRootView> {
         store: RuntimeStore,
         workerChatStore: WorkerChatStore,
         newQuestPresenter: NewQuestSheetPresenter,
-        settingsPresenter: SettingsSheetPresenter
+        settingsPresenter: SettingsSheetPresenter,
+        page: PageVisibility = .alwaysShowing
     ) {
         self.store = store
         self.workerChatStore = workerChatStore
@@ -34,7 +35,8 @@ final class SwiftUIDockPane: NSHostingView<DockRootView> {
             workerChatStore: workerChatStore,
             model: model,
             newQuestPresenter: newQuestPresenter,
-            settingsPresenter: settingsPresenter
+            settingsPresenter: settingsPresenter,
+            page: page
         ))
         configureModelCallbacks()
     }
@@ -378,6 +380,8 @@ struct DockRootView: View {
     @ObservedObject var model: DockPaneModel
     @ObservedObject var newQuestPresenter: NewQuestSheetPresenter
     @ObservedObject var settingsPresenter: SettingsSheetPresenter
+    /// The terminal page, which the dock is on: its live times stop while the Battle Report covers it.
+    var page: PageVisibility = .alwaysShowing
 
     var body: some View {
         Group {
@@ -405,6 +409,7 @@ struct DockRootView: View {
             }
         }
         .background(AppPalette.panel.swiftUI)
+        .environment(\.pageVisibility, page)
         .inWindowSheet(item: $newQuestPresenter.presentation) { presentation in
             NewQuestSheetView(presentation: presentation) {
                 newQuestPresenter.dismiss()
