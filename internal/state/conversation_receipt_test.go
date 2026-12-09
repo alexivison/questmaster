@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func readEntries(t *testing.T, root, id string) []ConversationEntry {
@@ -141,5 +142,37 @@ func TestConversationSumIgnoresSpacingAndWrapper(t *testing.T) {
 	t.Parallel()
 	if ConversationSum("a  b\n c") != ConversationSum(" a b c ") || ConversationSum("a b") == ConversationSum("a c") {
 		t.Fatal("ConversationSum does not compare words only")
+	}
+}
+
+func TestQueuedEntriesExpireOnAppendAndClearOnDemand(t *testing.T) {
+	t.Parallel()
+	root, id := t.TempDir(), "qm-rcpt"
+	ctx := t.Context()
+	old := ConversationEntry{Role: ConversationRoleUser, Text: "stuck", At: conversationAt(0), Queued: true}
+	if err := RecordConversationAt(ctx, root, id, old); err != nil {
+		t.Fatal(err)
+	}
+	fresh := ConversationEntry{Role: ConversationRoleUser, Text: "fresh", At: old.At.Add(ConversationQueuedTTL + time.Minute), Queued: true}
+	if err := RecordConversationAt(ctx, root, id, fresh); err != nil {
+		t.Fatal(err)
+	}
+	ss, _ := LoadSessionStateAt(root, id)
+	if q := ss.Panes["agent"].ConversationQueued; len(q) != 1 || q[0].Sum != ConversationSum("fresh") {
+		t.Fatalf("queued list = %+v, want only the fresh entry", q)
+	}
+	if live := LiveQueuedMessages(ss.Panes["agent"].ConversationQueued, fresh.At.Add(ConversationQueuedTTL+time.Second)); len(live) != 0 {
+		t.Fatalf("live = %+v, want none past the TTL", live)
+	}
+	// The expired entry stays in the conversation, still queued and never taken.
+	if got := readEntries(t, root, id); len(got) != 2 || !got[0].TakenAt.IsZero() {
+		t.Fatalf("entries = %+v", got)
+	}
+	if err := ClearConversationQueued(ctx, root, id); err != nil {
+		t.Fatal(err)
+	}
+	ss, _ = LoadSessionStateAt(root, id)
+	if len(ss.Panes["agent"].ConversationQueued) != 0 {
+		t.Fatalf("queued list not cleared: %+v", ss.Panes["agent"].ConversationQueued)
 	}
 }

@@ -132,7 +132,7 @@ func RecordConversationAt(ctx context.Context, root, id string, entry Conversati
 		}
 		pane.ConversationAt = entry.At
 		if recorded.Queued {
-			pane.ConversationQueued = append(pane.ConversationQueued, QueuedMessage{At: recorded.At, Sum: ConversationSum(recorded.Text)})
+			pane.ConversationQueued = append(LiveQueuedMessages(pane.ConversationQueued, recorded.At), QueuedMessage{At: recorded.At, Sum: ConversationSum(recorded.Text)})
 			if over := len(pane.ConversationQueued) - ConversationQueuedMax; over > 0 {
 				pane.ConversationQueued = append([]QueuedMessage(nil), pane.ConversationQueued[over:]...)
 			}
@@ -229,16 +229,18 @@ func readConversationFile(path string) ([]ConversationEntry, []conversationRecei
 	// can widen control characters to 6 bytes.
 	scanner.Buffer(make([]byte, 0, 64<<10), 6*ConversationEntryRunes+4096)
 	for scanner.Scan() {
-		var r conversationReceiptLine
-		if json.Unmarshal(scanner.Bytes(), &r) == nil && r.Receipt != "" {
-			if !r.For.IsZero() {
-				receipts = append(receipts, r)
+		var line conversationFileLine
+		if json.Unmarshal(scanner.Bytes(), &line) != nil {
+			continue
+		}
+		if line.Receipt != "" {
+			if !line.For.IsZero() {
+				receipts = append(receipts, conversationReceiptLine{Role: line.Role, Receipt: line.Receipt, For: line.For, At: line.At})
 			}
 			continue
 		}
-		var e ConversationEntry
-		if json.Unmarshal(scanner.Bytes(), &e) != nil || e.Text == "" ||
-			(e.Role != ConversationRoleUser && e.Role != ConversationRoleAgent) {
+		e := line.ConversationEntry
+		if e.Text == "" || (e.Role != ConversationRoleUser && e.Role != ConversationRoleAgent) {
 			continue
 		}
 		entries = append(entries, e)

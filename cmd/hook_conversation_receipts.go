@@ -39,7 +39,8 @@ func agentWorking(r *HookRunner, sessionID string) bool {
 	return ss.Panes["agent"].State == "working"
 }
 
-// queuedConversation returns the session's queued user entries, oldest first.
+// queuedConversation returns the session's queued user entries that are still waited for,
+// oldest first.
 func queuedConversation(r *HookRunner, sessionID string) []state.QueuedMessage {
 	if r.LoadState == nil || r.ResolveConversation == nil {
 		return nil
@@ -48,7 +49,7 @@ func queuedConversation(r *HookRunner, sessionID string) []state.QueuedMessage {
 	if err != nil || ss == nil {
 		return nil
 	}
-	return ss.Panes["agent"].ConversationQueued
+	return state.LiveQueuedMessages(ss.Panes["agent"].ConversationQueued, r.Now())
 }
 
 func resolveConversation(ctx context.Context, r *HookRunner, sessionID string, resolutions []state.ConversationResolution, stderr io.Writer) {
@@ -60,9 +61,28 @@ func resolveConversation(ctx context.Context, r *HookRunner, sessionID string, r
 	}
 }
 
-// takeQueuedByText resolves the oldest queued entry whose text is prompt (as the harness
-// showed it) as taken at at. Nothing is queued, or no entry matches: nothing happens.
-func takeQueuedByText(ctx context.Context, r *HookRunner, sessionID, prompt string, at time.Time, stderr io.Writer) {
+// clearQueuedConversation forgets what is waited for when the agent's conversation ends: a
+// session start (not a compaction's, which keeps the queue), a stop, a Pi session start (not
+// a reload) or shutdown.
+func clearQueuedConversation(ctx context.Context, r *HookRunner, sessionID string, stderr io.Writer) {
+	if r.ClearConversation == nil {
+		return
+	}
+	if err := r.ClearConversation(ctx, sessionID); err != nil {
+		fmt.Fprintf(stderr, "questmaster hook: clear queued conversation: %v\n", err)
+	}
+}
+
+// endsConversation reports whether a Claude or Codex hook ends the agent's conversation, so
+// nothing queued in it is waited for: a session start (not the re-fire of a compaction, which
+// keeps the queue) or a stop.
+func endsConversation(action, source string) bool {
+	return action == "stopped" || (action == "starting" && !sessionStartIsCompaction(source))
+}
+
+// resolveQueuedByText resolves the oldest queued entry whose text is prompt (as the harness
+// showed it) with receipt at at. Nothing is queued, or no entry matches: nothing happens.
+func resolveQueuedByText(ctx context.Context, r *HookRunner, sessionID, prompt, receipt string, at time.Time, stderr io.Writer) {
 	queued := queuedConversation(r, sessionID)
 	if len(queued) == 0 {
 		return
@@ -74,29 +94,40 @@ func takeQueuedByText(ctx context.Context, r *HookRunner, sessionID, prompt stri
 	sum := state.ConversationSum(conversationText(text))
 	for _, q := range queued {
 		if q.Sum == sum {
-			resolveConversation(ctx, r, sessionID, []state.ConversationResolution{{For: q.At, Receipt: state.ConversationReceiptTaken, At: at}}, stderr)
+			resolveConversation(ctx, r, sessionID, []state.ConversationResolution{{For: q.At, Receipt: receipt, At: at}}, stderr)
 			return
 		}
 	}
 }
 
-// claudeQueueEvent is one line of a Claude Code transcript that bears on a queued message.
-type claudeQueueEvent struct {
-	kind string // enqueue, remove, dequeue, popAll, user
-	sum  string // of the text, for enqueue, remove and user
-	at   time.Time
-}
-
 const (
-	transcriptFirstRead = 128 << 10
-	transcriptMaxRead   = 8 << 20
-	// claudeEnqueueSlack is how far a transcript's enqueue line may lie from the time the
-	// hook recorded the entry: the hook runs just before Claude Code writes the line.
-	claudeEnqueueSlack = 10 * time.Second
+	// transcriptTailRead is the one read of a transcript's or rollout's tail a hook makes while
+	// something is queued: the lines of the last turns, not the whole file.
+	transcriptTailRead = 1 << 20
+	// queueClockSlack is how far before the hook's recording a harness line may lie and still be
+	// the entry's: the hook runs just before the harness writes its line, so a line before the
+	// entry is an earlier message with the same words.
+	queueClockSlack = 500 * time.Millisecond
+	// queueEnqueueWindow is how long after the hook's recording Claude Code's enqueue line may come.
+	queueEnqueueWindow = 10 * time.Second
 )
 
+// claudeQueueEvent is one queue-operation line of a Claude Code transcript.
+type claudeQueueEvent struct {
+	op     string // enqueue, remove, dequeue, popAll
+	reason string // of a remove
+	sum    string // of the text, for enqueue and remove
+	at     time.Time
+}
+
+// claudeUserLine is a transcript line that carries typed text.
+type claudeUserLine struct {
+	sum string
+	at  time.Time
+}
+
 // resolveClaudeQueued resolves the session's queued entries from the tail of the Claude Code
-// transcript. It is a no-op, and reads no file, when nothing is queued.
+// transcript. It reads no file when nothing is queued.
 func resolveClaudeQueued(ctx context.Context, r *HookRunner, sessionID, transcriptPath string, stderr io.Writer) {
 	if transcriptPath == "" {
 		return
@@ -105,47 +136,97 @@ func resolveClaudeQueued(ctx context.Context, r *HookRunner, sessionID, transcri
 	if len(queued) == 0 {
 		return
 	}
-	events, err := readClaudeQueueEvents(transcriptPath, queued[0].At.Add(-claudeEnqueueSlack))
+	data, err := readTranscriptTail(transcriptPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "questmaster hook claude: read transcript queue: %v\n", err)
 		return
 	}
-	resolveConversation(ctx, r, sessionID, claudeReceipts(queued, events), stderr)
+	out, direct := claudeReceipts(queued, parseClaudeQueueEvents(data))
+	if len(direct) > 0 {
+		// Entries with no enqueue line may have run directly (the state was stale): their user line is the take.
+		out = append(out, claudeDirectReceipts(direct, parseClaudeUserLines(data))...)
+	}
+	resolveConversation(ctx, r, sessionID, out, stderr)
 }
 
-// claudeReceipts decides the fate of each queued entry from the transcript's events, in file
-// order. An entry is matched to its enqueue line by text and time; the first later event that
-// bears on it decides: its own remove or a dequeue means the agent took it, a popAll means
-// the user pulled it back. An entry with no enqueue line ran directly (the agent was idle
-// after all): its user line is the take.
-func claudeReceipts(queued []state.QueuedMessage, events []claudeQueueEvent) []state.ConversationResolution {
-	var out []state.ConversationResolution
-	for _, q := range queued {
-		enqueue := -1
-		for i, e := range events {
-			if e.kind != "enqueue" || e.sum != q.Sum {
-				continue
-			}
-			if d := e.at.Sub(q.At).Abs(); d <= claudeEnqueueSlack && (enqueue < 0 || d < events[enqueue].at.Sub(q.At).Abs()) {
-				enqueue = i
-			}
-		}
-		if enqueue < 0 {
-			for _, e := range events {
-				if e.kind == "user" && e.sum == q.Sum && !e.at.Before(q.At.Add(-claudeEnqueueSlack)) {
-					out = append(out, state.ConversationResolution{For: q.At, Receipt: state.ConversationReceiptTaken, At: e.at})
+// claudeReceipts replays the transcript's queue lines as the FIFO queue Claude Code keeps
+// (enqueue pushes, remove takes out the message with the same words, dequeue pops the head,
+// popAll empties it), so each queued entry is resolved by the event that takes that message and
+// no other. A message is taken by a remove for the reason absorbed_mid_turn or delivered_to_agent,
+// or by a dequeue; a remove for any other reason leaves the queue without a take, so the entry is
+// left to expire. An entry is matched to its enqueue line by its words and by time, after the
+// moment the hook recorded it. The entries with no enqueue line are returned apart.
+func claudeReceipts(queued []state.QueuedMessage, events []claudeQueueEvent) (out []state.ConversationResolution, noEnqueue []state.QueuedMessage) {
+	type item struct {
+		sum    string
+		at     time.Time
+		fate   string
+		fateAt time.Time
+		used   bool
+	}
+	var items []*item
+	var live []*item
+	for _, e := range events {
+		switch e.op {
+		case "enqueue":
+			it := &item{sum: e.sum, at: e.at}
+			items = append(items, it)
+			live = append(live, it)
+		case "remove":
+			for i, it := range live {
+				if it.sum == e.sum {
+					live = append(live[:i:i], live[i+1:]...)
+					if e.reason == "absorbed_mid_turn" || e.reason == "delivered_to_agent" {
+						it.fate, it.fateAt = state.ConversationReceiptTaken, e.at
+					}
 					break
 				}
 			}
+		case "dequeue":
+			if len(live) > 0 {
+				live[0].fate, live[0].fateAt = state.ConversationReceiptTaken, e.at
+				live = live[1:]
+			}
+		case "popAll":
+			for _, it := range live {
+				it.fate, it.fateAt = state.ConversationReceiptWithdrawn, e.at
+			}
+			live = nil
+		}
+	}
+	for _, q := range queued {
+		var match *item
+		for _, it := range items {
+			d := it.at.Sub(q.At)
+			if it.used || it.sum != q.Sum || d < -queueClockSlack || d > queueEnqueueWindow {
+				continue
+			}
+			if match == nil || d < match.at.Sub(q.At) {
+				match = it
+			}
+		}
+		if match == nil {
+			noEnqueue = append(noEnqueue, q)
 			continue
 		}
-		for _, e := range events[enqueue+1:] {
-			if e.kind == "remove" && e.sum == q.Sum || e.kind == "dequeue" {
-				out = append(out, state.ConversationResolution{For: q.At, Receipt: state.ConversationReceiptTaken, At: e.at})
-				break
-			}
-			if e.kind == "popAll" {
-				out = append(out, state.ConversationResolution{For: q.At, Receipt: state.ConversationReceiptWithdrawn, At: e.at})
+		match.used = true
+		if match.fate != "" {
+			out = append(out, state.ConversationResolution{For: q.At, Receipt: match.fate, At: match.fateAt})
+		}
+	}
+	return out, noEnqueue
+}
+
+// claudeDirectReceipts takes the entries whose words appear as a user line of the transcript
+// after the moment they were recorded, one line for one entry.
+func claudeDirectReceipts(queued []state.QueuedMessage, lines []claudeUserLine) []state.ConversationResolution {
+	var out []state.ConversationResolution
+	used := make([]bool, len(lines))
+	for _, q := range queued {
+		for i, l := range lines {
+			if !used[i] && l.sum == q.Sum && !l.at.Before(q.At.Add(-queueClockSlack)) {
+				used[i] = true
+				out = append(out, state.ConversationResolution{For: q.At, Receipt: state.ConversationReceiptTaken, At: l.at})
 				break
 			}
 		}
@@ -153,16 +234,9 @@ func claudeReceipts(queued []state.QueuedMessage, events []claudeQueueEvent) []s
 	return out
 }
 
-// readClaudeQueueEvents reads the transcript's tail and returns the queue events and user
-// lines in it, in file order.
-func readClaudeQueueEvents(path string, since time.Time) ([]claudeQueueEvent, error) {
-	return readTranscriptTail(path, since, parseClaudeQueueEvents)
-}
-
-// readTranscriptTail reads a transcript's tail, growing it until parse says its first event
-// lies before since (or the start of the file, or the read cap is reached), and returns what
-// parse made of the last read. parse gets whole lines only.
-func readTranscriptTail[T any](path string, since time.Time, parse func([]byte) ([]T, time.Time)) ([]T, error) {
+// readTranscriptTail reads the last transcriptTailRead bytes of a transcript or rollout, from
+// the start of a line.
+func readTranscriptTail(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -172,31 +246,24 @@ func readTranscriptTail[T any](path string, since time.Time, parse func([]byte) 
 	if err != nil {
 		return nil, err
 	}
-	for size := int64(transcriptFirstRead); ; size *= 8 {
-		size = min(size, transcriptMaxRead)
-		start := max(info.Size()-size, 0)
-		data := make([]byte, info.Size()-start)
-		if _, err := f.ReadAt(data, start); err != nil && err != io.EOF {
-			return nil, err
-		}
-		if start > 0 {
-			// The first line is cut by the read.
-			if nl := bytes.IndexByte(data, '\n'); nl >= 0 {
-				data = data[nl+1:]
-			} else {
-				data = nil
-			}
-		}
-		events, first := parse(data)
-		if start == 0 || size >= transcriptMaxRead || (!first.IsZero() && first.Before(since)) {
-			return events, nil
-		}
+	start := max(info.Size()-transcriptTailRead, 0)
+	data := make([]byte, info.Size()-start)
+	if _, err := f.ReadAt(data, start); err != nil && err != io.EOF {
+		return nil, err
 	}
+	if start > 0 {
+		// The first line is cut by the read.
+		nl := bytes.IndexByte(data, '\n')
+		if nl < 0 {
+			return nil, nil
+		}
+		data = data[nl+1:]
+	}
+	return data, nil
 }
 
-// parseClaudeQueueEvents returns the events of transcript lines and the time of the first
-// line that carries one.
-func parseClaudeQueueEvents(data []byte) (events []claudeQueueEvent, first time.Time) {
+// forEachLine calls fn with each line of data that contains one of the markers.
+func forEachLine(data []byte, markers [][]byte, fn func(line []byte)) {
 	for len(data) > 0 {
 		var line []byte
 		if end := bytes.IndexByte(data, '\n'); end >= 0 {
@@ -204,41 +271,58 @@ func parseClaudeQueueEvents(data []byte) (events []claudeQueueEvent, first time.
 		} else {
 			line, data = data, nil
 		}
-		isQueue := bytes.Contains(line, []byte(`"queue-operation"`))
-		if !isQueue && !bytes.Contains(line, []byte(`"type":"user"`)) {
-			continue
+		for _, m := range markers {
+			if bytes.Contains(line, m) {
+				fn(line)
+				break
+			}
 		}
+	}
+}
+
+// parseClaudeQueueEvents returns the queue-operation lines of the transcript, in file order. Only
+// those lines are decoded.
+func parseClaudeQueueEvents(data []byte) []claudeQueueEvent {
+	var events []claudeQueueEvent
+	forEachLine(data, [][]byte{[]byte(`"queue-operation"`)}, func(line []byte) {
+		var l struct {
+			Type      string    `json:"type"`
+			Operation string    `json:"operation"`
+			Reason    string    `json:"reason"`
+			Timestamp time.Time `json:"timestamp"`
+			Content   string    `json:"content"`
+		}
+		if json.Unmarshal(line, &l) != nil || l.Type != "queue-operation" || l.Timestamp.IsZero() {
+			return
+		}
+		switch l.Operation {
+		case "enqueue", "remove":
+			events = append(events, claudeQueueEvent{op: l.Operation, reason: l.Reason, sum: transcriptSum(l.Content), at: l.Timestamp})
+		case "dequeue", "popAll":
+			events = append(events, claudeQueueEvent{op: l.Operation, at: l.Timestamp})
+		}
+	})
+	return events
+}
+
+// parseClaudeUserLines returns the user lines of the transcript that carry typed text, in file
+// order. Every tool result is a user line, so this runs only for an entry with no enqueue line.
+func parseClaudeUserLines(data []byte) []claudeUserLine {
+	var lines []claudeUserLine
+	forEachLine(data, [][]byte{[]byte(`"type":"user"`)}, func(line []byte) {
 		var l struct {
 			Type      string          `json:"type"`
-			Operation string          `json:"operation"`
 			Timestamp time.Time       `json:"timestamp"`
-			Content   string          `json:"content"`
 			Message   json.RawMessage `json:"message"`
 		}
-		if json.Unmarshal(line, &l) != nil || l.Timestamp.IsZero() {
-			continue
+		if json.Unmarshal(line, &l) != nil || l.Type != "user" || l.Timestamp.IsZero() {
+			return
 		}
-		var e claudeQueueEvent
-		switch {
-		case l.Type == "queue-operation" && (l.Operation == "dequeue" || l.Operation == "popAll"):
-			e = claudeQueueEvent{kind: l.Operation, at: l.Timestamp}
-		case l.Type == "queue-operation" && (l.Operation == "enqueue" || l.Operation == "remove"):
-			e = claudeQueueEvent{kind: l.Operation, sum: transcriptSum(l.Content), at: l.Timestamp}
-		case l.Type == "user":
-			text := claudeUserLineText(l.Message)
-			if text == "" {
-				continue
-			}
-			e = claudeQueueEvent{kind: "user", sum: transcriptSum(text), at: l.Timestamp}
-		default:
-			continue
+		if text := claudeUserLineText(l.Message); text != "" {
+			lines = append(lines, claudeUserLine{sum: transcriptSum(text), at: l.Timestamp})
 		}
-		if first.IsZero() {
-			first = l.Timestamp
-		}
-		events = append(events, e)
-	}
-	return events, first
+	})
+	return lines
 }
 
 // transcriptSum is the sum a queued entry's text has, for text as the transcript shows it.
@@ -279,7 +363,8 @@ func claudeUserLineText(message json.RawMessage) string {
 }
 
 // resolveCodexQueued resolves the session's queued entries from the tail of the Codex rollout:
-// the user's message turning up there as a UserMessage is the agent taking it.
+// the user's message turning up there as a UserMessage, after it was recorded, is the agent
+// taking it.
 func resolveCodexQueued(ctx context.Context, r *HookRunner, sessionID, rolloutPath string, stderr io.Writer) {
 	if rolloutPath == "" {
 		return
@@ -288,16 +373,17 @@ func resolveCodexQueued(ctx context.Context, r *HookRunner, sessionID, rolloutPa
 	if len(queued) == 0 {
 		return
 	}
-	events, err := readTranscriptTail(rolloutPath, queued[0].At.Add(-claudeEnqueueSlack), parseCodexUserMessages)
+	data, err := readTranscriptTail(rolloutPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "questmaster hook codex: read rollout user messages: %v\n", err)
 		return
 	}
+	events := parseCodexUserMessages(data)
 	var out []state.ConversationResolution
 	used := make([]bool, len(events))
 	for _, q := range queued {
 		for i, e := range events {
-			if !used[i] && e.sum == q.Sum && !e.at.Before(q.At.Add(-claudeEnqueueSlack)) {
+			if !used[i] && e.sum == q.Sum && !e.at.Before(q.At.Add(-queueClockSlack)) {
 				used[i] = true
 				out = append(out, state.ConversationResolution{For: q.At, Receipt: state.ConversationReceiptTaken, At: e.at})
 				break
@@ -312,20 +398,11 @@ type codexUserMessage struct {
 	at  time.Time
 }
 
-// parseCodexUserMessages returns the user messages of rollout lines, in file order, and the
-// time of the first line that carries one. Codex records one as an item_completed event
-// whose item is a UserMessage, or as a user_message event.
-func parseCodexUserMessages(data []byte) (messages []codexUserMessage, first time.Time) {
-	for len(data) > 0 {
-		var line []byte
-		if end := bytes.IndexByte(data, '\n'); end >= 0 {
-			line, data = data[:end], data[end+1:]
-		} else {
-			line, data = data, nil
-		}
-		if !bytes.Contains(line, []byte("UserMessage")) && !bytes.Contains(line, []byte("user_message")) {
-			continue
-		}
+// parseCodexUserMessages returns the user messages of rollout lines, in file order. Codex
+// records one as an item_completed event whose item is a UserMessage, or as a user_message event.
+func parseCodexUserMessages(data []byte) []codexUserMessage {
+	var messages []codexUserMessage
+	forEachLine(data, [][]byte{[]byte("UserMessage"), []byte("user_message")}, func(line []byte) {
 		var l struct {
 			Type      string    `json:"type"`
 			Timestamp time.Time `json:"timestamp"`
@@ -343,7 +420,7 @@ func parseCodexUserMessages(data []byte) (messages []codexUserMessage, first tim
 			} `json:"payload"`
 		}
 		if json.Unmarshal(line, &l) != nil || l.Type != "event_msg" || l.Timestamp.IsZero() {
-			continue
+			return
 		}
 		text := ""
 		switch {
@@ -360,27 +437,25 @@ func parseCodexUserMessages(data []byte) (messages []codexUserMessage, first tim
 				text = l.Payload.Item.Text
 			}
 		}
-		if strings.TrimSpace(text) == "" {
-			continue
+		if strings.TrimSpace(text) != "" {
+			messages = append(messages, codexUserMessage{sum: transcriptSum(text), at: l.Timestamp})
 		}
-		if first.IsZero() {
-			first = l.Timestamp
-		}
-		messages = append(messages, codexUserMessage{sum: transcriptSum(text), at: l.Timestamp})
-	}
-	return messages, first
+	})
+	return messages
 }
 
 // The Pi extension's hooks for a routed message (a card) that did not start a run: it is
-// queued when it reached Pi in the middle of a run or a compaction, and taken when Pi starts
-// its message. Both carry the card's text as prompt_text. A card that started a run on an idle
+// queued when it reached Pi in the middle of a run or a compaction, taken when Pi starts
+// its message, and dropped when Pi refused it or the session ended with it waiting (the agent
+// will never see it, so the entry goes like a withdrawn one). All carry the card's text as prompt_text. A card that started a run on an idle
 // agent needs neither: before_agent_start records it, taken.
 const (
-	piMessageQueuedAction = "message_queued"
-	piMessageTakenAction  = "message_taken"
+	piMessageQueuedAction  = "message_queued"
+	piMessageTakenAction   = "message_taken"
+	piMessageDroppedAction = "message_dropped"
 )
 
-// preparePiMessageReceipt is the Pi event for a message_queued or message_taken hook. It
+// preparePiMessageReceipt is the Pi event for a message_queued, message_taken or message_dropped hook. It
 // changes no state of the pane (the conversation is kept apart), so it ends no compaction and
 // is no activity.
 func preparePiMessageReceipt(r *HookRunner, sessionID string, opts hookOptions, payload piPayload, now, occurredAt time.Time, stderr io.Writer, agentName string) preparedPiEvent {
@@ -396,7 +471,11 @@ func preparePiMessageReceipt(r *HookRunner, sessionID string, opts hookOptions, 
 		entry, ok := userPromptEntry(r, sessionID, prompt, occurredAt, true)
 		prepared.after = func() { recordConversationEntry(opts.ctx, r, sessionID, entry, ok, stderr) }
 	} else {
-		prepared.after = func() { takeQueuedByText(opts.ctx, r, sessionID, prompt, occurredAt, stderr) }
+		receipt := state.ConversationReceiptTaken
+		if opts.action == piMessageDroppedAction {
+			receipt = state.ConversationReceiptWithdrawn
+		}
+		prepared.after = func() { resolveQueuedByText(opts.ctx, r, sessionID, prompt, receipt, occurredAt, stderr) }
 	}
 	return prepared
 }

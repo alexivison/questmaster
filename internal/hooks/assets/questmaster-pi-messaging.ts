@@ -1015,8 +1015,15 @@ export default function (pi: ExtensionAPI) {
 	function clearQueuedCards(): void {
 		queuedCards = [];
 		queuedCardBytes = 0;
-		waitingCards.clear();
+		for (const card of waitingCards) dropWaiting(card);
 		writeQueuedCards();
+	}
+
+	// dropWaiting tells Questmaster a waiting card will never reach the agent (Pi refused it or
+	// the session ended with it queued), so its bubble stops saying queued.
+	function dropWaiting(card: Card): void {
+		if (!waitingCards.delete(card)) return;
+		void emitHook("message_dropped", { prompt_text: boundedString(card.content, promptTextLimit) }, true);
 	}
 
 	// reportWaiting tells Questmaster a card reached Pi while it was mid-run or compacting, so
@@ -1046,7 +1053,7 @@ export default function (pi: ExtensionAPI) {
 				// The frame was acknowledged as queued and Pi refused the card now. Pi
 				// is shutting down or its runtime was replaced, so there is nowhere to retry.
 				untrackCard((candidate) => candidate === card);
-				waitingCards.delete(card);
+				dropWaiting(card);
 			}
 		}
 	}
@@ -1173,7 +1180,11 @@ export default function (pi: ExtensionAPI) {
 		const cardText = textFromContent((record.message as { content?: unknown } | undefined)?.content);
 		const prompt = [record.prompt, record.input, cardText].find((value) => typeof value === "string" && value.trim()) as string | undefined;
 		if (prompt) setSnippet(prompt);
-		await emitHook("before_agent_start", prompt ? { prompt: safeLine(prompt), prompt_text: boundedString(prompt, promptTextLimit) } : undefined, false, occurredAtMS);
+		// A card already reported as queued starts this run (it was held through a compaction, or
+		// arrived as the agent finished): its entry exists, so the hook must not record it again.
+		const cardContent = messageText((record.message as { content?: unknown } | undefined)?.content);
+		const cardWaiting = cardContent !== "" && [...waitingCards].some((card) => card.content === cardContent);
+		await emitHook("before_agent_start", prompt ? { prompt: safeLine(prompt), prompt_text: boundedString(prompt, promptTextLimit), ...(cardWaiting ? { card_waiting: true } : {}) } : undefined, false, occurredAtMS);
 	});
 
 	pi.on("agent_start", async (_event, rawContext) => {

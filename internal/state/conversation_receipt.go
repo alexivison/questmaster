@@ -26,7 +26,47 @@ const (
 	// ConversationQueuedMax bounds the queued messages the pane state tracks; the oldest
 	// beyond it are forgotten and stay queued.
 	ConversationQueuedMax = 8
+	// ConversationQueuedTTL is how long a queued message is waited for. Past it the entry is
+	// forgotten (it stays queued in the conversation): an agent that exited, was cleared or
+	// never showed the take would otherwise make every hook look for it for ever.
+	ConversationQueuedTTL = 30 * time.Minute
 )
+
+// LiveQueuedMessages returns the queued messages that are still waited for at now.
+func LiveQueuedMessages(queued []QueuedMessage, now time.Time) []QueuedMessage {
+	var live []QueuedMessage
+	for _, q := range queued {
+		if now.Sub(q.At) <= ConversationQueuedTTL {
+			live = append(live, q)
+		}
+	}
+	return live
+}
+
+// ClearConversationQueued forgets the session's queued messages: the agent's conversation
+// ended (a restart, /clear, resume or exit), so nothing is waited for. The entries stay in
+// the conversation as they were.
+func ClearConversationQueued(ctx context.Context, root, id string) error {
+	if !IsValidSessionID(id) {
+		return fmt.Errorf("invalid session id: %q", id)
+	}
+	if root == "" {
+		return errors.New("no state root resolved")
+	}
+	return withStateLockContext(ctx, root, id, func() error {
+		ss, err := loadOrResetSessionStateLocked(root, id)
+		if err != nil {
+			return err
+		}
+		pane, ok := ss.Panes["agent"]
+		if !ok || len(pane.ConversationQueued) == 0 {
+			return nil
+		}
+		pane.ConversationQueued = nil
+		ss.Panes["agent"] = pane
+		return writeSessionStateLocked(root, id, ss)
+	})
+}
 
 // QueuedMessage is a user entry still waiting in the agent's queue: its time (the entry's
 // identity) and the ConversationSum of its text, which a harness's later receipt is
@@ -50,6 +90,14 @@ type conversationReceiptLine struct {
 	Receipt string    `json:"receipt"`
 	For     time.Time `json:"for"`
 	At      time.Time `json:"at"`
+}
+
+// conversationFileLine is a line of conversation.jsonl as it is read: an entry, or a receipt
+// (Receipt set) that resolves one.
+type conversationFileLine struct {
+	ConversationEntry
+	Receipt string    `json:"receipt"`
+	For     time.Time `json:"for"`
 }
 
 // ConversationSum identifies a message's text across the forms the harnesses show it in: a

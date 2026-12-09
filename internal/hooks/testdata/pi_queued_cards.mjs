@@ -171,7 +171,7 @@ try {
 	await handlers.get("session_start")({}, context);
 	await settle();
 	const mark = () => stub.calls.length;
-	const since = (index) => stub.calls.slice(index).filter((call) => call.args[2] === "message_queued" || call.args[2] === "message_taken")
+	const since = (index) => stub.calls.slice(index).filter((call) => ["message_queued", "message_taken", "message_dropped"].includes(call.args[2]))
 		.map((call) => [call.args[2], call.payload.prompt_text]);
 	let at = mark();
 	assert.equal((await send("idle card")).status, "accepted");
@@ -199,6 +199,46 @@ try {
 	await start(messages.at(-1).message);
 	await settle();
 	assert.deepEqual(since(at), [["message_queued", "compaction card"], ["message_taken", "compaction card"]]);
+
+	// A card held through a compaction that then starts a run on the idle agent was reported queued
+	// already: its before_agent_start says so (the hook records nothing more), and a card that was
+	// never reported does not.
+	at = mark();
+	await handlers.get("session_before_compact")({ reason: "manual" }, context);
+	assert.equal((await send("held then idle")).status, "queued");
+	await handlers.get("session_compact")({ reason: "manual" }, context);
+	await settle();
+	await handlers.get("before_agent_start")({ message: messages.at(-1).message }, context);
+	await start(messages.at(-1).message);
+	await settle();
+	const starts = stub.calls.slice(at).filter((call) => call.args[2] === "before_agent_start");
+	assert.equal(starts.length, 1);
+	assert.equal(starts[0].payload.card_waiting, true);
+	assert.deepEqual(since(at), [["message_queued", "held then idle"], ["message_taken", "held then idle"]]);
+	at = mark();
+	await handlers.get("before_agent_start")({ prompt: "typed by the user" }, context);
+	await new Promise((resolve) => setTimeout(resolve, 250)); // past the hook batch delay
+	assert.equal(stub.calls.slice(at).find((call) => call.args[2] === "before_agent_start").payload.card_waiting, undefined);
+
+	// A waiting card Pi refuses when the held cards go out is dropped, and so is one still waiting when
+	// the session ends: the agent never sees either.
+	at = mark();
+	pi.sendMessage = () => { throw new Error("runtime replaced"); };
+	try {
+		await handlers.get("session_before_compact")({ reason: "manual" }, context);
+		assert.equal((await send("refused later")).status, "queued");
+		await handlers.get("session_compact")({ reason: "manual" }, context);
+		await settle();
+	} finally {
+		pi.sendMessage = sendMessage;
+	}
+	assert.deepEqual(since(at), [["message_queued", "refused later"], ["message_dropped", "refused later"]]);
+	at = mark();
+	await handlers.get("session_before_compact")({ reason: "manual" }, context);
+	assert.equal((await send("waiting at the end")).status, "queued");
+	await handlers.get("session_start")({}, context);
+	await settle();
+	assert.deepEqual(since(at), [["message_queued", "waiting at the end"], ["message_dropped", "waiting at the end"]]);
 
 	// Shutdown leaves no list behind.
 	await handlers.get("session_shutdown")();

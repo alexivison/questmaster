@@ -80,6 +80,10 @@ type HookRunner struct {
 	// queued behind a running turn. Nil resolves nothing. See hook_conversation_receipts.go.
 	ResolveConversation func(ctx context.Context, sessionID string, resolutions []state.ConversationResolution) error
 
+	// ClearConversation forgets the queued user entries a session waits for (its conversation
+	// ended). Nil clears nothing.
+	ClearConversation func(ctx context.Context, sessionID string) error
+
 	// UpdateAndLogEvents applies and logs a group of related hook events under
 	// one state lock.
 	UpdateAndLogEvents func(ctx context.Context, sessionID string, events []*state.StateEvent, mutate func(*state.SessionState) bool) error
@@ -137,6 +141,9 @@ func newHookRunner(store hookManifestStore, client hookTmuxEnvironmentSetter) *H
 		RecordConversation: state.RecordConversation,
 		ResolveConversation: func(ctx context.Context, sessionID string, resolutions []state.ConversationResolution) error {
 			return state.ResolveConversationQueued(ctx, state.StateRoot(), sessionID, resolutions)
+		},
+		ClearConversation: func(ctx context.Context, sessionID string) error {
+			return state.ClearConversationQueued(ctx, state.StateRoot(), sessionID)
 		},
 		RecordToolDuration: func(ctx context.Context, agent, tool, command string, duration time.Duration) error {
 			return state.RecordToolDurationAt(ctx, state.StateRoot(), agent, tool, command, duration)
@@ -1177,6 +1184,9 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	r.recordToolDuration(opts.ctx, "claude", completed, stderr)
 	recordConversationEntry(opts.ctx, r, sessionID, convoEntry, convoOK, stderr)
 	if !isSubagent {
+		if endsConversation(opts.action, payload.Source) {
+			clearQueuedConversation(opts.ctx, r, sessionID, stderr)
+		}
 		resolveClaudeQueued(opts.ctx, r, sessionID, payload.TranscriptPath, stderr)
 	}
 
@@ -2651,6 +2661,9 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 	r.recordToolDuration(opts.ctx, "codex", completed, stderr)
 	recordConversationEntry(opts.ctx, r, sessionID, convoEntry, convoOK, stderr)
 	if !isSubagent {
+		if endsConversation(opts.action, payload.Source) {
+			clearQueuedConversation(opts.ctx, r, sessionID, stderr)
+		}
 		resolveCodexQueued(opts.ctx, r, sessionID, payload.TranscriptPath, stderr)
 	}
 	if rolloutConflict && mutateErr == nil && retryCodexRollout(opts.ctx, r, sessionID, payload.TranscriptPath, now, stderr) {
@@ -3023,6 +3036,7 @@ type piPayload struct {
 	Text                  string                  `json:"text"`
 	Prompt                string                  `json:"prompt"`
 	PromptText            string                  `json:"prompt_text"`
+	CardWaiting           bool                    `json:"card_waiting"`
 	StopReason            string                  `json:"stopReason"`
 	ErrorMessage          string                  `json:"errorMessage"`
 	OccurredAtMS          int64                   `json:"occurred_at_ms"`
@@ -3225,7 +3239,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 			return true
 		}}, true
 	}
-	if opts.action == piMessageQueuedAction || opts.action == piMessageTakenAction {
+	if opts.action == piMessageQueuedAction || opts.action == piMessageTakenAction || opts.action == piMessageDroppedAction {
 		return preparePiMessageReceipt(r, sessionID, opts, payload, now, occurredAt, stderr, agentName), true
 	}
 	piSessionID := strings.TrimSpace(payload.PiSessionID)
@@ -3340,6 +3354,16 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	if opts.action == "session_shutdown" {
 		after = func() { clearAdoptedAgentOnExit(opts.ctx, r, stderr, sessionID, agentName) }
 	}
+	if (opts.action == "session_start" && payload.StartReason != "reload") || opts.action == "session_shutdown" {
+		// The conversation ended: nothing queued in it is waited for.
+		previous := after
+		after = func() {
+			if previous != nil {
+				previous()
+			}
+			clearQueuedConversation(opts.ctx, r, sessionID, stderr)
+		}
+	}
 	// The conversation: the user's prompt when a run starts, the final reply when it ends. The
 	// prompt is read here, before the batch's state write marks a handoff launch's first turn as seen.
 	var convoEntry state.ConversationEntry
@@ -3350,7 +3374,10 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		if strings.TrimSpace(prompt) == "" {
 			prompt = payload.Prompt // an extension that predates prompt_text
 		}
-		convoEntry, convoOK = userPromptEntry(r, sessionID, prompt, occurredAt, false)
+		// A card already reported as queued is in the conversation: this run is its take.
+		if !payload.CardWaiting {
+			convoEntry, convoOK = userPromptEntry(r, sessionID, prompt, occurredAt, false)
+		}
 	case piRunEnded(opts.action) && !piAgentEndAborted(payload) && piAgentEndError(payload) == "":
 		convoEntry, convoOK = agentReplyEntry(r, sessionID, piAssistantMessageText(payload), occurredAt)
 	}
