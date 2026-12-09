@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = []) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -126,7 +126,11 @@ extension RenderPreview {
             said(.user, 3, "And update the changelog when you can.", queued: true),
         ] : []
         // The user's messages with each receipt: taken, queued, and the sends the conversation does not hold yet.
-        let conversation = withConversation ? [
+        let designEntries = [
+            said(.user, 30, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),
+            said(.agent, 28, longMessage),
+        ]
+        let conversation = designChat ? designEntries : withConversation ? [
             said(.user, 50, "Clean up the symlinks in the dotfiles repo."),
             said(.agent, 48, longMessage),
             said(.user, 30, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),
@@ -162,30 +166,48 @@ extension RenderPreview {
         let composeBinding = DashboardComposeBinding(
             compose: compose, focused: keysInMessageField || !draft.isEmpty, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
         )
-        return HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
-            DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
-            VStack(alignment: .leading, spacing: 0) {
-                DashboardSummaryBar(store: dashboardStore, summary: page.summary)
-                    .padding(.bottom, DashboardLayout.summaryBarGap)
-                ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
-                    if let session = rendered[entry.id] {
-                        DashboardRowView(
-                            entry: entry, rendered: session, isCursor: entry.id == cursorRowID && pullRequestCursor == nil,
-                            pullRequestCursor: entry.id == cursorRowID ? pullRequestCursor : nil,
-                            groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
-                            followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
-                            onClick: { _, _ in }, onOpenPullRequest: { _ in }
-                        )
-                    }
+        let paneView = DashboardPaneView(
+            pane: pane, rendered: cursorEntry.flatMap { rendered[$0.id] }, hasKeys: false, compose: composeBinding,
+            onSelect: { _ in }, onOpenPullRequest: { _ in }
+        )
+        let rowViews = VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
+                if let session = rendered[entry.id] {
+                    DashboardRowView(
+                        entry: entry, rendered: session, isCursor: entry.id == cursorRowID && pullRequestCursor == nil,
+                        pullRequestCursor: entry.id == cursorRowID ? pullRequestCursor : nil,
+                        groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
+                        followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
+                        onClick: { _, _ in }, onOpenPullRequest: { _ in }
+                    )
                 }
             }
-            DashboardPaneView(
-                pane: pane, rendered: cursorEntry.flatMap { rendered[$0.id] }, hasKeys: false, compose: composeBinding,
-                onSelect: { _ in }, onOpenPullRequest: { _ in }
-            )
         }
-        .padding(DashboardLayout.inset)
-        .background(AppPalette.window.swiftUI)
+        return Group {
+            switch part {
+            case .pane:
+                paneView
+            case .rows:
+                rowViews.padding(DashboardLayout.inset).background(AppPalette.window.swiftUI)
+            case .page:
+                HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
+                    DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
+                    VStack(alignment: .leading, spacing: 0) {
+                        DashboardSummaryBar(store: dashboardStore, summary: page.summary)
+                            .padding(.bottom, DashboardLayout.summaryBarGap)
+                        rowViews
+                    }
+                    paneView
+                }
+                .padding(DashboardLayout.inset)
+                .background(AppPalette.window.swiftUI)
+            }
+        }
     }
+}
+
+/// Which part of the Dashboard a preview shows: the whole page, the detail pane alone (as the design frames show it) or the list's rows alone.
+enum DashboardPreviewPart {
+    case page, pane, rows
 }
 #endif

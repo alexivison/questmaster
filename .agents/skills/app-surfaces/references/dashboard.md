@@ -104,7 +104,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     (`DashboardChat.unmatched`: a user entry with the same words, ignoring spacing, from the send's time on, one entry per send) the bubble is
     that entry and its receipt is the daemon's: *queued* (`queued` and no `taken_at`: the agent was mid-turn, so it waits) or *taken*
     (`taken_at`). An entry with neither (a daemon before receipts) shows no mark: nothing is claimed. The mark is words in `AppFonts.chatTime`
-    before the time under the bubble, `line` grey (`DashboardChatEntryView`); only a refusal takes a colour, through `statusKind`. The bubble's text is dimmer while the message is not sent, as Claude Code's TUI dims one it has not taken: `DashboardReceipt.dimsText` (Core; *sending*, *held* and *not sent*) maps to `textMeta` instead of the body step `textBody` (`DashboardChatDesign.theme(for:dimmed:)`, Markdown inside dims with it), and *sent*, *queued* and *taken* are full. No fade: the bubble is rebuilt when the conversation holds the message. At most
+    before the time under the bubble (the user's line: mark, time, avatar), `line` grey (`DashboardChatEntryView`); only a refusal takes a colour, through `statusKind`. The bubble's text is dimmer while the message is not sent, as Claude Code's TUI dims one it has not taken: `DashboardReceipt.dimsText` (Core; *sending*, *held* and *not sent*) maps to `textMeta` instead of the body step `textBody` (`DashboardChatDesign.theme(for:dimmed:)`, Markdown inside dims with it), and *sent*, *queued* and *taken* are full. No fade: the bubble is rebuilt when the conversation holds the message. At most
     `DashboardCompose.maxPending` (8) bubbles a chat; opening the page drops delivered sends the conversation never held. A worker has no
     bubbles.
 - **Looks** (`DashboardLook`, Core; the one place for both). Two things, with two rules. The cursor is a pure cursor (`RowLook.cursor`): while the
@@ -158,14 +158,17 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     drawn by the Worker Log's own `WorkerChatRows`, so its item gap, padding, time column and fonts are the Worker Log's, and every line shows in
     full, none cut to its compact limit) and *Pull Requests*.
   The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
-  The chat (v6 chat design): oldest entry at the top, the newest at the bottom, 5 apart, 2 under its header (the other sections stand 10 off theirs).
-  The user's words are a bubble in the `item` fill (5 radius, 10 across and 5 down inside) that ends short of the right edge, with the time under
-  it, right-aligned to its right edge, and to its right a 20pt dark disc holding the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem,
-  fitted by its own path bounds with 5 clear on every side; the header shares its pieces through `QuestmasterEmblemArt`). The agent's reply is
-  italic with no bubble, in a column 25 in from the left; at its bottom left a 20pt portrait disc (the master's class,
-  `SessionPortraitDisc(diameter:)`) with the time under the text. In both, the avatar's bottom is level with the time's baseline
-  (`lastTextBaseline`). Text is `textBody` grey; times 10pt in the `line` grey, the faintest. Each entry's text is Markdown (MarkdownUI,
-  `DashboardChatDesign.theme`: headings scaled down, code on the `well` fill) parsed once per text (`DashboardChatMarkdownCache`).
+  The chat (v8 chat design, read from its SVG at scale 1: its numbers are whole, so the frame is not scaled): oldest entry at the top, the newest at the
+  bottom, 10 apart (`chatEntrySpacing`), 5 under its header (`chatHeaderGap`; the design puts the first entry 22.8 under the header's cap line, as it
+  does the Workers plates, and the line's own room makes 22 here). The user's words are a bubble across the content width in the `item` fill (5 radius, 10 across
+  and 5 down inside; the design draws about 6.5 down, which the 5 scale cannot) in 11pt (`AppFonts.dashboardChat`, line pitch 15: `DashboardChatDesign.lineSpacing`
+  adds the 1 the font's 14 lacks); under it, 5 down and right-aligned to the content edge, the receipt words and the time, then a 20pt dark disc holding
+  the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem, fitted by its own path bounds with 5 clear on every side; the header shares its
+  pieces through `QuestmasterEmblemArt`), 5 apart. The agent's reply is italic with no bubble, across the content width with the bubble's 10 inset on
+  both sides (so both texts start at one x); under it, 5 down and left-aligned, a 20pt portrait disc (the master's class,
+  `SessionPortraitDisc(diameter:)`) then the time, 10 apart. In both lines the time is centred on the avatar. Text is `textBody` grey; times 10pt in the
+  `line` grey, the faintest. Each entry's text is Markdown (MarkdownUI, `DashboardChatDesign.theme`: headings scaled down, code on the `well` fill) parsed once per text
+  (`DashboardChatMarkdownCache`).
   The chat takes the height the pane has left after the other sections. `DashboardFitColumn` (a `Layout`) measures every entry at the
   column's width and keeps the newest whole entries that fit the scroll area's height (read once by a `GeometryReader`), oldest first; older
   ones are placed off to the side, out of the scroll clip. The newest always stays, so a newest entry taller than what is left makes the column

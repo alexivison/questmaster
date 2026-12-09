@@ -302,6 +302,8 @@ enum AppFonts {
     static let chatName = monospaced(size: 12, weight: .bold)
     /// The time under a dock chat entry, as the v6 chat design draws it: smaller than the text.
     static let chatTime = monospaced(size: 10)
+    /// A Battle Report chat entry's text, 11pt as the v8 design sets it (the Worker Log's lines stay at 12).
+    static let dashboardChat = monospaced(size: 11)
 
     /// Tracker plate titles at 12pt semibold, as the plate SVGs set them.
     static let trackerTitle = monospaced(size: 12, weight: .semibold)

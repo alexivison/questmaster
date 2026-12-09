@@ -3,11 +3,11 @@ import MarkdownUI
 import QuestmasterCore
 import SwiftUI
 
-/// One entry of a master's chat in the pane's Log (the v6 chat design): the user's words are a bubble, short of the right edge, with the
-/// Questmaster Q avatar to its right and the time under the bubble, right-aligned to it, behind the receipt mark when there is one
-/// (sending, sent, queued, taken; a refused send's bubble and mark take the Blocked colour); the agent's reply is italic text with the master's
-/// class portrait at its bottom left and the time under the text. In both the avatar's bottom is level with the time's baseline. Each
-/// entry's text is Markdown, parsed once per text (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardFitColumn`).
+/// One entry of a master's chat in the pane's Log (the v8 design): the user's words are a bubble across the content width, and under it, right-aligned,
+/// the time, behind the receipt mark when there is one (sending, sent, queued, taken; a refused send's bubble and mark take the Blocked
+/// colour), then the Questmaster Q avatar; the agent's reply is italic text across the content width, and under it, left-aligned, the master's
+/// class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
+/// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardFitColumn`).
 struct DashboardChatEntryView: View, Equatable {
     let item: DashboardChatItem
     let portrait: SessionPortrait?
@@ -20,33 +20,31 @@ struct DashboardChatEntryView: View, Equatable {
     }
 
     private var userEntry: some View {
-        HStack(alignment: .lastTextBaseline, spacing: DashboardLayout.chatAvatarGap) {
-            VStack(alignment: .trailing, spacing: 0) {
-                DashboardChatMarkdown(text: item.text, role: .user, dimmed: item.receipt?.dimsText ?? false)
-                    .padding(DashboardLayout.chatBubblePadding)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
+        VStack(alignment: .trailing, spacing: DashboardLayout.chatLineGap) {
+            DashboardChatMarkdown(text: item.text, role: .user, dimmed: item.receipt?.dimsText ?? false)
+                .padding(DashboardLayout.chatBubblePadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
+                        .fill(AppPalette.item.swiftUI)
+                )
+                .overlay {
+                    if let kind = item.receipt?.statusKind {
                         RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                            .fill(AppPalette.item.swiftUI)
-                    )
-                    .overlay {
-                        if let kind = item.receipt?.statusKind {
-                            RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                                .strokeBorder(TrackerRenderer.color(for: kind).swiftUI, lineWidth: Token.Size.divider)
-                        }
+                            .strokeBorder(TrackerRenderer.color(for: kind).swiftUI, lineWidth: Token.Size.divider)
                     }
-                userMeta
-            }
-            DashboardChatUserAvatar()
+                }
+            userLine
         }
     }
 
     private var agentEntry: some View {
-        HStack(alignment: .lastTextBaseline, spacing: DashboardLayout.chatAvatarGap) {
-            avatar
-            VStack(alignment: .leading, spacing: 0) {
-                DashboardChatMarkdown(text: item.text, role: .agent)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
+            DashboardChatMarkdown(text: item.text, role: .agent)
+                .padding(.horizontal, DashboardLayout.chatTextInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .center, spacing: DashboardLayout.chatAgentTimeGap) {
+                avatar
                 time
             }
         }
@@ -55,15 +53,16 @@ struct DashboardChatEntryView: View, Equatable {
     @ViewBuilder
     private var avatar: some View {
         if let portrait {
-            SessionPortraitDisc(portrait: portrait, diameter: DashboardLayout.chatAvatarDiameter)
+            SessionPortraitDisc(portrait: portrait, diameter: DashboardLayout.chatAvatarDiameter, ring: AppPalette.lineSoftSubtle)
         } else {
             Color.clear.frame(width: DashboardLayout.chatAvatarDiameter, height: DashboardLayout.chatAvatarDiameter)
         }
     }
 
-    /// The time, with the receipt before it: `queued  12:04`. A refusal's reason may wrap, so the mark takes the room the time leaves.
-    private var userMeta: some View {
-        HStack(alignment: .firstTextBaseline, spacing: DashboardLayout.chatMetaGap) {
+    /// The user's line under the bubble, right-aligned: the receipt, the time, then the avatar, all centred on the avatar. A refusal's reason
+    /// may wrap, so the mark takes the room the time and the avatar leave.
+    private var userLine: some View {
+        HStack(alignment: .center, spacing: DashboardLayout.chatMetaGap) {
             if let receipt = item.receipt {
                 Text(receipt.text)
                     .font(AppFonts.chatTime.swiftUI)
@@ -73,7 +72,9 @@ struct DashboardChatEntryView: View, Equatable {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             time
+            DashboardChatUserAvatar()
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private var time: some View {
@@ -84,12 +85,12 @@ struct DashboardChatEntryView: View, Equatable {
     }
 }
 
-/// The user's avatar: the Questmaster Q on a dark disc with the hairline border the portraits have.
+/// The user's avatar: the Questmaster Q on the pane's own colour with the soft hairline ring the agent's portrait has.
 struct DashboardChatUserAvatar: View {
     var body: some View {
         ZStack {
-            Circle().fill(AppPalette.well.swiftUI)
-            Circle().strokeBorder(AppPalette.line.swiftUI, lineWidth: Token.Size.divider)
+            Circle().fill(AppPalette.panel.swiftUI)
+            Circle().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider)
             QuestmasterEmblem(side: DashboardLayout.chatAvatarDiameter, margin: DashboardLayout.chatEmblemMargin)
         }
         .frame(width: DashboardLayout.chatAvatarDiameter, height: DashboardLayout.chatAvatarDiameter)
@@ -135,11 +136,13 @@ enum DashboardChatMarkdownCache {
     }
 }
 
-/// The chat's Markdown theme: the dock's 12pt text, headings scaled down to it, code on the `well` fill.
+/// The chat's Markdown theme: the design's 11pt text, headings scaled down to it, code on the `well` fill.
 enum DashboardChatDesign {
-    /// The dock's own text size (the Worker Log's), and the gap between blocks as a fraction of it.
-    static let textSize = AppFonts.chat.pointSize
+    /// The chat's own text size, and the gap between blocks as a fraction of it.
+    static let textSize = AppFonts.dashboardChat.pointSize
     static var blockGap: RelativeSize { .em(0.8) }
+    /// A line is 14 at 11pt; the design sets 15 (the user's bubble measures 43 for two lines, text pitch 15).
+    static var lineSpacing: RelativeSize { .em(0.09) }
     static let codePadding = Space.row
     static let codeRadius = Token.Radius.hairline
 
@@ -177,6 +180,7 @@ enum DashboardChatDesign {
             .paragraph { configuration in
                 configuration.label
                     .fixedSize(horizontal: false, vertical: true)
+                    .relativeLineSpacing(lineSpacing)
                     .markdownMargin(top: .zero, bottom: blockGap)
             }
             .listItem { $0.label.markdownMargin(top: .zero, bottom: .em(0.2)) }
