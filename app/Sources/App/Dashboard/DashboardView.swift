@@ -221,12 +221,13 @@ struct DashboardRowView: View, Equatable {
 
     /// The pull requests the session watches, two at most with `+N more` under them: one fixed width at the row's right edge, so every row's column starts at the same x.
     private var pullRequestColumn: some View {
-        VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(row.visiblePullRequests.enumerated()), id: \.element.pullRequest.key) { index, pull in
                 WatcherRow(
                     row: pull,
                     look: pull.look(isCursor: pullRequestCursor == index, areaFocused: areaFocused),
                     horizontalInset: 0,
+                    style: .dashboard,
                     action: {
                         if let url = pull.url {
                             onOpenPullRequest(url)
@@ -237,7 +238,7 @@ struct DashboardRowView: View, Equatable {
             // No link and no key: the pane lists every pull request.
             if let more = row.morePullRequestsLabel {
                 Text(more)
-                    .font(AppFonts.chat.swiftUI)
+                    .font(AppFonts.dashboardChat.swiftUI)
                     .foregroundStyle(AppPalette.textMeta.swiftUI)
                     .padding(.leading, DashboardLayout.moreLabelInset)
                     .allowsHitTesting(false)
@@ -404,12 +405,13 @@ struct DashboardPaneView: View {
         if pane.pullRequestCount > 0 {
             VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
                 DashboardSectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
-                VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
                         WatcherRow(
                             row: pull,
                             look: pull.look(isCursor: false, areaFocused: true),
                             horizontalInset: 0,
+                            style: .dashboard,
                             action: {
                                 if let url = pull.url {
                                     onOpenPullRequest(url)

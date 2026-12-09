@@ -134,7 +134,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     badge, a three-line meta block (name; `model · effort`, what the harness reported else what the launch asked for, `WorkerTag.runtime`;
     `[State](turn time)`), its newest Worker Log feed lines in the Worker Log's own vocabulary with no worker-name lead (at most 3 entries
     and 3 text lines in all, `DashboardModel.workerTextLines`, from the lines the Action filter lets through, below), and its pull requests.
-  - *The pull requests*: at most 2 `WatcherRow`s (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
+  - *The pull requests*: at most 2 `WatcherRow`s (in the Dashboard style, `WatcherRowStyle.dashboard`: see Pull requests below) (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
     line reads `+N more` in `textMeta`, no link and no key (`morePullRequestsLabel`). The pane lists every one. The rows have a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
     when it is not the viewer). The column is 450 wide (`DashboardLayout.pullRequestColumnWidth`, measured from the design frame's outlined
     row), which fits a whole title such as `fix(agent-f): Support independent Edition suggestion`; the text column gives up the room.
@@ -178,6 +178,11 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   The store holds at most `DashboardChat.maxItems` (20) entries; the Log's area clips what does not fit (above).
   A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.revision` bumps on every rebuild so the pane redraws
   when a feed or PR read lands.
+- **Pull request rows** (the pane's section and the list's column) use `WatcherRowStyle.dashboard`, the v8 design at scale 1: rows 37 apart (no gap), 11pt
+  regular text on a 16 line pitch, the `#number title` one text in `textBody` while the row rests (the look's colour under a cursor or hover), the git and
+  review icons at 10 (two thirds of the 15 box the Watcher draws), 5 between the icon, the `CI` label, the divider and the counters, the author at the
+  right edge in `textMeta`. The Watcher dock keeps `WatcherRowStyle.dock` (12pt, 45 high rows). The Dashboard style's first line stands `svgTopInset` (6) under the
+  row's top so a section's header is 28 above its first row's ink, as the design draws it.
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one
   watcher on the page it goes to the newest `added_at` (ties to the first listed). No PR chips anywhere else. The author shows only
   when it is not the viewer: the backend omits the viewer's own, so a missing viewer login means no authors at all.

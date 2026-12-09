@@ -570,7 +570,7 @@ final class WorkerChatBottomFollowerView: NSView {
 extension WorkerChatLineView {
     /// A line at `style`'s sizes.
     init(line: WorkerChatLine, style: WorkerChatLineStyle, lineLimit: Int? = nil) {
-        self.init(line: line, chatFont: style.chatFont, nameFont: style.nameFont, lineHeight: style.lineHeight, timeAdvance: style.timeAdvance, hangsWrap: style.hangsWrap, timeColor: style.timeColor, lineLimit: lineLimit)
+        self.init(line: line, chatFont: style.chatFont, nameFont: style.nameFont, lineHeight: style.lineHeight, timeAdvance: style.timeAdvance, hangsWrap: style.hangsWrap, pitchesExactly: style.pitchesExactly, timeColor: style.timeColor, lineLimit: lineLimit)
     }
 }
 
@@ -586,6 +586,10 @@ struct WorkerChatLineStyle: Equatable {
     var timeAdvance = WorkerChatMetrics.timeAdvance
     /// Whether wrapped lines start where the text does, after the time (the Battle Report's design), not back under the time (the dock's).
     var hangsWrap = false
+    /// Whether the slack tops the font's floored line up to the pitch (the Battle Report's 15 on an 11pt font whose own line is 14.52, set 14 apart).
+    var pitchesExactly = false
+    /// The gap between entries: 10 in the dock, 5 on the Battle Report (the design's, with the pitch's top-up under each entry making 6).
+    var itemGap = WorkerChatMetrics.itemGap
     /// The time's colour: the faintest grey on the Battle Report (the design's #444C56), the dock's own in the dock.
     var timeColor = WorkerChatMetrics.Color.time
 
@@ -594,7 +598,7 @@ struct WorkerChatLineStyle: Equatable {
     static let dashboard = WorkerChatLineStyle(
         chatFont: AppFonts.dashboardChat, nameFont: AppFonts.dashboardChatName, lineHeight: 15,
         timeAdvance: (5 * (("0" as NSString).size(withAttributes: [.font: AppFonts.dashboardChat]).width)).rounded(),
-        hangsWrap: true, timeColor: AppPalette.line
+        hangsWrap: true, pitchesExactly: true, itemGap: Space.row, timeColor: AppPalette.line
     )
 
     var timeColumnWidth: CGFloat { timeAdvance + Space.row }
@@ -603,7 +607,9 @@ struct WorkerChatLineStyle: Equatable {
     var nameLead: CGFloat { textLead + WorkerChatMetrics.logoColumnWidth }
     /// The shortfall of the font's own line to the pitch, added between wrapped lines and under each entry.
     var lineSlack: CGFloat {
-        lineHeight - (chatFont.ascender - chatFont.descender + chatFont.leading).rounded(.up)
+        let natural = chatFont.ascender - chatFont.descender + chatFont.leading
+        // SwiftUI sets an 11pt line of this font 14 apart (its 14.52 floored), not 15, so the Battle Report tops up from the floored height to land on its 15.
+        return lineHeight - (pitchesExactly ? natural.rounded(.down) : natural.rounded(.up))
     }
 }
 
@@ -617,7 +623,7 @@ struct WorkerChatRows: View {
 
     var body: some View {
         // Blocks of lines, a block's gap apart as its lines are: one stack of every line is laid out whole for each entry.
-        VStack(alignment: .leading, spacing: WorkerChatMetrics.itemGap) {
+        VStack(alignment: .leading, spacing: style.itemGap) {
             ForEach(WorkerChatBlock.blocks(of: lines, size: WorkerChatMetrics.blockLines)) { block in
                 WorkerChatBlockRows(lines: block.lines, style: style, fullTranscript: fullTranscript, openedLineIDs: openedLineIDs, onToggleLine: onToggleLine)
                     .equatable()
@@ -640,7 +646,7 @@ private struct WorkerChatBlockRows: View, Equatable {
     let onToggleLine: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: WorkerChatMetrics.itemGap) {
+        VStack(alignment: .leading, spacing: style.itemGap) {
             ForEach(lines) { line in
                 WorkerChatLineView(
                     line: line,
@@ -649,6 +655,7 @@ private struct WorkerChatBlockRows: View, Equatable {
                     lineHeight: style.lineHeight,
                     timeAdvance: style.timeAdvance,
                     hangsWrap: style.hangsWrap,
+                    pitchesExactly: style.pitchesExactly,
                     timeColor: style.timeColor,
                     lineLimit: line.visibleLineLimit(fullTranscript: fullTranscript, isOpened: openedLineIDs.contains(line.id)),
                     opensOnClick: line.opensOnClick(fullTranscript: fullTranscript),
@@ -666,7 +673,7 @@ struct WorkerChatLineView: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.line == rhs.line && lhs.lineLimit == rhs.lineLimit && lhs.opensOnClick == rhs.opensOnClick
             && lhs.chatFont == rhs.chatFont && lhs.nameFont == rhs.nameFont && lhs.lineHeight == rhs.lineHeight && lhs.timeAdvance == rhs.timeAdvance
-            && lhs.hangsWrap == rhs.hangsWrap && lhs.timeColor == rhs.timeColor
+            && lhs.hangsWrap == rhs.hangsWrap && lhs.pitchesExactly == rhs.pitchesExactly && lhs.timeColor == rhs.timeColor
     }
 
     let line: WorkerChatLine
@@ -675,6 +682,7 @@ struct WorkerChatLineView: View, Equatable {
     var lineHeight = WorkerChatMetrics.lineHeight
     var timeAdvance = WorkerChatMetrics.timeAdvance
     var hangsWrap = false
+    var pitchesExactly = false
     var timeColor = WorkerChatMetrics.Color.time
     /// The most lines the text takes, nil for all of them (`WorkerChatLine.visibleLineLimit`). A cut line ends in a tail ellipsis.
     var lineLimit: Int?
@@ -709,7 +717,7 @@ struct WorkerChatLineView: View, Equatable {
 
     /// The sizes this line is drawn at, as a style: the dock's by default.
     private var style: WorkerChatLineStyle {
-        WorkerChatLineStyle(chatFont: chatFont, nameFont: nameFont, lineHeight: lineHeight, timeAdvance: timeAdvance, hangsWrap: hangsWrap, timeColor: timeColor)
+        WorkerChatLineStyle(chatFont: chatFont, nameFont: nameFont, lineHeight: lineHeight, timeAdvance: timeAdvance, hangsWrap: hangsWrap, pitchesExactly: pitchesExactly, timeColor: timeColor)
     }
 
     /// Where the text starts, from the line's left edge, when wrapped lines hang under it: after the time, and after the logo when there is a name.

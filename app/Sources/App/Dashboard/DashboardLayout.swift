@@ -118,7 +118,7 @@ enum DashboardLayout {
     /// The header line and the state lines: the clock, the age, then the state label and the turn's time.
     /// The clock glyph's side: 12, as the design draws it.
     static let clockGlyphSide: CGFloat = 12
-    static let stateLineHeight: CGFloat = 20
+    static let stateLineHeight: CGFloat = 19
 
     /// The clock glyph's face is a ring; its hands run from the centre up and to the right, as fractions of the face.
     static func clockHands(in side: CGFloat) -> Path {
