@@ -312,7 +312,8 @@ struct DashboardComposeView: View {
                     tooltip: "Send message (Return)",
                     action: binding.onSend
                 )
-                .padding(DashboardLayout.composeSendInset)
+                .padding(.horizontal, DashboardLayout.composeSendInset)
+                .padding(.vertical, DashboardLayout.composeSendVerticalInset)
             }
             .frame(height: DashboardLayout.composeHeight)
         }

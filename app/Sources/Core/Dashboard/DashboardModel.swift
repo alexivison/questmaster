@@ -113,6 +113,12 @@ public struct DashboardPage: Equatable {
     }
 
     public var isEmpty: Bool { groups.isEmpty }
+
+    /// The page of one project: the groups whose master lives in it (`TrackerSession.repoIdentity`, a listed project's id), workers with them.
+    public func filtered(toProject projectID: String) -> DashboardPage {
+        DashboardPage(groups: groups.filter { $0.master.session.repoIdentity == projectID })
+    }
+
     public var masterIDs: [String] { groups.map(\.id) }
     /// Every row of every group, in page order: the sessions list's cursor stops.
     public var rowIDs: [String] { groups.flatMap { $0.rows.map(\.id) } }

@@ -72,7 +72,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             store: dashboardStore,
             onJump: { [weak self] in self?.attachSession($0) },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
-            onOpenProject: { [weak self] in self?.openProjectSettings($0) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
         )
     )
@@ -579,8 +578,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         switch dashboardStore.handle(press) {
         case .none, .toggleFilter, .focusCompose:
             break
-        case .openProject(let projectID):
-            openProjectSettings(projectID)
+        case .toggleProjectFilter:
+            // `DashboardStore.handle` filters the list itself; nothing is left for the app.
+            break
         case .leave:
             toggleDashboard()
         case .jump(let sessionID):
@@ -1323,15 +1323,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         presentSettings()
     }
 
-    /// The Battle Report's sidebar: a project's page in Settings.
-    private func openProjectSettings(_ projectID: String) {
-        guard modalCommandRoute(.settings) != .ignored else {
-            return
-        }
-        presentSettings(openingProject: projectID)
-    }
-
-    private func presentSettings(landingOn landing: InstructionsSlot? = nil, openingProject projectID: String? = nil) {
+    private func presentSettings(landingOn landing: InstructionsSlot? = nil) {
         guard let mutationClient else {
             renderSnapshot()
             return
@@ -1358,8 +1350,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                     }
                 }
             },
-            landingOn: landing,
-            openingProject: projectID
+            landingOn: landing
         )
     }
 

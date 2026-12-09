@@ -13,6 +13,10 @@ struct DashboardSidebarTests {
         areaChordsStepOneAreaAtATime()
         clicksOpenAProjectAndSelectOrJumpToAMaster()
         theCursorSurvivesUpdatesAndLandsAgain()
+        aProjectRowFiltersTheListAndItsSummary()
+        theFilterClearsByTheSameRowByEscAndWhenTheSidebarHides()
+        theCursorLandsOnTheFilteredListsFirstRow()
+        attentionIsNeverFiltered()
         theSidebarHidesBelowTheMinimumWidth()
         theStoreDerivesTheSidebarAndPublishesOnlyChanges()
         print("DashboardSidebarTests: all tests passed")
@@ -113,8 +117,8 @@ struct DashboardSidebarTests {
     private static func returnOpensAProjectAndJumpsToAnAttentionMaster() {
         let nav = navigator()
         nav.focus(.sidebar)
-        expect(nav.handle(key(nil, keyCode: 36)) == .openProject("a"), "Return on a project opens its page in Settings")
-        expect(nav.handle(key(nil, keyCode: 76)) == .openProject("a"), "the keypad's Enter too")
+        expect(nav.handle(key(nil, keyCode: 36)) == .toggleProjectFilter("a"), "Return on a project filters the list to it (or clears the filter)")
+        expect(nav.handle(key(nil, keyCode: 76)) == .toggleProjectFilter("a"), "the keypad's Enter too")
         _ = nav.handle(key("j"))
         _ = nav.handle(key("j"))
         expect(nav.handle(key(nil, keyCode: 36)) == .jump("m2"), "Return on an Attention row jumps to its master, as Return on a list row does")
@@ -185,7 +189,7 @@ struct DashboardSidebarTests {
 
     private static func clicksOpenAProjectAndSelectOrJumpToAMaster() {
         let nav = navigator(["m1", "m2"], attention: ["m2"])
-        expect(nav.clickSidebar(.project("b"), count: 1) == .openProject("b"), "a click on a project opens its page in Settings")
+        expect(nav.clickSidebar(.project("b"), count: 1) == .toggleProjectFilter("b"), "a click on a project filters the list to it")
         expect(nav.sidebarCursor == .project("b") && nav.area == .sidebar, "and puts the sidebar's cursor on it")
         expect(nav.clickSidebar(.project("b"), count: 2) == .none, "the second click of a double click does not open it again")
         expect(nav.clickSidebar(.project("zzz"), count: 1) == .none, "a project the sidebar does not list does nothing")
@@ -206,6 +210,97 @@ struct DashboardSidebarTests {
         expect(nav.sidebarCursor == .project("a"), "and lands on the first when the stop is gone")
         nav.update(sidebar: [])
         expect(nav.sidebarCursor == nil && nav.area == .sessions, "with no stops the keys leave the sidebar")
+    }
+
+    /// A visible store over two projects: `a` holds master m1 with worker w1, `b` holds m2 and the blocked m3.
+    private static func filterStore(attached: String? = nil) -> DashboardStore {
+        let store = DashboardStore()
+        syncFilterStore(store, attached: attached)
+        return store
+    }
+
+    private static func syncFilterStore(_ store: DashboardStore, projects: [TrackerProject] = [project("a"), project("b")], attached: String? = nil) {
+        let sessions = [
+            session("m1", project: "a", state: "working"), session("w1", project: "a", role: "worker", state: "working"),
+            session("m2", project: "b", state: "done"), session("m3", project: "b", state: "blocked"),
+        ]
+        var workers = sessions
+        workers[1].parentID = "m1"
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: workers)], projects: projects, isVisible: true, attachedSessionID: attached)
+    }
+
+    private static func listed(_ store: DashboardStore) -> [String] { store.page.rowIDs }
+
+    private static func aProjectRowFiltersTheListAndItsSummary() {
+        let store = filterStore()
+        expect(listed(store) == ["m1", "w1", "m2", "m3"] && store.projectFilter == nil, "no filter lists every project's sessions, got \(listed(store))")
+        expect(store.page.summary.totalLabel == "4 sessions", "the summary counts them all, got \(store.page.summary.totalLabel)")
+        store.toggleProjectFilter("a")
+        expect(store.projectFilter == "a" && listed(store) == ["m1", "w1"], "a project's masters and their workers, got \(listed(store))")
+        expect(store.page.summary.totalLabel == "2 sessions", "the summary counts the filtered list, got \(store.page.summary.totalLabel)")
+        store.toggleProjectFilter("b")
+        expect(store.projectFilter == "b" && listed(store) == ["m2", "m3"], "one project at a time: picking another replaces it, got \(listed(store))")
+        store.toggleProjectFilter("nowhere")
+        expect(store.projectFilter == "b", "a project the sidebar does not list cannot be picked")
+        expect(DashboardLook.sidebarRow(isActive: true, isCursor: false, areaFocused: true) == .selected, "the active row is the lasting selection: fill and bold")
+        expect(DashboardLook.sidebarRow(isActive: true, isCursor: true, areaFocused: false) == .selected, "and keeps it when the keys are elsewhere")
+        expect(DashboardLook.sidebarRow(isActive: false, isCursor: true, areaFocused: true) == .shellCursor, "another row shows the cursor as an outline, as a shell row does")
+        expect(DashboardLook.sidebarRow(isActive: true, isCursor: true, areaFocused: true) == .shellSelectedCursor, "the cursor on the active row shows both")
+        expect(DashboardLook.sidebarRow(isActive: false, isCursor: true, areaFocused: false) == .shellRest, "the cursor shows only while the sidebar has the keys")
+        expect(RowLook.shellCursor.fill == nil && RowLook.shellCursor.outline == .controlBorder && !RowLook.shellCursor.bold, "the outline look has no fill and no bold")
+    }
+
+    private static func theFilterClearsByTheSameRowByEscAndWhenTheSidebarHides() {
+        let store = filterStore()
+        store.navigator.focus(.sidebar)
+        expect(store.handle(key(nil, keyCode: 36)) == .none && store.projectFilter == "a", "Return on the first project filters to it")
+        expect(listed(store) == ["m1", "w1"], "and the list follows")
+        expect(store.handle(key(nil, keyCode: 36)) == .none && store.projectFilter == nil && listed(store).count == 4, "Return on the active project clears the filter")
+        _ = store.handle(key(nil, keyCode: 36))
+        expect(store.handle(key(nil, keyCode: 53)) == .none && store.projectFilter == nil, "Esc with the keys on the sidebar clears the filter and stays on the page")
+        expect(store.handle(key(nil, keyCode: 53)) == .leave, "with none set, Esc leaves the page")
+        expect(store.clickSidebar(.project("b"), count: 1) == .none && store.projectFilter == "b", "a click on a project filters too")
+        expect(store.clickSidebar(.project("b"), count: 1) == .none && store.projectFilter == nil, "and clicking the active one clears it")
+        store.toggleProjectFilter("a")
+        store.setSidebarShown(false)
+        expect(store.projectFilter == nil && listed(store).count == 4, "a hidden sidebar clears the filter, so the list is never filtered invisibly")
+        store.toggleProjectFilter("a")
+        expect(store.projectFilter == nil, "and a hidden sidebar picks nothing")
+        store.setSidebarShown(true)
+        store.toggleProjectFilter("a")
+        syncFilterStore(store, projects: [project("b")])
+        expect(store.projectFilter == nil && listed(store).count == 4, "a project that leaves the list takes its filter with it")
+        let empty = DashboardStore()
+        _ = empty.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m", project: "a")])], projects: [project("a"), project("z")], isVisible: true)
+        empty.toggleProjectFilter("z")
+        expect(empty.page.isEmpty && empty.pane == nil && empty.navigator.cursorID == nil, "a project with no masters empties the list and the pane")
+        empty.toggleProjectFilter("z")
+        expect(empty.page.rowIDs == ["m"] && empty.navigator.cursorID == "m", "clearing it brings them back")
+    }
+
+    private static func theCursorLandsOnTheFilteredListsFirstRow() {
+        let store = filterStore(attached: "m3")
+        expect(store.navigator.cursorID == "m3", "the page opens on the attached session's row")
+        store.toggleProjectFilter("b")
+        expect(store.navigator.cursorID == "m3", "a cursor still in the filtered list stays")
+        store.toggleProjectFilter("b")
+        store.navigator.select("m3")
+        store.toggleProjectFilter("a")
+        expect(store.navigator.cursorID == "m1", "a cursor the filter drops lands on the first row of the filtered list, not the attached session's, got \(store.navigator.cursorID ?? "none")")
+        store.navigator.select("w1")
+        store.toggleProjectFilter("a")
+        expect(store.navigator.cursorID == "w1", "clearing the filter keeps the cursor where it is")
+        let rows = store.pane
+        expect(rows?.entry.id == "w1", "and the pane shows it")
+    }
+
+    private static func attentionIsNeverFiltered() {
+        let store = filterStore()
+        let before = store.sidebar.attention.map(\.id)
+        expect(before == ["m3"], "the blocked master is listed, got \(before)")
+        store.toggleProjectFilter("a")
+        expect(store.sidebar.attention.map(\.id) == ["m3"], "filtering to another project leaves Attention alone")
+        expect(store.sidebar.projects.map(\.masterCount) == [1, 2], "and the projects' counts, got \(store.sidebar.projects.map(\.masterCount))")
     }
 
     private static func theSidebarHidesBelowTheMinimumWidth() {
