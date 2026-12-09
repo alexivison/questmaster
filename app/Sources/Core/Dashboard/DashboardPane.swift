@@ -30,16 +30,17 @@ public struct DashboardPane: Equatable {
     /// The selected row with its group's name: the plate, the state line and the pill are drawn from it.
     public let entry: DashboardRowEntry
     public let body: DashboardPaneBody
-    /// A master's workers, in the group's order, for the pane's Workers section; empty for a worker.
-    public let workers: [DashboardRow]
+    /// The pull requests the pane lists: a master's pane lists every one of its group (its own and its workers'), each tagged with the session
+    /// whose it is, in the Watcher's order; a worker's pane lists its own, untagged.
+    public let pullRequests: [PullRequestDisplayRow]
 
     /// A worker's pane keeps this many of its newest lines at most (the store reads `WorkerChatStore.recentRecordLimit` records).
     public static let workerLineLimit = 40
 
-    public init(entry: DashboardRowEntry, body: DashboardPaneBody, workers: [DashboardRow] = []) {
+    public init(entry: DashboardRowEntry, body: DashboardPaneBody, pullRequests: [PullRequestDisplayRow]) {
         self.entry = entry
         self.body = body
-        self.workers = workers
+        self.pullRequests = pullRequests
     }
 
     public var row: DashboardRow { entry.row }
@@ -51,30 +52,29 @@ public struct DashboardPane: Equatable {
         }
         return false
     }
-    /// The session's own pull requests, as its row lists them.
-    public var pullRequests: [PullRequestDisplayRow] { row.pullRequests }
-    public var pullRequestCount: Int { row.pullRequests.count }
+    public var pullRequestCount: Int { pullRequests.count }
 
     /// The pane for `entry`: a master shows its `conversation` once it has one, else its latest message (`fullMessage` when the daemon has
-    /// sent the whole one), and its `workers`; a worker the `workerLines` it was given (the store reads them). A master's `pending` are
+    /// sent the whole one), and the pull requests of its whole `group`; a worker the `workerLines` it was given (the store reads them). A master's `pending` are
     /// the user's sends its conversation does not hold yet; they show in the chat as bubbles.
     public static func make(
-        entry: DashboardRowEntry, workerLines: [WorkerChatLine], workers: [DashboardRow] = [], fullMessage: TrackerMessage? = nil,
+        entry: DashboardRowEntry, workerLines: [WorkerChatLine], group: DashboardGroup? = nil, fullMessage: TrackerMessage? = nil,
         conversation: [ConversationEntry] = [], pending: [DashboardPendingSend] = [], calendar: Calendar
     ) -> DashboardPane {
         switch entry.row.kind {
         case .master:
+            let pullRequests = group?.allPullRequests ?? entry.row.pullRequests
             let thinking = DashboardChat.thinking(of: entry.row.session, full: fullMessage)
             if let chat = DashboardChat.make(entries: conversation, pending: pending, thinking: thinking, calendar: calendar) {
-                return DashboardPane(entry: entry, body: .conversation(chat), workers: workers)
+                return DashboardPane(entry: entry, body: .conversation(chat), pullRequests: pullRequests)
             }
             return DashboardPane(
                 entry: entry,
                 body: .message(DashboardModel.masterMessage(of: entry.row.session, full: fullMessage, calendar: calendar)),
-                workers: workers
+                pullRequests: pullRequests
             )
         case .worker:
-            return DashboardPane(entry: entry, body: .workerLog(workerLines))
+            return DashboardPane(entry: entry, body: .workerLog(workerLines), pullRequests: entry.row.pullRequests)
         }
     }
 }

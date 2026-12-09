@@ -25,8 +25,14 @@ struct DashboardTests {
         cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds()
         sessionKeysMoveTheCursorAndReturnJumps()
         areaChordsJumpBetweenListAndPaneAndMasterChordsStepOverMasters()
-        sidewaysIsAChainFromRowToItsPullRequestsToThePane()
-        pullRequestKeysStayInsideTheRowAndOpenTheLink()
+        sidewaysIsAChainFromRowToThePane()
+        theSelectedGroupCollapsesAndItsWorkersLoseTheirPullRequests()
+        theListHoldsTheRowOfTheNewGroupInPlace()
+        aJumpBringsTheWholeGroupIntoView()
+        theRowColumnsShareTheListWidthDownToTheirFloors()
+        theListScrollsTheLeastToShowASpan()
+        theListScrollsTheLeastToShowASpan()
+        theMastersPaneListsEveryPullRequestOfItsGroupTagged()
         paneKeysScrollAndHReturnsOneStep()
         pullRequestCursorLook()
         fullMessageIsReadOnSelectionAndWhenTheRowMovesOn()
@@ -408,19 +414,20 @@ struct DashboardTests {
         expect(page.entries.map(\.groupID) == ["m1", "m1", "m1", "m2"], "and its group")
     }
 
-    /// Rows named `m…` are masters'; `links` gives a row that many pull requests, each with a link.
-    private static func navRows(_ ids: [String], links: [String: Int] = [:]) -> [DashboardNavRow] {
-        ids.map { id in
-            DashboardNavRow(
-                id: id, isMaster: id.hasPrefix("m"),
-                pullRequestURLs: (0..<(links[id] ?? 0)).map { URL(string: "https://example.com/\(id)/pull/\($0)") }
-            )
+    /// Rows named `m…` are masters'; the rows named `w…` after one are its workers, in its group.
+    private static func navRows(_ ids: [String]) -> [DashboardNavRow] {
+        var group = ""
+        return ids.map { id in
+            if id.hasPrefix("m") {
+                group = id
+            }
+            return DashboardNavRow(id: id, isMaster: id.hasPrefix("m"), groupID: group)
         }
     }
 
-    private static func navigator(_ ids: [String], attached: String? = nil, links: [String: Int] = [:]) -> DashboardNavigator {
+    private static func navigator(_ ids: [String], attached: String? = nil) -> DashboardNavigator {
         let navigator = DashboardNavigator()
-        navigator.update(rows: navRows(ids, links: links), attachedSessionID: attached)
+        navigator.update(rows: navRows(ids), attachedSessionID: attached)
         navigator.open(attachedSessionID: attached)
         return navigator
     }
@@ -514,86 +521,155 @@ struct DashboardTests {
         expect(onlyWorkers.cursorID == "w1", "with no masters the cursor stays")
     }
 
-    /// l from a row with pull requests enters them; from a row with none, it goes to the pane. h walks back.
-    private static func sidewaysIsAChainFromRowToItsPullRequestsToThePane() {
-        let nav = navigator(["m1", "w1", "m2"], links: ["m1": 2, "m2": 0])
-        expect(nav.pullRequestIndex == nil && nav.isRowCursor("m1"), "the cursor starts on the row")
-        expect(nav.handle(key("l")) == .none && nav.pullRequestIndex == 0 && nav.area == .sessions, "l from a row with pull requests puts the cursor on its first")
-        expect(!nav.isRowCursor("m1") && nav.pullRequestCursor(in: "m1") == 0 && nav.pullRequestCursor(in: "w1") == nil, "the pull request shows the cursor, not the row")
-        expect(nav.handle(key("l")) == .none && nav.area == .detail, "l again moves the keys to the pane")
-        expect(nav.handle(key("h")) == .none && nav.area == .sessions && nav.pullRequestIndex == 0, "h from the pane goes back to the row's pull requests, the one it left")
-        expect(nav.handle(key("h")) == .none && nav.pullRequestIndex == nil && nav.isRowCursor("m1"), "h from a pull request goes to its row")
-        expect(nav.handle(key("h")) == .none && nav.cursorID == "m1" && nav.area == .sessions, "h on a row is the end of the chain")
-        _ = nav.handle(key("l"))
-        _ = nav.handle(key("j"))
-        expect(nav.pullRequestIndex == 1, "j moves to the second pull request")
-        _ = nav.handle(key("l"))
-        _ = nav.handle(key("h"))
-        expect(nav.pullRequestIndex == 1 && nav.area == .sessions, "the pane returns to the pull request the cursor left, got \(String(describing: nav.pullRequestIndex))")
+    /// l from a row goes straight to the pane (the selected group's rows draw no pull requests to step into). h walks back.
+    private static func sidewaysIsAChainFromRowToThePane() {
+        let nav = navigator(["m1", "w1", "m2"])
+        expect(nav.isRowCursor("m1"), "the cursor starts on the row")
+        expect(nav.handle(key("l")) == .none && nav.area == .detail && nav.cursorID == "m1", "l from a row moves the keys to the pane")
+        expect(nav.handle(key("l")) == .none && nav.area == .detail, "l in the pane is the end of the chain")
+        expect(nav.handle(key("h")) == .none && nav.area == .sessions && nav.isRowCursor("m1"), "h from the pane goes back to the row")
+        expect(nav.handle(key("h")) == .none && nav.cursorID == "m1" && nav.area == .sessions, "h on a row is the end of the chain while the sidebar has no stops")
 
-        nav.select("w1")
-        expect(nav.handle(key("l")) == .none && nav.area == .detail && nav.pullRequestIndex == nil, "from a row with no pull requests, l goes straight to the pane")
-        expect(nav.handle(key("h")) == .none && nav.area == .sessions && nav.pullRequestIndex == nil && nav.isRowCursor("w1"), "and h comes back to the row")
-        nav.select("m2")
-        _ = nav.handle(key("l"))
-        expect(nav.area == .detail, "so does a master with none")
-
-        let direct = navigator(["m1", "m2"], links: ["m1": 2])
+        let direct = navigator(["m1", "m2"])
         direct.moveArea(.right)
         expect(direct.area == .detail, "⇧⌘L is a direct jump to the pane from a row")
         _ = direct.handle(key("h"))
-        expect(direct.area == .sessions && direct.pullRequestIndex == 0, "h from it enters the row's pull requests, if it has any")
-        _ = direct.handle(key("l"))
-        direct.moveArea(.left)
-        expect(direct.area == .sessions && direct.pullRequestIndex == nil, "⇧⌘H is a direct jump to the list, onto the row")
+        expect(direct.area == .sessions && direct.isRowCursor("m1"), "h from it goes back to the row")
 
-        let arrows = navigator(["m1"], links: ["m1": 1])
+        let arrows = navigator(["m1"])
         _ = arrows.handle(key(nil, keyCode: 124))
-        expect(arrows.pullRequestIndex == 0, "the right arrow is l, as in the app's other pickers")
+        expect(arrows.area == .detail, "the right arrow is l, as in the app's other pickers")
         _ = arrows.handle(key(nil, keyCode: 123))
-        expect(arrows.pullRequestIndex == nil, "and the left arrow is h")
-        let moved = navigator(["m1", "m2"], links: ["m1": 2, "m2": 2])
-        _ = moved.handle(key("l"))
-        moved.moveMaster(.down)
-        expect(moved.cursorID == "m2" && moved.pullRequestIndex == nil, "a new row starts on the row, not in its pull requests")
-        _ = moved.handle(key("l"))
-        moved.select("m1")
-        expect(moved.pullRequestIndex == nil, "selecting a row leaves the pull request section")
+        expect(arrows.area == .sessions, "and the left arrow is h")
     }
 
-    private static func pullRequestKeysStayInsideTheRowAndOpenTheLink() {
-        let nav = navigator(["m1", "w1"], links: ["m1": 2, "w1": 1])
-        _ = nav.handle(key("l"))
+    /// The group of the cursor is the selected one: its master collapses to a header and its workers give their pull request column to the log.
+    private static func theSelectedGroupCollapsesAndItsWorkersLoseTheirPullRequests() {
+        expect(DashboardRowVariant(kind: .master, inSelectedGroup: false) == .master, "a master of another group is whole")
+        expect(DashboardRowVariant(kind: .master, inSelectedGroup: true) == .masterCollapsed, "the selected group's master collapses")
+        expect(DashboardRowVariant(kind: .worker, inSelectedGroup: false) == .worker, "a worker of another group keeps its pull request column")
+        expect(DashboardRowVariant(kind: .worker, inSelectedGroup: true) == .workerFocused, "the selected group's worker has the log across the full width")
+        let shows = [DashboardRowVariant.master, .masterCollapsed, .worker, .workerFocused].map(\.showsPullRequests)
+        expect(shows == [true, false, true, false], "only the rows of the other groups show pull requests, got \(shows)")
+        expect(DashboardRowVariant.master.showsHeaderDetail && !DashboardRowVariant.masterCollapsed.showsHeaderDetail, "a collapsed header has no health bar and no state tag")
+        expect(DashboardRowVariant.master.showsMasterBody && !DashboardRowVariant.masterCollapsed.showsMasterBody, "and no portrait or message")
+        // A selection change changes the variants of two groups' rows only.
+        let ids = ["m1", "w1", "m2", "w2", "m3"]
+        let rows = navRows(ids)
+        func variants(cursor: String) -> [DashboardRowVariant] {
+            let selected = rows.first { $0.id == cursor }?.groupID
+            return rows.map { DashboardRowVariant(kind: $0.isMaster ? .master : .worker, inSelectedGroup: $0.groupID == selected) }
+        }
+        let changed = zip(variants(cursor: "m1"), variants(cursor: "w2")).filter { $0 != $1 }.count
+        expect(changed == 4, "moving between groups changes the two groups' rows, got \(changed)")
+        expect(variants(cursor: "m1") == variants(cursor: "w1"), "moving within a group changes nothing")
+    }
+
+    /// Moving the selection to another group with a key or a click holds one row in place on screen: a key the new group's header line (its
+    /// master's row), a click the clicked row. Moving within a group holds nothing.
+    private static func theListHoldsTheRowOfTheNewGroupInPlace() {
+        let nav = navigator(["m1", "w1", "w2", "m2", "w3"])
+        var held: [DashboardScrollIntent] = []
+        nav.onScrollAnchor = { held.append($0) }
+        _ = nav.handle(key("j"))
+        _ = nav.handle(key("j"))
+        expect(held.isEmpty, "moving within a group holds nothing, got \(held)")
+        _ = nav.handle(key("j"))
+        expect(held == [.hold("m2")], "j into the next group holds that group's header line, got \(held)")
         _ = nav.handle(key("k"))
-        expect(nav.cursorID == "m1" && nav.pullRequestIndex == 0, "k at the first pull request stays put: no wrap and no leaving into another row")
-        _ = nav.handle(key("j"))
-        _ = nav.handle(key("j"))
-        expect(nav.cursorID == "m1" && nav.pullRequestIndex == 1, "j at the last stays put too, and does not go on to the next row")
-        _ = nav.handle(key("g"))
-        _ = nav.handle(key("g"))
-        expect(nav.pullRequestIndex == 0, "gg goes to the first pull request")
-        _ = nav.handle(key("G"))
-        expect(nav.pullRequestIndex == 1, "G to the last")
-        expect(nav.handle(key(nil, keyCode: 36)) == .openPullRequest(URL(string: "https://example.com/m1/pull/1")!), "Return opens the pull request under the cursor")
-        expect(nav.handle(key("o")) == .openPullRequest(URL(string: "https://example.com/m1/pull/1")!), "and so does o")
-        expect(nav.handle(key("f")) == .none && nav.pullRequestIndex == 1, "other keys are taken and do nothing")
-        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc still leaves the page")
+        expect(held == [.hold("m2"), .hold("m1")], "k back into the group above holds its header line, from its last worker, got \(held)")
+        held = []
+        _ = nav.click("w3", count: 1)
+        expect(held == [.hold("w3")], "a click holds the clicked row, so it stays under the pointer, got \(held)")
+        _ = nav.click("w3", count: 1)
+        expect(held == [.hold("w3")], "a click on the selected row holds nothing more")
+        nav.moveMaster(.up)
+        expect(held == [.hold("w3")], "⇧⌘K from a worker to its own master holds nothing")
+        nav.moveMaster(.up)
+        expect(held == [.hold("w3"), .hold("m1")], "⇧⌘K to the master of another group holds its header, got \(held)")
+    }
 
-        let linkless = DashboardNavigator()
-        linkless.update(rows: [DashboardNavRow(id: "m1", isMaster: true, pullRequestURLs: [nil, URL(string: "https://example.com/x")])], attachedSessionID: nil)
-        linkless.open(attachedSessionID: nil)
-        _ = linkless.handle(key("l"))
-        expect(linkless.handle(key(nil, keyCode: 36)) == .none, "a pull request with no link opens nothing")
-        _ = linkless.handle(key("j"))
-        expect(linkless.handle(key("o")) == .openPullRequest(URL(string: "https://example.com/x")!), "the next one does")
+    /// The pull request column keeps its width while the rows' text columns keep their floors, then gives way down to its own floor; the
+    /// sidebar's threshold is the page that leaves the list the width where every column is at its floor, and no wider.
+    private static func theRowColumnsShareTheListWidthDownToTheirFloors() {
+        typealias G = DashboardPageGeometry
+        expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1082, "a 1962 page gives the list 1082")
+        expect(G.pullRequestColumnWidth(listWidth: 1082) == 450, "the column keeps its full width in a wide list")
+        let floorList = G.minListWidth
+        expect(G.pullRequestColumnWidth(listWidth: floorList) == G.pullRequestFloor, "at the minimum list the column is at its floor")
+        expect(G.pullRequestColumnWidth(listWidth: floorList - 100) == G.pullRequestFloor, "below it the column stays at its floor")
+        let mid = G.pullRequestColumnWidth(listWidth: floorList + 100)
+        expect(mid > G.pullRequestFloor && mid < G.pullRequestWidth, "between, the column takes what the text columns leave, got \(mid)")
+        // At the minimum list the master's message and the worker's log keep their floors beside the column.
+        let masterMessage = floorList - G.masterFixed - G.pullRequestColumnWidth(listWidth: floorList)
+        let workerLog = floorList - G.workerFixed - G.logTimeColumn - G.pullRequestColumnWidth(listWidth: floorList)
+        expect(masterMessage >= G.masterMessageFloor && workerLog >= G.workerLogFloor, "the text columns keep their floors, got \(masterMessage) and \(workerLog)")
+        // The sidebar shows from the page that leaves the list its minimum, and hides one point below.
+        let threshold = DashboardSidebarVisibility.minPageWidth
+        expect(G.listWidth(pageWidth: threshold, sidebarShown: true) == floorList, "the threshold leaves the list its minimum")
+        expect(G.listWidth(pageWidth: threshold - 1, sidebarShown: true) < floorList, "one point under leaves it less")
+        expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
+    }
 
-        let shrinking = navigator(["m1"], links: ["m1": 2])
-        _ = shrinking.handle(key("l"))
-        _ = shrinking.handle(key("j"))
-        shrinking.update(rows: navRows(["m1"], links: ["m1": 1]), attachedSessionID: nil)
-        expect(shrinking.pullRequestIndex == 0, "a rebuild with fewer pull requests keeps the cursor in range")
-        shrinking.update(rows: navRows(["m1"]), attachedSessionID: nil)
-        expect(shrinking.pullRequestIndex == nil, "and on the row when none are left")
+    /// A jump (an Attention row, a project filter, the page opening, a programmatic select) brings the whole group into view, not a held row.
+    private static func aJumpBringsTheWholeGroupIntoView() {
+        let nav = navigator(["m1", "w1", "m2", "w2", "w3"])
+        var intents: [DashboardScrollIntent] = []
+        nav.onScrollAnchor = { intents.append($0) }
+        nav.select("m2")
+        expect(intents == [.revealGroup(first: "m2", last: "w3")], "a select jumps to the group from its master to its last worker, got \(intents)")
+        nav.select("w1")
+        expect(intents.last == .revealGroup(first: "m1", last: "w1"), "a jump to a worker shows its group too, got \(intents)")
+        nav.revealCursorGroup()
+        expect(intents.last == .revealGroup(first: "m1", last: "w1") && intents.count == 3, "a filter change reveals the group the cursor stays in")
+        let sidebar = navigator(["m1", "m2", "w2"])
+        var landed: [DashboardScrollIntent] = []
+        sidebar.onScrollAnchor = { landed.append($0) }
+        sidebar.update(rows: navRows(["m2", "w2"]), attachedSessionID: nil)
+        expect(landed == [.revealGroup(first: "m2", last: "w2")], "a cursor that lands again after a rebuild brings the new group into view, got \(landed)")
+        // A page that opens with a restored selection (the attached session's row) shows that group.
+        let opened = navigator(["m1", "w1", "m2", "w2", "w3"])
+        var open: [DashboardScrollIntent] = []
+        opened.onScrollAnchor = { open.append($0) }
+        opened.open(attachedSessionID: "w3")
+        expect(open == [.revealGroup(first: "m2", last: "w3")], "opening on a restored lower worker reveals its whole group, got \(open)")
+        expect(opened.revealIntent() == .revealGroup(first: "m2", last: "w3"), "and the page can ask for it again when it appears")
+        expect(DashboardScrollAnchor.intent(from: nil, to: nil, source: .jump, rows: []) == nil, "no row, no scroll")
+    }
+
+    /// Where the list scrolls to show a group: nowhere when it is in view, the least that shows it, and its top at the top when it is taller.
+    private static func theListScrollsTheLeastToShowASpan() {
+        func origin(_ top: Double, _ bottom: Double, at offset: Double, viewport: Double = 800) -> Double? {
+            DashboardScrollTarget.origin(top: top, bottom: bottom, origin: offset, viewport: viewport, margin: 10)
+        }
+        expect(origin(100, 400, at: 0) == nil, "a group in view needs no scroll")
+        expect(origin(10, 790, at: 0) == nil, "a group that just fits inside the margins needs none")
+        expect(origin(900, 1300, at: 0) == 510, "a group below shows its bottom at the viewport's bottom, with the margin: \(String(describing: origin(900, 1300, at: 0)))")
+        expect(origin(100, 400, at: 300) == 90, "a group above shows its top at the viewport's top, with the margin")
+        expect(origin(700, 1000, at: 0) == 210, "a group half below scrolls only that far")
+        expect(origin(900, 2000, at: 0) == 890, "a group taller than the list puts its header at the top")
+        expect(origin(900, 2000, at: 890) == nil, "and stays there once it is")
+        expect(origin(900, 1300, at: 0, viewport: 400) == 890, "a group taller than a short list does the same")
+    }
+
+    /// A master's pane lists every pull request of its group, the master's and its workers', in the Watcher's order, each tagged with its session.
+    private static func theMastersPaneListsEveryPullRequestOfItsGroupTagged() {
+        let store = DashboardStore(calendar: tokyo)
+        let requests = store.sync(repos: group(masters: ["m"], workers: ["w1", "w2"], rev: "r1"), isVisible: true)
+        let rows = [
+            pr(1, watchers: [("m", "2026-12-01T10:00:00Z")]),
+            pr(2, watchers: [("w1", "2026-12-01T10:00:00Z")]),
+            pr(3, watchers: [("w2", "2026-12-01T10:00:00Z")]),
+        ]
+        _ = store.apply(rows, for: requests.pullRequests[0])
+        let pane = store.pane
+        expect(pane?.pullRequestCount == 3, "the pane counts every pull request of the group, got \(String(describing: pane?.pullRequestCount))")
+        let tags = pane?.pullRequests.map { $0.watcherTags.map(\.title) }
+        expect(tags?.allSatisfy { $0.count == 1 } == true, "each is tagged with one session, got \(String(describing: tags))")
+        let owners = Dictionary(uniqueKeysWithValues: (pane?.pullRequests ?? []).map { ($0.pullRequest.number, $0.watcherTags.first?.title ?? "") })
+        expect(owners == [1: "m", 2: "w1", 3: "w2"], "the master's own and each worker's carry its title, got \(owners)")
+        store.navigator.select("w1")
+        expect(store.pane?.pullRequests.map(\.pullRequest.number) == [2] && store.pane?.pullRequests.first?.watcherTags.isEmpty == true, "a worker's pane lists its own, untagged")
     }
 
     private static func paneKeysScrollAndHReturnsOneStep() {
@@ -687,10 +763,9 @@ struct DashboardTests {
         _ = store.apply(rows, for: requests.pullRequests[0])
         let master = store.page.groups[0].master
         expect(master.pullRequests.count == 5, "the row keeps every pull request it owns, got \(master.pullRequests.count)")
-        expect(store.page.navRows[0].pullRequestURLs.count == 5, "and the keys step through all five, got \(store.page.navRows[0].pullRequestURLs.count)")
-        expect(store.pane?.pullRequestCount == 5 && store.pane?.pullRequests.count == 5, "the pane lists all five")
+        expect(store.pane?.pullRequestCount == 6 && store.pane?.pullRequests.count == 6, "the master's pane lists all five and its worker's one")
         let worker = store.page.groups[0].workers[0]
-        expect(worker.pullRequests.count == 1 && store.page.navRows[1].pullRequestURLs.count == 1, "a worker's row has its own one")
+        expect(worker.pullRequests.count == 1, "a worker's row has its own one")
     }
 
     private static func summaryCountsEverySessionByStatus() {
@@ -763,13 +838,11 @@ struct DashboardTests {
         }()
         expect(message?.paragraphs == ["Done.", "Second paragraph with code. one two"], "a master's pane holds its whole message as plain paragraphs, got \(String(describing: message?.paragraphs))")
         expect(message?.time == "09:20", "with the message's own time, got \(String(describing: message?.time))")
-        expect(store.pane?.workers.map(\.id) == ["w1", "w2"], "and its workers for the Workers section, in the group's order")
         _ = store.receive(WorkerFeedPayload(entries: (0..<6).flatMap { (index: Int) -> [WorkerFeedEntry] in
             [entry(TimeInterval(index * 2), "w1", "say", "line \(index)"), entry(TimeInterval(index * 2 + 1), "w1", "thinking", "hidden \(index)")]
         }), for: requests.feeds[0])
         store.navigator.select("w1")
         expect(store.pane?.entry.id == "w1" && store.pane?.isMaster == false, "the pane follows the cursor onto a worker")
-        expect(store.pane?.workers.isEmpty == true, "a worker's pane has no Workers section")
         guard case .workerLog(let lines)? = store.pane?.body else {
             expect(false, "a worker's pane is its Worker Log")
             return
@@ -871,17 +944,10 @@ struct DashboardTests {
     // MARK: - The message field
 
     private static func iEntersTheMessageFieldAndEscReturnsTheKeysWhereTheyWere() {
-        let nav = navigator(["m1", "w1", "m2"], links: ["w1": 2])
+        let nav = navigator(["m1", "w1", "m2"])
         _ = nav.handle(key("j"))
         expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose && nav.cursorID == "w1", "i on a row puts the keys in the field, the cursor staying")
-        expect(nav.composeKey(key(nil, keyCode: 53)) == .leave && nav.area == .sessions && nav.cursorID == "w1" && nav.pullRequestIndex == nil, "Esc returns the keys to the list, cursor where it was")
-
-        _ = nav.handle(key("l"))
-        expect(nav.pullRequestIndex == 0, "premise: the cursor is on the row's first pull request")
-        _ = nav.handle(key("j"))
-        expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose && nav.pullRequestIndex == 1, "i on a pull request enters the field too, keeping its place")
-        _ = nav.composeKey(key(nil, keyCode: 53))
-        expect(nav.area == .sessions && nav.pullRequestIndex == 1, "Esc returns to that pull request")
+        expect(nav.composeKey(key(nil, keyCode: 53)) == .leave && nav.area == .sessions && nav.cursorID == "w1", "Esc returns the keys to the list, cursor where it was")
 
         nav.focus(.detail)
         expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose, "i from the pane enters the field")

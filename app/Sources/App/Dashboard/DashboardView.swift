@@ -2,40 +2,44 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// One session's row, as the v4 design draws it. A master: a header line (title, project, state, a rule, the age clock) over its round
-/// portrait, its latest message and its pull requests. A worker: its small portrait, a meta block (name, model and effort, state), its newest
-/// feed lines and its pull requests. No plate, health bar or pill: those are the pane's. A click selects the row at once and a double click
+/// One session's row, as the v10 design draws it, in one of four variants (`DashboardRowVariant`). A master: a header line (title, project, state,
+/// a rule, its health bar, its worker count, the age clock) over its round portrait, its latest message and its pull requests; in the selected
+/// group it is its header line alone (title, project, rule, worker count, age), with no state tag, since the state shows through the rings. A
+/// worker: its small plate (portrait with its ring, title, turn time, health bar, the model pill under it), its newest feed lines and, outside
+/// the selected group, its pull requests; in the selected group the log takes their width. A click selects the row at once and a double click
 /// jumps to the session; a pull request's own click wins over both. The row is one stop of the cursor and one slice of its group's panel: the
 /// group of the cursor row is lit (`DashboardLook.groupIsLit`) while the page has the keys, wherever they are, and the cursor row is one step
 /// lighter on top only while the list has them. The pointer shows the standard hover outline on the row under it and moves no cursor. What the row draws never moves with the lit panel.
 struct DashboardRowView: View, Equatable {
     let entry: DashboardRowEntry
     let rendered: TrackerRenderedSession
+    /// How the row draws: its group is the selected one or not. A selection change redraws only the rows whose variant changed.
+    let variant: DashboardRowVariant
     /// The cursor is on this row; it shows only while `areaFocused` (the sessions list has the keys).
     let isCursor: Bool
-    /// The keys are in this row's pull request section, on the pull request at this index: that one shows the cursor, not the row.
-    var pullRequestCursor: Int?
     /// This row's group takes the panel surface (`DashboardLook.groupIsLit`): the session the dock shows is in it. A row of another group
     /// is unlit before and after the keys move, so it does not draw again.
     let groupLit: Bool
     let areaFocused: Bool
-    /// The width of a worker's log column (`DashboardLayout.workerTextWidth`): the entries wrap and cut at it.
-    let textWidth: CGFloat
+    /// The sessions list's width: a worker's log column wraps and cuts at the width its variant leaves (`DashboardLayout.workerTextWidth`).
+    let listWidth: CGFloat
     /// Whether a group stands above this one: the gap between groups goes on top.
     let followsGroup: Bool
     /// The pointer drawn over the row, for the renders.
     var previewHovered = false
+    /// Tells the list where the row stands, so it can hold a row in place or bring the cursor's into view; nil in a render.
+    var scroller: DashboardListScroller?
     /// A click on the row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     let onOpenPullRequest: (URL) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry == rhs.entry
+            && lhs.variant == rhs.variant
             && lhs.isCursor == rhs.isCursor
-            && lhs.pullRequestCursor == rhs.pullRequestCursor
             && lhs.groupLit == rhs.groupLit
             && lhs.areaFocused == rhs.areaFocused
-            && lhs.textWidth == rhs.textWidth
+            && lhs.listWidth == rhs.listWidth
             && lhs.followsGroup == rhs.followsGroup
             && lhs.previewHovered == rhs.previewHovered
             && lhs.rendered.status.kind == rhs.rendered.status.kind
@@ -46,6 +50,7 @@ struct DashboardRowView: View, Equatable {
     private var isMaster: Bool { row.kind == .master }
     private var title: String { row.session.title.isEmpty ? row.id : row.session.title }
     private var projectColor: Color { TrackerNameplateColor.barLightness(rendered.groupColor).swiftUI }
+    private var barColor: NSColor { TrackerNameplateColor.barLightness(rendered.groupColor) }
 
     #if DEBUG
     /// How many times a row's body has run; the scroll self-test reads it to see that scrolling draws no row again.
@@ -57,17 +62,25 @@ struct DashboardRowView: View, Equatable {
         let _ = { Self.bodyEvaluations += 1 }()
         #endif
         VStack(spacing: 0) {
-            if !entry.isFirstInGroup {
-                // The hairline runs the worker section's length: from under the master portrait's centre to the row's right end.
+            if showsHairline {
+                // Under a master's portrait the hairline starts at its centre; in the selected group, where the master is a header, it runs from the
+                // row's own edge.
                 Rectangle()
                     .fill(AppPalette.lineSoftSubtle.swiftUI)
                     .frame(height: Token.Size.divider)
-                    .padding(.leading, DashboardLayout.rowPadding + DashboardLayout.workerRuleInset)
+                    .padding(.leading, variant == .workerFocused ? 0 : DashboardLayout.rowPadding + (variant == .worker ? DashboardLayout.workerRuleInset : 0))
+                    .padding(.trailing, variant == .workerFocused ? 0 : DashboardLayout.rowPadding)
             }
             content
         }
+        .padding(.horizontal, DashboardLayout.rowInset(for: variant))
         .background { panelSlice }
         .padding(.top, followsGroup ? DashboardLayout.groupSpacing : 0)
+    }
+
+    /// A hairline above every worker row but the first of the selected group, whose master above it is only a header.
+    private var showsHairline: Bool {
+        !entry.isFirstInGroup && !(variant == .workerFocused && entry.followsMaster)
     }
 
     /// The group's panel, drawn a slice per row: rounded at the group's top and bottom only.
@@ -89,11 +102,18 @@ struct DashboardRowView: View, Equatable {
                 workerContent
             }
         }
-        .padding(DashboardLayout.rowPadding)
+        .padding(.horizontal, DashboardLayout.rowPadding)
+        .padding(.top, isMaster ? DashboardLayout.rowPadding : DashboardLayout.workerPlateTopInset)
+        .padding(.bottom, DashboardLayout.rowPadding)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         // The click target is the row's own layer under its content, and it carries the row's look and hover too. The content over it takes
         // no hits except the pull requests, whose own click wins over it, so nothing in front hides it.
         .background { clickTarget }
+        .background {
+            if let scroller {
+                DashboardRowProbe(rowID: row.id, scroller: scroller)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title), \(rendered.status.classification.label)")
         .accessibilityHint("Select session; open it with a double click")
@@ -116,16 +136,20 @@ struct DashboardRowView: View, Equatable {
         VStack(alignment: .leading, spacing: DashboardLayout.masterTextGap) {
             headerLine
                 .allowsHitTesting(false)
-            HStack(alignment: .top, spacing: DashboardLayout.columnSpacing) {
-                portrait
-                    .allowsHitTesting(false)
-                messageColumn
-                pullRequestColumn
+            if variant.showsMasterBody {
+                HStack(alignment: .top, spacing: DashboardLayout.columnSpacing) {
+                    portrait
+                        .allowsHitTesting(false)
+                    messageColumn
+                    pullRequestColumn
+                }
             }
         }
     }
 
-    /// `Title · Project · [State](turn)`, a rule out to the right, and the age clock at the far right.
+    /// `Title · Project · [State](turn)` (the state only while the group is not the selected one), a rule out to the right, then the items at the
+    /// far end with a dot between each: the health bar (also only outside the selected group), the worker count (when the group has workers),
+    /// the age clock.
     private var headerLine: some View {
         HStack(spacing: Space.item) {
             Text(title)
@@ -133,66 +157,77 @@ struct DashboardRowView: View, Equatable {
                 .foregroundStyle(AppPalette.text.swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            dot
+                .layoutPriority(2)
+            DashboardHeaderDot()
             Text(entry.projectName)
                 .font(AppFonts.chat.swiftUI)
                 .foregroundStyle(projectColor)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            dot
-            DashboardStateTag(session: row.session, status: rendered.status, timeColor: AppPalette.muted)
+                .layoutPriority(1)
+            if variant.showsHeaderDetail {
+                DashboardHeaderDot()
+                DashboardStateTag(session: row.session, status: rendered.status, timeColor: AppPalette.muted)
+            }
             Rectangle()
-                .fill(AppPalette.line.swiftUI)
+                .fill(AppPalette.lineSoftSubtle.swiftUI)
                 .frame(height: Token.Size.divider)
-            DashboardAgeClock(session: row.session)
+            headerEnd
         }
         .frame(height: DashboardLayout.stateLineHeight)
     }
 
-    private var dot: some View {
-        Text("\u{00B7}")
-            .font(AppFonts.chat.swiftUI)
-            .foregroundStyle(AppPalette.line.swiftUI)
-            .fixedSize()
+    @ViewBuilder
+    private var headerEnd: some View {
+        if variant.showsHeaderDetail {
+            DashboardHeaderHealthBar(score: row.session.healthScore)
+                .equatable()
+            if entry.workerCount > 0 || row.session.createdAt != nil {
+                DashboardHeaderDot()
+            }
+        }
+        if entry.workerCount > 0 {
+            DashboardWorkerCount(count: entry.workerCount)
+            if row.session.createdAt != nil {
+                DashboardHeaderDot()
+            }
+        }
+        DashboardAgeClock(session: row.session)
     }
 
     private var workerContent: some View {
         HStack(alignment: .top, spacing: 0) {
-            portrait
+            plateColumn
                 .allowsHitTesting(false)
-                .padding(.leading, DashboardLayout.workerIndent)
-            workerMeta
-                .allowsHitTesting(false)
-                .frame(width: DashboardLayout.workerMetaWidth, alignment: .topLeading)
-                .padding(.leading, DashboardLayout.workerMetaGap)
+                .padding(.leading, DashboardLayout.workerIndent(for: variant))
             textColumn
-                .padding(.leading, DashboardLayout.columnSpacing)
-            pullRequestColumn
-                .padding(.trailing, DashboardLayout.workerPullRequestShift)
+                .padding(.leading, DashboardLayout.rowPlateToText)
+                .padding(.top, DashboardLayout.workerTextTopInset)
+            if variant.showsPullRequests {
+                pullRequestColumn
+                    .padding(.top, DashboardLayout.workerTextTopInset)
+                    .padding(.trailing, DashboardLayout.workerPullRequestShift)
+            }
         }
     }
 
     /// The round portrait with its agent badge, which hangs into the row's padding.
     private var portrait: some View {
         TrackerPortraitOnly(
-            session: row.session, isMaster: isMaster, barColor: TrackerNameplateColor.barLightness(rendered.groupColor),
-            diameter: isMaster ? DashboardLayout.masterPortraitDiameter : DashboardLayout.workerPortraitDiameter
+            session: row.session, isMaster: true, barColor: barColor, diameter: DashboardLayout.masterPortraitDiameter
         )
     }
 
-    /// A worker's name, its model and effort, and its state with the turn's time.
-    private var workerMeta: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(AppFonts.dashboardChat.swiftUI)
-                .foregroundStyle(AppPalette.text.swiftUI)
-                .lineLimit(1)
-                .truncationMode(.tail)
+    /// A worker's plate, and the model pill under it, right-aligned to the plate's edge.
+    private var plateColumn: some View {
+        VStack(alignment: .trailing, spacing: DashboardLayout.svgRowPillGap) {
+            DashboardRowPlate(worker: row.session, title: title, barColor: barColor)
             if !row.runtime.isEmpty {
-                DashboardRuntimeText(parts: row.runtime, color: AppPalette.textMeta)
+                DashboardModelPill(parts: row.runtime)
+                    .frame(maxWidth: DashboardLayout.rowPlateWidth - Space.row, alignment: .trailing)
             }
-            DashboardStateTag(session: row.session, status: rendered.status)
         }
+        .frame(width: DashboardLayout.rowPlateWidth, alignment: .topTrailing)
     }
 
     /// A master's latest message beside its portrait, with no time column, so it starts `masterTextGap` from the portrait's frame, and cut at
@@ -211,7 +246,8 @@ struct DashboardRowView: View, Equatable {
             .allowsHitTesting(false)
     }
 
-    /// A worker's newest feed lines beside its meta block, ending where a master's message does (`textGutter` short of a master's pull request column).
+    /// A worker's newest feed lines beside its plate: ending where a master's message does (`textGutter` short of a master's pull request
+    /// column) while the row shows pull requests, else at the row's padding.
     private var textColumn: some View {
         VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
             ForEach(textLines) { entry in
@@ -221,22 +257,22 @@ struct DashboardRowView: View, Equatable {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.workerPullRequestShift)
+        .padding(.trailing, variant.showsPullRequests ? DashboardLayout.textGutter - DashboardLayout.workerPullRequestShift : 0)
     }
 
     /// The entries that fit the row, each with the lines it takes at the column's width.
     private var textLines: [DashboardTextLine] {
-        let textWidth = textWidth - WorkerChatLineStyle.dashboard.timeColumnWidth
+        let textWidth = DashboardLayout.workerTextWidth(listWidth: listWidth, variant: variant) - WorkerChatLineStyle.dashboard.timeColumnWidth
         return DashboardModel.workerTextLines(from: row.lines) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
     }
 
     /// Every pull request the session watches, one fixed width at the row's right edge: the row grows to fit them.
     private var pullRequestColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(row.pullRequests.enumerated()), id: \.element.pullRequest.key) { index, pull in
+            ForEach(row.pullRequests, id: \.pullRequest.key) { pull in
                 WatcherRow(
                     row: pull,
-                    look: pull.look(isCursor: pullRequestCursor == index, areaFocused: areaFocused),
+                    look: pull.look(isCursor: false, areaFocused: areaFocused),
                     horizontalInset: 0,
                     style: .dashboard,
                     action: {
@@ -247,13 +283,13 @@ struct DashboardRowView: View, Equatable {
                 )
             }
         }
-        .frame(width: DashboardLayout.pullRequestColumnWidth, alignment: .topLeading)
+        .frame(width: DashboardLayout.pullRequestColumnWidth(listWidth: listWidth), alignment: .topLeading)
     }
 }
 
-/// The detail pane: the session under the keyboard cursor. Its plate (portrait, project, id, title, health bar) and a line with the age, the
-/// state and the model pill stay at the top; under them a master's latest message and workers, or a worker's Worker Log, then its pull
-/// requests, scroll together. The pane follows the cursor, never the pointer, and scrolls under its keys (`scroll`).
+/// The detail pane: the session under the keyboard cursor. Its plate (portrait, project, id, title with the turn's time, health bar) and a line
+/// with the age and the model pill (a worker's also its state) stay at the top; under them the pull requests (a master's: every one of its group,
+/// each tagged with its session) and then a master's chat or a worker's Worker Log scroll together. The pane follows the cursor, never the pointer, and scrolls under its keys (`scroll`).
 struct DashboardPaneView: View {
     let pane: DashboardPane?
     let rendered: TrackerRenderedSession?
@@ -263,8 +299,6 @@ struct DashboardPaneView: View {
     var scroll: DashboardPaneScroll?
     /// The message field at the pane's foot.
     let compose: DashboardComposeBinding
-    /// A click on a worker of the Workers section: the page selects that worker's row, as a click on the row does.
-    let onSelect: (String) -> Void
     let onOpenPullRequest: (URL) -> Void
 
     var body: some View {
@@ -304,18 +338,20 @@ struct DashboardPaneView: View {
         } else {
             DashboardWorkerPlate(
                 worker: pane.row.session, title: pane.row.session.title.isEmpty ? pane.row.id : pane.row.session.title,
-                barColor: TrackerNameplateColor.barLightness(rendered.groupColor), isPaneHeader: true, width: DashboardLayout.paneContentWidth
+                barColor: TrackerNameplateColor.barLightness(rendered.groupColor), width: DashboardLayout.paneContentWidth
             )
             .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
         }
     }
 
-    /// The clock, the state and, at the right, the model pill. When model and effort do not fit beside the clock and state the pill drops to its own
-    /// line under them, right-aligned; only there may the model's middle be cut.
+    /// The clock, the state (a worker's only: a master's state shows through its ring) and, at the right, the model pill. When model and effort do
+    /// not fit beside the clock and state the pill drops to its own line under them, right-aligned; only there may the model's middle be cut.
     private func stateLine(_ pane: DashboardPane, _ rendered: TrackerRenderedSession) -> some View {
         let clockAndState = HStack(spacing: Space.item) {
             DashboardAgeClock(session: pane.row.session)
-            DashboardStateTag(session: pane.row.session, status: rendered.status, timeColor: AppPalette.muted)
+            if !pane.isMaster {
+                DashboardStateTag(session: pane.row.session, status: rendered.status, timeColor: AppPalette.muted)
+            }
         }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.item) {
@@ -334,12 +370,11 @@ struct DashboardPaneView: View {
         }
     }
 
-    /// The scrolling column (`DashboardPaneColumn`, the v8 design): a master's Workers and Pull Requests (a worker's Pull Requests) at the top, then
+    /// The scrolling column (`DashboardPaneColumn`, the v8 design): the Pull Requests at the top, then
     /// the Log, which takes the rest of the scroll area down to the message field with its entries standing at its foot (`DashboardLogArea`).
     @ViewBuilder
     private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
         DashboardPaneColumn(viewportHeight: viewportHeight) {
-            workersSection(pane)
             pullRequestSection(pane)
             switch pane.body {
             case .conversation(let chat):
@@ -376,27 +411,6 @@ struct DashboardPaneView: View {
                             .font((message.isFinal ? AppFonts.dashboardChat : AppFonts.dashboardMessage).swiftUI)
                             .foregroundStyle((message.isFinal ? AppPalette.muted : AppPalette.dim).swiftUI)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-        }
-    }
-
-    /// A master's workers as compact plates: portrait, title, id and health bar. A click selects the worker.
-    @ViewBuilder
-    private func workersSection(_ pane: DashboardPane) -> some View {
-        if !pane.workers.isEmpty {
-            VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
-                DashboardSectionHeader(title: "Workers", trailing: "\(pane.workers.count)")
-                VStack(alignment: .leading, spacing: DashboardLayout.workerPlateGap) {
-                    ForEach(pane.workers) { worker in
-                        DashboardWorkerPlate(
-                            worker: worker.session, title: worker.session.title.isEmpty ? worker.id : worker.session.title,
-                            barColor: TrackerNameplateColor.barLightness(rendered?.groupColor ?? AppPalette.line), width: DashboardLayout.paneContentWidth
-                        )
-                        .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture { onSelect(worker.id) }
                     }
                 }
             }
@@ -509,7 +523,6 @@ struct DashboardRootView: View {
                     hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
                     scroll: store.navigator.paneScroll,
                     compose: composeBinding,
-                    onSelect: { click($0, count: 1) },
                     onOpenPullRequest: onOpenPullRequest
                 )
             }
@@ -578,10 +591,13 @@ struct DashboardRootView: View {
                 navigator: store.navigator,
                 areaFocused: store.navigator.hasKeys(.sessions, modalDrawn: navigation.isModalDrawn),
                 modalDrawn: navigation.isModalDrawn,
-                textWidth: DashboardLayout.workerTextWidth(listWidth: listWidth),
+                listWidth: listWidth,
                 onClick: click,
                 onOpenPullRequest: onOpenPullRequest
             )
+            // Nothing in the list draws past its own frame, so no row reaches under the pane.
+            .frame(width: listWidth)
+            .clipped()
         }
     }
 
@@ -603,6 +619,9 @@ struct DashboardRootView: View {
 /// page lists a few dozen sessions, so laziness saves nothing, and a `LazyVStack` estimates the heights of the rows it has not drawn and
 /// places them again as it learns them. That cycle (measure, place, update item phases) ran for minutes on the main thread while the
 /// list scrolled (the hang of 2026-12-08). A plain stack lays every row out once and measures nothing twice.
+///
+/// The group of the cursor is the selected one, and its rows draw in their focused variants (`DashboardRowVariant`). When the selection moves
+/// to another group the list holds one row in place on screen (`DashboardListScroller`), and the cursor's row is brought into view.
 struct DashboardListView: View {
     let page: DashboardPage
     let rendered: [String: TrackerRenderedSession]
@@ -610,50 +629,59 @@ struct DashboardListView: View {
     let areaFocused: Bool
     /// A modal is drawn over the page: it takes the keys from every area, and no group is lit.
     let modalDrawn: Bool
-    /// The width of a worker's log column, from the list's width (`DashboardLayout.workerTextWidth`).
-    let textWidth: CGFloat
+    /// The list's width, from which a worker's log column takes its own (`DashboardLayout.workerTextWidth`).
+    let listWidth: CGFloat
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     let onOpenPullRequest: (URL) -> Void
 
+    @State private var ownScroller = DashboardListScroller()
+    /// The self-tests and renders read the list's geometry through their own scroller.
+    var injectedScroller: DashboardListScroller?
+    private var scroller: DashboardListScroller { injectedScroller ?? ownScroller }
+
+    /// The page opened (or appeared) with the cursor on a row: its whole group comes into view, and the row itself.
+    private func openedWithCursor() {
+        if let intent = navigator.revealIntent() {
+            scroller.apply(intent)
+        }
+        scroller.cursorMoved(to: navigator.cursorID)
+    }
+
     var body: some View {
         let entries = page.entries
         let cursorGroupID = entries.first { $0.id == navigator.cursorID }?.groupID
-        ScrollViewReader { proxy in
-            ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
-                // The rows are the stack's own children, so the cursor's can be scrolled to.
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        if let session = rendered[entry.id] {
-                            DashboardRowView(
-                                entry: entry,
-                                rendered: session,
-                                isCursor: navigator.isRowCursor(entry.id),
-                                pullRequestCursor: navigator.pullRequestCursor(in: entry.id),
-                                groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: modalDrawn),
-                                areaFocused: areaFocused,
-                                textWidth: textWidth,
-                                followsGroup: index > 0 && entry.isFirstInGroup,
-                                onClick: onClick,
-                                onOpenPullRequest: onOpenPullRequest
-                            )
-                            .equatable()
-                            .id(entry.id)
-                        }
+        ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
+            // The rows are the stack's own children.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    if let session = rendered[entry.id] {
+                        let selected = entry.groupID == cursorGroupID
+                        DashboardRowView(
+                            entry: entry,
+                            rendered: session,
+                            variant: DashboardRowVariant(kind: entry.row.kind, inSelectedGroup: selected),
+                            isCursor: navigator.isRowCursor(entry.id),
+                            groupLit: DashboardLook.groupIsLit(containsCursor: selected, modalDrawn: modalDrawn),
+                            areaFocused: areaFocused,
+                            listWidth: listWidth,
+                            followsGroup: index > 0 && entry.isFirstInGroup,
+                            scroller: scroller,
+                            onClick: onClick,
+                            onOpenPullRequest: onOpenPullRequest
+                        )
+                        .equatable()
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .onChange(of: navigator.cursorID) { _, id in scroll(proxy, to: id) }
-            .onChange(of: navigator.openCount) { _, _ in scroll(proxy, to: navigator.cursorID) }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-    }
-
-    private func scroll(_ proxy: ScrollViewProxy, to id: String?) {
-        guard let id else {
-            return
+        .onAppear {
+            navigator.onScrollAnchor = { [scroller] intent in scroller.apply(intent) }
+            openedWithCursor()
         }
-        proxy.scrollTo(id)
+        .onChange(of: navigator.cursorID) { _, id in scroller.cursorMoved(to: id) }
+        .onChange(of: navigator.openCount) { _, _ in openedWithCursor() }
     }
 }
 

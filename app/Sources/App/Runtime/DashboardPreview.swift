@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, turn: DashboardPreviewTurn? = nil, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -26,13 +26,18 @@ extension RenderPreview {
             let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
             return PullRequestDisplayRow.make(from: [row], selectedSessionID: nil, sessions: [])[0]
         }
+        // The v10 design's health bars: A half, B four fifths, C full, D a tenth, every worker full.
+        let v10Health: [String: Double] = v10 ? [
+            "qm-12345678": 0.5, "qm-22345678": 0.8, "qm-32345678": 1.0, "qm-42345678": 0.1,
+            "qm-22345678-w1": 1.0, "qm-22345678-w2": 1.0, "qm-22345678-w3": 1.0, "qm-22345678-w4": 1.0, "qm-22345678-w5": 1.0, "qm-22345678-w6": 1.0, "qm-32345678-w1": 1.0,
+        ] : [:]
         func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, sessionClass: String = "cleric", mode: String = "", project: String = "Dotfiles", color: String = "green") -> TrackerSession {
             TrackerSession(
                 id: id, title: title, repoIdentity: "/p/\(project.lowercased())", repoName: project, displayColor: color, sessionClass: sessionClass, agent: agent, role: role,
                 state: state, parentID: parent, elapsedSince: state == "working" ? now.addingTimeInterval(-5400) : nil,
                 lastChatAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), narration: lorem,
                 lastMessage: role == "master" ? TrackerMessage(text: longMessage, at: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), isFinal: true) : nil,
-                healthScore: 0.6,
+                healthScore: v10Health[id] ?? 0.6,
                 createdAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)),
                 mode: mode, model: model, reasoningEffort: effort
             )
@@ -51,14 +56,14 @@ extension RenderPreview {
         case nil:
             break
         }
-        let worker1 = session("qm-22345678-w1", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
-        let worker2 = session("qm-22345678-w2", "worker-title-work", role: "worker", parent: masterB.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let worker1 = session("qm-22345678-w1", (v10 ? "Worker Title" : "worker-title-work"), role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let worker2 = session("qm-22345678-w2", (v10 ? "Worker Title" : "worker-title-work"), role: "worker", parent: masterB.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker3 = session("qm-22345678-w3", "Worker Title", role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", mode: "tui")
-        let worker4 = session("qm-22345678-w4", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
-        let worker5 = session("qm-22345678-w5", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
-        let worker6 = session("qm-22345678-w6", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh")
+        let worker4 = session("qm-22345678-w4", (v10 ? "Worker Title" : "worker-title-work"), role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let worker5 = session("qm-22345678-w5", (v10 ? "Worker Title" : "worker-title-work"), role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let worker6 = session("qm-22345678-w6", (v10 ? "Worker Title" : "worker-title-work"), role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh")
         let masterC = session("qm-32345678", "Memory Feature v2", role: "master", state: "done", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", sessionClass: "paladin", project: "Questmaster", color: "orange")
-        let workerC = session("qm-32345678-w1", "worker-title-work", role: "worker", parent: masterC.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Questmaster", color: "orange")
+        let workerC = session("qm-32345678-w1", (v10 ? "Worker Title" : "worker-title-work"), role: "worker", parent: masterC.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Questmaster", color: "orange")
         let masterD = session("qm-42345678", "Performance Tuning", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "rogue", project: "Questmaster", color: "orange")
         func feedLine(_ id: String, worker: String, _ kind: WorkerChatLineKind, _ segments: [WorkerChatSegment]) -> WorkerChatLine {
             WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
@@ -83,6 +88,9 @@ extension RenderPreview {
             let cast = feedLine(id(1), worker: worker, .uncut, [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash](x2) [Edit](x4)", .normal)])
             let say = feedLine(id(2), worker: worker, .speech, [WorkerChatSegment(lorem, .normal)])
             let report = feedLine(id(3), worker: worker, .report, [WorkerChatSegment("Used item ", .muted), WorkerChatSegment("[Debriefing Stone]: ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)])
+            if v10, ["qm-32345678-w1", "qm-22345678-w5", "qm-22345678-w6"].contains(worker) {
+                return [status(0, "Working", .working), say]
+            }
             switch worker {
             case "qm-22345678-w1": return [status(0, "Working", .working), say]
             case "qm-22345678-w2": return [report, status(4, "Done", .done)]
@@ -104,7 +112,16 @@ extension RenderPreview {
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls
             )
         }
-        let allGroups = [
+        let v10Groups = [
+            DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
+            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, [pull(97621, author: "alexivison")]), workers: [
+                row(worker1, .worker, [pull(97614, author: "alexivison"), pull(97615)]), row(worker2, .worker, []),
+                row(worker3, .worker, [pull(97631, author: "alexivison"), pull(97632, review: "changes_requested", ci: "failure")]), row(worker4, .worker, []),
+            ]),
+            DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630, author: "john-doe")]), workers: [row(workerC, .worker, [pull(97633), pull(97634, review: "changes_requested", ci: "failure")])]),
+            DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: [row(worker5, .worker, []), row(worker6, .worker, [])]),
+        ]
+        let allGroups = v10 ? v10Groups : [
             DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
             DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(97620 + $0, author: designRows ? "alexivison" : nil) }), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, []), row(worker3, .worker, (1...5).map { pull(97630 + $0, author: "alexivison") }), row(worker4, .worker, [])] + (designRows ? [row(worker5, .worker, [pull(97640)]), row(worker6, .worker, [])] : [])),
             DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630)]), workers: [row(workerC, .worker, [])]),
@@ -188,7 +205,7 @@ extension RenderPreview {
         let pane = cursorEntry.map {
             DashboardPane.make(
                 entry: $0, workerLines: $0.row.kind == .worker ? workerFeed($0.id) : [],
-                workers: $0.row.kind == .master ? (groups.first { $0.id == cursorEntry?.groupID }?.workers ?? []) : [],
+                group: $0.row.kind == .master ? groups.first { $0.id == cursorEntry?.groupID } : nil,
                 conversation: $0.row.kind == .master ? conversation : [],
                 pending: $0.row.kind == .master ? pendingSends.enumerated().map { DashboardPendingSend(id: $0.offset, text: pendingText($0.element), at: now.addingTimeInterval(-Double(pendingSends.count - $0.offset) * 20), state: $0.element) } : [],
                 calendar: calendar
@@ -210,19 +227,21 @@ extension RenderPreview {
         )
         let paneView = DashboardPaneView(
             pane: pane, rendered: cursorEntry.flatMap { rendered[$0.id] }, hasKeys: false, compose: composeBinding,
-            onSelect: { _ in }, onOpenPullRequest: { _ in }
+            onOpenPullRequest: { _ in }
         )
         // The list's width on a page of `pageWidth`, as the real page's layout makes it (the `.rows` part stands alone at 1547 wide).
-        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: true)
+        let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: Double(pageWidth))
+        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown)
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
                 if let session = rendered[entry.id] {
                     DashboardRowView(
-                        entry: entry, rendered: session, isCursor: entry.id == cursorRowID && pullRequestCursor == nil,
-                        pullRequestCursor: entry.id == cursorRowID ? pullRequestCursor : nil,
+                        entry: entry, rendered: session,
+                        variant: DashboardRowVariant(kind: entry.row.kind, inSelectedGroup: entry.groupID == cursorGroupID),
+                        isCursor: entry.id == cursorRowID,
                         groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
-                        textWidth: DashboardLayout.workerTextWidth(listWidth: listWidth),
+                        listWidth: listWidth,
                         followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
                         onClick: { _, _ in }, onOpenPullRequest: { _ in }
                     )
@@ -238,12 +257,16 @@ extension RenderPreview {
                 rowViews.padding(DashboardLayout.inset).background(AppPalette.window.swiftUI)
             case .page:
                 HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
-                    DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
+                    if sidebarShown {
+                        DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
+                    }
                     VStack(alignment: .leading, spacing: 0) {
                         DashboardSummaryBar(store: dashboardStore, summary: page.summary)
                             .padding(.bottom, DashboardLayout.summaryBarGap)
                         rowViews
                     }
+                    .frame(width: listWidth, alignment: .topLeading)
+                    .clipped()
                     paneView
                 }
                 .padding(DashboardLayout.inset)

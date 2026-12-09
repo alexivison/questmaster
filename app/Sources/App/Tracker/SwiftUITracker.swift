@@ -1472,6 +1472,8 @@ struct TrackerPlateTitleRow: View {
     let color: NSColor
     /// Where the title must end at the latest, short of something else on the strip (the worker item's TUI badge); nil for the layout's own end.
     var titleEnd: CGFloat?
+    /// The tracker's plates cast a soft shadow under the title; the Battle Report's flat ones do not.
+    var castsShadow = true
 
     var body: some View {
         let timeWidth = TrackerPlateTextLayout.timeWidth(for: time)
@@ -1484,7 +1486,7 @@ struct TrackerPlateTitleRow: View {
                 x: layout.titleX,
                 width: max(titleWidth, 0),
                 baseline: layout.titleBaseline,
-                castsShadow: true
+                castsShadow: castsShadow
             )
             if !time.isEmpty {
                 TrackerPlateLine(

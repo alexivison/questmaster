@@ -53,11 +53,6 @@ public struct DashboardRow: Equatable, Identifiable {
 
     /// The pill's text: model and effort, `·` between.
     public var runtimeLabel: String { runtime.joined(separator: " \u{00B7} ") }
-
-    /// The row as the page's keys see it: a stop of the cursor with the links of its pull requests, all of which it draws.
-    var navRow: DashboardNavRow {
-        DashboardNavRow(id: id, isMaster: kind == .master, pullRequestURLs: pullRequests.map(\.url))
-    }
 }
 
 /// A master's row and its workers' rows under it.
@@ -76,6 +71,18 @@ public struct DashboardGroup: Equatable, Identifiable {
     }
 
     public var rows: [DashboardRow] { [master] + workers }
+
+    /// Every pull request of the group, the master's and its workers', in the Watcher's sort order, each tagged with the session whose it is
+    /// (its title and agent, as the Watcher tags a master's rows with the worker that watches them). The pane lists these.
+    public var allPullRequests: [PullRequestDisplayRow] {
+        PullRequestDisplayRow.sorted(rows.flatMap { row in
+            let tag = PullRequestWatcherTag(
+                title: row.session.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? row.id : row.session.title,
+                agent: row.session.agent
+            )
+            return row.pullRequests.map { $0.labelled(by: tag) }
+        })
+    }
 }
 
 /// A row as the list draws it: one stop of the cursor, standing in its group (a master's row and its workers').
@@ -85,15 +92,21 @@ public struct DashboardRowEntry: Equatable, Identifiable {
     public let groupID: String
     public let isFirstInGroup: Bool
     public let isLastInGroup: Bool
+    /// How many workers the group lists: a master's header shows it.
+    public let workerCount: Int
+    /// Whether the master's row is the one directly above this row: it is the group's first worker.
+    public let followsMaster: Bool
 
     public var id: String { row.id }
 
-    public init(row: DashboardRow, projectName: String, groupID: String, isFirstInGroup: Bool, isLastInGroup: Bool) {
+    public init(row: DashboardRow, projectName: String, groupID: String, isFirstInGroup: Bool, isLastInGroup: Bool, workerCount: Int = 0, followsMaster: Bool = false) {
         self.row = row
         self.projectName = projectName
         self.groupID = groupID
         self.isFirstInGroup = isFirstInGroup
         self.isLastInGroup = isLastInGroup
+        self.workerCount = workerCount
+        self.followsMaster = followsMaster
     }
 }
 
@@ -114,15 +127,17 @@ public struct DashboardPage: Equatable {
     public var masterIDs: [String] { groups.map(\.id) }
     /// Every row of every group, in page order: the sessions list's cursor stops.
     public var rowIDs: [String] { groups.flatMap { $0.rows.map(\.id) } }
-    /// The same stops as the navigator takes them: which are masters', and the pull requests each draws.
-    public var navRows: [DashboardNavRow] { groups.flatMap { $0.rows.map(\.navRow) } }
+    /// The same stops as the navigator takes them: which are masters', and the group each stands in.
+    public var navRows: [DashboardNavRow] {
+        groups.flatMap { group in group.rows.map { DashboardNavRow(id: $0.id, isMaster: $0.kind == .master, groupID: group.id) } }
+    }
     /// The rows in page order, each with its group's name and place in it, which is what the list draws.
     public var entries: [DashboardRowEntry] {
         groups.flatMap { group in
             group.rows.enumerated().map { index, row in
                 DashboardRowEntry(
                     row: row, projectName: group.projectName, groupID: group.id,
-                    isFirstInGroup: index == 0, isLastInGroup: index == group.rows.count - 1
+                    isFirstInGroup: index == 0, isLastInGroup: index == group.rows.count - 1, workerCount: group.workers.count, followsMaster: index == 1
                 )
             }
         }

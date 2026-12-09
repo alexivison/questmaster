@@ -585,8 +585,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             toggleDashboard()
         case .jump(let sessionID):
             attachSession(sessionID)
-        case .openPullRequest(let url):
-            NSWorkspace.shared.open(url)
         }
     }
 

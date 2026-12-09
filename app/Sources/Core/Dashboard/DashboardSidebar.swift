@@ -92,12 +92,12 @@ public struct DashboardSidebar: Equatable {
     }
 }
 
-/// When the sidebar shows. The page's width decides, in one place: below `minPageWidth` the list would be left too narrow for its pull
-/// request column, so the sidebar hides and its keys step aside (`DashboardStore.setSidebarShown`).
+/// When the sidebar shows. The page's width decides, in one place: below `minPageWidth` the list would be left narrower than its rows with
+/// pull requests need (`DashboardPageGeometry.minListWidth`), so the sidebar hides and its keys step aside (`DashboardStore.setSidebarShown`).
 public enum DashboardSidebarVisibility {
-    /// The page's width from which the sidebar shows: the sidebar, the list (500 at least) and the detail pane, with the page's insets
-    /// and gaps, fit.
-    public static let minPageWidth: Double = 1400
+    /// The page's width from which the sidebar shows: the sidebar, the list at its minimum and the detail pane, with the page's insets and
+    /// gaps, fit.
+    public static var minPageWidth: Double { DashboardPageGeometry.minPageWidthWithSidebar }
 
     public static func shows(pageWidth: Double) -> Bool {
         pageWidth >= minPageWidth
