@@ -1222,7 +1222,7 @@ struct TrackerPortraitOnly: View {
 
     /// A master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`); a worker's are its plate's.
     private var artwork: TrackerPlateArtwork {
-        isMaster ? TrackerPlateDesign.panelPortrait : WorkerPlateDesign.artwork(plateWidth: WorkerPlateDesign.discDiameter + WorkerPlateDesign.discColumn)
+        isMaster ? TrackerPlateDesign.panelPortrait : WorkerPlateDesign.portraitArtwork
     }
     /// The disc's outer edge in the artwork's coordinates: where the portrait's frame starts, and how wide it is before scaling.
     private var discFrame: CGRect { artwork.discEdge.boundingRect }
