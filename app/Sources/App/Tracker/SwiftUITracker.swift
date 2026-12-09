@@ -228,7 +228,8 @@ struct TrackerRootView: View {
     let store: RuntimeStore
     let navigation: NavigationStore
     var onEffect: (TrackerEffect) -> Bool
-    /// The terminal page, which the tracker is on: its live times stop their clock while the Battle Report covers it.
+    /// The terminal page, which the tracker is on. While the Battle Report covers it, the tracker holds its projection and catches
+    /// up when the page shows again (`runtimeChanged`).
     private let page: PageVisibility
 
     private let keyboardBridge: TrackerKeyboardBridge?
@@ -247,6 +248,8 @@ struct TrackerRootView: View {
     @State private var trackerProjection: TrackerRenderProjection
     @State private var currentTerminalSessionID: String?
     @State private var runtimeObservation: RuntimeStoreObservation?
+    @State private var pageObservation: PageVisibilityObservation?
+    @State private var followedSessionID: String?
     @State private var avatarStage = TrackerAvatarStage()
 
     init(
@@ -470,39 +473,47 @@ struct TrackerRootView: View {
         guard runtimeObservation == nil else {
             return
         }
-        var lastCurrentSessionID = store.currentTerminalSessionID
-        runtimeObservation = store.observe {
-            let previousRows = trackerProjection.selectableRows
-            let snapshot = store.snapshot
-            if connection != snapshot.connection {
-                connection = snapshot.connection
-            }
-            currentTerminalSessionID = store.currentTerminalSessionID
-            updateTrackerProjection(snapshot: snapshot)
-            feedAvatar()
-            let rows = trackerProjection.selectableRows
-            commandState.recoverStaleSelection(previousRows: previousRows, rows: rows, currentTerminalSessionID: store.currentTerminalSessionID)
+        followedSessionID = store.currentTerminalSessionID
+        runtimeObservation = store.observe { runtimeChanged() }
+        pageObservation = page.onShow { runtimeChanged() }
+    }
 
-            // The highlight should follow the active session by any path -- a click already
-            // sets selectedID itself, but a keyboard/menu-driven switch (e.g. Cmd+N) only
-            // ever changes store.currentTerminalSessionID, so resync here too. Gated on the
-            // active session actually changing, so arrow-key browsing of a different row
-            // survives an unrelated snapshot refresh.
-            let currentSessionID = store.currentTerminalSessionID
-            if let resyncID = TrackerSelection.followCurrentSessionID(
-                previousCurrentSessionID: lastCurrentSessionID,
-                currentSessionID: currentSessionID,
-                sessions: rows
-            ) {
-                commandState.select(resyncID)
-                lastCurrentSessionID = currentSessionID
-            } else if currentSessionID == nil || currentSessionID == lastCurrentSessionID {
-                // A newly spawned session's row may not exist in `rows` yet on the tick the
-                // ID first changes -- don't advance here, so the next snapshot (once the row
-                // appears) still sees the ID as "changed" and resyncs instead of silently
-                // giving up.
-                lastCurrentSessionID = currentSessionID
-            }
+    /// A runtime update while the terminal page shows, or the catch-up when it starts to show again: the tracker held its projection
+    /// while the Battle Report covered it, and takes the latest snapshot at once, before the page's first frame.
+    private func runtimeChanged() {
+        guard page.isShowing else {
+            return
+        }
+        let previousRows = trackerProjection.selectableRows
+        let snapshot = store.snapshot
+        if connection != snapshot.connection {
+            connection = snapshot.connection
+        }
+        currentTerminalSessionID = store.currentTerminalSessionID
+        updateTrackerProjection(snapshot: snapshot)
+        feedAvatar()
+        let rows = trackerProjection.selectableRows
+        commandState.recoverStaleSelection(previousRows: previousRows, rows: rows, currentTerminalSessionID: store.currentTerminalSessionID)
+
+        // The highlight should follow the active session by any path -- a click already
+        // sets selectedID itself, but a keyboard/menu-driven switch (e.g. Cmd+N) only
+        // ever changes store.currentTerminalSessionID, so resync here too. Gated on the
+        // active session actually changing, so arrow-key browsing of a different row
+        // survives an unrelated snapshot refresh.
+        let currentSessionID = store.currentTerminalSessionID
+        if let resyncID = TrackerSelection.followCurrentSessionID(
+            previousCurrentSessionID: followedSessionID,
+            currentSessionID: currentSessionID,
+            sessions: rows
+        ) {
+            commandState.select(resyncID)
+            followedSessionID = currentSessionID
+        } else if currentSessionID == nil || currentSessionID == followedSessionID {
+            // A newly spawned session's row may not exist in `rows` yet on the tick the
+            // ID first changes -- don't advance here, so the next snapshot (once the row
+            // appears) still sees the ID as "changed" and resyncs instead of silently
+            // giving up.
+            followedSessionID = currentSessionID
         }
     }
 
@@ -516,6 +527,8 @@ struct TrackerRootView: View {
     private func removeRuntimeObservation() {
         runtimeObservation?.cancel()
         runtimeObservation = nil
+        pageObservation?.cancel()
+        pageObservation = nil
         keyboardBridge?.handler = nil
     }
 

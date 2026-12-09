@@ -58,8 +58,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         store: dashboardStore,
         client: { [weak self] in self?.workerFeedClient }
     )
-    /// Which page shows (`MainSplitView.pages`): the live times on a page that is hidden stop their clock.
+    /// Which page shows. While the Battle Report covers the terminal page, the tracker, the Worker Log and the Watcher read nothing and
+    /// catch up when it shows again (`catchUpTerminalPage`).
     private let shellPages = ShellPages()
+    private var terminalPageObservation: PageVisibilityObservation?
     private lazy var shellWindowController = ShellWindowController(
         runtimeStore: runtimeStore,
         workerChatStore: workerChatStore,
@@ -328,6 +330,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         }
         shellHandles = handles
         handles.window.delegate = self
+        terminalPageObservation = shellPages.terminal.onShow { [weak self] in
+            self?.catchUpTerminalPage()
+        }
 
         handles.splitView.onDockFractionCommitted = { [weak self] fraction in
             guard let self else {
@@ -635,12 +640,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         )
     }
 
+    /// The terminal page starts to show: the Worker Log and the Watcher read what moved while the Battle Report covered them, from the
+    /// cursors they kept. The tracker catches up on the same signal (`TrackerRootView.runtimeChanged`).
+    private func catchUpTerminalPage() {
+        syncWorkerChat()
+        syncPullRequests()
+    }
+
     private func syncWorkerChat() {
         let sessionID = runtimeStore.currentTerminalSessionID
+        let reads = shellPages.dockReads(panelOpen: isChatDockOpen)
         workerChatController.sync(
             selectedSessionID: sessionID,
-            sessions: isChatDockOpen ? runtimeStore.snapshot.tracker.repos.flatMap(\.sessions) : [],
-            isVisible: isChatDockOpen
+            sessions: reads ? runtimeStore.snapshot.tracker.repos.flatMap(\.sessions) : [],
+            isVisible: reads
         )
     }
 
@@ -661,7 +674,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         pullRequestController.sync(
             selectedSessionID: runtimeStore.currentTerminalSessionID,
             sessions: runtimeStore.snapshot.tracker.repos.flatMap(\.sessions),
-            isVisible: dockPanels.top
+            isVisible: shellPages.dockReads(panelOpen: dockPanels.top)
         )
     }
 

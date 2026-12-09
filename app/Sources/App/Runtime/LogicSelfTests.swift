@@ -123,6 +123,7 @@ enum LogicSelfTests {
         ("testDurationClockHasOneTimerWhateverTheSubscribers", testDurationClockHasOneTimerWhateverTheSubscribers),
         ("testOnlyLiveElapsedTimesSubscribeToTheDurationClock", testOnlyLiveElapsedTimesSubscribeToTheDurationClock),
         ("testAHiddenPagesLiveTimesStopTheClockAndAreCurrentWhenItShows", testAHiddenPagesLiveTimesStopTheClockAndAreCurrentWhenItShows),
+        ("testTheTrackerHoldsWhileItsPageIsHiddenAndCatchesUpOnShow", testTheTrackerHoldsWhileItsPageIsHiddenAndCatchesUpOnShow),
         ("testSelectedSessionPanelNamesTheAttachedSessionsProject", testSelectedSessionPanelNamesTheAttachedSessionsProject),
         ("testSelectedSessionPanelFrameKeepsItsRoundedCorners", testSelectedSessionPanelFrameKeepsItsRoundedCorners),
         ("testSelectedSessionPanelFadesItsIconInWhenTheSessionChanges", testSelectedSessionPanelFadesItsIconInWhenTheSessionChanges),
@@ -1471,6 +1472,73 @@ enum LogicSelfTests {
         page.setShowing(true)
         try pumpOneMainRunLoopTurn()
         try expect(!clock.isRunning, "a page that shows with no live time on it should not start the clock")
+    }
+
+    /// While the Battle Report covers the terminal page the tracker takes no update, and it is current on the first frame after the
+    /// page shows: what it draws then is what a tracker that never held draws for the same store.
+    private static func testTheTrackerHoldsWhileItsPageIsHiddenAndCatchesUpOnShow() throws {
+        func update(_ title: String) -> RuntimeUpdate {
+            let sessions = [TrackerSession(id: "master-0", title: title, repoName: "Repo", repoColor: "indigo", sessionClass: "", agent: "codex", role: "master", state: "idle")]
+            return RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", color: "indigo", sessions: sessions)]))
+        }
+        let store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "master-0")
+        store.apply(update("Alpha"))
+        let size = CGSize(width: 340, height: 500)
+        func tracker(page: PageVisibility) -> (NSHostingView<AnyView>, HeadlessWindow) {
+            let root = TrackerRootView(
+                store: store,
+                navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
+                page: page,
+                newSessionPresenter: NewSessionSheetPresenter(),
+                destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
+            )
+            .frame(width: size.width, height: size.height)
+            .background(AppPalette.window.swiftUI)
+            let view = NSHostingView(rootView: AnyView(root))
+            view.frame = NSRect(origin: .zero, size: size)
+            let window = HeadlessWindow(size: size, scale: 1)
+            window.contentView = view
+            window.show()
+            return (view, window)
+        }
+        func pixels(_ view: NSView) throws -> Data {
+            guard let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            ) else {
+                throw TestFailure("could not make a bitmap")
+            }
+            bitmap.size = size
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            guard let data = bitmap.tiffRepresentation else {
+                throw TestFailure("could not read the tracker's pixels")
+            }
+            return data
+        }
+        let page = PageVisibility(isShowing: true)
+        let (held, heldWindow) = tracker(page: page)
+        defer { heldWindow.close() }
+        try pumpOneMainRunLoopTurn()
+        let before = try pixels(held)
+
+        page.setShowing(false)
+        held.isHidden = true
+        store.apply(update("Bravo"))
+        try pumpOneMainRunLoopTurn()
+        held.isHidden = false
+        try expect(try pixels(held) == before, "a tracker whose page is hidden should not take an update")
+
+        held.isHidden = true
+        page.setShowing(true)
+        held.isHidden = false
+        // The very next frame: no run-loop turn between the show and the pixels.
+        let caughtUp = try pixels(held)
+        let (fresh, freshWindow) = tracker(page: PageVisibility(isShowing: true))
+        defer { freshWindow.close() }
+        try pumpOneMainRunLoopTurn()
+        let reference = try pixels(fresh)
+        try expect(caughtUp != before, "the tracker should draw the held update on the first frame after the page shows")
+        try expect(caughtUp == reference, "the first frame after the page shows should be what a tracker that never held draws")
     }
 
     /// The cast bar's inside runs in Core Animation: a learned duration gets one linear fill to full at the typical
