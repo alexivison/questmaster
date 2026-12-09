@@ -1,6 +1,7 @@
 package state
 
 import (
+	"encoding/json"
 	"os"
 	"reflect"
 	"strings"
@@ -212,5 +213,70 @@ func TestHandoffResetKeepsTheConversationSignal(t *testing.T) {
 	ss, err := LoadSessionStateAt(root, id)
 	if err != nil || !ss.Panes["agent"].ConversationAt.Equal(conversationAt(3)) {
 		t.Fatalf("after the reset: %+v, %v", ss.Panes["agent"].ConversationAt, err)
+	}
+}
+
+func TestConversationDropsClaudeWrappers(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	id := "qm-conv"
+	paste := func(text string) string {
+		return "<pasted_content id=\"c7f2\">\n" + text + "\n</pasted_content id=\"c7f2\">"
+	}
+	report := "<cross-session-message from-name=\"Questmaster\">\n[WORKER:qm-9] done\n</cross-session-message>"
+
+	// Recording unwraps a user entry's paste and leaves an agent entry alone.
+	if err := RecordConversationAt(t.Context(), root, id, ConversationEntry{Role: ConversationRoleUser, Text: paste("first\n\nsecond"), At: conversationAt(1)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordConversationAt(t.Context(), root, id, ConversationEntry{Role: ConversationRoleAgent, Text: "quoting " + paste("x"), At: conversationAt(2)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordConversationAt(t.Context(), root, id, ConversationEntry{Role: ConversationRoleUser, Text: paste(" \n"), At: conversationAt(3)}); err == nil {
+		t.Fatal("an empty paste was recorded")
+	}
+	// Lines written before the unwrap existed are cleaned when served.
+	old := []ConversationEntry{
+		{Role: ConversationRoleUser, Text: paste("old paste"), At: conversationAt(4)},
+		{Role: ConversationRoleUser, Text: report, At: conversationAt(5)},
+		{Role: ConversationRoleUser, Text: "typed " + paste("beside"), At: conversationAt(6)},
+		{Role: ConversationRoleUser, Text: paste(" \n"), At: conversationAt(7)},
+		{Role: ConversationRoleUser, Text: "plain", At: conversationAt(8)},
+	}
+	var lines strings.Builder
+	for _, e := range old {
+		data, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines.Write(data)
+		lines.WriteByte('\n')
+	}
+	f, err := os.OpenFile(SessionConversationLogPath(root, id), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(lines.String()); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	entries, _, err := ReadConversationAt(root, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, e.Role+": "+e.Text)
+	}
+	want := []string{
+		"user: first\n\nsecond",
+		"agent: quoting " + paste("x"),
+		"user: old paste",
+		"user: typed beside",
+		"user: plain",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("served entries = %q, want %q", got, want)
 	}
 }

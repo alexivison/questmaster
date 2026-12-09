@@ -12,6 +12,9 @@ activity code (Go or Swift) can see it, and an old app is unaffected.
 - `state.RecordConversationAt` appends the line, then moves `PaneState.ConversationAt` forward (to the entry's time, or
   just past the last one for an older entry), under the state lock. It changes nothing else in the state, so a prompt never
   alters a plate, narration, `last_message` or attention time. `ResetHandoffActivity` keeps `ConversationAt`.
+- `RecordConversationAt` unwraps a user entry's paste (an empty result is refused), and `ReadConversationAt` unwraps and
+  drops by the same rules when it serves, so a line recorded with a wrapper or as a cross-session message before that
+  shows clean or not at all. Agent entries are never touched.
 - Text is redacted (`redactCredentials`), then cut by `state.CapConversationText` to `ConversationEntryRunes` (32,000: the
   `last_message` and `session.send` caps) with `...`. Line breaks are kept.
 
@@ -29,6 +32,14 @@ One path for Claude, Codex and Pi, run after the hook's own state write (like th
   drops `[FROM:]`, `[MASTER:]`, `[WORKER…]`, `[PR …]` text, the relay-file pointers (`Message available at`, `Worker report
   available at`, `Read and follow the instructions in`) and `<task-notification>`. Each generator's package tests assert its
   output classifies as automated (`message`, `workeralert`, `prstatus`): add one for any new text Questmaster types into an agent.
+- Claude Code wraps what it hands the `UserPromptSubmit` hook in tags, and `internal/conversation` looks through both. A
+  bracketed paste (the app's send field pastes into a Claude TUI) arrives as `<pasted_content id="X">`, a newline, the
+  text, a newline, `</pasted_content id="X">` (the closing tag repeats the id), whole or beside the user's own typed text.
+  `conversation.UnwrapPaste` replaces each matching pair with its trimmed inner text and leaves an unmatched or malformed
+  tag alone; `Classify` classifies the unwrapped text, so a Questmaster tag inside a paste is still automated. A message
+  from another session (a worker report, a peer message, an alert) arrives as `<cross-session-message from-name="…">`
+  … `</cross-session-message>`: `conversation.IsCrossSessionMessage` makes `Classify` call it automated whatever it
+  holds, tagged or not, since it is never what the user typed.
 - The user's own long or multi-line send reaches a Codex or Pi TUI as `My message is in <file>` (`conversation.UserPointer`).
   The hook reads that file (`conversation.ReadPointerFile`: absolute, a regular file named `qm-relay-*.md`, at most
   256 KiB) and records its text, so there is one source and no send-time copy. A missing file records nothing.

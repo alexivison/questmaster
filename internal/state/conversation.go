@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/alexivison/questmaster/internal/conversation"
 )
 
 // A session's conversation is what its user and its agent said to each other: the user's own
@@ -68,7 +70,8 @@ func RecordConversation(ctx context.Context, id string, entry ConversationEntry)
 // pane's ConversationAt forward (to the entry's time, or just past the last one when the
 // entry is older), under the state lock. It changes nothing else in the
 // state: the entry is no activity, no chat entry and no message. The entry's text is stored
-// as given (see CapConversationText); an empty text or an unknown role is refused. A deadline
+// as given (see CapConversationText), except that a user entry loses the paste wrapper
+// Claude Code puts around a paste (conversation.UnwrapPaste); an empty text or an unknown role is refused. A deadline
 // on ctx bounds the wait for the lock.
 func RecordConversationAt(ctx context.Context, root, id string, entry ConversationEntry) error {
 	if !IsValidSessionID(id) {
@@ -79,6 +82,9 @@ func RecordConversationAt(ctx context.Context, root, id string, entry Conversati
 	}
 	if entry.Role != ConversationRoleUser && entry.Role != ConversationRoleAgent {
 		return fmt.Errorf("invalid conversation role %q", entry.Role)
+	}
+	if entry.Role == ConversationRoleUser {
+		entry.Text = conversation.UnwrapPaste(entry.Text)
 	}
 	if strings.TrimSpace(entry.Text) == "" {
 		return errors.New("empty conversation text")
@@ -138,6 +144,20 @@ func ReadConversationAt(root, id string, limit int) (entries []ConversationEntry
 		}
 		all = append(all, part...)
 	}
+	// Entries recorded before the hook looked through Claude Code's wrappers show clean too: a
+	// paste wrapper goes, and a user entry that is no user's words (a cross-session message
+	// from a worker or peer) drops.
+	unwrapped := all[:0]
+	for _, e := range all {
+		if e.Role == ConversationRoleUser {
+			if conversation.Classify(e.Text).Kind == conversation.Automated {
+				continue
+			}
+			e.Text = strings.TrimSpace(conversation.UnwrapPaste(e.Text))
+		}
+		unwrapped = append(unwrapped, e)
+	}
+	all = unwrapped
 	sort.SliceStable(all, func(i, j int) bool { return all[i].At.Before(all[j].At) })
 	type key struct {
 		role, text string
