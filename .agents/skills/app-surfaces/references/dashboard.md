@@ -227,7 +227,11 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 - **Data.** `DashboardStore` (Core) keeps one `WorkerChatStore` and one `PullRequestStore` per master, so cursors, the hidden-worker
   budget, revisions and retries are the Worker Log's and the Watcher's own. Nothing is read, and the page is not rebuilt, while it is
   hidden; showing it reads what moved since. `DashboardController` (App) only runs the requests. A worker's lines come from its own
-  last `WorkerChatStore.recentRecordLimit` records, so a busy sibling cannot fold into them.
+  last `WorkerChatStore.recentRecordLimit` records, so a busy sibling cannot fold into them. The per-master feed stores are `recordsOnly` (they keep
+  the capped records and build none of the Worker Log's line history). Each rebuild keeps a worker's lines until its master's records or names
+  (`WorkerChatStore.recordsRevision`), the Action ticks or the calendar day change, and a master's plain message until its source text does
+  (`DashboardRebuildCaches`). A feed or pull-request reply that changed nothing marks nothing; replies that did share one rebuild per run-loop turn
+  (`flushPendingRebuild`), while a `sync` still rebuilds at once.
 - **Geometry** is `DashboardLayout`; pieces in `DashboardPieces.swift`. The design frames are the v6 set (full view, master and worker items,
   master and worker detail views); the visuals are still being polished, so change numbers in `DashboardLayout` only.
 - **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). Left, display only: `N sessions` in `textMeta`

@@ -301,6 +301,7 @@ struct DashboardTests {
             entry(2, "w1", "thinking", "hidden"),
             entry(3, "w2", "action", "Bash"),
         ]), for: requests.feeds[0])
+        store.flushPendingRebuild()
         let workers = store.page.groups[0].workers
         expect(workers[0].lines.map(\.time) == ["09:00", "09:00", "09:00"], "w1 shows its status, its message and its thinking, got \(workers[0].lines.map(\.time))")
         expect(workers[0].lines.map { $0.segments.map(\.text).joined() } == ["Started [Working]", "on it", "hidden"], "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers[0].lines.map { $0.segments.map(\.text).joined() })")
@@ -314,6 +315,7 @@ struct DashboardTests {
         let requests = store.sync(repos: repos, isVisible: true)
         expect(requests.pullRequests.count == 1, "one read for the master")
         _ = store.apply([pr(7, watchers: [("m", "2026-12-01T10:00:00Z"), ("w1", "2026-12-02T10:00:00Z")])], for: requests.pullRequests[0])
+        store.flushPendingRebuild()
         expect(store.page.groups[0].workers[0].pullRequests.map(\.pullRequest.number) == [7], "the newest watcher has the PR")
         expect(store.page.groups[0].master.pullRequests.isEmpty, "and the other has not")
     }
@@ -385,6 +387,7 @@ struct DashboardTests {
             entry(1, "w", "thinking", "pondering"),
             entry(2, "w", "action", "Bash"),
         ]), for: requests.feeds[0])
+        store.flushPendingRebuild()
         func texts() -> [String] { store.page.groups[0].workers[0].lines.map { $0.segments.map(\.text).joined() } }
         expect(texts().count == 3 && texts()[0] == "hello" && texts()[1] == "pondering", "nothing ticked: the message, the thinking and the cast, got \(texts())")
         store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
@@ -662,6 +665,7 @@ struct DashboardTests {
             pr(3, watchers: [("w2", "2026-12-01T10:00:00Z")]),
         ]
         _ = store.apply(rows, for: requests.pullRequests[0])
+        store.flushPendingRebuild()
         let pane = store.pane
         expect(pane?.pullRequestCount == 3, "the pane counts every pull request of the group, got \(String(describing: pane?.pullRequestCount))")
         let tags = pane?.pullRequests.map { $0.watcherTags.map(\.title) }
@@ -761,6 +765,7 @@ struct DashboardTests {
         let requests = store.sync(repos: group(masters: ["m"], workers: ["w1"], rev: "r1"), isVisible: true)
         let rows = (1...5).map { pr($0, watchers: [("m", "2026-12-01T10:00:00Z")]) } + [pr(9, watchers: [("w1", "2026-12-01T10:00:00Z")])]
         _ = store.apply(rows, for: requests.pullRequests[0])
+        store.flushPendingRebuild()
         let master = store.page.groups[0].master
         expect(master.pullRequests.count == 5, "the row keeps every pull request it owns, got \(master.pullRequests.count)")
         expect(store.pane?.pullRequestCount == 6 && store.pane?.pullRequests.count == 6, "the master's pane lists all five and its worker's one")
@@ -858,6 +863,7 @@ struct DashboardTests {
         }
         let before = store.revision
         _ = store.receive(WorkerFeedPayload(entries: [entry(100, "w1", "say", "newer")]), for: requests.feeds[0])
+        store.flushPendingRebuild()
         expect(store.revision > before, "a read bumps the revision, so the pane redraws")
         store.navigator.update(rows: [], attachedSessionID: nil)
         expect(store.pane == nil, "an empty page has no pane")

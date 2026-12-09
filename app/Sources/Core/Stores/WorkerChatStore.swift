@@ -46,6 +46,10 @@ public struct WorkerFeedRequest: Equatable {
 /// the dock just opened, a worker changed, or the last response said `has_more`. At most one
 /// request is in flight; a change that arrives meanwhile is picked up by the next one.
 ///
+/// A store made `recordsOnly` keeps the cursors and the bounded records and serves `recentLines`, but builds none of the history
+/// above: `lines` stays empty. The Dashboard's per-master stores are these, since it draws a worker's newest few lines from the
+/// records and never the Worker Log's history.
+///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
 public final class WorkerChatStore {
@@ -103,6 +107,10 @@ public final class WorkerChatStore {
     /// The cut lines the user opened, by line id. In memory only; an id leaves the set with its line.
     public private(set) var openedLineIDs: Set<String> = []
 
+    /// Counts the changes `recentLines` depends on: records arriving, trimmed or dropped, the workers' names and agents, and a reset.
+    /// A reader that keeps `recentLines` output compares this to know when to ask again. Not tracked: reading it observes nothing.
+    @ObservationIgnored public private(set) var recordsRevision = 0
+    @ObservationIgnored private let recordsOnly: Bool
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let homeDirectory: String
     @ObservationIgnored private let saveFullTranscript: (Bool) -> Void
@@ -138,13 +146,15 @@ public final class WorkerChatStore {
     @ObservationIgnored private var pullWanted = false
     @ObservationIgnored private var inFlight = false
 
-    /// `homeDirectory` is the folder every line shows as `~`.
+    /// `homeDirectory` is the folder every line shows as `~`. `recordsOnly` is explained on the type.
     public init(
         calendar: Calendar = .autoupdatingCurrent,
         homeDirectory: String = NSHomeDirectory(),
         isFullTranscript: Bool = false,
+        recordsOnly: Bool = false,
         saveFullTranscript: @escaping (Bool) -> Void = { _ in }
     ) {
+        self.recordsOnly = recordsOnly
         self.calendar = calendar
         self.homeDirectory = homeDirectory
         self.isFullTranscript = isFullTranscript
@@ -454,6 +464,7 @@ public final class WorkerChatStore {
         allLines = []
         openedLineIDs = []
         generation += 1
+        recordsRevision &+= 1
         cursors = [:]
         thinkingCursors = [:]
         records = []
@@ -490,11 +501,13 @@ public final class WorkerChatStore {
     }
 
     private func merge(_ entries: [WorkerFeedEntry]) {
+        var changed = false
         for entry in entries {
             guard let timestamp = Self.parseTimestamp(entry.timestamp),
                   let kind = Self.recordKind(for: entry) else {
                 continue
             }
+            changed = true
             if let title = entry.workerTitle, !title.isEmpty {
                 feedNames[entry.workerID] = title
             }
@@ -507,13 +520,24 @@ public final class WorkerChatStore {
             ))
             nextSequence += 1
         }
+        // Entries that were all skipped (no kind, no time) leave the records as they were.
+        guard changed else {
+            return
+        }
         records.sort { ($0.timestamp, $0.sequence) < ($1.timestamp, $1.sequence) }
         rebuild()
     }
 
     private func rebuild() {
+        recordsRevision &+= 1
         let names = feedNames.merging(trackerNames) { _, tracker in tracker }
         let filterChanged = refreshWorkers(names: names)
+        if recordsOnly {
+            trimRecords()
+            updateReadNotice()
+            refreshTag()
+            return
+        }
         let visible = records.filter { agents[$0.workerID] != nil }
         var visibleKept = Array(visible.suffix(Self.maxRecords))
         let hiddenKept = Array(records.filter { agents[$0.workerID] == nil }.suffix(Self.trimTarget))
@@ -538,6 +562,16 @@ public final class WorkerChatStore {
         pruneOpenedLines()
         updateReadNotice()
         refreshTag()
+    }
+
+    /// The bounded history of a `recordsOnly` store: the same record caps as `rebuild`, with no line trim, since there are no lines.
+    private func trimRecords() {
+        let visible = records.filter { agents[$0.workerID] != nil }
+        let hidden = records.filter { agents[$0.workerID] == nil }
+        guard visible.count > Self.maxRecords || hidden.count > Self.trimTarget else {
+            return
+        }
+        records = (visible.suffix(Self.maxRecords) + hidden.suffix(Self.trimTarget)).sorted { ($0.timestamp, $0.sequence) < ($1.timestamp, $1.sequence) }
     }
 
     /// Brings `workers` up to date with the tracker and falls back to All when the selected worker is gone. Returns

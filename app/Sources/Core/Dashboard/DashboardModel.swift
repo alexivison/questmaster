@@ -165,11 +165,13 @@ public enum DashboardModel {
     /// - `repos`: the tracker's, whose order the groups follow. A worker whose master the tracker does not list has no group.
     /// - `pullRequests`: every row any master's read returned; a PR two reads both returned counts once.
     /// - `workerLines`: each worker's newest feed lines (those `excludedActions` leaves), oldest first, by worker id.
+    /// - `plainMessage`: a master's message source as plain text, given the master's id; the store passes one that remembers the last.
     public static func build(
         repos: [TrackerRepo],
         pullRequests: [PullRequestRow],
         workerLines: [String: [WorkerChatLine]],
-        calendar: Calendar = .autoupdatingCurrent
+        calendar: Calendar = .autoupdatingCurrent,
+        plainMessage: (_ masterID: String, _ source: String) -> String = { DashboardPlainText.strip($1) }
     ) -> DashboardPage {
         let sessions = repos.flatMap(TrackerShellSection.plateSessions(in:))
         let masters = repos.flatMap { repo in
@@ -190,7 +192,7 @@ public enum DashboardModel {
                 master: DashboardRow(
                     session: master,
                     kind: .master,
-                    message: DashboardPlainText.strip(masterSource(of: master)),
+                    message: plainMessage(master.id, masterSource(of: master)),
                     messageIsFinal: master.lastMessage?.isFinal ?? false,
                     runtime: runtime(of: master),
                     pullRequests: pullRows(for: master)
