@@ -104,7 +104,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     (`DashboardChat.unmatched`: a user entry with the same words, ignoring spacing, from the send's time on, one entry per send) the bubble is
     that entry and its receipt is the daemon's: *queued* (`queued` and no `taken_at`: the agent was mid-turn, so it waits) or *taken*
     (`taken_at`). An entry with neither (a daemon before receipts) shows no mark: nothing is claimed. The mark is words in `AppFonts.chatTime`
-    before the time under the bubble, `line` grey (`DashboardChatEntryView`); only a refusal takes a colour, through `statusKind`. At most
+    before the time under the bubble, `line` grey (`DashboardChatEntryView`); only a refusal takes a colour, through `statusKind`. The bubble's text is dimmer while the message is not sent, as Claude Code's TUI dims one it has not taken: `DashboardReceipt.dimsText` (Core; *sending*, *held* and *not sent*) maps to `textMeta` instead of the body step `textBody` (`DashboardChatDesign.theme(for:dimmed:)`, Markdown inside dims with it), and *sent*, *queued* and *taken* are full. No fade: the bubble is rebuilt when the conversation holds the message. At most
     `DashboardCompose.maxPending` (8) bubbles a chat; opening the page drops delivered sends the conversation never held. A worker has no
     bubbles.
 - **Looks** (`DashboardLook`, Core; the one place for both). Two things, with two rules. The cursor is a pure cursor (`RowLook.cursor`): while the

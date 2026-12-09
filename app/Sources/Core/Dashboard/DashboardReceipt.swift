@@ -37,6 +37,15 @@ public enum DashboardReceipt: Equatable, Sendable {
         }
     }
 
+    /// Whether the bubble's text is dimmer, as Claude Code's TUI dims a message it has not taken: the send is still out (`sending`) or
+    /// did not go (`held`, `failed`). Once the daemon delivered it (`sent`, `queued`, `taken`) the text is full.
+    public var dimsText: Bool {
+        switch self {
+        case .sending, .held, .failed: true
+        case .sent, .queued, .taken: false
+        }
+    }
+
     /// The status kind whose colour tints a refused send's bubble and mark; the others are plain.
     public var statusKind: TrackerStatusKind? {
         isRefused ? .blocked : nil

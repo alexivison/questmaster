@@ -22,7 +22,7 @@ struct DashboardChatEntryView: View, Equatable {
     private var userEntry: some View {
         HStack(alignment: .lastTextBaseline, spacing: DashboardLayout.chatAvatarGap) {
             VStack(alignment: .trailing, spacing: 0) {
-                DashboardChatMarkdown(text: item.text, role: .user)
+                DashboardChatMarkdown(text: item.text, role: .user, dimmed: item.receipt?.dimsText ?? false)
                     .padding(DashboardLayout.chatBubblePadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
@@ -102,10 +102,12 @@ struct DashboardChatUserAvatar: View {
 struct DashboardChatMarkdown: View {
     let text: String
     let role: ConversationRole
+    /// A user message not yet sent: the meta step of the text greys instead of the body step (`DashboardReceipt.dimsText`).
+    var dimmed = false
 
     var body: some View {
         Markdown(DashboardChatMarkdownCache.content(for: text))
-            .markdownTheme(DashboardChatDesign.theme(for: role))
+            .markdownTheme(DashboardChatDesign.theme(for: role, dimmed: dimmed))
             .textSelection(.enabled)
     }
 }
@@ -141,19 +143,20 @@ enum DashboardChatDesign {
     static let codePadding = Space.row
     static let codeRadius = Token.Radius.hairline
 
-    static func theme(for role: ConversationRole) -> Theme {
-        role == .agent ? agent : user
+    static func theme(for role: ConversationRole, dimmed: Bool = false) -> Theme {
+        role == .agent ? agent : (dimmed ? userDimmed : user)
     }
 
-    private static let agent = theme(italic: true)
-    private static let user = theme(italic: false)
+    private static let agent = theme(italic: true, color: AppPalette.muted.swiftUI)
+    private static let user = theme(italic: false, color: AppPalette.muted.swiftUI)
+    private static let userDimmed = theme(italic: false, color: AppPalette.dim.swiftUI)
 
-    private static func theme(italic: Bool) -> Theme {
+    private static func theme(italic: Bool, color: Color) -> Theme {
         Theme()
             .text {
                 FontFamily(GhosttyFontFamily.markdownFamily)
                 FontSize(textSize)
-                ForegroundColor(AppPalette.muted.swiftUI)
+                ForegroundColor(color)
                 BackgroundColor(Color.clear)
                 if italic {
                     FontStyle(.italic)

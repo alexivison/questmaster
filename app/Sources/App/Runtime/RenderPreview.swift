@@ -27,7 +27,7 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678", withConversation: false), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master-latest-message.png")
         // The receipts: taken and queued entries, then sends the conversation does not hold yet (sending, sent, and a held one).
         render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending]), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-receipts.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.held("a dialog is open")]), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-receipt-held.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending, .held("a dialog is open")]), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-receipt-held.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", pullRequestCursor: 1), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-pr-cursor.png")
         render(dashboardPreviewView(hoveredRowID: "qm-22345678-w2"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-hover.png")
         // The project filter (Questmaster) with the keys in the list and in the sidebar; the pane's Workers and Pull Requests at its foot
