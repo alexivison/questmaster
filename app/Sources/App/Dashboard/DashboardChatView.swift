@@ -4,7 +4,8 @@ import QuestmasterCore
 import SwiftUI
 
 /// One entry of a master's chat in the pane's Log (the v6 chat design): the user's words are a bubble, short of the right edge, with the
-/// Questmaster Q avatar to its right and the time under the bubble, right-aligned to it; the agent's reply is italic text with the master's
+/// Questmaster Q avatar to its right and the time under the bubble, right-aligned to it, behind the receipt mark when there is one
+/// (sending, sent, queued, taken; a refused send's bubble and mark take the Blocked colour); the agent's reply is italic text with the master's
 /// class portrait at its bottom left and the time under the text. In both the avatar's bottom is level with the time's baseline. Each
 /// entry's text is Markdown, parsed once per text (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardFitColumn`).
 struct DashboardChatEntryView: View, Equatable {
@@ -28,7 +29,13 @@ struct DashboardChatEntryView: View, Equatable {
                         RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
                             .fill(AppPalette.item.swiftUI)
                     )
-                time
+                    .overlay {
+                        if let kind = item.receipt?.statusKind {
+                            RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
+                                .strokeBorder(TrackerRenderer.color(for: kind).swiftUI, lineWidth: Token.Size.divider)
+                        }
+                    }
+                userMeta
             }
             DashboardChatUserAvatar()
         }
@@ -51,6 +58,21 @@ struct DashboardChatEntryView: View, Equatable {
             SessionPortraitDisc(portrait: portrait, diameter: DashboardLayout.chatAvatarDiameter)
         } else {
             Color.clear.frame(width: DashboardLayout.chatAvatarDiameter, height: DashboardLayout.chatAvatarDiameter)
+        }
+    }
+
+    /// The time, with the receipt before it: `queued  12:04`. A refusal's reason may wrap, so the mark takes the room the time leaves.
+    private var userMeta: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DashboardLayout.chatMetaGap) {
+            if let receipt = item.receipt {
+                Text(receipt.text)
+                    .font(AppFonts.chatTime.swiftUI)
+                    .foregroundStyle(receipt.statusKind.map { TrackerRenderer.color(for: $0).swiftUI } ?? AppPalette.line.swiftUI)
+                    .lineLimit(DashboardLayout.chatReceiptLines)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            time
         }
     }
 

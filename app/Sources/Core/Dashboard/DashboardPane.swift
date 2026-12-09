@@ -41,19 +41,27 @@ public struct DashboardPane: Equatable {
 
     public var row: DashboardRow { entry.row }
     public var isMaster: Bool { row.kind == .master }
+    /// Whether the pane shows a chat: its sends' outcomes are bubbles' marks, so the message field has no status line of its own.
+    public var showsChat: Bool {
+        if case .conversation = body {
+            return true
+        }
+        return false
+    }
     /// The session's own pull requests, as its row lists them.
     public var pullRequests: [PullRequestDisplayRow] { row.pullRequests }
     public var pullRequestCount: Int { row.pullRequests.count }
 
     /// The pane for `entry`: a master shows its `conversation` once it has one, else its latest message (`fullMessage` when the daemon has
-    /// sent the whole one), and its `workers`; a worker the `workerLines` it was given (the store reads them).
+    /// sent the whole one), and its `workers`; a worker the `workerLines` it was given (the store reads them). A master's `pending` are
+    /// the user's sends its conversation does not hold yet; they show in the chat as bubbles.
     public static func make(
         entry: DashboardRowEntry, workerLines: [WorkerChatLine], workers: [DashboardRow] = [], fullMessage: TrackerMessage? = nil,
-        conversation: [ConversationEntry] = [], calendar: Calendar
+        conversation: [ConversationEntry] = [], pending: [DashboardPendingSend] = [], calendar: Calendar
     ) -> DashboardPane {
         switch entry.row.kind {
         case .master:
-            if let chat = DashboardChat.make(entries: conversation, calendar: calendar) {
+            if let chat = DashboardChat.make(entries: conversation, pending: pending, calendar: calendar) {
                 return DashboardPane(entry: entry, body: .conversation(chat), workers: workers)
             }
             return DashboardPane(

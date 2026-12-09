@@ -90,9 +90,11 @@ public final class DashboardStore {
             ) ?? []
         }
         let workers = entry.row.kind == .master ? (page.groups.first { $0.id == entry.groupID }?.workers ?? []) : []
+        // A daemon that does not know the conversation shows the latest message, which has no bubbles.
+        let sends = conversations.unsupported ? [] : compose.pending(for: id)
         return DashboardPane.make(
             entry: entry, workerLines: lines, workers: workers, fullMessage: messages.message(for: entry.row.session),
-            conversation: conversations.entries(for: entry.row.session), calendar: calendar
+            conversation: conversations.entries(for: entry.row.session), pending: sends, calendar: calendar
         )
     }
 
@@ -110,6 +112,7 @@ public final class DashboardStore {
     /// A master's conversation read came back.
     public func receive(_ payload: ConversationPayload, for request: ConversationRequest) {
         conversations.receive(payload, for: request)
+        compose.reconcile(sessionID: payload.sessionID, entries: payload.entries)
         revision &+= 1
     }
 
@@ -171,7 +174,8 @@ public final class DashboardStore {
 
     /// Sends the pane's session its draft, if it has one and none is already out. The field clears when the daemon says it went.
     public func send() {
-        guard let id = composeSessionID, let request = compose.begin(sessionID: id) else {
+        guard let id = composeSessionID,
+              let request = compose.begin(sessionID: id, showsBubble: page.entries.first(where: { $0.id == id })?.row.kind == .master) else {
             return
         }
         onSendRequest?(id, request)
@@ -316,6 +320,7 @@ public final class DashboardStore {
             if opens {
                 messages.reset()
                 conversations.reset()
+                compose.resetPending()
             }
             rebuild()
             if opens {

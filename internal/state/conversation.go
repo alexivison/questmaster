@@ -43,10 +43,18 @@ const (
 )
 
 // ConversationEntry is one line of conversation.jsonl.
+//
+// A user entry also carries what the agent has done with it. Queued says the agent was in
+// the middle of a turn when the message arrived, so it waited; TakenAt is when the agent
+// pulled it into a turn, as the harness showed it. A message that starts a turn on an idle
+// agent is taken at once (TakenAt is At). A queued message has no TakenAt until a receipt
+// line says so (conversation_receipt.go).
 type ConversationEntry struct {
-	Role string    `json:"role"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
+	Role    string    `json:"role"`
+	Text    string    `json:"text"`
+	At      time.Time `json:"at"`
+	Queued  bool      `json:"queued,omitempty"`
+	TakenAt time.Time `json:"taken_at,omitzero"`
 }
 
 // SessionConversationLogPath returns the conversation.jsonl path for the session.
@@ -93,6 +101,14 @@ func RecordConversationAt(ctx context.Context, root, id string, entry Conversati
 		entry.At = time.Now()
 	}
 	entry.At = entry.At.UTC()
+	if entry.Role == ConversationRoleAgent {
+		entry.Queued, entry.TakenAt = false, time.Time{}
+	} else if !entry.Queued && entry.TakenAt.IsZero() {
+		entry.TakenAt = entry.At
+	} else if entry.Queued {
+		entry.TakenAt = time.Time{}
+	}
+	recorded := entry
 	data, err := json.Marshal(entry)
 	if err != nil {
 		return fmt.Errorf("encode conversation entry: %w", err)
@@ -115,6 +131,12 @@ func RecordConversationAt(ctx context.Context, root, id string, entry Conversati
 			entry.At = pane.ConversationAt.Add(time.Nanosecond)
 		}
 		pane.ConversationAt = entry.At
+		if recorded.Queued {
+			pane.ConversationQueued = append(LiveQueuedMessages(pane.ConversationQueued, recorded.At), QueuedMessage{At: recorded.At, Sum: ConversationSum(recorded.Text)})
+			if over := len(pane.ConversationQueued) - ConversationQueuedMax; over > 0 {
+				pane.ConversationQueued = append([]QueuedMessage(nil), pane.ConversationQueued[over:]...)
+			}
+		}
 		ss.Panes["agent"] = pane
 		return writeSessionStateLocked(root, id, ss)
 	})
@@ -137,13 +159,16 @@ func ReadConversationAt(root, id string, limit int) (entries []ConversationEntry
 	// The live file first: a rotation between the two reads then shows the same lines twice
 	// (dropped below), never loses them.
 	var all []ConversationEntry
+	var receipts []conversationReceiptLine
 	for _, p := range []string{path, path + ".1"} {
-		part, err := readConversationFile(p)
+		part, partReceipts, err := readConversationFile(p)
 		if err != nil {
 			return nil, false, err
 		}
 		all = append(all, part...)
+		receipts = append(receipts, partReceipts...)
 	}
+	all = foldConversationReceipts(all, receipts)
 	// Entries recorded before the hook looked through Claude Code's wrappers show clean too: a
 	// paste wrapper goes, and a user entry that is no user's words (a cross-session message
 	// from a worker or peer) drops.
@@ -187,29 +212,39 @@ func ReadConversationAt(root, id string, limit int) (entries []ConversationEntry
 	return all[start:], start > 0, nil
 }
 
-// readConversationFile reads one file's valid entries; a missing file has none.
-func readConversationFile(path string) ([]ConversationEntry, error) {
+// readConversationFile reads one file's valid entries and receipt lines; a missing file has none.
+func readConversationFile(path string) ([]ConversationEntry, []conversationReceiptLine, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer f.Close()
 	var entries []ConversationEntry
+	var receipts []conversationReceiptLine
 	scanner := bufio.NewScanner(f)
 	// An entry is at most ConversationEntryRunes runes of up to 4 bytes, and JSON escaping
 	// can widen control characters to 6 bytes.
 	scanner.Buffer(make([]byte, 0, 64<<10), 6*ConversationEntryRunes+4096)
 	for scanner.Scan() {
-		var e ConversationEntry
-		if json.Unmarshal(scanner.Bytes(), &e) != nil || e.Text == "" ||
-			(e.Role != ConversationRoleUser && e.Role != ConversationRoleAgent) {
+		var line conversationFileLine
+		if json.Unmarshal(scanner.Bytes(), &line) != nil {
+			continue
+		}
+		if line.Receipt != "" {
+			if !line.For.IsZero() {
+				receipts = append(receipts, conversationReceiptLine{Role: line.Role, Receipt: line.Receipt, For: line.For, At: line.At})
+			}
+			continue
+		}
+		e := line.ConversationEntry
+		if e.Text == "" || (e.Role != ConversationRoleUser && e.Role != ConversationRoleAgent) {
 			continue
 		}
 		entries = append(entries, e)
 	}
 	// A line past the buffer ends the read: what was read stands.
-	return entries, nil
+	return entries, receipts, nil
 }

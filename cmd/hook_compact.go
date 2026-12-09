@@ -48,7 +48,8 @@ func compactionOutcome(ev *state.StateEvent) string {
 		return ""
 	}
 	switch ev.Action {
-	case "compacting", "say", "thinking", "progress", "subagent_start", "subagent_stop", "rollout":
+	case "compacting", "say", "thinking", "progress", "subagent_start", "subagent_stop", "rollout",
+		piMessageQueuedAction, piMessageTakenAction, piMessageDroppedAction:
 		return ""
 	case "compacted":
 		return compactedText

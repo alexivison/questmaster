@@ -7,6 +7,10 @@ struct DashboardChatTests {
         chatTimesAreInTheCalendarsZoneOldestFirst()
         paneShowsTheConversationElseTheLatestMessage()
         storeReadsTheConversationAndFallsBackOnAnOldDaemon()
+        entriesCarryTheirReceipt()
+        sendsAreBubblesUntilTheConversationHoldsThem()
+        composeTracksASendThroughItsStates()
+        storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt()
     }
 
     private static let tokyo: Calendar = {
@@ -123,6 +127,125 @@ struct DashboardChatTests {
         if !condition() {
             fputs("DashboardChatTests failed: \(message)\n", stderr)
             Foundation.exit(1)
+        }
+    }
+
+    // MARK: - Receipts
+
+    private static func userEntry(_ text: String, _ seconds: Double, queued: Bool = false, takenAfter: Double? = nil) -> ConversationEntry {
+        let at = t0.addingTimeInterval(seconds)
+        return ConversationEntry(role: .user, text: text, at: at, queued: queued, takenAt: takenAfter.map { at.addingTimeInterval($0) })
+    }
+
+    private static func entriesCarryTheirReceipt() {
+        expect(userEntry("a", 0, takenAfter: 0).receipt == .taken, "an idle message is taken")
+        expect(userEntry("a", 0, queued: true).receipt == .queued, "a queued message waits")
+        expect(userEntry("a", 0, queued: true, takenAfter: 4).receipt == .taken, "a queued message the agent took is taken")
+        expect(userEntry("a", 0).receipt == nil, "an entry with no receipt claims nothing")
+        expect(entry(.agent, "a").receipt == nil, "an agent entry has no receipt")
+        let chat = DashboardChat.make(entries: [userEntry("a", 0, takenAfter: 0), userEntry("b", 60, queued: true), entry(.agent, "c", 2)], calendar: tokyo)
+        expect(chat?.items.map(\.receipt) == [.taken, .queued, nil], "the chat items carry the entries' receipts, got \(String(describing: chat?.items.map(\.receipt)))")
+        expect(DashboardReceipt.held("dialog open").text == "held: dialog open" && DashboardReceipt.failed("no daemon").text == "not sent: no daemon", "a refusal's mark says why")
+        expect(DashboardReceipt.held("x").statusKind == .blocked && DashboardReceipt.failed("x").statusKind == .blocked, "a refusal takes the Blocked colour")
+        expect([.sending, .sent, .queued, .taken].allSatisfy { ($0 as DashboardReceipt).statusKind == nil }, "the receipts of a delivered message are plain")
+    }
+
+    private static func sendsAreBubblesUntilTheConversationHoldsThem() {
+        let sent = DashboardPendingSend(id: 1, text: "ship it", at: t0.addingTimeInterval(30), state: .sent)
+        let sending = DashboardPendingSend(id: 2, text: "and tag it", at: t0.addingTimeInterval(40), state: .sending)
+        let held = DashboardPendingSend(id: 3, text: "retry", at: t0.addingTimeInterval(50), state: .held("a dialog is open"))
+        // Bubbles come after the entries they follow, in time order, with their own state as the receipt.
+        let chat = DashboardChat.make(entries: [entry(.user, "first", 0)], pending: [sent, sending, held], calendar: tokyo)
+        expect(chatEntries(chat) == ["first", "ship it", "and tag it", "retry"], "pending sends follow the conversation in time order, got \(chatEntries(chat))")
+        expect(chat?.items.map(\.receipt) == [nil, .sent, .sending, .held("a dialog is open")], "a bubble's receipt is its send's state")
+        expect(DashboardChat.make(entries: [], pending: [sending], calendar: tokyo)?.items.count == 1, "a master's first send is a chat of one bubble")
+
+        // The conversation holding the words (with spacing the daemon changed) makes the entry the bubble: one entry for one send.
+        let recorded = userEntry("ship  it\n", 31, queued: true)
+        expect(chatEntries(DashboardChat.make(entries: [recorded], pending: [sent, sending], calendar: tokyo)) == ["ship  it\n", "and tag it"], "a recorded send is its entry now")
+        expect(DashboardChat.unmatched([sent, sent], entries: [recorded]).count == 1, "one entry answers one send")
+        // An entry from before the send is not the send's; a refused send is never matched.
+        expect(DashboardChat.unmatched([sent], entries: [userEntry("ship it", -60)]).count == 1, "an older message with the same words is not the send")
+        expect(DashboardChat.unmatched([held], entries: [userEntry("retry", 55)]).count == 1, "a refused send stays")
+    }
+
+    private static func composeTracksASendThroughItsStates() {
+        var clock = t0
+        let compose = DashboardCompose(now: { clock })
+        compose.setDraft("deploy it", for: "m")
+        expect(compose.begin(sessionID: "m", showsBubble: true) != nil, "a draft sends")
+        expect(compose.pending(for: "m").map(\.receipt) == [.sending], "the bubble starts as sending")
+        expect(compose.pending(for: "m").first?.at == t0 && compose.pending(for: "m").first?.text == "deploy it", "the bubble keeps the words and the time of the send")
+        clock = t0.addingTimeInterval(1)
+        compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "submitted")))
+        expect(compose.pending(for: "m").map(\.receipt) == [.sent], "a delivered send is sent")
+        expect(compose.draft(for: "m").isEmpty, "a delivered send clears the field")
+
+        // Held: the bubble shows the reason, the draft stays, and editing the draft takes the bubble away.
+        compose.setDraft("again", for: "m")
+        _ = compose.begin(sessionID: "m", showsBubble: true)
+        compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "", reason: "text in the prompt")))
+        expect(compose.pending(for: "m").map(\.receipt) == [.sent, .held("text in the prompt")], "a held send shows its reason, got \(compose.pending(for: "m").map(\.receipt))")
+        expect(compose.draft(for: "m") == "again", "a held send keeps its draft")
+        compose.setDraft("again!", for: "m")
+        expect(compose.pending(for: "m").map(\.receipt) == [.sent], "editing the text drops the refused bubble")
+        _ = compose.begin(sessionID: "m", showsBubble: true)
+        compose.finish(sessionID: "m", result: .failure(ServeClientError.connect("no daemon client")))
+        expect(compose.pending(for: "m").last?.receipt.isRefused == true, "a failed send is a refused bubble")
+        _ = compose.begin(sessionID: "m", showsBubble: true)
+        expect(compose.pending(for: "m").map(\.receipt) == [.sent, .sending], "sending again replaces the refused bubble")
+        compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
+
+        // A session with no chat (a worker) gets no bubble, and a session that leaves the page loses its bubbles.
+        compose.setDraft("hello worker", for: "w")
+        _ = compose.begin(sessionID: "w")
+        expect(compose.pending(for: "w").isEmpty, "a session without a chat has no bubble")
+        compose.keep(["w"])
+        expect(compose.pending(for: "m").isEmpty, "a session that left loses its bubbles")
+
+        // The list is bounded, and opening the page drops delivered sends the conversation never held, never one in flight.
+        for index in 0..<(DashboardCompose.maxPending + 3) {
+            compose.setDraft("m\(index)", for: "b")
+            _ = compose.begin(sessionID: "b", showsBubble: true)
+            compose.finish(sessionID: "b", result: .success(SessionSendPayload(sessionID: "b", delivery: "accepted")))
+        }
+        expect(compose.pending(for: "b").count == DashboardCompose.maxPending, "a chat keeps at most \(DashboardCompose.maxPending) bubbles")
+        compose.setDraft("in flight", for: "b")
+        _ = compose.begin(sessionID: "b", showsBubble: true)
+        compose.resetPending()
+        expect(compose.pending(for: "b").map(\.receipt) == [.sending], "opening the page keeps the send in flight and drops the rest")
+    }
+
+    private static func storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt() {
+        let master = masterRow("m", conversationAt: t0)
+        let store = DashboardStore(calendar: tokyo)
+        var conversations: [ConversationRequest] = []
+        store.onConversationRequest = { conversations.append($0) }
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "Repo", sessions: [master])], isVisible: true)
+        var sent: [(String, ServeMutationRequest)] = []
+        store.onSendRequest = { sent.append(($0, $1)) }
+        store.compose.setDraft("run it", for: "m")
+        store.send()
+        expect(sent.count == 1, "the store sends the draft")
+        func bodyTexts() -> [String] {
+            guard case .conversation(let chat)? = store.pane?.body else {
+                return []
+            }
+            return chat.items.map(\.text)
+        }
+        expect(bodyTexts() == ["run it"] && store.pane?.showsChat == true, "a master's send is a bubble in a chat at once, got \(bodyTexts())")
+        store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
+        // The conversation arrives with the entry: the bubble is its entry, once.
+        let at = Date()
+        let payload = ConversationPayload(sessionID: "m", entries: [ConversationEntry(role: .user, text: "run it", at: at.addingTimeInterval(1), queued: true)])
+        guard let request = conversations.last else {
+            expect(false, "the master's conversation should have been asked for")
+            return
+        }
+        store.receive(payload, for: request)
+        expect(bodyTexts() == ["run it"] && store.compose.pending(for: "m").isEmpty, "the recorded entry replaces the bubble, got \(bodyTexts())")
+        if case .conversation(let chat)? = store.pane?.body {
+            expect(chat.items.first?.receipt == .queued, "the entry's receipt shows")
         }
     }
 }

@@ -271,12 +271,14 @@ struct DashboardComposeBinding {
 /// The text is the store's draft for that session, so it stays when the cursor moves away and back.
 struct DashboardComposeView: View {
     let sessionID: String
+    /// Whether the pane's chat carries the send's outcome (its bubble's mark), so the field has no status line of its own.
+    let chatShowsOutcome: Bool
     let binding: DashboardComposeBinding
 
     var body: some View {
         let compose = binding.compose
         VStack(alignment: .leading, spacing: DashboardLayout.composeSpacing) {
-            if let status = compose.status, status.sessionID == sessionID {
+            if !chatShowsOutcome, let status = compose.status, status.sessionID == sessionID {
                 DashboardComposeStatusLine(outcome: status.outcome)
             }
             ZStack(alignment: .bottomTrailing) {

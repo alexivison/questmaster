@@ -69,6 +69,9 @@ enum DashboardLayout {
     static let chatBubbleRadius = Token.Radius.segment
     static let chatEmblemMargin = Space.row
     static let chatEntrySpacing = Space.row
+    /// The receipt mark under a user bubble: its gap to the time, and the lines a refusal's reason may take.
+    static let chatMetaGap = Space.row
+    static let chatReceiptLines = 2
     static let chatHeaderGap = Token.Size.hairline
 
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)

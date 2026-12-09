@@ -279,7 +279,7 @@ struct DashboardPaneView: View {
                     }
                     // Another selection starts at the top.
                     .id(pane.entry.id)
-                    DashboardComposeView(sessionID: pane.entry.id, binding: compose)
+                    DashboardComposeView(sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose)
                 }
                 .padding(DashboardLayout.paneInset)
             } else {

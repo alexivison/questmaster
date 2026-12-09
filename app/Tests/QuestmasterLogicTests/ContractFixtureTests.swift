@@ -280,10 +280,15 @@ struct ContractFixtureTests {
         expect(sent["method"] as? String == golden["method"] as? String && NSDictionary(dictionary: sent["data"] as? [String: Any] ?? [:]).isEqual(to: golden["data"] as? [String: Any] ?? [:]), "the app's conversation request should be the golden request, got \(sent)")
 
         let reply = try decodeFixture(ConversationEnvelopeFixture.self, "conversation_response_envelope.json").data
-        expect(reply.sessionID == "qm-demo" && reply.truncated && reply.entries.map(\.role) == [.user, .agent], "conversation reply did not decode")
-        expect(reply.entries.first?.text == "Fix the flaky test,\nthen open a PR." && reply.entries.last?.at == ISO8601DateFormatter().date(from: "2026-06-19T04:19:59Z"), "conversation entries did not decode, newlines and times included")
+        expect(reply.sessionID == "qm-demo" && reply.truncated && reply.entries.map(\.role) == [.user, .agent, .user, .user], "conversation reply did not decode")
+        // The receipts: an idle message is taken at its own time, a queued one waits (nothing claimed beyond that), and a queued one the agent
+        // took later carries the time. An agent entry carries none.
+        let formatter = ISO8601DateFormatter()
+        expect(reply.entries.map(\.receipt) == [.taken, nil, .queued, .taken], "conversation receipts did not decode, got \(reply.entries.map(\.receipt))")
+        expect(reply.entries[0].takenAt == formatter.date(from: "2026-06-19T04:18:00Z") && reply.entries[2].takenAt == nil && reply.entries[3].takenAt == formatter.date(from: "2026-06-19T04:20:31Z"), "taken_at did not decode")
+        expect(reply.entries.first?.text == "Fix the flaky test,\nthen open a PR." && reply.entries[1].at == ISO8601DateFormatter().date(from: "2026-06-19T04:19:59Z"), "conversation entries did not decode, newlines and times included")
         cache.receive(reply, for: request)
-        expect(cache.isCurrent(master) && cache.entries(for: master).count == 2, "the golden reply should be the held conversation")
+        expect(cache.isCurrent(master) && cache.entries(for: master).count == 4, "the golden reply should be the held conversation")
 
         let empty = try decodeFixture(ConversationEnvelopeFixture.self, "conversation_empty_response_envelope.json").data
         expect(empty.sessionID == "qm-demo" && empty.entries.isEmpty && !empty.truncated, "an empty conversation did not decode")
