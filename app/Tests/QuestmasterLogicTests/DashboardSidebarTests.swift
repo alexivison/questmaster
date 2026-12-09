@@ -242,9 +242,12 @@ struct DashboardSidebarTests {
         expect(store.projectFilter == "b" && listed(store) == ["m2", "m3"], "one project at a time: picking another replaces it, got \(listed(store))")
         store.toggleProjectFilter("nowhere")
         expect(store.projectFilter == "b", "a project the sidebar does not list cannot be picked")
-        expect(DashboardLook.projectRow(isActive: true, isCursor: false, areaFocused: false) == .selected, "the active row keeps the shared selected look, cursor or not")
-        expect(DashboardLook.projectRow(isActive: false, isCursor: true, areaFocused: true) == .highlighted, "another row shows the cursor as ever")
-        expect(DashboardLook.projectRow(isActive: false, isCursor: true, areaFocused: false) == .rest, "and only while the sidebar has the keys")
+        expect(DashboardLook.sidebarRow(isActive: true, isCursor: false, areaFocused: true) == .selected, "the active row is the lasting selection: fill and bold")
+        expect(DashboardLook.sidebarRow(isActive: true, isCursor: true, areaFocused: false) == .selected, "and keeps it when the keys are elsewhere")
+        expect(DashboardLook.sidebarRow(isActive: false, isCursor: true, areaFocused: true) == .shellCursor, "another row shows the cursor as an outline, as a shell row does")
+        expect(DashboardLook.sidebarRow(isActive: true, isCursor: true, areaFocused: true) == .shellSelectedCursor, "the cursor on the active row shows both")
+        expect(DashboardLook.sidebarRow(isActive: false, isCursor: true, areaFocused: false) == .shellRest, "the cursor shows only while the sidebar has the keys")
+        expect(RowLook.shellCursor.fill == nil && RowLook.shellCursor.outline == .controlBorder && !RowLook.shellCursor.bold, "the outline look has no fill and no bold")
     }
 
     private static func theFilterClearsByTheSameRowByEscAndWhenTheSidebarHides() {

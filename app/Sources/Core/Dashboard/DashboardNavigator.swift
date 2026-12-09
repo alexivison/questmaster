@@ -68,10 +68,11 @@ public enum DashboardKeyAction: Equatable, Sendable {
 /// field) and goes only when a modal takes the page's keys. The pointer is the standard hover
 /// (`RowLook.hovered`, applied by `stateRow`) on the row under it only, and never moves the cursor.
 public enum DashboardLook {
-    /// A project row of the sidebar: the active filter is a lasting selection (`RowLook.selected`); another row shows the cursor only while
-    /// the sidebar has the keys.
-    public static func projectRow(isActive: Bool, isCursor: Bool, areaFocused: Bool) -> RowLook {
-        isActive ? RowLook.lasting(selected: true) : row(isCursor: isCursor, areaFocused: areaFocused)
+    /// A row of the sidebar, as a shell row of the tracker looks (`ShellRowStyle`): the active project filter is the lasting selection
+    /// (`RowLook.selected`, the `item` fill and bold); the cursor, only while the sidebar has the keys, is a 1pt `controlBorder` outline with the
+    /// row's own fill and text (`shellCursor`); on the active row it is both (`shellSelectedCursor`). An Attention row is never active.
+    public static func sidebarRow(isActive: Bool, isCursor: Bool, areaFocused: Bool) -> RowLook {
+        ShellRowStyle.look(viewed: isActive, cursor: PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused))
     }
 
     /// The row's look: the lighter fill when it is the cursor and the list has the keys.

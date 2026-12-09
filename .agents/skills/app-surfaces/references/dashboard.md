@@ -200,7 +200,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 - **Sidebar** (`DashboardSidebarView` in `DashboardSidebarView.swift`; Core `DashboardSidebar`, `DashboardStore.sidebar`). A 320 wide
   column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Two sections under the
   pane's section header (title, rule, muted count at the right), 10 apart in a plain `VStack` in a `ListScrollView` (never lazy), rows on
-  the `panel` fill with the shared looks on top (the cursor's `item` fill only while the sidebar has the keys, the hover outline under the
+  the `panel` fill with the shared looks on top (the cursor's outline only while the sidebar has the keys, the hover outline under the
   pointer).
   - *Projects*: one row per listed (non-hidden) project in Settings' order (`TrackerSnapshot.projects`), 30 high: a short bar in the
     project's colour (`TrackerNameplateColor.barLightness`), its name, and at the right the live masters it holds (not workers, shells or
@@ -210,8 +210,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     state is `DashboardStore.projectFilter` (Core, in memory, not saved); the page, so the summary bar, the navigator's rows and the pane's
     workers all follow it. A cursor whose row the filter drops lands on the filtered list's first row (not the attached session's);
     an empty result is the list's empty icon. The filter clears when the sidebar hides (the list is never filtered invisibly) and when
-    the project leaves the listed ones. The active row is the shared lasting selection (`DashboardLook.projectRow`, `RowLook.selected`: the `item`
-    fill and bold), so the sidebar's cursor on another row, `RowLook.highlighted`, is the same fill without the bold. Attention is never filtered.
+    the project leaves the listed ones. The active row is the shared lasting selection (`DashboardLook.sidebarRow`, `RowLook.selected`: the `item`
+    fill and bold `textSelected`); the sidebar cursor is the shell rows' (`ShellRowStyle`): a 1pt `controlBorder` outline inside the row, its fill and
+    text unchanged (`RowLook.shellCursor`), and on the active row both (`shellSelectedCursor`). Attention rows' cursor is the same outline. Attention is never filtered.
   - *Attention*: the `NeedsYou` items, 50 high: the master's small class portrait (a 20 disc, `SessionPortraitDisc`) in a 30 ring coloured
     by kind (`AppPalette.needsYou`: the Blocked red, the gold of Working for low health), its title, and the reason under it as a
     `DashboardBracketTag` (`[Blocked]`, `[Low Health]`; the list's state tags are the same component). A master both blocked and low is one

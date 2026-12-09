@@ -31,6 +31,9 @@ enum RenderPreview {
         // with many, few and no workers or pull requests.
         render(dashboardPreviewView(cursorRowID: "qm-32345678", projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter.png")
         render(dashboardPreviewView(cursorRowID: "qm-32345678", sidebarCursorSteps: 0, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys.png")
+        render(dashboardPreviewView(cursorRowID: "qm-32345678", sidebarCursorSteps: 1, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys-on-active.png")
+        render(dashboardPreviewView(cursorRowID: "qm-32345678", sidebarCursorSteps: 5, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys-attention.png")
+        render(dashboardPreviewView(cursorRowID: "qm-32345678", sidebarCursorSteps: 2, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys-other.png")
         render(dashboardPreviewView(cursorRowID: "qm-32345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-few.png")
         render(dashboardPreviewView(cursorRowID: "qm-12345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-no-workers.png")
         render(dashboardPreviewView(cursorRowID: "qm-42345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-none.png")

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A project's row in the sidebar: a short bar in the project's colour, its name, and the live masters it holds at the right. The
 /// panel fills it; the cursor (while the sidebar has the keys) and the pointer take their standard looks on top. The row of the project the
-/// list is filtered to is the lasting selection (`DashboardLook.projectRow`).
+/// list is filtered to is the lasting selection and the cursor an outline (`DashboardLook.sidebarRow`).
 struct DashboardProjectRowView: View, Equatable {
     let row: DashboardProjectRow
     let isActive: Bool
@@ -22,14 +22,17 @@ struct DashboardProjectRowView: View, Equatable {
         (AppPalette.displayColor(row.color).map(TrackerNameplateColor.barLightness) ?? AppPalette.muted).swiftUI
     }
 
+    private var look: RowLook { DashboardLook.sidebarRow(isActive: isActive, isCursor: isCursor, areaFocused: areaFocused) }
+
     var body: some View {
         HStack(spacing: Space.item) {
             RoundedRectangle(cornerRadius: DashboardLayout.projectBarWidth / 2)
                 .fill(barColor)
                 .frame(width: DashboardLayout.projectBarWidth, height: DashboardLayout.projectBarHeight)
+            // The active filter is the selected look's bold `textSelected`; any other row keeps its own text, cursor or not.
             Text(row.name)
-                .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .font((look.bold ? AppFonts.chatName : AppFonts.chat).swiftUI)
+                .foregroundStyle((look.bold ? look.text.color : AppPalette.textBody).swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
@@ -42,9 +45,7 @@ struct DashboardProjectRowView: View, Equatable {
         .frame(height: DashboardLayout.projectRowHeight)
         .frame(maxWidth: .infinity)
         .background {
-            DashboardSidebarRowSurface(
-                look: DashboardLook.projectRow(isActive: isActive, isCursor: isCursor, areaFocused: areaFocused), previewHovered: previewHovered
-            )
+            DashboardSidebarRowSurface(look: look, previewHovered: previewHovered)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onClick)
@@ -88,7 +89,7 @@ struct DashboardAttentionRowView: View, Equatable {
         .frame(height: DashboardLayout.attentionRowHeight)
         .frame(maxWidth: .infinity)
         .background {
-            DashboardSidebarRowSurface(look: DashboardLook.row(isCursor: isCursor, areaFocused: areaFocused), previewHovered: previewHovered)
+            DashboardSidebarRowSurface(look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused), previewHovered: previewHovered)
         }
         .contentShape(Rectangle())
         .onTapGesture { onClick(1) }
@@ -110,8 +111,8 @@ struct DashboardAttentionRowView: View, Equatable {
     }
 }
 
-/// The panel-filled rounded rectangle behind a sidebar row, with the shared row look on top: the cursor's lighter fill while the sidebar
-/// has the keys, a project filter's selection, and the hover outline under the pointer.
+/// The panel-filled rounded rectangle behind a sidebar row, with the shared row look on top: the cursor while the sidebar
+/// has the keys (an outline), a project filter's selection (the fill and bold), and the hover outline under the pointer.
 private struct DashboardSidebarRowSurface: View {
     let look: RowLook
     let previewHovered: Bool
