@@ -58,6 +58,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         store: dashboardStore,
         client: { [weak self] in self?.workerFeedClient }
     )
+    /// Which page shows (`MainSplitView.pages`): the live times on a page that is hidden stop their clock.
+    private let shellPages = ShellPages()
     private lazy var shellWindowController = ShellWindowController(
         runtimeStore: runtimeStore,
         workerChatStore: workerChatStore,
@@ -73,7 +75,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onJump: { [weak self] in self?.attachSession($0) },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
-        )
+        ),
+        pages: shellPages
     )
     private var focusCoordinator: ShellFocusCoordinator!
     private var errorPresenter: ErrorPresentationController!
