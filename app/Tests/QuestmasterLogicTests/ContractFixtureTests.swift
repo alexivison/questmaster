@@ -46,6 +46,7 @@ struct ContractFixtureTests {
         expect(session.lastMessage?.text == "The tests pass.\n\nI will open the PR next.", "the tracker row's last_message text did not decode, newlines included")
         expect(session.lastMessage?.at == ISO8601DateFormatter().date(from: "2026-06-19T04:19:00Z"), "the tracker row's last_message time did not decode")
         expect(DashboardPlainText.strip(session.lastMessage?.text ?? "") == "The tests pass. I will open the PR next.", "the contract's last_message shows on the Dashboard as one plain paragraph")
+        expect(session.conversationAt == ISO8601DateFormatter().date(from: "2026-06-19T04:19:00Z"), "the tracker row's conversation_at did not decode")
         expect(session.piProgress.isEmpty, "missing Pi progress should decode as empty")
         expect(session.compacting == nil, "a row with no compacting object should decode as not compacting")
         expect(session.healthScore == 0.52 && session.healthScoreReason == "1.9 of 4 contexts spent, context 183K of 250K", "tracker health score and reason did not decode")
@@ -172,6 +173,7 @@ struct ContractFixtureTests {
 
         try workerFeedThinkingFixturesMatch()
         try lastMessageFixturesMatch()
+        try conversationFixturesMatch()
 
         let pulls = try decodeFixture(PullRequestsResponse.self, "pull_requests_response_envelope.json")
         expect(pulls.data.first?.key == "github.com/owner/repo#42", "pull_requests key did not decode")
@@ -256,6 +258,38 @@ struct ContractFixtureTests {
         let coded = ServeClientError.coded(message: gone["error"] as? String ?? "", code: gone["error_code"] as? String ?? "")
         store.fail(request, error: coded)
         expect(coded.code == "session_not_found" && coded.isDefiniteServerRejection, "a coded rejection is the daemon's answer")
+    }
+
+    /// The `conversation` read: the app sends exactly the golden request (its limit asked for), the golden reply decodes oldest first with
+    /// its truncated flag, an empty conversation decodes with no entries, and the unknown-session rejection is a coded error.
+    private static func conversationFixturesMatch() throws {
+        func object(_ name: String) throws -> [String: Any] {
+            guard let object = try JSONSerialization.jsonObject(with: fixtureData(name)) as? [String: Any] else {
+                throw ContractFixtureError("fixture \(name) is not a JSON object")
+            }
+            return object
+        }
+        let golden = try object("conversation_request.json")
+        var cache = DashboardConversationCache()
+        let master = TrackerSession(id: "qm-demo", title: "Master", repoName: "Repo", role: "master", conversationAt: ISO8601DateFormatter().date(from: "2026-06-19T04:19:59Z"))
+        guard let request = cache.next(for: master, limit: 20) else {
+            expect(false, "a master with a conversation should be read")
+            return
+        }
+        let sent = request.jsonObject(id: "conversation-request")
+        expect(sent["method"] as? String == golden["method"] as? String && NSDictionary(dictionary: sent["data"] as? [String: Any] ?? [:]).isEqual(to: golden["data"] as? [String: Any] ?? [:]), "the app's conversation request should be the golden request, got \(sent)")
+
+        let reply = try decodeFixture(ConversationEnvelopeFixture.self, "conversation_response_envelope.json").data
+        expect(reply.sessionID == "qm-demo" && reply.truncated && reply.entries.map(\.role) == [.user, .agent], "conversation reply did not decode")
+        expect(reply.entries.first?.text == "Fix the flaky test,\nthen open a PR." && reply.entries.last?.at == ISO8601DateFormatter().date(from: "2026-06-19T04:19:59Z"), "conversation entries did not decode, newlines and times included")
+        cache.receive(reply, for: request)
+        expect(cache.isCurrent(master) && cache.entries(for: master).count == 2, "the golden reply should be the held conversation")
+
+        let empty = try decodeFixture(ConversationEnvelopeFixture.self, "conversation_empty_response_envelope.json").data
+        expect(empty.sessionID == "qm-demo" && empty.entries.isEmpty && !empty.truncated, "an empty conversation did not decode")
+
+        let gone = try object("conversation_unknown_session_response_envelope.json")
+        expect(gone["ok"] as? Bool == false && gone["error_code"] as? String == "session_not_found", "the unknown-session rejection should carry error_code session_not_found")
     }
 
     /// The opted-in worker_feed pair: the app's request must send exactly the golden request, and the response's thinking
@@ -554,6 +588,10 @@ private struct ReasoningEffortsFixture: Decodable {
 
 private struct LastMessageEnvelopeFixture: Decodable {
     var data: LastMessagePayload
+}
+
+private struct ConversationEnvelopeFixture: Decodable {
+    var data: ConversationPayload
 }
 
 private struct WorkerFeedEnvelopeFixture: Decodable {

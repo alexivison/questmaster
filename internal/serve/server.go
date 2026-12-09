@@ -30,6 +30,7 @@ const (
 	topicPullRequests      = "pull_requests"
 	topicInstructionsRead  = "instructions.read"
 	topicLastMessage       = "last_message"
+	topicConversation      = "conversation"
 )
 
 // Request is one JSON line sent by a client.
@@ -109,6 +110,8 @@ func (s *Server) HandleRequest(ctx context.Context, req Request) Envelope {
 		data, err = s.instructionsRead(req)
 	case topicLastMessage:
 		data, err = s.lastMessage(req)
+	case topicConversation:
+		data, err = s.conversation(req)
 	case "pr.refresh":
 		data, err = s.refreshPullRequests(ctx, req)
 	case "tmux.routes":

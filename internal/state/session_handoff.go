@@ -227,6 +227,10 @@ func (s *Store) FinishHandoff(h Handoff) error {
 	return os.Rename(s.pendingHandoffPath(h.MasterID), filepath.Join(SessionStateDir(s.root, h.MasterID), "handoff.json"))
 }
 
+// HandoffNoteSubmittedKey is the manifest extra that records the launch ID of the staged
+// handoff note a launch has carried as its first user turn.
+const HandoffNoteSubmittedKey = "handoff_note_submitted"
+
 type HandoffNote struct {
 	LaunchID string `json:"launch_id"`
 	Note     string `json:"note"`
@@ -334,7 +338,7 @@ func (s *Store) PendingHandoffIDs(yield func(string) bool) error {
 }
 
 // ResetHandoffActivity clears process-local fields, retaining the session's
-// message and worker-log timestamps.
+// message, conversation and worker-log timestamps.
 func (s *Store) ResetHandoffActivity(ctx context.Context, id, agent string) error {
 	return withStateLockContext(ctx, s.root, id, func() error {
 		ss, err := loadOrResetSessionStateLocked(s.root, id)
@@ -346,7 +350,7 @@ func (s *Store) ResetHandoffActivity(ctx context.Context, id, agent string) erro
 		ss.HandoffTurn = ""
 		ss.Panes["agent"] = PaneState{
 			Role: "agent", Agent: agent, State: "starting", Activity: "started", LastEvent: now, Seq: now.UnixNano(),
-			LastChatAt: old.LastChatAt, LastExchangeAt: old.LastExchangeAt, LastExchangeKind: old.LastExchangeKind,
+			LastChatAt: old.LastChatAt, ConversationAt: old.ConversationAt, LastExchangeAt: old.LastExchangeAt, LastExchangeKind: old.LastExchangeKind,
 		}
 		return writeSessionStateLocked(s.root, id, ss)
 	})

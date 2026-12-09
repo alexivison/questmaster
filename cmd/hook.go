@@ -17,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/alexivison/questmaster/internal/agent"
+	"github.com/alexivison/questmaster/internal/conversation"
 	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -69,6 +70,11 @@ type HookRunner struct {
 	// Update pair to take one lock per event instead of two.
 	// A deadline on ctx bounds the wait for that lock.
 	UpdateAndLog func(ctx context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error
+
+	// RecordConversation appends one entry to a session's conversation (the user's
+	// prompt or the agent's final reply of a turn) and moves its change signal. Nil
+	// records nothing. See hook_conversation.go.
+	RecordConversation func(ctx context.Context, sessionID string, entry state.ConversationEntry) error
 
 	// UpdateAndLogEvents applies and logs a group of related hook events under
 	// one state lock.
@@ -124,6 +130,7 @@ func newHookRunner(store hookManifestStore, client hookTmuxEnvironmentSetter) *H
 		AppendEvent:        state.AppendStateEvent,
 		UpdateAndLog:       state.UpdateAndLogWithEvents,
 		UpdateAndLogEvents: state.UpdateAndLogBatch,
+		RecordConversation: state.RecordConversation,
 		RecordToolDuration: func(ctx context.Context, agent, tool, command string, duration time.Duration) error {
 			return state.RecordToolDurationAt(ctx, state.StateRoot(), agent, tool, command, duration)
 		},
@@ -865,6 +872,17 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	health := nativeConversationObservation(opts, payload.Source, payload.SessionID, payload.AgentID, payload.TranscriptPath, now)
 	suppressFinalMessage := false
 	var completed *completedTool
+	// The user's prompt is read before the state write, which marks a handoff launch's first turn as seen.
+	var convoEntry state.ConversationEntry
+	var convoOK bool
+	if !isSubagent {
+		switch opts.action {
+		case "working":
+			convoEntry, convoOK = userPromptEntry(r, sessionID, payload.Prompt, now)
+		case "done":
+			convoEntry, convoOK = agentReplyEntry(r, sessionID, finalMessage, now)
+		}
+	}
 	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
 		role := "agent"
 		pane, exists := ss.Panes[role]
@@ -1150,6 +1168,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		fmt.Fprintf(stderr, "questmaster hook claude: update state: %v\n", mutateErr)
 	}
 	r.recordToolDuration(opts.ctx, "claude", completed, stderr)
+	recordConversationEntry(opts.ctx, r, sessionID, convoEntry, convoOK, stderr)
 
 	if firstPrompt {
 		maybeDeriveTitle(opts.ctx, r, sessionID, payload.Prompt, stderr)
@@ -1628,7 +1647,7 @@ func addVisibleStatusAt(event *state.StateEvent, pane *state.PaneState, status s
 }
 
 func isTaskNotification(prompt string) bool {
-	return strings.HasPrefix(strings.TrimSpace(prompt), "<task-notification>")
+	return conversation.IsTaskNotification(prompt)
 }
 
 // activityForTool formats the Activity field for a PreToolUse event.
@@ -2440,6 +2459,17 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		commandKey = toolCommandKey("codex", payload.ToolName, payload.ToolInput)
 	}
 	var completed *completedTool
+	// The user's prompt is read before the state write, which marks a handoff launch's first turn as seen.
+	var convoEntry state.ConversationEntry
+	var convoOK bool
+	if !isSubagent {
+		switch opts.action {
+		case "working":
+			convoEntry, convoOK = userPromptEntry(r, sessionID, payload.Prompt, now)
+		case "done":
+			convoEntry, convoOK = agentReplyEntry(r, sessionID, finalMessage, now)
+		}
+	}
 	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
 		role := "agent"
 		pane, exists := ss.Panes[role]
@@ -2609,6 +2639,7 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		fmt.Fprintf(stderr, "questmaster hook codex: update state: %v\n", mutateErr)
 	}
 	r.recordToolDuration(opts.ctx, "codex", completed, stderr)
+	recordConversationEntry(opts.ctx, r, sessionID, convoEntry, convoOK, stderr)
 	if rolloutConflict && mutateErr == nil && retryCodexRollout(opts.ctx, r, sessionID, payload.TranscriptPath, now, stderr) {
 		if opts.action == "done" {
 			catchUpCodexRolloutUnderLock(opts.ctx, r, sessionID, payload.TranscriptPath, now, stderr)
@@ -2978,6 +3009,7 @@ type piPayload struct {
 	Busy                  bool                    `json:"busy"`
 	Text                  string                  `json:"text"`
 	Prompt                string                  `json:"prompt"`
+	PromptText            string                  `json:"prompt_text"`
 	StopReason            string                  `json:"stopReason"`
 	ErrorMessage          string                  `json:"errorMessage"`
 	OccurredAtMS          int64                   `json:"occurred_at_ms"`
@@ -3291,6 +3323,29 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	}
 	if opts.action == "session_shutdown" {
 		after = func() { clearAdoptedAgentOnExit(opts.ctx, r, stderr, sessionID, agentName) }
+	}
+	// The conversation: the user's prompt when a run starts, the final reply when it ends. The
+	// prompt is read here, before the batch's state write marks a handoff launch's first turn as seen.
+	var convoEntry state.ConversationEntry
+	var convoOK bool
+	switch {
+	case opts.action == "before_agent_start":
+		prompt := payload.PromptText
+		if strings.TrimSpace(prompt) == "" {
+			prompt = payload.Prompt // an extension that predates prompt_text
+		}
+		convoEntry, convoOK = userPromptEntry(r, sessionID, prompt, occurredAt)
+	case piRunEnded(opts.action) && !piAgentEndAborted(payload) && piAgentEndError(payload) == "":
+		convoEntry, convoOK = agentReplyEntry(r, sessionID, piAssistantMessageText(payload), occurredAt)
+	}
+	if convoOK {
+		previous := after
+		after = func() {
+			if previous != nil {
+				previous()
+			}
+			recordConversationEntry(opts.ctx, r, sessionID, convoEntry, true, stderr)
+		}
 	}
 	var completed *completedTool
 

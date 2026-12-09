@@ -1,0 +1,9 @@
+{
+  "id": "conversation-request",
+  "method": "conversation",
+  "data": {
+    "session_id": "qm-demo",
+    "limit": 20
+  },
+  "protocol_version": 4
+}

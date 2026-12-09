@@ -190,6 +190,7 @@ func serveContractFixtures() []contractFixture {
 			ActiveSubagents: 2,
 			Narration:       "It seems that something is still ...",
 			LastMessage:     &LastMessageRow{Text: "The tests pass.\n\nI will open the PR next.", At: lastChatAt},
+			ConversationAt:  &lastChatAt,
 			Cast: &CastSnapshot{
 				Tool:      "Bash",
 				StartedAt: castStartedAt,
@@ -532,6 +533,26 @@ func serveContractFixtures() []contractFixture {
 		{name: "last_message_unknown_session_response_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response", ID: json.RawMessage(`"last-message-request"`), OK: boolPtr(false),
+			Error: "session not found: qm-gone", ErrorCode: "session_not_found",
+		}},
+		// A session's conversation (the user's words and the agent's final replies), newest last; the tracker row's conversation_at is its change signal.
+		{name: "conversation_request.json", value: Request{ID: json.RawMessage(`"conversation-request"`), Method: "conversation", Data: json.RawMessage(`{"session_id":"qm-demo","limit":20}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "conversation_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"conversation-request"`), OK: boolPtr(true), Topic: "conversation",
+			Data: ConversationResult{SessionID: "qm-demo", Truncated: true, Entries: []ConversationEntryRow{
+				{Role: "user", Text: "Fix the flaky test,\nthen open a PR.", At: time.Date(2026, 6, 19, 4, 18, 0, 0, time.UTC)},
+				{Role: "agent", Text: "The tests pass.\n\nI will open the PR next.", At: time.Date(2026, 6, 19, 4, 19, 59, 0, time.UTC)},
+			}},
+		}},
+		{name: "conversation_empty_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"conversation-request"`), OK: boolPtr(true), Topic: "conversation",
+			Data: ConversationResult{SessionID: "qm-demo", Entries: []ConversationEntryRow{}},
+		}},
+		{name: "conversation_unknown_session_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"conversation-request"`), OK: boolPtr(false),
 			Error: "session not found: qm-gone", ErrorCode: "session_not_found",
 		}},
 		// The session health hand-off limit and budget: the request and the reply that echoes the saved values.

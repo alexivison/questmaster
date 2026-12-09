@@ -37,7 +37,9 @@ type Result struct {
 	Narration       string
 	LastMessage     string
 	LastMessageAt   time.Time
-	PiProgress      string
+	// ConversationAt moves forward with every entry of the session's conversation.
+	ConversationAt time.Time
+	PiProgress     string
 	// CompactingSince and CompactingTrigger are the agent's compaction overlay, set
 	// only for a session that is not stopped.
 	CompactingSince   time.Time
@@ -144,6 +146,7 @@ func FromState(ss *state.SessionState, agentName string) Result {
 		Narration:        p.Narration,
 		LastMessage:      p.LastMessage,
 		LastMessageAt:    p.LastMessageAt,
+		ConversationAt:   p.ConversationAt,
 		PiProgress:       piProgress,
 		RunningTool:      runningTool,
 

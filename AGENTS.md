@@ -122,27 +122,27 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   go test -buildvcs=false ./internal/serve -update
   ```
 
-  The tracker session row carries an optional `last_exchange` object, `{"kind": "instructions" | "report", "at": RFC3339}`,
-  set only when a master messages a worker or a worker reports to its master. The class
-  avatar diffs it for its cues (`TrackerAvatarEventDetector`). Additive.
+  The tracker row carries an optional `last_exchange` `{"kind": "instructions" | "report", "at": RFC3339}`, set only when a
+  master messages a worker or a worker reports to its master. The class avatar diffs it for its cues
+  (`TrackerAvatarEventDetector`). Additive.
 
-  The row also carries `active_subagents`, the count of running sub-agents. Only Claude reports them: the hooks add an id
-  on `SubagentStart` and remove it on `SubagentStop` (an unmatched stop, and a start with no agent type or an
-  `internal` one, are ignored); `starting` and `stopped` clear the set, and a finished turn keeps its sub-agents until
-  they stop. Omitted at zero (additive).
+  The row also carries `active_subagents`, the count of running sub-agents (Claude only: `SubagentStart` adds an id,
+  `SubagentStop` removes it, `starting` and `stopped` clear the set). Omitted at zero (additive).
   Quest rows carry optional `attachments` (id, name, stored path, size in bytes). Files are private copies in
-  `quest-files`, capped at 20 per quest and 25 MiB each; add/edit accept `attach_paths`, edit accepts `detach_ids`.
-  Removing either removes the copy. All additive.
+  `quest-files`, capped at 20 per quest, 25 MiB each; add/edit take `attach_paths`, edit takes `detach_ids`.
+  Removing either removes the copy (additive).
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the `model` and `reasoning_effort` it
   reported at start, plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever
-  the mode; each omitted when the launch took its default). The Worker Log's worker tag shows the reported value, else
+  the mode; each omitted at its default). The Worker Log's worker tag shows the reported value, else
   the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `questmaster status <id>`
   and each `questmaster workers` entry carry the same five keys.
-  Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, omitted outside active work (additive).
+  Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, only in active work (additive).
   Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest `say`/`message`;
   request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).
+  Master rows carry `conversation_at`; request `conversation` `{session_id, limit?}` returns the user's words and the
+  agent's final replies, from `conversation.jsonl` (additive; `tmux-lifecycle` `references/conversation.md`).
   Tracker rows, `qm status` and `qm workers` entries may carry `compacting` `{since, trigger: manual|auto}` while an
-  agent compacts (`state` is untouched); the feed has kind `compact` (additive; `tmux-lifecycle` `references/compaction.md`).
+  agent compacts (`state` is kept); the feed has kind `compact` (additive; `tmux-lifecycle` `references/compaction.md`).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never `state.jsonl` (storage
   and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm chat` and `qm read` show it (`--no-thinking` hides it).
   `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old

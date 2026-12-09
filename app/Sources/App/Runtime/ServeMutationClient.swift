@@ -359,6 +359,20 @@ extension UnixSocketMutationClient {
 }
 
 extension UnixSocketMutationClient {
+    /// A session's conversation (`conversation`). An older daemon answers with the unknown-method error.
+    func fetchConversation(_ request: ConversationRequest, completion: @escaping (Result<ConversationPayload, Error>) -> Void) {
+        feedQueue.async { [connection] in
+            do {
+                let ack = try Self.sendObject(request.jsonObject(id: UUID().uuidString), connection: connection, userInitiated: false)
+                completion(.success(try ack.decoded(ConversationPayload.self)))
+            } catch {
+                completion(.failure(error))
+            }
+        }
+    }
+}
+
+extension UnixSocketMutationClient {
     func fetchPullRequests(_ request: PullRequestsRequest, completion: @escaping (Result<[PullRequestRow], Error>) -> Void) {
         pullRequestQueue.async { [connection] in
             do {
