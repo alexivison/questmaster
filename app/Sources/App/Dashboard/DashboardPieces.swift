@@ -114,31 +114,32 @@ enum DashboardPlateDesign {
 /// session id, a title strip (the turn's time at its right end) and the health bar. The pane stretches it across its content width, with the portrait on the content's left
 /// edge and the agent badge hanging outside it.
 struct DashboardMasterPlate: View {
-    let rendered: TrackerRenderedSession
+    let drawn: DashboardRow.Drawn
     let projectName: String
     let width: CGFloat
 
     private typealias Design = DashboardPlateDesign
-    private var session: TrackerSession { rendered.session }
-    private var barColor: NSColor { TrackerNameplateColor.barLightness(rendered.groupColor) }
-    private var title: String { session.title.isEmpty ? session.id : session.title }
+    private var barColor: NSColor { drawn.barColor }
+    private var title: String { drawn.displayTitle }
     private var textRight: CGFloat { width - Design.svgTabTextRightInset }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            DashboardPlateShape(width: width, filledPips: session.healthScore.map { TrackerHealthPips.filled(score: $0) })
+            DashboardPlateShape(width: width, filledPips: drawn.healthScore.map { TrackerHealthPips.filled(score: $0) })
                 .equatable()
-            TrackerPortraitOnly(session: session, isMaster: true, barColor: barColor, diameter: Design.discDiameter)
+            TrackerPortraitOnly(
+                portrait: drawn.portrait, agent: drawn.agent, status: drawn.statusStyle, isMaster: true, barColor: barColor, diameter: Design.discDiameter
+            )
             TrackerPlateLine(
                 text: projectName, font: AppFonts.monoSmall, color: AppPalette.textMeta,
                 x: Design.textLeft, width: textRight - Design.textLeft, baseline: Design.tabBaseline
             )
             TrackerPlateLine(
-                text: session.id, font: AppFonts.monoSmall, color: AppPalette.textMeta,
+                text: drawn.id, font: AppFonts.monoSmall, color: AppPalette.textMeta,
                 x: Design.textLeft, width: textRight - Design.textLeft, baseline: Design.tabBaseline, alignment: .trailing
             )
             // The title, and the turn's time at the strip's right end while there is one (the plate's own, as the design draws it).
-            TrackerElapsedTime(session: session) { time in
+            TrackerElapsedTime(clock: drawn.clock) { time in
                 TrackerPlateTitleRow(
                     title: title, time: time,
                     layout: TrackerPlateTextLayout(titleX: Design.textLeft, rightEdge: textRight, titleBaseline: Design.titleBaseline, timeBaseline: Design.titleBaseline),
@@ -220,13 +221,13 @@ enum DashboardWorkerPlateDesign {
 /// A worker's plate in the Battle Report pane: the agent badge on the disc, and the `TUI` badge before the title while the worker runs as a
 /// TUI. Its title stands on the left of the strip.
 struct DashboardWorkerPlate: View {
-    let worker: TrackerSession
-    let title: String
-    let barColor: NSColor
+    let drawn: DashboardRow.Drawn
     var width: CGFloat
 
     private typealias Design = DashboardWorkerPlateDesign
-    private var runsAsTUI: Bool { HeadlessJump.runsAsTUI(worker) }
+    private var title: String { drawn.displayTitle }
+    private var barColor: NSColor { drawn.barColor }
+    private var runsAsTUI: Bool { drawn.runsAsTUI }
     private var rightEdge: CGFloat { width - Design.svgTextRightInset }
     private var titleX: CGFloat {
         runsAsTUI ? Design.svgBadgeLeft + WorkerItemMetrics.modeWidth + WorkerItemMetrics.textGap : Design.textLeft
@@ -234,9 +235,11 @@ struct DashboardWorkerPlate: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            DashboardWorkerPlateShape(width: width, filledPips: worker.healthScore.map { TrackerHealthPips.filled(score: $0) })
+            DashboardWorkerPlateShape(width: width, filledPips: drawn.healthScore.map { TrackerHealthPips.filled(score: $0) })
                 .equatable()
-            TrackerPortraitOnly(session: worker, isMaster: false, barColor: barColor, diameter: Design.discDiameter)
+            TrackerPortraitOnly(
+                portrait: drawn.portrait, agent: drawn.agent, status: drawn.statusStyle, isMaster: false, barColor: barColor, diameter: Design.discDiameter
+            )
             if runsAsTUI {
                 WorkerItemModeBadge(rightEdge: Design.svgBadgeLeft + WorkerItemMetrics.modeWidth, baseline: Design.titleBaseline)
             }
@@ -308,19 +311,21 @@ enum DashboardRowPlateDesign {
 /// A worker's plate in a list row: the portrait with its state ring (the state shows through the ring alone), the title, the turn's time at the
 /// strip's right end while the worker has one, and the health bar under them (an empty well while the worker reports no health).
 struct DashboardRowPlate: View {
-    let worker: TrackerSession
-    let title: String
-    let barColor: NSColor
+    let drawn: DashboardRow.Drawn
 
     private typealias Design = DashboardRowPlateDesign
+    private var title: String { drawn.displayTitle }
 
     var body: some View {
         let width = DashboardLayout.rowPlateWidth
         ZStack(alignment: .topLeading) {
-            DashboardRowPlateShape(width: width, filledPips: worker.healthScore.map { TrackerHealthPips.filled(score: $0) })
+            DashboardRowPlateShape(width: width, filledPips: drawn.healthScore.map { TrackerHealthPips.filled(score: $0) })
                 .equatable()
-            TrackerPortraitOnly(session: worker, isMaster: false, barColor: barColor, diameter: Design.discDiameter)
-            TrackerElapsedTime(session: worker) { time in
+            TrackerPortraitOnly(
+                portrait: drawn.portrait, agent: drawn.agent, status: drawn.statusStyle, isMaster: false, barColor: drawn.barColor,
+                diameter: Design.discDiameter
+            )
+            TrackerElapsedTime(clock: drawn.clock) { time in
                 TrackerPlateTitleRow(
                     title: title, time: time,
                     layout: TrackerPlateTextLayout(
@@ -464,14 +469,14 @@ struct DashboardBracketTag: View {
 /// A session's state in brackets in the state's colour, and the turn's time in parentheses while it works: `[Working](1h30m)`, at the design's 11pt. The
 /// time is meta text in a worker's meta block and body text in a master's header and the pane's state line, as the design draws them.
 struct DashboardStateTag: View {
-    let session: TrackerSession
+    let clock: TurnClock?
     let status: TrackerStatusStyle
     var timeColor = AppPalette.textMeta
 
     var body: some View {
         HStack(spacing: 0) {
             DashboardBracketTag(label: status.classification.label.prefix(1).uppercased() + status.classification.label.dropFirst(), color: status.color, font: AppFonts.dashboardChat)
-            TrackerElapsedTime(session: session) { time in
+            TrackerElapsedTime(clock: clock) { time in
                 if !time.isEmpty {
                     Text("(\(time))")
                         .font(AppFonts.dashboardChat.swiftUI)
@@ -485,10 +490,10 @@ struct DashboardStateTag: View {
 
 /// The clock and the session's age, from when it was created: `2d 3h 40m`. Nothing for a row that reports no creation time.
 struct DashboardAgeClock: View {
-    let session: TrackerSession
+    let createdAt: Date?
 
     var body: some View {
-        if let created = session.createdAt {
+        if let created = createdAt {
             HStack(spacing: Space.row) {
                 DashboardClockGlyph()
                 // The age moves by the minute.

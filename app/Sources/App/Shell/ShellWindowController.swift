@@ -125,7 +125,6 @@ final class ShellWindowController {
         splitView.setDockVisible(navigation.dockVisible, animated: false)
 
         let dashboardHosting = DashboardHostingView(rootView: DashboardRootView(
-            runtime: runtimeStore,
             navigation: dashboard.navigation,
             store: dashboard.store,
             onJump: dashboard.onJump,

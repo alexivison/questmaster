@@ -139,9 +139,12 @@ enum TrackerRenderer {
     }
 
     static func status(for session: TrackerSession) -> TrackerStatusStyle {
-        let classification = TrackerStatusClassifier.classify(session)
-        let compacting = TrackerCompactingOverlay.isShown(for: session)
-        return TrackerStatusStyle(
+        status(classification: TrackerStatusClassifier.classify(session), compacting: TrackerCompactingOverlay.isShown(for: session))
+    }
+
+    /// The style of a status already classified (a Battle Report row holds the classification and whether a compaction overlays it).
+    static func status(classification: TrackerStatusClassification, compacting: Bool) -> TrackerStatusStyle {
+        TrackerStatusStyle(
             classification: classification,
             color: compacting ? AppPalette.trackerCompacting : color(for: classification.kind),
             isCompacting: compacting
@@ -153,7 +156,15 @@ enum TrackerRenderer {
         guard status(for: session).kind == .working else {
             return ""
         }
-        let value = session.duration(at: now).trimmingCharacters(in: .whitespacesAndNewlines)
+        return durationLabel(clock: TurnClock(session), now: now)
+    }
+
+    /// The label of a turn's clock, which the caller holds only while its session works.
+    static func durationLabel(clock: TurnClock?, now: Date = Date()) -> String {
+        guard let clock else {
+            return ""
+        }
+        let value = clock.duration(at: now).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else {
             return ""
         }
@@ -268,6 +279,25 @@ enum TrackerRenderer {
         return AppPalette.muted
     }
 
+    /// A group's colour as `displayColor(for:repoColor:repoIsUngrouped:recolorPreview:)` chooses it with no recolour preview, from the names a
+    /// Battle Report row holds (`DashboardGroupColor`), so the page needs no tracker render. `testDashboardGroupColorMatchesTheTrackerRender`
+    /// holds the two together.
+    static func groupColor(_ inputs: DashboardGroupColor) -> NSColor {
+        if let color = AppPalette.displayColor(inputs.sessionColor) {
+            return color
+        }
+        if inputs.isUngrouped {
+            return AppPalette.muted
+        }
+        if let color = AppPalette.displayColor(inputs.projectColor) {
+            return color
+        }
+        if !inputs.projectColor.isEmpty {
+            return AppPalette.displayColor(inputs.repoColor) ?? AppPalette.muted
+        }
+        return AppPalette.muted
+    }
+
     private static func color(
         for repo: TrackerRepo,
         recolorPreview: TrackerInlineRecolorState?
@@ -311,9 +341,7 @@ enum TrackerRenderer {
     }
 
     private static func isUngrouped(_ repo: TrackerRepo) -> Bool {
-        let id = repo.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let name = repo.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return id == "ungrouped" || name == "ungrouped"
+        repo.isUngrouped
     }
 
     private static func isChildWorker(_ session: TrackerSession) -> Bool {

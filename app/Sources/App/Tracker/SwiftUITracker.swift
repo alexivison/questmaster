@@ -1264,7 +1264,9 @@ struct TrackerNameplateBackground<Text: View>: View {
 /// badge on it (or, with no class portrait, the agent's logo on the disc). The frame is the disc's outer diameter; the badge hangs
 /// `badgeOverhang` past its left edge and bottom, and the ring and glow draw past it, so a caller leaves that room round it.
 struct TrackerPortraitOnly: View {
-    let session: TrackerSession
+    let portrait: SessionPortrait?
+    let agent: String
+    let status: TrackerStatusStyle
     let isMaster: Bool
     let barColor: NSColor
     /// The disc's outer diameter: the plate's own, or larger where the row wants a bigger portrait (the art scales whole, the badge does not).
@@ -1279,13 +1281,11 @@ struct TrackerPortraitOnly: View {
     /// The disc's outer edge in the artwork's coordinates: where the portrait's frame starts, and how wide it is before scaling.
     private var discFrame: CGRect { artwork.discEdge.boundingRect }
     private var badgeDiameter: CGFloat { isMaster ? TrackerPlateDesign.badgeDiameter : WorkerItemMetrics.badgeDiameter }
-    private var portrait: SessionPortrait? { SessionPortrait(session: session) }
 
     var body: some View {
         let nativeDiameter = discFrame.width
         let side = diameter ?? nativeDiameter
         let scale = side / nativeDiameter
-        let status = TrackerRenderer.status(for: session)
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 TrackerPortraitDisc(artwork: artwork, portrait: portrait)
@@ -1298,10 +1298,10 @@ struct TrackerPortraitOnly: View {
             .scaleEffect(scale, anchor: .topLeading)
             .offset(x: -discFrame.minX * scale, y: -discFrame.minY * scale)
             if portrait == nil {
-                TrackerAgentMark(agent: session.agent, shortcutNumber: nil, diameter: side, logoSide: side * TrackerPlateDesign.logoShare)
+                TrackerAgentMark(agent: agent, shortcutNumber: nil, diameter: side, logoSide: side * TrackerPlateDesign.logoShare)
             } else if showsBadge {
                 // Its left edge and bottom edge hang `badgeOverhang` outside the disc's.
-                TrackerAgentBadge(agent: session.agent, diameter: badgeDiameter)
+                TrackerAgentBadge(agent: agent, diameter: badgeDiameter)
                     .offset(x: -TrackerPlateDesign.badgeOverhang, y: side + TrackerPlateDesign.badgeOverhang - badgeDiameter)
             }
         }
@@ -1416,19 +1416,36 @@ struct TrackerPlateLine: View {
 /// session has no time to show. A time that counts from an instant redraws once a second on the shared duration clock
 /// while it is on screen; a fixed or empty one is drawn once, with no clock.
 struct TrackerElapsedTime<Content: View>: View {
-    let session: TrackerSession
+    /// The turn's clock, nil while the session does not work: no other state shows a time.
+    let clock: TurnClock?
     @ViewBuilder let content: (String) -> Content
+
+    init(clock: TurnClock?, @ViewBuilder content: @escaping (String) -> Content) {
+        self.clock = clock
+        self.content = content
+    }
+
+    init(session: TrackerSession, @ViewBuilder content: @escaping (String) -> Content) {
+        self.init(clock: TrackerRenderer.status(for: session).kind == .working ? TurnClock(session) : nil, content: content)
+    }
 
     /// Whether the string changes as time passes: the session counts from an instant and shows a time.
     static func isLive(session: TrackerSession) -> Bool {
-        session.elapsedSince != nil && !TrackerRenderer.durationLabel(for: session).isEmpty
+        isLive(clock: TrackerRenderer.status(for: session).kind == .working ? TurnClock(session) : nil)
+    }
+
+    static func isLive(clock: TurnClock?) -> Bool {
+        guard case .since = clock else {
+            return false
+        }
+        return !TrackerRenderer.durationLabel(clock: clock).isEmpty
     }
 
     var body: some View {
-        if Self.isLive(session: session) {
-            TrackerLiveElapsedTime(session: session, content: content)
+        if Self.isLive(clock: clock) {
+            TrackerLiveElapsedTime(clock: clock, content: content)
         } else {
-            content(TrackerSession.unitTime(TrackerRenderer.durationLabel(for: session)))
+            content(TrackerSession.unitTime(TrackerRenderer.durationLabel(clock: clock)))
         }
     }
 }
@@ -1436,7 +1453,7 @@ struct TrackerElapsedTime<Content: View>: View {
 /// A time that counts. It reads the duration clock, so it redraws once a second, and holds a subscription on it while on
 /// screen. The string comes from the instant of the redraw, so a stale tick never shows an old time.
 private struct TrackerLiveElapsedTime<Content: View>: View {
-    let session: TrackerSession
+    let clock: TurnClock?
     let content: (String) -> Content
 
     @Environment(\.pageVisibility) private var page
@@ -1447,7 +1464,7 @@ private struct TrackerLiveElapsedTime<Content: View>: View {
         if page.isShowing {
             let _ = TrackerPulseClock.durations.time
         }
-        content(TrackerSession.unitTime(TrackerRenderer.durationLabel(for: session)))
+        content(TrackerSession.unitTime(TrackerRenderer.durationLabel(clock: clock)))
             .modifier(TrackerPulseSubscription(isActive: true, clock: .durations))
     }
 }

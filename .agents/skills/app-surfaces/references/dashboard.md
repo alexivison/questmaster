@@ -215,8 +215,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   `DashboardChatItem.thinkingID`, so each later message replaces it in place and the other entries' views (equatable) do not redraw; its text is the whole message once
   the `last_message` read has it, else the row's preview. It is not the model's hidden reasoning (the `thinking` feed kind). An older daemon sends no `final`, so
   nothing is thinking there.
-  A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.revision` bumps on every rebuild so the pane redraws
-  when a feed or PR read lands.
+  A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.pane` is a stored value, made again when the page is rebuilt, the cursor moves, a conversation or whole message
+  lands or fails, or the chat's pending sends change, and assigned only when it differs.
 - **Pull request rows** (the pane's section and the list's column) use `WatcherRowStyle.dashboard`, the v8 design at scale 1: rows 37 apart (no gap), 11pt
   regular text on a 16 line pitch, the `#number title` one text in `textBody` while the row rests (the look's colour under a cursor or hover), the git and
   review icons at 10 (two thirds of the 15 box the Watcher draws), 5 between the icon, the `CI` label, the divider and the counters, the author at the
@@ -235,6 +235,13 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (`WorkerChatStore.recordsRevision`), the Action ticks or the calendar day change, and a master's plain message until its source text does
   (`DashboardRebuildCaches`). A feed or pull-request reply that changed nothing marks nothing; replies that did share one rebuild per run-loop turn
   (`flushPendingRebuild`), while a `sync` still rebuilds at once.
+  The page never reads the runtime snapshot: a row holds its status (`DashboardRow.status`, `isCompacting`) and the names its group's colour is chosen from
+  (`DashboardGroupColor`; the App maps them with `TrackerRenderer.status(classification:compacting:)` and `groupColor`, which a self-test holds to the tracker's own render).
+  A row compares what it draws (`DashboardRow.Drawn`), so a push that changes only a session's other fields (activity, cast, counters, the turn's clock while it is not working)
+  leaves `page` and `pane` equal; the row's `session` may be older than the tracker's in those, so a reader of the change signals uses `DashboardStore.session(for:)`.
+  `DashboardRowDrawnTests` lists every field of a tracker row as drawn or not. The row's `session` is internal to Core: the views take `row.drawn` (the plates, portrait,
+  state tag, age clock), so a view cannot read a field that is not in `Drawn`; adding one is a step through `Drawn` and that list. A view that needs the whole session
+  (a click, a store call) takes the id and resolves it with `DashboardStore.session(for:)` at use time.
 - **Geometry** is `DashboardLayout`; pieces in `DashboardPieces.swift`. The design frames are the v6 set (full view, master and worker items,
   master and worker detail views); the visuals are still being polished, so change numbers in `DashboardLayout` only.
 - **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). Left, display only: `N sessions` in `textMeta`
