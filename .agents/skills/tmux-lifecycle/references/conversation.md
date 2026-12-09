@@ -100,6 +100,10 @@ One path for Claude, Codex and Pi, run after the hook's own state write (like th
   receipts above; neither is an entry no harness showed taken (a daemon before receipts, or a steered input nothing observed): no claim. `limit` defaults to 20 and is capped at 50 (`state.Conversation…Entries`);
   the text totals at most 64,000 runes (`state.ConversationMaxRunes`), older entries dropping first and the newest always
   whole. `truncated` says entries were left out. No entries yet is `entries: []`. An unknown session fails with `error_code`
-  `session_not_found`; a bad or negative `limit` fails without a code. An old daemon answers `unknown method`. Fixtures:
+  `session_not_found`; a bad or negative `limit` fails without a code. The read goes backward from the end of the live file, then the
+  rolled one, in 64 KiB blocks, and stops once the window is full and the earliest line read falls outside it (a long log costs what
+  the window does). A receipt is appended after its entry, so the backward read has met it before the entry: it keeps the receipts
+  and folds each into its entry. A receipt written before its entry, or an entry stamped older than a line more than one window
+  later, is not looked for. A line over 196,096 bytes is skipped. An old daemon answers `unknown method`. Fixtures:
   `conversation_*` in `internal/serve/testdata`. Swift: `ConversationPayload`, `ConversationRequest`,
   `DashboardConversationCache` (`app/Sources/Core/Dashboard/DashboardConversation.swift`).
