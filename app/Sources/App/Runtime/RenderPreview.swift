@@ -27,6 +27,16 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678", withConversation: false), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master-latest-message.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", pullRequestCursor: 1), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-pr-cursor.png")
         render(dashboardPreviewView(hoveredRowID: "qm-22345678-w2"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-hover.png")
+        // The project filter (Questmaster) with the keys in the list and in the sidebar; the pane's Workers and Pull Requests at its foot
+        // with many, few and no workers or pull requests.
+        render(dashboardPreviewView(cursorRowID: "qm-32345678", projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter.png")
+        render(dashboardPreviewView(cursorRowID: "qm-32345678", sidebarCursorSteps: 0, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys.png")
+        render(dashboardPreviewView(cursorRowID: "qm-32345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-few.png")
+        render(dashboardPreviewView(cursorRowID: "qm-12345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-no-workers.png")
+        render(dashboardPreviewView(cursorRowID: "qm-42345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-none.png")
+        render(dashboardPreviewView(cursorRowID: "qm-42345678", withConversation: false), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-none-latest-message.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-many.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678-w1"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-worker.png")
         // The sidebar at the design's width (the page without the header), and with the keys on a project and on an Attention row.
         render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-sidebar.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", sidebarCursorSteps: 1), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-sidebar-cursor-project.png")

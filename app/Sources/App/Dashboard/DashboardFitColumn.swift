@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// What a child of `DashboardFitColumn` is: the Log's header, one entry of the chat (oldest first), or anything else (the sections under it).
+/// What a child of `DashboardFitColumn` is: the Log's header, one entry of the chat (oldest first), the content at the top (anything else
+/// the pane's body is), or the bottom sections (Workers and Pull Requests), which stand at the column's foot.
 enum DashboardFitRole {
     case chatHeader
     case chatEntry
     case other
+    case bottom
 }
 
 private struct DashboardFitRoleKey: LayoutValueKey {
@@ -17,8 +19,10 @@ extension View {
     }
 }
 
-/// The master pane's scrolling column when it has a chat: the Log's header, its entries, then the other sections. The chat takes the
-/// height the pane has left after the other sections: entries are measured at the column's width and the newest ones that fit
+/// The pane's scrolling column: the body at the top (a master's Log with its chat, its latest message, or a worker's Log), then the bottom
+/// sections (Workers and Pull Requests, either or neither). The bottom sections stand at the foot of the column, just above the message field
+/// below it, so the room the pane has left lies between the body and them and goes to the Log: a chat takes the
+/// height the pane has left after the bottom sections: entries are measured at the column's width and the newest ones that fit
 /// `viewportHeight` stay, whole, oldest first; the older ones are not drawn (they are placed off to the side, out of the scroll view's
 /// clip). The newest entry always stays, so when it alone is taller than what is left the column is taller than the viewport and scrolls,
 /// as it did. The measuring runs when the width, the viewport or the children change, not per frame (`Cache`).
@@ -43,13 +47,16 @@ struct DashboardFitColumn: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let width = proposal.width ?? DashboardLayout.paneContentWidth
-        return CGSize(width: width, height: plan(width: width, subviews: subviews, cache: &cache).total)
+        // The column is at least the scroll area's height, so the bottom sections can stand at its foot.
+        return CGSize(width: width, height: max(plan(width: width, subviews: subviews, cache: &cache).total, viewportHeight))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let plan = plan(width: bounds.width, subviews: subviews, cache: &cache)
         var y = bounds.minY
         var previous: DashboardFitRole?
+        // What the column has beyond its children: it goes above the bottom sections.
+        var slack = max(0, bounds.height - plan.total)
         for (index, subview) in subviews.enumerated() {
             let role = subview[DashboardFitRoleKey.self]
             let size = ProposedViewSize(width: bounds.width, height: plan.heights[index])
@@ -57,12 +64,20 @@ struct DashboardFitColumn: Layout {
                 subview.place(at: CGPoint(x: bounds.minX - 2 * bounds.width, y: bounds.minY), anchor: .topLeading, proposal: size)
                 continue
             }
-            if let previous {
-                y += Self.gap(from: previous, to: role)
+            if plan.heights[index] > 0 {
+                if let previous {
+                    y += Self.gap(from: previous, to: role)
+                }
+                if role == .bottom {
+                    y += slack
+                    slack = 0
+                }
             }
             subview.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: size)
             y += plan.heights[index]
-            previous = role
+            if plan.heights[index] > 0 {
+                previous = role
+            }
         }
     }
 
@@ -88,7 +103,8 @@ struct DashboardFitColumn: Layout {
             let shown = Set(entries.suffix(kept))
             var y: CGFloat = 0
             var previous: DashboardFitRole?
-            for index in roles.indices where roles[index] != .chatEntry || shown.contains(index) {
+            // A child with no height (an empty section) stands in no gap.
+            for index in roles.indices where (roles[index] != .chatEntry || shown.contains(index)) && heights[index] > 0 {
                 if let previous {
                     y += Self.gap(from: previous, to: roles[index])
                 }

@@ -36,6 +36,9 @@ public final class DashboardStore {
     /// The sidebar: the listed projects with their live masters, and the Attention rows. Derived on every update and assigned only when it
     /// changed, like `needsYou`, and read by the sidebar's own view alone, so the list's rows never redraw for it.
     public private(set) var sidebar = DashboardSidebar()
+    /// The project the list is filtered to (a listed project's id), nil for every project. Kept in memory only. The list, its summary and the
+    /// pane's workers follow it; Attention does not.
+    public private(set) var projectFilter: String?
     /// Whether the sidebar is on screen (`DashboardSidebarVisibility`). While it is not, the navigator has no sidebar stops.
     public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
@@ -141,8 +144,15 @@ public final class DashboardStore {
         case .focusCompose:
             compose.requestFocus()
             return .none
+        case .toggleProjectFilter(let id):
+            toggleProjectFilter(id)
+            return .none
         case .leave where filterMenu.isOpen:
             closeFilterMenu()
+            return .none
+        case .leave where navigator.area == .sidebar && projectFilter != nil:
+            // Esc with the keys on the sidebar clears the filter before it would leave the page.
+            clearProjectFilter()
             return .none
         case let action:
             return action
@@ -189,6 +199,41 @@ public final class DashboardStore {
         }
         sidebarShown = shown
         navigator.update(sidebar: shown ? sidebar.stops : [])
+        // The filter is set from the sidebar, so a hidden sidebar must not leave the list filtered where nothing says so.
+        if !shown {
+            clearProjectFilter()
+        }
+    }
+
+    /// Filters the list to a project, or clears the filter when it already is the active one. Only a project a shown sidebar lists can be picked.
+    /// The cursor stays on its row when the filtered list has it, else it lands on the filtered list's first row.
+    public func toggleProjectFilter(_ projectID: String) {
+        if projectFilter == projectID {
+            clearProjectFilter()
+        } else if sidebarShown, sidebar.projects.contains(where: { $0.id == projectID }) {
+            projectFilter = projectID
+            rebuild(landingOnFirst: true)
+        }
+    }
+
+    public func clearProjectFilter() {
+        guard projectFilter != nil else {
+            return
+        }
+        projectFilter = nil
+        rebuild(landingOnFirst: true)
+    }
+
+    /// A click on a sidebar row: a project's filters the list, an Attention row's selects its master (and a double click jumps, which is left to
+    /// the caller).
+    public func clickSidebar(_ stop: DashboardSidebarStop, count: Int) -> DashboardKeyAction {
+        switch navigator.clickSidebar(stop, count: count) {
+        case .toggleProjectFilter(let id):
+            toggleProjectFilter(id)
+            return .none
+        case let action:
+            return action
+        }
     }
 
     public func toggleFilterMenu() {
@@ -241,6 +286,10 @@ public final class DashboardStore {
             sidebar = nextSidebar
         }
         navigator.update(sidebar: sidebarShown ? nextSidebar.stops : [])
+        if let filter = projectFilter, !nextSidebar.projects.contains(where: { $0.id == filter }) {
+            // The project left the list (hidden or deleted): the filter goes with it.
+            projectFilter = nil
+        }
         compose.keep(Set(sessions.map(\.id)))
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)
@@ -306,7 +355,9 @@ public final class DashboardStore {
         pullRequestStores[request.sessionID]?.fail(error: error, for: request)
     }
 
-    private func rebuild() {
+    /// `landingOnFirst`: the list's rows were just narrowed or widened by the filter, so a cursor that lost its row lands on the first row of the
+    /// list, not on the attached session's.
+    private func rebuild(landingOnFirst: Bool = false) {
         guard isVisible else {
             return
         }
@@ -320,17 +371,20 @@ public final class DashboardStore {
                 workerLines[session.id] = lines
             }
         }
-        let next = DashboardModel.build(
+        var next = DashboardModel.build(
             repos: repos,
             pullRequests: pullRequestStores.values.flatMap(\.rows),
             workerLines: workerLines,
             calendar: calendar
         )
+        if let projectFilter {
+            next = next.filtered(toProject: projectFilter)
+        }
         revision &+= 1
         if next != page {
             page = next
         }
-        navigator.update(rows: next.navRows, attachedSessionID: attachedSessionID)
+        navigator.update(rows: next.navRows, attachedSessionID: landingOnFirst ? nil : attachedSessionID)
         // The selected master may have said something new since its conversation or whole message was read.
         requestReadsIfNeeded()
     }

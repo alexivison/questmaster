@@ -3,16 +3,19 @@ import QuestmasterCore
 import SwiftUI
 
 /// A project's row in the sidebar: a short bar in the project's colour, its name, and the live masters it holds at the right. The
-/// panel fills it; the cursor (while the sidebar has the keys) and the pointer take their standard looks on top.
+/// panel fills it; the cursor (while the sidebar has the keys) and the pointer take their standard looks on top. The row of the project the
+/// list is filtered to is the lasting selection (`DashboardLook.projectRow`).
 struct DashboardProjectRowView: View, Equatable {
     let row: DashboardProjectRow
+    let isActive: Bool
     let isCursor: Bool
     let areaFocused: Bool
     var previewHovered = false
     let onClick: () -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.row == rhs.row && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused && lhs.previewHovered == rhs.previewHovered
+        lhs.row == rhs.row && lhs.isActive == rhs.isActive && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused
+            && lhs.previewHovered == rhs.previewHovered
     }
 
     private var barColor: Color {
@@ -38,13 +41,18 @@ struct DashboardProjectRowView: View, Equatable {
         .padding(.horizontal, Space.item)
         .frame(height: DashboardLayout.projectRowHeight)
         .frame(maxWidth: .infinity)
-        .background { DashboardSidebarRowSurface(isCursor: isCursor, areaFocused: areaFocused, previewHovered: previewHovered) }
+        .background {
+            DashboardSidebarRowSurface(
+                look: DashboardLook.projectRow(isActive: isActive, isCursor: isCursor, areaFocused: areaFocused), previewHovered: previewHovered
+            )
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: onClick)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.name), \(row.masterCount)")
-        .accessibilityHint("Open the project's settings")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isActive ? "Filtering the list" : "")
+        .accessibilityHint("Show only this project's sessions")
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -79,7 +87,9 @@ struct DashboardAttentionRowView: View, Equatable {
         .padding(.horizontal, Space.item)
         .frame(height: DashboardLayout.attentionRowHeight)
         .frame(maxWidth: .infinity)
-        .background { DashboardSidebarRowSurface(isCursor: isCursor, areaFocused: areaFocused, previewHovered: previewHovered) }
+        .background {
+            DashboardSidebarRowSurface(look: DashboardLook.row(isCursor: isCursor, areaFocused: areaFocused), previewHovered: previewHovered)
+        }
         .contentShape(Rectangle())
         .onTapGesture { onClick(1) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(2) })
@@ -101,10 +111,9 @@ struct DashboardAttentionRowView: View, Equatable {
 }
 
 /// The panel-filled rounded rectangle behind a sidebar row, with the shared row look on top: the cursor's lighter fill while the sidebar
-/// has the keys, and the hover outline under the pointer.
+/// has the keys, a project filter's selection, and the hover outline under the pointer.
 private struct DashboardSidebarRowSurface: View {
-    let isCursor: Bool
-    let areaFocused: Bool
+    let look: RowLook
     let previewHovered: Bool
 
     var body: some View {
@@ -112,7 +121,7 @@ private struct DashboardSidebarRowSurface: View {
             .fill(AppPalette.panel.swiftUI)
             .overlay {
                 Color.clear
-                    .stateRow(DashboardLook.row(isCursor: isCursor, areaFocused: areaFocused).underPointer(previewHovered), cornerRadius: DashboardLayout.rowRadius)
+                    .stateRow(look.underPointer(previewHovered), cornerRadius: DashboardLayout.rowRadius)
             }
     }
 }
@@ -124,7 +133,6 @@ struct DashboardSidebarView: View, Equatable {
     let store: DashboardStore
     let navigation: NavigationStore
     let onJump: (String) -> Void
-    let onOpenProject: (String) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.store === rhs.store && lhs.navigation === rhs.navigation
@@ -135,13 +143,15 @@ struct DashboardSidebarView: View, Equatable {
         let navigator = store.navigator
         let focused = navigator.hasKeys(.sidebar, modalDrawn: navigation.isModalDrawn)
         let cursor = focused ? navigator.sidebarCursor : nil
+        let filter = store.projectFilter
         ScrollViewReader { proxy in
             ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
                 VStack(alignment: .leading, spacing: DashboardLayout.sidebarSpacing) {
                     DashboardSectionHeader(title: "Projects", trailing: "\(sidebar.projects.count)")
                     ForEach(sidebar.projects) { row in
                         DashboardProjectRowView(
-                            row: row, isCursor: cursor == .project(row.id), areaFocused: focused, onClick: { click(.project(row.id), count: 1) }
+                            row: row, isActive: filter == row.id, isCursor: cursor == .project(row.id), areaFocused: focused,
+                            onClick: { click(.project(row.id), count: 1) }
                         )
                         .equatable()
                         .id(DashboardSidebarStop.project(row.id))
@@ -171,10 +181,8 @@ struct DashboardSidebarView: View, Equatable {
     }
 
     private func click(_ stop: DashboardSidebarStop, count: Int) {
-        switch store.navigator.clickSidebar(stop, count: count) {
-        case .jump(let id): onJump(id)
-        case .openProject(let id): onOpenProject(id)
-        default: break
+        if case .jump(let id) = store.clickSidebar(stop, count: count) {
+            onJump(id)
         }
     }
 }

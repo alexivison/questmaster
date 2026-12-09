@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -26,9 +26,9 @@ extension RenderPreview {
             let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
             return PullRequestDisplayRow.make(from: [row], selectedSessionID: nil, sessions: [])[0]
         }
-        func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, sessionClass: String = "cleric", mode: String = "") -> TrackerSession {
+        func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, sessionClass: String = "cleric", mode: String = "", project: String = "Dotfiles", color: String = "green") -> TrackerSession {
             TrackerSession(
-                id: id, title: title, repoName: "Dotfiles", displayColor: "green", sessionClass: sessionClass, agent: agent, role: role,
+                id: id, title: title, repoIdentity: "/p/\(project.lowercased())", repoName: project, displayColor: color, sessionClass: sessionClass, agent: agent, role: role,
                 state: state, parentID: parent, elapsedSince: state == "working" ? now.addingTimeInterval(-5400) : nil,
                 lastChatAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), narration: lorem,
                 lastMessage: role == "master" ? TrackerMessage(text: longMessage, at: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60))) : nil,
@@ -42,6 +42,9 @@ extension RenderPreview {
         let worker1 = session("qm-22345678-w1", "worker-title-work", role: "worker", parent: masterB.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker2 = session("qm-22345678-w2", "worker-title-work", role: "worker", parent: masterB.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
         let worker3 = session("qm-22345678-w3", "Worker Title", role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", mode: "tui")
+        let masterC = session("qm-32345678", "Memory Feature v2", role: "master", state: "done", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", sessionClass: "paladin", project: "Questmaster", color: "orange")
+        let workerC = session("qm-32345678-w1", "worker-title-work", role: "worker", parent: masterC.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Questmaster", color: "orange")
+        let masterD = session("qm-42345678", "Performance Tuning", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "rogue", project: "Questmaster", color: "orange")
         func feedLine(_ id: String, worker: String, _ kind: WorkerChatLineKind, _ segments: [WorkerChatSegment]) -> WorkerChatLine {
             WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
         }
@@ -61,15 +64,18 @@ extension RenderPreview {
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls
             )
         }
-        let groups = [
+        let allGroups = [
             DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
             DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(97620 + $0) }), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, []), row(worker3, .worker, [pull(97615), pull(97616, author: "john-doe")])]),
+            DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630)]), workers: [row(workerC, .worker, [])]),
+            DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: []),
         ]
+        let groups = allGroups.filter { projectFilter == nil || $0.master.session.repoIdentity == projectFilter }
         var rendered: [String: TrackerRenderedSession] = [:]
         for group in groups {
             for row in group.rows {
                 rendered[row.id] = TrackerRenderedSession(
-                    session: row.session, status: TrackerRenderer.status(for: row.session), groupColor: AppPalette.displayColor("green") ?? AppPalette.muted, recolorEditHint: nil
+                    session: row.session, status: TrackerRenderer.status(for: row.session), groupColor: AppPalette.displayColor(row.session.displayColor) ?? AppPalette.muted, recolorEditHint: nil
                 )
             }
         }
@@ -95,6 +101,9 @@ extension RenderPreview {
         ]
         _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions)], projects: projects, isVisible: false)
         dashboardStore.navigator.update(sidebar: dashboardStore.sidebar.stops)
+        if let projectFilter {
+            dashboardStore.toggleProjectFilter(projectFilter)
+        }
         // The keys in the sidebar, `sidebarCursorSteps` rows down (as j presses them).
         if let steps = sidebarCursorSteps {
             dashboardStore.navigator.focus(.sidebar)
@@ -139,7 +148,7 @@ extension RenderPreview {
             compose: compose, focused: keysInMessageField || !draft.isEmpty, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
         )
         return HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
-            DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in }, onOpenProject: { _ in })
+            DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
             VStack(alignment: .leading, spacing: 0) {
                 DashboardSummaryBar(store: dashboardStore, summary: page.summary)
                     .padding(.bottom, DashboardLayout.summaryBarGap)
