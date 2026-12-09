@@ -11,11 +11,14 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (`CommandChordRoute.dashboard`, Keys below), and the page and Zen Mode exclude each other. The page does not change `AppNavigationState`, so toggling back restores the layout and the focused region exactly.
 - **Layout.** `MainSplitView` keeps the tracker, terminal and dock at their own frames and covers them with the page: the page's frame is
   the planner's terminal frame for a window with no tracker and no dock, and the header takes that plan's full width. The terminal is not
-  resized, so tmux does not reflow. The tracker and the dock are hidden while it shows.
+  resized, so tmux does not reflow. The tracker, the dock and the terminal pane are hidden while it shows (hidden, never removed: the
+  Ghostty surface and its tmux client stay). Every page switch goes through `MainSplitView.show(_:)`, which tells the terminal first
+  (`onTerminalWillShow`: un-occlude and draw) and, once the pane is hidden, `onTerminalDidHide` (occlude), so a later transition can wrap
+  them.
 - **Leaving.** Only the user leaves: Esc, the toggle, Focus Terminal, a dock command (which also shows that dock), the tracker
   toggle (which only leaves; the tracker stays as it was), or a session switch (`attachSession`, so a row's jump and the session chords).
-  `NavigationStore.focus` does not leave: the terminal asks for focus by itself (its click monitor fires for any click inside its
-  bounds, which the page covers; and after a session attaches), and that must not close the page.
+  `NavigationStore.focus` does not leave: the terminal asks for focus by itself after a session attaches, and that must not close the
+  page. Its click monitor ignores a hidden ancestor, so clicks on the page never reach it.
 - **Keys.** The page takes the keys while it shows (`DashboardHostingView.keyDown`); every plain press goes to `DashboardNavigator.handle`
   (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. Three areas, left to right: the sidebar
   (`DashboardArea.sidebar`), the sessions list, and the right column, a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
