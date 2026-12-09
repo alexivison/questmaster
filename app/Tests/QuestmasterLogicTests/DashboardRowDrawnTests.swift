@@ -147,17 +147,18 @@ struct DashboardRowDrawnTests {
 
     /// `DashboardRow`'s own fields: each is compared, and `session` is compared through `Drawn`.
     private static func everyFieldOfARowIsComparedOrIsTheSession() {
-        let row = page(master(), worker()).groups[0].master
+        let source = master()
+        let row = page(source, worker()).groups[0].master
         let fields = Set(Mirror(reflecting: row).children.compactMap(\.label))
         let compared: Set<String> = ["kind", "lines", "message", "messageIsFinal", "runtime", "pullRequests", "status", "isCompacting", "groupColor"]
         expect(fields.subtracting(compared).subtracting(["session"]).isEmpty, "a field of DashboardRow is neither compared nor the session: \(fields.subtracting(compared).subtracting(["session"]).sorted()). Compare it in DashboardRow.==.")
         let base = row
         func changed(_ build: (DashboardRow) -> DashboardRow) -> Bool { build(base) != base }
-        expect(changed { DashboardRow(session: $0.session, kind: .worker, lines: $0.lines, message: $0.message, messageIsFinal: $0.messageIsFinal, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the kind is compared")
-        expect(changed { DashboardRow(session: $0.session, kind: $0.kind, message: "x", runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the message is compared")
-        expect(changed { DashboardRow(session: $0.session, kind: $0.kind, message: $0.message, messageIsFinal: true, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "its style is compared")
-        expect(changed { DashboardRow(session: $0.session, kind: $0.kind, message: $0.message, runtime: ["m"], pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the runtime is compared")
-        expect(changed { DashboardRow(session: $0.session, kind: $0.kind, message: $0.message, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: DashboardGroupColor(sessionColor: "green")) }, "the group colour is compared")
+        expect(changed { DashboardRow(session: source, kind: .worker, lines: $0.lines, message: $0.message, messageIsFinal: $0.messageIsFinal, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the kind is compared")
+        expect(changed { DashboardRow(session: source, kind: $0.kind, message: "x", runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the message is compared")
+        expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, messageIsFinal: true, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "its style is compared")
+        expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, runtime: ["m"], pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the runtime is compared")
+        expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: DashboardGroupColor(sessionColor: "green")) }, "the group colour is compared")
     }
 
     // MARK: - The store
@@ -208,7 +209,7 @@ struct DashboardRowDrawnTests {
         pushed[0].title = "Renamed master"
         _ = store.sync(repos: repos(pushed), isVisible: true)
         expect(notified.page && notified.pane, "a drawn change notifies the page and the pane of that row")
-        expect(store.page.groups[0].master.session.title == "Renamed master" && store.pane?.row.session.title == "Renamed master", "and shows it")
+        expect(store.page.groups[0].master.drawn.title == "Renamed master" && store.pane?.row.drawn.title == "Renamed master", "and shows it")
 
         let workerNotified = watch(store)
         pushed[1].healthScore = 0.2

@@ -236,7 +236,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (`DashboardGroupColor`; the App maps them with `TrackerRenderer.status(classification:compacting:)` and `groupColor`, which a self-test holds to the tracker's own render).
   A row compares what it draws (`DashboardRow.Drawn`), so a push that changes only a session's other fields (activity, cast, counters, the turn's clock while it is not working)
   leaves `page` and `pane` equal; the row's `session` may be older than the tracker's in those, so a reader of the change signals uses `DashboardStore.session(for:)`.
-  `DashboardRowDrawnTests` lists every field of a tracker row as drawn or not: a field a view starts to read goes in `Drawn` and that list.
+  `DashboardRowDrawnTests` lists every field of a tracker row as drawn or not. The row's `session` is internal to Core: the views take `row.drawn` (the plates, portrait,
+  state tag, age clock), so a view cannot read a field that is not in `Drawn`; adding one is a step through `Drawn` and that list. A view that needs the whole session
+  (a click, a store call) takes the id and resolves it with `DashboardStore.session(for:)` at use time.
 - **Geometry** is `DashboardLayout`; pieces in `DashboardPieces.swift`. The design frames are the v6 set (full view, master and worker items,
   master and worker detail views); the visuals are still being polished, so change numbers in `DashboardLayout` only.
 - **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). Left, display only: `N sessions` in `textMeta`

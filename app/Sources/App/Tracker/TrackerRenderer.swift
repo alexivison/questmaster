@@ -156,7 +156,15 @@ enum TrackerRenderer {
         guard status(for: session).kind == .working else {
             return ""
         }
-        let value = session.duration(at: now).trimmingCharacters(in: .whitespacesAndNewlines)
+        return durationLabel(clock: TurnClock(session), now: now)
+    }
+
+    /// The label of a turn's clock, which the caller holds only while its session works.
+    static func durationLabel(clock: TurnClock?, now: Date = Date()) -> String {
+        guard let clock else {
+            return ""
+        }
+        let value = clock.duration(at: now).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else {
             return ""
         }

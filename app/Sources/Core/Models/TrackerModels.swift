@@ -567,14 +567,7 @@ public struct TrackerSession: Decodable, Equatable {
     }
 
     public func duration(at date: Date) -> String {
-        if let elapsedSince {
-            let elapsed = max(0, Int(date.timeIntervalSince(elapsedSince) * 1000))
-            return TrackerSession.formatElapsed(elapsed) ?? ""
-        }
-        if let elapsedSeedMS {
-            return TrackerSession.formatElapsed(elapsedSeedMS) ?? ""
-        }
-        return duration
+        TurnClock(self).duration(at: date)
     }
 
     public static func formatElapsed(_ milliseconds: Int?) -> String? {

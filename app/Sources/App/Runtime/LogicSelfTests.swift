@@ -12576,8 +12576,8 @@ enum LogicSelfTests {
             guard let expected = rendered[row.id] else {
                 throw TestFailure("\(row.id) has no tracker render")
             }
-            try expect(row.rendered.groupColor == expected.groupColor, "\(row.id) takes the tracker's group colour, got \(row.rendered.groupColor) for \(expected.groupColor)")
-            try expect(row.rendered.status == expected.status, "\(row.id) takes the tracker's status")
+            try expect(row.drawn.barColorSource == expected.groupColor, "\(row.id) takes the tracker's group colour, got \(row.drawn.barColorSource) for \(expected.groupColor)")
+            try expect(row.drawn.statusStyle == expected.status, "\(row.id) takes the tracker's status")
         }
     }
 

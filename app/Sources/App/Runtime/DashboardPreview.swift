@@ -128,7 +128,8 @@ extension RenderPreview {
             DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630)]), workers: [row(workerC, .worker, [])]),
             DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: []),
         ]
-        let groups = allGroups.filter { projectFilter == nil || $0.master.session.repoIdentity == projectFilter }
+        let masterIdentities = Dictionary(uniqueKeysWithValues: [masterA, masterB, masterC, masterD].map { ($0.id, $0.repoIdentity) })
+        let groups = allGroups.filter { projectFilter == nil || masterIdentities[$0.master.id] == projectFilter }
         let page = DashboardPage(groups: groups)
         // The page's filter bar over the list, with one Action ticked so the chip shows too.
         let dashboardStore = DashboardStore(calendar: calendar)

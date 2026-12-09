@@ -44,13 +44,13 @@ struct DashboardRowView: View, Equatable {
     }
 
     private var row: DashboardRow { entry.row }
+    /// What the row draws. The views below read this alone, never the session, so a field that is not in it cannot be drawn.
+    private var drawn: DashboardRow.Drawn { row.drawn }
     private var isMaster: Bool { row.kind == .master }
-    private var title: String { row.session.title.isEmpty ? row.id : row.session.title }
-    /// The state and group colour come from the row itself (the status the model classified, the colour names it holds), not from a render
-    /// of the tracker, so the page does not read the runtime snapshot.
-    private var status: TrackerStatusStyle { TrackerRenderer.status(classification: row.status, compacting: row.isCompacting) }
-    private var projectColor: Color { TrackerNameplateColor.barLightness(TrackerRenderer.groupColor(row.groupColor)).swiftUI }
-    private var barColor: NSColor { TrackerNameplateColor.barLightness(TrackerRenderer.groupColor(row.groupColor)) }
+    private var title: String { drawn.displayTitle }
+    private var status: TrackerStatusStyle { drawn.statusStyle }
+    private var projectColor: Color { drawn.barColor.swiftUI }
+    private var barColor: NSColor { drawn.barColor }
 
     #if DEBUG
     /// How many times a row's body has run; the scroll self-test reads it to see that scrolling draws no row again.
@@ -167,7 +167,7 @@ struct DashboardRowView: View, Equatable {
                 .layoutPriority(1)
             if variant.showsHeaderDetail {
                 DashboardHeaderDot()
-                DashboardStateTag(session: row.session, status: status, timeColor: AppPalette.muted)
+                DashboardStateTag(clock: drawn.clock, status: status, timeColor: AppPalette.muted)
             }
             Rectangle()
                 .fill(AppPalette.lineSoftSubtle.swiftUI)
@@ -180,19 +180,19 @@ struct DashboardRowView: View, Equatable {
     @ViewBuilder
     private var headerEnd: some View {
         if variant.showsHeaderDetail {
-            DashboardHeaderHealthBar(score: row.session.healthScore)
+            DashboardHeaderHealthBar(score: drawn.healthScore)
                 .equatable()
-            if entry.workerCount > 0 || row.session.createdAt != nil {
+            if entry.workerCount > 0 || drawn.createdAt != nil {
                 DashboardHeaderDot()
             }
         }
         if entry.workerCount > 0 {
             DashboardWorkerCount(count: entry.workerCount)
-            if row.session.createdAt != nil {
+            if drawn.createdAt != nil {
                 DashboardHeaderDot()
             }
         }
-        DashboardAgeClock(session: row.session)
+        DashboardAgeClock(createdAt: drawn.createdAt)
     }
 
     private var workerContent: some View {
@@ -214,14 +214,15 @@ struct DashboardRowView: View, Equatable {
     /// The round portrait with its agent badge, which hangs into the row's padding.
     private var portrait: some View {
         TrackerPortraitOnly(
-            session: row.session, isMaster: true, barColor: barColor, diameter: DashboardLayout.masterPortraitDiameter
+            portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: true, barColor: barColor,
+            diameter: DashboardLayout.masterPortraitDiameter
         )
     }
 
     /// A worker's plate, and the model pill under it, right-aligned to the plate's edge.
     private var plateColumn: some View {
         VStack(alignment: .trailing, spacing: DashboardLayout.svgRowPillGap) {
-            DashboardRowPlate(worker: row.session, title: title, barColor: barColor)
+            DashboardRowPlate(drawn: drawn)
             if !row.runtime.isEmpty {
                 DashboardModelPill(parts: row.runtime)
                     .frame(maxWidth: DashboardLayout.rowPlateWidth - Space.row, alignment: .trailing)
@@ -332,13 +333,10 @@ struct DashboardPaneView: View {
     private func plate(_ pane: DashboardPane) -> some View {
         if pane.isMaster {
             // The portrait stands on the content's left edge; the badge hangs outside it.
-            DashboardMasterPlate(rendered: pane.row.rendered, projectName: pane.entry.projectName, width: DashboardLayout.paneContentWidth)
+            DashboardMasterPlate(drawn: pane.row.drawn, projectName: pane.entry.projectName, width: DashboardLayout.paneContentWidth)
                 .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
         } else {
-            DashboardWorkerPlate(
-                worker: pane.row.session, title: pane.row.session.title.isEmpty ? pane.row.id : pane.row.session.title,
-                barColor: TrackerNameplateColor.barLightness(TrackerRenderer.groupColor(pane.row.groupColor)), width: DashboardLayout.paneContentWidth
-            )
+            DashboardWorkerPlate(drawn: pane.row.drawn, width: DashboardLayout.paneContentWidth)
             .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
         }
     }
@@ -347,9 +345,9 @@ struct DashboardPaneView: View {
     /// not fit beside the clock and state the pill drops to its own line under them, right-aligned; only there may the model's middle be cut.
     private func stateLine(_ pane: DashboardPane) -> some View {
         let clockAndState = HStack(spacing: Space.item) {
-            DashboardAgeClock(session: pane.row.session)
+            DashboardAgeClock(createdAt: pane.row.drawn.createdAt)
             if !pane.isMaster {
-                DashboardStateTag(session: pane.row.session, status: pane.row.rendered.status, timeColor: AppPalette.muted)
+                DashboardStateTag(clock: pane.row.drawn.clock, status: pane.row.drawn.statusStyle, timeColor: AppPalette.muted)
             }
         }
         return ViewThatFits(in: .horizontal) {
@@ -377,7 +375,7 @@ struct DashboardPaneView: View {
             pullRequestSection(pane)
             switch pane.body {
             case .conversation(let chat):
-                let portrait = SessionPortrait(session: pane.row.session)
+                let portrait = pane.row.drawn.portrait
                 DashboardSectionHeader(title: "Log").columnRole(.logHeader)
                 DashboardLogArea {
                     VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
@@ -692,13 +690,11 @@ final class DashboardHostingView: NSHostingView<DashboardRootView> {
     }
 }
 
-extension DashboardRow {
-    /// The row as the tracker renders its plates: the status and the group colour from what the row holds, so a view that wants the plate
-    /// reads no snapshot.
-    var rendered: TrackerRenderedSession {
-        TrackerRenderedSession(
-            session: session, status: TrackerRenderer.status(classification: status, compacting: isCompacting),
-            groupColor: TrackerRenderer.groupColor(groupColor), recolorEditHint: nil
-        )
-    }
+extension DashboardRow.Drawn {
+    /// The status as the tracker styles it, from what the row classified, so the page reads no runtime snapshot.
+    var statusStyle: TrackerStatusStyle { TrackerRenderer.status(classification: status, compacting: isCompacting) }
+    /// The group's colour as the tracker lights a plate's bar and a project name.
+    var barColor: NSColor { TrackerNameplateColor.barLightness(barColorSource) }
+    /// The group's colour before the bar's lightness is applied.
+    var barColorSource: NSColor { TrackerRenderer.groupColor(groupColor) }
 }

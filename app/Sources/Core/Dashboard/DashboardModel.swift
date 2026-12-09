@@ -26,7 +26,7 @@ public enum DashboardRowKind: Equatable {
 /// and nothing observing it runs again. `session` itself may therefore be older than the tracker's in those fields; a reader that wants one
 /// of them reads the tracker's row (`DashboardStore.session(for:)`).
 public struct DashboardRow: Equatable, Identifiable {
-    public let session: TrackerSession
+    let session: TrackerSession
     /// The session's state as the tracker classifies it, which the ring, the state tag and the summary draw.
     public let status: TrackerStatusClassification
     /// A compaction overlays the status (`TrackerCompactingOverlay`).
@@ -89,24 +89,27 @@ public struct DashboardRow: Equatable, Identifiable {
     /// The fields of `session` that the row, its plate, the pane's plate and state line draw, each one a view reads (the model and effort are
     /// `runtime`, the message `message`). `DashboardRowDrawnTests` lists every field of a session against this, so a field a view starts to
     /// read cannot be left out without that test failing.
-    struct Drawn: Equatable {
-        let id: String
-        let title: String
-        let agent: String
+    public struct Drawn: Equatable {
+        public let id: String
+        public let title: String
+        public let agent: String
         /// The class portrait or familiar: the session's class and its role.
-        let portrait: SessionPortrait?
-        let status: TrackerStatusClassification
-        let isCompacting: Bool
+        public let portrait: SessionPortrait?
+        public let status: TrackerStatusClassification
+        public let isCompacting: Bool
         /// The turn's time, only while the status is working: no other status shows one.
-        let clock: TurnClock?
-        let healthScore: Double?
-        let createdAt: Date?
+        public let clock: TurnClock?
+        public let healthScore: Double?
+        public let createdAt: Date?
         /// The worker's plate carries the TUI badge only while it runs as a TUI.
-        let runsAsTUI: Bool
-        let groupColor: DashboardGroupColor
+        public let runsAsTUI: Bool
+        public let groupColor: DashboardGroupColor
+
+        /// What a title strip shows: the title, else the id.
+        public var displayTitle: String { title.isEmpty ? id : title }
     }
 
-    var drawn: Drawn {
+    public var drawn: Drawn {
         Drawn(
             id: session.id, title: session.title, agent: session.agent, portrait: SessionPortrait(session: session), status: status,
             isCompacting: isCompacting, clock: status.kind == .working ? TurnClock(session) : nil, healthScore: session.healthScore,

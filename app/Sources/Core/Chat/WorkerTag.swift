@@ -99,18 +99,30 @@ private struct Drawn: Equatable {
 
 /// The source `TrackerSession.duration(at:)` reads the turn's time from. It takes the first one set, in this order, so
 /// only that one can change what the tag draws.
-enum TurnClock: Equatable {
+public enum TurnClock: Equatable, Sendable {
     case since(Date)
     case seed(Int)
     case text(String)
 
-    init(_ worker: TrackerSession) {
+    public init(_ worker: TrackerSession) {
         if let since = worker.elapsedSince {
             self = .since(since)
         } else if let seed = worker.elapsedSeedMS {
             self = .seed(seed)
         } else {
             self = .text(worker.duration)
+        }
+    }
+
+    /// The turn's time as `h:mm:ss`, counted to `date` from an instant, else the seed, else the reported text.
+    public func duration(at date: Date) -> String {
+        switch self {
+        case .since(let since):
+            return TrackerSession.formatElapsed(max(0, Int(date.timeIntervalSince(since) * 1000))) ?? ""
+        case .seed(let milliseconds):
+            return TrackerSession.formatElapsed(milliseconds) ?? ""
+        case .text(let text):
+            return text
         }
     }
 }
