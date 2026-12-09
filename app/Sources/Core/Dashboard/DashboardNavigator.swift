@@ -93,7 +93,7 @@ public enum DashboardLook {
 ///
 /// The keys, from the sessions list: j/k (and the arrows) move over every row, wrapping at the ends; `gg` and `G` go to the first and last
 /// row; Return jumps to the row; `f` opens the Action filter. ⇧⌘J and ⇧⌘K (`moveMaster`) step over the masters' rows only. Sideways is a
-/// chain walked with h and l: from a row with pull requests, l puts the cursor on its first drawn pull request (j/k move over those, with
+/// chain walked with h and l: from a row with pull requests, l puts the cursor on its first pull request (j/k move over those, with
 /// no wrap and no leaving by them, `gg` and `G` go to the first and last, Return or `o` opens the one under the cursor); l again moves the
 /// keys to the detail pane, and from a row with none l goes straight there. h walks back one step: the pane to the row's pull requests
 /// (the one the cursor left), if it has any, else to the row; a pull request to its row. In the pane j/k, the page keys and `gg`/`G`
@@ -112,7 +112,7 @@ public final class DashboardNavigator {
             }
         }
     }
-    /// Which of the cursor row's drawn pull requests the cursor is on, while the keys are in that row's pull request section; nil while
+    /// Which of the cursor row's pull requests the cursor is on, while the keys are in that row's pull request section; nil while
     /// they are on the row.
     public private(set) var pullRequestIndex: Int?
     /// Counts openings, so the list scrolls to the cursor when the page opens even if the cursor did not move.

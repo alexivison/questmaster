@@ -52,7 +52,7 @@ enum RenderPreview {
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-42345678", withConversation: false), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-none-latest-message.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-many.png")
         // The worker rows at the v8 design's list width (1081 in a 1962 page), with the design's entries and two more.
-        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", designRows: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-worker-rows.png")
+        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", designRows: true), size: CGSize(width: 1962, height: 1500), to: "\(outputDir)/dashboard-worker-rows.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w1"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-worker.png")
         // The sidebar at the design's width (the page without the header), and with the keys on a project and on an Attention row.
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-sidebar.png")

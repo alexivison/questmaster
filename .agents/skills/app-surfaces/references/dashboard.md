@@ -39,9 +39,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
   | | `f` | open or close the Action filter menu |
   | | `i` | put the keys in the message field (also from a pull request and from the pane) |
-  | | l | the row's first drawn pull request if it has any (`pullRequestIndex` 0), else straight to the pane |
+  | | l | the row's first pull request if it has any (`pullRequestIndex` 0), else straight to the pane |
   | | h | to the sidebar (nothing while the sidebar has no stops: the chain ends at the row) |
-  | list, on a pull request | j / k | the previous / next drawn pull request of that row (at most 2); stays put at the ends: no wrap, no leaving into another row |
+  | list, on a pull request | j / k | the previous / next pull request of that row (all of them are drawn); stays put at the ends: no wrap, no leaving into another row |
   | | `gg`, `G` | first / last of them |
   | | Return, `o` | open the pull request in the browser, as a click on it does |
   | | l | to the pane |
@@ -150,8 +150,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     stands `workerPullRequestShift` (10) left of a master's, as the design draws them (977 against 987 on its 1962 page), so a worker's gutter is 10.
     The speech text is the Regular face (as the dock's); macOS draws it about 1.3 times heavier than the design frame does, as it does all the page's text.
     The time is the `line` grey (the design's #444C56 is the palette's #474F59). The portrait's status ring is the plate's (an arc inside the disc's edge, as the design draws it).
-  - *The pull requests*: at most 2 `WatcherRow`s (in the Dashboard style, `WatcherRowStyle.dashboard`: see Pull requests below) (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
-    line reads `+N more` in `textMeta`, no link and no key (`morePullRequestsLabel`). The pane lists every one. The rows have a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
+  - *The pull requests*: every `WatcherRow` the session owns, in the Watcher's sort order and the Dashboard style (`WatcherRowStyle.dashboard`: see Pull requests below), 37 apart, so the row grows to fit its column. *Decided 2026-12-09* (the v9 Item designs draw five): there was a cap of 2 with `+N more`; it is gone. The pane lists the same ones. The rows have a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
     when it is not the viewer). The column is 450 wide (`DashboardLayout.pullRequestColumnWidth`, measured from the design frame's outlined
     row), which fits a whole title such as `fix(agent-f): Support independent Edition suggestion`; the text column gives up the room.
   - The badge hangs past the disc's left and bottom edges into the row's padding. `TrackerPortraitOnly` composes the plate's own disc, status

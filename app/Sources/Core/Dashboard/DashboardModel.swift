@@ -51,21 +51,9 @@ public struct DashboardRow: Equatable, Identifiable {
     /// The pill's text: model and effort, `·` between.
     public var runtimeLabel: String { runtime.joined(separator: " \u{00B7} ") }
 
-    /// A row lists this many pull requests at most; the pane lists them all.
-    public static let pullRequestLimit = 2
-
-    /// The pull requests the row draws: the first `pullRequestLimit` in the Watcher's sort order.
-    public var visiblePullRequests: [PullRequestDisplayRow] { Array(pullRequests.prefix(Self.pullRequestLimit)) }
-
-    /// The row as the page's keys see it: a stop of the cursor with the links of the pull requests it draws.
+    /// The row as the page's keys see it: a stop of the cursor with the links of its pull requests, all of which it draws.
     var navRow: DashboardNavRow {
-        DashboardNavRow(id: id, isMaster: kind == .master, pullRequestURLs: visiblePullRequests.map(\.url))
-    }
-
-    /// The line under them when more are left out: `+3 more`. Nil when every pull request shows.
-    public var morePullRequestsLabel: String? {
-        let hidden = pullRequests.count - Self.pullRequestLimit
-        return hidden > 0 ? "+\(hidden) more" : nil
+        DashboardNavRow(id: id, isMaster: kind == .master, pullRequestURLs: pullRequests.map(\.url))
     }
 }
 

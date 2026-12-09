@@ -43,8 +43,6 @@ enum DashboardLayout {
     /// A worker's pull request column stands this far left of a master's, as the design draws them (977 against 987 on its 1962 page); the log
     /// column still ends where a master's message does, so its gutter is this much shorter.
     static let workerPullRequestShift = Space.item
-    /// The `+N more` line's left inset: under the pull request titles' start, past the git icon.
-    static let moreLabelInset = Space.section + Space.row
 
     /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the pane, with a column gap between each.
     static func listWidth(pageWidth: CGFloat, sidebarShown: Bool) -> CGFloat {

@@ -13,7 +13,7 @@ struct DashboardRowView: View, Equatable {
     let rendered: TrackerRenderedSession
     /// The cursor is on this row; it shows only while `areaFocused` (the sessions list has the keys).
     let isCursor: Bool
-    /// The keys are in this row's pull request section, on the drawn pull request at this index: that one shows the cursor, not the row.
+    /// The keys are in this row's pull request section, on the pull request at this index: that one shows the cursor, not the row.
     var pullRequestCursor: Int?
     /// This row's group takes the panel surface (`DashboardLook.groupIsLit`): the session the dock shows is in it. A row of another group
     /// is unlit before and after the keys move, so it does not draw again.
@@ -229,10 +229,10 @@ struct DashboardRowView: View, Equatable {
         return DashboardModel.workerTextLines(from: row.lines) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
     }
 
-    /// The pull requests the session watches, two at most with `+N more` under them: one fixed width at the row's right edge, so every row's column starts at the same x.
+    /// Every pull request the session watches, one fixed width at the row's right edge: the row grows to fit them.
     private var pullRequestColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(row.visiblePullRequests.enumerated()), id: \.element.pullRequest.key) { index, pull in
+            ForEach(Array(row.pullRequests.enumerated()), id: \.element.pullRequest.key) { index, pull in
                 WatcherRow(
                     row: pull,
                     look: pull.look(isCursor: pullRequestCursor == index, areaFocused: areaFocused),
@@ -244,14 +244,6 @@ struct DashboardRowView: View, Equatable {
                         }
                     }
                 )
-            }
-            // No link and no key: the pane lists every pull request.
-            if let more = row.morePullRequestsLabel {
-                Text(more)
-                    .font(AppFonts.dashboardChat.swiftUI)
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
-                    .padding(.leading, DashboardLayout.moreLabelInset)
-                    .allowsHitTesting(false)
             }
         }
         .frame(width: DashboardLayout.pullRequestColumnWidth, alignment: .topLeading)

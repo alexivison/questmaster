@@ -30,7 +30,7 @@ struct DashboardTests {
         paneKeysScrollAndHReturnsOneStep()
         pullRequestCursorLook()
         fullMessageIsReadOnSelectionAndWhenTheRowMovesOn()
-        rowsShowTwoPullRequestsAndTheRestAsAMoreLine()
+        rowsShowEveryPullRequestTheyOwn()
         summaryCountsEverySessionByStatus()
         fOpensTheFilterMenuAndEscClosesItBeforeLeaving()
         clicksSelectAtOnceAndDoubleClicksJump()
@@ -680,22 +680,17 @@ struct DashboardTests {
         expect(shown() == ["preview of two"], "a reply with no message changes nothing")
     }
 
-    private static func rowsShowTwoPullRequestsAndTheRestAsAMoreLine() {
+    private static func rowsShowEveryPullRequestTheyOwn() {
         let store = DashboardStore(calendar: tokyo)
         let requests = store.sync(repos: group(masters: ["m"], workers: ["w1"], rev: "r1"), isVisible: true)
         let rows = (1...5).map { pr($0, watchers: [("m", "2026-12-01T10:00:00Z")]) } + [pr(9, watchers: [("w1", "2026-12-01T10:00:00Z")])]
         _ = store.apply(rows, for: requests.pullRequests[0])
         let master = store.page.groups[0].master
         expect(master.pullRequests.count == 5, "the row keeps every pull request it owns, got \(master.pullRequests.count)")
-        expect(master.visiblePullRequests.map(\.pullRequest.key) == master.pullRequests.prefix(2).map(\.pullRequest.key), "it draws the first two in the sort order")
-        expect(master.morePullRequestsLabel == "+3 more", "and a line for the other three, got \(String(describing: master.morePullRequestsLabel))")
+        expect(store.page.navRows[0].pullRequestURLs.count == 5, "and the keys step through all five, got \(store.page.navRows[0].pullRequestURLs.count)")
         expect(store.pane?.pullRequestCount == 5 && store.pane?.pullRequests.count == 5, "the pane lists all five")
         let worker = store.page.groups[0].workers[0]
-        expect(worker.visiblePullRequests.count == 1 && worker.morePullRequestsLabel == nil, "a row with two or fewer has no more line")
-        let two = DashboardRow(session: master.session, kind: .master, lines: [], runtime: [], pullRequests: Array(master.pullRequests.prefix(2)))
-        expect(two.morePullRequestsLabel == nil && two.visiblePullRequests.count == 2, "exactly two show with no more line")
-        let three = DashboardRow(session: master.session, kind: .master, lines: [], runtime: [], pullRequests: Array(master.pullRequests.prefix(3)))
-        expect(three.morePullRequestsLabel == "+1 more", "three show two and +1 more")
+        expect(worker.pullRequests.count == 1 && store.page.navRows[1].pullRequestURLs.count == 1, "a worker's row has its own one")
     }
 
     private static func summaryCountsEverySessionByStatus() {
