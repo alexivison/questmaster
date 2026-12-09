@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import QuestmasterCore
 
 struct DashboardChatTests {
@@ -10,6 +11,7 @@ struct DashboardChatTests {
         entriesCarryTheirReceipt()
         sendsAreBubblesUntilTheConversationHoldsThem()
         composeTracksASendThroughItsStates()
+        composeTellsItsObserversWhenASentDraftClears()
         storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt()
     }
 
@@ -150,6 +152,8 @@ struct DashboardChatTests {
         expect([.sending, .sent, .queued, .taken].allSatisfy { ($0 as DashboardReceipt).statusKind == nil }, "the receipts of a delivered message are plain")
         expect([DashboardReceipt.sending, .held("x"), .failed("x")].allSatisfy(\.dimsText), "an unsent message's text is dimmer")
         expect([DashboardReceipt.sent, .queued, .taken].allSatisfy { !$0.dimsText }, "a sent message's text is full")
+        expect(DashboardReceipt.taken.showsMark == false, "a taken message shows its time and avatar only, no word")
+        expect([DashboardReceipt.sending, .sent, .queued, .held("x"), .failed("x")].allSatisfy(\.showsMark), "every other state says its word")
     }
 
     private static func sendsAreBubblesUntilTheConversationHoldsThem() {
@@ -216,6 +220,31 @@ struct DashboardChatTests {
         _ = compose.begin(sessionID: "b", showsBubble: true)
         compose.resetPending()
         expect(compose.pending(for: "b").map(\.receipt) == [.sending], "opening the page keeps the send in flight and drops the rest")
+    }
+
+    /// The field's view reads `draft(for:)` and is rebuilt only when the store tells it, so a sent draft's clearing must be observed.
+    private static func composeTellsItsObserversWhenASentDraftClears() {
+        for delivery in ["accepted", "submitted"] {
+            let compose = DashboardCompose()
+            compose.setDraft("deploy it", for: "m")
+            compose.setDraft("other", for: "n")
+            _ = compose.begin(sessionID: "m")
+            var told = 0
+            withObservationTracking({ _ = compose.draft(for: "m") }, onChange: { told += 1 })
+            compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: delivery)))
+            expect(compose.draft(for: "m").isEmpty && told == 1, "\(delivery): the field's reader is told the draft cleared, told \(told)")
+            expect(compose.draft(for: "n") == "other", "\(delivery): another session's draft stays")
+        }
+        // A refused send keeps the text, and a draft edited after Return is not cleared.
+        let compose = DashboardCompose()
+        compose.setDraft("keep me", for: "m")
+        _ = compose.begin(sessionID: "m")
+        compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "", reason: "dialog open")))
+        expect(compose.draft(for: "m") == "keep me", "a held send keeps its text")
+        _ = compose.begin(sessionID: "m")
+        compose.setDraft("keep me, and more", for: "m")
+        compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
+        expect(compose.draft(for: "m") == "keep me, and more", "a draft edited after Return is not cleared")
     }
 
     private static func storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt() {

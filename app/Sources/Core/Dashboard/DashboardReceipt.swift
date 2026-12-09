@@ -29,6 +29,14 @@ public enum DashboardReceipt: Equatable, Sendable {
         }
     }
 
+    /// Whether the line says the word at all: a taken message shows only its time and avatar (taken is the settled state, nothing left to say).
+    public var showsMark: Bool {
+        switch self {
+        case .taken: false
+        case .sending, .sent, .queued, .held, .failed: true
+        }
+    }
+
     /// Whether the message did not go: its bubble and mark take the Blocked colour, and the draft stays in the field.
     public var isRefused: Bool {
         switch self {
