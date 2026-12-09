@@ -283,7 +283,7 @@ struct DashboardRowView: View, Equatable {
                 )
             }
         }
-        .frame(width: DashboardLayout.pullRequestColumnWidth, alignment: .topLeading)
+        .frame(width: DashboardLayout.pullRequestColumnWidth(listWidth: listWidth), alignment: .topLeading)
     }
 }
 
@@ -595,6 +595,9 @@ struct DashboardRootView: View {
                 onClick: click,
                 onOpenPullRequest: onOpenPullRequest
             )
+            // Nothing in the list draws past its own frame, so no row reaches under the pane.
+            .frame(width: listWidth)
+            .clipped()
         }
     }
 

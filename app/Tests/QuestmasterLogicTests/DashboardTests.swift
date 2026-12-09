@@ -29,6 +29,7 @@ struct DashboardTests {
         theSelectedGroupCollapsesAndItsWorkersLoseTheirPullRequests()
         theListHoldsTheRowOfTheNewGroupInPlace()
         aJumpBringsTheWholeGroupIntoView()
+        theRowColumnsShareTheListWidthDownToTheirFloors()
         theListScrollsTheLeastToShowASpan()
         theListScrollsTheLeastToShowASpan()
         theMastersPaneListsEveryPullRequestOfItsGroupTagged()
@@ -586,6 +587,28 @@ struct DashboardTests {
         expect(held == [.hold("w3")], "⇧⌘K from a worker to its own master holds nothing")
         nav.moveMaster(.up)
         expect(held == [.hold("w3"), .hold("m1")], "⇧⌘K to the master of another group holds its header, got \(held)")
+    }
+
+    /// The pull request column keeps its width while the rows' text columns keep their floors, then gives way down to its own floor; the
+    /// sidebar's threshold is the page that leaves the list the width where every column is at its floor, and no wider.
+    private static func theRowColumnsShareTheListWidthDownToTheirFloors() {
+        typealias G = DashboardPageGeometry
+        expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1082, "a 1962 page gives the list 1082")
+        expect(G.pullRequestColumnWidth(listWidth: 1082) == 450, "the column keeps its full width in a wide list")
+        let floorList = G.minListWidth
+        expect(G.pullRequestColumnWidth(listWidth: floorList) == G.pullRequestFloor, "at the minimum list the column is at its floor")
+        expect(G.pullRequestColumnWidth(listWidth: floorList - 100) == G.pullRequestFloor, "below it the column stays at its floor")
+        let mid = G.pullRequestColumnWidth(listWidth: floorList + 100)
+        expect(mid > G.pullRequestFloor && mid < G.pullRequestWidth, "between, the column takes what the text columns leave, got \(mid)")
+        // At the minimum list the master's message and the worker's log keep their floors beside the column.
+        let masterMessage = floorList - G.masterFixed - G.pullRequestColumnWidth(listWidth: floorList)
+        let workerLog = floorList - G.workerFixed - G.logTimeColumn - G.pullRequestColumnWidth(listWidth: floorList)
+        expect(masterMessage >= G.masterMessageFloor && workerLog >= G.workerLogFloor, "the text columns keep their floors, got \(masterMessage) and \(workerLog)")
+        // The sidebar shows from the page that leaves the list its minimum, and hides one point below.
+        let threshold = DashboardSidebarVisibility.minPageWidth
+        expect(G.listWidth(pageWidth: threshold, sidebarShown: true) == floorList, "the threshold leaves the list its minimum")
+        expect(G.listWidth(pageWidth: threshold - 1, sidebarShown: true) < floorList, "one point under leaves it less")
+        expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
     }
 
     /// A jump (an Attention row, a project filter, the page opening, a programmatic select) brings the whole group into view, not a held row.

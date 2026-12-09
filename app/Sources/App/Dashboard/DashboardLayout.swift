@@ -58,8 +58,11 @@ enum DashboardLayout {
     static let peopleGlyphSide: CGFloat = 12
     static let svgHeaderDotSide: CGFloat = 2.8
 
-    /// The pull request column's width, at the row's right edge, and the gap between it and the text before it.
-    static let pullRequestColumnWidth: CGFloat = 450
+    /// The pull request column's width in a list `listWidth` wide, at the row's right edge: 450 while the rows' text columns keep their floors,
+    /// then down to its floor (`DashboardPageGeometry`; the titles ellipsise).
+    static func pullRequestColumnWidth(listWidth: CGFloat) -> CGFloat {
+        CGFloat(DashboardPageGeometry.pullRequestColumnWidth(listWidth: Double(listWidth)))
+    }
     static let textGutter = Space.section
     /// A worker's pull request column stands this far left of a master's, as the design draws them (977 against 987 on its 1962 page); the log
     /// column still ends where a master's message does, so its gutter is this much shorter.
@@ -67,7 +70,7 @@ enum DashboardLayout {
 
     /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the pane, with a column gap between each.
     static func listWidth(pageWidth: CGFloat, sidebarShown: Bool) -> CGFloat {
-        pageWidth - 2 * inset - paneWidth - columnGap - (sidebarShown ? sidebarWidth + columnGap : 0)
+        CGFloat(DashboardPageGeometry.listWidth(pageWidth: Double(pageWidth), sidebarShown: sidebarShown))
     }
 
     /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, the indent and plate, the gap before the
@@ -79,11 +82,11 @@ enum DashboardLayout {
         guard variant.showsPullRequests else {
             return base
         }
-        return base - (textGutter - workerPullRequestShift) - (pullRequestColumnWidth + workerPullRequestShift)
+        return base - (textGutter - workerPullRequestShift) - (pullRequestColumnWidth(listWidth: listWidth) + workerPullRequestShift)
     }
 
     /// The detail pane's width and its inner margin; its sections' gaps.
-    static let paneWidth: CGFloat = 560
+    static let paneWidth = CGFloat(DashboardPageGeometry.paneWidth)
     static let paneInset = PanelMetrics.contentInset
     static let paneSpacing = Space.item
     static var paneContentWidth: CGFloat { paneWidth - 2 * paneInset }
@@ -136,7 +139,7 @@ enum DashboardLayout {
 
     /// The sidebar at the page's left: its width (the design's), the gap between its rows and sections, a project row's colour bar and the
     /// room round it, an Attention row's height and its portrait ring (the disc sits inside it, with a gap).
-    static let sidebarWidth: CGFloat = 240
+    static let sidebarWidth = CGFloat(DashboardPageGeometry.sidebarWidth)
     static let sidebarSpacing = Space.item
     static let projectRowHeight = ControlHeight.control
     static let projectBarWidth = Token.Size.hairline

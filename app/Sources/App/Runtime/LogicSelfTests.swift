@@ -12294,10 +12294,13 @@ enum LogicSelfTests {
         let style = WorkerChatLineStyle.dashboard
         let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
         try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
+        try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth, variant: .worker)
         try expect(column == 337, "the log column is 337 wide, ending a gutter short of the pull request column as a master's message does, got \(column)")
         let focused = DashboardLayout.workerTextWidth(listWidth: listWidth, variant: .workerFocused)
-        try expect(focused - column == DashboardLayout.pullRequestColumnWidth + DashboardLayout.textGutter + DashboardLayout.workerIndent - 2 * DashboardLayout.focusedRowInset, "the selected group's log takes the pull request column's room and the gutter, got \(focused - column)")
+        let columnWidth = DashboardLayout.pullRequestColumnWidth(listWidth: listWidth)
+        let delta: CGFloat = columnWidth + DashboardLayout.textGutter + DashboardLayout.workerIndent - 2 * DashboardLayout.focusedRowInset
+        try expect(focused - column == delta, "the selected group's log takes the pull request column's room and the gutter, got \(focused - column)")
         let width = column - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
@@ -12375,7 +12378,7 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: 300, top: bodyTop, "text")
         try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
-        try click(x: size.width - DashboardLayout.rowPadding - DashboardLayout.pullRequestColumnWidth / 2, top: bodyTop - 20)
+        try click(x: size.width - DashboardLayout.rowPadding - DashboardLayout.pullRequestColumnWidth(listWidth: size.width) / 2, top: bodyTop - 20)
         try expect(opened.count == 1 && clicks.count == heard, "a click on a pull request should open it and not select the row, got \(opened.count) opened, \(clicks)")
     }
 

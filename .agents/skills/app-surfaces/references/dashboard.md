@@ -274,8 +274,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     `DashboardBracketTag` (`[Blocked]`, `[Low Health]`; the list's state tags are the same component). A master both blocked and low is one
     row, `[Blocked]`. A click selects the master in the list and the pane (`DashboardNavigator.clickSidebar` → `click`), a double click jumps. With
     nothing to show the section is one `EmptyState` icon.
-  - *Hides below a 1400 wide page* (`DashboardSidebarVisibility`, the one place for the width and the rule): the list would be left under 500
-    for its pull request column. The view reports it (`DashboardStore.setSidebarShown`), and a hidden sidebar has no stops, so no key lands in it.
+  - *Hides below a derived page width* (`DashboardSidebarVisibility.minPageWidth` = `DashboardPageGeometry.minPageWidthWithSidebar`, 1665 with the 240 sidebar and 560 pane; decided 2026-12-09, it was a flat 1400): the list would be narrower than its rows with pull requests need (`minListWidth`, 785). The view reports it (`DashboardStore.setSidebarShown`), and a hidden sidebar has no stops, so no key lands in it.
+    The row columns share the list in Core (`DashboardPageGeometry`, tested): the pull request column is 450 wide while the text columns keep their floors and shrinks to a floor of 250 below that (its titles ellipsise; author and tag stay), a master's message keeps 200, a worker's log 200 after its 40 time column. The list is clipped to its own frame, so no row ever draws under the pane.
   - *Redraws*: `DashboardSidebarView` is `Equatable` (the store and navigation by identity) and reads the store itself, so the page's other
     changes do not redraw it and its changes do not redraw the list's rows. `DashboardStore.sidebar` is assigned only when it changed.
 - **Needs You** (the Attention section's logic: `NeedsYou.items(sessions:)` in `DashboardNeedsYou.swift`, Core, and

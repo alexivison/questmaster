@@ -25,6 +25,10 @@ enum RenderPreview {
         // selected and with none, and the master pane with pull requests from the master and two workers.
         let v10Rows = CGSize(width: 1547, height: 1100)
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-v10-page.png")
+        let threshold = DashboardSidebarVisibility.minPageWidth
+        for (name, width) in [("below", threshold - 1), ("at", threshold), ("1400", 1400), ("1500", 1500)] {
+            render(dashboardPreviewView(pageWidth: CGFloat(width), cursorRowID: "qm-12345678", designRows: true, v10: true), size: CGSize(width: CGFloat(width), height: 1075), to: "\(outputDir)/dashboard-v10-threshold-\(name).png")
+        }
         render(dashboardPreviewView(pageWidth: 1920, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1920, height: 1075), to: "\(outputDir)/dashboard-v10-page-1920.png")
         render(dashboardPreviewView(pageWidth: 1400, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1400, height: 1075), to: "\(outputDir)/dashboard-v10-page-1400.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678-w2", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-selected.png")

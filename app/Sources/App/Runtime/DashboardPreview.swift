@@ -230,7 +230,8 @@ extension RenderPreview {
             onOpenPullRequest: { _ in }
         )
         // The list's width on a page of `pageWidth`, as the real page's layout makes it (the `.rows` part stands alone at 1547 wide).
-        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: true)
+        let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: Double(pageWidth))
+        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown)
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
@@ -256,13 +257,16 @@ extension RenderPreview {
                 rowViews.padding(DashboardLayout.inset).background(AppPalette.window.swiftUI)
             case .page:
                 HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
-                    DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
+                    if sidebarShown {
+                        DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
+                    }
                     VStack(alignment: .leading, spacing: 0) {
                         DashboardSummaryBar(store: dashboardStore, summary: page.summary)
                             .padding(.bottom, DashboardLayout.summaryBarGap)
                         rowViews
                     }
                     .frame(width: listWidth, alignment: .topLeading)
+                    .clipped()
                     paneView
                 }
                 .padding(DashboardLayout.inset)
