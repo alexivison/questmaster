@@ -367,6 +367,7 @@ enum LogicSelfTests {
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
+        ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
         ("testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView", testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView),
         ("testWorkerLogFilterFollowsTheBottomPanelsKeys", testWorkerLogFilterFollowsTheBottomPanelsKeys),
@@ -12370,6 +12371,42 @@ enum LogicSelfTests {
         try expect(redrawn <= outcome.cursorMoves * 2 * outcome.groupSize, "a cursor move should redraw at most two groups, got \(redrawn) bodies for \(outcome.cursorMoves) moves")
         try expect(outcome.documentHeights.count == 1, "the scroll content's height should not move while scrolling, got \(outcome.documentHeights.sorted())")
         try expect(outcome.slowestStep < 1, "every scroll step should settle within a second, the slowest took \(outcome.slowestStep)s")
+    }
+
+    /// The page switch goes through `MainSplitView.show`: the Dashboard hides the terminal pane but keeps its frame (so
+    /// the terminal is not resized and tmux does not reflow), both pages stay in the hierarchy, the terminal is told it will
+    /// show before its pane is unhidden and that it is hidden only after its pane is, and a repeat does nothing.
+    @MainActor
+    private static func testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame() throws {
+        let size = CGSize(width: 1_600, height: 900)
+        let split = MainSplitView(frame: NSRect(origin: .zero, size: size))
+        let tracker = NSView(), terminal = NSView(), dock = NSView(), dashboard = NSView(), header = NSView()
+        [tracker, terminal, dock].forEach { split.addArrangedSubview($0) }
+        split.setDashboard(dashboard)
+        split.setHeader(header)
+        let window = HeadlessWindow(size: size)
+        window.contentView = split
+        window.show()
+        defer { window.close() }
+        try pumpOneMainRunLoopTurn()
+        split.layoutSubtreeIfNeeded()
+        let terminalFrame = terminal.frame
+        try expect(!terminal.isHidden && dashboard.isHidden, "the terminal page should show first, with the Dashboard hidden")
+
+        var events: [String] = []
+        split.onTerminalWillShow = { events.append("will show, pane hidden: \(terminal.isHidden)") }
+        split.onTerminalDidHide = { events.append("did hide, pane hidden: \(terminal.isHidden)") }
+
+        split.show(.dashboard)
+        try expect(terminal.isHidden && !dashboard.isHidden, "the Dashboard should show and hide the terminal pane")
+        try expect(terminal.frame == terminalFrame, "the hidden terminal pane should keep its frame, got \(terminal.frame) for \(terminalFrame)")
+        try expect(terminal.superview === split && dashboard.superview === split, "both pages should stay in the hierarchy")
+        try expect(tracker.isHidden && dock.isHidden, "the tracker and the dock should hide under the Dashboard")
+        split.show(.dashboard)
+        split.show(.terminal)
+        try expect(!terminal.isHidden && dashboard.isHidden, "the terminal page should show again")
+        try expect(terminal.frame == terminalFrame, "the terminal pane should be where it was, got \(terminal.frame) for \(terminalFrame)")
+        try expect(events == ["did hide, pane hidden: true", "will show, pane hidden: true"], "the hooks should wrap the switch in order, once each, got \(events)")
     }
 
     /// The filter keeps the sizes measured from its designs on the 5pt rhythm: the dropdown's rows are 30 high under a header
