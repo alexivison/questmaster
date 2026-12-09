@@ -368,6 +368,7 @@ enum LogicSelfTests {
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
+        ("testDashboardWorkerLogWrapsAtItsColumn", testDashboardWorkerLogWrapsAtItsColumn),
         ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
         ("testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView", testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView),
@@ -12286,6 +12287,26 @@ enum LogicSelfTests {
     }
 
 
+    /// A worker's log entry wraps at the column the row gives it: the design's frame (a 1962 page, 1082 for the list) sets the text 43 columns of
+    /// 6.6 wide after the time, which wraps the design's sample text onto the design's four lines (39, 39, 40 characters and the rest).
+    private static func testDashboardWorkerLogWrapsAtItsColumn() throws {
+        let style = WorkerChatLineStyle.dashboard
+        let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
+        try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
+        let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
+        try expect(column == 327, "the log column is 327 wide, ending a gutter short of the pull request column as a master's message does, got \(column)")
+        let width = column - style.timeColumnWidth
+        let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
+        func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
+            WorkerChatLine(id: "e", time: "08:20", agent: "claude", segments: segments, showsName: false)
+        }
+        try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment("Received status [Working]", .normal)]), width: width) == 1, "a short entry is one line")
+        let long = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
+        try expect(long == 5, "the design's sample wraps onto four full lines and a fifth, got \(long)")
+        try expect(DashboardLineMeasure.lineCount(of: entry([]), width: width) == 1, "an empty entry is a line")
+        try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: 0) == 1, "no width measures one line")
+    }
+
     /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row that is not a pull request, and a
     /// pull request's own click wins over it. Through the real hosting view in a window, with mouse events sent to it as the window server sends
     /// them, so a front layer that hides the row's click target shows here (it did: the row's look put a hit shape over its content).
@@ -12311,7 +12332,7 @@ enum LogicSelfTests {
         var clicks: [Int] = []
         var opened: [URL] = []
         let view = DashboardRowView(
-            entry: entry, rendered: rendered, isCursor: false, groupLit: false, areaFocused: true, followsGroup: false,
+            entry: entry, rendered: rendered, isCursor: false, groupLit: false, areaFocused: true, textWidth: 0, followsGroup: false,
             onClick: { _, count in clicks.append(count) }, onOpenPullRequest: { opened.append($0) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {
