@@ -1,16 +1,52 @@
-import CoreFoundation
 import Darwin
 import Foundation
 import QuestmasterCore
 
+/// An ok reply. One that came off the socket keeps its line, and `decoded` reads the payload from it in a single `JSONDecoder` pass;
+/// `data` parses the line into objects, for the few callers that read loose keys. A stub holds its objects directly.
 struct ServeMutationAck {
-    let data: Any?
+    private enum Source {
+        case object(Any?)
+        case line(Data)
+    }
+
+    private let source: Source
+
+    init(data: Any?) {
+        source = .object(data)
+    }
+
+    fileprivate init(line: Data) {
+        source = .line(line)
+    }
+
+    /// The reply's `data` as parsed objects. A reply from the socket is parsed again on each read, so read it once.
+    var data: Any? {
+        switch source {
+        case .object(let data):
+            return data
+        case .line(let line):
+            return (try? JSONSerialization.jsonObject(with: line) as? [String: Any])?["data"]
+        }
+    }
 
     func decoded<Payload: Decodable>(_ type: Payload.Type) throws -> Payload {
-        guard let data, JSONSerialization.isValidJSONObject(data) else {
-            throw ServeClientError.protocolError("response missing data")
+        switch source {
+        case .object(let data):
+            guard let data, JSONSerialization.isValidJSONObject(data) else {
+                throw ServeClientError.protocolError("response missing data")
+            }
+            return try JSONDecoder().decode(type, from: JSONSerialization.data(withJSONObject: data))
+        case .line(let line):
+            guard let payload = try JSONDecoder().decode(DataEnvelope<Payload>.self, from: line).data else {
+                throw ServeClientError.protocolError("response missing data")
+            }
+            return payload
         }
-        return try JSONDecoder().decode(type, from: JSONSerialization.data(withJSONObject: data))
+    }
+
+    private struct DataEnvelope<Payload: Decodable>: Decodable {
+        let data: Payload?
     }
 
     var sessionID: String? {
@@ -164,26 +200,47 @@ final class UnixSocketMutationClient: ServeMutationSending {
         return try decodeAck(line)
     }
 
+    /// The reply's envelope without its payload (`ServeMutationAck.decoded` reads that from the same line). Each field a daemon of another
+    /// version might send in another type reads as absent, so it falls to the same errors as a missing one.
+    private struct Header: Decodable {
+        let protocolVersion: Int?
+        let type: String?
+        let ok: Bool?
+        let error: String?
+        let errorCode: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case protocolVersion = "protocol_version"
+            case type, ok, error
+            case errorCode = "error_code"
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            protocolVersion = try? container.decodeIfPresent(Int.self, forKey: .protocolVersion)
+            type = try? container.decodeIfPresent(String.self, forKey: .type)
+            ok = try? container.decodeIfPresent(Bool.self, forKey: .ok)
+            error = try? container.decodeIfPresent(String.self, forKey: .error)
+            errorCode = try? container.decodeIfPresent(String.self, forKey: .errorCode)
+        }
+    }
+
     static func decodeAck(_ line: Data) throws -> ServeMutationAck {
-        guard !line.isEmpty,
-              let object = try JSONSerialization.jsonObject(with: line) as? [String: Any] else {
+        guard !line.isEmpty, let header = try? JSONDecoder().decode(Header.self, from: line) else {
             throw ServeClientError.protocolError("mutation response is not a JSON object")
         }
-        let version = object["protocol_version"] as? NSNumber
-        try ServeContract.requireProtocolVersion(version.flatMap {
-            CFGetTypeID($0) == CFBooleanGetTypeID() ? nil : $0 as? Int
-        })
-        if object["type"] as? String == "response", object["ok"] as? Bool == false {
-            let message = object["error"] as? String ?? "mutation failed"
-            if let code = object["error_code"] as? String, !code.isEmpty {
+        try ServeContract.requireProtocolVersion(header.protocolVersion)
+        if header.type == "response", header.ok == false {
+            let message = header.error ?? "mutation failed"
+            if let code = header.errorCode, !code.isEmpty {
                 throw ServeClientError.coded(message: message, code: code)
             }
             throw ServeClientError.mutationResponseError(message)
         }
-        guard object["type"] as? String == "response", object["ok"] as? Bool == true else {
+        guard header.type == "response", header.ok == true else {
             throw ServeClientError.protocolError("mutation response was not an ok response")
         }
-        return ServeMutationAck(data: object["data"])
+        return ServeMutationAck(line: line)
     }
 }
 

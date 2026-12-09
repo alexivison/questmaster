@@ -296,6 +296,7 @@ enum LogicSelfTests {
         ("testConnectWithRetryRetriesUntilConnectSucceeds", testConnectWithRetryRetriesUntilConnectSucceeds),
         ("testConnectWithRetryGivesUpAfterExhaustingTheSchedule", testConnectWithRetryGivesUpAfterExhaustingTheSchedule),
         ("testOneShotServeClientsRejectIncompatibleEnvelopes", testOneShotServeClientsRejectIncompatibleEnvelopes),
+        ("testMutationAckReadsItsReplyLineOnce", testMutationAckReadsItsReplyLineOnce),
         ("testServeStreamReconnectsAfterProtocolMismatch", testServeStreamReconnectsAfterProtocolMismatch),
         ("testReadLineHonorsSocketTimeout", testReadLineHonorsSocketTimeout),
         ("testReadLineReturnsALineSpanningManyReads", testReadLineReturnsALineSpanningManyReads),
@@ -9753,6 +9754,68 @@ enum LogicSelfTests {
             }
         }
         _ = try UnixSocketMutationClient.decodeAck(Data("{\"protocol_version\":4,\"type\":\"response\",\"ok\":true,\"data\":{}}".utf8))
+    }
+
+    /// A reply's payload is decoded straight from its line; the envelope is checked first from the same line, and a loose key still reads from `data`.
+    private static func testMutationAckReadsItsReplyLineOnce() throws {
+        func ack(_ json: String) throws -> ServeMutationAck {
+            try UnixSocketMutationClient.decodeAck(Data(json.utf8))
+        }
+        let ok = try ack(#"{"protocol_version":4,"type":"response","ok":true,"id":"x","data":{"session_id":" qm-7 ","text":"hi","extra":[1,2]}}"#)
+        let payload = try ok.decoded(LastMessagePayload.self)
+        try expect(payload.sessionID == " qm-7 " && payload.text == "hi", "the typed payload is read from the line's data, ignoring other keys")
+        try expect(ok.sessionID == "qm-7", "a loose key reads from the parsed data, trimmed")
+        try expect((ok.data as? [String: Any])?["text"] as? String == "hi", "data parses the line's data object")
+        let list = try ack(#"{"protocol_version":4,"type":"response","ok":true,"data":[]}"#)
+        try expect(try list.decoded([TmuxRoute].self).isEmpty, "an array payload decodes")
+        for json in [
+            #"{"protocol_version":4,"type":"response","ok":true}"#,
+            #"{"protocol_version":4,"type":"response","ok":true,"data":null}"#,
+        ] {
+            do {
+                _ = try ack(json).decoded(LastMessagePayload.self)
+                try expect(false, "a reply with no data decoded")
+            } catch ServeClientError.protocolError(let message) {
+                try expect(message == "response missing data", "no data is the missing-data error, got \(message)")
+            }
+        }
+        do {
+            _ = try ok.decoded([TmuxRoute].self)
+            try expect(false, "a payload of the wrong shape decoded")
+        } catch is DecodingError {
+            // Expected: the payload's own decoding error comes through.
+        }
+        let stub = ServeMutationAck(data: ["session_id": "qm-8"])
+        try expect(stub.sessionID == "qm-8", "a stub ack reads its objects")
+        try expect(try stub.decoded(LastMessagePayload.self).sessionID == "qm-8", "a stub ack decodes through its objects")
+
+        let coded = #"{"protocol_version":4,"type":"response","ok":false,"error":"nope","error_code":"instructions_conflict","data":{"a":1}}"#
+        do {
+            _ = try ack(coded)
+            try expect(false, "an error reply was accepted")
+        } catch ServeClientError.coded(let message, let code) {
+            try expect(message == "nope" && code == "instructions_conflict", "a coded error keeps its message and code")
+        }
+        do {
+            _ = try ack(#"{"protocol_version":4,"type":"response","ok":false}"#)
+            try expect(false, "an error reply without text was accepted")
+        } catch ServeClientError.serverRejected(let message) {
+            try expect(message == "mutation failed", "an error with no text reads \"mutation failed\", got \(message)")
+        }
+        for json in ["", "[]", "\"text\"", "{", #"{"protocol_version":4,"type":"event","ok":true,"data":{}}"#, #"{"protocol_version":4,"type":"response","ok":"yes","data":{}}"#] {
+            do {
+                _ = try ack(json)
+                try expect(false, "\(json) was accepted as an ok reply")
+            } catch ServeClientError.protocolError {
+                // Expected.
+            }
+        }
+        do {
+            _ = try ack(#"{"protocol_version":"4","type":"response","ok":true,"data":{}}"#)
+            try expect(false, "a text protocol version was accepted")
+        } catch ServeClientError.protocolMismatch {
+            // Expected: a version of another type is a missing one.
+        }
     }
 
     private static func testServeStreamReconnectsAfterProtocolMismatch() throws {
