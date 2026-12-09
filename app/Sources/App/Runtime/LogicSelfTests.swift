@@ -12311,6 +12311,33 @@ enum LogicSelfTests {
         try expect(long == 5, "the design's sample wraps onto four full lines and a fifth, got \(long)")
         try expect(DashboardLineMeasure.lineCount(of: entry([]), width: width) == 1, "an empty entry is a line")
         try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: 0) == 1, "no width measures one line")
+        let again = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
+        try expect(again == long, "a held count is the one measured, got \(again) after \(long)")
+        try expect(
+            DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width / 2) > long,
+            "a narrower width is its own count, not the held one"
+        )
+        let named = entry([WorkerChatSegment("name", .name), WorkerChatSegment(" " + lorem, .normal)])
+        let plain = entry([WorkerChatSegment("name", .normal), WorkerChatSegment(" " + lorem, .normal)])
+        let namedFirst = DashboardLineMeasure.lineCount(of: named, width: width)
+        try expect(
+            DashboardLineMeasure.lineCount(of: plain, width: width) == DashboardLineMeasure.lineCount(of: plain, width: width, style: .dashboard)
+                && DashboardLineMeasure.lineCount(of: named, width: width) == namedFirst,
+            "a name part and a normal part are held apart"
+        )
+        var bigFont = WorkerChatLineStyle.dashboard
+        bigFont.chatFont = NSFont.monospacedSystemFont(ofSize: 30, weight: .regular)
+        let bigCount = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width, style: bigFont)
+        try expect(bigCount > long, "a larger font is its own count, not the held one, got \(bigCount) against \(long)")
+        try expect(WorkerPlateDesign.artwork(plateWidth: 233) == WorkerPlateDesign.artwork(plateWidth: 233), "a plate width's artwork is the same each time")
+        try expect(
+            WorkerPlateDesign.artwork(plateWidth: 233).size != WorkerPlateDesign.artwork(plateWidth: 200).size,
+            "another plate width is its own artwork"
+        )
+        try expect(
+            WorkerPlateDesign.portraitArtwork == WorkerPlateDesign.artwork(plateWidth: WorkerPlateDesign.discDiameter + WorkerPlateDesign.discColumn),
+            "the portrait's artwork is the plate at the disc column's width"
+        )
     }
 
     /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row that is not a pull request, and a

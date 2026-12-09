@@ -40,8 +40,18 @@ enum WorkerPlateDesign {
     private static let titleStrip = "M25 6.5H227C228.6569 6.5 230 7.8431 230 9.5V23.5C230 24.6046 229.105 25.5 228 25.5H25V6.5Z"
     private static let narrationStrip = "M25 27.5H228C229.105 27.5 230 28.3954 230 29.5V34.5C230 36.1569 228.6569 37.5 227 37.5H25V27.5Z"
 
-    /// The plate with its right edge `plateWidth` from the row's left edge.
+    /// The plate with its right edge `plateWidth` from the row's left edge. Building one parses the SVG's paths, so each width's is held: the
+    /// plates in a window share a few widths, and a resize drag only passes through new ones (the table starts over at its limit).
     static func artwork(plateWidth: CGFloat) -> TrackerPlateArtwork {
+        artworks.value(for: plateWidth) { makeArtwork(plateWidth: plateWidth) }
+    }
+
+    /// The portrait's own plate, the disc alone at its fixed width.
+    static let portraitArtwork = artwork(plateWidth: discDiameter + discColumn)
+
+    private static let artworks = BoundedCache<CGFloat, TrackerPlateArtwork>(limit: 100)
+
+    private static func makeArtwork(plateWidth: CGFloat) -> TrackerPlateArtwork {
         TrackerPlateArtwork(
             size: CGSize(width: plateWidth + Space.row, height: artHeight),
             shorteningBy: 232 + discColumn - TrackerPlateDesign.svgDiscInset - plateWidth,
