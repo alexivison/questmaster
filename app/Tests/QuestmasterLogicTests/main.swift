@@ -71,6 +71,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         try timed("TmuxSettingsModelTests") { try TmuxSettingsModelTests.run() }
         timed("WorkerChatTests") { WorkerChatTests.run() }
         timed("DashboardTests") { DashboardTests.run() }
+        timed("DashboardRebuildTests") { DashboardRebuildTests.run() }
         timed("NeedsYouTests") { NeedsYouTests.run() }
         timed("DashboardSidebarTests") { DashboardSidebarTests.run() }
         timed("ConversationTests") { ConversationTests.run() }
