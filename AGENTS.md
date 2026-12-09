@@ -140,7 +140,7 @@ Building, installing and branch-running the app bundle: `app-bundle` skill.
   Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest `say`/`message`;
   request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).
   Master rows carry `conversation_at`; request `conversation` `{session_id, limit?}` returns the user's words and the
-  agent's final replies, from `conversation.jsonl` (additive; `tmux-lifecycle` `references/conversation.md`).
+  agent's final replies, with `queued`/`taken_at` receipts (additive; `tmux-lifecycle` `references/conversation.md`).
   Tracker rows, `qm status` and `qm workers` entries may carry `compacting` `{since, trigger: manual|auto}` while an
   agent compacts (`state` is kept); the feed has kind `compact` (additive; `tmux-lifecycle` `references/compaction.md`).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never `state.jsonl` (storage

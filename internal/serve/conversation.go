@@ -21,10 +21,18 @@ type conversationPayload struct {
 // ConversationEntryRow is one entry of a session's conversation: the user's own words
 // (role "user") or the agent's final reply of a turn (role "agent"), redacted, line breaks
 // kept, at most state.ConversationEntryRunes runes.
+//
+// A user row says what the agent did with the message: Queued, the agent was in the middle of
+// a turn when it arrived, so it waited; TakenAt, when the agent pulled it into a turn, as the
+// harness showed it (a message that started a turn on an idle agent is taken at its At). A
+// row with neither is a message whose take no harness showed: sent, not known taken. Both are
+// omitted on an agent row. A message the user pulled back from the queue is not served.
 type ConversationEntryRow struct {
-	Role string    `json:"role"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
+	Role    string     `json:"role"`
+	Text    string     `json:"text"`
+	At      time.Time  `json:"at"`
+	Queued  bool       `json:"queued,omitempty"`
+	TakenAt *time.Time `json:"taken_at,omitempty"`
 }
 
 // ConversationResult is the reply to conversation: the newest entries, oldest first. There
@@ -67,7 +75,12 @@ func (s *Server) conversation(req Request) (any, error) {
 	}
 	result := ConversationResult{SessionID: id, Entries: make([]ConversationEntryRow, 0, len(entries)), Truncated: truncated}
 	for _, e := range entries {
-		result.Entries = append(result.Entries, ConversationEntryRow{Role: e.Role, Text: e.Text, At: e.At.UTC()})
+		row := ConversationEntryRow{Role: e.Role, Text: e.Text, At: e.At.UTC(), Queued: e.Queued}
+		if !e.TakenAt.IsZero() {
+			taken := e.TakenAt.UTC()
+			row.TakenAt = &taken
+		}
+		result.Entries = append(result.Entries, row)
 	}
 	return result, nil
 }

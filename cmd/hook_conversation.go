@@ -31,32 +31,38 @@ func conversationManifest(r *HookRunner, sessionID string) (state.Manifest, bool
 	return m, m.AgentSessionType() == "master"
 }
 
+// userPromptText is the user's words in a prompt the agent received, or false when the
+// prompt is not the user's: see conversation.Classify. A long message that went in as a
+// file is read from it.
+func userPromptText(prompt string) (string, bool) {
+	switch class := conversation.Classify(prompt); class.Kind {
+	case conversation.User:
+		return conversation.UnwrapPaste(prompt), true
+	case conversation.UserFile:
+		// The user's long message went in as a file; the conversation shows the message.
+		text, err := conversation.ReadPointerFile(class.Path)
+		return text, err == nil
+	}
+	return "", false
+}
+
 // userPromptEntry is the conversation entry for a prompt the agent received, or false when
-// it is not recorded: not the user's (see conversation.Classify), a handoff note, or a
-// session whose conversation is not kept. It runs before the hook's state write, because
-// that write marks a handoff launch's first turn as seen.
-func userPromptEntry(r *HookRunner, sessionID, prompt string, at time.Time) (state.ConversationEntry, bool) {
+// it is not recorded: not the user's (see userPromptText), a handoff note, or a session
+// whose conversation is not kept. queued says the agent was in the middle of a turn, so the
+// prompt waits (see agentWorking). It runs before the hook's state write, because that
+// write marks a handoff launch's first turn as seen.
+func userPromptEntry(r *HookRunner, sessionID, prompt string, at time.Time, queued bool) (state.ConversationEntry, bool) {
 	m, ok := conversationManifest(r, sessionID)
 	if !ok {
 		return state.ConversationEntry{}, false
 	}
-	text := ""
-	switch class := conversation.Classify(prompt); class.Kind {
-	case conversation.User:
-		text = conversation.UnwrapPaste(prompt)
-	case conversation.UserFile:
-		// The user's long message went in as a file; the conversation shows the message.
-		var err error
-		if text, err = conversation.ReadPointerFile(class.Path); err != nil {
-			return state.ConversationEntry{}, false
-		}
-	default:
+	text, ok := userPromptText(prompt)
+	if !ok || isHandoffNoteTurn(r, sessionID, m) {
 		return state.ConversationEntry{}, false
 	}
-	if isHandoffNoteTurn(r, sessionID, m) {
-		return state.ConversationEntry{}, false
-	}
-	return conversationEntry(state.ConversationRoleUser, text, at)
+	entry, ok := conversationEntry(state.ConversationRoleUser, text, at)
+	entry.Queued = queued
+	return entry, ok
 }
 
 // agentReplyEntry is the conversation entry for the agent's final reply of a turn.
@@ -67,8 +73,13 @@ func agentReplyEntry(r *HookRunner, sessionID, text string, at time.Time) (state
 	return conversationEntry(state.ConversationRoleAgent, text, at)
 }
 
+// conversationText is the text an entry keeps for what the harness showed.
+func conversationText(text string) string {
+	return state.CapConversationText(redactCredentials(text))
+}
+
 func conversationEntry(role, text string, at time.Time) (state.ConversationEntry, bool) {
-	text = state.CapConversationText(redactCredentials(text))
+	text = conversationText(text)
 	if text == "" {
 		return state.ConversationEntry{}, false
 	}

@@ -10,12 +10,26 @@
       {
         "role": "user",
         "text": "Fix the flaky test,\nthen open a PR.",
-        "at": "2026-06-19T04:18:00Z"
+        "at": "2026-06-19T04:18:00Z",
+        "taken_at": "2026-06-19T04:18:00Z"
       },
       {
         "role": "agent",
         "text": "The tests pass.\n\nI will open the PR next.",
         "at": "2026-06-19T04:19:59Z"
+      },
+      {
+        "role": "user",
+        "text": "Also bump the version.",
+        "at": "2026-06-19T04:20:10Z",
+        "queued": true
+      },
+      {
+        "role": "user",
+        "text": "And the changelog.",
+        "at": "2026-06-19T04:20:20Z",
+        "queued": true,
+        "taken_at": "2026-06-19T04:20:31Z"
       }
     ],
     "truncated": true

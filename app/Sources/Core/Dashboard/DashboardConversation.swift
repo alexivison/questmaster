@@ -23,19 +23,37 @@ public enum ConversationRole: String, Equatable {
 }
 
 /// One entry of a conversation: the user's own words or the agent's final reply, text as written (line breaks kept, credentials redacted).
+/// A user entry says what the agent did with it: `queued` (the agent was mid-turn when it arrived, so it waited) and `takenAt` (when the
+/// agent pulled it into a turn, as the harness showed it). Neither is the entry of a daemon that predates receipts, or of a harness that
+/// showed no take: nothing is claimed for it.
 public struct ConversationEntry: Equatable {
     public let role: ConversationRole
     public let text: String
     public let at: Date
+    public let queued: Bool
+    public let takenAt: Date?
 
-    public init(role: ConversationRole, text: String, at: Date) {
+    public init(role: ConversationRole, text: String, at: Date, queued: Bool = false, takenAt: Date? = nil) {
         self.role = role
         self.text = text
         self.at = at
+        self.queued = queued
+        self.takenAt = takenAt
+    }
+
+    /// What the agent did with a user entry: taken, or still queued; nil when the daemon claimed neither, and for an agent entry.
+    public var receipt: DashboardReceipt? {
+        guard role == .user else {
+            return nil
+        }
+        if takenAt != nil {
+            return .taken
+        }
+        return queued ? .queued : nil
     }
 }
 
-/// The daemon's reply: `{session_id, entries: [{role, text, at}], truncated?}`. Entries are oldest first; at most 50, their text at most
+/// The daemon's reply: `{session_id, entries: [{role, text, at, queued?, taken_at?}], truncated?}`. Entries are oldest first; at most 50, their text at most
 /// 64,000 runes in all, the newest whole. `truncated` says older entries were left out. An entry with a role this app does not know, or a
 /// time it cannot read, is dropped, so a daemon that adds a role does not break the read.
 public struct ConversationPayload: Decodable, Equatable {
@@ -53,6 +71,13 @@ public struct ConversationPayload: Decodable, Equatable {
         let role: String
         let text: String
         let at: String
+        let queued: Bool?
+        let takenAt: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case role, text, at, queued
+            case takenAt = "taken_at"
+        }
     }
 
     public init(sessionID: String, entries: [ConversationEntry] = [], truncated: Bool = false) {
@@ -69,7 +94,9 @@ public struct ConversationPayload: Decodable, Equatable {
             guard let role = ConversationRole(rawValue: entry.role), let at = TrackerSession.parseInstant(entry.at) else {
                 return nil
             }
-            return ConversationEntry(role: role, text: entry.text, at: at)
+            return ConversationEntry(
+                role: role, text: entry.text, at: at, queued: entry.queued ?? false, takenAt: TrackerSession.parseInstant(entry.takenAt)
+            )
         }
         truncated = try container.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
     }

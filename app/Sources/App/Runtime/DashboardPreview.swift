@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = []) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -108,22 +108,37 @@ extension RenderPreview {
         let cursorGroupID = page.entries.first { $0.id == cursorRowID }?.groupID
         let cursorEntry = page.entries.first { $0.id == cursorRowID }
         // The master's conversation: the user's words and the agent's final replies, one with Markdown.
-        func said(_ role: ConversationRole, _ minutesAgo: Int, _ text: String) -> ConversationEntry {
-            ConversationEntry(role: role, text: text, at: now.addingTimeInterval(-Double(minutesAgo) * 60))
+        func said(_ role: ConversationRole, _ minutesAgo: Int, _ text: String, queued: Bool = false, takenMinutesAfter: Int? = nil) -> ConversationEntry {
+            let at = now.addingTimeInterval(-Double(minutesAgo) * 60)
+            return ConversationEntry(role: role, text: text, at: at, queued: queued, takenAt: takenMinutesAfter.map { at.addingTimeInterval(Double($0) * 60) })
         }
+        let receiptEntries = receipts ? [
+            said(.user, 6, "Also bump the version.", queued: true, takenMinutesAfter: 1),
+            said(.user, 3, "And update the changelog when you can.", queued: true),
+        ] : []
+        // The user's messages with each receipt: taken, queued, and the sends the conversation does not hold yet.
         let conversation = withConversation ? [
             said(.user, 50, "Clean up the symlinks in the dotfiles repo."),
             said(.agent, 48, longMessage),
             said(.user, 30, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),
             said(.agent, 28, "On it. I found **three** stale links and will remove them in `bin/`."),
-            said(.user, 12, "Go ahead, then run the tests."),
+            said(.user, 12, "Go ahead, then run the tests.", takenMinutesAfter: 0),
             said(.agent, 10, "Removed:\n\n- `bin/old-tool`\n- `bin/legacy`\n\n```\nrm bin/old-tool\n```"),
-        ] : []
+        ] + receiptEntries : []
+        func pendingText(_ state: DashboardPendingSend.State) -> String {
+            switch state {
+            case .sending: "Run the full suite once more."
+            case .sent: "Thanks, ship it when green."
+            case .held, .failed: "Retry the deploy now."
+            }
+        }
         let pane = cursorEntry.map {
             DashboardPane.make(
                 entry: $0, workerLines: $0.row.kind == .worker ? workerFeed($0.id) : [],
                 workers: $0.row.kind == .master ? (groups.first { $0.id == cursorEntry?.groupID }?.workers ?? []) : [],
-                conversation: $0.row.kind == .master ? conversation : [], calendar: calendar
+                conversation: $0.row.kind == .master ? conversation : [],
+                pending: $0.row.kind == .master ? pendingSends.enumerated().map { DashboardPendingSend(id: $0.offset, text: pendingText($0.element), at: now.addingTimeInterval(-Double(pendingSends.count - $0.offset) * 20), state: $0.element) } : [],
+                calendar: calendar
             )
         }
         // The message field: the draft of the selected session, and the reply to a send of it.

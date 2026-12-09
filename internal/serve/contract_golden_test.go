@@ -541,8 +541,11 @@ func serveContractFixtures() []contractFixture {
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response", ID: json.RawMessage(`"conversation-request"`), OK: boolPtr(true), Topic: "conversation",
 			Data: ConversationResult{SessionID: "qm-demo", Truncated: true, Entries: []ConversationEntryRow{
-				{Role: "user", Text: "Fix the flaky test,\nthen open a PR.", At: time.Date(2026, 6, 19, 4, 18, 0, 0, time.UTC)},
+				{Role: "user", Text: "Fix the flaky test,\nthen open a PR.", At: time.Date(2026, 6, 19, 4, 18, 0, 0, time.UTC), TakenAt: timePtr(time.Date(2026, 6, 19, 4, 18, 0, 0, time.UTC))},
 				{Role: "agent", Text: "The tests pass.\n\nI will open the PR next.", At: time.Date(2026, 6, 19, 4, 19, 59, 0, time.UTC)},
+				// A message that arrived mid-turn and waits; once the agent takes it, taken_at is set.
+				{Role: "user", Text: "Also bump the version.", At: time.Date(2026, 6, 19, 4, 20, 10, 0, time.UTC), Queued: true},
+				{Role: "user", Text: "And the changelog.", At: time.Date(2026, 6, 19, 4, 20, 20, 0, time.UTC), Queued: true, TakenAt: timePtr(time.Date(2026, 6, 19, 4, 20, 31, 0, time.UTC))},
 			}},
 		}},
 		{name: "conversation_empty_response_envelope.json", value: Envelope{

@@ -115,3 +115,42 @@ func TestConversationRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestConversationServesReceipts(t *testing.T) {
+	env := seedServeFixture(t)
+	srv := &Server{Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })}
+	root := env.store.Root()
+	at := env.now.Add(-time.Minute)
+	record := func(e state.ConversationEntry) {
+		t.Helper()
+		if err := state.RecordConversationAt(t.Context(), root, "qm-demo", e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(state.ConversationEntry{Role: state.ConversationRoleUser, Text: "idle", At: at})
+	record(state.ConversationEntry{Role: state.ConversationRoleUser, Text: "waits", At: at.Add(time.Second), Queued: true})
+	record(state.ConversationEntry{Role: state.ConversationRoleUser, Text: "taken later", At: at.Add(2 * time.Second), Queued: true})
+	record(state.ConversationEntry{Role: state.ConversationRoleUser, Text: "pulled back", At: at.Add(3 * time.Second), Queued: true})
+	for _, r := range []state.ConversationResolution{
+		{For: at.Add(2 * time.Second), Receipt: state.ConversationReceiptTaken, At: at.Add(10 * time.Second)},
+		{For: at.Add(3 * time.Second), Receipt: state.ConversationReceiptWithdrawn, At: at.Add(11 * time.Second)},
+	} {
+		if err := state.ResolveConversationQueued(t.Context(), root, "qm-demo", []state.ConversationResolution{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := srv.HandleRequest(t.Context(), conversationRequest("qm-demo", 0)).Data.(ConversationResult)
+	if len(got.Entries) != 3 {
+		t.Fatalf("entries = %+v", got.Entries)
+	}
+	idle, waits, taken := got.Entries[0], got.Entries[1], got.Entries[2]
+	if idle.Queued || idle.TakenAt == nil || !idle.TakenAt.Equal(at) {
+		t.Fatalf("idle = %+v", idle)
+	}
+	if !waits.Queued || waits.TakenAt != nil {
+		t.Fatalf("waiting = %+v", waits)
+	}
+	if !taken.Queued || taken.TakenAt == nil || !taken.TakenAt.Equal(at.Add(10*time.Second)) {
+		t.Fatalf("taken = %+v", taken)
+	}
+}

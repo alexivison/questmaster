@@ -88,6 +88,9 @@ public struct DashboardComposeStatus: Equatable, Sendable {
 /// cursor moves), the send in flight, and the last outcome. A send is one-shot: Return sends the draft, the field clears when the daemon says
 /// it went, and keeps the text when it was held or failed. Replies are not here; they show in the pane as they do now.
 ///
+/// A send to a master also makes a bubble of the chat (`pending(for:)`, a `DashboardPendingSend`) that shows its state until the
+/// conversation holds the message: the status line is for sessions that have no chat.
+///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
 public final class DashboardCompose {
@@ -95,14 +98,24 @@ public final class DashboardCompose {
     public private(set) var status: DashboardComposeStatus?
     /// Counts focus requests, so the field takes the keyboard when it changes (`i`).
     public private(set) var focusRequest = 0
+    /// The sends of each session's chat that its conversation does not hold yet, oldest first. Observed: the pane reads it.
+    public private(set) var pendingSends: [String: [DashboardPendingSend]] = [:]
+
+    /// The most sends one session's chat keeps: a refused send's bubble goes with the next edit or send, a delivered one with its entry.
+    public static let maxPending = 8
 
     @ObservationIgnored private var drafts: [String: String] = [:]
     @ObservationIgnored private var sending: [String: String] = [:]
     @ObservationIgnored private var serial = 0
+    @ObservationIgnored private var pendingSerial = 0
+    @ObservationIgnored private var trackedSends: [String: Int] = [:]
+    @ObservationIgnored private let now: () -> Date
     /// Asked to run when a line shows, with its serial and how long it stays; the App schedules `expire`.
     @ObservationIgnored public var onStatus: ((Int, TimeInterval) -> Void)?
 
-    public init() {}
+    public init(now: @escaping () -> Date = Date.init) {
+        self.now = now
+    }
 
     public func draft(for sessionID: String) -> String {
         drafts[sessionID] ?? ""
@@ -117,6 +130,13 @@ public final class DashboardCompose {
         if status?.sessionID == sessionID, status?.outcome.sent == false {
             status = nil
         }
+        // A refused send's bubble was about the text as it stood.
+        dropRefused(for: sessionID)
+    }
+
+    /// The sends the chat of `sessionID` shows besides its conversation, oldest first.
+    public func pending(for sessionID: String) -> [DashboardPendingSend] {
+        pendingSends[sessionID] ?? []
     }
 
     public func isSending(_ sessionID: String) -> Bool {
@@ -128,12 +148,21 @@ public final class DashboardCompose {
     }
 
     /// Starts a send of `sessionID`'s draft: the request to run, or nil when there is nothing to send (an empty draft) or one is already out.
-    public func begin(sessionID: String) -> ServeMutationRequest? {
+    /// `showsBubble` is for a session whose chat shows the send (a master): it gets a bubble in the sending state.
+    public func begin(sessionID: String, showsBubble: Bool = false) -> ServeMutationRequest? {
         let text = draft(for: sessionID)
         guard sending[sessionID] == nil, let request = try? ServeMutationRequests.sessionSend(sessionID: sessionID, text: text) else {
             return nil
         }
         sending[sessionID] = text
+        dropRefused(for: sessionID)
+        if showsBubble {
+            pendingSerial &+= 1
+            trackedSends[sessionID] = pendingSerial
+            var sends = pending(for: sessionID)
+            sends.append(DashboardPendingSend(id: pendingSerial, text: text, at: now(), state: .sending))
+            pendingSends[sessionID] = Array(sends.suffix(Self.maxPending))
+        }
         return request
     }
 
@@ -148,6 +177,14 @@ public final class DashboardCompose {
         if outcome.sent, let sentText, draft(for: sessionID) == sentText {
             drafts[sessionID] = nil
         }
+        if let id = trackedSends.removeValue(forKey: sessionID), var sends = pendingSends[sessionID], let index = sends.firstIndex(where: { $0.id == id }) {
+            switch outcome {
+            case .accepted, .submitted: sends[index].state = .sent
+            case .held(let reason): sends[index].state = .held(reason)
+            case .failed(let message): sends[index].state = .failed(message)
+            }
+            pendingSends[sessionID] = sends
+        }
         serial &+= 1
         status = DashboardComposeStatus(sessionID: sessionID, outcome: outcome, serial: serial)
         onStatus?(serial, outcome.lifetime)
@@ -160,10 +197,36 @@ public final class DashboardCompose {
         }
     }
 
+    /// The conversation of `sessionID` was read: the sends it holds are its entries now and leave the chat's own list.
+    public func reconcile(sessionID: String, entries: [ConversationEntry]) {
+        guard let sends = pendingSends[sessionID] else {
+            return
+        }
+        let left = DashboardChat.unmatched(sends, entries: entries)
+        if left != sends {
+            pendingSends[sessionID] = left.isEmpty ? nil : left
+        }
+    }
+
+    /// The page opens: a delivered send the conversation never held (a harness that records no entry for it) does not stay for ever.
+    public func resetPending() {
+        pendingSends = pendingSends.mapValues { $0.filter { $0.state == .sending } }.filter { !$0.value.isEmpty }
+    }
+
+    private func dropRefused(for sessionID: String) {
+        guard let sends = pendingSends[sessionID], sends.contains(where: { !$0.state.isDelivered }) else {
+            return
+        }
+        let left = sends.filter { $0.state.isDelivered }
+        pendingSends[sessionID] = left.isEmpty ? nil : left
+    }
+
     /// Keeps the drafts of the sessions still listed.
     public func keep(_ ids: Set<String>) {
         drafts = drafts.filter { ids.contains($0.key) }
         sending = sending.filter { ids.contains($0.key) }
+        trackedSends = trackedSends.filter { ids.contains($0.key) }
+        pendingSends = pendingSends.filter { ids.contains($0.key) }
         if let status, !ids.contains(status.sessionID) {
             self.status = nil
         }

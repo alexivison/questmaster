@@ -780,6 +780,7 @@ export default function (pi: ExtensionAPI) {
 	// runtime directory and hands the text on to the TUI. A card leaves the list when
 	// Pi starts its message, or when it is refused.
 	let queuedCards: Card[] = [];
+	const waitingCards = new Set<Card>();
 	let queuedCardBytes = 0;
 	let queuedCardsPath = "";
 	const identity = readIdentity(process.env);
@@ -1014,7 +1015,17 @@ export default function (pi: ExtensionAPI) {
 	function clearQueuedCards(): void {
 		queuedCards = [];
 		queuedCardBytes = 0;
+		waitingCards.clear();
 		writeQueuedCards();
+	}
+
+	// reportWaiting tells Questmaster a card reached Pi while it was mid-run or compacting, so
+	// the card waits: its text is then recorded as a queued message of the conversation. A card
+	// that starts a run on an idle agent is recorded by before_agent_start instead. The matching
+	// message_taken goes out when Pi starts the card's message.
+	function reportWaiting(card: Card): void {
+		waitingCards.add(card);
+		void emitHook("message_queued", { prompt_text: boundedString(card.content, promptTextLimit) }, true);
 	}
 
 	function scheduleHeldFlush(): void {
@@ -1035,6 +1046,7 @@ export default function (pi: ExtensionAPI) {
 				// The frame was acknowledged as queued and Pi refused the card now. Pi
 				// is shutting down or its runtime was replaced, so there is nowhere to retry.
 				untrackCard((candidate) => candidate === card);
+				waitingCards.delete(card);
 			}
 		}
 	}
@@ -1048,12 +1060,14 @@ export default function (pi: ExtensionAPI) {
 			if (held.length >= maxHeldMessages) return "rejected";
 			held.push(card);
 			trackCard(card);
+			reportWaiting(card);
 			scheduleHeldFlush();
 			return "queued";
 		}
 		try {
 			// Listed first: Pi may start the card's message before sendMessage returns.
 			trackCard(card);
+			if (busy) reportWaiting(card);
 			sendCard(card);
 			return "accepted";
 		} catch {
@@ -1412,7 +1426,10 @@ export default function (pi: ExtensionAPI) {
 		const message = event?.message;
 		if (message?.role !== "custom" || typeof message.customType !== "string") return;
 		const content = messageText(message.content);
-		untrackCard((card) => card.customType === message.customType && card.content === content);
+		const card = queuedCards.find((candidate) => candidate.customType === message.customType && candidate.content === content);
+		if (!card) return;
+		untrackCard((candidate) => candidate === card);
+		if (waitingCards.delete(card)) void emitHook("message_taken", { prompt_text: boundedString(card.content, promptTextLimit) }, true);
 	});
 
 	pi.on("session_before_compact", async (event) => {

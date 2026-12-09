@@ -76,6 +76,10 @@ type HookRunner struct {
 	// records nothing. See hook_conversation.go.
 	RecordConversation func(ctx context.Context, sessionID string, entry state.ConversationEntry) error
 
+	// ResolveConversation writes the receipts (taken, withdrawn) of user entries that were
+	// queued behind a running turn. Nil resolves nothing. See hook_conversation_receipts.go.
+	ResolveConversation func(ctx context.Context, sessionID string, resolutions []state.ConversationResolution) error
+
 	// UpdateAndLogEvents applies and logs a group of related hook events under
 	// one state lock.
 	UpdateAndLogEvents func(ctx context.Context, sessionID string, events []*state.StateEvent, mutate func(*state.SessionState) bool) error
@@ -131,6 +135,9 @@ func newHookRunner(store hookManifestStore, client hookTmuxEnvironmentSetter) *H
 		UpdateAndLog:       state.UpdateAndLogWithEvents,
 		UpdateAndLogEvents: state.UpdateAndLogBatch,
 		RecordConversation: state.RecordConversation,
+		ResolveConversation: func(ctx context.Context, sessionID string, resolutions []state.ConversationResolution) error {
+			return state.ResolveConversationQueued(ctx, state.StateRoot(), sessionID, resolutions)
+		},
 		RecordToolDuration: func(ctx context.Context, agent, tool, command string, duration time.Duration) error {
 			return state.RecordToolDurationAt(ctx, state.StateRoot(), agent, tool, command, duration)
 		},
@@ -878,7 +885,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	if !isSubagent {
 		switch opts.action {
 		case "working":
-			convoEntry, convoOK = userPromptEntry(r, sessionID, payload.Prompt, now)
+			convoEntry, convoOK = userPromptEntry(r, sessionID, payload.Prompt, now, agentWorking(r, sessionID))
 		case "done":
 			convoEntry, convoOK = agentReplyEntry(r, sessionID, finalMessage, now)
 		}
@@ -1169,6 +1176,9 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	}
 	r.recordToolDuration(opts.ctx, "claude", completed, stderr)
 	recordConversationEntry(opts.ctx, r, sessionID, convoEntry, convoOK, stderr)
+	if !isSubagent {
+		resolveClaudeQueued(opts.ctx, r, sessionID, payload.TranscriptPath, stderr)
+	}
 
 	if firstPrompt {
 		maybeDeriveTitle(opts.ctx, r, sessionID, payload.Prompt, stderr)
@@ -2465,7 +2475,7 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 	if !isSubagent {
 		switch opts.action {
 		case "working":
-			convoEntry, convoOK = userPromptEntry(r, sessionID, payload.Prompt, now)
+			convoEntry, convoOK = userPromptEntry(r, sessionID, payload.Prompt, now, agentWorking(r, sessionID))
 		case "done":
 			convoEntry, convoOK = agentReplyEntry(r, sessionID, finalMessage, now)
 		}
@@ -2640,6 +2650,9 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 	}
 	r.recordToolDuration(opts.ctx, "codex", completed, stderr)
 	recordConversationEntry(opts.ctx, r, sessionID, convoEntry, convoOK, stderr)
+	if !isSubagent {
+		resolveCodexQueued(opts.ctx, r, sessionID, payload.TranscriptPath, stderr)
+	}
 	if rolloutConflict && mutateErr == nil && retryCodexRollout(opts.ctx, r, sessionID, payload.TranscriptPath, now, stderr) {
 		if opts.action == "done" {
 			catchUpCodexRolloutUnderLock(opts.ctx, r, sessionID, payload.TranscriptPath, now, stderr)
@@ -3212,6 +3225,9 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 			return true
 		}}, true
 	}
+	if opts.action == piMessageQueuedAction || opts.action == piMessageTakenAction {
+		return preparePiMessageReceipt(r, sessionID, opts, payload, now, occurredAt, stderr, agentName), true
+	}
 	piSessionID := strings.TrimSpace(payload.PiSessionID)
 	if opts.action == "compacting" {
 		event := &state.StateEvent{Ts: now, Agent: agentName, Role: "agent", Action: opts.action, Kind: "session_before_compact"}
@@ -3334,7 +3350,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		if strings.TrimSpace(prompt) == "" {
 			prompt = payload.Prompt // an extension that predates prompt_text
 		}
-		convoEntry, convoOK = userPromptEntry(r, sessionID, prompt, occurredAt)
+		convoEntry, convoOK = userPromptEntry(r, sessionID, prompt, occurredAt, false)
 	case piRunEnded(opts.action) && !piAgentEndAborted(payload) && piAgentEndError(payload) == "":
 		convoEntry, convoOK = agentReplyEntry(r, sessionID, piAssistantMessageText(payload), occurredAt)
 	}

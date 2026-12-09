@@ -17,7 +17,7 @@ const runtimeRoot = await mkdtemp(join(tmpdir(), "qmq"));
 const runtimeDir = join(runtimeRoot, sessionID);
 const socketPath = join(runtimeDir, "pi.sock");
 const listPath = join(runtimeDir, "pi-queued.json");
-installPiHookStub();
+const stub = installPiHookStub();
 await mkdir(runtimeDir, { mode: 0o700 });
 process.env.QUESTMASTER_SESSION = sessionID;
 process.env.QUESTMASTER_RUNTIME_DIR = runtimeDir;
@@ -164,6 +164,41 @@ try {
 	assert.equal((await send(big)).status, "accepted");
 	assert.equal((await send(big + "y")).status, "accepted");
 	assert.deepEqual(await listed(), [big]);
+
+	// Receipts: a card that reaches Pi mid-run or mid-compaction is reported queued, with its text,
+	// and taken when Pi starts its message; a card on an idle agent is reported neither (the run's
+	// before_agent_start records it).
+	await handlers.get("session_start")({}, context);
+	await settle();
+	const mark = () => stub.calls.length;
+	const since = (index) => stub.calls.slice(index).filter((call) => call.args[2] === "message_queued" || call.args[2] === "message_taken")
+		.map((call) => [call.args[2], call.payload.prompt_text]);
+	let at = mark();
+	assert.equal((await send("idle card")).status, "accepted");
+	await start(messages.at(-1).message);
+	await settle();
+	assert.deepEqual(since(at), [], "an idle agent's card is no receipt");
+
+	await handlers.get("agent_start")({}, context);
+	at = mark();
+	assert.equal((await send("steered card")).status, "accepted");
+	await settle();
+	assert.deepEqual(since(at), [["message_queued", "steered card"]]);
+	await start(messages.at(-1).message);
+	await settle();
+	assert.deepEqual(since(at), [["message_queued", "steered card"], ["message_taken", "steered card"]]);
+	await start(messages.at(-1).message);
+	await settle();
+	assert.equal(since(at).length, 2, "a card is taken once");
+
+	at = mark();
+	await handlers.get("session_before_compact")({ reason: "manual" }, context);
+	assert.equal((await send("compaction card")).status, "queued");
+	await handlers.get("session_compact")({ reason: "manual" }, context);
+	await settle();
+	await start(messages.at(-1).message);
+	await settle();
+	assert.deepEqual(since(at), [["message_queued", "compaction card"], ["message_taken", "compaction card"]]);
 
 	// Shutdown leaves no list behind.
 	await handlers.get("session_shutdown")();
