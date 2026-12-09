@@ -15,7 +15,7 @@ import (
 // arrived while the agent was in the middle of a turn, so the harness queued it. The entry
 // is recorded then with Queued set, and what happens to it later is a receipt: a line of
 // conversation.jsonl of its own (the file is append-only) that names the entry by its time.
-// The reader folds the receipts into the entries it serves.
+// The reader folds the receipts into the entries it serves (conversationTail).
 const (
 	// ConversationReceiptTaken says the agent pulled the queued message into a turn.
 	ConversationReceiptTaken = "taken"
@@ -169,32 +169,4 @@ func ResolveConversationQueued(ctx context.Context, root, id string, resolutions
 		ss.Panes["agent"] = pane
 		return writeSessionStateLocked(root, id, ss)
 	})
-}
-
-// foldConversationReceipts applies receipt lines to the user entries they name: a taken
-// receipt sets TakenAt, a withdrawn one removes the entry. A receipt that names no entry
-// (rotated away) is ignored.
-func foldConversationReceipts(entries []ConversationEntry, receipts []conversationReceiptLine) []ConversationEntry {
-	if len(receipts) == 0 {
-		return entries
-	}
-	byAt := make(map[int64]conversationReceiptLine, len(receipts))
-	for _, r := range receipts {
-		byAt[r.For.UnixNano()] = r
-	}
-	folded := entries[:0]
-	for _, e := range entries {
-		if e.Role == ConversationRoleUser {
-			if r, ok := byAt[e.At.UnixNano()]; ok {
-				if r.Receipt == ConversationReceiptWithdrawn {
-					continue
-				}
-				if e.TakenAt.IsZero() {
-					e.TakenAt = r.At.UTC()
-				}
-			}
-		}
-		folded = append(folded, e)
-	}
-	return folded
 }

@@ -1,7 +1,7 @@
 package state
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -147,6 +147,15 @@ func RecordConversationAt(ctx context.Context, root, id string, entry Conversati
 // ConversationMaxEntries), their text at most ConversationMaxRunes runes in all. The newest
 // entry is kept whole; older ones drop to fit. truncated says entries were left out. A
 // session with no conversation returns none. Malformed lines are skipped.
+//
+// The files are read from their ends (the live file, then the rolled one), a block at a time,
+// and the read stops once the window is full and an entry outside it has been seen, so a long
+// log costs what the window does. A receipt is appended after the entry it names (the writer
+// records a receipt only for an entry it queued earlier), so the backward read has met every
+// receipt that applies to an entry by the time it reaches that entry; the receipts are kept as
+// it goes and folded into each entry as it comes. The window is taken from the newest lines in
+// append order: an entry stamped older than the lines after it is still ordered by its time,
+// but is looked for only until the first line outside the window.
 func ReadConversationAt(root, id string, limit int) (entries []ConversationEntry, truncated bool, err error) {
 	if !IsValidSessionID(id) {
 		return nil, false, fmt.Errorf("invalid session id: %q", id)
@@ -156,52 +165,125 @@ func ReadConversationAt(root, id string, limit int) (entries []ConversationEntry
 	}
 	limit = min(limit, ConversationMaxEntries)
 	path := SessionConversationLogPath(root, id)
+	tail := conversationTail{
+		limit:    limit,
+		receipts: make(map[int64]conversationReceiptLine),
+		seen:     make(map[conversationEntryKey]struct{}),
+	}
 	// The live file first: a rotation between the two reads then shows the same lines twice
-	// (dropped below), never loses them.
-	var all []ConversationEntry
-	var receipts []conversationReceiptLine
+	// (dropped as they come), never loses them.
 	for _, p := range []string{path, path + ".1"} {
-		part, partReceipts, err := readConversationFile(p)
+		done, err := tail.readFile(p)
 		if err != nil {
 			return nil, false, err
 		}
-		all = append(all, part...)
-		receipts = append(receipts, partReceipts...)
+		if done {
+			break
+		}
 	}
-	all = foldConversationReceipts(all, receipts)
-	// Entries recorded before the hook looked through Claude Code's wrappers show clean too: a
-	// paste wrapper goes, and a user entry that is no user's words (a cross-session message
-	// from a worker or peer) drops.
-	unwrapped := all[:0]
-	for _, e := range all {
+	all, start := tail.ordered()
+	return all[start:], start > 0, nil
+}
+
+type conversationEntryKey struct {
+	role, text string
+	at         time.Time
+}
+
+// conversationTail collects a conversation's entries newest-first, as readFile finds them.
+type conversationTail struct {
+	limit    int
+	receipts map[int64]conversationReceiptLine // by the entry time named; the latest line wins
+	seen     map[conversationEntryKey]struct{}
+	segments [][]ConversationEntry // one per file read, each newest line first
+	last     conversationEntryKey  // the entry read last, the earliest line so far
+	count    int
+	runes    int
+}
+
+// readFile reads one file's lines from its end, a missing file having none. It reports done
+// once the window is settled and nothing older can change it.
+func (t *conversationTail) readFile(path string) (done bool, err error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	t.segments = append(t.segments, nil)
+	segment := len(t.segments) - 1
+	err = scanLinesBackward(f, func(raw []byte) bool {
+		var line conversationFileLine
+		if json.Unmarshal(raw, &line) != nil {
+			return true
+		}
+		if line.Receipt != "" {
+			if !line.For.IsZero() {
+				if _, later := t.receipts[line.For.UnixNano()]; !later {
+					t.receipts[line.For.UnixNano()] = conversationReceiptLine{Role: line.Role, Receipt: line.Receipt, For: line.For, At: line.At}
+				}
+			}
+			return true
+		}
+		e := line.ConversationEntry
+		if e.Text == "" || (e.Role != ConversationRoleUser && e.Role != ConversationRoleAgent) {
+			return true
+		}
 		if e.Role == ConversationRoleUser {
+			if r, ok := t.receipts[e.At.UnixNano()]; ok {
+				if r.Receipt == ConversationReceiptWithdrawn {
+					return true
+				}
+				if e.TakenAt.IsZero() {
+					e.TakenAt = r.At.UTC()
+				}
+			}
+			// Entries recorded before the hook looked through Claude Code's wrappers show clean too:
+			// a paste wrapper goes, and a user entry that is no user's words (a cross-session
+			// message from a worker or peer) drops.
 			if conversation.Classify(e.Text).Kind == conversation.Automated {
-				continue
+				return true
 			}
 			e.Text = strings.TrimSpace(conversation.UnwrapPaste(e.Text))
 		}
-		unwrapped = append(unwrapped, e)
-	}
-	all = unwrapped
-	sort.SliceStable(all, func(i, j int) bool { return all[i].At.Before(all[j].At) })
-	type key struct {
-		role, text string
-		at         time.Time
-	}
-	seen := make(map[key]struct{}, len(all))
-	unique := all[:0]
-	for _, e := range all {
-		k := key{e.Role, e.Text, e.At}
-		if _, dup := seen[k]; dup {
-			continue
+		key := conversationEntryKey{e.Role, e.Text, e.At}
+		if _, dup := t.seen[key]; dup {
+			return true
 		}
-		seen[k] = struct{}{}
-		unique = append(unique, e)
-	}
-	all = unique
+		t.seen[key] = struct{}{}
+		t.segments[segment] = append(t.segments[segment], e)
+		t.last = key
+		t.count++
+		t.runes += utf8.RuneCountInString(e.Text)
+		if t.count > t.limit || t.runes > ConversationMaxRunes {
+			// The window holds the newest entries; the earliest line read must be outside it.
+			all, start := t.ordered()
+			for i := 0; i < start; i++ {
+				if (conversationEntryKey{all[i].Role, all[i].Text, all[i].At}) == t.last {
+					done = true
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return done, err
+}
 
-	runes, start := 0, len(all)
-	for start > 0 && len(all)-start < limit {
+// ordered returns what was read ordered by time, and the index of the first of the newest
+// entries that fit the limit and the rune total (start > 0 when older entries are left out).
+func (t *conversationTail) ordered() (all []ConversationEntry, start int) {
+	for _, segment := range t.segments {
+		for i := len(segment) - 1; i >= 0; i-- {
+			all = append(all, segment[i])
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].At.Before(all[j].At) })
+	runes := 0
+	start = len(all)
+	for start > 0 && len(all)-start < t.limit {
 		n := utf8.RuneCountInString(all[start-1].Text)
 		if len(all)-start > 0 && runes+n > ConversationMaxRunes {
 			break
@@ -209,42 +291,71 @@ func ReadConversationAt(root, id string, limit int) (entries []ConversationEntry
 		runes += n
 		start--
 	}
-	return all[start:], start > 0, nil
+	return all, start
 }
 
-// readConversationFile reads one file's valid entries and receipt lines; a missing file has none.
-func readConversationFile(path string) ([]ConversationEntry, []conversationReceiptLine, error) {
-	f, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil
-	}
+// conversationTailBlock is how much of a file one backward step reads.
+const conversationTailBlock = 64 << 10
+
+// conversationLineMax is the longest line read: an entry is at most ConversationEntryRunes
+// runes of up to 4 bytes, and JSON escaping can widen control characters to 6 bytes. A longer
+// line is skipped.
+const conversationLineMax = 6*ConversationEntryRunes + 4096
+
+// scanLinesBackward calls fn with each line of f from the last to the first, until fn returns
+// false. The line is valid only during the call. A final line with no newline counts as a line.
+func scanLinesBackward(f *os.File, fn func(line []byte) bool) error {
+	info, err := f.Stat()
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	defer f.Close()
-	var entries []ConversationEntry
-	var receipts []conversationReceiptLine
-	scanner := bufio.NewScanner(f)
-	// An entry is at most ConversationEntryRunes runes of up to 4 bytes, and JSON escaping
-	// can widen control characters to 6 bytes.
-	scanner.Buffer(make([]byte, 0, 64<<10), 6*ConversationEntryRunes+4096)
-	for scanner.Scan() {
-		var line conversationFileLine
-		if json.Unmarshal(scanner.Bytes(), &line) != nil {
-			continue
+	pos := info.Size()
+	buf := make([]byte, min(int64(conversationTailBlock), max(pos, 1)))
+	var carry []byte  // the end of a line whose start is in a block not read yet
+	skipping := false // inside a line longer than conversationLineMax: dropped to its start
+	emit := func(head []byte) bool {
+		if skipping {
+			skipping = false
+			carry = nil
+			return true
 		}
-		if line.Receipt != "" {
-			if !line.For.IsZero() {
-				receipts = append(receipts, conversationReceiptLine{Role: line.Role, Receipt: line.Receipt, For: line.For, At: line.At})
+		line := head
+		if len(carry) > 0 {
+			line = append(head[:len(head):len(head)], carry...)
+		}
+		carry = nil
+		if len(line) == 0 || len(line) > conversationLineMax {
+			return true
+		}
+		return fn(line)
+	}
+	for pos > 0 {
+		n := min(int64(len(buf)), pos)
+		pos -= n
+		block := buf[:n]
+		if _, err := f.ReadAt(block, pos); err != nil {
+			return err
+		}
+		end := len(block)
+		for {
+			i := bytes.LastIndexByte(block[:end], '\n')
+			if i < 0 {
+				break
 			}
-			continue
+			if !emit(block[i+1 : end]) {
+				return nil
+			}
+			end = i
 		}
-		e := line.ConversationEntry
-		if e.Text == "" || (e.Role != ConversationRoleUser && e.Role != ConversationRoleAgent) {
-			continue
+		if !skipping {
+			carry = append(append([]byte(nil), block[:end]...), carry...)
+			if len(carry) > conversationLineMax {
+				carry, skipping = nil, true
+			}
 		}
-		entries = append(entries, e)
 	}
-	// A line past the buffer ends the read: what was read stands.
-	return entries, receipts, nil
+	if !skipping && len(carry) > 0 {
+		fn(carry)
+	}
+	return nil
 }
