@@ -74,6 +74,8 @@ struct PullRequestIcon {
 struct PullRequestIconView: View {
     let icon: PullRequestIcon
     let color: NSColor
+    /// The slot's side: the icon draws in its 15 box and scales into it (the Battle Report's rows draw it at 10).
+    var side = PullRequestIcon.side
 
     var body: some View {
         ZStack {
@@ -86,6 +88,8 @@ struct PullRequestIconView: View {
             }
         }
         .frame(width: PullRequestIcon.side, height: PullRequestIcon.side)
+        .scaleEffect(side / PullRequestIcon.side)
+        .frame(width: side, height: side)
     }
 }
 

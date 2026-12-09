@@ -23,6 +23,15 @@ enum RenderPreview {
 
         render(dashboardPreviewView(), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master.png")
+        // The v8 design frames (scale 1): the pane alone, 480 wide and as tall as the master (1155) and worker (970) frames, and the list's rows alone.
+        let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
+        let workerPaneSize = CGSize(width: DashboardLayout.paneWidth, height: 970)
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", pendingSends: [.sending], designChat: true, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-v8-master.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending, .held("a dialog is open")], part: .pane), size: paneSize, to: "\(outputDir)/dashboard-v8-master-overflow.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1305), to: "\(outputDir)/dashboard-v8-master-plain.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-v8-worker.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", workerFeedRepeats: 3, part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-v8-worker-overflow.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", part: .rows), size: CGSize(width: 1547, height: 800), to: "\(outputDir)/dashboard-v8-rows.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 800), to: "\(outputDir)/dashboard-master-short.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", withConversation: false), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master-latest-message.png")
         // The receipts: taken and queued entries, then sends the conversation does not hold yet (sending, sent, and a held one).

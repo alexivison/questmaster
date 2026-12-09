@@ -107,7 +107,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     (`DashboardChat.unmatched`: a user entry with the same words, ignoring spacing, from the send's time on, one entry per send) the bubble is
     that entry and its receipt is the daemon's: *queued* (`queued` and no `taken_at`: the agent was mid-turn, so it waits) or *taken*
     (`taken_at`). An entry with neither (a daemon before receipts) shows no mark: nothing is claimed. The mark is words in `AppFonts.chatTime`
-    before the time under the bubble, `line` grey (`DashboardChatEntryView`); only a refusal takes a colour, through `statusKind`. The bubble's text is dimmer while the message is not sent, as Claude Code's TUI dims one it has not taken: `DashboardReceipt.dimsText` (Core; *sending*, *held* and *not sent*) maps to `textMeta` instead of the body step `textBody` (`DashboardChatDesign.theme(for:dimmed:)`, Markdown inside dims with it), and *sent*, *queued* and *taken* are full. No fade: the bubble is rebuilt when the conversation holds the message. At most
+    before the time under the bubble (the user's line: mark, time, avatar), `line` grey (`DashboardChatEntryView`); only a refusal takes a colour, through `statusKind`. The bubble's text is dimmer while the message is not sent, as Claude Code's TUI dims one it has not taken: `DashboardReceipt.dimsText` (Core; *sending*, *held* and *not sent*) maps to `textMeta` instead of the body step `textBody` (`DashboardChatDesign.theme(for:dimmed:)`, Markdown inside dims with it), and *sent*, *queued* and *taken* are full. No fade: the bubble is rebuilt when the conversation holds the message. At most
     `DashboardCompose.maxPending` (8) bubbles a chat; opening the page drops delivered sends the conversation never held. A worker has no
     bubbles.
 - **Looks** (`DashboardLook`, Core; the one place for both). Two things, with two rules. The cursor is a pure cursor (`RowLook.cursor`): while the
@@ -130,14 +130,14 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     its pull requests. The ring and compass diamonds draw about 3.5 past the portrait's frame, so the gap the user sees, from the ring's edge to the text, is
     11 to 12, which is the design's (the design's worker gap, portrait to meta block, is 5 and already matched). The master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`, the disc and the
     ornament ring with the four compass diamonds of `Selected Session.svg`; the status ring sits on its disc as on the plates'); a worker's are
-    its plate's. The pane's master plate keeps the tracker plate's own. **The age clock is the session's age**: from its creation
+    its plate's. The pane's master plate is its own (`DashboardPlateDesign`; below). **The age clock is the session's age**: from its creation
     (`TrackerSession.createdAt`, the row's `health.created_at`), not from its last message; nothing shows for a row that carries none.
   - *A worker*: indented by half the master's portrait plus 10 (`DashboardLayout.workerIndent`; the hairline starts at the half, under the centre
     of the master's portrait, and the worker's ring starts 10 in from it, as the design draws it), a small portrait (45) with its
     badge, a three-line meta block (name; `model · effort`, what the harness reported else what the launch asked for, `WorkerTag.runtime`;
     `[State](turn time)`), its newest Worker Log feed lines in the Worker Log's own vocabulary with no worker-name lead (at most 3 entries
     and 3 text lines in all, `DashboardModel.workerTextLines`, from the lines the Action filter lets through, below), and its pull requests.
-  - *The pull requests*: at most 2 `WatcherRow`s (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
+  - *The pull requests*: at most 2 `WatcherRow`s (in the Dashboard style, `WatcherRowStyle.dashboard`: see Pull requests below) (the first two in the Watcher's sort order, `DashboardRow.visiblePullRequests`); with more, a third
     line reads `+N more` in `textMeta`, no link and no key (`morePullRequestsLabel`). The pane lists every one. The rows have a zero side inset, as the Watcher draws them (the `CI` label stays as drawn, the author shows only
     when it is not the viewer). The column is 450 wide (`DashboardLayout.pullRequestColumnWidth`, measured from the design frame's outlined
     row), which fits a whole title such as `fix(agent-f): Support independent Edition suggestion`; the text column gives up the room.
@@ -145,37 +145,47 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     ring and outline pieces and scales the whole disc; the badge keeps its size.
 - **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 480 wide (the design frame's), in a scooped
   panel. It follows the keyboard cursor (the selection), never the pointer: a master selected shows that master, a worker that worker.
-  At the top, fixed: the plate (the master's `DashboardMasterPlate`, stretched through `TrackerPlateDesign.topLevel(plateWidth:docked: true)` to the pane's content width less the badge's overhang, so its
-  right edge is the worker plates' and the pull requests' (the content inset), not the frame's. Its project / id tab is 4 taller than the tracker's and has a 2 border, its text centred in it:
-  portrait, project, id, title, health bar; the worker's `WorkerItemView`, with the `TUI` badge (terminal glyph) before the title while the worker is in its TUI and nothing for
-  headless), then a line with the age clock, `[State](turn time)` and the model pill (`DashboardModelPill`). Below, scrolling together, sections
-  with a title, a rule and a count at the right (`DashboardSectionHeader`). *Workers* and *Pull Requests* stand at the foot of the scroll area, just
-  above the message field (the usual 10 section gap), whichever of them the session has; the room left lies between them and the body above
-  and goes to the Log, so the chat fits more whole entries (`DashboardFitColumn`: the `.bottom` children sit at the column's foot, and the
-  column is at least the scroll area's height; a child with no height stands in no gap):
-  - a master: *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there, *Latest Message* (its time at
-    the right; the whole message in italic as plain paragraphs, never clamped, no space before a paragraph, `DashboardPlainText.paragraphs`),
-    *Workers* (a compact plate per worker: portrait, title, id, health bar; no state or model;
-    a click selects the worker) and *Pull Requests* (its own, with a count), in that order, at the foot;
-  - a worker: *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following the Action ticks;
-    drawn by the Worker Log's own `WorkerChatRows`, so its item gap, padding, time column and fonts are the Worker Log's, and every line shows in
-    full, none cut to its compact limit) and *Pull Requests*.
+  At the top, fixed: the plate. A master's (`DashboardMasterPlate`, from the v8 Master Detail View, scale 1) is drawn by `DashboardPlateDesign`
+  in points from the disc's frame: the 70 disc on the content's left edge (the badge hangs outside it, the ornaments reach 3 past its frame, so
+  the plate's frame is the disc's 70 and the gap below it, 10, takes the badge), a 2-border tab (project and `qm` id in 11pt `textMeta`, one baseline),
+  the body at the disc's middle out to the content's right edge, a title strip (12pt `trackerTitle`, `text`) and the 10 high health well with
+  `TrackerHealthPips.flushFrames` pips in the health colour (no well pips with no score). The disc and ornaments are `TrackerPortraitOnly` at 70, whose
+  artwork (`TrackerPlateDesign.panelPortrait`) has its disc at 70 so the ornaments draw at scale 1, as the list's master row draws them. The tab's
+  project name is `textMeta` as the design draws it, not the project's colour (the portrait's ring and diamonds carry that). A worker's plate (`DashboardWorkerPlate`, `DashboardWorkerPlateDesign`: 45 disc, 35 high body, 19 strip, 10 bar, no id in the pane's own; the agent badge on the disc and the `TUI` badge, a terminal glyph, before the title
+  while the worker is in its TUI and nothing for headless). Then a line (`stateLineHeight` 20) with the age clock, `[State](turn time)` and the
+  model pill (`DashboardModelPill`). Below, scrolling together, sections with a title, a rule and a count at the right (`DashboardSectionHeader`),
+  each 5 under its header, in the design's order, laid out by `DashboardPaneColumn` (a `Layout`): the sections at their natural height, then the
+  Log, whose body fills what is left down to the message field (at least `logMinHeight`, 100; shorter room makes the column scroll as the pane
+  always has). The Log itself is not a scroll view:
+  - a master: *Workers* (a `DashboardWorkerPlate` per worker, 5 apart: 45 portrait with no badge, title, id at the right, health bar; no state or model; a click selects the worker), *Pull
+    Requests* (its own, with a count), then *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there,
+    *Latest Message* (its time at the right; the whole message in italic as plain paragraphs, never clamped, no space before a paragraph,
+    `DashboardPlainText.paragraphs`);
+  - a worker: *Pull Requests*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following
+    the Action ticks; drawn by the Worker Log's own `WorkerChatRows` at the Dashboard's 11pt `WorkerChatLineStyle.dashboard`, every line in full).
+  The Log's entries anchor to its bottom (`DashboardLogArea`: an overlay at `.bottomLeading`, clipped): few entries leave the room above empty;
+  more than fit cut the oldest at the Log's top, where a 30 fade (`logFadeHeight`, a mask in `AppPalette.mask`) takes them out. The Dashboard sets
+  its list rows, chat and worker Log in 11pt (pitch 15) through `WorkerChatLineStyle`, whose Dashboard style also hangs wrapped lines under the text (after the time, not back under it) and draws the time in `line`; the Worker Log dock and the Watcher stay at 12 and wrap under the time.
   The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
-  The chat (v6 chat design): oldest entry at the top, the newest at the bottom, 5 apart, 2 under its header (the other sections stand 10 off theirs).
-  The user's words are a bubble in the `item` fill (5 radius, 10 across and 5 down inside) that ends short of the right edge, with the time under
-  it, right-aligned to its right edge, and to its right a 20pt dark disc holding the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem,
-  fitted by its own path bounds with 5 clear on every side; the header shares its pieces through `QuestmasterEmblemArt`). The agent's reply is
-  italic with no bubble, in a column 25 in from the left; at its bottom left a 20pt portrait disc (the master's class,
-  `SessionPortraitDisc(diameter:)`) with the time under the text. In both, the avatar's bottom is level with the time's baseline
-  (`lastTextBaseline`). Text is `textBody` grey; times 10pt in the `line` grey, the faintest. Each entry's text is Markdown (MarkdownUI,
-  `DashboardChatDesign.theme`: headings scaled down, code on the `well` fill) parsed once per text (`DashboardChatMarkdownCache`).
-  The chat takes the height the pane has left after the other sections. `DashboardFitColumn` (a `Layout`) measures every entry at the
-  column's width and keeps the newest whole entries that fit the scroll area's height (read once by a `GeometryReader`), oldest first; older
-  ones are placed off to the side, out of the scroll clip. The newest always stays, so a newest entry taller than what is left makes the column
-  scroll as before. The measuring is cached by width, so it runs on a resize or a change of children, not per frame. The store holds at most
-  `DashboardChat.maxItems` (20) entries.
+  The chat (v8 chat design, read from its SVG at scale 1: its numbers are whole, so the frame is not scaled): oldest entry at the top, the newest at the
+  bottom, 10 apart (`chatEntrySpacing`), 5 under its header (`chatHeaderGap`; the design puts the first entry 22.8 under the header's cap line, as it
+  does the Workers plates, and the line's own room makes 22 here). The user's words are a bubble across the content width in the `item` fill (5 radius, 10 across
+  and 5 down inside; the design draws about 6.5 down, which the 5 scale cannot) in 11pt (`AppFonts.dashboardChat`, line pitch 15: `DashboardChatDesign.lineSpacing`
+  adds the 1 the font's 14 lacks); under it, 5 down and right-aligned to the content edge, the receipt words and the time, then a 20pt dark disc holding
+  the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem, fitted by its own path bounds with 5 clear on every side; the header shares its
+  pieces through `QuestmasterEmblemArt`), 5 apart. The agent's reply is italic with no bubble, across the content width with the bubble's 10 inset on
+  both sides (so both texts start at one x); under it, 5 down and left-aligned, a 20pt portrait disc (the master's class,
+  `SessionPortraitDisc(diameter:)`) then the time, 10 apart. In both lines the time is centred on the avatar. Text is `textBody` grey; times 10pt in the
+  `line` grey, the faintest. Each entry's text is Markdown (MarkdownUI, `DashboardChatDesign.theme`: headings scaled down, code on the `well` fill) parsed once per text
+  (`DashboardChatMarkdownCache`).
+  The store holds at most `DashboardChat.maxItems` (20) entries; the Log's area clips what does not fit (above).
   A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.revision` bumps on every rebuild so the pane redraws
   when a feed or PR read lands.
+- **Pull request rows** (the pane's section and the list's column) use `WatcherRowStyle.dashboard`, the v8 design at scale 1: rows 37 apart (no gap), 11pt
+  regular text on a 16 line pitch, the `#number title` one text in `textBody` while the row rests (the look's colour under a cursor or hover), the git and
+  review icons at 10 (two thirds of the 15 box the Watcher draws), 5 between the icon, the `CI` label, the divider and the counters, the author at the
+  right edge in `textMeta`. The Watcher dock keeps `WatcherRowStyle.dock` (12pt, 45 high rows). The Dashboard style's first line stands `svgTopInset` (6) under the
+  row's top so a section's header is 28 above its first row's ink, as the design draws it.
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one
   watcher on the page it goes to the newest `added_at` (ties to the first listed). No PR chips anywhere else. The author shows only
   when it is not the viewer: the backend omits the viewer's own, so a missing viewer login means no authors at all.

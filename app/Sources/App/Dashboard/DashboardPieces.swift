@@ -37,12 +37,14 @@ struct DashboardModelPill: View {
 /// after it is never cut.
 struct DashboardRuntimeText: View {
     let parts: [String]
+    /// The text's colour: the pill's `muted`, or the list's meta block's `textMeta`.
+    var color = AppPalette.muted
 
     var body: some View {
         HStack(spacing: 0) {
             if let model = parts.first {
                 Text(model)
-                    .foregroundStyle(AppPalette.muted.swiftUI)
+                    .foregroundStyle(color.swiftUI)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -51,7 +53,7 @@ struct DashboardRuntimeText: View {
                     .foregroundStyle(AppPalette.textMeta.swiftUI)
                     .fixedSize()
                 Text(part)
-                    .foregroundStyle(AppPalette.muted.swiftUI)
+                    .foregroundStyle(color.swiftUI)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -63,67 +65,223 @@ struct DashboardRuntimeText: View {
 /// A small clock: a ring and two hands, in the age's own text colour.
 struct DashboardClockGlyph: View {
     var body: some View {
-        let side = DashboardLayout.clockSide
+        let side = DashboardLayout.clockGlyphSide
         ZStack {
-            Circle().stroke(AppPalette.text.swiftUI, lineWidth: Token.Size.divider)
-            DashboardLayout.clockHands(in: side).stroke(AppPalette.text.swiftUI, lineWidth: Token.Size.divider)
+            Circle().stroke(AppPalette.muted.swiftUI, lineWidth: Token.Size.divider)
+            DashboardLayout.clockHands(in: side).stroke(AppPalette.muted.swiftUI, lineWidth: Token.Size.divider)
         }
         .frame(width: side, height: side)
         .accessibilityHidden(true)
     }
 }
 
-/// The master's plate: the tracker's own plate art and text, minus what the row shows beside it (the snippet and the turn's time), with the
-/// session id in the tab.
+/// The Battle Report master plate's geometry, in points from the portrait's frame (the 70-point disc's outer edge, its top left the origin),
+/// as the design draws it (`Dashboard Master Detail View.svg`, scale 1: the disc's frame is at (21, 20.5) there). The plate stretches to the
+/// pane's content width, so the right-hand values are measured from the plate's right edge.
+enum DashboardPlateDesign {
+    static let discDiameter: CGFloat = 70
+    /// The bordered tab: 2 of border, then its panel-coloured inside, 16 tall, ending where the body starts.
+    static let tabLeft: CGFloat = 33
+    static let tabTop: CGFloat = 2.5
+    static let tabBorder: CGFloat = 2
+    static let tabBottom: CGFloat = 20.5
+    static let svgTabRightInset: CGFloat = 3
+    static let tabRadius: CGFloat = 6
+    /// The body (the border colour that shows round the strips): from the disc's middle to the plate's right edge.
+    static let bodyLeft: CGFloat = 35
+    static let bodyTop: CGFloat = 20.5
+    static let bodyBottom: CGFloat = 65.5
+    static let bodyRadius: CGFloat = 5
+    /// The strips sit 2 inside the body: the title's panel strip, then the well with the health pips under it.
+    static let stripLeft: CGFloat = 37
+    static let svgStripRightInset: CGFloat = 2
+    static let titleTop: CGFloat = 22.5
+    static let titleBottom: CGFloat = 51.5
+    static let titleCornerRadius: CGFloat = 2.5
+    static let barTop: CGFloat = 53.5
+    static let barHeight: CGFloat = 10
+    static let barRadius: CGFloat = 2
+    /// Text: the tab's two 11-point lines share a baseline, the title's 12-point line has its own, all starting past the disc.
+    static let textLeft: CGFloat = 77
+    static let tabBaseline: CGFloat = 17.5
+    static let titleBaseline: CGFloat = 41.5
+    static let svgTabTextRightInset: CGFloat = 13
+    /// The plate's height: the disc's frame. The agent badge hangs below it into the gap that follows.
+    static var height: CGFloat { discDiameter }
+}
+
+/// The master's plate in the Battle Report pane: the round portrait with its ring and compass diamonds, a tab holding the project and the
+/// session id, a title strip and the health bar. The pane stretches it across its content width, with the portrait on the content's left
+/// edge and the agent badge hanging outside it.
 struct DashboardMasterPlate: View {
     let rendered: TrackerRenderedSession
     let projectName: String
-    /// The plate's right edge from its left: the pane stretches the tracker's plate across its width.
     let width: CGFloat
 
-    private typealias Plate = TrackerMasterPlate
+    private typealias Design = DashboardPlateDesign
     private var session: TrackerSession { rendered.session }
-    private var portrait: SessionPortrait? { SessionPortrait(session: session) }
+    private var barColor: NSColor { TrackerNameplateColor.barLightness(rendered.groupColor) }
+    private var title: String { session.title.isEmpty ? session.id : session.title }
+    private var textRight: CGFloat { width - Design.svgTabTextRightInset }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            TrackerNameplateBackground(
-                artwork: TrackerPlateDesign.topLevel(plateWidth: width, docked: true),
-                rowHeight: Plate.canvasSize.height,
-                color: rendered.groupColor,
-                showsCursor: false,
-                isRecoloring: false,
-                statusColor: rendered.status.color,
-                ring: rendered.status.ring,
-                finishColor: rendered.status.finishColor,
-                portrait: portrait,
-                healthScore: session.healthScore,
-                text: TrackerPlateText(
-                    rendered: rendered,
-                    projectName: projectName,
-                    look: RowLook.pick(highlighted: false, areaFocused: true),
-                    showSessionID: false,
-                    showsSnippet: false,
-                    showsTime: false,
-                    showsIDInTab: true,
-                    projectBaseline: TrackerPlateDesign.dockedProjectBaseline,
-                    plateWidth: width
-                )
+            DashboardPlateShape(width: width, filledPips: session.healthScore.map { TrackerHealthPips.filled(score: $0) })
+                .equatable()
+            TrackerPortraitOnly(session: session, isMaster: true, barColor: barColor, diameter: Design.discDiameter)
+            TrackerPlateLine(
+                text: projectName, font: AppFonts.monoSmall, color: AppPalette.textMeta,
+                x: Design.textLeft, width: textRight - Design.textLeft, baseline: Design.tabBaseline
             )
-            if portrait == nil {
-                TrackerAgentMark(
-                    agent: session.agent,
-                    shortcutNumber: nil,
-                    diameter: Plate.portraitDiameter,
-                    logoSide: Plate.logoSide
-                )
-                .offset(x: Plate.portraitOrigin.x, y: Plate.portraitOrigin.y)
-            } else {
-                TrackerAgentBadge(agent: session.agent)
-                    .offset(x: Plate.badgeOrigin.x, y: Plate.badgeOrigin.y)
+            TrackerPlateLine(
+                text: session.id, font: AppFonts.monoSmall, color: AppPalette.textMeta,
+                x: Design.textLeft, width: textRight - Design.textLeft, baseline: Design.tabBaseline, alignment: .trailing
+            )
+            TrackerPlateLine(
+                text: title, font: AppFonts.trackerTitle, color: AppPalette.text,
+                x: Design.textLeft, width: textRight - Design.textLeft, baseline: Design.titleBaseline
+            )
+        }
+        .frame(width: width, height: Design.height, alignment: .topLeading)
+    }
+}
+
+/// The plate's tab, body, title strip and health bar. It redraws only when its width or the lit pips change.
+private struct DashboardPlateShape: View, Equatable {
+    let width: CGFloat
+    let filledPips: Int?
+    private typealias Design = DashboardPlateDesign
+
+    var body: some View {
+        Canvas { context, _ in
+            let border = AppPalette.lineSoftSubtle.swiftUI
+            let tabRight = width - Design.svgTabRightInset
+            let tab = CGRect(x: Design.tabLeft, y: Design.tabTop, width: tabRight - Design.tabLeft, height: Design.tabBottom - Design.tabTop)
+            let tabShape = UnevenRoundedRectangle(topLeadingRadius: Design.tabRadius, topTrailingRadius: Design.tabRadius)
+            context.fill(tabShape.path(in: tab), with: .color(border))
+            let inside = CGRect(
+                x: tab.minX + Design.tabBorder, y: tab.minY + Design.tabBorder,
+                width: tab.width - 2 * Design.tabBorder, height: tab.height - Design.tabBorder
+            )
+            let insideShape = UnevenRoundedRectangle(topLeadingRadius: Design.tabRadius - Design.tabBorder, topTrailingRadius: Design.tabRadius - Design.tabBorder)
+            context.fill(insideShape.path(in: inside), with: .color(AppPalette.panel.swiftUI))
+
+            let body = CGRect(x: Design.bodyLeft, y: Design.bodyTop, width: width - Design.bodyLeft, height: Design.bodyBottom - Design.bodyTop)
+            context.fill(UnevenRoundedRectangle(bottomTrailingRadius: Design.bodyRadius, topTrailingRadius: Design.bodyRadius).path(in: body), with: .color(border))
+
+            let stripRight = width - Design.svgStripRightInset
+            let title = CGRect(x: Design.stripLeft, y: Design.titleTop, width: stripRight - Design.stripLeft, height: Design.titleBottom - Design.titleTop)
+            context.fill(UnevenRoundedRectangle(bottomTrailingRadius: Design.titleCornerRadius).path(in: title), with: .color(AppPalette.panel.swiftUI))
+
+            let bar = CGRect(x: Design.stripLeft, y: Design.barTop, width: stripRight - Design.stripLeft, height: Design.barHeight)
+            context.drawLayer { layer in
+                layer.clip(to: Path(roundedRect: bar, cornerRadius: Design.barRadius))
+                layer.fill(Path(bar), with: .color(AppPalette.well.swiftUI))
+                if let filledPips {
+                    let frames = TrackerHealthPips.flushFrames(start: bar.minX, end: bar.maxX, minGap: TrackerHealthPipsMetrics.gap)
+                    layer.drawHealthPips(frames, filled: filledPips, color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height)
+                }
             }
         }
-        .frame(width: width, height: Plate.canvasSize.height, alignment: .topLeading)
+        .frame(width: width, height: Design.height)
+    }
+}
+
+/// The Battle Report's worker plate geometry, in points from the disc's frame (45 across, its top left the origin), as the designs draw it
+/// (`Dashboard Master Detail View.svg`'s Workers section and `Dashboard Worker Detail View.svg`'s plate, scale 1). The plate stretches to the pane's
+/// content width, so right-hand values are measured from its right edge.
+enum DashboardWorkerPlateDesign {
+    static let discDiameter: CGFloat = 45
+    static let bodyLeft: CGFloat = 25
+    static let bodyTop: CGFloat = 5
+    static let bodyBottom: CGFloat = 40
+    static let bodyRadius: CGFloat = 5
+    static let stripLeft: CGFloat = 28
+    static let svgStripRightInset: CGFloat = 2
+    static let stripTop: CGFloat = 7
+    static let stripBottom: CGFloat = 26
+    static let stripCornerRadius: CGFloat = 2.5
+    static let barLeft: CGFloat = 27
+    static let barTop: CGFloat = 28
+    static let barHeight: CGFloat = 10
+    static let barRadius: CGFloat = 2
+    /// The text starts 5 past the disc; with the TUI badge ahead of the title, the badge starts at 52 and the title after it.
+    static let textLeft: CGFloat = 50
+    static let svgBadgeLeft: CGFloat = 52
+    static let titleBaseline: CGFloat = 21
+    static let idBaseline: CGFloat = 20.5
+    static let svgTextRightInset: CGFloat = 13
+    static var height: CGFloat { discDiameter }
+}
+
+/// A worker's plate in the Battle Report: the pane's own (with the agent badge on the disc, and the `TUI` badge before the title while the
+/// worker runs as a TUI) and the Workers section's (neither). Its title stands on the left of the strip and its session id at the right.
+struct DashboardWorkerPlate: View {
+    let worker: TrackerSession
+    let title: String
+    let barColor: NSColor
+    /// The pane's plate: the agent badge on the disc and the TUI badge.
+    var isPaneHeader = false
+    var width: CGFloat
+
+    private typealias Design = DashboardWorkerPlateDesign
+    private var runsAsTUI: Bool { isPaneHeader && HeadlessJump.runsAsTUI(worker) }
+    private var rightEdge: CGFloat { width - Design.svgTextRightInset }
+    private var titleX: CGFloat {
+        runsAsTUI ? Design.svgBadgeLeft + WorkerItemMetrics.modeWidth + WorkerItemMetrics.textGap : Design.textLeft
+    }
+    private var idWidth: CGFloat { isPaneHeader ? 0 : min(WorkerItemMetrics.idWidth(worker.id), max(rightEdge - Design.textLeft, 0)) }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            DashboardWorkerPlateShape(width: width, filledPips: worker.healthScore.map { TrackerHealthPips.filled(score: $0) })
+                .equatable()
+            TrackerPortraitOnly(session: worker, isMaster: false, barColor: barColor, diameter: Design.discDiameter, showsBadge: isPaneHeader)
+            if runsAsTUI {
+                WorkerItemModeBadge(rightEdge: Design.svgBadgeLeft + WorkerItemMetrics.modeWidth, baseline: Design.titleBaseline)
+            }
+            TrackerPlateLine(
+                text: title, font: AppFonts.trackerTitle, color: AppPalette.text,
+                x: titleX, width: max(rightEdge - titleX - (idWidth > 0 ? idWidth + WorkerItemMetrics.textGap : 0), 0), baseline: Design.titleBaseline
+            )
+            if idWidth > 0 {
+                TrackerPlateLine(
+                    text: worker.id, font: AppFonts.workerStrip, color: AppPalette.textMeta,
+                    x: rightEdge - idWidth, width: idWidth, baseline: Design.idBaseline, alignment: .trailing
+                )
+            }
+        }
+        .frame(width: width, height: Design.height, alignment: .topLeading)
+    }
+}
+
+/// The worker plate's body, title strip and health bar; it redraws only when its width or the lit pips change.
+private struct DashboardWorkerPlateShape: View, Equatable {
+    let width: CGFloat
+    let filledPips: Int?
+    private typealias Design = DashboardWorkerPlateDesign
+
+    var body: some View {
+        Canvas { context, _ in
+            let body = CGRect(x: Design.bodyLeft, y: Design.bodyTop, width: width - Design.bodyLeft, height: Design.bodyBottom - Design.bodyTop)
+            context.fill(
+                UnevenRoundedRectangle(bottomTrailingRadius: Design.bodyRadius, topTrailingRadius: Design.bodyRadius).path(in: body),
+                with: .color(AppPalette.lineSoftSubtle.swiftUI)
+            )
+            let stripRight = width - Design.svgStripRightInset
+            let strip = CGRect(x: Design.stripLeft, y: Design.stripTop, width: stripRight - Design.stripLeft, height: Design.stripBottom - Design.stripTop)
+            context.fill(UnevenRoundedRectangle(bottomTrailingRadius: Design.stripCornerRadius).path(in: strip), with: .color(AppPalette.panel.swiftUI))
+            let bar = CGRect(x: Design.barLeft, y: Design.barTop, width: stripRight - Design.barLeft, height: Design.barHeight)
+            context.drawLayer { layer in
+                layer.clip(to: Path(roundedRect: bar, cornerRadius: Design.barRadius))
+                layer.fill(Path(bar), with: .color(AppPalette.well.swiftUI))
+                if let filledPips {
+                    let frames = TrackerHealthPips.flushFrames(start: bar.minX, end: bar.maxX, minGap: TrackerHealthPipsMetrics.gap)
+                    layer.drawHealthPips(frames, filled: filledPips, color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height)
+                }
+            }
+        }
+        .frame(width: width, height: Design.height)
     }
 }
 
@@ -131,17 +289,18 @@ struct DashboardMasterPlate: View {
 struct DashboardBracketTag: View {
     let label: String
     let color: NSColor
+    var font = AppFonts.chat
 
     var body: some View {
         Text("[\(label)]")
-            .font(AppFonts.chat.swiftUI)
+            .font(font.swiftUI)
             .foregroundStyle(color.swiftUI)
             .fixedSize()
     }
 }
 
-/// A session's state in brackets in the state's colour, and the turn's time in parentheses while it works: `[Working](1h30m)`. The time is
-/// meta text in a worker's meta block and body text in a master's header and the pane's state line, as the design draws them.
+/// A session's state in brackets in the state's colour, and the turn's time in parentheses while it works: `[Working](1h30m)`, at the design's 11pt. The
+/// time is meta text in a worker's meta block and body text in a master's header and the pane's state line, as the design draws them.
 struct DashboardStateTag: View {
     let session: TrackerSession
     let status: TrackerStatusStyle
@@ -149,11 +308,11 @@ struct DashboardStateTag: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            DashboardBracketTag(label: status.classification.label.prefix(1).uppercased() + status.classification.label.dropFirst(), color: status.color)
+            DashboardBracketTag(label: status.classification.label.prefix(1).uppercased() + status.classification.label.dropFirst(), color: status.color, font: AppFonts.dashboardChat)
             TrackerElapsedTime(session: session) { time in
                 if !time.isEmpty {
                     Text("(\(time))")
-                        .font(AppFonts.chat.swiftUI)
+                        .font(AppFonts.dashboardChat.swiftUI)
                         .foregroundStyle(timeColor.swiftUI)
                         .fixedSize()
                 }
@@ -173,8 +332,8 @@ struct DashboardAgeClock: View {
                 // The age moves by the minute.
                 TimelineView(.everyMinute) { context in
                     Text(DashboardAge.label(since: created, now: context.date))
-                        .font(AppFonts.chat.swiftUI)
-                        .foregroundStyle(AppPalette.text.swiftUI)
+                        .font(AppFonts.dashboardChat.swiftUI)
+                        .foregroundStyle(AppPalette.muted.swiftUI)
                 }
                 .fixedSize()
             }

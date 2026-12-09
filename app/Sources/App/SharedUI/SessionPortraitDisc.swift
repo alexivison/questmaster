@@ -51,6 +51,8 @@ struct SessionPortraitDisc: View {
     let portrait: SessionPortrait
     /// The disc's side; a sheet's by default, a small avatar (the dock chat's) passes its own.
     var diameter: CGFloat = SessionPortraitMetrics.sheetDiameter
+    /// The hairline ring; the dock's own `line`, or a softer one where a design draws it so (the Battle Report's chat avatars).
+    var ring = AppPalette.line
     var body: some View {
         Canvas { context, size in
             let frame = CGRect(origin: .zero, size: size)
@@ -59,7 +61,7 @@ struct SessionPortraitDisc: View {
             context.drawPortrait(portrait, in: disc)
             context.fillInnerShadow(disc, Recess.portrait)
             let border = Token.Size.divider
-            context.stroke(Path(ellipseIn: frame.insetBy(dx: border / 2, dy: border / 2)), with: .color(AppPalette.line.swiftUI), lineWidth: border)
+            context.stroke(Path(ellipseIn: frame.insetBy(dx: border / 2, dy: border / 2)), with: .color(ring.swiftUI), lineWidth: border)
         }
         .frame(width: diameter, height: diameter)
     }

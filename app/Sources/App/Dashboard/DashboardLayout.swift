@@ -61,18 +61,32 @@ enum DashboardLayout {
     static let composeBottomInset = Space.row
     static let composeStatusLines = 2
 
-    /// The chat in a master's pane (the v6 chat design): the round avatars at an entry's bottom corner and the gap to the text beside them,
-    /// the user's bubble (radius and padding), and the emblem's margin inside the user's avatar. The agent's text stands in by an avatar and its gap.
+    /// The chat in a master's pane (the v8 design): the user's bubble and the agent's text both span the pane's content width, and each entry's
+    /// last line holds the 20pt round avatar and the time under it (the user's right-aligned, time then avatar; the agent's left-aligned,
+    /// avatar then time), the two centred on each other. The bubble's padding and radius, the agent's text standing in by the bubble's
+    /// horizontal padding so both texts start at one x, the gaps between the parts, and the emblem's margin inside the user's avatar.
     static let chatAvatarDiameter: CGFloat = 20
-    static let chatAvatarGap = Space.row
     static let chatBubblePadding = EdgeInsets(top: Space.row, leading: Space.item, bottom: Space.row, trailing: Space.item)
-    static let chatBubbleRadius = Token.Radius.segment
+    /// The bubble's corner radius, 10 as the design draws it; `Token.Radius` has no step that large.
+    static let chatBubbleRadius: CGFloat = 10
+    static let chatTextInset = Space.item
     static let chatEmblemMargin = Space.row
-    static let chatEntrySpacing = Space.row
-    /// The receipt mark under a user bubble: its gap to the time, and the lines a refusal's reason may take.
+    static let chatEntrySpacing = Space.item
+    /// The text or bubble to the avatar line under it, the user's time to its avatar (and the receipt to the time), the agent's avatar to its time.
+    static let chatLineGap = Space.row
     static let chatMetaGap = Space.row
+    static let chatAgentTimeGap = Space.item
+    /// The lines a refusal's reason may take beside the time.
     static let chatReceiptLines = 2
-    static let chatHeaderGap = Token.Size.hairline
+    /// A section's header to its content: the design puts the content about 22.8 under the header's cap line, which 7 (an SVG length, off the
+    /// 5 scale) makes here. The Log's header to its body is 5: the chat's first bubble starts 22 under the cap line with it.
+    static let svgSectionHeaderGap: CGFloat = 7
+    static let logHeaderGap = Space.row
+    /// The Workers section's plates stand 5 apart (a pitch of 50 for a 45 plate).
+    static let workerPlateGap = Space.row
+    /// The Log's room is at least this tall; below it the pane's column scrolls. The oldest entry fades in over `logFadeHeight` at the Log's top.
+    static let logMinHeight: CGFloat = 100
+    static let logFadeHeight: CGFloat = 30
 
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
     /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.
@@ -102,8 +116,9 @@ enum DashboardLayout {
     static let summaryBarGap = Space.row
 
     /// The header line and the state lines: the clock, the age, then the state label and the turn's time.
-    static let clockSide: CGFloat = 15
-    static let stateLineHeight = ControlHeight.compact
+    /// The clock glyph's side: 12, as the design draws it.
+    static let clockGlyphSide: CGFloat = 12
+    static let stateLineHeight: CGFloat = 19
 
     /// The clock glyph's face is a ring; its hands run from the centre up and to the right, as fractions of the face.
     static func clockHands(in side: CGFloat) -> Path {

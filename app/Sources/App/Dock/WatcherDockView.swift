@@ -133,6 +133,35 @@ private extension CILook {
     }
 }
 
+/// What differs between the Watcher dock's rows and the Battle Report's: the text's size and colour, the rows' height and the
+/// lines' pitch, and the size of the git and review icons. The dock's is the default.
+struct WatcherRowStyle: Equatable {
+    var font = AppFonts.artifactTitle
+    var lineHeight = WatcherMetrics.lineHeight
+    var lineBaseline = WatcherMetrics.lineBaseline
+    var lineGap = WatcherMetrics.lineGap
+    var rowHeight = WatcherMetrics.rowHeight
+    /// Above the first line.
+    var topInset = WatcherMetrics.rowInset
+    /// The gap after an icon and between the pieces of the detail line.
+    var itemGap = Space.item
+    var iconSide = PullRequestIcon.side
+    var dividerHeight = WatcherMetrics.lineHeight
+    /// A resting row's `#number title` colour; nil keeps the look's own.
+    var restingTitleColor: NSColor?
+    /// The number and the title are one text, a space apart, instead of two columns `itemGap` apart.
+    var joinsNumber = false
+
+    static let dock = WatcherRowStyle()
+    /// The Battle Report's rows (the v8 design, scale 1): 11pt regular text on a 16 pitch in rows 37 apart, the icons at two thirds of the
+    /// Watcher's 15, the title in the body grey.
+    private static let svgTopInset: CGFloat = 6
+    static let dashboard = WatcherRowStyle(
+        font: AppFonts.dashboardChat, lineHeight: 16, lineBaseline: 12, lineGap: 0, rowHeight: 37, topInset: svgTopInset, itemGap: Space.row, iconSide: 10,
+        dividerHeight: 10, restingTitleColor: AppPalette.textBody, joinsNumber: true
+    )
+}
+
 /// `#number title` over the git state, the review ring, the `CI` label, the diff counter and, for a master, the worker's
 /// tag at the right edge.
 struct WatcherRow: View {
@@ -140,15 +169,18 @@ struct WatcherRow: View {
     let look: RowLook
     /// The row's margin to the edges of the space it is given: the dock's own inset, or none where the caller insets it (the Dashboard).
     var horizontalInset = WatcherMetrics.inset
+    var style = WatcherRowStyle.dock
     let action: () -> Void
 
     private typealias Metrics = WatcherMetrics
 
     private var showsSemanticColors: Bool { row.rowLook == .normal }
+    /// `#number title`'s colour: the look's, or the style's own while the row rests.
+    private var titleColor: NSColor { look.fill == nil ? (style.restingTitleColor ?? look.text.color) : look.text.color }
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: Metrics.lineGap) {
+            VStack(alignment: .leading, spacing: style.lineGap) {
                 if row.isLoading {
                     skeletonTitleLine
                     skeletonDetailLine
@@ -158,8 +190,8 @@ struct WatcherRow: View {
                 }
             }
             .padding(.horizontal, Metrics.rowInset)
-            .padding(.top, Metrics.rowInset)
-            .frame(height: Metrics.rowHeight, alignment: .top)
+            .padding(.top, style.topInset)
+            .frame(height: style.rowHeight, alignment: .top)
             .stateRow(look, cornerRadius: Metrics.cornerRadius)
             .onTapGesture(perform: action)
         }
@@ -173,23 +205,23 @@ struct WatcherRow: View {
     /// A row the daemon hasn't polled yet: ghosts of the git glyph, the number and the title. Nothing real shows until the
     /// first status lands, so the row doesn't fill in piece by piece.
     private var skeletonTitleLine: some View {
-        HStack(alignment: .center, spacing: Space.item) {
-            skeletonBar(width: PullRequestIcon.side, height: PullRequestIcon.side)
+        HStack(alignment: .center, spacing: style.itemGap) {
+            skeletonBar(width: style.iconSide, height: style.iconSide)
             skeletonBar(width: Metrics.skeletonNumberWidth)
             skeletonBar(width: Metrics.skeletonTitleWidth)
             Spacer(minLength: 0)
         }
-        .frame(height: Metrics.lineHeight, alignment: .top)
+        .frame(height: style.lineHeight, alignment: .top)
     }
 
     /// Ghosts of the review glyph and the CI and diff counters; the author and watchers wait for the status too.
     private var skeletonDetailLine: some View {
-        HStack(alignment: .center, spacing: Space.item) {
-            skeletonBar(width: PullRequestIcon.side, height: PullRequestIcon.side)
+        HStack(alignment: .center, spacing: style.itemGap) {
+            skeletonBar(width: style.iconSide, height: style.iconSide)
             skeletonBar(width: Metrics.skeletonDetailWidth)
             Spacer(minLength: 0)
         }
-        .frame(height: Metrics.lineHeight, alignment: .top)
+        .frame(height: style.lineHeight, alignment: .top)
     }
 
     private func skeletonBar(width: CGFloat, height: CGFloat = Metrics.skeletonBarHeight) -> some View {
@@ -201,25 +233,29 @@ struct WatcherRow: View {
 
     /// The git state, then `#number` and the title, which truncates.
     private var titleLine: some View {
-        HStack(alignment: .top, spacing: Space.item) {
+        HStack(alignment: .top, spacing: style.itemGap) {
             if let git = row.gitLook.icon(for: row.gitState) {
                 slot(git)
                     .help(row.gitTooltip ?? row.repoLabel)
             } else {
                 emptySlot
             }
-            text(row.numberLabel, color: look.text.color)
-                .fixedSize()
-            text(row.title, color: look.text.color)
+            if style.joinsNumber {
+                text("\(row.numberLabel) \(row.title)", color: titleColor)
+            } else {
+                text(row.numberLabel, color: titleColor)
+                    .fixedSize()
+                text(row.title, color: titleColor)
+            }
         }
-        .frame(height: Metrics.lineHeight, alignment: .top)
+        .frame(height: style.lineHeight, alignment: .top)
     }
 
     /// The review glyph under the git icon, then the `CI` label under the number and the diff counter with a divider between
     /// them. At the right edge: the author, a divider when watchers show too, then the watchers. An inaccessible row's label
     /// sits under the number.
     private var detailLine: some View {
-        HStack(alignment: .top, spacing: Space.item) {
+        HStack(alignment: .top, spacing: style.itemGap) {
             if let inaccessibleLabel = row.inaccessibleLabel {
                 emptySlot
                 text(inaccessibleLabel, color: look.icon.color)
@@ -247,7 +283,7 @@ struct WatcherRow: View {
                     .help(tooltip)
             }
         }
-        .frame(height: Metrics.lineHeight, alignment: .top)
+        .frame(height: style.lineHeight, alignment: .top)
     }
 
     /// The author's login. It outranks the watcher titles when the row is squeezed, so a title truncates first.
@@ -272,11 +308,11 @@ struct WatcherRow: View {
     private var divider: some View {
         Rectangle()
             .fill(AppPalette.lineSoftSubtle.swiftUI)
-            .frame(width: Token.Size.divider, height: Metrics.lineHeight)
+            .frame(width: Token.Size.divider, height: style.dividerHeight)
     }
 
     private var emptySlot: some View {
-        Color.clear.frame(width: PullRequestIcon.side, height: PullRequestIcon.side)
+        Color.clear.frame(width: style.iconSide, height: style.iconSide)
     }
 
     /// One watcher: its logo, then its title, which truncates.
@@ -305,24 +341,24 @@ struct WatcherRow: View {
     /// The agent's logo in its icon box. An agent with no logo keeps the box, so a stack keeps its overlap.
     @ViewBuilder
     private func agentLogo(_ agent: String) -> some View {
-        if let logo = TrackerAgentMark.image(for: agent, side: PullRequestIcon.side, tint: AppPalette.agentMarkTint) {
+        if let logo = TrackerAgentMark.image(for: agent, side: style.iconSide, tint: AppPalette.agentMarkTint) {
             Image(nsImage: logo)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(width: PullRequestIcon.side, height: PullRequestIcon.side)
+                .frame(width: style.iconSide, height: style.iconSide)
         } else {
             emptySlot
         }
     }
 
     private func text(_ value: String, color: NSColor) -> some View {
-        BaselineText(value, font: AppFonts.artifactTitle, color: color, baseline: Metrics.lineBaseline)
+        BaselineText(value, font: style.font, color: color, baseline: style.lineBaseline)
             .lineLimit(1)
             .truncationMode(.tail)
     }
 
     private func slot(_ glyph: (icon: PullRequestIcon, color: NSColor)) -> some View {
-        PullRequestIconView(icon: glyph.icon, color: tint(glyph.color))
+        PullRequestIconView(icon: glyph.icon, color: tint(glyph.color), side: style.iconSide)
     }
 
     /// The design's colour while the row's data is current; the look's icon colour once it isn't. `dim` colours are the

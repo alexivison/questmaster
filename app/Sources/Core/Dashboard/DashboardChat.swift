@@ -29,8 +29,7 @@ public struct DashboardPaneChat: Equatable {
 
 /// What the pane's Log is made of: the conversation's newest `maxItems` entries, oldest first, with their times, and the sends of the
 /// user's that the conversation does not hold yet (`DashboardPendingSend`) in time order among them. How many of them show is not
-/// decided here: the pane lays the Log out against the height it really has (`DashboardFitColumn`), whole entries only, newest first, and the
-/// newest is always whole.
+/// decided here: the pane anchors the Log's entries to its bottom and clips the oldest at its top (`DashboardLogArea`).
 public enum DashboardChat {
     /// The entries the pane holds at most: the daemon's default read.
     public static let maxItems = 20
