@@ -187,6 +187,104 @@ private struct DashboardPlateShape: View, Equatable {
     }
 }
 
+/// The Battle Report's worker plate geometry, in points from the disc's frame (45 across, its top left the origin), as the designs draw it
+/// (`Dashboard Master Detail View.svg`'s Workers section and `Dashboard Worker Detail View.svg`'s plate, scale 1). The plate stretches to the pane's
+/// content width, so right-hand values are measured from its right edge.
+enum DashboardWorkerPlateDesign {
+    static let discDiameter: CGFloat = 45
+    static let bodyLeft: CGFloat = 25
+    static let bodyTop: CGFloat = 5
+    static let bodyBottom: CGFloat = 40
+    static let bodyRadius: CGFloat = 5
+    static let stripLeft: CGFloat = 28
+    static let svgStripRightInset: CGFloat = 2
+    static let stripTop: CGFloat = 7
+    static let stripBottom: CGFloat = 26
+    static let stripCornerRadius: CGFloat = 2.5
+    static let barLeft: CGFloat = 27
+    static let barTop: CGFloat = 28
+    static let barHeight: CGFloat = 10
+    static let barRadius: CGFloat = 2
+    /// The text starts 5 past the disc; with the TUI badge ahead of the title, the badge starts at 52 and the title after it.
+    static let textLeft: CGFloat = 50
+    static let svgBadgeLeft: CGFloat = 52
+    static let titleBaseline: CGFloat = 21
+    static let idBaseline: CGFloat = 20.5
+    static let svgTextRightInset: CGFloat = 13
+    static var height: CGFloat { discDiameter }
+}
+
+/// A worker's plate in the Battle Report: the pane's own (with the agent badge on the disc, and the `TUI` badge before the title while the
+/// worker runs as a TUI) and the Workers section's (neither). Its title stands on the left of the strip and its session id at the right.
+struct DashboardWorkerPlate: View {
+    let worker: TrackerSession
+    let title: String
+    let barColor: NSColor
+    /// The pane's plate: the agent badge on the disc and the TUI badge.
+    var isPaneHeader = false
+    var width: CGFloat
+
+    private typealias Design = DashboardWorkerPlateDesign
+    private var runsAsTUI: Bool { isPaneHeader && HeadlessJump.runsAsTUI(worker) }
+    private var rightEdge: CGFloat { width - Design.svgTextRightInset }
+    private var titleX: CGFloat {
+        runsAsTUI ? Design.svgBadgeLeft + WorkerItemMetrics.modeWidth + WorkerItemMetrics.textGap : Design.textLeft
+    }
+    private var idWidth: CGFloat { isPaneHeader ? 0 : min(WorkerItemMetrics.idWidth(worker.id), max(rightEdge - Design.textLeft, 0)) }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            DashboardWorkerPlateShape(width: width, filledPips: worker.healthScore.map { TrackerHealthPips.filled(score: $0) })
+                .equatable()
+            TrackerPortraitOnly(session: worker, isMaster: false, barColor: barColor, diameter: Design.discDiameter, showsBadge: isPaneHeader)
+            if runsAsTUI {
+                WorkerItemModeBadge(rightEdge: Design.svgBadgeLeft + WorkerItemMetrics.modeWidth, baseline: Design.titleBaseline)
+            }
+            TrackerPlateLine(
+                text: title, font: AppFonts.trackerTitle, color: AppPalette.text,
+                x: titleX, width: max(rightEdge - titleX - (idWidth > 0 ? idWidth + WorkerItemMetrics.textGap : 0), 0), baseline: Design.titleBaseline
+            )
+            if idWidth > 0 {
+                TrackerPlateLine(
+                    text: worker.id, font: AppFonts.workerStrip, color: AppPalette.textMeta,
+                    x: rightEdge - idWidth, width: idWidth, baseline: Design.idBaseline, alignment: .trailing
+                )
+            }
+        }
+        .frame(width: width, height: Design.height, alignment: .topLeading)
+    }
+}
+
+/// The worker plate's body, title strip and health bar; it redraws only when its width or the lit pips change.
+private struct DashboardWorkerPlateShape: View, Equatable {
+    let width: CGFloat
+    let filledPips: Int?
+    private typealias Design = DashboardWorkerPlateDesign
+
+    var body: some View {
+        Canvas { context, _ in
+            let body = CGRect(x: Design.bodyLeft, y: Design.bodyTop, width: width - Design.bodyLeft, height: Design.bodyBottom - Design.bodyTop)
+            context.fill(
+                UnevenRoundedRectangle(bottomTrailingRadius: Design.bodyRadius, topTrailingRadius: Design.bodyRadius).path(in: body),
+                with: .color(AppPalette.lineSoftSubtle.swiftUI)
+            )
+            let stripRight = width - Design.svgStripRightInset
+            let strip = CGRect(x: Design.stripLeft, y: Design.stripTop, width: stripRight - Design.stripLeft, height: Design.stripBottom - Design.stripTop)
+            context.fill(UnevenRoundedRectangle(bottomTrailingRadius: Design.stripCornerRadius).path(in: strip), with: .color(AppPalette.panel.swiftUI))
+            let bar = CGRect(x: Design.barLeft, y: Design.barTop, width: stripRight - Design.barLeft, height: Design.barHeight)
+            context.drawLayer { layer in
+                layer.clip(to: Path(roundedRect: bar, cornerRadius: Design.barRadius))
+                layer.fill(Path(bar), with: .color(AppPalette.well.swiftUI))
+                if let filledPips {
+                    let frames = TrackerHealthPips.flushFrames(start: bar.minX, end: bar.maxX, minGap: TrackerHealthPipsMetrics.gap)
+                    layer.drawHealthPips(frames, filled: filledPips, color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height)
+                }
+            }
+        }
+        .frame(width: width, height: Design.height)
+    }
+}
+
 /// A label in brackets in a state's colour: `[Working]`, `[Blocked]`, `[Low Health]`. The list's state tags and the sidebar's Attention tags are this.
 struct DashboardBracketTag: View {
     let label: String

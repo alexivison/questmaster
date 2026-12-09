@@ -254,7 +254,7 @@ extension WorkerItemText {
 /// one), shown while the worker runs as a TUI. The label stands on the time's baseline (drawn as a plate line, so it snaps as the time does)
 /// and the glyph's centre sits
 /// `modeGlyphLift` above it, on the device grid.
-private struct WorkerItemModeBadge: View {
+struct WorkerItemModeBadge: View {
     let rightEdge: CGFloat
     let baseline: CGFloat
     @Environment(\.displayScale) private var displayScale

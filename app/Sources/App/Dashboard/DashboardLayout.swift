@@ -78,10 +78,12 @@ enum DashboardLayout {
     static let chatAgentTimeGap = Space.item
     /// The lines a refusal's reason may take beside the time.
     static let chatReceiptLines = 2
-    /// A section's header to its content, and the Log's header to its body: the design puts the content about 22.8 under the header's cap
-    /// line, and the header's own room with 5 makes 22 here (10 made 26).
-    static let sectionHeaderGap = Space.row
+    /// A section's header to its content: the design puts the content about 22.8 under the header's cap line, which 7 (an SVG length, off the
+    /// 5 scale) makes here. The Log's header to its body is 5: the chat's first bubble starts 22 under the cap line with it.
+    static let svgSectionHeaderGap: CGFloat = 7
     static let logHeaderGap = Space.row
+    /// The Workers section's plates stand 5 apart (a pitch of 50 for a 45 plate).
+    static let workerPlateGap = Space.row
     /// The Log's room is at least this tall; below it the pane's column scrolls. The oldest entry fades in over `logFadeHeight` at the Log's top.
     static let logMinHeight: CGFloat = 100
     static let logFadeHeight: CGFloat = 30

@@ -1217,6 +1217,8 @@ struct TrackerPortraitOnly: View {
     let barColor: NSColor
     /// The disc's outer diameter: the plate's own, or larger where the row wants a bigger portrait (the art scales whole, the badge does not).
     var diameter: CGFloat?
+    /// Whether the agent's badge hangs on the disc (a worker's plate in the Battle Report's Workers section has none).
+    var showsBadge = true
 
     /// A master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`); a worker's are its plate's.
     private var artwork: TrackerPlateArtwork {
@@ -1245,7 +1247,7 @@ struct TrackerPortraitOnly: View {
             .offset(x: -discFrame.minX * scale, y: -discFrame.minY * scale)
             if portrait == nil {
                 TrackerAgentMark(agent: session.agent, shortcutNumber: nil, diameter: side, logoSide: side * TrackerPlateDesign.logoShare)
-            } else {
+            } else if showsBadge {
                 // Its left edge and bottom edge hang `badgeOverhang` outside the disc's.
                 TrackerAgentBadge(agent: session.agent, diameter: badgeDiameter)
                     .offset(x: -TrackerPlateDesign.badgeOverhang, y: side + TrackerPlateDesign.badgeOverhang - badgeDiameter)

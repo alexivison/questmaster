@@ -148,13 +148,13 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   the body at the disc's middle out to the content's right edge, a title strip (12pt `trackerTitle`, `text`) and the 10 high health well with
   `TrackerHealthPips.flushFrames` pips in the health colour (no well pips with no score). The disc and ornaments are `TrackerPortraitOnly` at 70, whose
   artwork (`TrackerPlateDesign.panelPortrait`) has its disc at 70 so the ornaments draw at scale 1, as the list's master row draws them. The tab's
-  project name is `textMeta` as the design draws it, not the project's colour (the portrait's ring and diamonds carry that). A worker's plate is its `WorkerItemView` (no id; the `TUI` badge, a terminal glyph, before the title
+  project name is `textMeta` as the design draws it, not the project's colour (the portrait's ring and diamonds carry that). A worker's plate (`DashboardWorkerPlate`, `DashboardWorkerPlateDesign`: 45 disc, 35 high body, 19 strip, 10 bar, no id in the pane's own; the agent badge on the disc and the `TUI` badge, a terminal glyph, before the title
   while the worker is in its TUI and nothing for headless). Then a line (`stateLineHeight` 20) with the age clock, `[State](turn time)` and the
   model pill (`DashboardModelPill`). Below, scrolling together, sections with a title, a rule and a count at the right (`DashboardSectionHeader`),
   each 5 under its header, in the design's order, laid out by `DashboardPaneColumn` (a `Layout`): the sections at their natural height, then the
   Log, whose body fills what is left down to the message field (at least `logMinHeight`, 100; shorter room makes the column scroll as the pane
   always has). The Log itself is not a scroll view:
-  - a master: *Workers* (a compact plate per worker: portrait, title, id, health bar; no state or model; a click selects the worker), *Pull
+  - a master: *Workers* (a `DashboardWorkerPlate` per worker, 5 apart: 45 portrait with no badge, title, id at the right, health bar; no state or model; a click selects the worker), *Pull
     Requests* (its own, with a count), then *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there,
     *Latest Message* (its time at the right; the whole message in italic as plain paragraphs, never clamped, no space before a paragraph,
     `DashboardPlainText.paragraphs`);
@@ -162,7 +162,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     the Action ticks; drawn by the Worker Log's own `WorkerChatRows` at the Dashboard's 11pt `WorkerChatLineStyle.dashboard`, every line in full).
   The Log's entries anchor to its bottom (`DashboardLogArea`: an overlay at `.bottomLeading`, clipped): few entries leave the room above empty;
   more than fit cut the oldest at the Log's top, where a 30 fade (`logFadeHeight`, a mask in `AppPalette.mask`) takes them out. The Dashboard sets
-  its list rows, chat and worker Log in 11pt (pitch 15) through `WorkerChatLineStyle`; the Worker Log dock and the Watcher stay at 12.
+  its list rows, chat and worker Log in 11pt (pitch 15) through `WorkerChatLineStyle`, whose Dashboard style also hangs wrapped lines under the text (after the time, not back under it) and draws the time in `line`; the Worker Log dock and the Watcher stay at 12 and wrap under the time.
   The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
   The chat (v8 chat design, read from its SVG at scale 1: its numbers are whole, so the frame is not scaled): oldest entry at the top, the newest at the
   bottom, 10 apart (`chatEntrySpacing`), 5 under its header (`chatHeaderGap`; the design puts the first entry 22.8 under the header's cap line, as it

@@ -298,12 +298,10 @@ struct DashboardPaneView: View {
             DashboardMasterPlate(rendered: rendered, projectName: pane.entry.projectName, width: DashboardLayout.paneContentWidth)
                 .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
         } else {
-            WorkerItemView(
-                worker: pane.row.session,
-                title: pane.row.session.title.isEmpty ? pane.row.id : pane.row.session.title,
-                strip: "", showsTime: false, showsID: false, badgeLeadsTitle: true, idOnTitleLine: true
+            DashboardWorkerPlate(
+                worker: pane.row.session, title: pane.row.session.title.isEmpty ? pane.row.id : pane.row.session.title,
+                barColor: TrackerNameplateColor.barLightness(rendered.groupColor), isPaneHeader: true, width: DashboardLayout.paneContentWidth
             )
-            .padding(.leading, DashboardLayout.portraitOverhang)
             .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
         }
     }
@@ -366,7 +364,7 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func bodySection(_ pane: DashboardPane) -> some View {
         if case .message(let message?) = pane.body {
-            VStack(alignment: .leading, spacing: DashboardLayout.sectionHeaderGap) {
+            VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
                 DashboardSectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time)
                 VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
                     ForEach(Array(message.paragraphs.enumerated()), id: \.offset) { _, paragraph in
@@ -384,15 +382,14 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func workersSection(_ pane: DashboardPane) -> some View {
         if !pane.workers.isEmpty {
-            VStack(alignment: .leading, spacing: DashboardLayout.sectionHeaderGap) {
+            VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
                 DashboardSectionHeader(title: "Workers", trailing: "\(pane.workers.count)")
-                VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
+                VStack(alignment: .leading, spacing: DashboardLayout.workerPlateGap) {
                     ForEach(pane.workers) { worker in
-                        WorkerItemView(
+                        DashboardWorkerPlate(
                             worker: worker.session, title: worker.session.title.isEmpty ? worker.id : worker.session.title,
-                            strip: "", showsTime: false, showsID: true, showsMode: false, idOnTitleLine: true
+                            barColor: TrackerNameplateColor.barLightness(rendered?.groupColor ?? AppPalette.line), width: DashboardLayout.paneContentWidth
                         )
-                        .padding(.leading, DashboardLayout.portraitOverhang)
                         .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
                         .contentShape(Rectangle())
                         .onTapGesture { onSelect(worker.id) }
@@ -405,7 +402,7 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func pullRequestSection(_ pane: DashboardPane) -> some View {
         if pane.pullRequestCount > 0 {
-            VStack(alignment: .leading, spacing: DashboardLayout.sectionHeaderGap) {
+            VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
                 DashboardSectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
                 VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
                     ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
