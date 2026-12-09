@@ -15,15 +15,53 @@ public final class PageVisibility {
     public static let alwaysShowing = PageVisibility(isShowing: true)
 
     public private(set) var isShowing: Bool
+    @ObservationIgnored private var showObservers: [ObjectIdentifier: () -> Void] = [:]
 
     public init(isShowing: Bool) {
         self.isShowing = isShowing
     }
 
+    /// Sets the flag. Observers of a page that starts to show run synchronously, after the flag changed and before this returns, so a
+    /// view that held its work catches up before the page's first frame.
     public func setShowing(_ showing: Bool) {
-        if showing != isShowing {
-            isShowing = showing
+        guard showing != isShowing else {
+            return
         }
+        isShowing = showing
+        guard showing else {
+            return
+        }
+        for block in Array(showObservers.values) {
+            block()
+        }
+    }
+
+    /// Runs `block` each time the page starts to show. The token unsubscribes on `cancel()` or when it is released.
+    public func onShow(_ block: @escaping () -> Void) -> PageVisibilityObservation {
+        let token = PageVisibilityObservation(page: self)
+        showObservers[ObjectIdentifier(token)] = block
+        return token
+    }
+
+    fileprivate func removeObserver(_ token: PageVisibilityObservation) {
+        showObservers.removeValue(forKey: ObjectIdentifier(token))
+    }
+}
+
+public final class PageVisibilityObservation {
+    private weak var page: PageVisibility?
+
+    fileprivate init(page: PageVisibility) {
+        self.page = page
+    }
+
+    public func cancel() {
+        page?.removeObserver(self)
+        page = nil
+    }
+
+    deinit {
+        cancel()
     }
 }
 
@@ -35,7 +73,7 @@ public final class ShellPages {
 
     public init() {}
 
-    /// The page that leaves goes quiet first.
+    /// The page that leaves goes quiet first, so the page that starts to show catches up with the other already held.
     public func show(_ page: ShellPage) {
         switch page {
         case .terminal:
@@ -45,6 +83,12 @@ public final class ShellPages {
             terminal.setShowing(false)
             dashboard.setShowing(true)
         }
+    }
+
+    /// Whether a dock panel's store reads. The tracker, the Worker Log and the Watcher sit under the Battle Report, so while it
+    /// shows they read nothing; each pulls again, from the cursors it kept, once the terminal page shows.
+    public func dockReads(panelOpen: Bool) -> Bool {
+        panelOpen && terminal.isShowing
     }
 }
 

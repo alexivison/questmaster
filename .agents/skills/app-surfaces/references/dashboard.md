@@ -17,7 +17,10 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   them.
   The same switch sets `ShellPages` (Core), one `PageVisibility` flag per page: a hidden `NSHostingView` keeps updating and its views never get
   `onDisappear`, so the 1 Hz duration clock (`TrackerPulseSubscription`) runs only for a page that shows, and a hidden page's live times read no
-  tick. Showing a page redraws its times from the instant of that redraw, so the first frame has the current time.
+  tick. Showing a page redraws its times from the instant of that redraw, so the first frame has the current time. While the Battle Report shows, the
+  tracker holds its projection and the Worker Log and Watcher stores sync with `isVisible` false (`ShellPages.dockReads`), so none of the three reads or
+  redraws under the page. When the terminal page starts to show (`PageVisibility.onShow`, run synchronously before the panes un-hide) the tracker takes the
+  latest snapshot at once and the two docks sync again: each pulls from the cursors it kept, so the Worker Log may show its previous lines for the one read it takes.
 - **Leaving.** Only the user leaves: Esc, the toggle, Focus Terminal, a dock command (which also shows that dock), the tracker
   toggle (which only leaves; the tracker stays as it was), or a session switch (`attachSession`, so a row's jump and the session chords).
   `NavigationStore.focus` does not leave: the terminal asks for focus by itself after a session attaches, and that must not close the
