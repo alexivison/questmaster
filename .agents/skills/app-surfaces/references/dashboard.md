@@ -187,7 +187,6 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   whenever that changes; what is held stays while a read is out or after one failed. A daemon that answers the unknown-method error (`unsupported`) is
   not asked again until the page opens, and the latest message is read instead, as before. The latest message is read only then, or for a row with no
   conversation yet.
-
 - **Needs You** (the sidebar section; logic only so far: `NeedsYou.items(sessions:)` in `DashboardNeedsYou.swift`, Core, and
   `DashboardStore.needsYou`; no view yet). The live masters whose next move is the user's. Decided 2026-12-09: two kinds only, **blocked**
   and **low health**, no PRs, CI or unread replies (sessions handle those and stop if they cannot). Masters only: a blocked worker is its
