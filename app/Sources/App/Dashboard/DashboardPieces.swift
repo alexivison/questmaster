@@ -127,6 +127,19 @@ struct DashboardMasterPlate: View {
     }
 }
 
+/// A label in brackets in a state's colour: `[Working]`, `[Blocked]`, `[Low Health]`. The list's state tags and the sidebar's Attention tags are this.
+struct DashboardBracketTag: View {
+    let label: String
+    let color: NSColor
+
+    var body: some View {
+        Text("[\(label)]")
+            .font(AppFonts.chat.swiftUI)
+            .foregroundStyle(color.swiftUI)
+            .fixedSize()
+    }
+}
+
 /// A session's state in brackets in the state's colour, and the turn's time in parentheses while it works: `[Working](1h30m)`. The time is
 /// meta text in a worker's meta block and body text in a master's header and the pane's state line, as the design draws them.
 struct DashboardStateTag: View {
@@ -136,10 +149,7 @@ struct DashboardStateTag: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Text("[\(status.classification.label.prefix(1).uppercased() + status.classification.label.dropFirst())]")
-                .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(status.color.swiftUI)
-                .fixedSize()
+            DashboardBracketTag(label: status.classification.label.prefix(1).uppercased() + status.classification.label.dropFirst(), color: status.color)
             TrackerElapsedTime(session: session) { time in
                 if !time.isEmpty {
                     Text("(\(time))")

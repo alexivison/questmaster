@@ -66,7 +66,8 @@ final class SettingsSheetPresenter: ObservableObject {
         effortClient: ServeReasoningEffortSuggesting?,
         runtime: RuntimeStore,
         openTmuxConfig: @escaping TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) },
-        landingOn landing: InstructionsSlot? = nil
+        landingOn landing: InstructionsSlot? = nil,
+        openingProject projectID: String? = nil
     ) {
         if instructionsEditors == nil {
             instructionsEditors = InstructionsEditorStore(runtime: runtime, client: mutationClient)
@@ -78,7 +79,8 @@ final class SettingsSheetPresenter: ObservableObject {
             runtime: runtime,
             instructionsEditors: instructionsEditors,
             openTmuxConfig: openTmuxConfig,
-            landing: landing
+            landing: landing,
+            openingProjectID: projectID
         )
     }
 
@@ -99,6 +101,8 @@ struct SettingsSheetPresentation: Identifiable {
     var openTmuxConfig: TmuxSettingsPageModel.EditorOpening = { _, completion in completion(.failure(ArtifactExternalOpenError.missingSession)) }
     /// A slot to open on: its page, with the keys on its field (a failed Save all at quit).
     var landing: InstructionsSlot?
+    /// A project whose page to open on (the Battle Report's sidebar).
+    var openingProjectID: String?
 }
 
 extension SettingsSection {
@@ -510,6 +514,8 @@ final class SettingsSheetModel: ObservableObject {
         }
         if let landing = presentation.landing {
             land(on: landing)
+        } else if let projectID = presentation.openingProjectID {
+            selectSection(.project(projectID))
         }
     }
 

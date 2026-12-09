@@ -294,7 +294,9 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func plate(_ pane: DashboardPane, _ rendered: TrackerRenderedSession) -> some View {
         if pane.isMaster {
-            DashboardMasterPlate(rendered: rendered, projectName: pane.entry.projectName, width: DashboardLayout.paneContentWidth)
+            // The plate stands in from the left by the badge's overhang and ends where the worker plates and the pull requests do, at the
+            // pane's content inset: its width is the content width less that overhang.
+            DashboardMasterPlate(rendered: rendered, projectName: pane.entry.projectName, width: DashboardLayout.paneContentWidth - DashboardLayout.portraitOverhang)
                 .padding(.leading, DashboardLayout.portraitOverhang)
                 .frame(width: DashboardLayout.paneContentWidth, alignment: .leading)
         } else {
@@ -466,20 +468,33 @@ struct DashboardSummaryBar: View {
     }
 }
 
-/// The Battle Report page (the Dashboard): a summary bar over every master's group in the tracker's order, scrolling, beside the detail pane.
+/// The Battle Report page (the Dashboard): the sidebar (projects and Attention) at the left, a summary bar over every master's group in the
+/// tracker's order, scrolling, and the detail pane at the right. The sidebar hides when the page is too narrow (`DashboardSidebarVisibility`).
 struct DashboardRootView: View {
     let runtime: RuntimeStore
     let navigation: NavigationStore
     let store: DashboardStore
     let onJump: (String) -> Void
     let onOpenPullRequest: (URL) -> Void
+    /// A click or Return on a project's row in the sidebar: open that project's page in Settings.
+    let onOpenProject: (String) -> Void
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
 
     var body: some View {
+        GeometryReader { proxy in
+            page(sidebarShown: DashboardSidebarVisibility.shows(pageWidth: proxy.size.width))
+        }
+    }
+
+    private func page(sidebarShown: Bool) -> some View {
         let rendered = renderedSessions()
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
+                if sidebarShown {
+                    DashboardSidebarView(store: store, navigation: navigation, onJump: onJump, onOpenProject: onOpenProject)
+                        .equatable()
+                }
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
                     DashboardSummaryBar(store: store, summary: store.page.summary)
                     list(rendered)
@@ -496,10 +511,11 @@ struct DashboardRootView: View {
                 )
             }
             .padding(DashboardLayout.inset)
-            filterMenu
+            filterMenu(sidebarShown: sidebarShown)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppPalette.window.swiftUI)
+        .onChange(of: sidebarShown, initial: true) { _, shown in store.setSidebarShown(shown) }
     }
 
     private var composeBinding: DashboardComposeBinding {
@@ -523,13 +539,16 @@ struct DashboardRootView: View {
     /// The Action dropdown under the funnel, at the list column's right end, and a click anywhere else closes it. The column beside it
     /// stands in for the pane, so the dropdown's column is as wide as the list's.
     @ViewBuilder
-    private var filterMenu: some View {
+    private func filterMenu(sidebarShown: Bool) -> some View {
         if store.filterMenu.isOpen {
             ZStack(alignment: .topLeading) {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { store.closeFilterMenu() }
                 HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
+                    if sidebarShown {
+                        Color.clear.frame(width: DashboardLayout.sidebarWidth)
+                    }
                     WorkerLogFilterPanel(
                         filter: store.filter,
                         cursor: store.filterMenu.cursor,
@@ -637,6 +656,7 @@ struct DashboardWiring {
     let store: DashboardStore
     let onJump: (String) -> Void
     let onOpenPullRequest: (URL) -> Void
+    let onOpenProject: (String) -> Void
     let onFocusPage: () -> Void
 }
 

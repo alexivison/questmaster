@@ -6,7 +6,7 @@ import SwiftUI
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
     @MainActor
-    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true) -> some View {
+    static func dashboardPreviewView(cursorRowID: String? = "qm-22345678-w1", pullRequestCursor: Int? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -76,6 +76,32 @@ extension RenderPreview {
         let page = DashboardPage(groups: groups)
         // The page's filter bar over the list, with one Action ticked so the chip shows too.
         let dashboardStore = DashboardStore(calendar: calendar)
+        // The sidebar: four listed projects in Settings' order, each with live masters, and two masters that need the user.
+        func sidebarMaster(_ id: String, _ title: String, project: TrackerProject, state: String, score: Double) -> TrackerSession {
+            TrackerSession(
+                id: id, title: title, repoIdentity: project.id, repoName: project.name, displayColor: project.color, sessionClass: "rogue",
+                agent: "claude", role: "master", state: state, elapsedSince: now.addingTimeInterval(-3600), healthScore: score
+            )
+        }
+        let projects = [("Dotfiles", "green"), ("Questmaster", "orange"), ("Scry", "indigo"), ("Portfolio", "pink")].map {
+            TrackerProject(id: "/p/\($0.0.lowercased())", name: $0.0, path: "/p/\($0.0.lowercased())", color: $0.1)
+        }
+        let sidebarSessions = [
+            sidebarMaster("qm-31000001", "Dotfiles Tuning", project: projects[0], state: "working", score: 0.9),
+            sidebarMaster("qm-31000002", "Performance Tuning", project: projects[1], state: "blocked", score: 0.7),
+            sidebarMaster("qm-31000003", "Performance Tuning", project: projects[1], state: "working", score: 0.1),
+            sidebarMaster("qm-31000004", "Scry Search", project: projects[2], state: "working", score: 0.8),
+            sidebarMaster("qm-31000005", "Portfolio Polish", project: projects[3], state: "idle", score: 0.9),
+        ]
+        _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions)], projects: projects, isVisible: false)
+        dashboardStore.navigator.update(sidebar: dashboardStore.sidebar.stops)
+        // The keys in the sidebar, `sidebarCursorSteps` rows down (as j presses them).
+        if let steps = sidebarCursorSteps {
+            dashboardStore.navigator.focus(.sidebar)
+            for _ in 0..<steps {
+                _ = dashboardStore.navigator.handle(Keymap.KeyPress(keyCode: 0, character: "j", modifiers: []))
+            }
+        }
         if let message = WorkerLogAction.allCases.firstIndex(of: .message) {
             dashboardStore.toggleAction(at: message)
         }
@@ -113,6 +139,7 @@ extension RenderPreview {
             compose: compose, focused: keysInMessageField || !draft.isEmpty, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
         )
         return HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
+            DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in }, onOpenProject: { _ in })
             VStack(alignment: .leading, spacing: 0) {
                 DashboardSummaryBar(store: dashboardStore, summary: page.summary)
                     .padding(.bottom, DashboardLayout.summaryBarGap)

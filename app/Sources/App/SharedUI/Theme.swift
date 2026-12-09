@@ -59,6 +59,13 @@ enum AppPalette {
     static let codex = NSColor(hex: 0x1a73e8)
     static let pi = NSColor(hex: 0xa371f7)
     static let trackerWorking = accent
+    /// An Attention row's ring and tag (the Battle Report's sidebar): the Blocked state's red, and the gold of a master running low on health.
+    static func needsYou(_ kind: NeedsYouItem.Kind) -> NSColor {
+        switch kind {
+        case .blocked: return trackerBlocked
+        case .lowHealth: return accent
+        }
+    }
     static let trackerBlocked = NSColor(hex: 0xe5534b)
     static let trackerDone = NSColor(hex: 0x57ab5a)
     /// A session compacting its context: the portrait's pulse, and the tag of the Worker Log's compaction lines. A violet, `violet` of

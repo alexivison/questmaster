@@ -27,6 +27,10 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678", withConversation: false), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master-latest-message.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", pullRequestCursor: 1), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-pr-cursor.png")
         render(dashboardPreviewView(hoveredRowID: "qm-22345678-w2"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-hover.png")
+        // The sidebar at the design's width (the page without the header), and with the keys on a project and on an Attention row.
+        render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-sidebar.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", sidebarCursorSteps: 1), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-sidebar-cursor-project.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", sidebarCursorSteps: 5), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-sidebar-cursor-attention.png")
         // The message field: a worker's pane and a master's, empty, with text, and showing why a send was held.
         let held = SessionSendPayload(sessionID: "qm-22345678", delivery: "", reason: "text is typed in the input line")
         render(dashboardPreviewView(), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-send-worker-empty.png")

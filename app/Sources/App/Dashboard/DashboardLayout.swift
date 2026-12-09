@@ -77,6 +77,18 @@ enum DashboardLayout {
     /// The brain in its circle, 12.5 of 20 as the design draws it (10 read as a plus in a circle). Off the 5s on purpose: the design's size.
     static let pillGlyphDiameter: CGFloat = 12.5
 
+    /// The sidebar at the page's left: its width (the design's), the gap between its rows and sections, a project row's colour bar and the
+    /// room round it, an Attention row's height and its portrait ring (the disc sits inside it, with a gap).
+    static let sidebarWidth: CGFloat = 320
+    static let sidebarSpacing = Space.item
+    static let projectRowHeight = ControlHeight.control
+    static let projectBarWidth = Token.Size.hairline
+    static let projectBarHeight: CGFloat = 10
+    static let attentionRowHeight = ControlHeight.row
+    static let attentionRingDiameter: CGFloat = 30
+    static let attentionDiscDiameter: CGFloat = 25
+    static let attentionRingWidth = Token.Size.hairline
+
     /// The page's bar above the list (the pane keeps its own top): the session summary at its left, the Action chip and the funnel at its
     /// right, ending where the pull request column does. Its top edge is the pane frame's, so the bar is as tall as the Action chip
     /// (the design's: the chip's outline runs from the frame's top edge down).

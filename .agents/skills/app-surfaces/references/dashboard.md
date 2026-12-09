@@ -2,8 +2,8 @@
 
 The user sees this page as **Battle Report**: the View menu item (`Keymap.Command.toggleDashboard`) and the header button's tooltip. Code names stay Dashboard.
 
-A full-window page the user toggles to, for watching every master and its workers at once: a list of groups at the left and a detail
-pane at the right. Not a region: the page keeps its own keyboard state (below).
+A full-window page the user toggles to, for watching every master and its workers at once: a sidebar (Projects and Attention) at the
+left, a list of groups beside it and a detail pane at the right. Not a region: the page keeps its own keyboard state (below).
 
 - **Toggle.** The header's Dashboard button (leading end, after the tracker toggle) and `Keymap.Command.toggleDashboard` (⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no other ⇧⌘B in `Keymap` or the
   menus; View menu, and a `CommandKeyActions` entry because the terminal eats the chord). `NavigationStore.isDashboardMode` is a mode flag like Zen
@@ -17,21 +17,26 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   `NavigationStore.focus` does not leave: the terminal asks for focus by itself (its click monitor fires for any click inside its
   bounds, which the page covers; and after a session attaches), and that must not close the page.
 - **Keys.** The page takes the keys while it shows (`DashboardHostingView.keyDown`); every plain press goes to `DashboardNavigator.handle`
-  (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. Two areas: the sessions list, and the right column,
-  a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
+  (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. Three areas, left to right: the sidebar
+  (`DashboardArea.sidebar`), the sessions list, and the right column, a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
   (`DashboardNavigator.open`), with the cursor on the attached session's row (a worker's too), else the first row; a rebuild keeps the
   cursor on its row while it is listed, else it lands again. The cursor is one row, and from a row it may go sideways into that row's pull
   requests (`pullRequestIndex`) and from there to the pane. **The key map:**
 
   | Where | Key | Does |
   |---|---|---|
+  | sidebar | j / k (and the arrows) | next / previous stop, the projects then the Attention rows as one list, wrapping at the ends |
+  | | `gg`, `G` | first / last stop |
+  | | Return (keypad Enter) | a project: open its page in Settings. An Attention row: jump to its master, as Return on a list row does |
+  | | l | to the list; from an Attention row its master's row is selected first (the list and the pane show it) |
+  | | h | nothing: the chain ends here |
   | list, on a row | j / k (and the arrows) | next / previous row, masters and workers alike, wrapping at the ends |
   | | `gg`, `G` | first / last row |
   | | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
   | | `f` | open or close the Action filter menu |
   | | `i` | put the keys in the message field (also from a pull request and from the pane) |
   | | l | the row's first drawn pull request if it has any (`pullRequestIndex` 0), else straight to the pane |
-  | | h | nothing: the chain ends at the row |
+  | | h | to the sidebar (nothing while the sidebar has no stops: the chain ends at the row) |
   | list, on a pull request | j / k | the previous / next drawn pull request of that row (at most 2); stays put at the ends: no wrap, no leaving into another row |
   | | `gg`, `G` | first / last of them |
   | | Return, `o` | open the pull request in the browser, as a click on it does |
@@ -42,7 +47,7 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   | | l | nothing |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
   | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, the master before it; the area with the keys does not change) |
-  | | ⇧⌘H / ⇧⌘L | direct jumps to the list (onto the row) and to the pane (`moveArea`), as the terminal view's region chords |
+  | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), pane (`moveArea`; no wrap, the sidebar skipped while it has no stops), as the terminal view's region chords step regions |
   | | Esc | leave the page (an open filter menu closes first) |
 
   h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows walk the chain too. Moving to the pane is only by h/l and
@@ -125,7 +130,8 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
     ring and outline pieces and scales the whole disc; the badge keeps its size.
 - **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 480 wide (the design frame's), in a scooped
   panel. It follows the keyboard cursor (the selection), never the pointer: a master selected shows that master, a worker that worker.
-  At the top, fixed: the plate (the master's `DashboardMasterPlate`, stretched to the pane's width through `TrackerPlateDesign.topLevel(plateWidth:docked: true)`, whose project / id tab is 4 taller than the tracker's and has a 2 border, its text centred in it:
+  At the top, fixed: the plate (the master's `DashboardMasterPlate`, stretched through `TrackerPlateDesign.topLevel(plateWidth:docked: true)` to the pane's content width less the badge's overhang, so its
+  right edge is the worker plates' and the pull requests' (the content inset), not the frame's. Its project / id tab is 4 taller than the tracker's and has a 2 border, its text centred in it:
   portrait, project, id, title, health bar; the worker's `WorkerItemView`, with the `TUI` badge (terminal glyph) before the title while the worker is in its TUI and nothing for
   headless), then a line with the age clock, `[State](turn time)` and the model pill (`DashboardModelPill`). Below, scrolling together, sections
   with a title, a rule and a count at the right (`DashboardSectionHeader`):
@@ -187,8 +193,26 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
   whenever that changes; what is held stays while a read is out or after one failed. A daemon that answers the unknown-method error (`unsupported`) is
   not asked again until the page opens, and the latest message is read instead, as before. The latest message is read only then, or for a row with no
   conversation yet.
-- **Needs You** (the sidebar section; logic only so far: `NeedsYou.items(sessions:)` in `DashboardNeedsYou.swift`, Core, and
-  `DashboardStore.needsYou`; no view yet). The live masters whose next move is the user's. Decided 2026-12-09: two kinds only, **blocked**
+- **Sidebar** (`DashboardSidebarView` in `DashboardSidebarView.swift`; Core `DashboardSidebar`, `DashboardStore.sidebar`). A 320 wide
+  column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Two sections under the
+  pane's section header (title, rule, muted count at the right), 10 apart in a plain `VStack` in a `ListScrollView` (never lazy), rows on
+  the `panel` fill with the shared looks on top (the cursor's `item` fill only while the sidebar has the keys, the hover outline under the
+  pointer).
+  - *Projects*: one row per listed (non-hidden) project in Settings' order (`TrackerSnapshot.projects`), 30 high: a short bar in the
+    project's colour (`TrackerNameplateColor.barLightness`), its name, and at the right the live masters it holds (not workers, shells or
+    stopped masters; `DashboardSidebar.make`). The count in the header is the number of projects. A click, or Return with the keys on it, opens
+    that project's page in Settings (`DashboardKeyAction.openProject`; `DashboardWiring.onOpenProject`, `SettingsSheetPresentation.openingProjectID`).
+  - *Attention*: the `NeedsYou` items, 50 high: the master's small class portrait (a 20 disc, `SessionPortraitDisc`) in a 30 ring coloured
+    by kind (`AppPalette.needsYou`: the Blocked red, the gold of Working for low health), its title, and the reason under it as a
+    `DashboardBracketTag` (`[Blocked]`, `[Low Health]`; the list's state tags are the same component). A master both blocked and low is one
+    row, `[Blocked]`. A click selects the master in the list and the pane (`DashboardNavigator.clickSidebar` → `click`), a double click jumps. With
+    nothing to show the section is one `EmptyState` icon.
+  - *Hides below a 1400 wide page* (`DashboardSidebarVisibility`, the one place for the width and the rule): the list would be left under 500
+    for its pull request column. The view reports it (`DashboardStore.setSidebarShown`), and a hidden sidebar has no stops, so no key lands in it.
+  - *Redraws*: `DashboardSidebarView` is `Equatable` (the store and navigation by identity) and reads the store itself, so the page's other
+    changes do not redraw it and its changes do not redraw the list's rows. `DashboardStore.sidebar` is assigned only when it changed.
+- **Needs You** (the Attention section's logic: `NeedsYou.items(sessions:)` in `DashboardNeedsYou.swift`, Core, and
+  `DashboardStore.needsYou`). The live masters whose next move is the user's. Decided 2026-12-09: two kinds only, **blocked**
   and **low health**, no PRs, CI or unread replies (sessions handle those and stop if they cannot). Masters only: a blocked worker is its
   master's job (the worker-attention alert reaches the master), so workers and shells never appear; a stopped or exited master does not
   either. *Blocked* is the tracker's Blocked status (`TrackerStatusClassifier`). *Low health* is 80% or more of the budget spent
