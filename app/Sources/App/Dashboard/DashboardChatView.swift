@@ -3,24 +3,10 @@ import MarkdownUI
 import QuestmasterCore
 import SwiftUI
 
-/// The pane's Log for a master: its conversation with the user, oldest at the top and the newest at the bottom. The user's words are a
-/// rounded bubble with a gold Q avatar at its bottom right; the agent's reply is italic text with the master's class portrait at its
-/// bottom left. A time sits under each. Each entry's text is Markdown, parsed once per text (`DashboardChatMarkdown`).
-struct DashboardChatView: View {
-    let chat: DashboardPaneChat
-    let portrait: SessionPortrait?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
-            ForEach(chat.items) { item in
-                DashboardChatEntryView(item: item, portrait: portrait)
-                    .equatable()
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
+/// One entry of a master's chat in the pane's Log (the v6 chat design): the user's words are a bubble, short of the right edge, with the
+/// Questmaster Q avatar to its right and the time under the bubble, right-aligned to it; the agent's reply is italic text with the master's
+/// class portrait at its bottom left and the time under the text. In both the avatar's bottom is level with the time's baseline. Each
+/// entry's text is Markdown, parsed once per text (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardFitColumn`).
 struct DashboardChatEntryView: View, Equatable {
     let item: DashboardChatItem
     let portrait: SessionPortrait?
@@ -33,8 +19,8 @@ struct DashboardChatEntryView: View, Equatable {
     }
 
     private var userEntry: some View {
-        HStack(alignment: .bottom, spacing: DashboardLayout.chatAvatarGap) {
-            VStack(alignment: .trailing, spacing: DashboardLayout.chatTimeGap) {
+        HStack(alignment: .lastTextBaseline, spacing: DashboardLayout.chatAvatarGap) {
+            VStack(alignment: .trailing, spacing: 0) {
                 DashboardChatMarkdown(text: item.text, role: .user)
                     .padding(DashboardLayout.chatBubblePadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -49,9 +35,9 @@ struct DashboardChatEntryView: View, Equatable {
     }
 
     private var agentEntry: some View {
-        HStack(alignment: .bottom, spacing: DashboardLayout.chatAvatarGap) {
+        HStack(alignment: .lastTextBaseline, spacing: DashboardLayout.chatAvatarGap) {
             avatar
-            VStack(alignment: .leading, spacing: DashboardLayout.chatTimeGap) {
+            VStack(alignment: .leading, spacing: 0) {
                 DashboardChatMarkdown(text: item.text, role: .agent)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 time
@@ -70,8 +56,8 @@ struct DashboardChatEntryView: View, Equatable {
 
     private var time: some View {
         Text(item.time)
-            .font(AppFonts.chat.swiftUI)
-            .foregroundStyle(AppPalette.textMeta.swiftUI)
+            .font(AppFonts.chatTime.swiftUI)
+            .foregroundStyle(AppPalette.line.swiftUI)
             .lineLimit(1)
     }
 }

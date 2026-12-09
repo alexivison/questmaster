@@ -3,7 +3,7 @@ import QuestmasterCore
 
 struct DashboardChatTests {
     static func run() {
-        chatKeepsTheNewestEntriesThatFitAndTheNewestWhole()
+        chatKeepsTheNewestEntriesOldestFirst()
         chatTimesAreInTheCalendarsZoneOldestFirst()
         paneShowsTheConversationElseTheLatestMessage()
         storeReadsTheConversationAndFallsBackOnAnOldDaemon()
@@ -24,23 +24,14 @@ struct DashboardChatTests {
         chat?.items.map(\.text) ?? []
     }
 
-    private static func chatKeepsTheNewestEntriesThatFitAndTheNewestWhole() {
+    private static func chatKeepsTheNewestEntriesOldestFirst() {
         expect(DashboardChat.make(entries: [], calendar: tokyo) == nil, "no entries is no chat")
-        let short = (0..<30).map { entry($0 % 2 == 0 ? .user : .agent, "m\($0)", $0) }
-        let kept = chatEntries(DashboardChat.make(entries: short, calendar: tokyo))
-        let perEntry = 1 + DashboardChat.entryGapLines
-        expect(kept.count == DashboardChat.lineBudget / perEntry, "short entries fill the budget, got \(kept.count)")
+        let many = (0..<30).map { entry($0 % 2 == 0 ? .user : .agent, "m\($0)", $0) }
+        let kept = chatEntries(DashboardChat.make(entries: many, calendar: tokyo))
+        expect(kept.count == DashboardChat.maxItems, "the pane holds at most \(DashboardChat.maxItems) entries, got \(kept.count)")
         expect(kept.last == "m29" && kept.first == "m\(30 - kept.count)", "the newest entries stay, oldest first, got \(kept.first ?? "") ... \(kept.last ?? "")")
-
         let long = String(repeating: "word ", count: 2000)
-        let one = chatEntries(DashboardChat.make(entries: [entry(.user, "a"), entry(.agent, long)], calendar: tokyo))
-        expect(one == [long], "a newest entry over the budget is kept whole and alone, got \(one.count) entries")
-
-        let blank = "one\n\n\ntwo"
-        expect(DashboardChat.lines(of: entry(.agent, blank)) == 4, "every source line counts, a blank one as a line")
-        let wide = String(repeating: "x", count: DashboardChat.agentColumns + 1)
-        expect(DashboardChat.lines(of: entry(.agent, wide)) == 2, "a line wraps past the columns")
-        expect(DashboardChat.lines(of: entry(.user, wide)) == 2 && DashboardChat.lines(of: entry(.user, String(repeating: "x", count: DashboardChat.userColumns))) == 1, "the user's bubble is narrower")
+        expect(chatEntries(DashboardChat.make(entries: [entry(.user, "a"), entry(.agent, long)], calendar: tokyo)) == ["a", long], "an entry is never cut")
     }
 
     private static func chatTimesAreInTheCalendarsZoneOldestFirst() {

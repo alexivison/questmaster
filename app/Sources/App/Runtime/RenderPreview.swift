@@ -23,6 +23,7 @@ enum RenderPreview {
 
         render(dashboardPreviewView(), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 800), to: "\(outputDir)/dashboard-master-short.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", withConversation: false), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master-latest-message.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", pullRequestCursor: 1), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-pr-cursor.png")
         render(dashboardPreviewView(hoveredRowID: "qm-22345678-w2"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-hover.png")

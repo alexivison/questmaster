@@ -68,8 +68,6 @@ enum DashboardLayout {
     static let chatEmblemMargin = Space.row
     static let chatEntrySpacing = Space.row
     static let chatHeaderGap = Token.Size.hairline
-    /// A time under an entry sits this far under its text.
-    static let chatTimeGap = Space.row
 
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
     /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.

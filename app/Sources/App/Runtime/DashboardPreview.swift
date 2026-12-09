@@ -87,9 +87,11 @@ extension RenderPreview {
         }
         let conversation = withConversation ? [
             said(.user, 50, "Clean up the symlinks in the dotfiles repo."),
-            said(.agent, 48, "On it. I found **three** stale links and will remove them in `bin/`."),
-            said(.user, 12, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),
-            said(.agent, 10, longMessage + "\n\n- `bin/old-tool`\n- `bin/legacy`\n\n```\nrm bin/old-tool\n```"),
+            said(.agent, 48, longMessage),
+            said(.user, 30, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),
+            said(.agent, 28, "On it. I found **three** stale links and will remove them in `bin/`."),
+            said(.user, 12, "Go ahead, then run the tests."),
+            said(.agent, 10, "Removed:\n\n- `bin/old-tool`\n- `bin/legacy`\n\n```\nrm bin/old-tool\n```"),
         ] : []
         let pane = cursorEntry.map {
             DashboardPane.make(

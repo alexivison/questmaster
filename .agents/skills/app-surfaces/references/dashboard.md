@@ -137,15 +137,19 @@ pane at the right. Not a region: the page keeps its own keyboard state (below).
     drawn by the Worker Log's own `WorkerChatRows`, so its item gap, padding, time column and fonts are the Worker Log's, and every line shows in
     full, none cut to its compact limit) and *Pull Requests*.
   The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
-  The chat (v6 chat design): oldest entry at the top, the newest at the bottom, 5 apart. The user's words are a bubble in the `item` fill (5 radius,
-  5 across and 2 down inside), upright, full width less the avatar, with the time under it at the right and, beside the bubble and bottom-aligned
-  with the time, a 20pt dark disc holding the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem, fitted by its own path bounds with 5
-  clear on every side; the header shares its pieces through `QuestmasterEmblemArt`). The agent's reply is italic with no bubble, in a column 25 in
-  from the left; at its bottom left a 20pt portrait disc (the master's class, `SessionPortraitDisc(diameter:)`) with the time to its right under the
-  text. Text is `textBody` grey; times `textMeta`. Each entry's text is Markdown (MarkdownUI, `DashboardChatDesign.theme`: headings scaled down, code on
-  the `well` fill) parsed once per text (`DashboardChatMarkdownCache`). The chat sits 2 under its header, not 10 as the other sections do.
-  The pane scrolls as one column, so the chat does not scroll inside it: `DashboardChat.make` keeps whole entries, newest first, until
-  `lineBudget` (40 lines, estimated from the text's width in columns) is spent, and the newest entry is always whole however long.
+  The chat (v6 chat design): oldest entry at the top, the newest at the bottom, 5 apart, 2 under its header (the other sections stand 10 off theirs).
+  The user's words are a bubble in the `item` fill (5 radius, 5 across and 2 down inside) that ends short of the right edge, with the time under
+  it, right-aligned to its right edge, and to its right a 20pt dark disc holding the Questmaster Q (`QuestmasterEmblem`: the tracker header's emblem,
+  fitted by its own path bounds with 5 clear on every side; the header shares its pieces through `QuestmasterEmblemArt`). The agent's reply is
+  italic with no bubble, in a column 25 in from the left; at its bottom left a 20pt portrait disc (the master's class,
+  `SessionPortraitDisc(diameter:)`) with the time under the text. In both, the avatar's bottom is level with the time's baseline
+  (`lastTextBaseline`). Text is `textBody` grey; times 10pt in the `line` grey, the faintest. Each entry's text is Markdown (MarkdownUI,
+  `DashboardChatDesign.theme`: headings scaled down, code on the `well` fill) parsed once per text (`DashboardChatMarkdownCache`).
+  The chat takes the height the pane has left after the other sections. `DashboardFitColumn` (a `Layout`) measures every entry at the
+  column's width and keeps the newest whole entries that fit the scroll area's height (read once by a `GeometryReader`), oldest first; older
+  ones are placed off to the side, out of the scroll clip. The newest always stays, so a newest entry taller than what is left makes the column
+  scroll as before. The measuring is cached by width, so it runs on a resize or a change of children, not per frame. The store holds at most
+  `DashboardChat.maxItems` (20) entries.
   A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.revision` bumps on every rebuild so the pane redraws
   when a feed or PR read lands.
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one

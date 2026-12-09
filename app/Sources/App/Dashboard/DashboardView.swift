@@ -269,14 +269,13 @@ struct DashboardPaneView: View {
                 VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
                     plate(pane, rendered)
                     stateLine(pane, rendered)
-                    ListScrollView(fadesTopWhileScrolled: true) {
-                        VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
-                            bodySection(pane)
-                            workersSection(pane)
-                            pullRequestSection(pane)
+                    // The scroll area's height is read once and handed to the column, which fits the chat to it.
+                    GeometryReader { proxy in
+                        ListScrollView(fadesTopWhileScrolled: true) {
+                            column(pane, viewportHeight: proxy.size.height)
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                                .background(DashboardPaneScroller(request: scroll))
                         }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .background(DashboardPaneScroller(request: scroll))
                     }
                     // Another selection starts at the top.
                     .id(pane.entry.id)
@@ -333,15 +332,35 @@ struct DashboardPaneView: View {
         }
     }
 
+    /// The scrolling column: a master's chat is fitted to the height the pane has (`DashboardFitColumn`); the other bodies stand in a plain stack.
+    @ViewBuilder
+    private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
+        if case .conversation(let chat) = pane.body {
+            let portrait = SessionPortrait(session: pane.row.session)
+            DashboardFitColumn(viewportHeight: viewportHeight) {
+                DashboardSectionHeader(title: "Log").fitRole(.chatHeader)
+                ForEach(chat.items) { item in
+                    DashboardChatEntryView(item: item, portrait: portrait)
+                        .equatable()
+                        .fitRole(.chatEntry)
+                }
+                workersSection(pane)
+                pullRequestSection(pane)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
+                bodySection(pane)
+                workersSection(pane)
+                pullRequestSection(pane)
+            }
+        }
+    }
+
     @ViewBuilder
     private func bodySection(_ pane: DashboardPane) -> some View {
         switch pane.body {
-        case .conversation(let chat):
-            // The chat sits close under its header, as the design draws it (the other sections stand a step off theirs).
-            VStack(alignment: .leading, spacing: DashboardLayout.chatHeaderGap) {
-                DashboardSectionHeader(title: "Log")
-                DashboardChatView(chat: chat, portrait: SessionPortrait(session: pane.row.session))
-            }
+        case .conversation:
+            EmptyView()
         case .message(let message?):
             DashboardSectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time)
             VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
