@@ -150,7 +150,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     lines it needs (up to 2, measured), an entry that would pass the budget is cut to the lines left (one at least) and the older entries after
     it are dropped; the entries draw oldest first, 5 apart (`WorkerChatLineStyle.itemGap`, plus the pitch's 1). *Decided 2026-12-09*: the user set the 2-line wrap;
     the 4-line total and the 3 entries are the master's call and may change (`DashboardModel` constants). The entry's lines are counted by `DashboardLineMeasure`
-    (TextKit, at the entry's own fonts) over the column's width after the time, which the row is handed (`textWidth`, an input of its `Equatable`): the page works
+    (TextKit, at the entry's own fonts; a count is held by text, fonts and width in a `BoundedCache` of 2000 that starts over when full) over the column's width after the time, which the row is handed (`textWidth`, an input of its `Equatable`): the page works
     it out from its width (`DashboardLayout.listWidth(pageWidth:sidebarShown:)`, `workerTextWidth(listWidth:)`), so a resize redraws the rows, and a
     scroll does not. The column ends where a master's message does, `textGutter` (20) short of a master's pull request column; in the selected group it runs to the row's padding. A worker's pull request column
     stands `workerPullRequestShift` (10) left of a master's, as the design draws them (977 against 987 on its 1962 page), so a worker's gutter is 10.
