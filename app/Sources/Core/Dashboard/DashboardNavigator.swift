@@ -1,10 +1,11 @@
 import Foundation
 import Observation
 
-/// The page's keyboard areas: the sessions list at the left and, in the column at the right, the panels stacked top to bottom (today the
-/// detail pane alone). The message field at the pane's foot is entered by `i` and left by Esc, back to the area it came from, so it is
-/// not a stop of the chain and not one of the column's panels.
+/// The page's keyboard areas, left to right: the sidebar (projects and Attention), the sessions list and, in the column at the right, the
+/// panels stacked top to bottom (today the detail pane alone). The message field at the pane's foot is entered by `i` and left by Esc,
+/// back to the area it came from, so it is not a stop of the chain and not one of the column's panels.
 public enum DashboardArea: Equatable, Sendable {
+    case sidebar
     case sessions
     case detail
     /// The message field has the keys: the text takes them, and only Return and Esc are the page's (`composeKey`).
@@ -56,6 +57,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     case openPullRequest(URL)
     /// `i` (`Keymap.Action.composeMessage`): the keys go to the message field. `DashboardStore.handle` acts on it.
     case focusCompose
+    /// Return on a project's row in the sidebar, or a click on it: open that project's page in Settings.
+    case openProject(String)
 }
 
 /// How the page looks at its cursor, from one place: the row under it, and the panel its group stands on. The cursor is a pure cursor
@@ -108,11 +111,15 @@ public final class DashboardNavigator {
     public private(set) var openCount = 0
     /// The last scroll the pane's keys asked for.
     public private(set) var paneScroll: DashboardPaneScroll?
+    /// The sidebar's stop the cursor is on, nil while it has no stops. It is kept while the keys are elsewhere, so h returns to it; it
+    /// shows only while the sidebar has the keys.
+    public private(set) var sidebarCursor: DashboardSidebarStop?
 
     /// Called whenever the cursor lands on another row, for the store, which reads what the new selection needs.
     @ObservationIgnored public var onCursorChange: (() -> Void)?
 
     @ObservationIgnored private var rows: [DashboardNavRow] = []
+    @ObservationIgnored private var sidebarStops: [DashboardSidebarStop] = []
     /// The column's panel that had the keys last, which ⇧⌘L returns to.
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
     /// The area that had the keys when the message field took them, which Esc returns them to. The cursor stays where it was meanwhile.
@@ -128,6 +135,8 @@ public final class DashboardNavigator {
     static let pullRequestKeys: ListCapabilities = [.opensOnReturn, .externalOpen]
     /// The detail pane scrolls under the shared moves and takes nothing else.
     static let paneKeys: ListCapabilities = []
+    /// The sidebar's keys: the shared moves and Return, which opens a project or jumps to an Attention row's master.
+    static let sidebarKeys: ListCapabilities = [.opensOnReturn]
 
     public init() {}
 
@@ -142,6 +151,11 @@ public final class DashboardNavigator {
     /// Whether the row's own cursor shows: the cursor is on it and the keys are not in its pull request section.
     public func isRowCursor(_ id: String) -> Bool {
         id == cursorID && pullRequestIndex == nil
+    }
+
+    /// Whether the sidebar's cursor shows on `stop`: it is the cursor, and the sidebar has the keys (the caller passes `hasKeys`).
+    public func isSidebarCursor(_ stop: DashboardSidebarStop) -> Bool {
+        stop == sidebarCursor
     }
 
     /// The pull request the cursor is on within `id`'s row, nil for another row or while the keys are on the row.
@@ -174,22 +188,48 @@ public final class DashboardNavigator {
         returnPullRequestIndex = min(returnPullRequestIndex, max(0, count - 1))
     }
 
-    /// The terminal view's chords: ⇧⌘H takes the keys to the sessions list and ⇧⌘L to the right column (the panel that had them last).
-    /// They are direct jumps, from anywhere on the page; ⇧⌘K and ⇧⌘J are `moveMaster`'s.
-    public func moveArea(_ direction: NavigationDirection) {
-        switch direction {
-        case .left: focus(.sessions)
-        case .right: focus(columnPanel)
-        case .up, .down: break
+    /// The sidebar's stops changed: the cursor stays on its stop while that is listed, else it lands on the first. With no stops the keys
+    /// are not left in the sidebar.
+    public func update(sidebar stops: [DashboardSidebarStop]) {
+        sidebarStops = stops
+        if let cursor = sidebarCursor, stops.contains(cursor) {
+            return
+        }
+        sidebarCursor = stops.first
+        if stops.isEmpty, area == .sidebar {
+            area = .sessions
         }
     }
 
+    /// The terminal view's chords: ⇧⌘H and ⇧⌘L step the keys one area left or right (the sidebar, the sessions list, the right column's
+    /// panel that had them last), from anywhere on the page, and stay at the ends. ⇧⌘K and ⇧⌘J are `moveMaster`'s. The sidebar is skipped
+    /// while it has no stops.
+    public func moveArea(_ direction: NavigationDirection) {
+        let from = composeOrigin ?? area
+        switch (direction, from) {
+        case (.left, .sidebar): break
+        case (.left, .sessions): focus(.sidebar)
+        case (.left, _): focus(.sessions)
+        case (.right, .sidebar): focus(.sessions)
+        case (.right, _): focus(columnPanel)
+        case (.up, _), (.down, _): break
+        }
+    }
+
+    /// While the message field has the keys it stands in the right column, whatever area it came from.
+    private var composeOrigin: DashboardArea? {
+        area == .compose ? columnPanel : nil
+    }
+
     public func focus(_ next: DashboardArea) {
+        if next == .sidebar, sidebarStops.isEmpty {
+            return
+        }
         keys.reset()
         if next == .detail, area == .sessions {
             returnPullRequestIndex = pullRequestIndex ?? 0
         }
-        if next == .sessions {
+        if next == .sessions || next == .sidebar {
             pullRequestIndex = nil
         }
         area = next
@@ -245,6 +285,26 @@ public final class DashboardNavigator {
         return count >= 2 ? .jump(id) : .none
     }
 
+    /// A click on a sidebar row. A project's opens its page in Settings (the sidebar keeps the cursor on it). An Attention row selects its
+    /// master in the list and the pane, as a click on the list's row does, and a second click of a double click jumps. A master the list does
+    /// not show is left alone.
+    public func clickSidebar(_ stop: DashboardSidebarStop, count: Int) -> DashboardKeyAction {
+        switch stop {
+        case .project(let id):
+            guard sidebarStops.contains(stop) else {
+                return .none
+            }
+            sidebarCursor = stop
+            if area != .sidebar {
+                focus(.sidebar)
+            }
+            return count == 1 ? .openProject(id) : .none
+        case .attention(let id):
+            sidebarCursor = sidebarStops.contains(stop) ? stop : sidebarCursor
+            return click(id, count: count)
+        }
+    }
+
     /// `i`, a click in the field: the message field takes the keys, if a session is selected for it to send to. The area it left is kept.
     @discardableResult
     public func enterCompose() -> Bool {
@@ -289,6 +349,8 @@ public final class DashboardNavigator {
             return .leave
         }
         switch area {
+        case .sidebar:
+            return handleSidebar(press)
         case .sessions:
             return pullRequestIndex == nil ? handleRows(press) : handlePullRequests(press, index: pullRequestIndex ?? 0)
         case .detail:
@@ -296,6 +358,50 @@ public final class DashboardNavigator {
         case .compose:
             return .none
         }
+    }
+
+    // MARK: - The sidebar
+
+    private func handleSidebar(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if Keymap.matches(press, .cycleRight) {
+            // On the way to the list: an Attention row brings its master's row along, so the list and the pane show it.
+            if case .attention(let id)? = sidebarCursor, rowIDs.contains(id) {
+                cursorID = id
+            }
+            focus(.sessions)
+            return .none
+        }
+        if Keymap.matches(press, .cycleLeft) {
+            keys.reset()
+            return .none
+        }
+        switch keys.command(for: press, in: Self.sidebarKeys) {
+        case .move(let delta)?:
+            moveSidebar(by: delta)
+        case .jumpToTop?:
+            sidebarCursor = sidebarStops.first ?? sidebarCursor
+        case .jumpToBottom?:
+            sidebarCursor = sidebarStops.last ?? sidebarCursor
+        case .open?:
+            switch sidebarCursor {
+            case .project(let id)?: return .openProject(id)
+            case .attention(let id)?: return rowIDs.contains(id) ? .jump(id) : .none
+            case nil: break
+            }
+        default:
+            break
+        }
+        return .none
+    }
+
+    /// Wraps at both ends, over the projects and then the Attention rows as one list.
+    private func moveSidebar(by delta: Int) {
+        guard !sidebarStops.isEmpty else {
+            return
+        }
+        let current = sidebarCursor.flatMap(sidebarStops.firstIndex(of:)) ?? 0
+        let count = sidebarStops.count
+        sidebarCursor = sidebarStops[((current + delta) % count + count) % count]
     }
 
     // MARK: - The rows
@@ -318,7 +424,9 @@ public final class DashboardNavigator {
             return .none
         }
         if Keymap.matches(press, .cycleLeft) {
+            // The end of the chain, unless the sidebar has something to stand on.
             keys.reset()
+            focus(.sidebar)
             return .none
         }
         switch keys.command(for: press, in: Self.sessionKeys) {

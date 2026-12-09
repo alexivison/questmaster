@@ -33,6 +33,11 @@ public final class DashboardStore {
     /// The masters that need the user (the Needs You section), derived from the tracker's rows on each update. It only changes when the
     /// list does, so the page's rows do not read it and do not redraw for it.
     public private(set) var needsYou: [NeedsYouItem] = []
+    /// The sidebar: the listed projects with their live masters, and the Attention rows. Derived on every update and assigned only when it
+    /// changed, like `needsYou`, and read by the sidebar's own view alone, so the list's rows never redraw for it.
+    public private(set) var sidebar = DashboardSidebar()
+    /// Whether the sidebar is on screen (`DashboardSidebarVisibility`). While it is not, the navigator has no sidebar stops.
+    public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
     public let navigator = DashboardNavigator()
     /// The message field at the pane's foot: drafts, the send in flight and the status line.
@@ -177,6 +182,15 @@ public final class DashboardStore {
         return true
     }
 
+    /// The page's width changed what shows: a hidden sidebar has no stops, so no key lands in it.
+    public func setSidebarShown(_ shown: Bool) {
+        guard shown != sidebarShown else {
+            return
+        }
+        sidebarShown = shown
+        navigator.update(sidebar: shown ? sidebar.stops : [])
+    }
+
     public func toggleFilterMenu() {
         filterMenu.toggleOpen()
     }
@@ -207,8 +221,8 @@ public final class DashboardStore {
     }
 
     /// Call on every runtime update and whenever the page shows or hides. Returns the reads to run now. `attachedSessionID` is the
-    /// session the terminal shows: the cursor lands on its row when the page opens.
-    public func sync(repos: [TrackerRepo], isVisible: Bool, attachedSessionID: String? = nil) -> DashboardRequests {
+    /// session the terminal shows: the cursor lands on its row when the page opens. `projects` are the listed projects, in the user's order.
+    public func sync(repos: [TrackerRepo], projects: [TrackerProject] = [], isVisible: Bool, attachedSessionID: String? = nil) -> DashboardRequests {
         let opens = isVisible && !self.isVisible
         self.repos = repos
         self.attachedSessionID = attachedSessionID
@@ -222,6 +236,11 @@ public final class DashboardStore {
         if items != needsYou {
             needsYou = items
         }
+        let nextSidebar = DashboardSidebar.make(projects: projects, sessions: sessions, needsYou: items)
+        if nextSidebar != sidebar {
+            sidebar = nextSidebar
+        }
+        navigator.update(sidebar: sidebarShown ? nextSidebar.stops : [])
         compose.keep(Set(sessions.map(\.id)))
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)

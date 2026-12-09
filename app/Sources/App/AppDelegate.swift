@@ -72,6 +72,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             store: dashboardStore,
             onJump: { [weak self] in self?.attachSession($0) },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
+            onOpenProject: { [weak self] in self?.openProjectSettings($0) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
         )
     )
@@ -567,6 +568,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         let isVisible = navigation.isDashboardMode
         dashboardController.sync(
             repos: runtimeStore.snapshot.tracker.repos,
+            projects: runtimeStore.snapshot.tracker.projects,
             isVisible: isVisible,
             attachedSessionID: runtimeStore.currentTerminalSessionID
         )
@@ -577,6 +579,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         switch dashboardStore.handle(press) {
         case .none, .toggleFilter, .focusCompose:
             break
+        case .openProject(let projectID):
+            openProjectSettings(projectID)
         case .leave:
             toggleDashboard()
         case .jump(let sessionID):
@@ -1319,7 +1323,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         presentSettings()
     }
 
-    private func presentSettings(landingOn landing: InstructionsSlot? = nil) {
+    /// The Battle Report's sidebar: a project's page in Settings.
+    private func openProjectSettings(_ projectID: String) {
+        guard modalCommandRoute(.settings) != .ignored else {
+            return
+        }
+        presentSettings(openingProject: projectID)
+    }
+
+    private func presentSettings(landingOn landing: InstructionsSlot? = nil, openingProject projectID: String? = nil) {
         guard let mutationClient else {
             renderSnapshot()
             return
@@ -1346,7 +1358,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                     }
                 }
             },
-            landingOn: landing
+            landingOn: landing,
+            openingProject: projectID
         )
     }
 

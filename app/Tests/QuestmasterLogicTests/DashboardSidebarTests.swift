@@ -1,0 +1,254 @@
+import Foundation
+import Observation
+import QuestmasterCore
+
+struct DashboardSidebarTests {
+    static func run() {
+        projectsKeepSettingsOrderAndCountLiveMasters()
+        attentionRowsCarryTheItemsReasonAndTheirMastersTitle()
+        keysWalkProjectsThenAttentionAndWrap()
+        returnOpensAProjectAndJumpsToAnAttentionMaster()
+        lSelectsAnAttentionMasterAndMovesToTheList()
+        hAndLChainThroughTheSidebar()
+        areaChordsStepOneAreaAtATime()
+        clicksOpenAProjectAndSelectOrJumpToAMaster()
+        theCursorSurvivesUpdatesAndLandsAgain()
+        theSidebarHidesBelowTheMinimumWidth()
+        theStoreDerivesTheSidebarAndPublishesOnlyChanges()
+        print("DashboardSidebarTests: all tests passed")
+    }
+
+    private static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private static func session(
+        _ id: String, project: String = "", title: String? = nil, role: String = "master", state: String = "idle", lifecycle: String = "active",
+        score: Double? = nil
+    ) -> TrackerSession {
+        var session = TrackerSession(
+            id: id, title: title ?? id, repoIdentity: project, repoName: "A", sessionClass: "rogue", agent: "claude", role: role, state: state,
+            parentID: role == "worker" ? "m" : "", elapsedSince: t0, healthScore: score
+        )
+        session.lifecycle = lifecycle
+        return session
+    }
+
+    private static func project(_ id: String, color: String = "green") -> TrackerProject {
+        TrackerProject(id: id, name: id.uppercased(), path: "/p/\(id)", color: color)
+    }
+
+    private static func make(_ projects: [TrackerProject], _ sessions: [TrackerSession]) -> DashboardSidebar {
+        DashboardSidebar.make(projects: projects, sessions: sessions, needsYou: NeedsYou.items(sessions: sessions))
+    }
+
+    private static func key(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
+        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
+    }
+
+    private static func navRows(_ ids: [String]) -> [DashboardNavRow] {
+        ids.map { DashboardNavRow(id: $0, isMaster: true) }
+    }
+
+    /// A navigator on a page of the masters `ids` with a sidebar of projects `a` and `b` and the Attention rows `attention`.
+    private static func navigator(_ ids: [String] = ["m1", "m2"], attention: [String] = ["m2"]) -> DashboardNavigator {
+        let nav = DashboardNavigator()
+        nav.update(rows: navRows(ids), attachedSessionID: nil)
+        nav.update(sidebar: [.project("a"), .project("b")] + attention.map { .attention($0) })
+        nav.open(attachedSessionID: nil)
+        return nav
+    }
+
+    private static func projectsKeepSettingsOrderAndCountLiveMasters() {
+        let sessions = [
+            session("m1", project: "b"), session("m2", project: "b"), session("dead", project: "b", state: "stopped", lifecycle: "stopped"),
+            session("w1", project: "b", role: "worker"), session("m3", project: "a"), session("loose"),
+        ]
+        let sidebar = make([project("b", color: "orange"), project("a"), project("empty")], sessions)
+        expect(sidebar.projects.map(\.id) == ["b", "a", "empty"], "projects keep the order they were given (Settings'), got \(sidebar.projects.map(\.id))")
+        expect(sidebar.projects.map(\.masterCount) == [2, 1, 0], "the count is live masters only: no workers, stopped masters or unlisted sessions, got \(sidebar.projects.map(\.masterCount))")
+        expect(sidebar.projects.first?.color == "orange" && sidebar.projects.first?.name == "B", "a row carries its project's name and colour")
+        expect(make([], sessions).projects.isEmpty, "no listed projects, no rows")
+    }
+
+    private static func attentionRowsCarryTheItemsReasonAndTheirMastersTitle() {
+        let sessions = [
+            session("b", title: "Blocked One", state: "blocked", score: 0.1), session("l", title: "Low One", score: 0.05), session("ok", score: 0.9),
+            session("w", role: "worker", state: "blocked"),
+        ]
+        let sidebar = make([], sessions)
+        expect(sidebar.attention.map(\.id) == ["b", "l"], "Attention is the Needs You list in its order, got \(sidebar.attention.map(\.id))")
+        expect(sidebar.attention.map(\.tag) == ["Blocked", "Low Health"], "a blocked and low master shows one item, as Blocked; got \(sidebar.attention.map(\.tag))")
+        expect(sidebar.attention.map(\.title) == ["Blocked One", "Low One"], "rows carry the master's title")
+        expect(sidebar.attention.allSatisfy { $0.portrait == .master(.rogue) }, "and its class portrait")
+        expect(make([], [session("b", title: "", state: "blocked")]).attention.first?.title == "b", "an untitled master shows its id")
+        expect(sidebar.stops == [.attention("b"), .attention("l")], "the keys walk the projects, then the Attention rows")
+        expect(make([project("a")], sessions).stops == [.project("a"), .attention("b"), .attention("l")], "projects first")
+    }
+
+    private static func keysWalkProjectsThenAttentionAndWrap() {
+        let nav = navigator()
+        expect(nav.area == .sessions && nav.sidebarCursor == .project("a"), "the page opens on the list; the sidebar's cursor waits on its first stop")
+        nav.focus(.sidebar)
+        expect(nav.hasKeys(.sidebar, modalDrawn: false) && !nav.hasKeys(.sessions, modalDrawn: false), "the sidebar takes the keys")
+        expect(!nav.hasKeys(.sidebar, modalDrawn: true), "a modal takes them from it")
+        _ = nav.handle(key("j"))
+        expect(nav.sidebarCursor == .project("b"), "j moves down the projects")
+        _ = nav.handle(key("j"))
+        expect(nav.sidebarCursor == .attention("m2"), "and on into Attention")
+        _ = nav.handle(key("j"))
+        expect(nav.sidebarCursor == .project("a"), "past the last it wraps, as the list's j does")
+        _ = nav.handle(key("k"))
+        expect(nav.sidebarCursor == .attention("m2"), "k wraps back")
+        _ = nav.handle(key("g"))
+        _ = nav.handle(key("g"))
+        expect(nav.sidebarCursor == .project("a"), "gg goes to the first stop")
+        _ = nav.handle(key("G"))
+        expect(nav.sidebarCursor == .attention("m2"), "G to the last")
+        _ = nav.handle(key(nil, keyCode: 125))
+        expect(nav.sidebarCursor == .project("a"), "the down arrow is j")
+        expect(nav.cursorID == "m1" && nav.area == .sidebar, "the list's cursor does not move")
+        expect(nav.handle(key("x")) == .none && nav.handle(key("i")) == .none && nav.area == .sidebar, "any other key is taken and does nothing, i included: there is no session to write to")
+        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves the page")
+    }
+
+    private static func returnOpensAProjectAndJumpsToAnAttentionMaster() {
+        let nav = navigator()
+        nav.focus(.sidebar)
+        expect(nav.handle(key(nil, keyCode: 36)) == .openProject("a"), "Return on a project opens its page in Settings")
+        expect(nav.handle(key(nil, keyCode: 76)) == .openProject("a"), "the keypad's Enter too")
+        _ = nav.handle(key("j"))
+        _ = nav.handle(key("j"))
+        expect(nav.handle(key(nil, keyCode: 36)) == .jump("m2"), "Return on an Attention row jumps to its master, as Return on a list row does")
+        expect(nav.cursorID == "m1", "and moves no list cursor itself")
+        let gone = navigator(["m1"], attention: ["elsewhere"])
+        gone.focus(.sidebar)
+        _ = gone.handle(key("G"))
+        expect(gone.handle(key(nil, keyCode: 36)) == .none, "an Attention master the list does not show has nothing to jump to")
+    }
+
+    private static func lSelectsAnAttentionMasterAndMovesToTheList() {
+        let nav = navigator(["m1", "m2", "m3"], attention: ["m3"])
+        nav.focus(.sidebar)
+        _ = nav.handle(key("l"))
+        expect(nav.area == .sessions && nav.cursorID == "m1", "l from a project goes to the list and leaves its cursor")
+        nav.focus(.sidebar)
+        _ = nav.handle(key("G"))
+        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "m3" && nav.pullRequestIndex == nil, "l from an Attention row selects its master in the list (and so the pane) and moves there")
+        expect(nav.sidebarCursor == .attention("m3"), "the sidebar remembers where it was")
+    }
+
+    private static func hAndLChainThroughTheSidebar() {
+        let nav = navigator()
+        expect(nav.handle(key("h")) == .none && nav.area == .sidebar, "h from a list row goes to the sidebar")
+        expect(nav.handle(key("h")) == .none && nav.area == .sidebar, "h on the sidebar is the end of the chain")
+        _ = nav.handle(key("j"))
+        _ = nav.handle(key("l"))
+        expect(nav.area == .sessions, "l goes back to the list")
+        _ = nav.handle(key("h"))
+        expect(nav.sidebarCursor == .project("b"), "h returns to the stop the cursor left")
+        let withLinks = DashboardNavigator()
+        withLinks.update(rows: [DashboardNavRow(id: "m1", isMaster: true, pullRequestURLs: [nil])], attachedSessionID: nil)
+        withLinks.update(sidebar: [.project("a")])
+        withLinks.open(attachedSessionID: nil)
+        _ = withLinks.handle(key("l"))
+        _ = withLinks.handle(key("h"))
+        expect(withLinks.area == .sessions && withLinks.pullRequestIndex == nil, "h from a pull request still goes to its row first, not the sidebar")
+        let bare = DashboardNavigator()
+        bare.update(rows: navRows(["m1"]), attachedSessionID: nil)
+        bare.open(attachedSessionID: nil)
+        _ = bare.handle(key("h"))
+        expect(bare.area == .sessions, "with nothing in the sidebar h stays on the list")
+        bare.focus(.sidebar)
+        expect(bare.area == .sessions, "and nothing sends the keys there")
+    }
+
+    private static func areaChordsStepOneAreaAtATime() {
+        let nav = navigator()
+        nav.moveArea(.left)
+        expect(nav.area == .sidebar, "⇧⌘H from the list steps to the sidebar")
+        nav.moveArea(.left)
+        expect(nav.area == .sidebar, "and stays there at the end")
+        nav.moveArea(.right)
+        expect(nav.area == .sessions, "⇧⌘L steps back to the list")
+        nav.moveArea(.right)
+        expect(nav.area == .detail, "and on to the pane")
+        nav.moveArea(.right)
+        expect(nav.area == .detail, "staying there at the end")
+        nav.moveArea(.left)
+        expect(nav.area == .sessions, "⇧⌘H from the pane goes to the list, as before")
+        nav.focus(.sidebar)
+        nav.moveMaster(.down)
+        expect(nav.area == .sidebar && nav.cursorID == "m2", "⇧⌘J steps the masters from the sidebar and the sidebar keeps the keys")
+        nav.enterCompose()
+        nav.moveArea(.left)
+        expect(nav.area == .sessions, "from the message field ⇧⌘H goes to the list")
+    }
+
+    private static func clicksOpenAProjectAndSelectOrJumpToAMaster() {
+        let nav = navigator(["m1", "m2"], attention: ["m2"])
+        expect(nav.clickSidebar(.project("b"), count: 1) == .openProject("b"), "a click on a project opens its page in Settings")
+        expect(nav.sidebarCursor == .project("b") && nav.area == .sidebar, "and puts the sidebar's cursor on it")
+        expect(nav.clickSidebar(.project("b"), count: 2) == .none, "the second click of a double click does not open it again")
+        expect(nav.clickSidebar(.project("zzz"), count: 1) == .none, "a project the sidebar does not list does nothing")
+        expect(nav.clickSidebar(.attention("m2"), count: 1) == .none, "a click on an Attention row selects")
+        expect(nav.cursorID == "m2" && nav.area == .sessions && nav.pullRequestIndex == nil, "the master's row in the list (and so the pane) and the list takes the keys, as a click on the row does")
+        expect(nav.clickSidebar(.attention("m2"), count: 2) == .jump("m2"), "the second click of a double click jumps")
+        let other = navigator(["m1"], attention: ["m9"])
+        expect(other.clickSidebar(.attention("m9"), count: 1) == .none && other.cursorID == "m1", "a master the list does not show is left alone")
+    }
+
+    private static func theCursorSurvivesUpdatesAndLandsAgain() {
+        let nav = navigator()
+        nav.focus(.sidebar)
+        _ = nav.handle(key("j"))
+        nav.update(sidebar: [.project("a"), .project("b"), .project("c"), .attention("m2")])
+        expect(nav.sidebarCursor == .project("b"), "an update keeps the cursor on its stop while it is listed")
+        nav.update(sidebar: [.project("a"), .attention("m2")])
+        expect(nav.sidebarCursor == .project("a"), "and lands on the first when the stop is gone")
+        nav.update(sidebar: [])
+        expect(nav.sidebarCursor == nil && nav.area == .sessions, "with no stops the keys leave the sidebar")
+    }
+
+    private static func theSidebarHidesBelowTheMinimumWidth() {
+        expect(DashboardSidebarVisibility.minPageWidth == 1400, "the sidebar needs a 1400 wide page")
+        expect(DashboardSidebarVisibility.shows(pageWidth: 1400) && DashboardSidebarVisibility.shows(pageWidth: 1962), "it shows from the minimum up")
+        expect(!DashboardSidebarVisibility.shows(pageWidth: 1399) && !DashboardSidebarVisibility.shows(pageWidth: 1050), "and hides below it")
+        let store = DashboardStore()
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m", project: "a")])], projects: [project("a")], isVisible: false)
+        store.navigator.focus(.sidebar)
+        expect(store.navigator.area == .sidebar, "a shown sidebar takes the keys")
+        store.setSidebarShown(false)
+        expect(store.navigator.area == .sessions, "hiding it takes the keys back to the list")
+        store.navigator.focus(.sidebar)
+        expect(store.navigator.area == .sessions, "a hidden sidebar has no stops to take the keys")
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m", project: "a")])], projects: [project("a")], isVisible: false)
+        store.navigator.focus(.sidebar)
+        expect(store.navigator.area == .sessions, "an update leaves it hidden")
+        store.setSidebarShown(true)
+        store.navigator.focus(.sidebar)
+        expect(store.navigator.area == .sidebar, "showing it again gives the stops back")
+    }
+
+    private static func theStoreDerivesTheSidebarAndPublishesOnlyChanges() {
+        let store = DashboardStore()
+        func repos(_ sessions: [TrackerSession]) -> [TrackerRepo] { [TrackerRepo(id: "r", name: "A", sessions: sessions)] }
+        expect(store.sidebar.projects.isEmpty && store.sidebar.attention.isEmpty, "nothing to start")
+        let blocked = session("m", project: "a", state: "blocked")
+        _ = store.sync(repos: repos([blocked]), projects: [project("a")], isVisible: false)
+        expect(store.sidebar.projects.map(\.masterCount) == [1] && store.sidebar.attention.map(\.id) == ["m"], "a hidden page already has its sidebar")
+        var changes = 0
+        withObservationTracking({ _ = store.sidebar }, onChange: { changes += 1 })
+        var chatty = blocked
+        chatty.narration = "a new line of narration"
+        _ = store.sync(repos: repos([chatty]), projects: [project("a")], isVisible: true)
+        expect(changes == 0, "an update that changes only what the sidebar does not draw does not publish it")
+        _ = store.sync(repos: repos([session("m", project: "a", state: "idle"), session("n", project: "a")]), projects: [project("a")], isVisible: true)
+        expect(changes == 1 && store.sidebar.projects.first?.masterCount == 2 && store.sidebar.attention.isEmpty, "a new count and a cleared item publish once")
+    }
+
+    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+        if !condition() {
+            fputs("DashboardSidebarTests failed: \(message)\n", stderr)
+            Foundation.exit(1)
+        }
+    }
+}
