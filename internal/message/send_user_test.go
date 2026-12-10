@@ -107,7 +107,9 @@ func TestSendUserToAClaudeTUIPastesLongAndMultiLineText(t *testing.T) {
 		{"two lines", "first line\nsecond line"},
 		{"over the threshold", strings.Repeat("a long request ", 40)},
 		{"long and multi-line", strings.Repeat("a line of text\n", 60)},
-		{"tabs and blank lines", "- one\n\n\tindented\n"},
+		{"tabs and blank lines", "- one\n\n\tindented"},
+		{"trailing newline", "fix the parser\n"},
+		{"trailing blank lines and spaces", "fix the parser\n\n  \n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
@@ -120,8 +122,10 @@ func TestSendUserToAClaudeTUIPastesLongAndMultiLineText(t *testing.T) {
 			if err != nil || got != (UserSend{Delivery: DeliverySubmitted}) {
 				t.Fatalf("SendUser = %+v, %v; want submitted", got, err)
 			}
-			if len(pane.pastes) != 1 || pane.pastes[0] != tc.text {
-				t.Fatalf("pasted %q, want exactly %q", pane.pastes, tc.text)
+			// The text goes as typed, less its trailing blank space.
+			want := strings.TrimRight(tc.text, " \t\r\n")
+			if len(pane.pastes) != 1 || pane.pastes[0] != want {
+				t.Fatalf("pasted %q, want exactly %q", pane.pastes, want)
 			}
 			if len(pane.text) != 0 || pane.enters != 1 {
 				t.Fatalf("typed %q with enter %d, want no typed text and one Enter", pane.text, pane.enters)
@@ -137,9 +141,9 @@ func TestSendUserToAClaudeTUIPastesLongAndMultiLineText(t *testing.T) {
 			if load[0] != "load-buffer" || load[1] != "-b" || !strings.HasPrefix(name, "qm-send-") || load[3] != "-" {
 				t.Fatalf("load-buffer = %v, want load-buffer -b qm-send-<id> -", load)
 			}
-			want := []string{"paste-buffer", "-p", "-r", "-d", "-b", name, "-t", "%1"}
-			if !slices.Equal(paste[0], want) {
-				t.Fatalf("paste-buffer = %v, want %v", paste[0], want)
+			wantPaste := []string{"paste-buffer", "-p", "-r", "-d", "-b", name, "-t", "%1"}
+			if !slices.Equal(paste[0], wantPaste) {
+				t.Fatalf("paste-buffer = %v, want %v", paste[0], wantPaste)
 			}
 		})
 	}
@@ -207,7 +211,7 @@ func TestSendUserLongTextToACodexTUIGoesByFileInTheUsersVoice(t *testing.T) {
 	createJumpedWorker(t, store)
 	setAgent(t, store, "qm-jumped", "codex")
 	pane := &claudePane{screen: idleCodexPrompt}
-	long := strings.Repeat("a long request ", 40)
+	long := strings.TrimSpace(strings.Repeat("a long request ", 40))
 	got, err := paneService(store, pane).SendUser(t.Context(), "qm-jumped", long)
 	if err != nil || got.Delivery != DeliverySubmitted {
 		t.Fatalf("SendUser = %+v, %v; want submitted", got, err)

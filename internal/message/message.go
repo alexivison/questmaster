@@ -120,6 +120,9 @@ func (s *Service) SendUser(ctx context.Context, id, text string) (UserSend, erro
 	if strings.TrimSpace(text) == "" {
 		return UserSend{}, errors.New("message text is empty")
 	}
+	// Trailing blank space means nothing to the agent, and a Claude TUI pasted text that ends in a newline keeps
+	// the Enter that follows as another line instead of submitting, so the send would sit typed in the box.
+	text = strings.TrimRight(text, " \t\r\n")
 	m, handle, err := s.recipient(id)
 	if err != nil {
 		return UserSend{}, fmt.Errorf("read session manifest: %w", err)
