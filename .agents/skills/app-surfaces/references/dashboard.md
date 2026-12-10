@@ -38,31 +38,30 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | `gg`, `G` | first / last stop |
   | | Return (keypad Enter) | a project: filter the list to it, or clear the filter when it is the active one. An Attention row: jump to its master, as Return on a list row does |
   | | Esc | clears the project filter if one is set; with none, leaves the page |
-  | | l | to the list; from an Attention row its master's row is selected first (the list and the pane show it) |
-  | | h | nothing: the chain ends here |
+  | | l, h | nothing (sideways between areas is ⇧⌘H / ⇧⌘L only; ⇧⌘L from an Attention row selects its master's row first, so the list and the pane show it) |
   | list, on a master | j / k (and the arrows) | next / previous master, skipping the workers, wrapping at the ends |
   | | `gg`, `G` | first / last master |
-  | | l | a master with workers: the cursor goes to the group's first worker. One with none: to the pane |
-  | | h | to the sidebar (nothing while the sidebar has no stops: the chain ends at the row) |
+  | | l | a master with workers: the cursor goes to the group's first worker. One with none: nothing |
+  | | h | nothing |
   | list, on a worker | j / k (and the arrows) | next / previous worker in the same group. Past the last worker j goes to the next master (wrapping from the last group to the first master); before the first, k goes to the group's own master |
   | | `gg`, `G` | first / last master |
-  | | l | to the pane |
+  | | l | nothing |
   | | h | back to the group's master |
   | list, on any row | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
   | | `f` | open or close the Action filter menu |
   | | `i` | put the keys in the message field (also from a pull request and from the pane) |
   | pane | j / k | scroll a line (`DashboardPaneScroll`); Ctrl-F/B a page, Ctrl-D/U half a page, `gg`/`G` top and bottom |
-  | | h | back to the row |
-  | | l | nothing |
+  | | h, l | nothing (⇧⌘H goes back to the row) |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
   | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
   | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), pane (`moveArea`; no wrap, the sidebar skipped while it has no stops), as the terminal view's region chords step regions |
   | | Esc | leave the page (an open filter menu closes first) |
 
-  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows walk the chain too. *The list is a two-level tree* (decided
+  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows are the same. *Between the three areas the keys move only with ⇧⌘H / ⇧⌘L*
+  (`moveArea`, decided 2026-12-10, as in the terminal view): h, l and the arrows never cross an area, and where they used to (l on a worker or a master with no workers, h on a master, h in the pane,
+  l in the sidebar) they do nothing. *The list is a two-level tree* (decided
   2026-12-10): masters, and under each its workers. j/k walk the level the cursor is on; l steps into a group's workers, h steps back out to the master
-  (`DashboardNavigator.handleRows`, `move(by:)`); a click on a worker selects it and j/k then walk its group. Moving to the pane is only by h/l (from a worker, or a master with no
-  workers) and ⇧⌘H/⇧⌘L (from a master with workers too): j and k never leave the list for it. A focused pane
+  (`DashboardNavigator.handleRows`, `move(by:)`); a click on a worker selects it and j/k then walk its group. Moving to the pane is only by ⇧⌘L: j and k never leave the list for it. A focused pane
   lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (`DashboardListView`, *Scrolling* below: the rows are a plain
   `VStack`'s own children, never a `LazyVStack`, whose estimate, place and item-phase cycle hung the main thread for minutes in a scroll on
   2026-12-08; `testDashboardListScrollsWithoutDrawingRowsAgain` keeps it so); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
@@ -121,18 +120,20 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     ⇧⌘H and ⇧⌘L, ⇧⌘J and ⇧⌘K work from the field as everywhere on the page. This differs from Settings' multi-line fields, where Return types a line break:
     the field here is a one-shot send, as the user's brief said.
   - *Drafts and outcome.* The text is a draft per session (`DashboardCompose.drafts`), so it waits when the cursor moves away and back, and a session that
-    leaves the page takes its draft. One send per session at a time. When the daemon answers `accepted` or `submitted` the field clears (unless more was typed
-    meanwhile; `DashboardCompose.drafts` is observed, so the field's view redraws when the clear lands); `held` (the reply's `reason`, which is the screen check's: dialog open, text in the prompt, unknown screen) and an error keep the text. A
+    leaves the page takes its draft. One send per session at a time. *The field clears at once when Return sends* (decided 2026-12-10, it cleared when the reply landed
+    before): `DashboardCompose.begin` drops the draft and keeps the text in `sending[sessionID]` (a master's pending bubble already shows it in the Log; a worker has none, the same rule).
+    `accepted` or `submitted` needs nothing more. `held` (the reply's `reason`, which is the screen check's: dialog open, text in the prompt, unknown screen) or an error makes `finish` put the text back into the draft
+    for an edit and a resend, only while the draft is still empty: text written meanwhile is never overwritten. `DashboardCompose.drafts` is observed, so the field's view redraws at both moments. A
     session whose pane shows a chat (a master; `DashboardPane.showsChat`) carries the outcome in the chat's bubble (below) and has no status line. Any
     other (a worker, or a master on a daemon without the conversation read) has the status line above the field in `AppFonts.chat`: `Accepted` or
     `Submitted` in `textMeta` for 3 s, `Held: <reason>` or `Not sent: <error>` in the Blocked colour for 8 s (`DashboardSendOutcome.lifetime`;
     `DashboardController` schedules the expiry), and any typing drops a refusal's line. The labels say what happened and never "received".
     *While a send is in flight the field is disabled* (decided 2026-12-09; `DashboardCompose.isInputDisabled(for:)`, Core, per session): no typing, Return sends nothing, and
     it wears the shared disabled field look (`OutlineLook.fieldDisabled`: `item` border and meta text, focused or not; `FormTextArea.isDisabled`). It keeps the keyboard, so Esc and the area keys still work and typing
-    resumes the moment the reply lands (sent: cleared; held or failed: text kept). A send with no reply ends through the socket's 35 s read timeout, a failure like any other (`ServeMutationTimeout.standard`).
+    resumes the moment the reply lands (sent: stays empty; held or failed: text put back). The field is empty while disabled. A send with no reply ends through the socket's 35 s read timeout, a failure like any other (`ServeMutationTimeout.standard`).
   - *Receipts in the chat* (`DashboardReceipt`, `DashboardPendingSend`, Core `DashboardCompose.pendingSends`). A send to a master makes a user bubble at
     once (*sending*), which `finish` moves to *sent* (`accepted` or `submitted`: the harness's socket or the screen took it, not that the agent
-    has it), or to a refusal: *held: <reason>* or *not sent: <error>*, the bubble outlined and its mark in the Blocked colour, the draft kept. The
+    has it), or to a refusal: *held: <reason>* or *not sent: <error>*, the bubble outlined and its mark in the Blocked colour, the draft put back. The
     refused bubble goes when the text is edited, the next send starts, or the session leaves the page. When the conversation holds the message
     (`DashboardChat.unmatched`: a user entry with the same words, ignoring spacing, from the send's time on, one entry per send) the bubble is
     that entry and its receipt is the daemon's: *queued* (`queued` and no `taken_at`: the agent was mid-turn, so it waits) or *taken*
