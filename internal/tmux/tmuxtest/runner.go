@@ -218,13 +218,21 @@ func serverStopped(ctx context.Context, pid string) (bool, error) {
 	return stat == "" || strings.HasPrefix(stat, "Z"), nil
 }
 
+// isNoServer reports a tmux call that found no live server. A server whose last
+// pane has just exited is going away on its own: a client that connects in that
+// window gets "server exited unexpectedly" (or "lost server") instead of "no
+// server running", and the cleanup has nothing left to stop.
 func isNoServer(err error) bool {
 	var exitErr *tmux.ExitError
 	if !errors.As(err, &exitErr) {
 		return false
 	}
-	return strings.Contains(exitErr.Stderr, "no server running") ||
-		strings.Contains(exitErr.Stderr, "No such file or directory")
+	for _, msg := range []string{"no server running", "No such file or directory", "server exited unexpectedly", "lost server"} {
+		if strings.Contains(exitErr.Stderr, msg) {
+			return true
+		}
+	}
+	return false
 }
 
 // tmuxVersion runs `tmux -V`. It names no server and never connects to one.
