@@ -24,6 +24,9 @@ struct DashboardTests {
         entriesListEveryRowWithItsPlaceInTheGroup()
         cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds()
         sessionKeysMoveTheCursorOverMastersAndReturnJumps()
+        sessionActionKeysAskForTheTrackersActionsOnTheCursorRow()
+        aRowThatLeavesHandsTheCursorToItsNeighbour()
+        aSessionDeletedFromTheStoreMovesTheCursorToItsNeighbour()
         lStepsIntoAGroupJAndKWalkItsWorkersAndHStepsOut()
         lFromAWorkerOrAMasterWithNoWorkersDoesNothing()
         afterAClickOnAWorkerJAndKMoveWithinItsGroup()
@@ -492,6 +495,60 @@ struct DashboardTests {
         expect(nav.handle(key("/")) == .none && nav.area == .sessions, "/ is no key of the page: there is no filter to go to")
         let empty = navigator([])
         expect(empty.handle(key(nil, keyCode: 36)) == .none && empty.handle(key("j")) == .none, "an empty page has nothing to move or jump to")
+    }
+
+    /// `e`, `E`, `d` and `y` are the tracker's keys, asked of the App for the row the cursor is on, a worker's as much as a master's.
+    private static func sessionActionKeysAskForTheTrackersActionsOnTheCursorRow() {
+        let nav = navigator(["m1", "w1", "m2"])
+        expect(nav.handle(key("e", keyCode: 14)) == .sessionAction(.edit, "m1"), "e edits the cursor's master")
+        expect(nav.handle(key("E", [.shift], keyCode: 14)) == .sessionAction(.editRepo, "m1"), "E edits its repo")
+        expect(nav.handle(key("d", keyCode: 2)) == .sessionAction(.delete, "m1"), "d deletes it (the App confirms)")
+        expect(nav.handle(key("y", keyCode: 16)) == .sessionAction(.copyID, "m1"), "y copies its ID")
+        nav.select("w1")
+        expect(nav.handle(key("e", keyCode: 14)) == .sessionAction(.edit, "w1"), "the same keys act on a worker's row")
+        expect(nav.handle(key("d", keyCode: 2)) == .sessionAction(.delete, "w1"), "d on a worker deletes the worker")
+        expect(nav.cursorID == "w1", "a session key moves no cursor")
+        expect(nav.handle(key("e", [.command], keyCode: 14)) == .none, "⌘e is not the key")
+        expect(nav.handle(key("D", [.shift], keyCode: 2)) == .none, "nor is a shifted d")
+        expect(navigator([]).handle(key("d", keyCode: 2)) == .none, "an empty page has nothing to act on")
+        nav.focus(.detail)
+        expect(nav.handle(key("d", keyCode: 2)) == .none, "the pane takes none of them")
+        nav.focus(.sessions)
+        expect(nav.handle(key("g")) == .none && nav.handle(key("e", keyCode: 14)) == .sessionAction(.edit, "w1"), "a pending g does not hold the key back")
+    }
+
+    /// A worker goes to the next worker of its group, else its master; a master (its workers go too) to the next master, else the one before.
+    private static func aRowThatLeavesHandsTheCursorToItsNeighbour() {
+        func landing(_ before: [String], lost: String, after: [String]) -> String? {
+            DashboardCursorRecovery.neighbour(of: lost, before: navRows(before), listed: Set(after))
+        }
+        let all = ["m1", "w1", "w2", "m2", "w3", "m3"]
+        expect(landing(all, lost: "w1", after: ["m1", "w2", "m2", "w3", "m3"]) == "w2", "a worker hands over to the next worker of its group")
+        expect(landing(all, lost: "w2", after: ["m1", "w1", "m2", "w3", "m3"]) == "m1", "the last worker hands over to its master")
+        expect(landing(all, lost: "w3", after: ["m1", "w1", "w2", "m2", "m3"]) == "m2", "and the only worker to its master, not into the next group")
+        expect(landing(all, lost: "m1", after: ["m2", "w3", "m3"]) == "m2", "a master whose workers go with it hands over to the next master")
+        expect(landing(all, lost: "m2", after: ["m1", "w1", "w2", "m3"]) == "m3", "a master in the middle too")
+        expect(landing(all, lost: "m3", after: ["m1", "w1", "w2", "m2", "w3"]) == "m2", "the last master hands over to the one before it, not to a worker")
+        expect(landing(all, lost: "w1", after: ["m2", "w3", "m3"]) == "m2", "a worker whose master went too falls to the next master")
+        expect(landing(all, lost: "w2", after: ["m1", "w1", "m2", "w3", "m3"]) == "m1", "a worker that left with a sibling goes to what is left")
+        expect(landing(all, lost: "w1", after: ["m1", "m2", "w3", "m3"]) == "m1", "a worker whose later siblings left too goes to its master")
+        expect(landing(["m1"], lost: "m1", after: []) == nil, "the last session has no neighbour")
+        expect(landing(all, lost: "x", after: all) == nil, "a row the list never held has none")
+    }
+
+    /// The store hands each rebuild's loss to the navigator: a deleted session's neighbour takes the cursor (and the pane follows); a filter does not.
+    private static func aSessionDeletedFromTheStoreMovesTheCursorToItsNeighbour() {
+        let store = DashboardStore(calendar: tokyo)
+        _ = store.sync(repos: group(masters: ["m1", "m2", "m3"], workers: ["w1", "w2"]), isVisible: true, attachedSessionID: "m3")
+        store.navigator.select("w1")
+        _ = store.sync(repos: group(masters: ["m1", "m2", "m3"], workers: ["w2"]), isVisible: true, attachedSessionID: "m3")
+        expect(store.navigator.cursorID == "w2", "a deleted worker's next sibling takes the cursor, not the attached session's row")
+        expect(store.pane?.row.id == "w2", "and the pane follows it")
+        _ = store.sync(repos: group(masters: ["m1", "m2", "m3"]), isVisible: true, attachedSessionID: "m3")
+        expect(store.navigator.cursorID == "m1", "the last worker's master takes it")
+        store.navigator.select("m1")
+        _ = store.sync(repos: group(masters: ["m2", "m3"]), isVisible: true, attachedSessionID: "m3")
+        expect(store.navigator.cursorID == "m2", "a deleted master's next master takes it, though the attached session is another")
     }
 
     /// The list is a two-level tree: l steps into a group's workers, j and k walk them, h steps back out to the master.
