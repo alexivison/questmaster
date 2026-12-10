@@ -5,6 +5,9 @@ import SwiftUI
 #if DEBUG
 /// Dev-only fixture for `--render-preview` (`RENDER_ONLY=dashboard`): the Dashboard's groups beside its detail pane, from invented sessions.
 extension RenderPreview {
+    /// A class for a fixture session by id, over the one the fixture gives it: the figure beside the message field follows the class.
+    @MainActor static var dashboardClassOverrides: [String: String] = [:]
+
     @MainActor
     static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
@@ -33,7 +36,7 @@ extension RenderPreview {
         ] : [:]
         func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, sessionClass: String = "cleric", mode: String = "", project: String = "Dotfiles", color: String = "green") -> TrackerSession {
             TrackerSession(
-                id: id, title: title, repoIdentity: "/p/\(project.lowercased())", repoName: project, displayColor: color, sessionClass: sessionClass, agent: agent, role: role,
+                id: id, title: title, repoIdentity: "/p/\(project.lowercased())", repoName: project, displayColor: color, sessionClass: dashboardClassOverrides[id] ?? sessionClass, agent: agent, role: role,
                 state: state, parentID: parent, elapsedSince: state == "working" ? now.addingTimeInterval(-5400) : nil,
                 lastChatAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), narration: lorem,
                 lastMessage: role == "master" ? TrackerMessage(text: longMessage, at: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), isFinal: true) : nil,

@@ -378,7 +378,7 @@ final class TrackerAvatarSprites {
     }
 
     /// The first and last rows, counted from the top, that hold a pixel which isn't clear. Nil when the image is clear throughout.
-    static func opaqueRows(of image: CGImage) -> ClosedRange<Int>? {
+    nonisolated static func opaqueRows(of image: CGImage) -> ClosedRange<Int>? {
         guard let pixels = premultipliedPixels(of: image) else {
             return nil
         }
@@ -393,7 +393,7 @@ final class TrackerAvatarSprites {
     }
 
     /// The first and last columns, counted from the left, that hold a pixel which isn't clear. Nil when the image is clear throughout.
-    static func opaqueColumns(of image: CGImage) -> ClosedRange<Int>? {
+    nonisolated static func opaqueColumns(of image: CGImage) -> ClosedRange<Int>? {
         guard let pixels = premultipliedPixels(of: image) else {
             return nil
         }
@@ -584,6 +584,32 @@ final class TrackerAvatarSprites {
     /// The first and last opaque rows of `01-idle-f1`, counted from the top: the resting figure's height. Read once, as the rest columns
     /// are, because a designed familiar's company drop and its name tag ask for them on every tracker refresh.
     lazy var restRows: ClosedRange<Int>? = idleFrame(1).flatMap { Self.opaqueRows(of: $0) }
+
+    /// How far the figure at rest reaches about its body column and above its sole, over every frame it rests on (`idleRestFrameNames`), in
+    /// art pixels: what the Battle Report's figure slot is sized from. Read once, from the files; the frames are decoded and dropped, so
+    /// measuring every class does not fill the shared cache. Nil while the idle has no art.
+    lazy var restExtent: DashboardFigureExtent? = Self.measureRestExtent(animation: animation, folder: folder)
+
+    /// What `measureRestExtent` reads, for a caller that measures off the main thread.
+    var restMeasurementSource: (animation: TrackerAvatarAnimation, folder: URL) {
+        (animation, folder)
+    }
+
+    nonisolated static func measureRestExtent(animation: TrackerAvatarAnimation, folder: URL) -> DashboardFigureExtent? {
+        guard let placement = animation.animation(for: .idle) else {
+            return nil
+        }
+        var extent: DashboardFigureExtent?
+        for name in animation.idleRestFrameNames {
+            guard let image = decodeFrame(at: folder.appendingPathComponent("\(name).png")),
+                  let columns = opaqueColumns(of: image), let rows = opaqueRows(of: image) else {
+                continue
+            }
+            let frame = DashboardFigureExtent(columns: columns, rows: rows, bodyColumn: placement.bodyColumn, footRow: placement.footRow)
+            extent = extent.map { $0.union(frame) } ?? frame
+        }
+        return extent
+    }
 
     /// The lowest opaque row of `01-idle-f1`: where a hover leaves the figure above its feet.
     var restLowestRow: Int? {
@@ -1094,6 +1120,8 @@ struct TrackerAvatar: NSViewRepresentable {
     var entrance: TimeInterval?
     /// Points a sprite pixel draws at, or nil for the sprites' own.
     var scale: CGFloat?
+    /// The avatar's page is hidden: no animation runs and no blink is scheduled until it shows again.
+    var isPaused = false
 
     func makeNSView(context: Context) -> TrackerAvatarView {
         TrackerAvatarView()
@@ -1102,6 +1130,7 @@ struct TrackerAvatar: NSViewRepresentable {
     func updateNSView(_ view: TrackerAvatarView, context: Context) {
         view.sprites = sprites
         view.scale = scale ?? sprites?.pixelPoints ?? TrackerAvatarDesign.pixelPoints
+        view.isPaused = isPaused
         view.configure(pose: pose, fidget: fidget, beat: beat, finish: finish, enter: enter, entrance: entrance, reduceMotion: Motion.reducesMotion())
     }
 }
@@ -1633,6 +1662,14 @@ final class TrackerAvatarView: NSView {
     private var enter: TimeInterval?
     private var reduceMotion = false
     private var blinkTimer: Timer?
+    /// Whether the view's page is hidden: the motion stops while it is, whatever the window holds, and starts again when it shows.
+    var isPaused = false {
+        didSet {
+            if isPaused != oldValue {
+                updateMotion()
+            }
+        }
+    }
     /// The size the art draws at, in points an art pixel: a class's pixel, or a company familiar's. Changing it re-places the rigs.
     var scale: CGFloat = TrackerAvatarDesign.pixelPoints {
         didSet {
@@ -1827,7 +1864,7 @@ final class TrackerAvatarView: NSView {
     /// The shown pose moves while the view is on screen and motion is allowed. A finish or an enter shows its frames in place of the
     /// loop, which starts once the enter has run; any other state stops the motion.
     private func updateMotion() {
-        guard window != nil, !reduceMotion else {
+        guard window != nil, !reduceMotion, !isPaused else {
             shown?.stopMotion()
             effectRigs.forEach { $0.stopMotion() }
             stopBlinking()
