@@ -22,7 +22,7 @@ enum DashboardScrollFixture {
         var viewportHeight: CGFloat = 0
     }
 
-    static func page(groups groupCount: Int, workers workerCount: Int) -> DashboardPage {
+    static func page(groups groupCount: Int, workers workerCount: Int, lastGroupWorkers: Int? = nil) -> DashboardPage {
         let now = Date()
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue."
         var seed: UInt64 = 12345
@@ -59,13 +59,75 @@ enum DashboardScrollFixture {
         var groups: [DashboardGroup] = []
         for index in 0..<groupCount {
             let master = session("qm-\(1000 + index)", "Master \(index)", role: "master", state: index.isMultiple(of: 2) ? "working" : "idle")
-            let workers = (0..<workerCount).map {
+            let workers = (0..<(index == groupCount - 1 ? lastGroupWorkers ?? workerCount : workerCount)).map {
                 session("qm-\(1000 + index)-w\($0)", "worker \($0)", role: "worker", parent: master.id, state: $0.isMultiple(of: 2) ? "working" : "done")
             }
             let group = DashboardGroup(projectName: "Example", master: row(master, .master), workers: workers.map { row($0, .worker) })
             groups.append(group)
         }
         return DashboardPage(groups: groups)
+    }
+
+    /// What a growing last group did to the list.
+    struct GrowthOutcome {
+        /// The cursor group's whole span stood inside the viewport before it grew, and after.
+        var shownBefore = false
+        var shownAfter = false
+        /// The scroll offset before the growth and after it.
+        var originBefore: CGFloat = 0
+        var originAfter: CGFloat = 0
+        /// How much taller the group became.
+        var grewBy: CGFloat = 0
+    }
+
+    /// The cursor is on the last row of a list of `groups` groups (the list scrolls to its group, at the bottom), and the last group gains
+    /// `added` workers, as a worker spawning does. With `scrolledAway`, the user has first scrolled the list up by 300 (a scroll the list did not
+    /// make) and then waited out the grace time, so the group stands partly out of view when it grows and must be left where it is.
+    static func growLastGroup(groups: Int, workers: Int, added: Int, scrolledAway: Bool = false) throws -> GrowthOutcome {
+        let start = page(groups: groups, workers: workers)
+        let grown = page(groups: groups, workers: workers, lastGroupWorkers: workers + added)
+        let navigator = DashboardNavigator()
+        navigator.update(rows: start.navRows, attachedSessionID: nil)
+        let scroller = DashboardListScroller()
+        let box = PageBox(start)
+        let size = CGSize(width: 1000, height: 800)
+        let hosting = NSHostingView(rootView: FilterHost(box: box, navigator: navigator, scroller: scroller, width: size.width).frame(width: size.width, height: size.height))
+        let window = HeadlessWindow(size: size)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        pump(0.3)
+        navigator.open(attachedSessionID: start.rowIDs.last)
+        pump(0.5)
+        guard let scroll = scrollView(in: hosting) else {
+            throw NSError(domain: "DashboardScrollFixture", code: 1, userInfo: [NSLocalizedDescriptionKey: "the list has no scroll view"])
+        }
+        func shown() -> (Bool, CGFloat)? {
+            guard case .revealGroup(let first, let last)? = navigator.revealIntent(), let span = scroller.span(from: first, to: last) else {
+                return nil
+            }
+            return (span.top >= 0 && span.bottom <= span.viewport, span.bottom - span.top)
+        }
+        if scrolledAway {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, scroll.contentView.bounds.origin.y - 300)))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            pump(DashboardScrollActivity.grace + 0.3)
+        }
+        guard let before = shown() else {
+            throw NSError(domain: "DashboardScrollFixture", code: 2, userInfo: [NSLocalizedDescriptionKey: "the cursor's group is not laid out"])
+        }
+        var outcome = GrowthOutcome(shownBefore: before.0, originBefore: scroll.contentView.bounds.origin.y)
+        box.page = grown
+        navigator.update(rows: grown.navRows, attachedSessionID: nil)
+        pump(0.5)
+        guard let after = shown() else {
+            throw NSError(domain: "DashboardScrollFixture", code: 3, userInfo: [NSLocalizedDescriptionKey: "the grown group is not laid out"])
+        }
+        outcome.shownAfter = after.0
+        outcome.originAfter = scroll.contentView.bounds.origin.y
+        outcome.grewBy = after.1 - before.1
+        return outcome
     }
 
     private static func scrollView(in view: NSView) -> NSScrollView? {

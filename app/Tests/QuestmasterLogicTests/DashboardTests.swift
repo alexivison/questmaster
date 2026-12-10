@@ -34,6 +34,8 @@ struct DashboardTests {
         theRowColumnsShareTheListWidthDownToTheirFloors()
         theListScrollsTheLeastToShowASpan()
         theListScrollsTheLeastToShowASpan()
+        aGroupThatGrowsPastTheListsBottomIsShownAgain()
+        scrollActivityCoversAGestureAndAMomentAfterIt()
         theMastersPaneListsEveryPullRequestOfItsGroupTagged()
         paneKeysScrollAndHDoesNothing()
         pullRequestCursorLook()
@@ -751,6 +753,50 @@ struct DashboardTests {
         expect(origin(900, 2000, at: 0) == 890, "a group taller than the list puts its header at the top")
         expect(origin(900, 2000, at: 890) == nil, "and stays there once it is")
         expect(origin(900, 1300, at: 0, viewport: 400) == 890, "a group taller than a short list does the same")
+    }
+
+    /// The cursor's group growing past the bottom edge scrolls the list to show it again, but only when it was fully in view, only for the
+    /// cursor's group, only while the user is not scrolling, and never so far that the cursor's row leaves the view (decided 2026-12-10).
+    private static func aGroupThatGrowsPastTheListsBottomIsShownAgain() {
+        func span(_ top: Double, _ bottom: Double, origin: Double = 0, viewport: Double = 800) -> DashboardGroupSpan {
+            DashboardGroupSpan(top: top, bottom: bottom, origin: origin, viewport: viewport)
+        }
+        func target(
+            _ before: DashboardGroupSpan, _ after: DashboardGroupSpan, row: (top: Double, bottom: Double)? = nil, scrolling: Bool = false
+        ) -> Double? {
+            DashboardGroupGrowth.origin(before: before, after: after, row: row, margin: 10, userScrolling: scrolling)
+        }
+        expect(target(span(500, 780), span(500, 880)) == 90, "a group fully in view that grows past the bottom scrolls the least that shows it again, with the fade margin: \(String(describing: target(span(500, 780), span(500, 880))))")
+        expect(target(span(500, 700), span(500, 760)) == nil, "growth that still ends inside the viewport scrolls nothing")
+        expect(target(span(500, 700), span(500, 795)) == 5, "growth that ends inside the fade margin scrolls just that far")
+        expect(target(span(500, 900), span(500, 1000)) == nil, "a group partly below the viewport before it grew is never pulled back")
+        expect(target(span(900, 1100), span(900, 1200)) == nil, "nor one wholly out of view")
+        expect(target(span(100, 400, origin: 300), span(100, 500, origin: 300)) == nil, "nor one partly above it")
+        expect(target(span(500, 780), span(500, 880, origin: 40)) == nil, "a change that moved the scroll was a scroll, not growth")
+        expect(target(span(500, 780), span(500, 880, viewport: 700)) == nil, "a resized viewport is not growth either")
+        expect(target(span(500, 780), span(560, 840)) == nil, "a group moved down by growth above it, at the same height, scrolls nothing")
+        expect(target(span(500, 780), span(500, 780)) == nil, "no growth, no scroll")
+        expect(target(span(500, 780), span(500, 700)) == nil, "a shrinking group scrolls nothing")
+        expect(target(span(500, 780), span(500, 880), scrolling: true) == nil, "while the user scrolls the list is not fought")
+        // A group that grows taller than the viewport keeps its header at the top, and the cursor's row stays in view.
+        expect(target(span(100, 700), span(100, 1000)) == 90, "a group taller than the viewport puts its header at the top")
+        expect(target(span(100, 700), span(100, 1000), row: (top: 900, bottom: 960)) == 170, "but never so far that the cursor's row leaves the view: \(String(describing: target(span(100, 700), span(100, 1000), row: (top: 900, bottom: 960))))")
+        expect(target(span(100, 700), span(100, 1000), row: (top: 120, bottom: 200)) == 90, "a row near the header leaves the header at the top")
+        expect(target(span(500, 780), span(500, 880), row: (top: 840, bottom: 880)) == 90, "a row at the bottom of a group that fits is shown with it")
+    }
+
+    /// The user is scrolling during a gesture, with its momentum, and for a moment after the last wheel tick or drag.
+    private static func scrollActivityCoversAGestureAndAMomentAfterIt() {
+        let t = Date(timeIntervalSince1970: 1_000_000)
+        var activity = DashboardScrollActivity()
+        expect(!activity.isScrolling(at: t), "a list nobody scrolled is at rest")
+        activity.began(at: t)
+        expect(activity.isScrolling(at: t.addingTimeInterval(30)), "a gesture in progress is scrolling however long it lasts")
+        activity.ended(at: t.addingTimeInterval(30))
+        expect(activity.isScrolling(at: t.addingTimeInterval(30.2)), "just after it ends the user is still scrolling")
+        expect(!activity.isScrolling(at: t.addingTimeInterval(30 + DashboardScrollActivity.grace + 0.1)), "and a moment later it is at rest")
+        activity.moved(at: t.addingTimeInterval(60))
+        expect(activity.isScrolling(at: t.addingTimeInterval(60.1)) && !activity.isScrolling(at: t.addingTimeInterval(61)), "a wheel tick or drag counts for the grace time")
     }
 
     /// A master's pane lists every pull request of its group, the master's and its workers', in the Watcher's order, each tagged with its session.
