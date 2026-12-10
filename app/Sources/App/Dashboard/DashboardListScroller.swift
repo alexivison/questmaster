@@ -6,6 +6,11 @@ import SwiftUI
 /// worked out in Core by `DashboardScrollTarget`). The rows draw the same whether or not their group is selected, so a move reshapes
 /// nothing and a row stays where it stands unless the scroll has to show it. Each row reports its frame through an invisible
 /// `DashboardRowProbe`; the scroll view is the one AppKit view under the list's `ListScrollView`.
+///
+/// It also follows the cursor's group as it grows (decided 2026-12-10): a worker spawns into it, a pull request makes a row taller or a log
+/// grows, and the group's bottom would pass the list's. It keeps the group's span as of the last layout and, when a layout leaves the group
+/// taller with the scroll where it was, asks Core (`DashboardGroupGrowth`) whether to scroll: only if the group was fully visible and the
+/// user is not scrolling. The jump is instant, like the other moves.
 @MainActor
 final class DashboardListScroller {
     private var probes: [String: DashboardRowProbeView] = [:]
@@ -13,6 +18,16 @@ final class DashboardListScroller {
     private var revealing: (first: String, last: String)?
     private var cursorID: String?
     private var settleScheduled = false
+
+    /// The cursor's group, from its first row to its last, as the list view reports it; `snapshot` is where it stood at the last layout.
+    private var trackedGroup: (first: String, last: String)?
+    private var snapshot: DashboardGroupSpan?
+    private var growthCheckScheduled = false
+    private var activity = DashboardScrollActivity()
+    /// True while the list moves its own scroll, so its bounds change is not taken for the user's.
+    private var movingItself = false
+    private weak var observedScroll: NSScrollView?
+    private var observers: [NSObjectProtocol] = []
 
     /// How far a row stays from the viewport's ends when the cursor is brought into view: the list's fade.
     private let fade = Space.item
@@ -28,6 +43,50 @@ final class DashboardListScroller {
 
     func register(_ probe: DashboardRowProbeView) {
         probes[probe.rowID] = probe
+        if let scroll = probe.enclosingScrollView {
+            observe(scroll)
+        }
+    }
+
+    /// The cursor's group is `first`...`last` now. A different group is measured at once; the same group with a new last row (a worker
+    /// spawned into it) keeps its span from before, which is what the growth is measured against.
+    func trackGroup(first: String, last: String) {
+        let changed = trackedGroup?.first != first
+        trackedGroup = (first, last)
+        if changed {
+            snapshot = capture()?.span
+        }
+    }
+
+    private func observe(_ scroll: NSScrollView) {
+        guard observedScroll !== scroll else {
+            return
+        }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observedScroll = scroll
+        let clip = scroll.contentView
+        clip.postsBoundsChangedNotifications = true
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.activity.began(at: Date()) }
+            },
+            center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.activity.ended(at: Date()) }
+            },
+            center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scrolled() }
+            },
+        ]
+    }
+
+    /// The clip's bounds changed: the user's scroll unless the list made it. Either way the group's span is measured again, so the next
+    /// growth is compared with where the group stands under this scroll.
+    private func scrolled() {
+        if !movingItself {
+            activity.moved(at: Date())
+        }
+        snapshot = capture()?.span
     }
 
     func unregister(_ probe: DashboardRowProbeView) {
@@ -53,9 +112,65 @@ final class DashboardListScroller {
 
     /// A probe's row was placed: while a group is waiting to be shown, show it as soon as its ends are.
     func probeMoved(_ rowID: String) {
+        scheduleGrowthCheck()
         if revealing?.first == rowID || revealing?.last == rowID {
             settle(keepsReveal: true)
         }
+    }
+
+    /// Any row placed may be a group growing: look once the layout pass of this turn has finished.
+    private func scheduleGrowthCheck() {
+        guard !growthCheckScheduled else {
+            return
+        }
+        growthCheckScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            self?.checkGrowth()
+        }
+    }
+
+    /// The cursor's group now, against the group at the last layout: scrolls when it grew past the list's bottom and Core says so. A scroll
+    /// the cursor's own move or a jump is making is theirs (`revealing`, `settleScheduled`), so this one only measures then.
+    private func checkGrowth() {
+        growthCheckScheduled = false
+        guard let now = capture() else {
+            snapshot = nil
+            return
+        }
+        let before = snapshot
+        snapshot = now.span
+        guard let before, revealing == nil, !settleScheduled,
+              let target = DashboardGroupGrowth.origin(
+                  before: before, after: now.span, row: now.row, margin: fade, userScrolling: activity.isScrolling(at: Date())
+              )
+        else {
+            return
+        }
+        move(now.scroll, toOriginY: target)
+    }
+
+    /// The cursor's group and row as they stand, in the scroll content's coordinates; nil while they are not laid out.
+    private func capture() -> Capture? {
+        guard let group = trackedGroup, let first = probes[group.first], let last = probes[group.last], let scroll = first.enclosingScrollView else {
+            return nil
+        }
+        let clip = scroll.contentView
+        let span = DashboardGroupSpan(
+            top: Self.top(of: first, in: scroll), bottom: Self.top(of: last, in: scroll) + last.bounds.height,
+            origin: clip.bounds.origin.y, viewport: clip.bounds.height
+        )
+        var row: (top: Double, bottom: Double)?
+        if let cursor = cursorID.flatMap({ probes[$0] }) {
+            let top = Self.top(of: cursor, in: scroll)
+            row = (Double(top), Double(top + cursor.bounds.height))
+        }
+        return Capture(span: span, row: row, scroll: scroll)
+    }
+
+    private struct Capture {
+        let span: DashboardGroupSpan
+        let row: (top: Double, bottom: Double)?
+        let scroll: NSScrollView
     }
 
     /// Settles now, then once the layout pass has surely finished.
@@ -114,6 +229,8 @@ final class DashboardListScroller {
         guard abs(target - clip.bounds.origin.y) > 0.001 else {
             return
         }
+        movingItself = true
+        defer { movingItself = false }
         clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: target))
         scroll.reflectScrolledClipView(clip)
     }

@@ -620,11 +620,33 @@ struct DashboardListView: View {
             scroller.apply(intent)
         }
         scroller.cursorMoved(to: navigator.cursorID)
+        trackCursorGroup(in: page.entries)
+    }
+
+    /// The scroller follows the cursor's group, so it can tell when that group grows.
+    private func trackCursorGroup(in entries: [DashboardRowEntry]) {
+        if let ends = Self.groupEnds(of: navigator.cursorID, in: entries) {
+            scroller.trackGroup(first: ends.first, last: ends.last)
+        }
+    }
+
+    private struct GroupEnds: Equatable {
+        let first: String
+        let last: String
+    }
+
+    private static func groupEnds(of cursorID: String?, in entries: [DashboardRowEntry]) -> GroupEnds? {
+        guard let groupID = entries.first(where: { $0.id == cursorID })?.groupID else {
+            return nil
+        }
+        let group = entries.filter { $0.groupID == groupID }
+        return group.first.flatMap { first in group.last.map { GroupEnds(first: first.id, last: $0.id) } }
     }
 
     var body: some View {
         let entries = page.entries
         let cursorGroupID = entries.first { $0.id == navigator.cursorID }?.groupID
+        let ends = Self.groupEnds(of: navigator.cursorID, in: entries)
         ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
             // The rows are the stack's own children.
             VStack(alignment: .leading, spacing: 0) {
@@ -651,6 +673,7 @@ struct DashboardListView: View {
             openedWithCursor()
         }
         .onChange(of: navigator.cursorID) { _, id in scroller.cursorMoved(to: id) }
+        .onChange(of: ends) { _, _ in trackCursorGroup(in: page.entries) }
         .onChange(of: navigator.openCount) { _, _ in openedWithCursor() }
     }
 }
