@@ -11,17 +11,25 @@ public enum TrackerCompanyOutline {
         // The 3x3 neighbourhood in two passes: each pixel first takes the opaque pixels beside it in its row, then the rows above and below
         // its own. The pixel itself is counted in the first pass, but it is transparent wherever the ring is read, so it adds nothing.
         var across = [Bool](repeating: false, count: opaque.count)
-        for y in 0..<height {
-            let row = y * width
-            for x in 0..<width {
-                across[row + x] = opaque[row + x] || (x > 0 && opaque[row + x - 1]) || (x + 1 < width && opaque[row + x + 1])
-            }
-        }
         var ring = [Bool](repeating: false, count: opaque.count)
-        for y in 0..<height {
-            let row = y * width
-            for x in 0..<width where !opaque[row + x] {
-                ring[row + x] = across[row + x] || (y > 0 && across[row - width + x]) || (y + 1 < height && across[row + width + x])
+        // Through buffers: a figure's frame is a few hundred thousand pixels and every company is measured at launch, and a bounds-checked
+        // subscript in a build with no optimisation made this the self-tests' largest cost.
+        opaque.withUnsafeBufferPointer { opaque in
+            across.withUnsafeMutableBufferPointer { across in
+                ring.withUnsafeMutableBufferPointer { ring in
+                    for y in 0..<height {
+                        let row = y * width
+                        for x in 0..<width {
+                            across[row + x] = opaque[row + x] || (x > 0 && opaque[row + x - 1]) || (x + 1 < width && opaque[row + x + 1])
+                        }
+                    }
+                    for y in 0..<height {
+                        let row = y * width
+                        for x in 0..<width where !opaque[row + x] {
+                            ring[row + x] = across[row + x] || (y > 0 && across[row - width + x]) || (y + 1 < height && across[row + width + x])
+                        }
+                    }
+                }
             }
         }
         return ring

@@ -543,7 +543,8 @@ enum LogicSelfTests {
         let start = LaunchConfiguration.load(environment: fixture.environment,
                                              workingDirectory: fixture.workingDirectory.path, bundle: fixture.bundle)
         let now = Date(timeIntervalSince1970: 1_000)
-        let connection = DaemonConnection(config: start, now: { now })
+        // Three retries as by default, with no wait between them: the delays are the policy's, tested by `ServeRecoveryPolicyTests`.
+        let connection = DaemonConnection(config: start, now: { now }, respawnPolicy: ServeRespawnPolicy(maxRestarts: 3, delays: [0, 0, 0]))
         for _ in 0..<2 {
             var failed = false
             do { _ = try connection.record() } catch { failed = true }
@@ -576,13 +577,15 @@ enum LogicSelfTests {
         }
 
         client.start(onUpdate: { _ in })
+        // The script's redirection creates the file before `printf` writes the id into it, so wait for the id, not the file.
+        func recordedPID() -> Int32? {
+            (try? String(contentsOf: pidFile, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
         let launchDeadline = ProcessInfo.processInfo.systemUptime + 5
-        while !FileManager.default.fileExists(atPath: pidFile.path), ProcessInfo.processInfo.systemUptime < launchDeadline {
+        while recordedPID() == nil, ProcessInfo.processInfo.systemUptime < launchDeadline {
             Thread.sleep(forTimeInterval: 0.01)
         }
-        try expect(FileManager.default.fileExists(atPath: pidFile.path), "daemon start should launch the fake child")
-        guard let rawPID = try? String(contentsOf: pidFile, encoding: .utf8),
-              let pid = Int32(rawPID.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        guard let pid = recordedPID() else {
             throw TestFailure("the fake daemon should record its process id")
         }
         childPID = pid
@@ -3480,8 +3483,9 @@ enum LogicSelfTests {
                 let elapsed = Double(tick) * entrance.tickSeconds
                 oldRig.show(elapsed: elapsed)
                 newRig.show(elapsed: elapsed)
-                let before = try renderCompanyRig(oldRig)
-                let after = try renderCompanyRig(newRig)
+                // One backing pixel to a point: the windows, offsets and effects land the same at any backing, and this is a quarter of the pixels.
+                let before = try renderCompanyRig(oldRig, backing: 1)
+                let after = try renderCompanyRig(newRig, backing: 1)
                 if before.contains(where: { $0 != 0 }) { visibleTicks += 1 }
                 try expect(before == after,
                            "\(classID) entrance tick \(tick) must preserve its windows, offsets and effects")
@@ -3685,8 +3689,10 @@ enum LogicSelfTests {
                     let before = try renderCompanyRig(oldRig, backing: backing)
                     let after = try renderCompanyRig(newRig, backing: backing)
                     try expect(before.contains(where: { $0 != 0 }), "the off-screen rig should draw pixels")
-                    let differences = zip(before, after).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
-                    try expect(before == after, "\(classID) \(pose) scale \(scale), backing \(backing), mode \(mode) should compose at the same position and layer order (\(differences) bytes differ, old \(oldRig.root.frame), new \(newRig.root.frame))")
+                    if before != after {
+                        let differences = zip(before, after).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
+                        throw TestFailure("\(classID) \(pose) scale \(scale), backing \(backing), mode \(mode) should compose at the same position and layer order (\(differences) bytes differ, old \(oldRig.root.frame), new \(newRig.root.frame))")
+                    }
                 }
             }
             let stale = TrackerCompanyCrop(canvas: crop.canvas, rect: crop.rect, signature: "stale", rings: crop.rings)
@@ -3930,6 +3936,14 @@ enum LogicSelfTests {
             let folder = resources.appendingPathComponent("Familiars/\(classID)", isDirectory: true)
             let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".png") }
             try expect(!names.isEmpty, "\(classID) should have art frames")
+            // Each frame's full size is the same under all three sizes: read it once.
+            var fullSizes: [String: (width: Int, height: Int)] = [:]
+            for name in names {
+                guard let full = pixelSize(of: folder.appendingPathComponent(name)) else {
+                    throw TestFailure("\(classID)'s \(name) should be readable")
+                }
+                fullSizes[name] = full
+            }
             for (size, expected) in zip(sizes, sizeFolders) {
                 let percent = Double(sprites.animation.scalePercent) * expected.multiplier
                 try expect(abs(Double(size.animation.scalePercent) - percent) < 0.001,
@@ -3937,8 +3951,7 @@ enum LogicSelfTests {
                 let scale = Double(size.animation.scalePercent) / 100
                 let sizeFolder = folder.appendingPathComponent("company/\(expected.name)", isDirectory: true)
                 for name in names {
-                    guard let full = pixelSize(of: folder.appendingPathComponent(name)),
-                          let frame = pixelSize(of: sizeFolder.appendingPathComponent(name)) else {
+                    guard let full = fullSizes[name], let frame = pixelSize(of: sizeFolder.appendingPathComponent(name)) else {
                         throw TestFailure("\(classID)'s \(name) should have a \(expected.name) company frame")
                     }
                     let width = Int((Double(full.width) * 2 * scale).rounded(.toNearestOrEven))
@@ -3982,10 +3995,14 @@ enum LogicSelfTests {
 
     /// A PNG's pixel size, read from its file. Nil when it can't be read.
     private static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
-        guard let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) else {
+        // The header's size, with no pixel decoded.
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue else {
             return nil
         }
-        return (rep.pixelsWide, rep.pixelsHigh)
+        return (width, height)
     }
 
     /// The War Hound draws at its file's 82%: its art is 0.82 of an art pixel per point, with its feet on the slot's baseline.
@@ -4058,10 +4075,17 @@ enum LogicSelfTests {
         }
         var first = (column: Int.max, row: Int.max)
         var last = (column: -1, row: -1)
-        for row in 0..<height {
-            for column in 0..<width where pixels[row * bytesPerRow + column * 4 + 3] > 0 {
+        // Through a pointer: this runs over every frame of every familiar, in a build with no optimisation.
+        pixels.withUnsafeBufferPointer { buffer in
+            for row in 0..<height {
+                let base = row * bytesPerRow + 3
+                var column = 0
+                while column < width, buffer[base + column * 4] == 0 { column += 1 }
+                guard column < width else { continue }
+                var end = width - 1
+                while buffer[base + end * 4] == 0 { end -= 1 }
                 first = (min(first.column, column), min(first.row, row))
-                last = (max(last.column, column), max(last.row, row))
+                last = (max(last.column, end), max(last.row, row))
             }
         }
         guard last.column >= 0 else {
@@ -14863,7 +14887,9 @@ enum LogicSelfTests {
             guard Date() < deadline else {
                 throw TestFailure("timed out after \(timeout)s waiting for \(description)")
             }
-            _ = RunLoop.main.run(mode: .default, before: deadline)
+            // A condition another thread sets (a connect counter, a decode) wakes no main-queue source, and a run that waits for the
+            // deadline would only look at it then, too late: so the run loop turns in short slices and the condition is read between them.
+            _ = RunLoop.main.run(mode: .default, before: min(deadline, Date().addingTimeInterval(0.01)))
         }
     }
 
