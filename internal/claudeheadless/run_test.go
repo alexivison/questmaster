@@ -1019,3 +1019,27 @@ func TestRunReportsAnExitNobodyAskedFor(t *testing.T) {
 		t.Fatalf("Run err = %v, want the unrequested exit reported", err)
 	}
 }
+
+// --chrome is one of the session flags, so the TUI a jump starts runs with
+// Claude in Chrome as the headless process did, and without it when the launch
+// had none.
+func TestSwitchToTUIKeepsTheChromeFlagOnlyWhenLaunchedWithIt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"with chrome", []string{"--chrome", "--model", "haiku"}, "--chrome --model haiku --resume " + fakeSession + " -- " + carryOnPrompt},
+		{"default", []string{"--model", "haiku"}, "--model haiku --resume " + fakeSession + " -- " + carryOnPrompt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "busy")
+			h.opts.Args = tc.args
+			h.opts.Prompt = "long task"
+			call := runJump(t, h)
+			if got := tuiTail(call); got != tc.want {
+				t.Errorf("TUI argv = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

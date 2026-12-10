@@ -73,6 +73,9 @@ type CmdOpts struct {
 	// no reasoning-effort flag is passed and the harness applies its own
 	// behavior.
 	ReasoningEffort string
+	// Chrome starts the agent with Claude in Chrome (--chrome). Only harnesses
+	// whose Spec declares Chrome honor it; ValidateChrome refuses the rest.
+	Chrome bool
 	// LauncherBinary is the Questmaster executable supervising that launcher.
 	LauncherBinary string
 	// Mode is state.ModeHeadless to launch under a launcher with no terminal

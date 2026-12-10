@@ -858,3 +858,59 @@ func (c *recordingTmuxClient) UnsetEnvironment(_ context.Context, session, key s
 	c.unsetCalls = append(c.unsetCalls, unsetCall{session: session, key: key})
 	return nil
 }
+
+func TestClaudeBuildCmd_Chrome(t *testing.T) {
+	t.Parallel()
+
+	claude := NewClaude(AgentConfig{})
+	base := CmdOpts{Binary: "/usr/local/bin/claude", AgentPath: "/tmp/bin:/usr/bin", Role: RoleWorker}
+	for _, tc := range []struct {
+		name         string
+		chrome       bool
+		mode         string
+		wantChrome   bool
+		wantAfterSep bool // the flag follows the launcher's "--" separator
+	}{
+		{name: "tui default", mode: ""},
+		{name: "headless default", mode: state.ModeHeadless},
+		{name: "tui chrome", chrome: true, mode: "", wantChrome: true},
+		{name: "headless chrome", chrome: true, mode: state.ModeHeadless, wantChrome: true, wantAfterSep: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := base
+			opts.Chrome, opts.Mode = tc.chrome, tc.mode
+			got := claude.BuildCmd(opts)
+			if has := strings.Contains(got, " --chrome"); has != tc.wantChrome {
+				t.Fatalf("--chrome present = %v, want %v: %q", has, tc.wantChrome, got)
+			}
+			if tc.wantAfterSep {
+				before, after, _ := strings.Cut(got, " -- ")
+				if strings.Contains(before, "--chrome") || !strings.Contains(after, "--chrome") {
+					t.Fatalf("--chrome must be a session flag after the launcher's --: %q", got)
+				}
+			}
+		})
+	}
+}
+
+func TestValidateChrome(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range Names() {
+		err := ValidateChrome(name)
+		if SpecOf(name).Chrome {
+			if err != nil {
+				t.Errorf("ValidateChrome(%s) = %v, want nil", name, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "--chrome") || !strings.Contains(err.Error(), SpecOf(name).DisplayName) {
+			t.Errorf("ValidateChrome(%s) = %v, want an error naming the flag and the agent", name, err)
+		}
+	}
+	for name, want := range map[string]bool{"claude": true, "codex": false, "pi": false} {
+		if got := SpecOf(name).Chrome; got != want {
+			t.Errorf("%s Chrome capability = %v, want %v", name, got, want)
+		}
+	}
+}

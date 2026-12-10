@@ -572,6 +572,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			Prompt:          prompt,
 			Model:           agentState.Model,
 			ReasoningEffort: agentState.ReasoningEffort,
+			Chrome:          agentState.Chrome,
 			LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
 			// A headless worker restarts headless; a TUI one, and any session
 			// that predates modes, restarts as a TUI.
@@ -595,6 +596,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			// recorded so it survives in the recents list.
 			Model:           agentState.Model,
 			ReasoningEffort: agentState.ReasoningEffort,
+			Chrome:          agentState.Chrome,
 			// The model and effort the previous process reported stay until the
 			// relaunched one reports its own (a launcher overwrites them when its
 			// init differs): the relaunch asks for the same model and effort, and a

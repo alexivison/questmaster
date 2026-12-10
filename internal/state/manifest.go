@@ -103,6 +103,10 @@ type AgentManifest struct {
 	// with, empty when it took its harness default. Recorded so Continue can
 	// relaunch with the same effort instead of falling back to the default.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// Chrome records that the agent was launched with Claude in Chrome
+	// (--chrome), so Continue, a resume and the switch between headless and the
+	// TUI relaunch it with the flag.
+	Chrome bool `json:"chrome,omitempty"`
 	// Mode is how the agent process runs: ModeHeadless under a launcher with
 	// no terminal UI, or ModeTUI. An empty value predates modes: it reads as
 	// ModeTUI (AgentMode) but is not a recorded choice (RecordedAgentMode), until

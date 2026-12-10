@@ -23,6 +23,7 @@ func newSpawnCmd(store *state.Store, client *tmux.Client, repoRoot string, route
 		promptFile      string
 		fromApp         bool
 		model           string
+		chrome          bool
 		reasoningEffort string
 	}
 
@@ -88,6 +89,7 @@ and names the existing worker.`,
 				FromApp:         opts.fromApp,
 				Model:           opts.model,
 				ReasoningEffort: opts.reasoningEffort,
+				Chrome:          opts.chrome,
 			})
 			if err != nil {
 				return err
@@ -117,6 +119,7 @@ and names the existing worker.`,
 	cmd.Flags().StringVar(&opts.promptFile, "prompt-file", "", "read initial prompt from a file, or '-' for stdin")
 	cmd.Flags().StringVar(&opts.model, "model", "", "override the worker model")
 	cmd.Flags().StringVar(&opts.reasoningEffort, "reasoning-effort", "", "override worker reasoning effort (valid levels depend on the agent harness)")
+	cmd.Flags().BoolVar(&opts.chrome, "chrome", false, "start the worker with Claude in Chrome (claude --chrome; Claude workers only)")
 	cmd.Flags().BoolVar(&opts.fromApp, "from-app", false, "deprecated compatibility no-op")
 
 	return cmd

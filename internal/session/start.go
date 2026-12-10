@@ -44,6 +44,9 @@ type StartOpts struct {
 	// ReasoningEffort overrides the agent's reasoning effort. Empty
 	// leaves the role default in place.
 	ReasoningEffort string
+	// Chrome starts the agent with Claude in Chrome (--chrome). Refused for a
+	// harness that does not declare it (agent.ValidateChrome).
+	Chrome bool
 }
 
 // StartResult holds the outcome of a Start operation.
@@ -133,6 +136,11 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 
 		resolvedAgentCLIs := make(map[agent.Role]string, len(bindings))
 		for _, binding := range bindings {
+			if binding.Role == agent.RoleAgent && opts.Chrome {
+				if err := agent.ValidateChrome(binding.Agent.Name()); err != nil {
+					return StartResult{}, err
+				}
+			}
 			if err := agentavailability.RequireLaunch(s.Store.Root(), binding.Agent.Name()); err != nil {
 				return StartResult{}, err
 			}
@@ -192,6 +200,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 			brief := ""
 			model := ""
 			reasoningEffort := ""
+			chrome := false
 			// A worker of a harness that supports it runs headless under a launcher.
 			mode := ""
 			if role == roleWorker && binding.Role == agent.RoleAgent && agent.SpecOf(provider.Name()).Runtime.Headless {
@@ -202,6 +211,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				brief = workerParentBrief(opts.MasterID, opts.SystemBrief)
 				model = resolvedModel
 				reasoningEffort = resolvedReasoningEffort
+				chrome = opts.Chrome
 			}
 			launchAgents[binding.Role] = provider
 			agentCmds[binding.Role] = provider.BuildCmd(agent.CmdOpts{
@@ -218,6 +228,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				StateRoot:       s.Store.Root(),
 				Model:           model,
 				ReasoningEffort: reasoningEffort,
+				Chrome:          chrome,
 				LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
 				Mode:            mode,
 			})
@@ -234,6 +245,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 				ResumeID:        resumeID,
 				Model:           model,
 				ReasoningEffort: reasoningEffort,
+				Chrome:          chrome,
 				Mode:            mode,
 			})
 		}
