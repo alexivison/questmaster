@@ -3078,30 +3078,85 @@ enum LogicSelfTests {
         let reduces = Motion.reducesMotion
         Motion.reducesMotion = { false }
         defer { Motion.reducesMotion = reduces }
-        let druid = TrackerAvatarArtKey(kind: .master, classID: "druid")
-        let paladin = TrackerAvatarArtKey(kind: .master, classID: "paladin")
-        let familiar = TrackerAvatarArtKey(kind: .familiar, classID: "druid")
-        guard let druidSprites = TrackerAvatarLibrary.sprites[druid], let paladinSprites = TrackerAvatarLibrary.sprites[paladin] else {
-            throw TestFailure("the druid's and the paladin's sprites should load")
+        final class Clock {
+            var now: TimeInterval = 0
         }
-        let stage = DashboardFigureStage()
-        stage.select(druid)
-        try expect(stage.sprites === druidSprites, "the figure should draw the tracker's own druid sprites, so the decoded frames are shared")
-        try expect(!druidSprites.availableFidgets.isEmpty && stage.hasTimer, "the druid idles with a fidget due, so the stage waits on a timer")
-        stage.select(druid)
-        try expect(stage.sprites === druidSprites && stage.hasTimer, "the same art again should change nothing")
+        let clock = Clock()
+        func row(_ fields: [String: Any]) throws -> TrackerSession {
+            var payload: [String: Any] = ["status": "active", "state": "idle", "agent": "claude", "elapsed_ms": 0, "worker_count": 0]
+            payload.merge(fields) { _, new in new }
+            return try JSONDecoder().decode(TrackerSession.self, from: JSONSerialization.data(withJSONObject: payload))
+        }
+        let wizard = try row(["id": "qm-d", "title": "Wizard", "session_type": "master", "class": "wizard"])
+        let paladin = try row(["id": "qm-p", "title": "Paladin", "session_type": "master", "class": "paladin"])
+        let familiar = try row(["id": "qm-f", "title": "Familiar", "session_type": "worker", "parent_id": "qm-d", "class": "wizard"])
+        let all = [wizard, paladin, familiar]
+        guard let wizardSprites = TrackerAvatarLibrary.sprites[TrackerAvatarArtKey(kind: .master, classID: "wizard")],
+              let paladinSprites = TrackerAvatarLibrary.sprites[TrackerAvatarArtKey(kind: .master, classID: "paladin")] else {
+            throw TestFailure("the wizard's and the paladin's sprites should load")
+        }
+        // The page's figure is the tracker's stage, fed the selected session's row.
+        let stage = TrackerAvatarStage(clock: { clock.now })
+        stage.observe(sessions: all, attachedID: "qm-d")
+        try expect(stage.sprites === wizardSprites, "the figure should draw the tracker's own wizard sprites, so the decoded frames are shared")
+        try expect(stage.pose == .idle, "an idle master stands in its idle pose")
+        stage.observe(sessions: all, attachedID: "qm-p")
+        try expect(stage.sprites === paladinSprites, "a selection swaps the art in place")
+        stage.observe(sessions: all, attachedID: "qm-f")
+        try expect(stage.sprites?.kind == .familiar && stage.pose == .idle, "a worker's figure is its master's class's familiar")
 
-        stage.setActive(false)
-        try expect(!stage.hasTimer && stage.fidget == nil, "a hidden page's figure should hold no timer and no fidget")
-        stage.select(paladin)
-        try expect(stage.sprites === paladinSprites && !stage.hasTimer, "a selection while hidden swaps the art and starts no timer")
-        stage.setActive(true)
-        try expect(stage.hasTimer == !paladinSprites.availableFidgets.isEmpty, "showing the page again should start the fidget clock for the new art")
+        // A hidden page's stage holds nothing: no timer, no art, no pose.
+        stage.stop()
+        try expect(stage.sprites == nil && stage.pose == nil && stage.fidget == nil, "a stopped figure shows nothing")
 
-        stage.select(familiar)
-        try expect(stage.sprites?.kind == .familiar && !stage.hasTimer, "a worker's familiar has no fidgets, so no timer")
-        stage.select(nil)
-        try expect(stage.sprites == nil && stage.fidget == nil, "a session with no art shows nothing")
+        // Shown again, it starts from the rows of that moment: an exchange that came while it was stopped plays no cue.
+        let working = try row(["id": "qm-d", "title": "Wizard", "session_type": "master", "class": "wizard", "state": "working",
+                               "cast": ["tool": "Edit", "started_at": "2026-01-01T00:00:00Z", "typical_ms": 0]])
+        let reported = try row(["id": "qm-f", "title": "Familiar", "session_type": "worker", "parent_id": "qm-d", "class": "wizard",
+                                "last_exchange": ["kind": "report", "at": "2026-12-10T10:00:00.000001Z"]])
+        stage.observe(sessions: [working, reported], attachedID: "qm-d")
+        let beat = stage.beat
+        try expect(stage.pose == .inscribing, "a master that is editing when the figure shows starts in its inscribing pose, got \(String(describing: stage.pose))")
+        /// Feeds `sessions` every tenth of a second for `seconds`, as the tracker's pushes would come, and says whether a beat started.
+        func play(_ sessions: [TrackerSession], attached: String, seconds: Double) -> Bool {
+            let start = stage.beat
+            for _ in 0..<Int(seconds * 10) {
+                clock.now += 0.1
+                stage.observe(sessions: sessions, attachedID: attached)
+            }
+            return stage.beat != start
+        }
+        try expect(!play([working, reported], attached: "qm-d", seconds: 5), "an exchange from before the figure showed plays no cue")
+        // An exchange that comes while it shows plays its cue (a master's), and a selected worker plays none.
+        let reportedAgain = try row(["id": "qm-f", "title": "Familiar", "session_type": "worker", "parent_id": "qm-d", "class": "wizard",
+                                     "last_exchange": ["kind": "report", "at": "2026-12-10T10:00:09.000001Z"]])
+        try expect(play([working, reportedAgain], attached: "qm-d", seconds: 5), "a report that arrives while the figure shows plays the master's catch")
+        _ = beat
+        _ = play([working, reportedAgain], attached: "qm-f", seconds: 5)
+        let reportedThird = try row(["id": "qm-f", "title": "Familiar", "session_type": "worker", "parent_id": "qm-d", "class": "wizard",
+                                     "last_exchange": ["kind": "report", "at": "2026-12-10T10:00:19.000001Z"]])
+        try expect(!play([working, reportedThird], attached: "qm-f", seconds: 5), "a familiar plays no cue")
+        stage.stop()
+
+        // Every familiar draws at the master's pixel and still stands inside the slot the masters set: 150 x 180 at 1 pt to an art pixel.
+        for scale in [CGFloat(1), 2] {
+            let pixel = Double(DashboardFigureLibrary.pixelPoints(displayScale: scale))
+            let slot = DashboardFigureLibrary.slot(displayScale: scale)
+            let masters = TrackerAvatarLibrary.sprites.filter { $0.key.kind == .master }.compactMap(\.value.restExtent)
+            let masterSlot = DashboardFigureSlot.fitting(
+                masters: masters.dropFirst().reduce(masters.first) { total, next in total?.union(next) }, masterPixel: pixel,
+                familiars: nil, familiarPixel: pixel, step: Double(Space.row)
+            )
+            try expect(slot == masterSlot, "the familiars should not widen the slot the masters set at \(scale)x: \(slot) against \(masterSlot)")
+            for (key, sprites) in TrackerAvatarLibrary.sprites where key.kind == .familiar {
+                guard let extent = sprites.restExtent else {
+                    continue
+                }
+                try expect(Double(2 * extent.halfWidth) * pixel <= slot.width && Double(extent.height) * pixel <= slot.height,
+                           "the \(key.classID) familiar (\(2 * extent.halfWidth) x \(extent.height) art pixels) should fit the \(slot.width) x \(slot.height) slot at \(scale)x")
+            }
+        }
+        try expect(DashboardFigureLibrary.pixelPoints(displayScale: 2) == 1, "the figure's pixel is 1 pt on a 2x display, 2 backing pixels")
 
         // The view: a paused figure schedules no blink, and a shown one does.
         let size = CGSize(width: 80, height: 80)

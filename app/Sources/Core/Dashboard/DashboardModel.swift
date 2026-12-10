@@ -233,15 +233,7 @@ public enum DashboardModel {
         calendar: Calendar = .autoupdatingCurrent,
         plainMessage: (_ masterID: String, _ source: String) -> String = { DashboardPlainText.strip($1) }
     ) -> DashboardPage {
-        let sessions = repos.flatMap(TrackerShellSection.plateSessions(in:))
-        let masters = repos.flatMap { repo in
-            TrackerShellSection.plateSessions(in: repo)
-                .filter { SessionRoleKind(role: $0.role) == .master }
-                .map { (session: $0, projectName: repo.name, repo: repo) }
-        }
-        let workersByMaster = Dictionary(grouping: sessions.filter { SessionRoleKind(role: $0.role) == .worker }, by: \.parentID)
-        let onPage = Set(masters.map(\.session.id)).union(masters.flatMap { workersByMaster[$0.session.id] ?? [] }.map(\.id))
-        let owned = Dictionary(grouping: assignments(of: pullRequests, onPage: onPage), by: \.owner)
+        let (masters, workersByMaster, owned) = ownership(repos: repos, pullRequests: pullRequests)
 
         func pullRows(for session: TrackerSession) -> [PullRequestDisplayRow] {
             PullRequestDisplayRow.make(from: (owned[session.id] ?? []).map(\.row), selectedSessionID: nil, sessions: [])
@@ -260,18 +252,51 @@ public enum DashboardModel {
                     groupColor: groupColor
                 ),
                 workers: (workersByMaster[master.id] ?? []).map { worker in
-                    DashboardRow(
+                    let pulls = pullRows(for: worker)
+                    return DashboardRow(
                         session: worker,
                         kind: .worker,
-                        lines: Array((workerLines[worker.id] ?? []).suffix(workerEntryLimit)),
+                        lines: Array((workerLines[worker.id] ?? []).suffix(DashboardLogBudget(pullRequestCount: pulls.count).entries)),
                         runtime: runtime(of: worker),
-                        pullRequests: pullRows(for: worker),
+                        pullRequests: pulls,
                         groupColor: groupColor
                     )
                 }
             )
         }
         return DashboardPage(groups: groups)
+    }
+
+    /// The masters on the page with their workers, and each session's pull requests (those it owns, once each).
+    private static func ownership(repos: [TrackerRepo], pullRequests: [PullRequestRow]) -> (
+        masters: [(session: TrackerSession, projectName: String, repo: TrackerRepo)],
+        workersByMaster: [String: [TrackerSession]],
+        owned: [String: [Assignment]]
+    ) {
+        let sessions = repos.flatMap(TrackerShellSection.plateSessions(in:))
+        let masters = repos.flatMap { repo in
+            TrackerShellSection.plateSessions(in: repo)
+                .filter { SessionRoleKind(role: $0.role) == .master }
+                .map { (session: $0, projectName: repo.name, repo: repo) }
+        }
+        let workersByMaster = Dictionary(grouping: sessions.filter { SessionRoleKind(role: $0.role) == .worker }, by: \.parentID)
+        let onPage = Set(masters.map(\.session.id)).union(masters.flatMap { workersByMaster[$0.session.id] ?? [] }.map(\.id))
+        return (masters, workersByMaster, Dictionary(grouping: assignments(of: pullRequests, onPage: onPage), by: \.owner))
+    }
+
+    /// How many pull requests each worker owns, by worker id (those with none are left out): what a worker's log room, and so how many feed
+    /// entries it reads, depends on. The store reads each worker's entries with `DashboardLogBudget(pullRequestCount:).entries`.
+    public static func workerPullRequestCounts(repos: [TrackerRepo], pullRequests: [PullRequestRow]) -> [String: Int] {
+        let (masters, workersByMaster, owned) = ownership(repos: repos, pullRequests: pullRequests)
+        var counts: [String: Int] = [:]
+        for master in masters {
+            for worker in workersByMaster[master.session.id] ?? [] {
+                if let owns = owned[worker.id] {
+                    counts[worker.id] = owns.count
+                }
+            }
+        }
+        return counts
     }
 
     // MARK: - Pull requests
@@ -347,19 +372,27 @@ public enum DashboardModel {
         (master.lastMessage?.at ?? master.lastChatAt).map { timeLabel($0, calendar: calendar) } ?? ""
     }
 
-    /// A worker's text: its newest entries, at most `workerEntryLimit`, sharing `textLineBudget` lines. Each entry takes the lines it needs
+    /// A worker's text: its newest entries, at most `budget.entries`, sharing `budget.lines` lines. Each entry takes the lines it needs
     /// (`naturalLines`, at the row's width) up to `workerEntryLineLimit`. The budget goes newest first: an entry that would pass it is
-    /// cut to the lines left (one at least), and the older entries after it are dropped. The result is oldest first, as the row draws it.
-    public static func workerTextLines(from lines: [WorkerChatLine], naturalLines: (WorkerChatLine) -> Int) -> [DashboardTextLine] {
-        var left = textLineBudget
+    /// cut to the lines left (one at least), and the older entries after it are dropped. Nothing passes `budget.height` either (the lines'
+    /// pitch and the entries' gaps), so a log never makes its row taller than the room it was given. The result is oldest first, as the row
+    /// draws it. The default budget is the base room: three entries and four lines.
+    public static func workerTextLines(
+        from lines: [WorkerChatLine], budget: DashboardLogBudget = .base, naturalLines: (WorkerChatLine) -> Int
+    ) -> [DashboardTextLine] {
+        var left = budget.lines
+        var used = 0.0
         var shown: [DashboardTextLine] = []
-        for line in lines.suffix(workerEntryLimit).reversed() {
-            guard left > 0 else {
+        for line in lines.suffix(budget.entries).reversed() {
+            let gap = shown.isEmpty ? 0 : DashboardLogBudget.entryGap
+            let fitting = Int(((budget.height - used - gap) / DashboardLogBudget.linePitch).rounded(.down))
+            guard left > 0, fitting > 0 else {
                 break
             }
-            let limit = min(max(naturalLines(line), 1), workerEntryLineLimit, left)
+            let limit = min(max(naturalLines(line), 1), workerEntryLineLimit, left, fitting)
             shown.append(DashboardTextLine(line: line, lineLimit: limit))
             left -= limit
+            used += gap + Double(limit) * DashboardLogBudget.linePitch
         }
         return shown.reversed()
     }

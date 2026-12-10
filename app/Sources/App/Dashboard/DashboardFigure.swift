@@ -9,15 +9,27 @@ enum DashboardFigureLayout {
     static let gap = Space.item
 }
 
-/// The art the Battle Report's figure draws and the slot it stands in. The figure is the small preset's size, the same pair of pixels the
-/// attached sprite takes when the user picks Small (a master 1 pt to an art pixel, a familiar half of that), rounded to whole backing
-/// pixels. The slot is measured once from the bundled idle art (`TrackerAvatarSprites.restExtent`) and is the same for every class.
+/// The art the Battle Report's figure draws and the slot it stands in. A class's figure and its familiar draw at one size: the small
+/// preset's pixel for a master (1 pt to an art pixel, rounded to whole backing pixels). A familiar's art is drawn at a higher resolution
+/// and its figure is smaller, so at the master's pixel every familiar still stands inside the slot the masters set. The slot is measured
+/// once from the bundled idle art (`TrackerAvatarSprites.restExtent`) and is the same for every class.
 @MainActor
 enum DashboardFigureLibrary {
     static let sizePreset = TrackerSpriteSize.small
 
-    static func pixelPoints(for kind: TrackerAvatarArtKind, displayScale: CGFloat) -> CGFloat {
-        sizePreset.pixelPoints(for: kind == .master ? .master : .worker, displayScale: displayScale)
+    #if DEBUG
+    /// Render previews only: a familiar's pixel as a fraction of the master's, 0.5 to draw the size it had before it matched the masters.
+    static var previewFamiliarFactor: CGFloat = 1
+    #endif
+
+    static func pixelPoints(for kind: TrackerAvatarArtKind = .master, displayScale: CGFloat) -> CGFloat {
+        let pixel = sizePreset.pixelPoints(for: .master, displayScale: displayScale)
+        #if DEBUG
+        if kind == .familiar {
+            return max(1 / displayScale, (pixel * previewFamiliarFactor * displayScale).rounded() / displayScale)
+        }
+        #endif
+        return pixel
     }
 
     private typealias Extents = (masters: DashboardFigureExtent?, familiars: DashboardFigureExtent?)
@@ -63,125 +75,64 @@ enum DashboardFigureLibrary {
 
     static func slot(displayScale: CGFloat) -> DashboardFigureSlot {
         DashboardFigureSlot.fitting(
-            masters: extents.masters, masterPixel: Double(pixelPoints(for: .master, displayScale: displayScale)),
+            masters: extents.masters, masterPixel: Double(pixelPoints(displayScale: displayScale)),
             familiars: extents.familiars, familiarPixel: Double(pixelPoints(for: .familiar, displayScale: displayScale)),
             step: Double(Space.row)
         )
     }
 }
 
-/// The figure's art and idle fidgets. Idle only: the breathing and blink are the view's, the fidgets come from the class's file on the
-/// same Core clock the tracker's avatar uses, and there are no cues. A new selection swaps the sprites in place; the frames are the
-/// tracker's (`TrackerAvatarLibrary.sprites`, one decode cache), so a class decodes once, not per selection. While inactive (the page
-/// hidden) there is no timer.
-@MainActor
-@Observable
-final class DashboardFigureStage {
-    /// The selected session's sprites, while its art has any.
-    private(set) var sprites: TrackerAvatarSprites?
-    /// The idle fidget's art on screen, while it plays.
-    private(set) var fidget: TrackerAvatarFidgetArt?
-
-    @ObservationIgnored private var art: TrackerAvatarArtKey?
-    @ObservationIgnored private var isActive = true
-    @ObservationIgnored private var fidgets = DashboardFigureStage.noFidgets()
-    @ObservationIgnored private var wakeTimer: Timer?
-    @ObservationIgnored private let clock: () -> TimeInterval
-
-    init(clock: @escaping () -> TimeInterval = { Date().timeIntervalSince1970 }) {
-        self.clock = clock
-    }
-
-    /// Shows the art of `key`, or nothing for nil. The same art again changes nothing, so moving between two masters of one class keeps
-    /// the fidget under way.
-    func select(_ key: TrackerAvatarArtKey?) {
-        guard key != art else {
-            return
-        }
-        art = key
-        sprites = key.flatMap { TrackerAvatarLibrary.sprites[$0] }
-        restart()
-    }
-
-    /// Runs the fidget clock while `active`, and stops it otherwise. Showing again starts a fresh gap rather than a fidget that fell due
-    /// while the page was hidden.
-    func setActive(_ active: Bool) {
-        guard active != isActive else {
-            return
-        }
-        isActive = active
-        restart()
-    }
-
-    var hasTimer: Bool { wakeTimer != nil }
-
-    private func restart() {
-        wakeTimer?.invalidate()
-        wakeTimer = nil
-        let available = sprites?.availableFidgets ?? []
-        fidgets = TrackerAvatarFidgets(available: available, reducesMotion: Motion.reducesMotion(), random: SystemRandomNumberGenerator())
-        setFidget(nil)
-        // Art with no fidget (a familiar's) has nothing to wake for: the Core clock would still tick a gap at a time.
-        if isActive, !available.isEmpty {
-            refresh()
-        }
-    }
-
-    private func refresh() {
-        let frame = fidgets.frame(pose: sprites == nil ? nil : .idle, at: clock())
-        setFidget(frame.art)
-        guard let change = frame.nextChange else {
-            return
-        }
-        wakeTimer = Timer.scheduledTimer(withTimeInterval: max(0, change - clock()), repeats: false) { [weak self] _ in
-            // A run-loop timer fires on the main thread, which is the stage's actor.
-            MainActor.assumeIsolated {
-                self?.wakeTimer = nil
-                self?.refresh()
-            }
-        }
-    }
-
-    private func setFidget(_ next: TrackerAvatarFidgetArt?) {
-        if next != fidget {
-            fidget = next
-        }
-    }
-
-    private static func noFidgets() -> TrackerAvatarFidgets<SystemRandomNumberGenerator> {
-        TrackerAvatarFidgets(available: [], reducesMotion: true, random: SystemRandomNumberGenerator())
-    }
-}
-
-/// The selected session's class figure (a worker's: its master's class's familiar), centred on its body in the slot with its soles on the
-/// slot's bottom edge. It takes no clicks, and its effects and fidgets draw past the slot unclipped. It runs only while the Battle Report
-/// shows.
+/// The selected session's figure (a master's class; a worker's, its master's class's familiar), centred on its body in the slot with its
+/// soles on the slot's bottom edge. It plays what the tracker's avatar plays, through the same machinery (`TrackerAvatarStage`: the
+/// director, the event detector and the fidgets), fed the *selected* session's row instead of the attached one's: the steady poses, the bow
+/// at a turn's end, enters and finishes, calling out, and for a master the cues of its workers' exchanges (a familiar plays none). It takes
+/// no clicks, and its effects and fidgets draw past the slot unclipped. A new selection starts from that session's state of the moment,
+/// never from cues that came before it. It runs only while the Battle Report shows: hiding stops the stage (no timer, no director work),
+/// and showing feeds it again from the rows of that moment, so nothing that happened while hidden plays.
 struct DashboardFigure: View {
-    let portrait: SessionPortrait?
+    let store: DashboardStore
+    let sessionID: String
     let slot: DashboardFigureSlot
     @Environment(\.pageVisibility) private var page
     @Environment(\.displayScale) private var displayScale
-    @State private var stage = DashboardFigureStage()
+    @State private var stage = TrackerAvatarStage()
+
+    private struct Feed: Equatable {
+        let sessions: [TrackerSession]
+        let selectedID: String
+        let isShowing: Bool
+    }
 
     var body: some View {
-        let key = TrackerAvatarLibrary.catalog.art(for: portrait)
+        let feed = Feed(sessions: store.figureSessions, selectedID: sessionID, isShowing: page.isShowing)
         TrackerAvatar(
-            pose: stage.sprites == nil ? nil : .idle,
+            pose: stage.pose,
             sprites: stage.sprites,
             fidget: stage.fidget,
+            beat: stage.beat,
+            finish: stage.finish,
+            enter: stage.enter,
             scale: DashboardFigureLibrary.pixelPoints(for: stage.sprites?.kind ?? .master, displayScale: displayScale),
             isPaused: !page.isShowing
         )
         .frame(width: slot.width, height: slot.height)
-        .onChange(of: key, initial: true) { _, key in stage.select(key) }
-        .onChange(of: page.isShowing, initial: true) { _, shows in stage.setActive(shows) }
+        .onChange(of: feed, initial: true) { _, feed in follow(feed) }
+    }
+
+    /// Feeds the stage while the page shows, and stops it when it hides.
+    private func follow(_ feed: Feed) {
+        if feed.isShowing {
+            stage.observe(sessions: feed.sessions, attachedID: feed.selectedID)
+        } else {
+            stage.stop()
+        }
     }
 }
 
 /// The detail pane's foot: the message field with the selected session's figure standing to its left. The field is as tall as the slot,
 /// which the tallest idle figure sets, and the figure's soles stand on the field's bottom edge.
 struct DashboardComposeRow: View {
-    let portrait: SessionPortrait?
+    let store: DashboardStore
     let sessionID: String
     let chatShowsOutcome: Bool
     let binding: DashboardComposeBinding
@@ -192,7 +143,7 @@ struct DashboardComposeRow: View {
         HStack(alignment: .bottom, spacing: DashboardFigureLayout.gap) {
             if slot.width > 0 {
                 // The field's own bottom inset sits under it, so the figure stands that far up from the row's bottom.
-                DashboardFigure(portrait: portrait, slot: slot)
+                DashboardFigure(store: store, sessionID: sessionID, slot: slot)
                     .padding(.bottom, DashboardLayout.composeBottomInset)
             }
             DashboardComposeView(

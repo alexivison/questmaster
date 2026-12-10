@@ -21,6 +21,10 @@ enum RenderPreview {
             TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
         }
 
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-log-growth") == true {
+            renderFamiliarLogGrowth(to: outputDir)
+            return true
+        }
         // The v10 design frames (scale 1): the whole page with a group selected at the design's 1962 and at 1920 and 1400, the rows alone with the cursor on a master with workers
         // and on another group, and the master pane with pull requests from the master and two workers.
         let v10Rows = CGSize(width: 1547, height: 1100)
@@ -3225,6 +3229,24 @@ enum RenderPreview {
                 completion(nil, NSError(domain: "RenderPreview", code: 1, userInfo: [NSLocalizedDescriptionKey: "content rule list failed to compile"]))
             }
         }
+    }
+
+    /// RENDER_ONLY=dashboard-log-growth,dashboard-familiar-<class>-before,...: the dock's worker familiar before (half a master's pixel) and after (the master's), and the rows' logs
+    /// growing with their pull request columns.
+    @MainActor
+    private static func renderFamiliarLogGrowth(to outputDir: String) {
+        // A worker's familiar before (half a master's pixel, the earlier size) and after (the master's pixel), in the same pane.
+        for (name, classID) in [("druid", "druid"), ("paladin", "paladin"), ("ranger", "ranger"), ("barbarian", "barbarian")] {
+            for (when, factor) in [("before", CGFloat(0.5)), ("after", 1)] {
+                DashboardFigureLibrary.previewFamiliarFactor = factor
+                dashboardClassOverrides = ["qm-22345678-w1": classID]
+                render(dashboardPreviewView(cursorRowID: "qm-22345678-w1", part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 620), to: "\(outputDir)/dashboard-familiar-\(name)-\(when).png")
+            }
+        }
+        DashboardFigureLibrary.previewFamiliarFactor = 1
+        dashboardClassOverrides = [:]
+        // The worker log growing with its row: the rows of the page with several pull requests (5 on one worker, 1 on another, none on a third), each log with many entries.
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", workerFeedRepeats: 4, part: .rows), size: CGSize(width: 1547, height: 1000), to: "\(outputDir)/dashboard-log-growth.png")
     }
 
     private static func previewHTMLArtifact(lightDocument: Bool) -> ArtifactReference {
