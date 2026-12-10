@@ -123,6 +123,23 @@ func TestHeadlessSendToAnExitedLauncherFailsAtOnce(t *testing.T) {
 	})
 }
 
+// bindPrivate binds a Unix socket with owner-only permissions at a temporary name
+// and returns publish, which moves it to path in one step. net.Listen leaves the
+// socket at the umask's permissions until a Chmod, and a sender that sees it in
+// that window refuses it; the Pi extension avoids the window by binding under a
+// 0077 umask, which a test cannot set for the whole process.
+func bindPrivate(path string) (listener net.Listener, publish func() error, err error) {
+	tmp := path + ".bind"
+	if listener, err = net.Listen("unix", tmp); err != nil {
+		return nil, nil, err
+	}
+	if err = os.Chmod(tmp, 0o600); err != nil {
+		listener.Close()
+		return nil, nil, err
+	}
+	return listener, func() error { return os.Rename(tmp, path) }, nil
+}
+
 // The wait is for a launcher that is still starting: while its process lives, the
 // send waits for the inbox, resolving the pane once and not once a poll.
 func TestHeadlessSendStillWaitsForALiveLauncher(t *testing.T) {
@@ -132,13 +149,16 @@ func TestHeadlessSendStillWaitsForALiveLauncher(t *testing.T) {
 	opened := make(chan struct{})
 	go func() {
 		time.Sleep(450 * time.Millisecond)
-		listener, err := net.Listen("unix", sock)
+		listener, publish, err := bindPrivate(sock)
 		if err != nil {
 			return
 		}
-		_ = os.Chmod(sock, 0o600)
 		t.Cleanup(func() { listener.Close() })
+		// The inbox opens when the socket is published, so the test is told first.
 		close(opened)
+		if err := publish(); err != nil {
+			return
+		}
 		for {
 			conn, err := listener.Accept()
 			if err != nil {

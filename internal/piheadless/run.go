@@ -178,7 +178,14 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	go server.Serve(ctx, r.handle)
-	go r.begin()
+	// The startup goroutines write the manifest and the log, so Run waits for them
+	// before it returns: the child is stopped by then, which ends their waits.
+	defer r.background.Wait()
+	r.background.Add(1)
+	go func() {
+		defer r.background.Done()
+		r.begin()
+	}()
 
 	select {
 	case err := <-r.exit:
@@ -249,6 +256,8 @@ type run struct {
 
 	switching atomic.Bool
 	exit      chan error
+	// background counts the goroutines begin starts, which Run waits for.
+	background sync.WaitGroup
 }
 
 func (r *run) logf(format string, args ...any) {
@@ -349,7 +358,11 @@ func (r *run) begin() {
 	if ch, err := r.request("get_state", nil); err != nil {
 		r.logf("get_state: %v", err)
 	} else {
-		go r.recordState(ch)
+		r.background.Add(1)
+		go func() {
+			defer r.background.Done()
+			r.recordState(ch)
+		}()
 	}
 	if r.opts.Prompt == "" {
 		return
@@ -359,7 +372,11 @@ func (r *run) begin() {
 		r.logf("send first prompt: %v", err)
 		return
 	}
-	go r.watchPrompt(ch)
+	r.background.Add(1)
+	go func() {
+		defer r.background.Done()
+		r.watchPrompt(ch)
+	}()
 }
 
 // turnInFlight asks Pi whether it is running a turn, compacting, or holding

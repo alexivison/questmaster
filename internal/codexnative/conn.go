@@ -156,8 +156,7 @@ func (c *conn) call(ctx context.Context, method string, params, result any) erro
 	if err := c.write(ctx, map[string]any{"id": id, "method": method, "params": params}); err != nil {
 		return fmt.Errorf("Codex %s write: %w", method, err)
 	}
-	select {
-	case res := <-ch:
+	finish := func(res rpcResult) error {
 		if res.err != nil {
 			var rejection *rpcRejection
 			if errors.As(res.err, &rejection) {
@@ -172,7 +171,18 @@ func (c *conn) call(ctx context.Context, method string, params, result any) erro
 			return fmt.Errorf("Codex %s returned no result", method)
 		}
 		return json.Unmarshal(res.result, result)
+	}
+	select {
+	case res := <-ch:
+		return finish(res)
 	case <-c.done:
+		// A reply that arrived just before the connection dropped was delivered,
+		// and select picks at random between two ready cases: the call succeeded.
+		select {
+		case res := <-ch:
+			return finish(res)
+		default:
+		}
 		return fmt.Errorf("Codex %s: %w", method, c.failure())
 	case <-ctx.Done():
 		return fmt.Errorf("Codex %s: %w", method, ctx.Err())
