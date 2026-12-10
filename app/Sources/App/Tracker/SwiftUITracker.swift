@@ -611,9 +611,16 @@ struct TrackerRootView: View {
         )
     }
 
-    /// By id, for the Session menu, which edits the attached session: a worker too, though it has no row.
+    /// The session `sessionID` names, a worker too, though it has no row. While the Battle Report covers the page the projection is held, so
+    /// the latest snapshot is read instead: a sheet must show the session as it is.
+    private func latestSession(withID sessionID: String) -> TrackerSession? {
+        let sessions = page.isShowing ? trackerProjection.sessions : TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(store.snapshot))
+        return sessions.first { $0.id == sessionID }
+    }
+
+    /// By id, for the Session menu (which edits the attached session) and the Battle Report's rows: a worker too, though it has no row.
     private func presentEditSession(sessionID: String) -> Bool {
-        guard let session = trackerProjection.sessions.first(where: { $0.id == sessionID }) else {
+        guard let session = latestSession(withID: sessionID) else {
             return false
         }
         presentEditSession(session)
@@ -631,7 +638,7 @@ struct TrackerRootView: View {
     }
 
     private func presentEditRepo(sessionID: String) -> Bool {
-        guard let session = trackerProjection.sessions.first(where: { $0.id == sessionID }) else {
+        guard let session = latestSession(withID: sessionID) else {
             return false
         }
         return presentEditRepo(session)

@@ -50,6 +50,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | list, on any row | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
   | | `f` | open or close the Action filter menu |
   | | `i` | put the keys in the message field (also from a pull request and from the pane) |
+  | | `e` / `E` | the Edit Session / Edit Repo sheet for the cursor's session, a worker's too (the tracker's keys; decided 2026-12-10) |
+  | | `d` | delete the cursor's session, after the tracker's confirmation |
+  | | `y` | copy the cursor's session ID |
   | pane | j / k | scroll a line (`DashboardPaneScroll`); Ctrl-F/B a page, Ctrl-D/U half a page, `gg`/`G` top and bottom |
   | | h, l | nothing (⇧⌘H goes back to the row) |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
@@ -66,6 +69,20 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   `VStack`'s own children, never a `LazyVStack`, whose estimate, place and item-phase cycle hung the main thread for minutes in a scroll on
   2026-12-08; `testDashboardListScrollsWithoutDrawingRowsAgain` keeps it so); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
   `paneScroll` request (a new selection starts at the top). Page and half-page keys are not taken on the list (the tracker takes none either).
+  - *Session actions* (decided 2026-12-10): `e`, `E`, `d` and `y` are the tracker's set (`ListCapabilities.tracker` less ⌃j/⌃k, which the page's own chords replace; no
+    recolour or mark key exists on the tracker either) and act on the cursor's row, a master's or a worker's, from the sessions list only (the sidebar and the pane
+    take none). `DashboardNavigator` answers with `DashboardKeyAction.sessionAction(WorkerLogSessionAction, id)`; the App runs it through
+    `AppDelegate.runSessionAction`, the path the Worker Log's keys and tab menu take, so the Edit Session and Edit Repo sheets, the delete confirmation
+    and its recovery (`TrackerCommand.delete`: the terminal switches away first, or clears, when the deleted session or one of its workers is attached) are the
+    tracker's own. The sheets and the confirmation open over the page as in-window modals: Esc closes the modal and not the page, and the keys return to
+    the list after (`deferFocus`). The tracker is hidden but alive under the page, and its projection is held, so its by-id sheet lookups read the latest snapshot
+    while the page is covered (`TrackerRootView.latestSession`).
+  - *Context menu*: right-click on a row (the click target's layer) gives the tracker row's and the Worker Log tab's menu, "Edit Session…", and nothing more. Choosing it
+    selects the row as a first click does, then opens the sheet.
+  - *After a delete* (`DashboardCursorRecovery`, applied by `DashboardNavigator.update(rows:attachedSessionID:neighbourOnLoss:)` to any rebuild that loses the cursor's
+    row, a filter excepted): a worker's cursor goes to the next worker of its group, else its master; a master's to the next master, else the one before it (its workers go
+    with it); a candidate that is gone too is skipped, and with none left the cursor lands as on opening. The pane follows the cursor. The attached session does not
+    decide it.
   - *Filter*: `f` on a row (the Worker Log's `toggleFilterMenu` key) opens or closes the Action filter menu (`DashboardStore.handle`); Esc
     closes an open menu before it would leave the page. No `/` and no quest key: quests live in the Quest Log modal.
   - The cursor and the pointer are independent: hover moves no cursor. A click selects (below).

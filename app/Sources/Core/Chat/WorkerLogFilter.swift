@@ -186,10 +186,13 @@ public enum WorkerLogTabChord: Equatable, Sendable {
     }
 }
 
-/// A session action the Worker Log gives a worker's tab: the tracker's own actions, run on that worker.
+/// A session action a list gives a session: the tracker's own actions, run on that session. The Worker Log gives them a worker's
+/// tab, and the Battle Report its rows.
 public enum WorkerLogSessionAction: Equatable, Sendable {
-    /// `e` and the tab's context menu: the Edit Session sheet.
+    /// `e` and the context menu: the Edit Session sheet.
     case edit
+    /// `E`: the Edit Repo sheet, for the session's repo.
+    case editRepo
     /// `d`: the delete confirmation.
     case delete
     /// `y`: copies the session ID.
@@ -199,6 +202,7 @@ public enum WorkerLogSessionAction: Equatable, Sendable {
     public init?(_ command: ListCommand?) {
         switch command {
         case .edit?: self = .edit
+        case .editRepo?: self = .editRepo
         case .delete?: self = .delete
         case .copyID?: self = .copyID
         default: return nil

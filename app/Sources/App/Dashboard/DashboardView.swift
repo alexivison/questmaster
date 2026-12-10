@@ -26,6 +26,8 @@ struct DashboardRowView: View, Equatable {
     var scroller: DashboardListScroller?
     /// A click on the row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
+    /// The row's context menu: "Edit Session…", as the tracker's row and the Worker Log's tab give it.
+    var onEditSession: (String) -> Void = { _ in }
     let onOpenPullRequest: (URL) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -123,6 +125,11 @@ struct DashboardRowView: View, Equatable {
             )
             .onTapGesture { onClick(row.id, 1) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(row.id, 2) })
+            .contextMenu {
+                Button("Edit Session…") {
+                    onEditSession(row.id)
+                }
+            }
     }
 
     private var masterContent: some View {
@@ -479,6 +486,8 @@ struct DashboardRootView: View {
     let navigation: NavigationStore
     let store: DashboardStore
     let onJump: (String) -> Void
+    /// A session action on a row (`WorkerLogSessionAction`), run as the tracker's own: the Edit Session sheet from a row's context menu.
+    var onSessionAction: (WorkerLogSessionAction, String) -> Bool = { _, _ in false }
     let onOpenPullRequest: (URL) -> Void
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
@@ -539,6 +548,12 @@ struct DashboardRootView: View {
         }
     }
 
+    /// A row's context menu: the row is selected as a click selects it (the pane follows, the list has the keys), then the sheet opens over the page.
+    private func editSession(_ id: String) {
+        _ = store.navigator.click(id, count: 1)
+        _ = onSessionAction(.edit, id)
+    }
+
     /// The Action dropdown under the funnel, at the list column's right end, and a click anywhere else closes it. The column beside it
     /// stands in for the pane, so the dropdown's column is as wide as the list's.
     @ViewBuilder
@@ -579,6 +594,7 @@ struct DashboardRootView: View {
                 modalDrawn: navigation.isModalDrawn,
                 listWidth: listWidth,
                 onClick: click,
+                onEditSession: editSession,
                 onOpenPullRequest: onOpenPullRequest
             )
             // Nothing in the list draws past its own frame, so no row reaches under the pane.
@@ -605,6 +621,7 @@ struct DashboardListView: View {
     let listWidth: CGFloat
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
+    var onEditSession: (String) -> Void = { _ in }
     let onOpenPullRequest: (URL) -> Void
 
     @State private var ownScroller = DashboardListScroller()
@@ -659,6 +676,7 @@ struct DashboardListView: View {
                         followsGroup: index > 0 && entry.isFirstInGroup,
                         scroller: scroller,
                         onClick: onClick,
+                        onEditSession: onEditSession,
                         onOpenPullRequest: onOpenPullRequest
                     )
                     .equatable()
@@ -681,6 +699,7 @@ struct DashboardWiring {
     let navigation: NavigationStore
     let store: DashboardStore
     let onJump: (String) -> Void
+    let onSessionAction: (WorkerLogSessionAction, String) -> Bool
     let onOpenPullRequest: (URL) -> Void
     let onFocusPage: () -> Void
 }

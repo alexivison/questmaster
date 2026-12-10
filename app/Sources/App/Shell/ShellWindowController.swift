@@ -129,6 +129,7 @@ final class ShellWindowController {
             navigation: dashboard.navigation,
             store: dashboard.store,
             onJump: dashboard.onJump,
+            onSessionAction: dashboard.onSessionAction,
             onOpenPullRequest: dashboard.onOpenPullRequest,
             onFocusPage: dashboard.onFocusPage,
             page: pages.dashboard

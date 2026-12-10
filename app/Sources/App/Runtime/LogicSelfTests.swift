@@ -156,6 +156,7 @@ enum LogicSelfTests {
         ("testTallAvatarDrawsOverThePlatesWithoutChangingTheSlot", testTallAvatarDrawsOverThePlatesWithoutChangingTheSlot),
         ("testTheSoleStandsAboveTheBannerAndStaysVisible", testTheSoleStandsAboveTheBannerAndStaysVisible),
         ("testTheMastersEffectsAreNeverClippedByTheColumn", testTheMastersEffectsAreNeverClippedByTheColumn),
+        ("testABattleReportRowOpensTheTrackersSheetsOverTheHiddenTrackerFromTheLatestSnapshot", testABattleReportRowOpensTheTrackersSheetsOverTheHiddenTrackerFromTheLatestSnapshot),
         ("testAFamiliarAloneKeepsItsPixelWhileTheMasterGrows", testAFamiliarAloneKeepsItsPixelWhileTheMasterGrows),
         ("testTheAvatarStandsOnTheFullWidthBannerAboveTheShells", testTheAvatarStandsOnTheFullWidthBannerAboveTheShells),
         ("testShellsAndNoAttachmentGiveTheAvatarSpaceBackToTheList", testShellsAndNoAttachmentGiveTheAvatarSpaceBackToTheList),
@@ -1487,6 +1488,61 @@ enum LogicSelfTests {
         page.setShowing(true)
         try pumpOneMainRunLoopTurn()
         try expect(!clock.isRunning, "a page that shows with no live time on it should not start the clock")
+    }
+
+    /// The Battle Report's `e` and `E` and its rows' menu open the tracker's own sheets (`TrackerKeyboardBridge`) while the page covers the
+    /// tracker: the tracker is hidden and holds its projection, so a session that came after it held is found in the latest snapshot, and the
+    /// sheet is an in-window modal over the page.
+    @MainActor
+    private static func testABattleReportRowOpensTheTrackersSheetsOverTheHiddenTrackerFromTheLatestSnapshot() throws {
+        func master(_ id: String) -> TrackerSession {
+            TrackerSession(id: id, title: id, repoIdentity: "example/repo", repoName: "Repo", repoColor: "indigo", sessionClass: "", agent: "codex", role: "master", state: "idle")
+        }
+        func update(_ ids: [String]) -> RuntimeUpdate {
+            RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "repo", name: "Repo", color: "indigo", sessions: ids.map(master))]))
+        }
+        let store = RuntimeStore(sourceLabel: "test", currentTerminalSessionID: "m-old")
+        store.apply(update(["m-old"]))
+        let page = PageVisibility(isShowing: true)
+        let bridge = TrackerKeyboardBridge()
+        let tracker = TrackerKeyboardHostingView(rootView: TrackerRootView(
+            store: store,
+            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
+            keyboardBridge: bridge,
+            page: page,
+            newSessionPresenter: NewSessionSheetPresenter(),
+            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
+        ), keyboardBridge: bridge)
+        let size = CGSize(width: 340, height: 500)
+        tracker.frame = NSRect(origin: .zero, size: size)
+        let window = HeadlessWindow(size: size, scale: 1)
+        window.contentView = tracker
+        window.show()
+        defer { window.close() }
+        try pumpOneMainRunLoopTurn()
+        let stack = InWindowModalStack.shared
+        try expect(stack.isEmpty, "no modal is open to begin with")
+
+        // The Battle Report covers the page: the tracker is hidden and holds its projection while a session arrives.
+        page.setShowing(false)
+        tracker.isHidden = true
+        store.apply(update(["m-old", "m-new"]))
+        try pumpOneMainRunLoopTurn()
+        try expect(bridge.editSession(sessionID: "m-new"), "a session only the latest snapshot has is found")
+        try expect(waitUntil { !stack.isEmpty }, "the Edit Session sheet opens over the hidden tracker")
+        try expect(!bridge.editSession(sessionID: "gone"), "a session nobody lists is not")
+        guard let open = stack.top?.id else {
+            throw TestFailure("the sheet should be the top modal")
+        }
+        stack.dismiss(id: open)
+        try expect(waitUntil { stack.isEmpty }, "the sheet closes")
+
+        try expect(bridge.editRepo(sessionID: "m-new"), "Edit Repo is found the same way")
+        try expect(waitUntil { !stack.isEmpty }, "the Edit Repo sheet opens over the hidden tracker")
+        if let open = stack.top?.id {
+            stack.dismiss(id: open)
+        }
+        try expect(waitUntil { stack.isEmpty }, "and closes")
     }
 
     /// While the Battle Report covers the terminal page the tracker takes no update, and it is current on the first frame after the
