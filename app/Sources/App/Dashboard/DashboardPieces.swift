@@ -297,7 +297,7 @@ private struct DashboardWorkerPlateShape: View, Equatable {
 }
 
 /// A worker's plate in a list row, measured from its disc's left edge: the 45 disc centred on the plate's left end, the body from the disc's middle
-/// (a 1 border), and the title strip filling it. The health bar and the turn's time are the grid's, not the plate's.
+/// (a 1 border), and the title strip filling it. 230 across (the design draws 200; widened 2026-12-10 so a 16-rune title shows whole, `DashboardPageGeometry.workerPlate`). The health bar and the turn's time are the grid's, not the plate's.
 enum DashboardRowPlateDesign {
     static let discDiameter: CGFloat = 45
     static let bodyLeft: CGFloat = 25
