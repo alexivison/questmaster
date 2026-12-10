@@ -75,6 +75,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             navigation: navigation,
             store: dashboardStore,
             onJump: { [weak self] in self?.attachSession($0) },
+            onSessionAction: { [weak self] in self?.runSessionAction($0, sessionID: $1) ?? false },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
         ),
@@ -589,6 +590,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         case .toggleProjectFilter:
             // `DashboardStore.handle` filters the list itself; nothing is left for the app.
             break
+        case .sessionAction(let action, let sessionID):
+            // The tracker's own action on the cursor's session; the sheets and the delete confirmation open over the page.
+            runSessionAction(action, sessionID: sessionID)
         case .leave:
             toggleDashboard()
         case .jump(let sessionID):
@@ -1194,6 +1198,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         case .edit:
             return modalCommandRoute(.editSession) != .ignored
                 && shellHandles?.trackerKeyboardBridge.editSession(sessionID: sessionID) == true
+        case .editRepo:
+            return modalCommandRoute(.editRepo) != .ignored
+                && shellHandles?.trackerKeyboardBridge.editRepo(sessionID: sessionID) == true
         case .delete:
             guard modalCommandRoute(.deleteSession) != .ignored, let window = shellHandles?.window else {
                 return false

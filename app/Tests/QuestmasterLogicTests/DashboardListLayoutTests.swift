@@ -9,6 +9,7 @@ struct DashboardListLayoutTests {
         aGroupStandsMasterFullWorkersThenChips()
         theCursorWalksFullRowsThenChipsInOrder()
         aChipIsAStopLikeAnyRow()
+        aChipTakesTheSessionKeysAndRecoversLikeAWorkerRow()
         chipsCountAMastersGroupAndAWorkersOwn()
         aRowDrawsAgainOnlyWhenWhatItDrawsChanges()
         print("DashboardListLayoutTests: all tests passed")
@@ -99,6 +100,25 @@ struct DashboardListLayoutTests {
         let chipsOnly = navigator(for: self.page(states: ["done", "idle"]))
         _ = chipsOnly.handle(key("l"))
         expect(chipsOnly.cursorID == "m1-a", "l into a group of chips only lands on the first chip")
+    }
+
+    /// A chip's worker is a target of `e`, `E`, `d` and `y`, and a deleted chip's worker hands the cursor to the next chip, else the master.
+    private static func aChipTakesTheSessionKeysAndRecoversLikeAWorkerRow() {
+        let page = page()
+        let nav = navigator(for: page)
+        nav.select("m1-a")
+        expect(nav.handle(Keymap.KeyPress(keyCode: 14, character: "e", modifiers: [])) == .sessionAction(.edit, "m1-a"), "e edits a chip's worker")
+        expect(nav.handle(Keymap.KeyPress(keyCode: 2, character: "d", modifiers: [])) == .sessionAction(.delete, "m1-a"), "d deletes a chip's worker")
+        expect(nav.handle(Keymap.KeyPress(keyCode: 16, character: "y", modifiers: [])) == .sessionAction(.copyID, "m1-a"), "y copies a chip's worker ID")
+        func landing(lost: String, listed: [String]) -> String? {
+            DashboardCursorRecovery.neighbour(of: lost, before: page.navRows, listed: Set(listed))
+        }
+        expect(landing(lost: "m1-a", listed: ["m1", "m1-b", "m1-d", "m1-c"]) == "m1-c", "a deleted chip hands over to the next chip")
+        expect(landing(lost: "m1-c", listed: ["m1", "m1-b", "m1-d", "m1-a"]) == "m1", "the last chip hands over to the master")
+        expect(landing(lost: "m1-d", listed: ["m1", "m1-b", "m1-a", "m1-c"]) == "m1-a", "the last full row hands over to the first chip")
+        nav.select("m1-c")
+        nav.update(rows: page.navRows.filter { $0.id != "m1-c" }, attachedSessionID: nil, neighbourOnLoss: true)
+        expect(nav.cursorID == "m1", "the page's rebuild moves the cursor to the master when the last chip goes")
     }
 
     private static func aChipIsAStopLikeAnyRow() {

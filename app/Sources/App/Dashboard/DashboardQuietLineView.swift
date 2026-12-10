@@ -16,6 +16,8 @@ struct DashboardQuietLineView: View, Equatable {
     var previewHoveredID: String?
     var scroller: DashboardListScroller?
     let onClick: (String, Int) -> Void
+    /// A chip's context menu: "Edit Session…", as a row's.
+    var onEditSession: (String) -> Void = { _ in }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.line.drawsSameAs(rhs.line)
@@ -45,7 +47,7 @@ struct DashboardQuietLineView: View, Equatable {
                 ForEach(line.chips) { chip in
                     DashboardQuietChip(
                         row: chip.row, isCursor: chip.id == cursorID, areaFocused: areaFocused, previewHovered: chip.id == previewHoveredID,
-                        scroller: scroller, onClick: onClick
+                        scroller: scroller, onClick: onClick, onEditSession: onEditSession
                     )
                 }
             }
@@ -71,6 +73,7 @@ private struct DashboardQuietChip: View {
     let previewHovered: Bool
     let scroller: DashboardListScroller?
     let onClick: (String, Int) -> Void
+    let onEditSession: (String) -> Void
 
     var body: some View {
         let drawn = row.drawn
@@ -102,6 +105,11 @@ private struct DashboardQuietChip: View {
                 )
                 .onTapGesture { onClick(row.id, 1) }
                 .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(row.id, 2) })
+                .contextMenu {
+                    Button("Edit Session…") {
+                        onEditSession(row.id)
+                    }
+                }
         }
         .background {
             if let scroller {

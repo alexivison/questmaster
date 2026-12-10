@@ -539,7 +539,7 @@ public final class DashboardStore {
         if next != page {
             page = next
         }
-        navigator.update(rows: next.navRows, attachedSessionID: landingOnFirst ? nil : attachedSessionID)
+        navigator.update(rows: next.navRows, attachedSessionID: landingOnFirst ? nil : attachedSessionID, neighbourOnLoss: !landingOnFirst)
         // The selected master may have said something new since its conversation or whole message was read. Asked before the pane is made,
         // so a master waiting for its first conversation shows its Log's skeleton from the first frame.
         requestReadsIfNeeded()

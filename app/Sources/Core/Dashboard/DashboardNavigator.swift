@@ -64,6 +64,9 @@ public enum DashboardKeyAction: Equatable, Sendable {
     /// Return on a project's row in the sidebar: filter the list to that project, or clear the filter when it is the active one.
     /// `DashboardStore.handle` acts on it. A click does the same through `DashboardStore.clickSidebar`.
     case toggleProjectFilter(String)
+    /// `e`, `E`, `d` or `y` on the cursor's row: the tracker's session action on that session (`WorkerLogSessionAction`). The App runs it, as it
+    /// runs the Worker Log's, so the sheets, the delete confirmation and its recovery are the tracker's own.
+    case sessionAction(WorkerLogSessionAction, String)
 }
 
 /// How the page looks at its cursor, from one place: the row under it, and the panel its group stands on. The cursor is a pure cursor
@@ -140,8 +143,9 @@ public final class DashboardNavigator {
     @ObservationIgnored private var keys = ListKeyResolver()
     @ObservationIgnored private var scrollSerial = 0
 
-    /// The sessions list's keys: the shared moves (j, k and the arrows, `gg`, `G`) and Return.
-    static let sessionKeys: ListCapabilities = [.opensOnReturn]
+    /// The sessions list's keys: the shared moves (j, k and the arrows, `gg`, `G`), Return, and the tracker's session keys (`e`, `E`, `d`, `y`),
+    /// which act on the row the cursor is on. Not ⌃j and ⌃k: the page's own chords move the cursor.
+    static let sessionKeys: ListCapabilities = [.opensOnReturn, .edit, .editRepo, .delete, .copyID]
     /// The detail pane scrolls under the shared moves and takes nothing else.
     static let paneKeys: ListCapabilities = []
     /// The sidebar's keys: the shared moves and Return, which opens a project or jumps to an Attention row's master.
@@ -194,12 +198,19 @@ public final class DashboardNavigator {
         cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
     }
 
-    /// The page was rebuilt: the cursor stays on its row while that row is listed, else it lands as on opening.
-    public func update(rows: [DashboardNavRow], attachedSessionID: String?) {
+    /// The page was rebuilt: the cursor stays on its row while that row is listed. A row that left (deleted) hands the cursor to its neighbour
+    /// (`DashboardCursorRecovery`) when `neighbourOnLoss`; else, or with none to hand it to, it lands as on opening.
+    public func update(rows: [DashboardNavRow], attachedSessionID: String?, neighbourOnLoss: Bool = false) {
+        let before = self.rows
         self.rows = rows
-        if cursorID.map(rowIDs.contains) != true {
-            cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
+        guard let lost = cursorID, !rowIDs.contains(lost) else {
+            if cursorID == nil {
+                cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
+            }
+            return
         }
+        let neighbour = neighbourOnLoss ? DashboardCursorRecovery.neighbour(of: lost, before: before, listed: Set(rowIDs)) : nil
+        cursorID = neighbour ?? Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
     }
 
     /// The sidebar's stops changed: the cursor stays on its stop while that is listed, else it lands on the first. With no stops the keys
@@ -444,7 +455,11 @@ public final class DashboardNavigator {
             cursorID = rows.last { $0.isMaster }?.id ?? rowIDs.last ?? cursorID
         case .open?:
             return cursorID.map(DashboardKeyAction.jump) ?? .none
-        default:
+        case let command?:
+            if let action = WorkerLogSessionAction(command), let id = cursorID {
+                return .sessionAction(action, id)
+            }
+        case nil:
             break
         }
         return .none
