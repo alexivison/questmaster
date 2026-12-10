@@ -795,6 +795,16 @@ struct DashboardTests {
         expect(open == [.revealGroup(first: "m2", last: "w3")], "opening on a restored lower worker reveals its whole group, got \(open)")
         expect(opened.revealIntent() == .revealGroup(first: "m2", last: "w3"), "and the page can ask for it again when it appears")
         expect(DashboardScrollAnchor.intent(from: nil, to: nil, rows: []) == nil, "no row, no scroll")
+        // Keys that come back to the list show the cursor's group, which the user may have scrolled away meanwhile.
+        let back = navigator(["m1", "w1", "m2", "w2"])
+        back.select("w2")
+        var returned: [DashboardScrollIntent] = []
+        back.onScrollAnchor = { returned.append($0) }
+        back.focus(.detail)
+        back.moveArea(.left)
+        expect(back.area == .sessions && returned == [.revealGroup(first: "m2", last: "w2")], "⇧⌘H back to the list reveals the cursor's group, got \(returned)")
+        back.moveArea(.right)
+        expect(returned.count == 1, "leaving the list reveals nothing, got \(returned)")
     }
 
     /// Where the list scrolls to show a group: nowhere when it is in view, the least that shows it, and its top at the top when it is taller.
@@ -1008,6 +1018,17 @@ struct DashboardTests {
         _ = store.handle(key("f"))
         expect(store.handle(key(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "Esc closes an open menu before it leaves the page")
         expect(store.handle(key(nil, keyCode: 53)) == .leave, "and leaves once it is closed")
+        _ = store.sync(repos: group(masters: ["m", "n"], workers: []), isVisible: true)
+        _ = store.handle(key("f"))
+        expect(store.handle(key("j")) == .none && store.filterMenu.cursor == 1, "j moves the open menu's cursor")
+        expect(store.navigator.cursorID == "m", "and not the list's")
+        expect(store.handle(key("k")) == .none && store.filterMenu.cursor == 0, "k moves it back")
+        let first = WorkerLogAction.allCases[0]
+        let ticked = store.actions.contains(first)
+        expect(store.handle(key(nil, keyCode: 36)) == .none && store.actions.contains(first) != ticked, "Return ticks the menu's row")
+        _ = store.handle(key(nil, keyCode: 36))
+        expect(store.handle(key("f")) == .none && !store.filterMenu.isOpen, "f closes the open menu")
+        expect(store.handle(key("j")) == .none && store.navigator.cursorID == "n", "with it closed, j moves the list again")
         let nav = navigator(["m1"])
         expect(nav.handle(key("f")) == .toggleFilter, "the navigator reports f for the store")
         nav.focus(.detail)
