@@ -35,6 +35,13 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-32345678", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-other.png")
         render(dashboardPreviewView(designRows: true, v10: true, part: .plates), size: CGSize(width: DashboardLayout.paneWidth, height: 260), to: "\(outputDir)/dashboard-v10-plates.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1155), to: "\(outputDir)/dashboard-v10-pane.png")
+        // The pane while the cursor has not rested (the plate and pull requests are the session's, the Log a skeleton), and settled.
+        let settleSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneLogPhase: .settling, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-skeleton.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-settled.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", designChat: true, designRows: true, v10: true, paneLogPhase: .settling, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-worker-skeleton.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", designChat: true, designRows: true, v10: true, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-worker-settled.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneLogPhase: .awaitingConversation, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-awaiting.png")
         // The page opened on a row far down a long list: the selected group stands whole in the viewport.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-v10-reopen") == true {
             let shown = try? DashboardScrollFixture.reopen(groups: 16, workers: 4, rows: [59, 43], snapshotTo: "\(outputDir)/dashboard-v10-reopen.png")

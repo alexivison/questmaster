@@ -15,6 +15,13 @@ public enum DashboardArea: Equatable, Sendable {
     public static let column: [DashboardArea] = [.detail]
 }
 
+/// What moved the cursor: a key (j, k, gg, G, l, h on the list, or ⇧⌘J/K), which a held key repeats, or a jump (a click, an Attention row, the page
+/// opening, a rebuild landing it, any programmatic select). `DashboardPaneSettle` decides what the pane does with each.
+public enum DashboardCursorMove: Equatable, Sendable {
+    case key
+    case jump
+}
+
 /// One stop of the sessions list as the navigator sees it: its id, whether it is a master's row, and the group it stands in (its master's id).
 public struct DashboardNavRow: Equatable {
     public let id: String
@@ -107,6 +114,8 @@ public final class DashboardNavigator {
             }
         }
     }
+    /// What moved the cursor last; the store reads it when told the cursor changed.
+    public private(set) var lastMove = DashboardCursorMove.jump
     /// Counts openings, so the list scrolls to the cursor when the page opens even if the cursor did not move.
     public private(set) var openCount = 0
     /// The last scroll the pane's keys asked for.
@@ -239,6 +248,8 @@ public final class DashboardNavigator {
     /// wherever the cursor is (a worker's row steps to the master before it). `.up` is the previous master and `.down` the next.
     public func moveMaster(_ direction: NavigationDirection) {
         keys.reset()
+        lastMove = .key
+        defer { lastMove = .jump }
         guard direction == .up || direction == .down else {
             return
         }
@@ -345,6 +356,9 @@ public final class DashboardNavigator {
         case .sidebar:
             return handleSidebar(press)
         case .sessions:
+            // Whatever the list's keys do to the cursor is a key move; nothing else on the page is.
+            lastMove = .key
+            defer { lastMove = .jump }
             return handleRows(press)
         case .detail:
             return handlePane(press)

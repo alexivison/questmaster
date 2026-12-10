@@ -357,26 +357,25 @@ struct DashboardPaneView: View {
     private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
         DashboardPaneColumn(viewportHeight: viewportHeight) {
             pullRequestSection(pane)
-            switch pane.body {
-            case .conversation(let chat):
-                let portrait = pane.row.drawn.portrait
+            if pane.logPhase != .ready {
+                // The cursor has not rested, or the master's conversation is still on its way: the Log is a ghost, not built.
                 DashboardSectionHeader(title: "Log").columnRole(.logHeader)
-                DashboardLogArea {
-                    VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
-                        ForEach(chat.items) { item in
-                            DashboardChatEntryView(item: item, portrait: portrait)
-                                .equatable()
-                        }
-                    }
-                }
-                .columnRole(.logBody)
-            case .workerLog(let lines) where !lines.isEmpty:
-                DashboardSectionHeader(title: "Log").columnRole(.logHeader)
-                // The Worker Log's own rows: its spacing, padding and time column, every line in full, at the Battle Report's size.
-                DashboardLogArea { WorkerChatRows(lines: lines, style: .dashboard) }
+                DashboardLogSkeleton(isChat: pane.isMaster)
                     .columnRole(.logBody)
-            default:
-                bodySection(pane)
+            } else {
+                switch pane.body {
+                case .conversation(let chat):
+                    DashboardSectionHeader(title: "Log").columnRole(.logHeader)
+                    DashboardChatLogArea(items: chat.items, portrait: pane.row.drawn.portrait)
+                        .columnRole(.logBody)
+                case .workerLog(let lines) where !lines.isEmpty:
+                    DashboardSectionHeader(title: "Log").columnRole(.logHeader)
+                    // The Worker Log's own rows: its spacing, padding and time column, every line in full, at the Battle Report's size.
+                    DashboardLogArea { WorkerChatRows(lines: lines, style: .dashboard) }
+                        .columnRole(.logBody)
+                default:
+                    bodySection(pane)
+                }
             }
         }
     }

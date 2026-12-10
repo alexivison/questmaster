@@ -200,6 +200,19 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     `DashboardPlainText.paragraphs`; upright or italic and dim by the same rule as the row's snippet, `DashboardPaneMessage.isFinal`);
   - a worker: *Pull Requests*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following
     the Action ticks; drawn by the Worker Log's own `WorkerChatRows` at the Dashboard's 11pt `WorkerChatLineStyle.dashboard`, every line in full).
+  **The pane settles** (decided 2026-12-10, after a held j/k through the list ran slow: a move to another master built all 20 Markdown entries of the Log, about 870 of its 1,284 Mi). The cursor and the row's highlight always
+  move at once, and so do the pane's cheap parts: the plate, the state line, the pull requests, the message field and its figure. The Log is a skeleton
+  (`DashboardLogSkeleton`, ghost `SkeletonBar`s in the Log's own shapes, breathing in `SkeletonPulse`) until the cursor has rested for `DashboardPaneSettle.delay`
+  (120 ms: longer than a held key's repeat gap, 30 to 90 ms, so a held key never builds a Log it would drop). Only a **key move** waits (`DashboardCursorMove.key`: j, k, gg, G, l, h on the list, ⇧⌘J/K; the navigator's
+  `lastMove` says which, `DashboardPaneSettle.settles(after:)` decides); a **jump** (a click, an Attention row, the page opening, a cursor landing again after a rebuild, any select) settles at once and cancels a settle that was waiting.
+  `DashboardStore.cursorMoved` schedules the settle (`scheduleAfter`, one generation per press, so only the last counts), `settle()` runs it. While unsettled the pane is the cursor's session with no Log
+  (`DashboardPane.settling`, `logPhase == .settling`) and **nothing is read** for it: the conversation and whole-message reads wait for the settle, so a held key reads nothing for the sessions it passes. The pane is always
+  one session's: its plate and its Log never belong to two, so `i` (the message field) and a send target the cursor's session, which is the one the plate names (`composeSessionID`). A master's `showsChat` is true while its Log is a skeleton, so the field does not change with it.
+  **A master waiting for its first conversation** shows the same skeleton (`DashboardLogPhase.awaitingConversation`: its first read is out and nothing is held, `DashboardConversationCache.isAwaiting`), not the latest message it falls back on. A conversation that is truly empty, a failed read,
+  a daemon without the method and a master with entries held (a newer read in flight) are not waiting; they show what the pane has. The figure beside the field needs no skeleton: until its art is decoded the slot is empty.
+  **The Log fills in two steps** (`DashboardChatLogArea`, Core `DashboardChatFill`). The Log opens pinned to its bottom, so the first step builds the newest entries that fill its room (heights estimated low from the text, `firstStepCount(of:room:)`: one entry more than needed at worst),
+  and the older ones follow on the next run-loop turn, above them. The stack stays a plain one with exact heights. The follower (`WorkerChatBottomFollower`) is told by the Log's own `revision` and `trimCount` that the content grew above its bottom, so it pins without a glide and
+  nothing on screen moves (`testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom`). The column is keyed by session, so a second step that was due for a session the cursor has left is dropped with it.
   The Log scrolls (`DashboardLogArea`: a `ListScrollView` inside the pane's own, whose column gives it the room left): it opens at the bottom, the
   newest entry just above the message field, with few entries leaving the room above empty, and stays pinned to the bottom as entries arrive or the
   live one is replaced (`WorkerChatBottomFollower`, the Worker Log's; no lazy stack, so wrapped heights are exact). Once the user scrolls up it holds that place

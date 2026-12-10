@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -199,14 +199,22 @@ extension RenderPreview {
             case .held, .failed: "Retry the deploy now."
             }
         }
-        let pane = cursorEntry.map {
-            DashboardPane.make(
-                entry: $0, workerLines: $0.row.kind == .worker ? workerFeed($0.id) : [],
-                group: $0.row.kind == .master ? groups.first { $0.id == cursorEntry?.groupID } : nil,
-                conversation: $0.row.kind == .master ? conversation : [],
-                pending: $0.row.kind == .master ? pendingSends.enumerated().map { DashboardPendingSend(id: $0.offset, text: pendingText($0.element), at: now.addingTimeInterval(-Double(pendingSends.count - $0.offset) * 20), state: $0.element) } : [],
+        let pane = cursorEntry.map { entry -> DashboardPane in
+            if paneLogPhase == .settling {
+                return DashboardPane.settling(entry: entry, group: entry.row.kind == .master ? groups.first { $0.id == entry.groupID } : nil)
+            }
+            let isMaster = entry.row.kind == .master
+            let sends = pendingSends.enumerated().map {
+                DashboardPendingSend(id: $0.offset, text: pendingText($0.element), at: now.addingTimeInterval(-Double(pendingSends.count - $0.offset) * 20), state: $0.element)
+            }
+            let made = DashboardPane.make(
+                entry: entry, workerLines: isMaster ? [] : workerFeed(entry.id),
+                group: isMaster ? groups.first { $0.id == entry.groupID } : nil,
+                conversation: isMaster ? conversation : [],
+                pending: isMaster ? sends : [],
                 calendar: calendar
             )
+            return paneLogPhase == .ready ? made : made.with(logPhase: paneLogPhase)
         }
         // The message field: the draft of the selected session, and the reply to a send of it.
         let compose = DashboardCompose()

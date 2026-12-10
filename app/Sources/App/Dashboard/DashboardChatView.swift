@@ -213,3 +213,116 @@ enum DashboardChatDesign {
             }
     }
 }
+
+/// A master's chat in the Log, filled in two steps (`DashboardChatFill`). The Log opens pinned to its bottom, so the first step builds the
+/// newest entries that fill its room, and the older ones follow on the next run-loop turn, above them. The stack stays a plain one, so the
+/// heights are exact; the follower is told the older entries are content added above the bottom, so it pins to the bottom without a glide and
+/// the entries on screen do not move. A pane for another session is another view (`DashboardPaneView` keys its column by session), so a step
+/// that was still to come for a session the cursor has left is dropped with it.
+struct DashboardChatLogArea: View {
+    let items: [DashboardChatItem]
+    let portrait: SessionPortrait?
+    @State private var showsAll = false
+
+    var body: some View {
+        DashboardLogArea(revision: showsAll ? 1 : 0, trimCount: showsAll ? 1 : 0) { room in
+            let count = showsAll ? items.count : DashboardChatFill.firstStepCount(of: items, room: Double(room))
+            VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
+                ForEach(items.suffix(count)) { item in
+                    DashboardChatEntryView(item: item, portrait: portrait)
+                        .equatable()
+                }
+            }
+            .onAppear {
+                if count < items.count {
+                    DispatchQueue.main.async { showsAll = true }
+                }
+            }
+        }
+    }
+}
+
+/// The Log's ghost while it cannot show yet: a master's chat as the entries it will hold, a worker's as lines with a time column, each bar a
+/// `SkeletonBar`, standing at the Log's foot where its entries will, breathing together (`SkeletonPulse`). It builds nothing of the real Log, so
+/// a held key pays for these few bars and not for the entries.
+struct DashboardLogSkeleton: View {
+    let isChat: Bool
+
+    var body: some View {
+        SkeletonPulse(from: DashboardLayout.logSkeletonPulseFrom, to: DashboardLayout.logSkeletonPulseTo) {
+            Group {
+                if isChat {
+                    chatGhost
+                } else {
+                    workerGhost
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+    }
+
+    private func bars(_ widths: [CGFloat]) -> some View {
+        VStack(alignment: .leading, spacing: DashboardLayout.logSkeletonLineGap) {
+            ForEach(Array(widths.enumerated()), id: \.offset) { _, width in
+                SkeletonBar(width: width, height: DashboardLayout.logSkeletonBarHeight)
+            }
+        }
+    }
+
+    private var avatar: some View {
+        Circle()
+            .fill(AppPalette.item.swiftUI)
+            .overlay(Circle().strokeBorder(AppPalette.line.swiftUI, lineWidth: Token.Size.divider))
+            .frame(width: DashboardLayout.chatAvatarDiameter, height: DashboardLayout.chatAvatarDiameter)
+    }
+
+    private var timeLine: some View {
+        HStack(spacing: DashboardLayout.chatAgentTimeGap) {
+            avatar
+            SkeletonBar(width: DashboardLayout.logSkeletonTimeWidth, height: DashboardLayout.logSkeletonBarHeight)
+        }
+    }
+
+    private var agentEntry: some View {
+        VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
+            bars(DashboardLayout.logSkeletonAgentLines)
+                .padding(.horizontal, DashboardLayout.chatTextInset)
+            timeLine
+        }
+    }
+
+    private var userEntry: some View {
+        VStack(alignment: .trailing, spacing: DashboardLayout.chatLineGap) {
+            bars(DashboardLayout.logSkeletonUserLines)
+                .padding(DashboardLayout.chatBubblePadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
+                        .fill(AppPalette.item.swiftUI)
+                )
+            HStack(spacing: DashboardLayout.chatMetaGap) {
+                SkeletonBar(width: DashboardLayout.logSkeletonTimeWidth, height: DashboardLayout.logSkeletonBarHeight)
+                avatar
+            }
+        }
+    }
+
+    private var chatGhost: some View {
+        VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
+            agentEntry
+            userEntry
+            agentEntry
+        }
+    }
+
+    private var workerGhost: some View {
+        VStack(alignment: .leading, spacing: DashboardLayout.logSkeletonLineGap) {
+            ForEach(Array(DashboardLayout.logSkeletonWorkerLines.enumerated()), id: \.offset) { _, width in
+                HStack(spacing: DashboardLayout.chatMetaGap) {
+                    SkeletonBar(width: DashboardLayout.logSkeletonTimeWidth, height: DashboardLayout.logSkeletonBarHeight)
+                    SkeletonBar(width: width, height: DashboardLayout.logSkeletonBarHeight)
+                }
+            }
+        }
+    }
+}

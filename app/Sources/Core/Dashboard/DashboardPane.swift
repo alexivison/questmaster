@@ -24,6 +24,17 @@ public enum DashboardPaneBody: Equatable {
     case workerLog([WorkerChatLine])
 }
 
+/// Whether the pane's Log can be drawn yet. Until it can, the pane shows a skeleton in its place and everything above it (the plate, the
+/// state line, the pull requests) is already the selected session's.
+public enum DashboardLogPhase: Equatable {
+    /// The Log's entries show.
+    case ready
+    /// The cursor moved by a key and has not rested (`DashboardPaneSettle`): the Log is not built until it does.
+    case settling
+    /// A master's first read of its conversation is out and nothing is held yet.
+    case awaitingConversation
+}
+
 /// The detail pane: the session the keyboard cursor is on, what it shows by kind, and the pull requests it owns. The pane follows the
 /// cursor and never the pointer. The App draws it and decides nothing.
 public struct DashboardPane: Equatable {
@@ -33,26 +44,45 @@ public struct DashboardPane: Equatable {
     /// The pull requests the pane lists: a master's pane lists every one of its group (its own and its workers'), each tagged with the session
     /// whose it is, in the Watcher's order; a worker's pane lists its own, untagged.
     public let pullRequests: [PullRequestDisplayRow]
+    public let logPhase: DashboardLogPhase
 
     /// A worker's pane keeps this many of its newest lines at most (the store reads `WorkerChatStore.recentRecordLimit` records).
     public static let workerLineLimit = 40
 
-    public init(entry: DashboardRowEntry, body: DashboardPaneBody, pullRequests: [PullRequestDisplayRow]) {
+    public init(entry: DashboardRowEntry, body: DashboardPaneBody, pullRequests: [PullRequestDisplayRow], logPhase: DashboardLogPhase = .ready) {
         self.entry = entry
         self.body = body
         self.pullRequests = pullRequests
+        self.logPhase = logPhase
     }
 
     public var row: DashboardRow { entry.row }
     public var isMaster: Bool { row.kind == .master }
-    /// Whether the pane shows a chat: its sends' outcomes are bubbles' marks, so the message field has no status line of its own.
+    /// Whether the pane shows a chat: its sends' outcomes are bubbles' marks, so the message field has no status line of its own. A master
+    /// whose Log is not drawn yet (settling, or its conversation on the way) is one, so the field does not change with it.
     public var showsChat: Bool {
         if case .conversation = body {
             return true
         }
-        return false
+        return isMaster && logPhase != .ready
     }
     public var pullRequestCount: Int { pullRequests.count }
+
+    /// The pane for `entry` while its cursor has not rested: the cheap parts, the session's own, and no Log. Nothing is built for it, so a
+    /// pane made again for each press of a held key costs next to nothing.
+    public static func settling(entry: DashboardRowEntry, group: DashboardGroup? = nil) -> DashboardPane {
+        switch entry.row.kind {
+        case .master:
+            return DashboardPane(entry: entry, body: .message(nil), pullRequests: group?.allPullRequests ?? entry.row.pullRequests, logPhase: .settling)
+        case .worker:
+            return DashboardPane(entry: entry, body: .workerLog([]), pullRequests: entry.row.pullRequests, logPhase: .settling)
+        }
+    }
+
+    /// The same pane with its Log's phase set (a master whose conversation is still to come).
+    public func with(logPhase: DashboardLogPhase) -> DashboardPane {
+        DashboardPane(entry: entry, body: body, pullRequests: pullRequests, logPhase: logPhase)
+    }
 
     /// The pane for `entry`: a master shows its `conversation` once it has one, else its latest message (`fullMessage` when the daemon has
     /// sent the whole one), and the pull requests of its whole `group`; a worker the `workerLines` it was given (the store reads them). A master's `pending` are
