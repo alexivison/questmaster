@@ -264,7 +264,7 @@ struct DashboardRowDrawnTests {
 
         notified = watch(store)
         store.compose.setDraft("next", for: "m")
-        _ = store.send()
+        store.send()
         expect(notified.pane, "a send's pending bubble makes it again")
         expect(store.pane?.body.chatItemCount == 2, "with the bubble in the chat")
     }
