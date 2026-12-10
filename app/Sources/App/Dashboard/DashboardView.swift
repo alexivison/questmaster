@@ -301,7 +301,7 @@ struct DashboardPaneView: View {
                     }
                     // Another selection starts at the top.
                     .id(pane.entry.id)
-                    DashboardComposeView(sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose)
+                    DashboardComposeRow(portrait: pane.row.drawn.portrait, sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose)
                 }
                 .padding(DashboardLayout.paneInset)
             } else {

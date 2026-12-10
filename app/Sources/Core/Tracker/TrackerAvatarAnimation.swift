@@ -439,6 +439,20 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         poses[pose]
     }
 
+    /// The art files, by name without the extension, of the figure at rest: the still and each breathing frame of a layered idle, or each
+    /// frame of a looping idle's character track. Fidget frames and effect layers are left out: they draw past the figure's rest.
+    public var idleRestFrameNames: [String] {
+        let base = TrackerAvatarPose.idle.resourceName
+        var names: [String]
+        if let loop = poses[.idle]?.loop {
+            names = loop.character.steps.map { "\(base)-f\($0.frame)" }
+        } else {
+            names = ["\(base)-f1"] + (idle?.breathing?.frames ?? []).map { ($0.file as NSString).deletingPathExtension }
+        }
+        var seen: Set<String> = []
+        return names.filter { seen.insert($0).inserted }
+    }
+
     /// How long a one-shot plays: its `once` block's length. Zero for a pose that doesn't play once.
     public func onceSeconds(for pose: TrackerAvatarPose) -> TimeInterval {
         poses[pose]?.once?.seconds ?? 0
@@ -879,7 +893,12 @@ public struct TrackerAvatarCatalog: Sendable {
 
     /// The art the session's avatar draws from, when it has any: a master's class art, or a worker's familiar.
     public func art(for session: TrackerSession?) -> TrackerAvatarArtKey? {
-        guard let session, let portrait = SessionPortrait(session: session) else {
+        art(for: session.flatMap { SessionPortrait(session: $0) })
+    }
+
+    /// The art a session's portrait draws from: its class's for a master, its master's class's familiar for a worker.
+    public func art(for portrait: SessionPortrait?) -> TrackerAvatarArtKey? {
+        guard let portrait else {
             return nil
         }
         let key: TrackerAvatarArtKey

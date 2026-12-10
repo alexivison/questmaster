@@ -162,6 +162,7 @@ enum LogicSelfTests {
         ("testTheBundledIdleFiguresSetTheSlot", testTheBundledIdleFiguresSetTheSlot),
         ("testEveryBundledFamiliarFitsTheSlot", testEveryBundledFamiliarFitsTheSlot),
         ("testAWorkerAvatarDrawsItsFamiliar", testAWorkerAvatarDrawsItsFamiliar),
+        ("testTheDashboardFigureSwapsArtInPlaceAndIdlesOnlyWhileItsPageShows", testTheDashboardFigureSwapsArtInPlaceAndIdlesOnlyWhileItsPageShows),
         ("testAPrefetchedPoseIsDecodedBeforeASwitchShowsIt", testAPrefetchedPoseIsDecodedBeforeASwitchShowsIt),
         ("testAvatarCacheBoundsCompanySizesAndKeepsWarmSwitches", testAvatarCacheBoundsCompanySizesAndKeepsWarmSwitches),
         ("testCompanyPrefetchPrioritizesAttachedWork", testCompanyPrefetchPrioritizesAttachedWork),
@@ -431,6 +432,11 @@ enum LogicSelfTests {
                 fputs("Render cost benchmark failed: \(error)\n", stderr)
                 exit(1)
             }
+        }
+
+        if ProcessInfo.processInfo.environment["QUESTMASTER_DASHBOARD_FIGURE_BENCHMARK"] == "1" {
+            DashboardFigureBenchmark.run()
+            exit(0)
         }
 
         if ProcessInfo.processInfo.environment["QUESTMASTER_EVENT_COST_BENCHMARK"] == "1" {
@@ -3056,6 +3062,59 @@ enum LogicSelfTests {
             let figure = footRow - top + 1
             try expect(CGFloat(figure) <= slot.height, "the \(classID)'s familiar should fit the slot's height, got \(figure) px above its sole")
         }
+    }
+
+    /// The Battle Report's figure: a new selection swaps the sprites (the tracker's own instances, so the decoded frames are shared) and the
+    /// same art again changes nothing. While its page is hidden it has no fidget timer and its view no blink, and it picks both up on show.
+    @MainActor
+    private static func testTheDashboardFigureSwapsArtInPlaceAndIdlesOnlyWhileItsPageShows() throws {
+        let reduces = Motion.reducesMotion
+        Motion.reducesMotion = { false }
+        defer { Motion.reducesMotion = reduces }
+        let druid = TrackerAvatarArtKey(kind: .master, classID: "druid")
+        let paladin = TrackerAvatarArtKey(kind: .master, classID: "paladin")
+        let familiar = TrackerAvatarArtKey(kind: .familiar, classID: "druid")
+        guard let druidSprites = TrackerAvatarLibrary.sprites[druid], let paladinSprites = TrackerAvatarLibrary.sprites[paladin] else {
+            throw TestFailure("the druid's and the paladin's sprites should load")
+        }
+        let stage = DashboardFigureStage()
+        stage.select(druid)
+        try expect(stage.sprites === druidSprites, "the figure should draw the tracker's own druid sprites, so the decoded frames are shared")
+        try expect(!druidSprites.availableFidgets.isEmpty && stage.hasTimer, "the druid idles with a fidget due, so the stage waits on a timer")
+        stage.select(druid)
+        try expect(stage.sprites === druidSprites && stage.hasTimer, "the same art again should change nothing")
+
+        stage.setActive(false)
+        try expect(!stage.hasTimer && stage.fidget == nil, "a hidden page's figure should hold no timer and no fidget")
+        stage.select(paladin)
+        try expect(stage.sprites === paladinSprites && !stage.hasTimer, "a selection while hidden swaps the art and starts no timer")
+        stage.setActive(true)
+        try expect(stage.hasTimer == !paladinSprites.availableFidgets.isEmpty, "showing the page again should start the fidget clock for the new art")
+
+        stage.select(familiar)
+        try expect(stage.sprites?.kind == .familiar && !stage.hasTimer, "a worker's familiar has no fidgets, so no timer")
+        stage.select(nil)
+        try expect(stage.sprites == nil && stage.fidget == nil, "a session with no art shows nothing")
+
+        // The view: a paused figure schedules no blink, and a shown one does.
+        let size = CGSize(width: 80, height: 80)
+        let folder = try syntheticLayeredIdleFolder(eyes: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        guard let eyes = TrackerAvatarSprites(classID: "synthetic", folder: folder) else {
+            throw TestFailure("a still idle with legacy eye metadata should read")
+        }
+        let window = HeadlessWindow(size: size)
+        let avatar = TrackerAvatarView(frame: NSRect(origin: .zero, size: size))
+        avatar.sprites = eyes
+        window.contentView = avatar
+        window.show()
+        avatar.isPaused = true
+        avatar.configure(pose: .idle, beat: 0, finish: nil, reduceMotion: false)
+        try expect(!avatar.isBlinkScheduled, "a paused figure should schedule no blink")
+        avatar.isPaused = false
+        try expect(avatar.isBlinkScheduled, "a figure whose page shows again should blink again")
+        avatar.isPaused = true
+        try expect(!avatar.isBlinkScheduled, "hiding the page should cancel the blink at once")
     }
 
     /// A worker's avatar draws its master's class's familiar from its own folder, and a master draws its class's art. A worker carries its

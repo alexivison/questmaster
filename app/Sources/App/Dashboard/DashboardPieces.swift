@@ -617,6 +617,8 @@ struct DashboardComposeView: View {
     /// Whether the pane's chat carries the send's outcome (its bubble's mark), so the field has no status line of its own.
     let chatShowsOutcome: Bool
     let binding: DashboardComposeBinding
+    /// The field's height: `DashboardLayout.composeHeight`, or the slot's when a figure stands beside it (`DashboardComposeRow`).
+    var fieldHeight = DashboardLayout.composeHeight
 
     var body: some View {
         let compose = binding.compose
@@ -661,7 +663,7 @@ struct DashboardComposeView: View {
                 .padding(.horizontal, DashboardLayout.composeSendInset)
                 .padding(.vertical, DashboardLayout.composeSendVerticalInset)
             }
-            .frame(height: DashboardLayout.composeHeight)
+            .frame(height: fieldHeight)
         }
         .padding(.bottom, DashboardLayout.composeBottomInset)
     }

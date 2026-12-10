@@ -78,11 +78,26 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   under the same rules. A click on a PR opens it in the browser. Everything else is watching. The page was watch-only until 2026-12-08, when the
   user reversed it (qst-1796712073): the field sends one message at a time, it is not a chat, and replies show in the pane as they arrive.
 - **Message field** (`DashboardComposeView` in `DashboardPieces.swift` over the shared `FormTextArea`; Core `DashboardCompose`, `DashboardStore.compose`).
-  At the foot of the detail pane, for a master and a worker alike: a multi-line box 120 high (`DashboardLayout.composeHeight`; the user asked for a taller field, 2026-12-09, the v6 design's 100 being older), the placeholder
+  At the foot of the detail pane, for a master and a worker alike: a multi-line box as tall as the figure's slot (below; `DashboardLayout.composeHeight`, 120, is only the height with no figure art; the user asked for a taller field, 2026-12-09, the v6 design's 100 being older), the placeholder
   `Send a message to the session...`, the quill (`castEditQuill`, a `ChromeIconButton`) at the right end of a transparent strip along the field's
   bottom (`FormTextArea.toolbarHeight`, `DashboardLayout.composeToolbarHeight`: the quill's height and 5 above and below it, so 30 in all; the quill stands 10 from the right edge). The strip is inside the
   border and has no fill or divider; the text and its scrolling end above it, so nothing runs under the quill. The field sits 20 in from the pane
   frame's sides (the pane's padding) and 25 above its bottom edge (`composeBottomInset` on top of the padding), as the design draws it. It sends to the session the pane shows
+  *The figure* (decided 2026-12-10; `DashboardComposeRow`, `DashboardFigure`, `DashboardFigureStage` in `DashboardFigure.swift`; Core `DashboardFigureSlot`).
+  The selected session's class figure stands to the field's left, idle only: breathing, blink, fidgets and idle effects, no cues (the cue detector follows the
+  attached master, and is not wired to the pane's selection). A master shows its class's art; a worker its master's class's familiar, as the tracker's slot
+  does (`TrackerAvatarCatalog.art(for: SessionPortrait?)`). Its pixel is the Small preset's (`TrackerSpriteSize.small`: a master 1 pt to an art pixel, a familiar half
+  of that, whole backing pixels), whatever the tracker's own size setting. *The slot is fixed*: one width and height for every class and both kinds, so the field's
+  left edge and height never move with the selection. Core measures nothing itself: each class's rest figure (the still and the breathing frames, or an authored idle
+  loop's frames: `TrackerAvatarAnimation.idleRestFrameNames`; fidgets and effects are left out) is read from its PNGs once (`TrackerAvatarSprites.restExtent`, warmed
+  off the main thread at launch by `DashboardFigureLibrary.warm()`, measured on the spot if the page shows first), as how far it reaches left and right of its body
+  column (`body_column`, the same anchor the tracker centres on) and up from its sole. The slot is twice the longest reach either side of the body, so a figure
+  centred on its body never leaves it (a staff on one side widens the slot, never shifts the body: the necromancer's sets the width, 150), and as tall as the tallest
+  figure, each rounded up to 5. The field takes the rest of the pane's content width beside the slot and `DashboardFigureLayout.gap` (360 of the 520). Every figure
+  is centred on its body in the slot with its soles on the field's bottom edge (the field's bottom inset sits below both). The figure is a `TrackerAvatar` (the avatar's
+  `CAKeyframeAnimation` rigs over the tracker's decoded frames in `TrackerAvatarLibrary.sprites`: a selection swaps the sprites in place, so a class decodes once), takes no clicks, and
+  its effects and fidgets draw past the slot unclipped. *It costs nothing while the page is hidden*: the view reads `pageVisibility` and `TrackerAvatarView.isPaused`
+  stops its animations and blink, and `DashboardFigureStage.setActive(false)` drops the fidget timer; showing the page starts a fresh fidget gap.
   through `session.send` `{session_id, text}` (`ServeMutationRequests.sessionSend`; reply `{session_id, delivery, reason?}`, the contract fixtures
   `session_send_*.json`; the backend reads each TUI's screen before typing, `tmux-lifecycle` `references/keystroke-send.md`).
   - *Keys.* `i` (`Keymap.Action.composeMessage`) from the list (on a row or a pull request) or the pane puts the keys in the field

@@ -55,6 +55,17 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-turn-running.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-turn-ended.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-pane-turn-running.png")
+        // The figure beside the message field: a master of classes of different widths and a worker's familiar, the foot of the pane.
+        let figurePane = CGSize(width: DashboardLayout.paneWidth, height: 620)
+        for (name, id, classID) in [
+            ("cleric", "qm-12345678", "cleric"), ("druid", "qm-22345678", "druid"), ("barbarian", "qm-22345678", "barbarian"),
+            ("paladin", "qm-32345678", "paladin"), ("rogue", "qm-42345678", "rogue"), ("worker-druid", "qm-22345678-w1", "druid"),
+            ("worker-paladin", "qm-22345678-w1", "paladin"),
+        ] {
+            dashboardClassOverrides = [id: classID]
+            render(dashboardPreviewView(cursorRowID: id, part: .pane), size: figurePane, to: "\(outputDir)/dashboard-figure-\(name).png")
+        }
+        dashboardClassOverrides = [:]
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-pane-turn-ended.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-running.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-ended.png")
