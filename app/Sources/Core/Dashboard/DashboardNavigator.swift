@@ -98,10 +98,10 @@ public enum DashboardLook {
 /// wrapping at the ends, and `gg` and `G` go to the first and last master; l goes into the group's first worker (a master with none goes on
 /// to the pane). On a worker, j/k step over its group's workers: past the last, j goes to the next master, and before the first, k goes to
 /// the group's own master; h goes back to the master. Return jumps to the row; `f` opens the Action filter. ⇧⌘J and ⇧⌘K (`moveMaster`)
-/// step over the masters from anywhere. Sideways is otherwise a chain walked with h and l: from the sidebar l goes to the list; from a worker
-/// (or a master with no workers) l goes to the detail pane, h from a master back to the sidebar. h from the pane goes back to the row. In the
-/// pane j/k, the page keys and `gg`/`G` scroll it. Only h and l (and ⇧⌘H and ⇧⌘L, the direct jumps `moveArea`) move the keys between the
-/// list and the pane; j and k never do.
+/// step over the masters from anywhere. Between the three areas the keys move only with ⇧⌘H and ⇧⌘L (`moveArea`), as in the terminal view
+/// (decided 2026-12-10); h and l (and the arrows) never cross an area. In the list they are the tree's own moves, and where they would have
+/// crossed (l on a worker or a master with no workers, h on a master) they do nothing; in the sidebar and the pane they do nothing. In the
+/// pane j/k, the page keys and `gg`/`G` scroll it.
 ///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
@@ -216,15 +216,20 @@ public final class DashboardNavigator {
     }
 
     /// The terminal view's chords: ⇧⌘H and ⇧⌘L step the keys one area left or right (the sidebar, the sessions list, the right column's
-    /// panel that had them last), from anywhere on the page, and stay at the ends. ⇧⌘K and ⇧⌘J are `moveMaster`'s. The sidebar is skipped
-    /// while it has no stops.
+    /// panel that had them last), from anywhere on the page, and stay at the ends. They are the only way between areas. ⇧⌘K and ⇧⌘J are
+    /// `moveMaster`'s. The sidebar is skipped while it has no stops. From an Attention row, going right selects that row's master first, so the
+    /// list and the pane show it.
     public func moveArea(_ direction: NavigationDirection) {
         let from = composeOrigin ?? area
         switch (direction, from) {
         case (.left, .sidebar): break
         case (.left, .sessions): focus(.sidebar)
         case (.left, _): focus(.sessions)
-        case (.right, .sidebar): focus(.sessions)
+        case (.right, .sidebar):
+            if case .attention(let id)? = sidebarCursor, rowIDs.contains(id) {
+                cursorID = id
+            }
+            focus(.sessions)
         case (.right, _): focus(columnPanel)
         case (.up, _), (.down, _): break
         }
@@ -372,15 +377,8 @@ public final class DashboardNavigator {
     // MARK: - The sidebar
 
     private func handleSidebar(_ press: Keymap.KeyPress) -> DashboardKeyAction {
-        if Keymap.matches(press, .cycleRight) {
-            // On the way to the list: an Attention row brings its master's row along, so the list and the pane show it.
-            if case .attention(let id)? = sidebarCursor, rowIDs.contains(id) {
-                cursorID = id
-            }
-            focus(.sessions)
-            return .none
-        }
-        if Keymap.matches(press, .cycleLeft) {
+        if Keymap.matches(press, .cycleRight) || Keymap.matches(press, .cycleLeft) {
+            // Sideways is ⇧⌘H and ⇧⌘L only (`moveArea`).
             keys.reset()
             return .none
         }
@@ -427,8 +425,6 @@ public final class DashboardNavigator {
             keys.reset()
             if let worker = firstWorker(ofMasterAt: cursorIndex) {
                 cursorID = worker.id
-            } else {
-                focus(.detail)
             }
             return .none
         }
@@ -436,9 +432,6 @@ public final class DashboardNavigator {
             keys.reset()
             if let master = masterRow(ofWorkerAt: cursorIndex) {
                 cursorID = master.id
-            } else {
-                // The end of the chain, unless the sidebar has something to stand on.
-                focus(.sidebar)
             }
             return .none
         }
@@ -499,12 +492,8 @@ public final class DashboardNavigator {
         if Keymap.matches(press, .composeMessage) {
             return composeAction()
         }
-        if Keymap.matches(press, .cycleLeft) {
-            keys.reset()
-            area = .sessions
-            return .none
-        }
-        if Keymap.matches(press, .cycleRight) {
+        if Keymap.matches(press, .cycleLeft) || Keymap.matches(press, .cycleRight) {
+            // Back to the row is ⇧⌘H (`moveArea`).
             keys.reset()
             return .none
         }
