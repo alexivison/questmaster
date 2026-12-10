@@ -60,7 +60,7 @@ enum DashboardScrollFixture {
         for index in 0..<groupCount {
             let master = session("qm-\(1000 + index)", "Master \(index)", role: "master", state: index.isMultiple(of: 2) ? "working" : "idle")
             let workers = (0..<(index == groupCount - 1 ? lastGroupWorkers ?? workerCount : workerCount)).map {
-                session("qm-\(1000 + index)-w\($0)", "worker \($0)", role: "worker", parent: master.id, state: $0.isMultiple(of: 2) ? "working" : "done")
+                session("qm-\(1000 + index)-w\($0)", "worker \($0)", role: "worker", parent: master.id, state: "working")
             }
             let group = DashboardGroup(projectName: "Example", master: row(master, .master), workers: workers.map { row($0, .worker) })
             groups.append(group)

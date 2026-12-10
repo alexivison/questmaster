@@ -12763,7 +12763,7 @@ enum LogicSelfTests {
     @MainActor
     private static func testDashboardListScrollsWithoutDrawingRowsAgain() throws {
         let outcome = try DashboardScrollFixture.run(groups: 16, workers: 4)
-        try expect(outcome.rowCount == 64, "the fixture should list 64 items (a master, its two working workers and the quiet line of its two done ones, 16 times), got \(outcome.rowCount)")
+        try expect(outcome.rowCount == 80, "the fixture should list 80 rows (a master and four working workers, 16 times), got \(outcome.rowCount)")
         try expect(outcome.scrolledTo > 4 * outcome.viewportHeight, "the list should be taller than a few screens to scroll through, got \(outcome.scrolledTo) over \(outcome.viewportHeight)")
         try expect(outcome.bodiesAfterLayout >= outcome.rowCount, "every row should be drawn at first layout, got \(outcome.bodiesAfterLayout) of \(outcome.rowCount)")
         try expect(outcome.bodiesAfterScrolling == outcome.bodiesAfterLayout, "scrolling should draw no row again, got \(outcome.bodiesAfterLayout) bodies at layout and \(outcome.bodiesAfterScrolling) after")
