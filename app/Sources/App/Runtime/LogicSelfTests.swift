@@ -14182,38 +14182,42 @@ enum LogicSelfTests {
         let body = String(repeating: "A long line of the agent's reply, wrapped words. ", count: 8)
         let items = (0..<20).map { DashboardChatItem(id: "e\($0)", role: .agent, text: "\($0) \(body)", time: "10:00") }
         let size = CGSize(width: DashboardLayout.paneContentWidth, height: 300)
-        let hosting = NSHostingView(rootView: DashboardChatLogArea(items: items, portrait: nil).frame(width: size.width, height: size.height))
+        var secondStep: (() -> Void)?
+        let log = DashboardChatLogArea(items: items, portrait: nil, scheduleSecondStep: { secondStep = $0 })
+        let hosting = NSHostingView(rootView: log.frame(width: size.width, height: size.height))
         let window = HeadlessWindow(size: size)
         window.contentView = hosting
         window.show()
         defer { window.close() }
-        try expect(waitUntil { descendant(NSScrollView.self, in: hosting) != nil }, "the Log should host a scroll view")
+        try expect(waitUntil { descendant(NSScrollView.self, in: hosting) != nil && secondStep != nil }, "the Log should host a scroll view and ask for its second step")
         guard let scrollView = descendant(NSScrollView.self, in: hosting), let documentView = scrollView.documentView else {
             throw TestFailure("the Log should host a scroll view")
         }
-        var heights: [Int] = []
+        let first = DashboardChatFill.firstStepCount(of: items, room: Double(size.height))
+        try expect(first >= 1 && first < items.count, "the first step builds some of the entries, not all of them: \(first)")
+        let bottomDrift = { abs(documentView.frame.height - scrollView.contentView.bounds.height - scrollView.contentView.bounds.origin.y) }
+        // The first step alone: a few entries, the newest at the bottom, nothing older built.
+        try expect(waitUntil { documentView.frame.height >= scrollView.contentView.bounds.height }, "the first step lays out")
+        let firstHeight = documentView.frame.height
+        try expect(firstHeight < 1000, "only the newest entries are built before the second step: \(firstHeight)")
+        try expect(bottomDrift() < 1.5, "the Log opens at its bottom, drifted \(bottomDrift())")
+
+        // The second step: the older entries arrive above, the bottom holds and nothing glides.
+        secondStep?()
         var glided = false
         var drift: CGFloat = 0
-        let deadline = Date().addingTimeInterval(1.5)
+        let deadline = Date().addingTimeInterval(1)
         while Date() < deadline {
             hosting.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.004))
-            let height = Int(documentView.frame.height.rounded())
-            if heights.last != height {
-                heights.append(height)
-            }
             glided = glided || hasGlide(documentView)
             if documentView.frame.height > scrollView.contentView.bounds.height {
-                drift = max(drift, abs(documentView.frame.height - scrollView.contentView.bounds.height - scrollView.contentView.bounds.origin.y))
+                drift = max(drift, bottomDrift())
             }
         }
-        let first = DashboardChatFill.firstStepCount(of: items, room: Double(size.height))
-        try expect(first >= 1 && first < items.count, "the first step builds some of the entries, not all of them: \(first)")
-        let distinct = Array(Set(heights)).sorted()
-        try expect(distinct.last.map { $0 > distinct.first ?? 0 } == true && heights.last == distinct.last, "the older entries arrive after the first step and grow the document: \(heights)")
+        try expect(documentView.frame.height > firstHeight * 3, "the older entries grew the document, \(firstHeight) to \(documentView.frame.height)")
         try expect(!glided, "the older entries arrive with no glide: the entries on screen do not move")
-        try expect(drift < 1.5, "the Log stays at its bottom through both steps, drifted \(drift)")
-        try expect(Int(documentView.frame.height) > Int(size.height) * 5, "every entry is there at the end, \(documentView.frame.height)")
+        try expect(drift < 1.5, "the Log stays at its bottom through the second step, drifted \(drift)")
     }
 
     /// The Log's skeleton breathes on the shared pulse (`SkeletonPulse`), for a master's chat and for a worker's lines alike.

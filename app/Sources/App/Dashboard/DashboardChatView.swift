@@ -222,6 +222,8 @@ enum DashboardChatDesign {
 struct DashboardChatLogArea: View {
     let items: [DashboardChatItem]
     let portrait: SessionPortrait?
+    /// Runs the second step: the next run-loop turn; a self-test holds it to look at the first.
+    var scheduleSecondStep: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     @State private var showsAll = false
 
     var body: some View {
@@ -235,7 +237,7 @@ struct DashboardChatLogArea: View {
             }
             .onAppear {
                 if count < items.count {
-                    DispatchQueue.main.async { showsAll = true }
+                    scheduleSecondStep { showsAll = true }
                 }
             }
         }
