@@ -1698,6 +1698,11 @@ private enum QuestmasterMain {
         _ = LogicSelfTests.runIfRequested()
         _ = RenderPreview.runIfRequested()
         _ = RingPreview.runIfRequested()
+        // A headless run ends here, whatever its runner returned: going on would open the real app, as a regular app on the real
+        // state root, in front of the user. A runner that returns has finished its work.
+        if headlessMode != nil {
+            exit(0)
+        }
         #endif
         let app = NSApplication.shared
         let delegate = AppDelegate()
