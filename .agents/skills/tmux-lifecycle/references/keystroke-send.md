@@ -27,7 +27,8 @@ Pi and Codex keep their fallback as it was, with no screen read, except for `ses
 
 The Battle Report sends the user's own words through `message.Service.SendUser` (serve mutation
 `session.send` `{session_id, text}`, reply `{session_id, delivery, reason?}`). The text goes as typed, with
-no `[FROM:...]` tag. Beside it, in process only, the native message carries `agent.InboxMessage.FromUser`:
+no `[FROM:...]` tag, less its trailing blank space (spaces, tabs, newlines): a Claude TUI pasted text ending in a newline
+took the Enter after it as another line, so the send sat typed in the box though it reported `submitted` (seen 2026-12-10). Beside it, in process only, the native message carries `agent.InboxMessage.FromUser`:
 a headless Pi or Codex worker's open question takes it as the user's answer (`mayAnswer`), as it takes
 `[FROM:external]` from `qm send` in a shell; untagged text without the flag is an ordinary message, and
 the user's text reaches the launcher exactly as typed. A Claude
