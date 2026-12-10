@@ -156,12 +156,6 @@ jobs:
             sleep "$((attempt * 10))"
           done
 
-      # A debug build, which the self-tests need (they are DEBUG-only), so it cannot share the
-      # release build below.
-      - name: Run app logic tests
-        if: needs.changes.outputs.swift == 'true'
-        run: swift run --package-path app QuestmasterLogicTests
-
       # build-app.sh does the release build itself, once: no separate build step.
       # HOME, the state root and the install path are all temporary, as on a developer's machine:
       # the script refuses a mix, and --isolated skips LaunchServices and the daemon nudge.
@@ -187,3 +181,9 @@ jobs:
           printf '%s\n' "$skills" | grep -Fq questmaster-write-instructions
           printf '%s\n' "$skills" | grep -Fq questmaster-write-quest
           codesign --verify --deep --strict "$app"
+
+      # A debug build, which the self-tests need (they are DEBUG-only), so it cannot share the
+      # release build above. It runs last, and after a failed bundle step, so neither hides the other.
+      - name: Run app logic tests
+        if: ${{ !cancelled() && needs.changes.outputs.swift == 'true' }}
+        run: swift run --package-path app QuestmasterLogicTests
