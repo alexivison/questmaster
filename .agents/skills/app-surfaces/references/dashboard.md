@@ -40,23 +40,29 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | Esc | clears the project filter if one is set; with none, leaves the page |
   | | l | to the list; from an Attention row its master's row is selected first (the list and the pane show it) |
   | | h | nothing: the chain ends here |
-  | list, on a row | j / k (and the arrows) | next / previous row, masters and workers alike, wrapping at the ends |
-  | | `gg`, `G` | first / last row |
-  | | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
+  | list, on a master | j / k (and the arrows) | next / previous master, skipping the workers, wrapping at the ends |
+  | | `gg`, `G` | first / last master |
+  | | l | a master with workers: the cursor goes to the group's first worker. One with none: to the pane |
+  | | h | to the sidebar (nothing while the sidebar has no stops: the chain ends at the row) |
+  | list, on a worker | j / k (and the arrows) | next / previous worker in the same group. Past the last worker j goes to the next master (wrapping from the last group to the first master); before the first, k goes to the group's own master |
+  | | `gg`, `G` | first / last master |
+  | | l | to the pane |
+  | | h | back to the group's master |
+  | list, on any row | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
   | | `f` | open or close the Action filter menu |
   | | `i` | put the keys in the message field (also from a pull request and from the pane) |
-  | | l | to the pane |
-  | | h | to the sidebar (nothing while the sidebar has no stops: the chain ends at the row) |
   | pane | j / k | scroll a line (`DashboardPaneScroll`); Ctrl-F/B a page, Ctrl-D/U half a page, `gg`/`G` top and bottom |
   | | h | back to the row |
   | | l | nothing |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
-  | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, the master before it; the area with the keys does not change) |
+  | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
   | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), pane (`moveArea`; no wrap, the sidebar skipped while it has no stops), as the terminal view's region chords step regions |
   | | Esc | leave the page (an open filter menu closes first) |
 
-  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows walk the chain too. Moving to the pane is only by h/l and
-  ⇧⌘H/⇧⌘L: j and k never leave the list for it. A focused pane
+  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows walk the chain too. *The list is a two-level tree* (decided
+  2026-12-10): masters, and under each its workers. j/k walk the level the cursor is on; l steps into a group's workers, h steps back out to the master
+  (`DashboardNavigator.handleRows`, `move(by:)`); a click on a worker selects it and j/k then walk its group. Moving to the pane is only by h/l (from a worker, or a master with no
+  workers) and ⇧⌘H/⇧⌘L (from a master with workers too): j and k never leave the list for it. A focused pane
   lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (`DashboardListView`, *Scrolling* below: the rows are a plain
   `VStack`'s own children, never a `LazyVStack`, whose estimate, place and item-phase cycle hung the main thread for minutes in a scroll on
   2026-12-08; `testDashboardListScrollsWithoutDrawingRowsAgain` keeps it so); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
@@ -146,7 +152,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   - *Scrolling* (`DashboardListScroller` over the list's `NSScrollView`, each row reporting its frame through a `DashboardRowProbe`; the rules and offsets are Core's:
     `DashboardScrollAnchor`, `DashboardScrollTarget`). Nothing reshapes on a selection change. Whenever the cursor moves into **another group**, whatever moved it (j/k/gg/G, ⇧⌘J/K, a click on a row or an Attention row, a
     project filter, the page opening or coming back, any programmatic select) the list brings that whole group into view by the least scroll (`revealGroup`), so its workers show; a group already in view does not scroll, so nothing moves under a click, and a group taller than the list puts its header at the top.
-    After any cursor move the cursor's row then ends fully visible (the least scroll again, inside the list's fade): moving up with k into a tall group lands on its last worker, which stays visible. Moving **within** a group scrolls only as much as that takes.
+    After any cursor move the cursor's row then ends fully visible (the least scroll again, inside the list's fade): l into a tall group lands on its first worker, which stays visible. Moving **within** a group (l, h, j and k on its workers) scrolls only as much as that takes. j/k on masters and j past a group's last worker are moves into another group, so the key map's tree needed no change here.
   - *A master*: a header line (`Title · Project · [State](turn time)`, the title bold and a size up (`AppFonts.dashboardTitle`), the project
     in its colour, a rule out to the right, then with a dot between each: the health bar (v10: a well 300 by 10 with ten pips, `DashboardHeaderHealthBar`, an empty well with no score; it gives way to the title in a narrow list), the worker count
     (a people glyph drawn as a Path like the clock, 12 box, 1 stroke, and the number; only a group with workers) and the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the

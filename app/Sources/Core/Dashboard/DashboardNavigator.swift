@@ -87,12 +87,14 @@ public enum DashboardLook {
 /// The page's keyboard state: which area has the keys and where the cursor is. The cursor is one row among every master's and every
 /// worker's, in page order. Hover moves nothing here.
 ///
-/// The keys, from the sessions list: j/k (and the arrows) move over every row, wrapping at the ends; `gg` and `G` go to the first and last
-/// row; Return jumps to the row; `f` opens the Action filter. ⇧⌘J and ⇧⌘K (`moveMaster`) step over the masters' rows only. Sideways is a
-/// chain walked with h and l: from the sidebar l goes to the list; from a row l goes to the detail pane (the row of the selected group draws no
-/// pull requests, so there are none to step into), h back to the sidebar. h from the pane goes back to the row. In the pane j/k, the page keys
-/// and `gg`/`G` scroll it. Only h and l (and ⇧⌘H and ⇧⌘L, the direct jumps `moveArea`) move the keys between the list and the pane; j and k
-/// never do.
+/// The sessions list is a two-level tree, masters and under each its workers. On a master, j/k (and the arrows) step over the masters only,
+/// wrapping at the ends, and `gg` and `G` go to the first and last master; l goes into the group's first worker (a master with none goes on
+/// to the pane). On a worker, j/k step over its group's workers: past the last, j goes to the next master, and before the first, k goes to
+/// the group's own master; h goes back to the master. Return jumps to the row; `f` opens the Action filter. ⇧⌘J and ⇧⌘K (`moveMaster`)
+/// step over the masters from anywhere. Sideways is otherwise a chain walked with h and l: from the sidebar l goes to the list; from a worker
+/// (or a master with no workers) l goes to the detail pane, h from a master back to the sidebar. h from the pane goes back to the row. In the
+/// pane j/k, the page keys and `gg`/`G` scroll it. Only h and l (and ⇧⌘H and ⇧⌘L, the direct jumps `moveArea`) move the keys between the
+/// list and the pane; j and k never do.
 ///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
@@ -409,22 +411,30 @@ public final class DashboardNavigator {
         }
         if Keymap.matches(press, .cycleRight) {
             keys.reset()
-            focus(.detail)
+            if let worker = firstWorker(ofMasterAt: cursorIndex) {
+                cursorID = worker.id
+            } else {
+                focus(.detail)
+            }
             return .none
         }
         if Keymap.matches(press, .cycleLeft) {
-            // The end of the chain, unless the sidebar has something to stand on.
             keys.reset()
-            focus(.sidebar)
+            if let master = masterRow(ofWorkerAt: cursorIndex) {
+                cursorID = master.id
+            } else {
+                // The end of the chain, unless the sidebar has something to stand on.
+                focus(.sidebar)
+            }
             return .none
         }
         switch keys.command(for: press, in: Self.sessionKeys) {
         case .move(let delta)?:
             move(by: delta)
         case .jumpToTop?:
-            cursorID = rowIDs.first ?? cursorID
+            cursorID = rows.first { $0.isMaster }?.id ?? rowIDs.first ?? cursorID
         case .jumpToBottom?:
-            cursorID = rowIDs.last ?? cursorID
+            cursorID = rows.last { $0.isMaster }?.id ?? rowIDs.last ?? cursorID
         case .open?:
             return cursorID.map(DashboardKeyAction.jump) ?? .none
         default:
@@ -433,14 +443,40 @@ public final class DashboardNavigator {
         return .none
     }
 
-    /// Wraps at both ends, as the tracker's and the Quest Log's moves do.
+    private var cursorIndex: Int? {
+        cursorID.flatMap(rowIDs.firstIndex(of:))
+    }
+
+    /// The group's first worker, when the row at `index` is a master with workers.
+    private func firstWorker(ofMasterAt index: Int?) -> DashboardNavRow? {
+        guard let index, rows[index].isMaster, index + 1 < rows.count else {
+            return nil
+        }
+        let next = rows[index + 1]
+        return !next.isMaster && next.groupID == rows[index].groupID ? next : nil
+    }
+
+    /// The group's own master, when the row at `index` is a worker whose master is listed.
+    private func masterRow(ofWorkerAt index: Int?) -> DashboardNavRow? {
+        guard let index, !rows[index].isMaster else {
+            return nil
+        }
+        return rows.first { $0.isMaster && $0.groupID == rows[index].groupID }
+    }
+
+    /// j and k. On a master they step over the masters, wrapping at the ends (`moveMaster`). On a worker they step within its group: past
+    /// the last worker j goes to the next master, and before the first k goes to its own master (the row above it).
     private func move(by delta: Int) {
-        guard !rows.isEmpty else {
+        guard let index = cursorIndex, !rows[index].isMaster else {
+            moveMaster(delta < 0 ? .up : .down)
             return
         }
-        let current = cursorID.flatMap(rowIDs.firstIndex(of:)) ?? 0
-        let count = rows.count
-        cursorID = rows[((current + delta) % count + count) % count].id
+        let neighbour = index + delta
+        if rows.indices.contains(neighbour), rows[neighbour].groupID == rows[index].groupID, delta < 0 || !rows[neighbour].isMaster {
+            cursorID = rows[neighbour].id
+        } else {
+            moveMaster(delta < 0 ? .up : .down)
+        }
     }
 
     // MARK: - The detail pane
