@@ -2,10 +2,11 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// One session's row, as the v10 design draws it. A master: a header line (title, project, state, a rule, its health bar, its worker count,
-/// the age clock) over its round portrait, its latest message and its pull requests. A worker: its small plate (portrait with its ring,
-/// title, turn time, health bar, the model pill under it), its newest feed lines and its pull requests. The row draws the same whether or not
-/// its group is selected. A click selects the row at once and a double click jumps to the session; a pull request's own click wins over both. The row is one stop of the cursor and one slice of its group's panel: the
+/// One session's row. A master: its round portrait with the header line (title, project, a rule, then the grid) over its latest message beside
+/// it. A worker (one that is working, blocked or errored; the others fold into the group's quiet line): its small plate (portrait with its ring
+/// and title, the model pill under it), its newest feed lines and the grid. The grid (`DashboardGrid`) stands at the right edge of every row so its
+/// columns line up: the pull request chips, the state with the turn's time, a master's worker count, the age clock and the health bar last. The row draws the same whether or not
+/// its group is selected. A click selects the row at once and a double click jumps to the session. The row is one stop of the cursor and one slice of its group's panel: the
 /// group of the cursor row is lit (`DashboardLook.groupIsLit`) while the page has the keys, wherever they are, and the cursor row is one step
 /// lighter on top only while the list has them. The pointer shows the standard hover outline on the row under it and moves no cursor. What the row draws never moves with the lit panel.
 struct DashboardRowView: View, Equatable {
@@ -28,10 +29,9 @@ struct DashboardRowView: View, Equatable {
     let onClick: (String, Int) -> Void
     /// The row's context menu: "Edit Session…", as the tracker's row and the Worker Log's tab give it.
     var onEditSession: (String) -> Void = { _ in }
-    let onOpenPullRequest: (URL) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.entry == rhs.entry
+        lhs.entry.drawsSameAs(rhs.entry)
             && lhs.isCursor == rhs.isCursor
             && lhs.groupLit == rhs.groupLit
             && lhs.areaFocused == rhs.areaFocused
@@ -133,20 +133,18 @@ struct DashboardRowView: View, Equatable {
     }
 
     private var masterContent: some View {
-        VStack(alignment: .leading, spacing: DashboardLayout.masterTextGap) {
-            headerLine
+        HStack(alignment: .top, spacing: DashboardLayout.masterTextGap) {
+            portrait
                 .allowsHitTesting(false)
-            HStack(alignment: .top, spacing: DashboardLayout.columnSpacing) {
-                portrait
-                    .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: DashboardLayout.masterHeaderGap) {
+                headerLine
                 messageColumn
-                pullRequestColumn
             }
+            .allowsHitTesting(false)
         }
     }
 
-    /// `Title · Project · [State](turn)`, a rule out to the right, then the items at the far end with a dot between each: the worker count
-    /// (when the group has workers), the age clock, and the health bar last, at the row's right edge.
+    /// `Title · Project`, a rule out to the right, then the grid.
     private var headerLine: some View {
         HStack(spacing: Space.item) {
             Text(title)
@@ -162,28 +160,46 @@ struct DashboardRowView: View, Equatable {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
-            DashboardHeaderDot()
-            DashboardStateTag(clock: drawn.clock, status: status, timeColor: AppPalette.muted)
             Rectangle()
                 .fill(AppPalette.lineSoftSubtle.swiftUI)
                 .frame(height: Token.Size.divider)
-            headerEnd
+            grid
         }
         .frame(height: DashboardLayout.stateLineHeight)
     }
 
+    /// The grid's cells in a fixed width each, so a column stands at one x on every row: the chips, the state with the turn's time, a master's
+    /// worker count, the age clock and the health bar last.
+    private var grid: some View {
+        HStack(spacing: DashboardLayout.gridGap) {
+            ForEach(DashboardLayout.gridCells(listWidth: listWidth), id: \.self) { cell in
+                gridCell(cell)
+                    .frame(width: DashboardLayout.gridWidth(of: cell), alignment: cell == .chips ? .trailing : .leading)
+            }
+        }
+        .fixedSize()
+    }
+
     @ViewBuilder
-    private var headerEnd: some View {
-        if entry.workerCount > 0 {
-            DashboardWorkerCount(count: entry.workerCount)
-            DashboardHeaderDot()
-        }
-        if drawn.createdAt != nil {
+    private func gridCell(_ cell: DashboardGrid.Cell) -> some View {
+        switch cell {
+        case .chips:
+            DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
+        case .state:
+            // The longest labels (`stopped - continue`, a master's) clip at the cell rather than run into the next one.
+            DashboardStateTag(clock: drawn.clock, status: status, timeColor: AppPalette.muted)
+                .frame(width: DashboardLayout.gridWidth(of: .state), alignment: .leading)
+                .clipped()
+        case .workers:
+            if isMaster, entry.workerCount > 0 {
+                DashboardWorkerCount(count: entry.workerCount)
+            }
+        case .age:
             DashboardAgeClock(createdAt: drawn.createdAt)
-            DashboardHeaderDot()
+        case .health:
+            DashboardHeaderHealthBar(score: drawn.healthScore)
+                .equatable()
         }
-        DashboardHeaderHealthBar(score: drawn.healthScore)
-            .equatable()
     }
 
     private var workerContent: some View {
@@ -194,9 +210,9 @@ struct DashboardRowView: View, Equatable {
             textColumn
                 .padding(.leading, DashboardLayout.rowPlateToText)
                 .padding(.top, DashboardLayout.workerTextTopInset)
-            pullRequestColumn
-                .padding(.top, DashboardLayout.workerTextTopInset)
-                .padding(.trailing, DashboardLayout.workerPullRequestShift)
+            grid
+                .padding(.top, DashboardLayout.svgWorkerGridTopInset)
+                .allowsHitTesting(false)
         }
     }
 
@@ -220,9 +236,8 @@ struct DashboardRowView: View, Equatable {
         .frame(width: DashboardLayout.rowPlateWidth, alignment: .topTrailing)
     }
 
-    /// A master's latest message beside its portrait, with no time column, so it starts `masterTextGap` from the portrait's frame, and cut at
-    /// `masterLineLimit` lines: upright in the body grey when it is the turn-end reply, italic and dimmer when it is a mid-turn message or the
-    /// narration. It ends `textGutter` short of the pull request column.
+    /// A master's latest message under its header line, cut at `masterLineLimit` lines: upright in the body grey when it is the turn-end
+    /// reply, italic and dimmer when it is a mid-turn message or the narration.
     private var messageColumn: some View {
         Text(row.message)
             .font((row.messageIsFinal ? AppFonts.dashboardChat : AppFonts.dashboardMessage).swiftUI)
@@ -231,13 +246,9 @@ struct DashboardRowView: View, Equatable {
             .truncationMode(.tail)
             .lineSpacing(WorkerChatLineStyle.dashboard.lineSlack)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .padding(.leading, DashboardLayout.masterTextGap - DashboardLayout.columnSpacing)
-            .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.columnSpacing)
-            .allowsHitTesting(false)
     }
 
-    /// A worker's newest feed lines beside its plate: ending where a master's message does (`textGutter` short of a master's pull request
-    /// column).
+    /// A worker's newest feed lines beside its plate, ending `textGutter` short of the grid.
     private var textColumn: some View {
         VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
             ForEach(textLines) { entry in
@@ -247,35 +258,13 @@ struct DashboardRowView: View, Equatable {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.workerPullRequestShift)
+        .padding(.trailing, DashboardLayout.textGutter)
     }
 
-    /// The entries that fit the row, each with the lines it takes at the column's width. A row made taller by its pull request column lets
-    /// the log use that height (`DashboardLogBudget`).
+    /// The entries that fit the row, each with the lines it takes at the column's width.
     private var textLines: [DashboardTextLine] {
         let textWidth = DashboardLayout.workerTextWidth(listWidth: listWidth) - WorkerChatLineStyle.dashboard.timeColumnWidth
-        let budget = DashboardLogBudget(pullRequestCount: row.pullRequests.count)
-        return DashboardModel.workerTextLines(from: row.lines, budget: budget) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
-    }
-
-    /// Every pull request the session watches, one fixed width at the row's right edge: the row grows to fit them.
-    private var pullRequestColumn: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(row.pullRequests, id: \.pullRequest.key) { pull in
-                WatcherRow(
-                    row: pull,
-                    look: pull.look(isCursor: false, areaFocused: areaFocused),
-                    horizontalInset: 0,
-                    style: .dashboard,
-                    action: {
-                        if let url = pull.url {
-                            onOpenPullRequest(url)
-                        }
-                    }
-                )
-            }
-        }
-        .frame(width: DashboardLayout.pullRequestColumnWidth(listWidth: listWidth), alignment: .topLeading)
+        return DashboardModel.workerTextLines(from: row.lines) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
     }
 }
 
@@ -594,8 +583,7 @@ struct DashboardRootView: View {
                 modalDrawn: navigation.isModalDrawn,
                 listWidth: listWidth,
                 onClick: click,
-                onEditSession: editSession,
-                onOpenPullRequest: onOpenPullRequest
+                onEditSession: editSession
             )
             // Nothing in the list draws past its own frame, so no row reaches under the pane.
             .frame(width: listWidth)
@@ -622,7 +610,6 @@ struct DashboardListView: View {
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     var onEditSession: (String) -> Void = { _ in }
-    let onOpenPullRequest: (URL) -> Void
 
     @State private var ownScroller = DashboardListScroller()
     /// The self-tests and renders read the list's geometry through their own scroller.
@@ -659,27 +646,42 @@ struct DashboardListView: View {
     }
 
     var body: some View {
+        let items = page.items
         let entries = page.entries
         let cursorGroupID = entries.first { $0.id == navigator.cursorID }?.groupID
         let ends = Self.groupEnds(of: navigator.cursorID, in: entries)
         ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
             // The rows are the stack's own children.
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    let selected = entry.groupID == cursorGroupID
-                    DashboardRowView(
-                        entry: entry,
-                        isCursor: navigator.isRowCursor(entry.id),
-                        groupLit: DashboardLook.groupIsLit(containsCursor: selected, modalDrawn: modalDrawn),
-                        areaFocused: areaFocused,
-                        listWidth: listWidth,
-                        followsGroup: index > 0 && entry.isFirstInGroup,
-                        scroller: scroller,
-                        onClick: onClick,
-                        onEditSession: onEditSession,
-                        onOpenPullRequest: onOpenPullRequest
-                    )
-                    .equatable()
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    let lit = DashboardLook.groupIsLit(containsCursor: item.groupID == cursorGroupID, modalDrawn: modalDrawn)
+                    switch item {
+                    case .row(let entry):
+                        DashboardRowView(
+                            entry: entry,
+                            isCursor: navigator.isRowCursor(entry.id),
+                            groupLit: lit,
+                            areaFocused: areaFocused,
+                            listWidth: listWidth,
+                            followsGroup: index > 0 && entry.isFirstInGroup,
+                            scroller: scroller,
+                            onClick: onClick,
+                            onEditSession: onEditSession
+                        )
+                        .equatable()
+                    case .quiet(let line):
+                        DashboardQuietLineView(
+                            line: line,
+                            cursorID: line.chips.first { navigator.isRowCursor($0.id) }?.id,
+                            groupLit: lit,
+                            areaFocused: areaFocused,
+                            listWidth: listWidth,
+                            scroller: scroller,
+                            onClick: onClick,
+                            onEditSession: onEditSession
+                        )
+                        .equatable()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)

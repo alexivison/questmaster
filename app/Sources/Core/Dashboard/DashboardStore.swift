@@ -508,14 +508,13 @@ public final class DashboardStore {
         let excluded = DashboardModel.excludedActions(ticked: actions)
         let day = calendar.startOfDay(for: now())
         let pullRequests = pullRequestStores.values.flatMap(\.rows)
-        // A worker's log may use the height its pull request column gives its row, so the entries it reads follow the pull requests it owns.
-        let pullCounts = DashboardModel.workerPullRequestCounts(repos: repos, pullRequests: pullRequests)
         for session in repos.flatMap({ $0.sessions }) where SessionRoleKind(role: session.role) == .worker {
             workerIDs.insert(session.id)
-            guard let feed = feeds[session.parentID] else {
+            // A folded worker draws a chip, not its log: nothing is read for it.
+            guard let feed = feeds[session.parentID], !DashboardRowFold.folds(TrackerStatusClassifier.classify(session).kind) else {
                 continue
             }
-            let limit = DashboardLogBudget(pullRequestCount: pullCounts[session.id] ?? 0).entries
+            let limit = DashboardModel.workerEntryLimit
             let key = DashboardWorkerLinesCache.Key(
                 masterID: session.parentID, recordsRevision: feed.recordsRevision, excluded: excluded, day: day, limit: limit
             )

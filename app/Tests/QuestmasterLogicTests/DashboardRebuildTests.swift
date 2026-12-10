@@ -12,7 +12,7 @@ struct DashboardRebuildTests {
         repliesInOneTurnShareOneRebuild()
         aFilterChangeStillUpdatesTheRows()
         recordsOnlyStoresKeepRecordsButBuildNoHistory()
-        aWorkersReadFollowsItsPullRequestColumn()
+        aFoldedWorkerReadsNoLinesAndPullRequestsRebuildNone()
     }
 
     /// One store over `masters` masters with two workers each, with every feed and pull-request read it handed out kept, and its rebuild
@@ -98,31 +98,29 @@ struct DashboardRebuildTests {
         expect(store.lineBuildCount == beforeGone + 1, "a master that left while the page was hidden and came back is built afresh, got \(store.lineBuildCount - beforeGone)")
     }
 
-    /// A worker whose pull request column makes its row tall reads more feed entries for its log, and only that worker's lines are built
-    /// again when its pull requests change the number it reads.
-    private static func aWorkersReadFollowsItsPullRequestColumn() {
+    /// A worker reads its three newest entries whatever pull requests it owns (the row draws none), so a pull request change builds no lines; a
+    /// worker that folds (done, idle, stopped) draws a chip and reads nothing, and reads again when it works.
+    private static func aFoldedWorkerReadsNoLinesAndPullRequestsRebuildNone() {
         let rig = Rig(masters: ["m1"])
         let store = rig.store!
         rig.receive((0..<30).map { entry(TimeInterval($0), "m1-w0", "say", "line \($0)") } + (0..<30).map { entry(TimeInterval($0), "m1-w1", "say", "other \($0)") }, master: "m1")
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "a worker with no pull requests reads three entries, got \(store.page.groups[0].workers.map(\.lines.count))")
+        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "a working worker reads three entries, got \(store.page.groups[0].workers.map(\.lines.count))")
         let built = store.lineBuildCount
         _ = store.apply((1...5).map { row($0, watcher: "m1-w0") }, for: rig.pullRequest("m1"))
         rig.runScheduled()
-        let expected = DashboardLogBudget(pullRequestCount: 5).entries
-        expect(expected > 3, "five pull requests give the log more than three entries, got \(expected)")
-        expect(store.page.groups[0].workers.map(\.lines.count) == [expected, 3], "the worker with five reads \(expected) entries and the other still three, got \(store.page.groups[0].workers.map(\.lines.count))")
-        expect(store.lineBuildCount == built + 1, "only the worker whose limit changed rebuilds its lines, got \(store.lineBuildCount - built)")
-        expect(store.page.groups[0].workers[0].lines.last?.segments.map(\.text).joined() == "line 29", "the newest entry is the last one")
-        let afterPulls = store.lineBuildCount
+        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "five pull requests change no log's size")
+        expect(store.lineBuildCount == built, "and rebuild no lines, got \(store.lineBuildCount - built)")
+        expect(store.page.groups[0].workers[0].pullRequestChips.open == 5, "they show as the worker's chips")
+        rig.sessions[2].state = "done"
         rig.sync()
         rig.runScheduled()
-        expect(store.lineBuildCount == afterPulls, "an update that changes nothing builds no lines")
-        rig.sessions[0].pullRequestsRev = "r2"
+        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 0], "a worker that is done folds and carries no lines, got \(store.page.groups[0].workers.map(\.lines.count))")
+        expect(store.page.groups[0].foldedWorkers.map(\.id) == ["m1-w1"] && store.page.groups[0].fullWorkers.map(\.id) == ["m1-w0"], "it stands in the quiet line")
+        rig.sessions[2].state = "working"
         rig.sync()
-        _ = store.apply([], for: rig.pullRequest("m1"))
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "with the pull requests gone the worker reads three entries again")
+        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "and reads its lines again when it works")
     }
 
     private static func aDayChangeRebuildsTheLines() {
@@ -253,7 +251,12 @@ struct DashboardRebuildTests {
     }()
 
     private static func session(_ id: String, role: String, parent: String = "", narration: String = "") -> TrackerSession {
-        TrackerSession(id: id, title: id, repoName: "Repo", agent: "claude", role: role, parentID: parent, narration: narration)
+        var made = TrackerSession(id: id, title: id, repoName: "Repo", agent: "claude", role: role, parentID: parent, narration: narration)
+        if role == "worker" {
+            // A worker that is working keeps its row (the idle and done ones fold, and read no lines).
+            made.state = "working"
+        }
+        return made
     }
 
     private static func entry(_ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String) -> WorkerFeedEntry {

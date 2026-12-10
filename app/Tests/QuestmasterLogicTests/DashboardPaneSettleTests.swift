@@ -27,7 +27,7 @@ struct DashboardPaneSettleTests {
     }
 
     private static func worker(_ id: String, of parent: String) -> TrackerSession {
-        TrackerSession(id: id, title: id, repoName: "A", agent: "codex", role: "worker", parentID: parent)
+        TrackerSession(id: id, title: id, repoName: "A", agent: "codex", role: "worker", state: "working", parentID: parent)
     }
 
     private static func key(_ character: String) -> Keymap.KeyPress {

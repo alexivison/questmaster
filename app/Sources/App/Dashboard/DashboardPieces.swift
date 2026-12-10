@@ -296,9 +296,8 @@ private struct DashboardWorkerPlateShape: View, Equatable {
     }
 }
 
-/// A worker's small plate in a list row, in points from the disc's frame (v10, `Dashboard Worker Item.svg`, scale 1): 230 across (the design draws 200; widened so a 16-rune title fits beside its time, `DashboardPageGeometry.workerPlate`), the body 32 high
-/// and centred on the 45 disc (a 1 border), the title strip 19 high with the turn's time at its right end, and the 10 high health bar under it.
-/// The strip's and bar's right edges stand 1 inside the plate's.
+/// A worker's plate in a list row, measured from its disc's left edge: the 45 disc centred on the plate's left end, the body from the disc's middle
+/// (a 1 border), and the title strip filling it. 230 across (the design draws 200; widened 2026-12-10 so a 16-rune title shows whole, `DashboardPageGeometry.workerPlate`). The health bar and the turn's time are the grid's, not the plate's.
 enum DashboardRowPlateDesign {
     static let discDiameter: CGFloat = 45
     static let bodyLeft: CGFloat = 25
@@ -308,22 +307,17 @@ enum DashboardRowPlateDesign {
     static let border: CGFloat = 1
     static let stripLeft: CGFloat = 27
     static let stripTop: CGFloat = 7.5
-    static let stripBottom: CGFloat = 26.5
+    static let stripBottom: CGFloat = 37.5
     static let stripCornerRadius: CGFloat = 2
-    static let barLeft: CGFloat = 26
-    static let barTop: CGFloat = 27.5
-    static let barHeight: CGFloat = 10
-    static let barRadius: CGFloat = 2
     static let innerRightInset: CGFloat = 1
-    /// The title starts 5 past the disc; its baseline and the time's are the strip's one, and the time ends 13 short of the plate's edge.
+    /// The title starts 5 past the disc; its baseline is the first line's of the strip, which stands at the grid's cells' line.
     static let textLeft: CGFloat = 50
-    static let textBaseline: CGFloat = 21.5
+    static let textBaseline: CGFloat = 27
     static let svgTextRightInset: CGFloat = 13
     static var height: CGFloat { discDiameter }
 }
 
-/// A worker's plate in a list row: the portrait with its state ring (the state shows through the ring alone), the title, the turn's time at the
-/// strip's right end while the worker has one, and the health bar under them (an empty well while the worker reports no health).
+/// A worker's plate in a list row: the portrait with its state ring (the state shows through the ring alone) and the title strip.
 struct DashboardRowPlate: View {
     let drawn: DashboardRow.Drawn
 
@@ -333,30 +327,27 @@ struct DashboardRowPlate: View {
     var body: some View {
         let width = DashboardLayout.rowPlateWidth
         ZStack(alignment: .topLeading) {
-            DashboardRowPlateShape(width: width, filledPips: drawn.healthScore.map { TrackerHealthPips.filled(score: $0) })
+            DashboardRowPlateShape(width: width)
                 .equatable()
             TrackerPortraitOnly(
                 portrait: drawn.portrait, agent: drawn.agent, status: drawn.statusStyle, isMaster: false, barColor: drawn.barColor,
                 diameter: Design.discDiameter
             )
-            TrackerElapsedTime(clock: drawn.clock) { time in
-                TrackerPlateTitleRow(
-                    title: title, time: time,
-                    layout: TrackerPlateTextLayout(
-                        titleX: Design.textLeft, rightEdge: width - Design.svgTextRightInset, titleBaseline: Design.textBaseline, timeBaseline: Design.textBaseline
-                    ),
-                    color: AppPalette.text, castsShadow: false
-                )
-            }
+            TrackerPlateTitleRow(
+                title: title, time: "",
+                layout: TrackerPlateTextLayout(
+                    titleX: Design.textLeft, rightEdge: width - Design.svgTextRightInset, titleBaseline: Design.textBaseline, timeBaseline: Design.textBaseline
+                ),
+                color: AppPalette.text, castsShadow: false
+            )
         }
         .frame(width: width, height: Design.height, alignment: .topLeading)
     }
 }
 
-/// The row plate's body, title strip and health bar; it redraws only when the lit pips change.
+/// The row plate's body and title strip.
 private struct DashboardRowPlateShape: View, Equatable {
     let width: CGFloat
-    let filledPips: Int?
     private typealias Design = DashboardRowPlateDesign
 
     var body: some View {
@@ -368,26 +359,16 @@ private struct DashboardRowPlateShape: View, Equatable {
             )
             let right = width - Design.innerRightInset
             let strip = CGRect(x: Design.stripLeft, y: Design.stripTop, width: right - Design.stripLeft, height: Design.stripBottom - Design.stripTop)
-            let bar = CGRect(x: Design.barLeft, y: Design.barTop, width: right - Design.barLeft, height: Design.barHeight)
             context.drawLayer { inside in
                 inside.clip(to: plateInside(body: body, border: Design.border, radius: Design.bodyRadius))
                 inside.fill(UnevenRoundedRectangle(bottomTrailingRadius: Design.stripCornerRadius).path(in: strip), with: .color(AppPalette.panel.swiftUI))
-                inside.drawLayer { layer in
-                    layer.clip(to: Path(roundedRect: bar, cornerRadius: Design.barRadius))
-                    layer.fill(Path(bar), with: .color(AppPalette.well.swiftUI))
-                    if let filledPips {
-                        let frames = TrackerHealthPips.flushFrames(start: bar.minX, end: bar.maxX, minGap: TrackerHealthPipsMetrics.gap)
-                        layer.drawHealthPips(frames, filled: filledPips, color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height)
-                    }
-                }
             }
         }
         .frame(width: width, height: Design.height)
     }
 }
 
-/// A master's health in its row's header line: a well with ten pips, 300 across (less in a list too narrow for the header: the bar gives way
-/// to the title). An empty well while it reports no health.
+/// A health bar in the grid's health cell: a well with ten pips, an empty well while the session reports no health. The cell's width is `DashboardGrid`'s.
 struct DashboardHeaderHealthBar: View, Equatable {
     let score: Double?
 
@@ -404,8 +385,7 @@ struct DashboardHeaderHealthBar: View, Equatable {
                 }
             }
         }
-        .frame(minWidth: DashboardLayout.headerHealthMinWidth, idealWidth: DashboardLayout.headerHealthWidth, maxWidth: DashboardLayout.headerHealthWidth)
-        .frame(height: height)
+        .frame(width: DashboardLayout.gridWidth(of: .health), height: height)
         .accessibilityHidden(true)
     }
 }
@@ -682,5 +662,47 @@ private struct DashboardComposeStatusLine: View {
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(outcome.text)
+    }
+}
+
+/// A row's pull request counts as chips, an icon and a number each, 10 apart: open, draft, conflicting, merged, and the pull requests whose CI is
+/// failing. A count of zero draws no chip.
+struct DashboardPullRequestChipsView: View {
+    let chips: DashboardPullRequestChips
+
+    var body: some View {
+        HStack(spacing: Space.item) {
+            chip(.gitOpen, AppPalette.gitGreen, chips.open, "open")
+            chip(.gitDraft, AppPalette.controlBorder, chips.draft, "draft")
+            chip(.ringChanges, AppPalette.gitRed, chips.conflicts, "with merge conflicts")
+            chip(.gitMerged, AppPalette.gitMerged, chips.merged, "merged")
+            if chips.ciFailing > 0 {
+                HStack(spacing: Space.row) {
+                    Text("CI")
+                        .foregroundStyle(AppPalette.gitRed.swiftUI)
+                    Text(DashboardPullRequestChips.label(chips.ciFailing))
+                        .foregroundStyle(AppPalette.text.swiftUI)
+                }
+                .font(AppFonts.dashboardChat.swiftUI)
+                .help("\(chips.ciFailing) with failing checks")
+                .accessibilityLabel("\(chips.ciFailing) pull requests with failing checks")
+            }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func chip(_ icon: PullRequestIcon, _ color: NSColor, _ count: Int, _ noun: String) -> some View {
+        if count > 0 {
+            HStack(spacing: Space.row) {
+                PullRequestIconView(icon: icon, color: color, side: DashboardLayout.chipIconSide)
+                    .frame(width: DashboardLayout.chipIconSide, height: DashboardLayout.chipIconSide)
+                Text(DashboardPullRequestChips.label(count))
+                    .font(AppFonts.dashboardChat.swiftUI)
+                    .foregroundStyle(AppPalette.text.swiftUI)
+            }
+            .help("\(count) \(noun)")
+            .accessibilityLabel("\(count) pull requests \(noun)")
+        }
     }
 }

@@ -45,13 +45,27 @@ public struct DashboardRow: Equatable, Identifiable {
     /// The model and then the effort the Worker Log's worker tag names (`WorkerTag.runtime`): what the harness reported,
     /// else what the launch asked for. Empty when neither is known.
     public let runtime: [String]
+    /// The pull requests the session owns. The row draws none of them (its chips count them, `pullRequestChips`); the pane lists them.
     public let pullRequests: [PullRequestDisplayRow]
+    /// How many of the pull requests of a master's group (a worker's own) have a failing CI: the one count of the chips the daemon's
+    /// `pull_request_counts` lacks.
+    public let ciFailing: Int
 
     public var id: String { session.id }
 
+    /// A worker that folds into its group's quiet line: done, idle or stopped (`DashboardRowFold`). Never a master.
+    public var isFolded: Bool { kind == .worker && DashboardRowFold.folds(status.kind) }
+
+    /// The chips the row draws: a master's from the daemon's counts of its group, a worker's from the pull requests it owns.
+    public var pullRequestChips: DashboardPullRequestChips {
+        kind == .master
+            ? DashboardPullRequestChips(counts: session.pullRequestCounts, ciFailing: ciFailing)
+            : DashboardPullRequestChips(rows: pullRequests)
+    }
+
     public init(
         session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false,
-        runtime: [String], pullRequests: [PullRequestDisplayRow], groupColor: DashboardGroupColor = DashboardGroupColor()
+        runtime: [String], pullRequests: [PullRequestDisplayRow], ciFailing: Int? = nil, groupColor: DashboardGroupColor = DashboardGroupColor()
     ) {
         self.session = session
         self.status = TrackerStatusClassifier.classify(session)
@@ -63,6 +77,7 @@ public struct DashboardRow: Equatable, Identifiable {
         self.messageIsFinal = messageIsFinal
         self.runtime = runtime
         self.pullRequests = pullRequests
+        self.ciFailing = ciFailing ?? DashboardPullRequestChips.ciFailing(in: pullRequests)
     }
 
     /// The pill's text: model and effort, `·` between.
@@ -72,8 +87,19 @@ public struct DashboardRow: Equatable, Identifiable {
     public func replacing(session next: TrackerSession) -> DashboardRow {
         DashboardRow(
             session: next, kind: kind, lines: lines, message: message, messageIsFinal: messageIsFinal,
-            runtime: runtime, pullRequests: pullRequests, groupColor: groupColor
+            runtime: runtime, pullRequests: pullRequests, ciFailing: ciFailing, groupColor: groupColor
         )
+    }
+
+    /// Whether the two rows draw the same: `==` less the pull requests, which the row draws only as `pullRequestChips`. The list's views compare
+    /// this, so a change to a pull request's title, review or checks that moves no chip redraws no row (the pane still sees it through `==`).
+    public func drawsSameAs(_ other: DashboardRow) -> Bool {
+        kind == other.kind
+            && drawn == other.drawn
+            && lines == other.lines
+            && message == other.message
+            && messageIsFinal == other.messageIsFinal
+            && runtime == other.runtime
     }
 
     public static func == (lhs: DashboardRow, rhs: DashboardRow) -> Bool {
@@ -84,6 +110,7 @@ public struct DashboardRow: Equatable, Identifiable {
             && lhs.messageIsFinal == rhs.messageIsFinal
             && lhs.runtime == rhs.runtime
             && lhs.pullRequests == rhs.pullRequests
+            && lhs.ciFailing == rhs.ciFailing
     }
 
     /// The fields of `session` that the row, its plate, the pane's plate and state line draw, each one a view reads (the model and effort are
@@ -104,6 +131,8 @@ public struct DashboardRow: Equatable, Identifiable {
         /// The worker's plate carries the TUI badge only while it runs as a TUI.
         public let runsAsTUI: Bool
         public let groupColor: DashboardGroupColor
+        /// The pull request chips (`DashboardRow.pullRequestChips`).
+        public let pullRequestChips: DashboardPullRequestChips
 
         /// What a title strip shows: the title, else the id.
         public var displayTitle: String { title.isEmpty ? id : title }
@@ -113,7 +142,8 @@ public struct DashboardRow: Equatable, Identifiable {
         Drawn(
             id: session.id, title: session.title, agent: session.agent, portrait: SessionPortrait(session: session), status: status,
             isCompacting: isCompacting, clock: status.kind == .working ? TurnClock(session) : nil, healthScore: session.healthScore,
-            createdAt: session.createdAt, runsAsTUI: HeadlessJump.runsAsTUI(session), groupColor: groupColor
+            createdAt: session.createdAt, runsAsTUI: HeadlessJump.runsAsTUI(session), groupColor: groupColor,
+            pullRequestChips: pullRequestChips
         )
     }
 }
@@ -133,7 +163,13 @@ public struct DashboardGroup: Equatable, Identifiable {
         self.workers = workers
     }
 
-    public var rows: [DashboardRow] { [master] + workers }
+    /// The workers that keep a full row (working, blocked, errored, needing input), in the tracker's order.
+    public var fullWorkers: [DashboardRow] { workers.filter { !$0.isFolded } }
+    /// The workers that fold into the group's quiet line (done, idle, stopped), in the tracker's order.
+    public var foldedWorkers: [DashboardRow] { workers.filter(\.isFolded) }
+
+    /// Every row in the order the list stands and the cursor walks: the master, the full worker rows, then the folded workers' chips.
+    public var rows: [DashboardRow] { [master] + fullWorkers + foldedWorkers }
 
     /// Every pull request of the group, the master's and its workers', in the Watcher's sort order, each tagged with the session whose it is
     /// (its title and agent, as the Watcher tags a master's rows with the worker that watches them). The pane lists these.
@@ -155,10 +191,17 @@ public struct DashboardRowEntry: Equatable, Identifiable {
     public let groupID: String
     public let isFirstInGroup: Bool
     public let isLastInGroup: Bool
-    /// How many workers the group lists: a master's header shows it.
+    /// How many workers the group lists, folded ones included: a master's header shows it.
     public let workerCount: Int
 
     public var id: String { row.id }
+
+    /// Whether the two entries draw the same (`DashboardRow.drawsSameAs`, and the group's place and count).
+    public func drawsSameAs(_ other: DashboardRowEntry) -> Bool {
+        row.drawsSameAs(other.row)
+            && projectName == other.projectName && groupID == other.groupID
+            && isFirstInGroup == other.isFirstInGroup && isLastInGroup == other.isLastInGroup && workerCount == other.workerCount
+    }
 
     public init(row: DashboardRow, projectName: String, groupID: String, isFirstInGroup: Bool, isLastInGroup: Bool, workerCount: Int = 0) {
         self.row = row
@@ -167,6 +210,39 @@ public struct DashboardRowEntry: Equatable, Identifiable {
         self.isFirstInGroup = isFirstInGroup
         self.isLastInGroup = isLastInGroup
         self.workerCount = workerCount
+    }
+}
+
+/// A group's folded workers, drawn as one line of chips under its last full row. Each chip is a stop of the cursor (an entry of the page).
+public struct DashboardQuietLine: Equatable, Identifiable {
+    public let groupID: String
+    public let chips: [DashboardRowEntry]
+
+    public var id: String { "quiet-" + groupID }
+
+    /// Whether the two lines draw the same (each chip's entry, `DashboardRowEntry.drawsSameAs`).
+    public func drawsSameAs(_ other: DashboardQuietLine) -> Bool {
+        groupID == other.groupID && chips.count == other.chips.count && zip(chips, other.chips).allSatisfy { $0.drawsSameAs($1) }
+    }
+}
+
+/// What the list draws, top to bottom: a row of a master or a full worker, or a group's quiet line.
+public enum DashboardListItem: Equatable, Identifiable {
+    case row(DashboardRowEntry)
+    case quiet(DashboardQuietLine)
+
+    public var id: String {
+        switch self {
+        case .row(let entry): entry.id
+        case .quiet(let line): line.id
+        }
+    }
+
+    public var groupID: String {
+        switch self {
+        case .row(let entry): entry.groupID
+        case .quiet(let line): line.groupID
+        }
     }
 }
 
@@ -191,7 +267,20 @@ public struct DashboardPage: Equatable {
     public var navRows: [DashboardNavRow] {
         groups.flatMap { group in group.rows.map { DashboardNavRow(id: $0.id, isMaster: $0.kind == .master, groupID: group.id) } }
     }
-    /// The rows in page order, each with its group's name and place in it, which is what the list draws.
+    /// What the list draws: each group's master row, its full workers' rows, then its quiet line when it has folded workers. A group's first
+    /// item is its master's row.
+    public var items: [DashboardListItem] {
+        let entries = entries
+        return groups.flatMap { group -> [DashboardListItem] in
+            let own = entries.filter { $0.groupID == group.id }
+            let chips = own.filter(\.row.isFolded)
+            return own.filter { !$0.row.isFolded }.map(DashboardListItem.row)
+                + (chips.isEmpty ? [] : [.quiet(DashboardQuietLine(groupID: group.id, chips: chips))])
+        }
+    }
+
+    /// The rows in page order (a group's master, its full workers, then its folded workers), each with its group's name and place in it:
+    /// the cursor's stops.
     public var entries: [DashboardRowEntry] {
         groups.flatMap { group in
             group.rows.enumerated().map { index, row in
@@ -240,6 +329,20 @@ public enum DashboardModel {
         }
         let groups = masters.map { (master, projectName, repo) in
             let groupColor = DashboardGroupColor(master: master, repo: repo)
+            let workerRows = (workersByMaster[master.id] ?? []).map { worker -> DashboardRow in
+                let pulls = pullRows(for: worker)
+                let folds = DashboardRowFold.folds(TrackerStatusClassifier.classify(worker).kind)
+                return DashboardRow(
+                    session: worker,
+                    kind: .worker,
+                    // A folded worker draws a chip, not its log.
+                    lines: folds ? [] : Array((workerLines[worker.id] ?? []).suffix(workerEntryLimit)),
+                    runtime: runtime(of: worker),
+                    pullRequests: pulls,
+                    groupColor: groupColor
+                )
+            }
+            let masterPulls = pullRows(for: master)
             return DashboardGroup(
                 projectName: projectName,
                 master: DashboardRow(
@@ -248,20 +351,11 @@ public enum DashboardModel {
                     message: plainMessage(master.id, masterSource(of: master)),
                     messageIsFinal: master.lastMessage?.isFinal ?? false,
                     runtime: runtime(of: master),
-                    pullRequests: pullRows(for: master),
+                    pullRequests: masterPulls,
+                    ciFailing: DashboardPullRequestChips.ciFailing(in: masterPulls + workerRows.flatMap(\.pullRequests)),
                     groupColor: groupColor
                 ),
-                workers: (workersByMaster[master.id] ?? []).map { worker in
-                    let pulls = pullRows(for: worker)
-                    return DashboardRow(
-                        session: worker,
-                        kind: .worker,
-                        lines: Array((workerLines[worker.id] ?? []).suffix(DashboardLogBudget(pullRequestCount: pulls.count).entries)),
-                        runtime: runtime(of: worker),
-                        pullRequests: pulls,
-                        groupColor: groupColor
-                    )
-                }
+                workers: workerRows
             )
         }
         return DashboardPage(groups: groups)
@@ -282,21 +376,6 @@ public enum DashboardModel {
         let workersByMaster = Dictionary(grouping: sessions.filter { SessionRoleKind(role: $0.role) == .worker }, by: \.parentID)
         let onPage = Set(masters.map(\.session.id)).union(masters.flatMap { workersByMaster[$0.session.id] ?? [] }.map(\.id))
         return (masters, workersByMaster, Dictionary(grouping: assignments(of: pullRequests, onPage: onPage), by: \.owner))
-    }
-
-    /// How many pull requests each worker owns, by worker id (those with none are left out): what a worker's log room, and so how many feed
-    /// entries it reads, depends on. The store reads each worker's entries with `DashboardLogBudget(pullRequestCount:).entries`.
-    public static func workerPullRequestCounts(repos: [TrackerRepo], pullRequests: [PullRequestRow]) -> [String: Int] {
-        let (masters, workersByMaster, owned) = ownership(repos: repos, pullRequests: pullRequests)
-        var counts: [String: Int] = [:]
-        for master in masters {
-            for worker in workersByMaster[master.session.id] ?? [] {
-                if let owns = owned[worker.id] {
-                    counts[worker.id] = owns.count
-                }
-            }
-        }
-        return counts
     }
 
     // MARK: - Pull requests
@@ -372,27 +451,24 @@ public enum DashboardModel {
         (master.lastMessage?.at ?? master.lastChatAt).map { timeLabel($0, calendar: calendar) } ?? ""
     }
 
-    /// A worker's text: its newest entries, at most `budget.entries`, sharing `budget.lines` lines. Each entry takes the lines it needs
+    /// One text line's pitch and the gap between entries in a worker's log, as `WorkerChatLineStyle.dashboard` sets them (an entry of `n` lines is
+    /// `n * linePitch` tall, entries `entryGap` apart). The App's styles take their numbers from here.
+    public static let linePitch = 15.0
+    public static let entryGap = 5.0
+
+    /// A worker's text: its newest `workerEntryLimit` entries sharing `textLineBudget` lines. Each entry takes the lines it needs
     /// (`naturalLines`, at the row's width) up to `workerEntryLineLimit`. The budget goes newest first: an entry that would pass it is
-    /// cut to the lines left (one at least), and the older entries after it are dropped. Nothing passes `budget.height` either (the lines'
-    /// pitch and the entries' gaps), so a log never makes its row taller than the room it was given. The result is oldest first, as the row
-    /// draws it. The default budget is the base room: three entries and four lines.
-    public static func workerTextLines(
-        from lines: [WorkerChatLine], budget: DashboardLogBudget = .base, naturalLines: (WorkerChatLine) -> Int
-    ) -> [DashboardTextLine] {
-        var left = budget.lines
-        var used = 0.0
+    /// cut to the lines left (one at least), and the older entries after it are dropped. The result is oldest first, as the row draws it.
+    public static func workerTextLines(from lines: [WorkerChatLine], naturalLines: (WorkerChatLine) -> Int) -> [DashboardTextLine] {
+        var left = textLineBudget
         var shown: [DashboardTextLine] = []
-        for line in lines.suffix(budget.entries).reversed() {
-            let gap = shown.isEmpty ? 0 : DashboardLogBudget.entryGap
-            let fitting = Int(((budget.height - used - gap) / DashboardLogBudget.linePitch).rounded(.down))
-            guard left > 0, fitting > 0 else {
+        for line in lines.suffix(workerEntryLimit).reversed() {
+            guard left > 0 else {
                 break
             }
-            let limit = min(max(naturalLines(line), 1), workerEntryLineLimit, left, fitting)
+            let limit = min(max(naturalLines(line), 1), workerEntryLineLimit, left)
             shown.append(DashboardTextLine(line: line, lineLimit: limit))
             left -= limit
-            used += gap + Double(limit) * DashboardLogBudget.linePitch
         }
         return shown.reversed()
     }

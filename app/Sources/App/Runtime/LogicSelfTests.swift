@@ -373,9 +373,10 @@ enum LogicSelfTests {
         ("testAgentLogosAreLoadedOncePerSideAndTint", testAgentLogosAreLoadedOncePerSideAndTint),
         ("testDockPaneRoutesTheWorkerLogFilterKeys", testDockPaneRoutesTheWorkerLogFilterKeys),
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
-        ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
+        ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testAWorkerRowPlateShowsALongestTitleBesideItsTime", testAWorkerRowPlateShowsALongestTitleBesideItsTime),
+        ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
         ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
         ("testDashboardGrowingCursorGroupIsShownAgain", testDashboardGrowingCursorGroupIsShownAgain),
@@ -12667,7 +12668,7 @@ enum LogicSelfTests {
         try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        try expect(column == 307, "the log column is 307 wide (337 before the worker plate widened to 230), ending a gutter short of the pull request column as a master's message does, got \(column)")
+        try expect(column == 272, "the log column is 272 wide (the fitted grid and the 230 plate take the room), ending a gutter short of the grid beside it, got \(column)")
         let width = column - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
@@ -12675,7 +12676,7 @@ enum LogicSelfTests {
         }
         try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment("Received status [Working]", .normal)]), width: width) == 1, "a short entry is one line")
         let long = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
-        try expect(long == 5, "the design's sample wraps onto four full lines and a fifth, got \(long)")
+        try expect(long == 6, "the sample wraps onto five full lines and a sixth in the 272 column, got \(long)")
         try expect(DashboardLineMeasure.lineCount(of: entry([]), width: width) == 1, "an empty entry is a line")
         try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: 0) == 1, "no width measures one line")
         let again = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
@@ -12707,33 +12708,22 @@ enum LogicSelfTests {
         )
     }
 
-    /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row that is not a pull request, and a
-    /// pull request's own click wins over it. Through the real hosting view in a window, with mouse events sent to it as the window server sends
+    /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row. Through the real hosting view in a window, with mouse events sent to it as the window server sends
     /// them, so a front layer that hides the row's click target shows here (it did: the row's look put a hit shape over its content).
     /// The row stands alone, not in the page's scroll view: a SwiftUI scroll view hands a click to its views only once the window is
     /// active, which the headless windows never are.
     @MainActor
-    private static func testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt() throws {
+    private static func testDashboardRowTakesClicks() throws {
         let session = TrackerSession(id: "qm-a", title: "First", repoName: "Repo", repoColor: "indigo", sessionClass: "barbarian", agent: "claude", role: "master", state: "idle", parentID: "")
-        let pullObject: [String: Any] = [
-            "key": "example.com/owner/repo#7", "host": "example.com", "owner": "owner", "repo": "repo", "number": 7, "watchers": [],
-            "status": [
-                "state": "open", "draft": false, "additions": 1, "deletions": 2, "stale": false, "title": "A pull request",
-                "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "none", "url": "https://example.com/owner/repo/pull/7",
-            ] as [String: Any],
-        ]
-        let pullRow = try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: pullObject))
         let row = DashboardRow(
-            session: session, kind: .master, message: "A latest message.", runtime: [],
-            pullRequests: PullRequestDisplayRow.make(from: [pullRow], selectedSessionID: nil, sessions: [])
+            session: session, kind: .master, message: "A latest message.", runtime: [], pullRequests: []
         )
         let entry = DashboardRowEntry(row: row, projectName: "Repo", groupID: "qm-a", isFirstInGroup: true, isLastInGroup: true)
         var clicks: [Int] = []
-        var opened: [URL] = []
         let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
             entry: entry, isCursor: false, groupLit: false, areaFocused: true, listWidth: size.width, followsGroup: false,
-            onClick: { _, count in clicks.append(count) }, onOpenPullRequest: { opened.append($0) }
+            onClick: { _, count in clicks.append(count) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {
             override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -12760,7 +12750,7 @@ enum LogicSelfTests {
                 try pumpOneMainRunLoopTurn()
             }
         }
-        let bodyTop = DashboardLayout.rowPadding + DashboardLayout.stateLineHeight + DashboardLayout.masterPortraitDiameter / 2
+        let bodyTop = DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2
         // Clicks close together read as a double click as well, so each one is judged by whether the row heard it.
         var heard = 0
         func clickAndExpectRowHears(x: CGFloat, top: CGFloat, _ place: String) throws {
@@ -12771,8 +12761,6 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: 300, top: bodyTop, "text")
         try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
-        try click(x: size.width - DashboardLayout.rowPadding - DashboardLayout.pullRequestColumnWidth(listWidth: size.width) / 2, top: bodyTop - 20)
-        try expect(opened.count == 1 && clicks.count == heard, "a click on a pull request should open it and not select the row, got \(opened.count) opened, \(clicks)")
     }
 
     /// The Battle Report page takes each row's state and its group's colour from the row (`DashboardRow.status`, `groupColor`), not from a render
@@ -12825,12 +12813,35 @@ enum LogicSelfTests {
         }
     }
 
-    /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it
-    /// (each move scrolls to the row), draws no row again and leaves the scroll content's height alone. The list was a `LazyVStack`,
-    /// whose estimates of rows not yet drawn change as it learns them: rows were drawn as they came into view, the content's height
-    /// moved at each step, and on the user's machine the measure and place cycle of one scroll ran for minutes on the main thread (the
-    /// hang of 2026-12-08). A page of 80 sessions stands for a busy one; the real page lists about 20.
+    /// Each grid cell is as wide as its widest realistic content in the page's font (rounded up to the 5 rhythm), so a font change cannot overflow one
+    /// silently: the four pull request kinds at one digit (failing CI and `9+` overflow left of the right-aligned cell), the working state tag with its time, a two-digit worker count and the
+    /// longest age. The health bar is the cell's width exactly.
     @MainActor
+    private static func testDashboardGridCellsHoldTheirWidestContent() throws {
+        func fit<V: View>(_ view: V) -> CGFloat { NSHostingView(rootView: view).fittingSize.width }
+        let font = AppFonts.dashboardChat.swiftUI
+        let chips = DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1)
+        let tag: (String) -> CGFloat = { fit(DashboardBracketTag(label: $0, color: AppPalette.text, font: AppFonts.dashboardChat)) }
+        let working = tag("Working") + fit(Text("(00h00m)").font(font))
+        let labels = ["needs input", "idle (started)", "stopped - continue", "exited - continue", "checking", "blocked", "error", "done"]
+        let longestLabel = labels.map { tag($0.prefix(1).uppercased() + $0.dropFirst()) }.max() ?? 0
+        let age = fit(DashboardAgeClock(createdAt: Date(timeIntervalSinceNow: -(2 * 86_400 + 23 * 3_600 + 59 * 60 + 30))))
+        let measured: [(DashboardGrid.Cell, String, CGFloat)] = [
+            (.chips, "the four kinds at one digit", fit(DashboardPullRequestChipsView(chips: chips))),
+            (.state, "[Working](00h00m)", working),
+            (.workers, "a two-digit count", fit(DashboardWorkerCount(count: 99))),
+            (.age, "2d 23h 59m", age),
+        ]
+        print("DashboardGrid measured: \(measured.map { "\($0.0) \($0.2)" }), longest label \(longestLabel)")
+        for (cell, what, width) in measured {
+            try expect(CGFloat(DashboardGrid.width(of: cell)) >= width, "the \(cell) cell is \(DashboardGrid.width(of: cell)) wide; \(what) needs \(width)")
+            try expect(CGFloat(DashboardGrid.width(of: cell)) < width + 5 + 0.01, "the \(cell) cell has no more than the 5 rhythm's slack over \(what), \(width)")
+        }
+        // The longest labels (`stopped - continue`) are a master's, with no time: they clip at the state cell rather than reach the next one.
+        try expect(longestLabel <= 140, "the longest state label is \(longestLabel), which the clipped cell shows most of")
+        try expect(DashboardGrid.width(of: .health) == 100, "the health bar is the cell's width exactly")
+    }
+
     /// A worker's title is at most 16 runes; on the list's plate it must show whole beside a running turn's time, in the terminal font.
     private static func testAWorkerRowPlateShowsALongestTitleBesideItsTime() throws {
         let layout = TrackerPlateTextLayout(
@@ -12847,9 +12858,15 @@ enum LogicSelfTests {
         )
     }
 
+    /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it
+    /// (each move scrolls to the row), draws no row again and leaves the scroll content's height alone. The list was a `LazyVStack`,
+    /// whose estimates of rows not yet drawn change as it learns them: rows were drawn as they came into view, the content's height
+    /// moved at each step, and on the user's machine the measure and place cycle of one scroll ran for minutes on the main thread (the
+    /// hang of 2026-12-08). A page of 80 sessions stands for a busy one; the real page lists about 20.
+    @MainActor
     private static func testDashboardListScrollsWithoutDrawingRowsAgain() throws {
         let outcome = try DashboardScrollFixture.run(groups: 16, workers: 4)
-        try expect(outcome.rowCount == 80, "the fixture should list 80 rows, got \(outcome.rowCount)")
+        try expect(outcome.rowCount == 80, "the fixture should list 80 rows (a master and four working workers, 16 times), got \(outcome.rowCount)")
         try expect(outcome.scrolledTo > 4 * outcome.viewportHeight, "the list should be taller than a few screens to scroll through, got \(outcome.scrolledTo) over \(outcome.viewportHeight)")
         try expect(outcome.bodiesAfterLayout >= outcome.rowCount, "every row should be drawn at first layout, got \(outcome.bodiesAfterLayout) of \(outcome.rowCount)")
         try expect(outcome.bodiesAfterScrolling == outcome.bodiesAfterLayout, "scrolling should draw no row again, got \(outcome.bodiesAfterLayout) bodies at layout and \(outcome.bodiesAfterScrolling) after")
@@ -12869,11 +12886,11 @@ enum LogicSelfTests {
         func size(of entry: DashboardRowEntry, selected: Bool) -> CGSize {
             let view = DashboardRowView(
                 entry: entry, isCursor: selected, groupLit: selected, areaFocused: true, listWidth: width, followsGroup: false,
-                onClick: { _, _ in }, onOpenPullRequest: { _ in }
+                onClick: { _, _ in }
             )
             return NSHostingView(rootView: view.frame(width: width)).fittingSize
         }
-        for entry in page.entries {
+        for entry in page.items.compactMap({ item -> DashboardRowEntry? in if case .row(let entry) = item { entry } else { nil } }) {
             let plain = size(of: entry, selected: false)
             let selected = size(of: entry, selected: true)
             try expect(plain == selected, "\(entry.id) should be \(plain) selected or not, got \(selected) selected")
