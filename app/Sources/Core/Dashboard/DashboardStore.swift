@@ -74,6 +74,9 @@ public final class DashboardStore {
     /// Runs a `session.send` for the session's draft; the App sets it (`DashboardController`) and answers with `compose.finish`.
     @ObservationIgnored public var onSendRequest: ((String, ServeMutationRequest) -> Void)?
     @ObservationIgnored private var repos: [TrackerRepo] = []
+    /// The tracker's session rows while the page shows (none while it hides), whole, for the figure beside the message field: it plays the
+    /// selected session's poses and, for a master, the cues of its workers' exchanges, as the tracker's avatar does. Observed by the figure alone.
+    public private(set) var figureSessions: [TrackerSession] = []
     @ObservationIgnored private var sessionsByID: [String: TrackerSession] = [:]
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var attachedSessionID: String?
@@ -338,6 +341,12 @@ public final class DashboardStore {
             navigator.leaveCompose()
         }
         let sessions = repos.flatMap { $0.sessions }
+        // The figure beside the message field follows the sessions' rows while the page shows, and has none while it is hidden: a figure that
+        // shows again starts from the rows of that moment, not from the ones it last saw.
+        let figure = isVisible ? sessions : []
+        if figure != figureSessions {
+            figureSessions = figure
+        }
         let items = NeedsYou.items(sessions: sessions)
         if items != needsYou {
             needsYou = items
@@ -454,14 +463,20 @@ public final class DashboardStore {
         var workerIDs = Set<String>()
         let excluded = DashboardModel.excludedActions(ticked: actions)
         let day = calendar.startOfDay(for: now())
+        let pullRequests = pullRequestStores.values.flatMap(\.rows)
+        // A worker's log may use the height its pull request column gives its row, so the entries it reads follow the pull requests it owns.
+        let pullCounts = DashboardModel.workerPullRequestCounts(repos: repos, pullRequests: pullRequests)
         for session in repos.flatMap({ $0.sessions }) where SessionRoleKind(role: session.role) == .worker {
             workerIDs.insert(session.id)
             guard let feed = feeds[session.parentID] else {
                 continue
             }
-            let key = DashboardWorkerLinesCache.Key(masterID: session.parentID, recordsRevision: feed.recordsRevision, excluded: excluded, day: day)
+            let limit = DashboardLogBudget(pullRequestCount: pullCounts[session.id] ?? 0).entries
+            let key = DashboardWorkerLinesCache.Key(
+                masterID: session.parentID, recordsRevision: feed.recordsRevision, excluded: excluded, day: day, limit: limit
+            )
             let recent = workerLines.lines(for: session.id, key: key) {
-                feed.recentLines(forWorker: session.id, limit: DashboardModel.workerEntryLimit, excluding: excluded)
+                feed.recentLines(forWorker: session.id, limit: limit, excluding: excluded)
             }
             if !recent.isEmpty {
                 lines[session.id] = recent
@@ -470,7 +485,7 @@ public final class DashboardStore {
         workerLines.keep(workers: workerIDs)
         var next = DashboardModel.build(
             repos: repos,
-            pullRequests: pullRequestStores.values.flatMap(\.rows),
+            pullRequests: pullRequests,
             workerLines: lines,
             calendar: calendar,
             plainMessage: { plainMessages.plain($1, for: $0) }

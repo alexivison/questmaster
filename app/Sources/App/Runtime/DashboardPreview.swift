@@ -109,7 +109,7 @@ extension RenderPreview {
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, _ pulls: [PullRequestDisplayRow]) -> DashboardRow {
             DashboardRow(
                 session: session, kind: kind,
-                lines: kind == .master ? [] : Array(rowFeed(session.id).suffix(DashboardModel.workerEntryLimit)),
+                lines: kind == .master ? [] : Array(rowFeed(session.id).suffix(DashboardLogBudget(pullRequestCount: pulls.count).entries)),
                 message: kind == .master ? DashboardPlainText.strip(session.lastMessage?.text ?? session.narration) : "",
                 messageIsFinal: session.lastMessage?.isFinal ?? false,
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls,
@@ -222,8 +222,14 @@ extension RenderPreview {
         let composeBinding = DashboardComposeBinding(
             compose: compose, focused: keysInMessageField || !draft.isEmpty, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
         )
+        // The figure beside the field plays the selected session's poses from the rows of a store the page shows: the fixture's sessions.
+        let figureStore = DashboardStore(calendar: calendar)
+        _ = figureStore.sync(
+            repos: [TrackerRepo(id: "figure", name: "figure", sessions: [masterA, masterB, masterC, masterD, worker1, worker2, worker3, worker4, worker5, worker6, workerC])],
+            isVisible: true
+        )
         let paneView = DashboardPaneView(
-            pane: pane, hasKeys: false, compose: composeBinding,
+            pane: pane, store: figureStore, hasKeys: false, compose: composeBinding,
             onOpenPullRequest: { _ in }
         )
         // The list's width on a page of `pageWidth`, as the real page's layout makes it (the `.rows` part stands alone at 1547 wide).

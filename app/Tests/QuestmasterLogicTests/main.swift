@@ -74,6 +74,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("BoundedCacheTests") { BoundedCacheTests.run() }
         timed("DashboardTests") { DashboardTests.run() }
         timed("DashboardRebuildTests") { DashboardRebuildTests.run() }
+        timed("DashboardLogBudgetTests") { DashboardLogBudgetTests.run() }
         timed("DashboardFigureSlotTests") { DashboardFigureSlotTests.run() }
         timed("DashboardRowDrawnTests") { DashboardRowDrawnTests.run() }
         timed("NeedsYouTests") { NeedsYouTests.run() }
