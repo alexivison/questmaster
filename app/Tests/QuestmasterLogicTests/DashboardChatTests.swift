@@ -234,10 +234,10 @@ struct DashboardChatTests {
             let compose = DashboardCompose()
             compose.setDraft("deploy it", for: "m")
             compose.setDraft("other", for: "n")
-            var told = 0
-            withObservationTracking({ _ = compose.draft(for: "m") }, onChange: { told += 1 })
+            let told = ObservationCount()
+            withObservationTracking({ _ = compose.draft(for: "m") }, onChange: { told.value += 1 })
             _ = compose.begin(sessionID: "m")
-            expect(compose.draft(for: "m").isEmpty && told == 1, "\(delivery): the field's reader is told at begin that the draft cleared, told \(told)")
+            expect(compose.draft(for: "m").isEmpty && told.value == 1, "\(delivery): the field's reader is told at begin that the draft cleared, told \(told.value)")
             compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: delivery)))
             expect(compose.draft(for: "m").isEmpty, "\(delivery): a sent message leaves the field empty")
             expect(compose.draft(for: "n") == "other", "\(delivery): another session's draft stays")
@@ -246,14 +246,14 @@ struct DashboardChatTests {
             let compose = DashboardCompose()
             compose.setDraft("keep me", for: "m")
             _ = compose.begin(sessionID: "m")
-            var told = 0
-            withObservationTracking({ _ = compose.draft(for: "m") }, onChange: { told += 1 })
+            let told = ObservationCount()
+            withObservationTracking({ _ = compose.draft(for: "m") }, onChange: { told.value += 1 })
             if refusal == "held" {
                 compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "", reason: "dialog open")))
             } else {
                 compose.finish(sessionID: "m", result: .failure(ServeClientError.connect("no daemon client")))
             }
-            expect(compose.draft(for: "m") == "keep me" && told == 1, "\(refusal): the text comes back for an edit and a resend, and the reader is told, told \(told)")
+            expect(compose.draft(for: "m") == "keep me" && told.value == 1, "\(refusal): the text comes back for an edit and a resend, and the reader is told, told \(told.value)")
             expect(compose.begin(sessionID: "m") != nil, "\(refusal): the restored text sends again")
         }
         // A refused send never overwrites text typed (or set) while it was out; a sent one leaves that text alone too.
@@ -285,10 +285,10 @@ struct DashboardChatTests {
         expect(!compose.isInputDisabled(for: "n"), "another session's field is not affected")
         expect(compose.begin(sessionID: "m") == nil, "Return in a disabled field sends nothing")
         expect(compose.draft(for: "m").isEmpty, "the field is empty while it is disabled: the text waits in the send")
-        var told = 0
-        withObservationTracking({ _ = compose.isInputDisabled(for: "m") }, onChange: { told += 1 })
+        let told = ObservationCount()
+        withObservationTracking({ _ = compose.isInputDisabled(for: "m") }, onChange: { told.value += 1 })
         compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "", reason: "dialog open")))
-        expect(told == 1, "the view reading the disabled state is told when the reply lands, told \(told)")
+        expect(told.value == 1, "the view reading the disabled state is told when the reply lands, told \(told.value)")
         expect(!compose.isInputDisabled(for: "m") && compose.draft(for: "m") == "deploy it", "a held send enables the field and puts the text back")
         _ = compose.begin(sessionID: "m")
         compose.finish(sessionID: "m", result: .failure(ServeClientError.connect("no daemon client")))

@@ -347,14 +347,14 @@ struct DashboardSidebarTests {
         let blocked = session("m", project: "a", state: "blocked")
         _ = store.sync(repos: repos([blocked]), projects: [project("a")], isVisible: false)
         expect(store.sidebar.projects.map(\.masterCount) == [1] && store.sidebar.attention.map(\.id) == ["m"], "a hidden page already has its sidebar")
-        var changes = 0
-        withObservationTracking({ _ = store.sidebar }, onChange: { changes += 1 })
+        let changes = ObservationCount()
+        withObservationTracking({ _ = store.sidebar }, onChange: { changes.value += 1 })
         var chatty = blocked
         chatty.narration = "a new line of narration"
         _ = store.sync(repos: repos([chatty]), projects: [project("a")], isVisible: true)
-        expect(changes == 0, "an update that changes only what the sidebar does not draw does not publish it")
+        expect(changes.value == 0, "an update that changes only what the sidebar does not draw does not publish it")
         _ = store.sync(repos: repos([session("m", project: "a", state: "idle"), session("n", project: "a")]), projects: [project("a")], isVisible: true)
-        expect(changes == 1 && store.sidebar.projects.first?.masterCount == 2 && store.sidebar.attention.isEmpty, "a new count and a cleared item publish once")
+        expect(changes.value == 1 && store.sidebar.projects.first?.masterCount == 2 && store.sidebar.attention.isEmpty, "a new count and a cleared item publish once")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

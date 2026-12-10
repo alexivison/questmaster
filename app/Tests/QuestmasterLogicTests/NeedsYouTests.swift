@@ -106,12 +106,12 @@ struct NeedsYouTests {
         expect(store.needsYou.isEmpty, "nothing listed to start")
         _ = store.sync(repos: repos([session("m", state: "blocked", since: t0)]), isVisible: false)
         expect(ids(store.needsYou) == ["m"], "a hidden page already has its list")
-        var changes = 0
-        withObservationTracking({ _ = store.needsYou }, onChange: { changes += 1 })
+        let changes = ObservationCount()
+        withObservationTracking({ _ = store.needsYou }, onChange: { changes.value += 1 })
         _ = store.sync(repos: repos([session("m", state: "blocked", since: t0), session("w", role: "worker", state: "blocked")]), isVisible: true)
-        expect(changes == 0, "an update that leaves the list alone does not publish it")
+        expect(changes.value == 0, "an update that leaves the list alone does not publish it")
         _ = store.sync(repos: repos([session("m", state: "idle")]), isVisible: true)
-        expect(changes == 1 && store.needsYou.isEmpty, "an item clears itself when its condition does")
+        expect(changes.value == 1 && store.needsYou.isEmpty, "an item clears itself when its condition does")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
