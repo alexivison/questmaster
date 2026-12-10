@@ -51,3 +51,26 @@ puts `~/.local/bin` first, so its agent's `questmaster` is the installed one (an
 backend change, such as `last_exchange`, also drops that state from the sessions it writes). When starting sessions by
 hand, set `QUESTMASTER_PATH_PREFIX` to the dev daemon's `shim_directory` (`<state root>/daemon/bin/<dev identity>`) and
 `QUESTMASTER_BIN` to its `qm`, or start them from the dev app.
+
+## CI
+
+`.github/workflows/ci.yml` bills macOS runners at ten times Linux, so a pull request runs them only
+when its change can affect them. A small Linux `changes` job runs
+`.github/scripts/ci-changes.sh` on the PR's merge commit (`HEAD^1..HEAD`) and sets three flags;
+a push to `main` runs everything.
+
+| Job | Runs on a PR when the change touches |
+|---|---|
+| Go (ubuntu-latest): tidy check, build, vet, all tests with the tmux integration tests, Python benchmark test | always |
+| Go (macos-latest), same steps | `*.go`, `go.mod`, `go.sum`, `cmd/`, `internal/` (embedded prompts, assets and `testdata` included), `scripts/` |
+| Native App (macos-26), logic tests step | `app/`, `internal/serve/testdata/`, `internal/palette/` |
+| Native App, bundle steps (install-script and prerequisite tests, `build-app.sh`, installed-bundle checks) | `app/`, `go.mod`, `go.sum`, `main.go`, `cmd/root.go` (version stamp), `cmd/skills.go` and `internal/skills/` (the skills check) |
+
+The workflow and `ci-changes.sh` themselves trigger every job. Keep the path sets in step with the
+code: a new input the Swift tests read, or a new thing the bundle embeds or checks, belongs in
+`ci-changes.sh`. Check a change with `.github/scripts/ci-changes.sh <base> <head>`.
+
+Superseded runs of a PR are cancelled; a push to `main` is never cancelled. The tmux integration
+tests run inside the Go job (`QUESTMASTER_TMUX_INTEGRATION=1`), not as a separate job. The Swift
+logic tests need a DEBUG build, so they cannot share the release build the bundle makes;
+`build-app.sh` builds only the `Questmaster` product, as CI used to in a separate step.
