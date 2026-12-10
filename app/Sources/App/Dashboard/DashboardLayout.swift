@@ -120,6 +120,19 @@ enum DashboardLayout {
     static let logMinHeight: CGFloat = 100
     static let logFadeHeight: CGFloat = 30
 
+    /// The Log's skeleton (shown while the cursor has not rested, and while a master's first conversation read is out): ghosts of the entries it
+    /// will hold, in their own shapes. A chat's are an agent's three lines over its avatar and time, the user's bubble over its time and avatar,
+    /// and one more agent entry; a worker's are lines with a time column. A bar is as tall as a text line's glyphs, 5 apart on the 15 pitch.
+    static let logSkeletonBarHeight = Space.item
+    static let logSkeletonLineGap = Space.row
+    static let logSkeletonTimeWidth: CGFloat = 40
+    static let logSkeletonAgentLines: [CGFloat] = [480, 455, 330]
+    static let logSkeletonUserLines: [CGFloat] = [300, 190]
+    static let logSkeletonWorkerLines: [CGFloat] = [420, 360, 400, 280]
+    /// The breath's two opacities, the other skeletons' (`SkeletonPulse`).
+    static let logSkeletonPulseFrom = 0.5
+    static let logSkeletonPulseTo = 0.7
+
     /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
     /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.
     static let svgPillHeight: CGFloat = 19

@@ -361,26 +361,25 @@ struct DashboardPaneView: View {
     private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
         DashboardPaneColumn(viewportHeight: viewportHeight) {
             pullRequestSection(pane)
-            switch pane.body {
-            case .conversation(let chat):
-                let portrait = pane.row.drawn.portrait
+            if pane.logPhase != .ready {
+                // The cursor has not rested, or the master's conversation is still on its way: the Log is a ghost, not built.
                 DashboardSectionHeader(title: "Log").columnRole(.logHeader)
-                DashboardLogArea {
-                    VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
-                        ForEach(chat.items) { item in
-                            DashboardChatEntryView(item: item, portrait: portrait)
-                                .equatable()
-                        }
-                    }
-                }
-                .columnRole(.logBody)
-            case .workerLog(let lines) where !lines.isEmpty:
-                DashboardSectionHeader(title: "Log").columnRole(.logHeader)
-                // The Worker Log's own rows: its spacing, padding and time column, every line in full, at the Battle Report's size.
-                DashboardLogArea { WorkerChatRows(lines: lines, style: .dashboard) }
+                DashboardLogSkeleton(isChat: pane.isMaster)
                     .columnRole(.logBody)
-            default:
-                bodySection(pane)
+            } else {
+                switch pane.body {
+                case .conversation(let chat):
+                    DashboardSectionHeader(title: "Log").columnRole(.logHeader)
+                    DashboardChatLogArea(items: chat.items, portrait: pane.row.drawn.portrait)
+                        .columnRole(.logBody)
+                case .workerLog(let lines) where !lines.isEmpty:
+                    DashboardSectionHeader(title: "Log").columnRole(.logHeader)
+                    // The Worker Log's own rows: its spacing, padding and time column, every line in full, at the Battle Report's size.
+                    DashboardLogArea { WorkerChatRows(lines: lines, style: .dashboard) }
+                        .columnRole(.logBody)
+                default:
+                    bodySection(pane)
+                }
             }
         }
     }
@@ -407,19 +406,24 @@ struct DashboardPaneView: View {
         if pane.pullRequestCount > 0 {
             VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
                 DashboardSectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
-                        WatcherRow(
-                            row: pull,
-                            look: pull.look(isCursor: false, areaFocused: true),
-                            horizontalInset: 0,
-                            style: .dashboard,
-                            action: {
-                                if let url = pull.url {
-                                    onOpenPullRequest(url)
+                if pane.logPhase == .settling {
+                    // The rows cost about a third of a move (measured), so they wait for the cursor to rest too, as ghosts of the same height.
+                    DashboardPullRequestSkeleton(count: pane.pullRequestCount)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
+                            WatcherRow(
+                                row: pull,
+                                look: pull.look(isCursor: false, areaFocused: true),
+                                horizontalInset: 0,
+                                style: .dashboard,
+                                action: {
+                                    if let url = pull.url {
+                                        onOpenPullRequest(url)
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }

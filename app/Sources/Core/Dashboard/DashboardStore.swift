@@ -84,30 +84,38 @@ public final class DashboardStore {
     @ObservationIgnored private var workerLines = DashboardWorkerLinesCache()
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let schedule: (@escaping () -> Void) -> Void
+    @ObservationIgnored private let scheduleAfter: (TimeInterval, @escaping () -> Void) -> Void
     @ObservationIgnored private var rebuildPending = false
+    /// Whether the cursor has rested: false from a key move until `DashboardPaneSettle.delay` passes with no other (a jump settles it at once).
+    /// While it is false the pane is the cursor's session with no Log, and nothing is read for it.
+    @ObservationIgnored public private(set) var isSettled = true
+    /// Which of the scheduled settles is the latest, so a press that comes before the delay ends makes the earlier one do nothing.
+    @ObservationIgnored private var settleGeneration = 0
     /// How many rebuilds ran, how many workers' lines they built and how many messages they stripped: what the caches save, for the tests.
     @ObservationIgnored public private(set) var rebuildCount = 0
     @ObservationIgnored public var lineBuildCount: Int { workerLines.builds }
     @ObservationIgnored public var stripCount: Int { plainMessages.strips }
 
     /// `now` is the clock the line cache's day comes from. `schedule` runs the coalesced rebuild a reply asks for: the main queue's next
-    /// turn unless a test says otherwise (`flushPendingRebuild`).
+    /// turn unless a test says otherwise (`flushPendingRebuild`). `scheduleAfter` runs the pane's settle after `DashboardPaneSettle.delay`
+    /// (a test runs it by hand).
     public init(
         calendar: Calendar = .autoupdatingCurrent,
         homeDirectory: String = NSHomeDirectory(),
         appLog: WorkerChatStore = WorkerChatStore(),
         now: @escaping () -> Date = Date.init,
-        schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
+        schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
+        scheduleAfter: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
     ) {
         self.calendar = calendar
         self.homeDirectory = homeDirectory
         self.appLog = appLog
         self.now = now
         self.schedule = schedule
-        navigator.onCursorChange = { [weak self] in
-            self?.refreshPane()
-            self?.requestReadsIfNeeded()
-        }
+        self.scheduleAfter = scheduleAfter
+        navigator.onCursorChange = { [weak self] in self?.cursorMoved() }
         compose.onPendingChange = { [weak self] in self?.refreshPane() }
     }
 
@@ -115,6 +123,33 @@ public final class DashboardStore {
     /// conversation's change signal, the latest message's time) reads it here.
     public func session(for id: String) -> TrackerSession? {
         sessionsByID[id]
+    }
+
+    /// The cursor moved. A key move switches the pane's cheap parts now and leaves its Log a skeleton until the cursor rests; any other move
+    /// settles at once.
+    private func cursorMoved() {
+        guard isVisible, DashboardPaneSettle.settles(after: navigator.lastMove) else {
+            settle()
+            return
+        }
+        isSettled = false
+        settleGeneration += 1
+        let generation = settleGeneration
+        scheduleAfter(DashboardPaneSettle.delay) { [weak self] in
+            if let self, generation == self.settleGeneration {
+                self.settle()
+            }
+        }
+        refreshPane()
+    }
+
+    /// The cursor has rested (or its move was a jump): the pane's Log is built and what its session needs is read. Cancels a settle that
+    /// was waiting.
+    public func settle() {
+        settleGeneration += 1
+        isSettled = true
+        requestReadsIfNeeded()
+        refreshPane()
     }
 
     /// Makes the pane for the cursor's row and assigns it when it differs from the one held.
@@ -138,19 +173,24 @@ public final class DashboardStore {
             row: entry.row.replacing(session: session), projectName: entry.projectName, groupID: entry.groupID,
             isFirstInGroup: entry.isFirstInGroup, isLastInGroup: entry.isLastInGroup, workerCount: entry.workerCount
         )
+        let group = entry.row.kind == .master ? page.groups.first { $0.id == entry.groupID } : nil
+        guard isSettled else {
+            return DashboardPane.settling(entry: entry, group: group)
+        }
         var lines: [WorkerChatLine] = []
         if entry.row.kind == .worker {
             lines = feeds[session.parentID]?.recentLines(
                 forWorker: id, limit: DashboardPane.workerLineLimit, excluding: DashboardModel.excludedActions(ticked: actions)
             ) ?? []
         }
-        let group = entry.row.kind == .master ? page.groups.first { $0.id == entry.groupID } : nil
         // A daemon that does not know the conversation shows the latest message, which has no bubbles.
         let sends = conversations.unsupported ? [] : compose.pending(for: id)
-        return DashboardPane.make(
+        let pane = DashboardPane.make(
             entry: entry, workerLines: lines, group: group, fullMessage: messages.message(for: session),
             conversation: conversations.entries(for: session), pending: sends, calendar: calendar
         )
+        // A master whose first conversation read is out shows the Log as a skeleton, not the message it falls back on.
+        return entry.row.kind == .master && conversations.isAwaiting(session) ? pane.with(logPhase: .awaitingConversation) : pane
     }
 
     /// A master's whole-message read came back.
@@ -175,7 +215,7 @@ public final class DashboardStore {
     /// A conversation read failed; the pane keeps what it held, or falls back to the latest message (a daemon that does not know the method
     /// is not asked again).
     public func fail(_ request: ConversationRequest, error: Error) {
-        conversations.fail(error)
+        conversations.fail(error, for: request)
         refreshPane()
         requestReadsIfNeeded()
     }
@@ -183,7 +223,7 @@ public final class DashboardStore {
     /// Asks for what the selected master needs: its conversation when its row says it has one, and the whole latest message only where the
     /// conversation is not to be had (a daemon without the method, or a row with no conversation yet).
     private func requestReadsIfNeeded() {
-        guard isVisible, let id = navigator.cursorID, let session = sessionsByID[id], page.rowIDs.contains(id) else {
+        guard isVisible, isSettled, let id = navigator.cursorID, let session = sessionsByID[id], page.rowIDs.contains(id) else {
             return
         }
         if let request = conversations.next(for: session) {
@@ -221,7 +261,8 @@ public final class DashboardStore {
 
     // MARK: - The message field
 
-    /// The session the field sends to: the one the pane shows.
+    /// The session the field sends to: the one the pane shows, which is the cursor's whether or not its Log has settled (the plate and the
+    /// field switch with the cursor), so `i` and a send never target another session than the pane's header names.
     public var composeSessionID: String? { navigator.cursorID }
 
     /// A press in the field: the navigator says whether Return sends, Esc leaves it, or the text takes the key.
@@ -339,6 +380,9 @@ public final class DashboardStore {
         if !isVisible {
             closeFilterMenu()
             navigator.leaveCompose()
+            // A cursor that was resting when the page hid has nothing to wait for: it opens settled.
+            settleGeneration += 1
+            isSettled = true
         }
         let sessions = repos.flatMap { $0.sessions }
         // The figure beside the message field follows the sessions' rows while the page shows, and has none while it is hidden: a figure that
@@ -497,8 +541,9 @@ public final class DashboardStore {
             page = next
         }
         navigator.update(rows: next.navRows, attachedSessionID: landingOnFirst ? nil : attachedSessionID)
-        refreshPane()
-        // The selected master may have said something new since its conversation or whole message was read.
+        // The selected master may have said something new since its conversation or whole message was read. Asked before the pane is made,
+        // so a master waiting for its first conversation shows its Log's skeleton from the first frame.
         requestReadsIfNeeded()
+        refreshPane()
     }
 }

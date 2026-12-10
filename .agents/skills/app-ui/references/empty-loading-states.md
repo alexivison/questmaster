@@ -17,6 +17,7 @@
   the ghost on, `SkeletonMotion.period` (1.6s) each way as a `Motion.breath` (stepped, `motion.md`), only while in a window, still
   under Reduce Motion (read through `Motion.reducesMotion`, not SwiftUI's environment, so the self-tests' override applies):
   SwiftUI never animates a skeleton, so nothing redraws while the terminal shares the main thread.
+- The Battle Report's pane Log is a skeleton (`DashboardLogSkeleton`: a master's chat as ghost entries, a worker's lines with a time column, each bar a `SkeletonBar`, standing at the Log's foot, on the same pulse) while the cursor has not rested and while a master's first conversation read is out; a truly empty conversation is not a skeleton. `app-surfaces` `references/dashboard.md`, *The pane settles*.
 - The tracker follows the runtime connection's typed state (`ConnectionState`, on the store's snapshot, decided in Core
   by `ConnectionStateMachine`): its skeleton only while no tracker has come yet (`awaitsFirstTracker`); after a dropped
   connection (every daemon restart) the last tracker stays, drawn at `Token.Opacity.dimmed`, until a fresh one arrives

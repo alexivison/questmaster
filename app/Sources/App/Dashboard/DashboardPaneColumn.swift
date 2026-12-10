@@ -103,14 +103,29 @@ struct DashboardPaneColumn: Layout {
 /// sections leave the Log less than `logMinHeight`) is the one outside it. It scrolls by pointer and trackpad only: the pane's keys
 /// (`DashboardPaneScroller`) move the column.
 struct DashboardLogArea<Content: View>: View {
-    @ViewBuilder let content: () -> Content
+    /// The Log's own update counters for the follower (`WorkerChatBottomFollower`): a change of `revision` with a new `trimCount` says the
+    /// content grew or shrank above the bottom, which the follower pins to without a glide. A Log that never changes that way passes none.
+    var revision = 0
+    var trimCount = 0
+    /// The entries, given the Log's room (its viewport's height) so a Log that fills in steps can size the first.
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    init(revision: Int = 0, trimCount: Int = 0, @ViewBuilder content: @escaping (CGFloat) -> Content) {
+        self.revision = revision
+        self.trimCount = trimCount
+        self.content = content
+    }
+
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = { _ in content() }
+    }
 
     var body: some View {
         GeometryReader { viewport in
             ListScrollView(fadesTopWhileScrolled: true, scrolledTopFadeHeight: DashboardLayout.logFadeHeight) {
-                content()
+                content(viewport.size.height)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(WorkerChatBottomFollower())
+                    .background(WorkerChatBottomFollower(revision: revision, trimCount: trimCount))
                     .frame(minHeight: viewport.size.height, alignment: .bottom)
             }
         }

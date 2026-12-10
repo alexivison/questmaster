@@ -115,6 +115,8 @@ public struct DashboardConversationCache {
 
     private var held: [String: Held] = [:]
     private var requested: [String: Date] = [:]
+    /// The masters whose read is out: asked for and neither answered nor failed.
+    private var pending: Set<String> = []
     public private(set) var unsupported = false
 
     public init() {}
@@ -126,6 +128,7 @@ public struct DashboardConversationCache {
             return nil
         }
         requested[session.id] = at
+        pending.insert(session.id)
         return ConversationRequest(sessionID: session.id, limit: limit, at: at)
     }
 
@@ -147,8 +150,22 @@ public struct DashboardConversationCache {
         return held.at == at
     }
 
+    /// Whether `session`'s conversation is still to come: its first read is out and nothing has been held for it. A master that has
+    /// entries held keeps showing them while a newer read is out, and one whose read failed or whose conversation came back empty is not
+    /// waiting: those show what they have.
+    public func isAwaiting(_ session: TrackerSession) -> Bool {
+        !unsupported && held[session.id] == nil && pending.contains(session.id)
+    }
+
     public mutating func receive(_ payload: ConversationPayload, for request: ConversationRequest) {
         held[payload.sessionID] = Held(entries: payload.entries, truncated: payload.truncated, at: request.at)
+        pending.remove(payload.sessionID)
+    }
+
+    /// A read of `request` failed: its master is no longer waited for.
+    public mutating func fail(_ error: Error, for request: ConversationRequest) {
+        pending.remove(request.sessionID)
+        fail(error)
     }
 
     public mutating func fail(_ error: Error) {
@@ -160,6 +177,7 @@ public struct DashboardConversationCache {
     /// The page opens: ask again for what failed, and try the daemon's method again.
     public mutating func reset() {
         requested = [:]
+        pending = []
         unsupported = false
     }
 
@@ -167,5 +185,6 @@ public struct DashboardConversationCache {
     public mutating func keep(_ ids: Set<String>) {
         held = held.filter { ids.contains($0.key) }
         requested = requested.filter { ids.contains($0.key) }
+        pending = pending.filter(ids.contains)
     }
 }
