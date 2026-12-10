@@ -19,7 +19,10 @@ public enum DashboardPageGeometry {
     static let textGutter = 20.0
     static let workerPullRequestShift = 10.0
     static let workerIndent = 45.0
-    static let workerPlate = 200.0
+    /// A worker's row plate: wide enough that a worker title at its longest (16 runes, `session/start.go`) shows whole beside a running
+    /// turn time (`00h00m`) in the terminal font, JetBrains Mono (12pt semibold title, 11pt time, 0.6 em cells): 50 to the title, 16 cells,
+    /// the 5 gap, six time cells and the 13 inset come to 223.2, so 225 (widened from the design's 200 on 2026-12-10).
+    public static let workerPlate = 225.0
     static let plateToText = 10.0
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
     public static let logTimeColumn = 40.0
