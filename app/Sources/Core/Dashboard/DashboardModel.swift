@@ -157,19 +157,16 @@ public struct DashboardRowEntry: Equatable, Identifiable {
     public let isLastInGroup: Bool
     /// How many workers the group lists: a master's header shows it.
     public let workerCount: Int
-    /// Whether the master's row is the one directly above this row: it is the group's first worker.
-    public let followsMaster: Bool
 
     public var id: String { row.id }
 
-    public init(row: DashboardRow, projectName: String, groupID: String, isFirstInGroup: Bool, isLastInGroup: Bool, workerCount: Int = 0, followsMaster: Bool = false) {
+    public init(row: DashboardRow, projectName: String, groupID: String, isFirstInGroup: Bool, isLastInGroup: Bool, workerCount: Int = 0) {
         self.row = row
         self.projectName = projectName
         self.groupID = groupID
         self.isFirstInGroup = isFirstInGroup
         self.isLastInGroup = isLastInGroup
         self.workerCount = workerCount
-        self.followsMaster = followsMaster
     }
 }
 
@@ -200,7 +197,7 @@ public struct DashboardPage: Equatable {
             group.rows.enumerated().map { index, row in
                 DashboardRowEntry(
                     row: row, projectName: group.projectName, groupID: group.id,
-                    isFirstInGroup: index == 0, isLastInGroup: index == group.rows.count - 1, workerCount: group.workers.count, followsMaster: index == 1
+                    isFirstInGroup: index == 0, isLastInGroup: index == group.rows.count - 1, workerCount: group.workers.count
                 )
             }
         }

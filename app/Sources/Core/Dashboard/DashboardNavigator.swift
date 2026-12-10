@@ -117,8 +117,7 @@ public final class DashboardNavigator {
 
     /// Called whenever the cursor lands on another row, for the store, which reads what the new selection needs.
     @ObservationIgnored public var onCursorChange: (() -> Void)?
-    /// Called, before the list lays out again, with what the list does with its scroll when the cursor moves (`DashboardScrollAnchor`): hold a
-    /// row in place while the groups reshape, or bring a group into view. The list measures at once and acts once the groups have changed shape.
+    /// Called with what the list does with its scroll when the cursor moves into another group (`DashboardScrollAnchor`): bring that group into view.
     @ObservationIgnored public var onScrollAnchor: ((DashboardScrollIntent) -> Void)?
 
     @ObservationIgnored private var rows: [DashboardNavRow] = []
@@ -127,8 +126,6 @@ public final class DashboardNavigator {
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
     /// The area that had the keys when the message field took them, which Esc returns them to. The cursor stays where it was meanwhile.
     @ObservationIgnored private var composeReturn = DashboardArea.sessions
-    /// How the cursor is moving now; anything that does not say is a jump.
-    @ObservationIgnored private var selectionSource = DashboardSelectionSource.jump
     @ObservationIgnored private var keys = ListKeyResolver()
     @ObservationIgnored private var scrollSerial = 0
 
@@ -145,9 +142,7 @@ public final class DashboardNavigator {
 
     /// The cursor moved off `old`: say what the list does with its scroll (`DashboardScrollAnchor.intent`).
     private func announceAnchor(from old: String?) {
-        guard let intent = DashboardScrollAnchor.intent(
-            from: rows.first { $0.id == old }, to: rows.first { $0.id == cursorID }, source: selectionSource, rows: rows
-        ) else {
+        guard let intent = DashboardScrollAnchor.intent(from: rows.first { $0.id == old }, to: rows.first { $0.id == cursorID }, rows: rows) else {
             return
         }
         onScrollAnchor?(intent)
@@ -163,13 +158,6 @@ public final class DashboardNavigator {
         if let intent = revealIntent() {
             onScrollAnchor?(intent)
         }
-    }
-
-    /// Moves the cursor as `source` says, then goes back to a jump.
-    private func moveCursor(to id: String?, by source: DashboardSelectionSource) {
-        selectionSource = source
-        cursorID = id
-        selectionSource = .jump
     }
 
     /// Whether `area` takes the keys. A modal over the page (the Quest Log) takes them from both.
@@ -266,7 +254,7 @@ public final class DashboardNavigator {
             target = masters.last { $0 < current } ?? masters.last
         }
         if let target {
-            moveCursor(to: rows[target].id, by: .key)
+            cursorID = rows[target].id
         }
     }
 
@@ -287,7 +275,7 @@ public final class DashboardNavigator {
         if area != .sessions {
             focus(.sessions)
         }
-        moveCursor(to: id, by: .click)
+        cursorID = id
         return count >= 2 ? .jump(id) : .none
     }
 
@@ -434,9 +422,9 @@ public final class DashboardNavigator {
         case .move(let delta)?:
             move(by: delta)
         case .jumpToTop?:
-            moveCursor(to: rowIDs.first ?? cursorID, by: .key)
+            cursorID = rowIDs.first ?? cursorID
         case .jumpToBottom?:
-            moveCursor(to: rowIDs.last ?? cursorID, by: .key)
+            cursorID = rowIDs.last ?? cursorID
         case .open?:
             return cursorID.map(DashboardKeyAction.jump) ?? .none
         default:
@@ -452,7 +440,7 @@ public final class DashboardNavigator {
         }
         let current = cursorID.flatMap(rowIDs.firstIndex(of:)) ?? 0
         let count = rows.count
-        moveCursor(to: rows[((current + delta) % count + count) % count].id, by: .key)
+        cursorID = rows[((current + delta) % count + count) % count].id
     }
 
     // MARK: - The detail pane

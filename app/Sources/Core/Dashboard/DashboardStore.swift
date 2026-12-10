@@ -133,7 +133,7 @@ public final class DashboardStore {
         let session = sessionsByID[id] ?? entry.row.session
         entry = DashboardRowEntry(
             row: entry.row.replacing(session: session), projectName: entry.projectName, groupID: entry.groupID,
-            isFirstInGroup: entry.isFirstInGroup, isLastInGroup: entry.isLastInGroup, workerCount: entry.workerCount, followsMaster: entry.followsMaster
+            isFirstInGroup: entry.isFirstInGroup, isLastInGroup: entry.isLastInGroup, workerCount: entry.workerCount
         )
         var lines: [WorkerChatLine] = []
         if entry.row.kind == .worker {
