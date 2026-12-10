@@ -1,0 +1,172 @@
+import Foundation
+import QuestmasterCore
+
+/// The Battle Report list's layout decisions: which workers fold into a group's quiet line, the order the list and the cursor walk (the master,
+/// the full worker rows, then the folded workers' chips), the pull request chips a row draws, and what makes a row draw again.
+struct DashboardListLayoutTests {
+    static func run() {
+        foldedStatusesAreDoneIdleAndStopped()
+        aGroupStandsMasterFullWorkersThenChips()
+        theCursorWalksFullRowsThenChipsInOrder()
+        aChipIsAStopLikeAnyRow()
+        chipsCountAMastersGroupAndAWorkersOwn()
+        aRowDrawsAgainOnlyWhenWhatItDrawsChanges()
+        print("DashboardListLayoutTests: all tests passed")
+    }
+
+    private static func foldedStatusesAreDoneIdleAndStopped() {
+        for (kind, folds) in [(TrackerStatusKind.done, true), (.idle, true), (.stopped, true), (.working, false), (.blocked, false), (.error, false), (.needsInput, false)] {
+            expect(DashboardRowFold.folds(kind) == folds, "\(kind) \(folds ? "folds" : "keeps its row")")
+        }
+        // A working worker in a TUI is working: the mode does not matter.
+        let tui = TrackerSession(id: "w", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m", mode: "tui")
+        expect(!DashboardRow(session: tui, kind: .worker, runtime: [], pullRequests: []).isFolded, "a working TUI worker keeps its row")
+        var stopped = tui
+        stopped.state = "stopped"
+        stopped.lifecycle = "stopped"
+        expect(DashboardRow(session: stopped, kind: .worker, runtime: [], pullRequests: []).isFolded, "a stopped worker folds")
+        var waiting = tui
+        waiting.state = "needs-input"
+        expect(!DashboardRow(session: waiting, kind: .worker, runtime: [], pullRequests: []).isFolded, "a worker that needs input keeps its row")
+        expect(!DashboardRow(session: stopped, kind: .master, runtime: [], pullRequests: []).isFolded, "a master never folds")
+    }
+
+    /// m1 has workers a (done), b (working), c (idle), d (blocked): the rows are m1, b, d, then the chips a and c.
+    private static func page(states: [String] = ["done", "working", "idle", "blocked"], extra: [TrackerSession] = [], pulls: [PullRequestRow] = []) -> DashboardPage {
+        var sessions = [TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")]
+        for (index, state) in states.enumerated() {
+            sessions.append(TrackerSession(id: "m1-\(["a", "b", "c", "d", "e"][index])", title: "w", repoName: "A", agent: "claude", role: "worker", state: state, parentID: "m1"))
+        }
+        sessions += extra
+        return DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: sessions)], pullRequests: pulls, workerLines: [:])
+    }
+
+    private static func aGroupStandsMasterFullWorkersThenChips() {
+        let page = page()
+        let group = page.groups[0]
+        expect(group.rows.map(\.id) == ["m1", "m1-b", "m1-d", "m1-a", "m1-c"], "the group's order is the master, the full rows, then the chips, got \(group.rows.map(\.id))")
+        expect(group.fullWorkers.map(\.id) == ["m1-b", "m1-d"] && group.foldedWorkers.map(\.id) == ["m1-a", "m1-c"], "the workers split by status, in the tracker's order")
+        let items = page.items
+        expect(items.map(\.id) == ["m1", "m1-b", "m1-d", "quiet-m1"], "the list draws the rows, then the quiet line, got \(items.map(\.id))")
+        guard case .quiet(let line) = items[3] else {
+            return expect(false, "the last item is the quiet line")
+        }
+        expect(line.chips.map(\.id) == ["m1-a", "m1-c"], "the line holds the chips in order")
+        let entries = page.entries
+        expect(entries.map(\.id) == ["m1", "m1-b", "m1-d", "m1-a", "m1-c"], "the cursor's stops are the same order")
+        expect(entries.map(\.isFirstInGroup) == [true, false, false, false, false] && entries.map(\.isLastInGroup) == [false, false, false, false, true], "the last stop of the group is its last chip, so the last full row is not the panel's end")
+        expect(entries.allSatisfy { $0.workerCount == 4 }, "the master's count includes the folded workers")
+        expect(!DashboardPage(groups: [page.groups[0]]).items.isEmpty, "a page holds its items")
+        let noQuiet = self.page(states: ["working"])
+        expect(noQuiet.items.map(\.id) == ["m1", "m1-a"], "a group with nothing folded has no quiet line")
+        let allQuiet = self.page(states: ["done", "idle"])
+        expect(allQuiet.items.map(\.id) == ["m1", "quiet-m1"], "a group whose workers all fold is its master and the line")
+        let lonely = self.page(states: [])
+        expect(lonely.items.map(\.id) == ["m1"], "a master with no workers is a row alone")
+    }
+
+    private static func navigator(for page: DashboardPage) -> DashboardNavigator {
+        let nav = DashboardNavigator()
+        nav.update(rows: page.navRows, attachedSessionID: nil)
+        return nav
+    }
+
+    private static func key(_ c: Character) -> Keymap.KeyPress {
+        Keymap.KeyPress(keyCode: 0, character: String(c), modifiers: [])
+    }
+
+    private static func theCursorWalksFullRowsThenChipsInOrder() {
+        let page = page(extra: [TrackerSession(id: "m2", title: "m2", repoName: "A", agent: "claude", role: "master", state: "idle")])
+        let nav = navigator(for: page)
+        expect(nav.cursorID == "m1", "the cursor starts on the first master")
+        _ = nav.handle(key("l"))
+        expect(nav.cursorID == "m1-b", "l goes to the group's first full worker, not a chip, got \(nav.cursorID ?? "nil")")
+        var walked: [String] = []
+        for _ in 0..<4 {
+            _ = nav.handle(key("j"))
+            walked.append(nav.cursorID ?? "nil")
+        }
+        expect(walked == ["m1-d", "m1-a", "m1-c", "m2"], "j walks the full rows, then the chips, then the next master, got \(walked)")
+        nav.select("m1-c")
+        _ = nav.handle(key("k"))
+        expect(nav.cursorID == "m1-a", "k steps back along the chips")
+        _ = nav.handle(key("k"))
+        expect(nav.cursorID == "m1-d", "and from the first chip to the last full row")
+        nav.select("m1-a")
+        _ = nav.handle(key("h"))
+        expect(nav.cursorID == "m1", "h from a chip goes back to its master")
+        // A group of chips only: l goes to its first chip.
+        let chipsOnly = navigator(for: self.page(states: ["done", "idle"]))
+        _ = chipsOnly.handle(key("l"))
+        expect(chipsOnly.cursorID == "m1-a", "l into a group of chips only lands on the first chip")
+    }
+
+    private static func aChipIsAStopLikeAnyRow() {
+        let page = page()
+        let nav = navigator(for: page)
+        var intents: [DashboardScrollIntent] = []
+        nav.onScrollAnchor = { intents.append($0) }
+        expect(nav.click("m1-c", count: 1) == .none && nav.cursorID == "m1-c", "a click on a chip selects it")
+        expect(nav.click("m1-a", count: 2) == .jump("m1-a"), "a double click on a chip jumps to it")
+        nav.select("m1-a")
+        expect(nav.handle(Keymap.KeyPress(keyCode: 36, character: "\r", modifiers: [])) == .jump("m1-a"), "Return on a chip jumps to it")
+        expect(intents.isEmpty, "moving between a group's stops scrolls through the cursor's reveal, not the group's")
+        let again = navigator(for: self.page(extra: [TrackerSession(id: "m2", title: "m2", repoName: "A", agent: "claude", role: "master", state: "idle")]))
+        var moves: [DashboardScrollIntent] = []
+        again.onScrollAnchor = { moves.append($0) }
+        again.select("m2")
+        again.select("m1-c")
+        expect(moves == [.revealGroup(first: "m2", last: "m2"), .revealGroup(first: "m1", last: "m1-c")], "a group's reveal runs to its last chip, got \(moves)")
+    }
+
+    private static func pull(_ number: Int, watcher: String, state: String = "open", draft: Bool = false, conflicts: Bool = false, ci: String = "success", title: String = "PR") -> PullRequestRow {
+        let object: [String: Any] = [
+            "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
+            "watchers": [["session_id": watcher, "added_at": "2026-12-01T10:00:00Z"]],
+            "status": [
+                "state": state, "draft": draft, "conflicts": conflicts, "additions": 1, "deletions": 2, "stale": false, "title": title,
+                "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": ci,
+            ] as [String: Any],
+        ]
+        return try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    private static func chipsCountAMastersGroupAndAWorkersOwn() {
+        var master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")
+        master.pullRequestCounts = PullRequestCounts(conflicts: 1, open: 2, draft: 1, merged: 3, closed: 4)
+        let worker = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1")
+        let rows = [
+            pull(1, watcher: "m1"), pull(2, watcher: "m1-a", ci: "failure"), pull(3, watcher: "m1-a", state: "merged"),
+            pull(4, watcher: "m1-a", draft: true, conflicts: true, ci: "failure"), pull(5, watcher: "m1-a", draft: true), pull(6, watcher: "m1-a", state: "closed"),
+        ]
+        let page = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: rows, workerLines: [:])
+        let masterChips = page.groups[0].master.pullRequestChips
+        expect(masterChips == DashboardPullRequestChips(open: 2, draft: 1, conflicts: 1, merged: 3, ciFailing: 2), "a master's chips are the daemon's counts (closed left out) and the failing CI of its whole group, got \(masterChips)")
+        let workerChips = page.groups[0].workers[0].pullRequestChips
+        expect(workerChips == DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1, ciFailing: 2), "a worker's chips count its own pull requests by the daemon's rule, got \(workerChips)")
+        expect(DashboardPullRequestChips().isEmpty && !workerChips.isEmpty, "no counts is no chips")
+        expect(DashboardPullRequestChips.label(3) == "3" && DashboardPullRequestChips.label(9) == "9" && DashboardPullRequestChips.label(10) == "9+", "a count past nine reads 9+")
+    }
+
+    private static func aRowDrawsAgainOnlyWhenWhatItDrawsChanges() {
+        func entry(_ rows: [PullRequestRow]) -> DashboardRowEntry {
+            let master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")
+            let worker = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1")
+            return DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: rows, workerLines: [:]).entries[1]
+        }
+        let base = entry([pull(1, watcher: "m1-a")])
+        let retitled = entry([pull(1, watcher: "m1-a", title: "A new title")])
+        expect(retitled != base, "the page sees a pull request's new title (the pane lists it)")
+        expect(retitled.drawsSameAs(base), "the row draws the same: it draws no title")
+        expect(!entry([pull(1, watcher: "m1-a", state: "merged")]).drawsSameAs(base), "a pull request that merged moves a chip, so the row draws again")
+        expect(!entry([pull(1, watcher: "m1-a", ci: "failure")]).drawsSameAs(base), "a pull request whose CI fails does too")
+        expect(!entry([pull(1, watcher: "m1-a"), pull(2, watcher: "m1-a")]).drawsSameAs(base), "and a second one")
+    }
+
+    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+        if !condition() {
+            fputs("DashboardListLayoutTests failed: \(message)\n", stderr)
+            Foundation.exit(1)
+        }
+    }
+}

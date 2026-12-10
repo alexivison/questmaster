@@ -683,21 +683,28 @@ struct DashboardTests {
         expect(intents.last == firstGroup && intents.count == 8, "and reveals it")
     }
 
-    /// The pull request column keeps its width while the rows' text columns keep their floors, then gives way down to its own floor; the
-    /// sidebar's threshold is the page that leaves the list the width where every column is at its floor, and no wider.
+    /// The grid keeps every cell while the worker's log keeps its floor beside it, then gives up the chips and then the worker count, down to the
+    /// cells that never drop; the sidebar's threshold is the page that leaves the list the width where every row keeps its floors, and no wider.
     private static func theRowColumnsShareTheListWidthDownToTheirFloors() {
         typealias G = DashboardPageGeometry
+        typealias Grid = DashboardGrid
         expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1082, "a 1962 page gives the list 1082")
-        expect(G.pullRequestColumnWidth(listWidth: 1082) == 450, "the column keeps its full width in a wide list")
+        expect(Grid.cells(listWidth: 1082) == Grid.Cell.allCases, "a wide list keeps every cell")
+        expect(Grid.Cell.allCases.last == .health && Grid.cells(listWidth: 1082).last == .health, "the health bar is the grid's last cell")
+        expect(Grid.width(of: Grid.Cell.allCases) == 130 + 140 + 30 + 70 + 100 + 40, "the five cells and four gaps add up")
         let floorList = G.minListWidth
-        expect(G.pullRequestColumnWidth(listWidth: floorList) == G.pullRequestFloor, "at the minimum list the column is at its floor")
-        expect(G.pullRequestColumnWidth(listWidth: floorList - 100) == G.pullRequestFloor, "below it the column stays at its floor")
-        let mid = G.pullRequestColumnWidth(listWidth: floorList + 100)
-        expect(mid > G.pullRequestFloor && mid < G.pullRequestWidth, "between, the column takes what the text columns leave, got \(mid)")
-        // At the minimum list the master's message and the worker's log keep their floors beside the column.
-        let masterMessage = floorList - G.masterFixed - G.pullRequestColumnWidth(listWidth: floorList)
-        let workerLog = floorList - G.workerFixed - G.logTimeColumn - G.pullRequestColumnWidth(listWidth: floorList)
-        expect(masterMessage >= G.masterMessageFloor && workerLog >= G.workerLogFloor, "the text columns keep their floors, got \(masterMessage) and \(workerLog)")
+        expect(Grid.cells(listWidth: floorList) == Grid.floorCells, "at the minimum list only the cells that never drop remain")
+        expect(Grid.cells(listWidth: floorList - 100) == Grid.floorCells, "below it they stay")
+        expect(!Grid.floorCells.contains(.chips) && !Grid.floorCells.contains(.workers) && Grid.floorCells.contains(.health), "the chips and the worker count drop, the health bar stays")
+        var previous = Grid.cells(listWidth: floorList).count
+        for width in stride(from: floorList, through: 1400, by: 10) {
+            let cells = Grid.cells(listWidth: width)
+            expect(cells.count >= previous, "a wider list never has fewer cells, got \(cells.count) at \(width) after \(previous)")
+            previous = cells.count
+            let log = G.workerLogWidth(listWidth: width, gridWidth: Grid.width(of: cells))
+            expect(log >= G.workerLogFloor, "the worker's log keeps its floor beside the grid at \(width), got \(log)")
+            expect(width - G.masterFixed - G.textGutter - Grid.width(of: cells) >= G.masterTitleFloor, "and a master's header keeps its title floor at \(width)")
+        }
         // The sidebar shows from the page that leaves the list its minimum, and hides one point below.
         let threshold = DashboardSidebarVisibility.minPageWidth
         expect(G.listWidth(pageWidth: threshold, sidebarShown: true) == floorList, "the threshold leaves the list its minimum")
@@ -991,7 +998,7 @@ struct DashboardTests {
     }
 
     private static func worker(_ id: String, of parent: String) -> TrackerSession {
-        TrackerSession(id: id, title: id, repoName: "A", agent: "codex", role: "worker", parentID: parent)
+        TrackerSession(id: id, title: id, repoName: "A", agent: "codex", role: "worker", state: "working", parentID: parent)
     }
 
     /// One repo holding `masters` in order; the first one has every one of `workers`.

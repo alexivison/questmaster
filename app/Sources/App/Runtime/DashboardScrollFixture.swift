@@ -75,19 +75,22 @@ enum DashboardScrollFixture {
         return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
     }
 
+    /// How many times a row's or a quiet line's body has run.
+    @MainActor private static var bodies: Int { DashboardRowView.bodyEvaluations + DashboardQuietLineView.bodyEvaluations }
+
     private static func pump(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
     static func run(groups: Int, workers: Int, step: CGFloat = 150) throws -> Outcome {
         let page = page(groups: groups, workers: workers)
-        let first = DashboardRowView.bodyEvaluations
+        let first = DashboardScrollFixture.bodies
         let navigator = DashboardNavigator()
         navigator.update(rows: page.navRows, attachedSessionID: nil)
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
             page: page, navigator: navigator, areaFocused: true, modalDrawn: false,
-            listWidth: size.width, onClick: { _, _ in }, onOpenPullRequest: { _ in }
+            listWidth: size.width, onClick: { _, _ in }
         )
         let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))
         let window = HeadlessWindow(size: size)
@@ -99,8 +102,8 @@ enum DashboardScrollFixture {
         guard let scroll = scrollView(in: hosting), let document = scroll.documentView else {
             throw NSError(domain: "DashboardScrollFixture", code: 1, userInfo: [NSLocalizedDescriptionKey: "the list has no scroll view"])
         }
-        var outcome = Outcome(rowCount: page.entries.count, viewportHeight: scroll.contentView.bounds.height)
-        outcome.bodiesAfterLayout = DashboardRowView.bodyEvaluations - first
+        var outcome = Outcome(rowCount: page.items.count, viewportHeight: scroll.contentView.bounds.height)
+        outcome.bodiesAfterLayout = DashboardScrollFixture.bodies - first
         func settle(_ move: () -> Void) {
             let started = Date()
             move()
@@ -118,15 +121,15 @@ enum DashboardScrollFixture {
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
         }
-        outcome.bodiesAfterScrolling = DashboardRowView.bodyEvaluations - first
+        outcome.bodiesAfterScrolling = DashboardScrollFixture.bodies - first
         // The cursor to rows across the list: each move scrolls to its row.
         let ids = page.rowIDs
         outcome.cursorMoves = 60
-        outcome.groupSize = workers + 1
+        outcome.groupSize = page.items.count / groups
         for index in 0..<outcome.cursorMoves {
             settle { navigator.open(attachedSessionID: ids[(index * 37) % ids.count]) }
         }
-        outcome.bodiesAfterCursorMoves = DashboardRowView.bodyEvaluations - first
+        outcome.bodiesAfterCursorMoves = DashboardScrollFixture.bodies - first
         return outcome
     }
 
@@ -147,7 +150,7 @@ enum DashboardScrollFixture {
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
             page: page, navigator: navigator, areaFocused: true, modalDrawn: false,
-            listWidth: size.width, onClick: { _, _ in }, onOpenPullRequest: { _ in }, injectedScroller: scroller
+            listWidth: size.width, onClick: { _, _ in }, injectedScroller: scroller
         )
         let hosting = NSHostingView(rootView: list.frame(width: size.width, height: size.height))
         let window = HeadlessWindow(size: size)
@@ -190,7 +193,7 @@ enum DashboardScrollFixture {
         var body: some View {
             DashboardListView(
                 page: box.page, navigator: navigator, areaFocused: true, modalDrawn: false,
-                listWidth: width, onClick: { _, _ in }, onOpenPullRequest: { _ in }, injectedScroller: scroller
+                listWidth: width, onClick: { _, _ in }, injectedScroller: scroller
             )
         }
     }

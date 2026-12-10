@@ -372,7 +372,7 @@ enum LogicSelfTests {
         ("testAgentLogosAreLoadedOncePerSideAndTint", testAgentLogosAreLoadedOncePerSideAndTint),
         ("testDockPaneRoutesTheWorkerLogFilterKeys", testDockPaneRoutesTheWorkerLogFilterKeys),
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
-        ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
+        ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
@@ -12609,7 +12609,7 @@ enum LogicSelfTests {
         try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        try expect(column == 337, "the log column is 337 wide, ending a gutter short of the pull request column as a master's message does, got \(column)")
+        try expect(column == 287, "the log column is 287 wide, ending a gutter short of the grid beside it, got \(column)")
         let width = column - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
@@ -12617,7 +12617,7 @@ enum LogicSelfTests {
         }
         try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment("Received status [Working]", .normal)]), width: width) == 1, "a short entry is one line")
         let long = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
-        try expect(long == 5, "the design's sample wraps onto four full lines and a fifth, got \(long)")
+        try expect(long == 6, "the sample wraps onto five full lines and a sixth in the grid-narrowed column, got \(long)")
         try expect(DashboardLineMeasure.lineCount(of: entry([]), width: width) == 1, "an empty entry is a line")
         try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: 0) == 1, "no width measures one line")
         let again = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
@@ -12649,33 +12649,22 @@ enum LogicSelfTests {
         )
     }
 
-    /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row that is not a pull request, and a
-    /// pull request's own click wins over it. Through the real hosting view in a window, with mouse events sent to it as the window server sends
+    /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row. Through the real hosting view in a window, with mouse events sent to it as the window server sends
     /// them, so a front layer that hides the row's click target shows here (it did: the row's look put a hit shape over its content).
     /// The row stands alone, not in the page's scroll view: a SwiftUI scroll view hands a click to its views only once the window is
     /// active, which the headless windows never are.
     @MainActor
-    private static func testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt() throws {
+    private static func testDashboardRowTakesClicks() throws {
         let session = TrackerSession(id: "qm-a", title: "First", repoName: "Repo", repoColor: "indigo", sessionClass: "barbarian", agent: "claude", role: "master", state: "idle", parentID: "")
-        let pullObject: [String: Any] = [
-            "key": "example.com/owner/repo#7", "host": "example.com", "owner": "owner", "repo": "repo", "number": 7, "watchers": [],
-            "status": [
-                "state": "open", "draft": false, "additions": 1, "deletions": 2, "stale": false, "title": "A pull request",
-                "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "none", "url": "https://example.com/owner/repo/pull/7",
-            ] as [String: Any],
-        ]
-        let pullRow = try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: pullObject))
         let row = DashboardRow(
-            session: session, kind: .master, message: "A latest message.", runtime: [],
-            pullRequests: PullRequestDisplayRow.make(from: [pullRow], selectedSessionID: nil, sessions: [])
+            session: session, kind: .master, message: "A latest message.", runtime: [], pullRequests: []
         )
         let entry = DashboardRowEntry(row: row, projectName: "Repo", groupID: "qm-a", isFirstInGroup: true, isLastInGroup: true)
         var clicks: [Int] = []
-        var opened: [URL] = []
         let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
             entry: entry, isCursor: false, groupLit: false, areaFocused: true, listWidth: size.width, followsGroup: false,
-            onClick: { _, count in clicks.append(count) }, onOpenPullRequest: { opened.append($0) }
+            onClick: { _, count in clicks.append(count) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {
             override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -12702,7 +12691,7 @@ enum LogicSelfTests {
                 try pumpOneMainRunLoopTurn()
             }
         }
-        let bodyTop = DashboardLayout.rowPadding + DashboardLayout.stateLineHeight + DashboardLayout.masterPortraitDiameter / 2
+        let bodyTop = DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2
         // Clicks close together read as a double click as well, so each one is judged by whether the row heard it.
         var heard = 0
         func clickAndExpectRowHears(x: CGFloat, top: CGFloat, _ place: String) throws {
@@ -12713,8 +12702,6 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: 300, top: bodyTop, "text")
         try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
-        try click(x: size.width - DashboardLayout.rowPadding - DashboardLayout.pullRequestColumnWidth(listWidth: size.width) / 2, top: bodyTop - 20)
-        try expect(opened.count == 1 && clicks.count == heard, "a click on a pull request should open it and not select the row, got \(opened.count) opened, \(clicks)")
     }
 
     /// The Battle Report page takes each row's state and its group's colour from the row (`DashboardRow.status`, `groupColor`), not from a render
@@ -12775,7 +12762,7 @@ enum LogicSelfTests {
     @MainActor
     private static func testDashboardListScrollsWithoutDrawingRowsAgain() throws {
         let outcome = try DashboardScrollFixture.run(groups: 16, workers: 4)
-        try expect(outcome.rowCount == 80, "the fixture should list 80 rows, got \(outcome.rowCount)")
+        try expect(outcome.rowCount == 64, "the fixture should list 64 items (a master, its two working workers and the quiet line of its two done ones, 16 times), got \(outcome.rowCount)")
         try expect(outcome.scrolledTo > 4 * outcome.viewportHeight, "the list should be taller than a few screens to scroll through, got \(outcome.scrolledTo) over \(outcome.viewportHeight)")
         try expect(outcome.bodiesAfterLayout >= outcome.rowCount, "every row should be drawn at first layout, got \(outcome.bodiesAfterLayout) of \(outcome.rowCount)")
         try expect(outcome.bodiesAfterScrolling == outcome.bodiesAfterLayout, "scrolling should draw no row again, got \(outcome.bodiesAfterLayout) bodies at layout and \(outcome.bodiesAfterScrolling) after")
@@ -12795,11 +12782,11 @@ enum LogicSelfTests {
         func size(of entry: DashboardRowEntry, selected: Bool) -> CGSize {
             let view = DashboardRowView(
                 entry: entry, isCursor: selected, groupLit: selected, areaFocused: true, listWidth: width, followsGroup: false,
-                onClick: { _, _ in }, onOpenPullRequest: { _ in }
+                onClick: { _, _ in }
             )
             return NSHostingView(rootView: view.frame(width: width)).fittingSize
         }
-        for entry in page.entries {
+        for entry in page.items.compactMap({ item -> DashboardRowEntry? in if case .row(let entry) = item { entry } else { nil } }) {
             let plain = size(of: entry, selected: false)
             let selected = size(of: entry, selected: true)
             try expect(plain == selected, "\(entry.id) should be \(plain) selected or not, got \(selected) selected")

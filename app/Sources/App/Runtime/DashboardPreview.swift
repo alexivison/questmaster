@@ -15,9 +15,9 @@ extension RenderPreview {
         let now = Date()
         let longMessage = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare sollicitudin. Aenean vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue. Vestibulum luctus orci sit amet arcu blandit, vel consequat libero sollicitudin. Duis ultricies massa quam, vel posuere massa mollis id. In nunc ex, vestibulum ac nisl in, egestas consequat arcu.\n\nPellentesque a velit tempus, dignissim urna ut, malesuada sapien. **Done**: the `build` is green."
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue."
-        func pull(_ number: Int, review: String = "approved", ci: String = "success", author: String? = nil) -> PullRequestDisplayRow {
+        func pull(_ number: Int, review: String = "approved", ci: String = "success", author: String? = nil, state: String = "open", draft: Bool = false, conflicts: Bool = false) -> PullRequestDisplayRow {
             var status: [String: Any] = [
-                "state": "open", "draft": false, "additions": 1250, "deletions": 540, "stale": false,
+                "state": state, "draft": draft, "conflicts": conflicts, "additions": 1250, "deletions": 540, "stale": false,
                 "title": "fix(agent-f): Support independent Editing of long titles", "updated_at": "2026-12-01T00:00:00Z",
                 "review": review, "ci": ci, "url": "https://example.com/owner/repo/pull/\(number)",
             ]
@@ -33,6 +33,7 @@ extension RenderPreview {
         let v10Health: [String: Double] = v10 ? [
             "qm-12345678": 0.5, "qm-22345678": 0.8, "qm-32345678": 1.0, "qm-42345678": 0.1,
             "qm-22345678-w1": 1.0, "qm-22345678-w2": 1.0, "qm-22345678-w3": 1.0, "qm-22345678-w4": 1.0, "qm-22345678-w5": 1.0, "qm-22345678-w6": 1.0, "qm-32345678-w1": 1.0,
+            "qm-22345678-w7": 0.9, "qm-22345678-w8": 0.3, "qm-32345678-w2": 0.7, "qm-32345678-w3": 0.2, "qm-52345678": 0.9, "qm-52345678-w1": 0.8, "qm-52345678-w2": 0.9, "qm-52345678-w3": 1.0, "qm-62345678": 0.7,
         ] : [:]
         func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, sessionClass: String = "cleric", mode: String = "", project: String = "Dotfiles", color: String = "green") -> TrackerSession {
             TrackerSession(
@@ -67,6 +68,15 @@ extension RenderPreview {
         let worker6 = session("qm-22345678-w6", (v10 ? "Worker Title" : "worker-title-work"), role: "worker", parent: masterB.id, state: "working", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh")
         let masterC = session("qm-32345678", "Memory Feature v2", role: "master", state: "done", agent: "codex", model: "gpt-5-6-sol", effort: "xhigh", sessionClass: "paladin", project: "Questmaster", color: "orange")
         let workerC = session("qm-32345678-w1", (v10 ? "Worker Title" : "worker-title-work"), role: "worker", parent: masterC.id, state: "working", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Questmaster", color: "orange")
+        let workerC2 = session("qm-32345678-w2", "Review Schema", role: "worker", parent: "qm-32345678", state: "blocked", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Questmaster", color: "orange")
+        let workerC3 = session("qm-32345678-w3", "Port Hooks", role: "worker", parent: "qm-32345678", state: "error", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Questmaster", color: "orange")
+        let worker7 = session("qm-22345678-w7", "Draft Changelog", role: "worker", parent: masterB.id, state: "idle", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let worker8 = session("qm-22345678-w8", "Bump Dependencies", role: "worker", parent: masterB.id, state: "stopped", agent: "claude", model: "claude-sonnet-5-5", effort: "high")
+        let masterE = session("qm-52345678", "Release Notes", role: "master", state: "done", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "bard", project: "Scry", color: "indigo")
+        let workerE1 = session("qm-52345678-w1", "Write Notes", role: "worker", parent: masterE.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Scry", color: "indigo")
+        let workerE2 = session("qm-52345678-w2", "Check Links", role: "worker", parent: masterE.id, state: "done", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Scry", color: "indigo")
+        let workerE3 = session("qm-52345678-w3", "Tag Release", role: "worker", parent: masterE.id, state: "idle", agent: "claude", model: "claude-sonnet-5-5", effort: "high", project: "Scry", color: "indigo")
+        let masterF = session("qm-62345678", "Search Index Rebuild", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "wizard", project: "Scry", color: "indigo")
         let masterD = session("qm-42345678", "Performance Tuning", role: "master", state: "working", agent: "claude", model: "claude-opus-5-5", effort: "high", sessionClass: "rogue", project: "Questmaster", color: "orange")
         func feedLine(_ id: String, worker: String, _ kind: WorkerChatLineKind, _ segments: [WorkerChatSegment]) -> WorkerChatLine {
             WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
@@ -95,6 +105,12 @@ extension RenderPreview {
                 return [status(0, "Working", .working), say]
             }
             switch worker {
+            case "qm-22345678-w7": return [say, feedLine(id(7), worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Idle]", .muted)])]
+            case "qm-22345678-w8": return [say, feedLine(id(8), worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Stopped]", .muted)])]
+            case "qm-32345678-w2": return [say, status(9, "Blocked", .blocked)]
+            case "qm-32345678-w3": return [cast, status(10, "Error", .blocked)]
+            case "qm-52345678-w1", "qm-52345678-w2": return [report, status(4, "Done", .done)]
+            case "qm-52345678-w3": return [say]
             case "qm-22345678-w1": return [status(0, "Working", .working), say]
             case "qm-22345678-w2": return [report, status(4, "Done", .done)]
             case "qm-22345678-w3": return [cast, feedLine(id(5), worker: worker, .uncut, [WorkerChatSegment("Summoned ", .muted), WorkerChatSegment("[Familiar]", .normal)])]
@@ -109,21 +125,41 @@ extension RenderPreview {
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, _ pulls: [PullRequestDisplayRow]) -> DashboardRow {
             DashboardRow(
                 session: session, kind: kind,
-                lines: kind == .master ? [] : Array(rowFeed(session.id).suffix(DashboardLogBudget(pullRequestCount: pulls.count).entries)),
+                lines: kind == .master || DashboardRowFold.folds(TrackerStatusClassifier.classify(session).kind) ? [] : Array(rowFeed(session.id).suffix(DashboardModel.workerEntryLimit)),
                 message: kind == .master ? DashboardPlainText.strip(session.lastMessage?.text ?? session.narration) : "",
                 messageIsFinal: session.lastMessage?.isFinal ?? false,
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls,
                 groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
         }
+        /// The daemon's `pull_request_counts` for a master: its group's pull requests counted by git state.
+        func counted(_ master: TrackerSession, _ pulls: [PullRequestDisplayRow]) -> TrackerSession {
+            let chips = DashboardPullRequestChips(rows: pulls)
+            var made = master
+            made.pullRequestCounts = PullRequestCounts(conflicts: chips.conflicts, open: chips.open, draft: chips.draft, merged: chips.merged)
+            return made
+        }
+        func group(_ project: String, _ master: TrackerSession, _ own: [PullRequestDisplayRow], _ workers: [(TrackerSession, [PullRequestDisplayRow])]) -> DashboardGroup {
+            DashboardGroup(
+                projectName: project, master: row(counted(master, own + workers.flatMap(\.1)), .master, own),
+                workers: workers.map { row($0.0, .worker, $0.1) }
+            )
+        }
         let v10Groups = [
-            DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
-            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, [pull(97621, author: "alexivison")]), workers: [
-                row(worker1, .worker, [pull(97614, author: "alexivison"), pull(97615)]), row(worker2, .worker, []),
-                row(worker3, .worker, [pull(97631, author: "alexivison"), pull(97632, review: "changes_requested", ci: "failure")]), row(worker4, .worker, []),
+            group("Dotfiles", masterA, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe", conflicts: true)], []),
+            group("Dotfiles", masterB, [pull(97621, author: "alexivison")], [
+                (worker1, [pull(97614, author: "alexivison"), pull(97615)]), (worker2, [pull(97616, state: "merged")]),
+                (worker3, [pull(97631, author: "alexivison", draft: true), pull(97632, review: "changes_requested", ci: "failure")]), (worker4, []),
+                (worker7, []), (worker8, []),
             ]),
-            DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630, author: "john-doe")]), workers: [row(workerC, .worker, [pull(97633), pull(97634, review: "changes_requested", ci: "failure")])]),
-            DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: [row(worker5, .worker, []), row(worker6, .worker, [])]),
+            group("Questmaster", masterC, [pull(97630, author: "john-doe")], [
+                (workerC, [pull(97633), pull(97634, review: "changes_requested", ci: "failure")]), (workerC2, []), (workerC3, [pull(97635, ci: "failure", conflicts: true)]),
+            ]),
+            group("Questmaster", masterD, [], [(worker5, []), (worker6, [])]),
+            group("Scry", masterE, [pull(97640, state: "merged"), pull(97641, state: "merged")], [
+                (workerE1, [pull(97642, state: "merged")]), (workerE2, [pull(97643, state: "merged")]), (workerE3, []),
+            ]),
+            group("Scry", masterF, [pull(97650, author: "alexivison"), pull(97651), pull(97652, draft: true), pull(97653, ci: "failure", conflicts: true), pull(97654, review: "changes_requested", ci: "failure")], []),
         ]
         let allGroups = v10 ? v10Groups : [
             DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
@@ -131,7 +167,7 @@ extension RenderPreview {
             DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630)]), workers: [row(workerC, .worker, [])]),
             DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: []),
         ]
-        let masterIdentities = Dictionary(uniqueKeysWithValues: [masterA, masterB, masterC, masterD].map { ($0.id, $0.repoIdentity) })
+        let masterIdentities = Dictionary(uniqueKeysWithValues: [masterA, masterB, masterC, masterD, masterE, masterF].map { ($0.id, $0.repoIdentity) })
         let groups = allGroups.filter { projectFilter == nil || masterIdentities[$0.master.id] == projectFilter }
         let page = DashboardPage(groups: groups)
         // The page's filter bar over the list, with one Action ticked so the chip shows too.
@@ -233,7 +269,7 @@ extension RenderPreview {
         // The figure beside the field plays the selected session's poses from the rows of a store the page shows: the fixture's sessions.
         let figureStore = DashboardStore(calendar: calendar)
         _ = figureStore.sync(
-            repos: [TrackerRepo(id: "figure", name: "figure", sessions: [masterA, masterB, masterC, masterD, worker1, worker2, worker3, worker4, worker5, worker6, workerC])],
+            repos: [TrackerRepo(id: "figure", name: "figure", sessions: [masterA, masterB, masterC, masterD, masterE, masterF, worker1, worker2, worker3, worker4, worker5, worker6, worker7, worker8, workerC, workerC2, workerC3, workerE1, workerE2, workerE3])],
             isVisible: true
         )
         let paneView = DashboardPaneView(
@@ -245,15 +281,24 @@ extension RenderPreview {
         let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown)
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
-                DashboardRowView(
-                    entry: entry,
-                    isCursor: entry.id == cursorRowID,
-                    groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
-                    listWidth: listWidth,
-                    followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
-                    onClick: { _, _ in }, onOpenPullRequest: { _ in }
-                )
+            ForEach(Array(page.items.enumerated()), id: \.element.id) { index, item in
+                let lit = DashboardLook.groupIsLit(containsCursor: item.groupID == cursorGroupID, modalDrawn: false)
+                switch item {
+                case .row(let entry):
+                    DashboardRowView(
+                        entry: entry,
+                        isCursor: entry.id == cursorRowID,
+                        groupLit: lit, areaFocused: !keysInMessageField,
+                        listWidth: listWidth,
+                        followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
+                        onClick: { _, _ in }
+                    )
+                case .quiet(let line):
+                    DashboardQuietLineView(
+                        line: line, cursorID: line.chips.first { $0.id == cursorRowID }?.id, groupLit: lit, areaFocused: !keysInMessageField,
+                        listWidth: listWidth, previewHoveredID: line.chips.first { $0.id == hoveredRowID }?.id, onClick: { _, _ in }
+                    )
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
