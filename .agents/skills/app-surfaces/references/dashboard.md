@@ -83,11 +83,17 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   bottom (`FormTextArea.toolbarHeight`, `DashboardLayout.composeToolbarHeight`: the quill's height and 5 above and below it, so 30 in all; the quill stands 10 from the right edge). The strip is inside the
   border and has no fill or divider; the text and its scrolling end above it, so nothing runs under the quill. The field sits 20 in from the pane
   frame's sides (the pane's padding) and 25 above its bottom edge (`composeBottomInset` on top of the padding), as the design draws it. It sends to the session the pane shows
-  *The figure* (decided 2026-12-10; `DashboardComposeRow`, `DashboardFigure`, `DashboardFigureStage` in `DashboardFigure.swift`; Core `DashboardFigureSlot`).
-  The selected session's class figure stands to the field's left, idle only: breathing, blink, fidgets and idle effects, no cues (the cue detector follows the
-  attached master, and is not wired to the pane's selection). A master shows its class's art; a worker its master's class's familiar, as the tracker's slot
-  does (`TrackerAvatarCatalog.art(for: SessionPortrait?)`). Its pixel is the Small preset's (`TrackerSpriteSize.small`: a master 1 pt to an art pixel, a familiar half
-  of that, whole backing pixels), whatever the tracker's own size setting. *The slot is fixed*: one width and height for every class and both kinds, so the field's
+  *The figure* (decided 2026-12-10; `DashboardComposeRow`, `DashboardFigure` in `DashboardFigure.swift`; Core `DashboardFigureSlot`).
+  The selected session's figure stands to the field's left. *It plays what the tracker's avatar plays*, through the same machinery (`TrackerAvatarStage`: `TrackerAvatarDirector`,
+  `TrackerAvatarEventDetector`, the fidgets and one wake timer), fed the *selected* session's row instead of the attached one's: the steady poses (working, a master's per-tool
+  poses, pondering, calling out when blocked, idle), the bow at a turn's end, enters and finishes, the calling-out bubble, and for a master the cues of its workers'
+  exchanges (`last_exchange`: spawn, message, report); a familiar plays none, as in the tracker (`class-avatar` `references/behaviour.md`). A master shows its class's art; a worker
+  its master's class's familiar (`TrackerAvatarCatalog.art(for:)`). *A new selection starts from that session's state of the moment*: a different selection is a baseline for
+  the director and the detector, so no stale cue plays for an event from before it was selected. The view reads `DashboardStore.figureSessions` (the tracker's rows, whole,
+  while the page shows; empty while it is hidden) and nothing else of the store. *Decided 2026-12-10*: a worker's familiar draws at the *master's* Small pixel
+  (`TrackerSpriteSize.small`, 1 pt to an art pixel, whole backing pixels), not half of it as the tracker's Small does: familiar art is drawn at a higher resolution and a canvas is about 260 x 188,
+  so at 1 pt every familiar still stands inside the slot the masters set (widest, the druid's 92 x 150; the tracker's own familiar size is unchanged). On a 2x display the only crisp
+  steps are 0.5 pt (1 backing pixel) and 1 pt (2): the next, 1.5 pt, takes the tallest familiar to 225, past the 180 slot. *The slot is fixed*: one width and height for every class and both kinds, so the field's
   left edge and height never move with the selection. Core measures nothing itself: each class's rest figure (the still and the breathing frames, or an authored idle
   loop's frames: `TrackerAvatarAnimation.idleRestFrameNames`; fidgets and effects are left out) is read from its PNGs once (`TrackerAvatarSprites.restExtent`, warmed
   off the main thread at launch by `DashboardFigureLibrary.warm()`, measured on the spot if the page shows first), as how far it reaches left and right of its body
@@ -96,8 +102,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   figure, each rounded up to 5. The field takes the rest of the pane's content width beside the slot and `DashboardFigureLayout.gap` (360 of the 520). Every figure
   is centred on its body in the slot with its soles on the field's bottom edge (the field's bottom inset sits below both). The figure is a `TrackerAvatar` (the avatar's
   `CAKeyframeAnimation` rigs over the tracker's decoded frames in `TrackerAvatarLibrary.sprites`: a selection swaps the sprites in place, so a class decodes once), takes no clicks, and
-  its effects and fidgets draw past the slot unclipped. *It costs nothing while the page is hidden*: the view reads `pageVisibility` and `TrackerAvatarView.isPaused`
-  stops its animations and blink, and `DashboardFigureStage.setActive(false)` drops the fidget timer; showing the page starts a fresh fidget gap.
+  its effects and fidgets draw past the slot unclipped; Reduce Motion is honoured as in the tracker. *It costs nothing while the page is hidden*: the view reads `pageVisibility`,
+  `TrackerAvatarView.isPaused` stops its animations and blink, and `TrackerAvatarStage.stop()` drops the timer, the director's queue and the detector's baseline; showing the page feeds the stage
+  again from the rows of that moment, so nothing that happened while it was hidden plays as a cue. The art beyond idle decodes on first use (the figure does not prefetch, which would fight the tracker's own prefetch).
   through `session.send` `{session_id, text}` (`ServeMutationRequests.sessionSend`; reply `{session_id, delivery, reason?}`, the contract fixtures
   `session_send_*.json`; the backend reads each TUI's screen before typing, `tmux-lifecycle` `references/keystroke-send.md`).
   - *Keys.* `i` (`Keymap.Action.composeMessage`) from the list (on a row or a pull request) or the pane puts the keys in the field
@@ -165,10 +172,16 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     of the master's portrait). The health bar's score is the worker's `healthScore` (an empty well without one).
   - *A worker's log column* (`DashboardRowView.textColumn`, rule in Core `DashboardModel.workerTextLines(from:naturalLines:)`). An entry wraps onto at most
     `workerEntryLineLimit` (2) lines, hanging under the text after the time (`WorkerChatLineStyle.dashboard`'s `hangsWrap`), then ends in an ellipsis. A row
-    shows at most `workerEntryLimit` (3) entries and `textLineBudget` (4) lines in all. The budget goes **newest first**: each entry takes the
+    shows at most `workerEntryLimit` (3) entries and `textLineBudget` (4) lines in all, *unless its pull request column makes the row taller* (below). The budget goes **newest first**: each entry takes the
     lines it needs (up to 2, measured), an entry that would pass the budget is cut to the lines left (one at least) and the older entries after
     it are dropped; the entries draw oldest first, 5 apart (`WorkerChatLineStyle.itemGap`, plus the pitch's 1). *Decided 2026-12-09*: the user set the 2-line wrap;
-    the 4-line total and the 3 entries are the master's call and may change (`DashboardModel` constants). The entry's lines are counted by `DashboardLineMeasure`
+    the 4-line total and the 3 entries are the master's call and may change (`DashboardModel` constants). *Decided 2026-12-10*: a row made taller than its base height by its pull request column lets the log use that
+    height (Core `DashboardLogBudget`, tested). The room is the taller of the base (3 entries and 4 lines: 15 a line, 5 between entries, 70) and the column (`pullRequestRowHeight` 37 a pull request);
+    the line budget is the larger of 4 and the lines that fit it as entries of two, the entries as many as single lines would fit, so 0 to 2 pull requests change nothing (2 give 74: still 3 and 4), 3 give 5 entries and 6 lines (111),
+    5 give 9 and 10 (185). The 2-line wrap and the newest-first budgeting are the same, and `workerTextLines` also stops at the room, so the log never makes the row taller than its pull request column (or the base) would.
+    The pull request column has no cap, so `DashboardLogBudget.entryCeiling` (20 entries, 40 lines) bounds what a log reads and draws. The feed read asks for the budget's entries per worker
+    (`DashboardModel.workerPullRequestCounts`), and the number is part of `DashboardWorkerLinesCache`'s key, so a worker whose pull requests change the number rebuilds its lines and no other does. The row's `lines` hold that many entries and the row
+    stays `Equatable` on what it draws. The entry's lines are counted by `DashboardLineMeasure`
     (TextKit, at the entry's own fonts; a count is held by text, fonts and width in a `BoundedCache` of 2000 that starts over when full) over the column's width after the time, which the row is handed (`textWidth`, an input of its `Equatable`): the page works
     it out from its width (`DashboardLayout.listWidth(pageWidth:sidebarShown:)`, `workerTextWidth(listWidth:)`), so a resize redraws the rows, and a
     scroll does not. The column ends where a master's message does, `textGutter` (20) short of a master's pull request column. A worker's pull request column

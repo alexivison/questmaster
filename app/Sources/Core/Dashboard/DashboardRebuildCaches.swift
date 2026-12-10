@@ -23,13 +23,15 @@ struct DashboardPlainTextCache {
 }
 
 /// Each worker's row lines, kept until something they are built from changes: the master's feed records (`WorkerChatStore.recordsRevision`,
-/// which also moves for the workers' names), the Action ticks, or the calendar day (the lines' times are read in the calendar's zone).
+/// which also moves for the workers' names), the Action ticks, the calendar day (the lines' times are read in the calendar's zone), or how many
+/// entries the worker's log may draw (`DashboardLogBudget.entries`, which follows its pull requests).
 struct DashboardWorkerLinesCache {
     struct Key: Equatable {
         let masterID: String
         let recordsRevision: Int
         let excluded: Set<WorkerLogAction>
         let day: Date
+        let limit: Int
     }
 
     private var held: [String: (key: Key, lines: [WorkerChatLine])] = [:]

@@ -55,6 +55,23 @@ final class TrackerAvatarStage {
         refresh(at: now)
     }
 
+    /// Lets go of everything the stage was playing: the timer, the director's queue and the detector's baseline, the sprites and the fidgets.
+    /// A stage that shows again is fed as at its first sight, so nothing that happened while it was stopped plays as a cue. For a stage whose
+    /// page is hidden (the Battle Report's figure): no timer or director work runs until the next `observe`.
+    func stop() {
+        wakeTimer?.invalidate()
+        wakeTimer = nil
+        director = TrackerAvatarDirector(reducesMotion: Motion.reducesMotion(), catalog: catalog)
+        detector = TrackerAvatarEventDetector(catalog: catalog)
+        fidgets = TrackerAvatarFidgets(available: [], reducesMotion: Motion.reducesMotion(), random: SystemRandomNumberGenerator())
+        sprites = nil
+        pose = nil
+        fidget = nil
+        beat = 0
+        finish = nil
+        enter = nil
+    }
+
     /// Follows the attached session's art. A change of art starts its fidgets afresh, from its own art.
     private func useSprites(for session: TrackerSession?) {
         let next = catalog.art(for: session).flatMap { artSprites[$0] }

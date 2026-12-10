@@ -245,10 +245,12 @@ struct DashboardRowView: View, Equatable {
         .padding(.trailing, DashboardLayout.textGutter - DashboardLayout.workerPullRequestShift)
     }
 
-    /// The entries that fit the row, each with the lines it takes at the column's width.
+    /// The entries that fit the row, each with the lines it takes at the column's width. A row made taller by its pull request column lets
+    /// the log use that height (`DashboardLogBudget`).
     private var textLines: [DashboardTextLine] {
         let textWidth = DashboardLayout.workerTextWidth(listWidth: listWidth) - WorkerChatLineStyle.dashboard.timeColumnWidth
-        return DashboardModel.workerTextLines(from: row.lines) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
+        let budget = DashboardLogBudget(pullRequestCount: row.pullRequests.count)
+        return DashboardModel.workerTextLines(from: row.lines, budget: budget) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
     }
 
     /// Every pull request the session watches, one fixed width at the row's right edge: the row grows to fit them.
@@ -277,6 +279,8 @@ struct DashboardRowView: View, Equatable {
 /// each tagged with its session) and then a master's chat or a worker's Worker Log scroll together. The pane follows the cursor, never the pointer, and scrolls under its keys (`scroll`).
 struct DashboardPaneView: View {
     let pane: DashboardPane?
+    /// The figure beside the message field reads the tracker's rows from it, and nothing else of the pane does.
+    let store: DashboardStore
     /// The pane has the keys: its frame lifts one step, as a focused dock panel's does.
     let hasKeys: Bool
     /// The scroll the pane's keys last asked for (`DashboardNavigator.paneScroll`).
@@ -301,7 +305,7 @@ struct DashboardPaneView: View {
                     }
                     // Another selection starts at the top.
                     .id(pane.entry.id)
-                    DashboardComposeRow(portrait: pane.row.drawn.portrait, sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose)
+                    DashboardComposeRow(store: store, sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose)
                 }
                 .padding(DashboardLayout.paneInset)
             } else {
@@ -500,6 +504,7 @@ struct DashboardRootView: View {
                 }
                 DashboardPaneView(
                     pane: store.pane,
+                    store: store,
                     hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
                     scroll: store.navigator.paneScroll,
                     compose: composeBinding,
