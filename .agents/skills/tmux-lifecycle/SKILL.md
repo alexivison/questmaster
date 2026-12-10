@@ -180,6 +180,12 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   again to the TUI a jump execs, so every launch kind (spawn, Continue, restart, handoff,
   the jump of a stopped worker) reads the instructions exactly as a TUI worker
   does. Storage, prompt order and the wire: `references/instructions.md`. Masters, and so the class voice, are never headless.
+- **Claude in Chrome.** `questmaster spawn --chrome` (`SpawnOpts.Chrome`) records `agents[].chrome` and
+  adds `--chrome` to Claude's session flags, so the headless `claude -p` (which ignores
+  `claudeInChromeDefaultEnabled`) lists the `mcp__claude-in-chrome__*` tools and the TUI a jump execs
+  keeps them. Continue, restart, handoff and both mode switches rebuild from the manifest (`buildSavedLaunch`),
+  so they keep it; without the flag no `--chrome` is passed. Only a harness whose `agent.Spec` declares `Chrome`
+  (Claude) takes it: `Start` refuses another with `agent.ValidateChrome`. Spawn flag only, not on the serve socket.
 - **Mode** is `agents[].mode`, `headless` or `tui`; empty means `tui`
   (`Manifest.AgentMode`; `RecordedAgentMode` is the raw value). Start sets `headless` for a
   worker whose harness opts in.

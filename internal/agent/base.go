@@ -25,6 +25,9 @@ type Spec struct {
 	// caller leaves the model blank during effort discovery. Its presence also
 	// marks model-specific effort data for launch validation.
 	EffortModel EffortSource
+	// Chrome means the harness can run with Claude in Chrome (claude --chrome),
+	// which a spawn may ask for. Only Claude does.
+	Chrome bool
 }
 
 // base implements the boilerplate half of the Agent interface from a Spec.

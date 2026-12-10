@@ -30,6 +30,9 @@ type SpawnOpts struct {
 	Model string
 	// ReasoningEffort overrides the worker agent's reasoning effort.
 	ReasoningEffort string
+	// Chrome starts the worker with Claude in Chrome (--chrome). Refused for an
+	// agent whose harness has no such mode.
+	Chrome bool
 }
 
 // Spawn creates a new worker session owned by the given master.
@@ -75,6 +78,7 @@ func (s *Service) Spawn(ctx context.Context, masterID string, opts SpawnOpts) (S
 		FromApp:         opts.FromApp,
 		Model:           opts.Model,
 		ReasoningEffort: opts.ReasoningEffort,
+		Chrome:          opts.Chrome,
 	})
 	if err != nil {
 		return StartResult{}, err

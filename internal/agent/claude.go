@@ -31,6 +31,7 @@ var claudeSpec = Spec{
 		conversationRuntime: claudeConversationRuntime,
 	},
 	Efforts: EffortSourceClaudeHelp,
+	Chrome:  true,
 	Models: ModelPolicy{
 		Sources: []ModelSource{{Catalog: "anthropic"}},
 	},
@@ -53,6 +54,12 @@ func (c *Claude) BuildCmd(opts CmdOpts) string {
 	}
 	flags := " --permission-mode bypassPermissions"
 	flags += " --settings " + config.ShellQuote(claudeDisableTipsSettings)
+	if opts.Chrome {
+		// Print mode ignores claudeInChromeDefaultEnabled, so a headless worker
+		// gets the Chrome tools only from the flag. It is a session flag: the
+		// TUI a jump switches to runs with it too.
+		flags += " --chrome"
+	}
 	if opts.ReasoningEffort != "" {
 		flags += " --effort " + config.ShellQuote(opts.ReasoningEffort)
 	}

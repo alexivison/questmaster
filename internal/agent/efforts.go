@@ -18,3 +18,17 @@ func ValidateReasoningEffort(provider, model, effort string, supported []string)
 	}
 	return fmt.Errorf("invalid --reasoning-effort %q for %s model %q (supported: %s)", effort, provider, model, strings.Join(supported, ", "))
 }
+
+// ValidateChrome refuses --chrome for a harness whose Spec does not declare
+// Chrome, so the flag is never silently ignored.
+func ValidateChrome(provider string) error {
+	spec := SpecOf(provider)
+	if spec.Chrome {
+		return nil
+	}
+	name := spec.DisplayName
+	if name == "" {
+		name = provider
+	}
+	return fmt.Errorf("--chrome is not supported for the %s agent: Claude in Chrome runs only with Claude", name)
+}

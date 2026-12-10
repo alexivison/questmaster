@@ -636,6 +636,44 @@ func TestSpawnCmd_ResumeAgentUsesResolvedRole(t *testing.T) {
 	}
 }
 
+func TestSpawnCmd_Chrome(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		want    bool
+		wantErr string
+	}{
+		{name: "claude with chrome", args: []string{"--chrome"}, want: true},
+		{name: "default", args: nil},
+		{name: "codex refused", args: []string{"--agent", "codex", "--chrome"}, wantErr: "--chrome is not supported for the Codex agent"},
+		{name: "pi refused", args: []string{"--agent", "pi", "--chrome"}, wantErr: "--chrome is not supported for the Pi agent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := setupStore(t)
+			cwd := t.TempDir()
+			writeAgentConfig(t, cwd)
+			prependStubQuestmasterToPath(t)
+			createManifest(t, store, "qm-master", "orch", cwd, "master")
+
+			args := append([]string{"spawn", "--cwd", cwd}, tc.args...)
+			args = append(args, "qm-master", "worker-title")
+			if tc.wantErr != "" {
+				if _, err := runCmdErr(t, store, allPassRunner(), args...); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("spawn %v err = %v, want %q", tc.args, err, tc.wantErr)
+				}
+				return
+			}
+			runCmd(t, store, allPassRunner(), args...)
+			m := readOnlyNewManifest(t, store, "qm-master")
+			for _, spec := range m.Agents {
+				if spec.Role == "agent" && spec.Chrome != tc.want {
+					t.Fatalf("manifest chrome = %v, want %v", spec.Chrome, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestSpawnCmd_NonMaster(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
