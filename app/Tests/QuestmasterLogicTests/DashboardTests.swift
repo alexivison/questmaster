@@ -25,10 +25,10 @@ struct DashboardTests {
         cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds()
         sessionKeysMoveTheCursorOverMastersAndReturnJumps()
         lStepsIntoAGroupJAndKWalkItsWorkersAndHStepsOut()
-        lFromAWorkerOrAMasterWithNoWorkersGoesToThePane()
+        lFromAWorkerOrAMasterWithNoWorkersDoesNothing()
         afterAClickOnAWorkerJAndKMoveWithinItsGroup()
         areaChordsJumpBetweenListAndPaneAndMasterChordsStepOverMasters()
-        sidewaysIsAChainFromRowToThePane()
+        sidewaysBetweenAreasIsOnlyTheAreaChords()
         movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing()
         aJumpBringsTheWholeGroupIntoView()
         theRowColumnsShareTheListWidthDownToTheirFloors()
@@ -37,7 +37,7 @@ struct DashboardTests {
         aGroupThatGrowsPastTheListsBottomIsShownAgain()
         scrollActivityCoversAGestureAndAMomentAfterIt()
         theMastersPaneListsEveryPullRequestOfItsGroupTagged()
-        paneKeysScrollAndHReturnsOneStep()
+        paneKeysScrollAndHDoesNothing()
         pullRequestCursorLook()
         fullMessageIsReadOnSelectionAndWhenTheRowMovesOn()
         rowsShowEveryPullRequestTheyOwn()
@@ -520,7 +520,7 @@ struct DashboardTests {
         _ = nav.handle(key("h"))
         expect(nav.cursorID == "m1" && nav.area == .sessions, "h on a worker goes back to its master, whichever worker")
         _ = nav.handle(key("h"))
-        expect(nav.area == .sessions && nav.cursorID == "m1", "h on a master with no sidebar stops stays (the end of the chain)")
+        expect(nav.area == .sessions && nav.cursorID == "m1", "h on a master does nothing: it does not cross to the sidebar (decided 2026-12-10)")
         nav.select("w3")
         _ = nav.handle(key(nil, keyCode: 123))
         expect(nav.cursorID == "m3", "the left arrow is h")
@@ -536,15 +536,13 @@ struct DashboardTests {
         expect(arrow.cursorID == "w1", "the up arrow is k")
     }
 
-    /// l from a worker, and from a master with no workers, goes to the pane; ⇧⌘J/K, ⇧⌘L and Return keep their meaning on a worker.
-    private static func lFromAWorkerOrAMasterWithNoWorkersGoesToThePane() {
+    /// l on a worker, and on a master with no workers, does nothing (decided 2026-12-10: ⇧⌘L is the only way to the pane); ⇧⌘L keeps its meaning on a worker.
+    private static func lFromAWorkerOrAMasterWithNoWorkersDoesNothing() {
         let nav = navigator(["m1", "w1", "m2"])
         nav.select("w1")
-        expect(nav.handle(key("l")) == .none && nav.area == .detail && nav.cursorID == "w1", "l on a worker goes to the pane")
-        _ = nav.handle(key("h"))
-        expect(nav.area == .sessions && nav.cursorID == "w1", "h from the pane goes back to the worker's row")
+        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "w1", "l on a worker does nothing")
         nav.select("m2")
-        expect(nav.handle(key("l")) == .none && nav.area == .detail && nav.cursorID == "m2", "l on a master with no workers goes to the pane")
+        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "m2", "l on a master with no workers does nothing")
         nav.focus(.sessions)
         nav.select("w1")
         nav.moveArea(.right)
@@ -614,26 +612,28 @@ struct DashboardTests {
         expect(onlyWorkers.cursorID == "w1", "with no masters the cursor stays")
     }
 
-    /// l from a row with no workers below it goes straight to the pane (the selected group's rows draw no pull requests to step into). h walks back.
-    private static func sidewaysIsAChainFromRowToThePane() {
+    /// Sideways between the areas is ⇧⌘H and ⇧⌘L only (decided 2026-12-10): h, l and the arrows never cross an area.
+    private static func sidewaysBetweenAreasIsOnlyTheAreaChords() {
         let nav = navigator(["m1", "m2"])
         expect(nav.isRowCursor("m1"), "the cursor starts on the row")
-        expect(nav.handle(key("l")) == .none && nav.area == .detail && nav.cursorID == "m1", "l from a master with no workers moves the keys to the pane")
-        expect(nav.handle(key("l")) == .none && nav.area == .detail, "l in the pane is the end of the chain")
-        expect(nav.handle(key("h")) == .none && nav.area == .sessions && nav.isRowCursor("m1"), "h from the pane goes back to the row")
-        expect(nav.handle(key("h")) == .none && nav.cursorID == "m1" && nav.area == .sessions, "h on a master is the end of the chain while the sidebar has no stops")
+        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "m1", "l from a master with no workers does not move the keys to the pane")
+        expect(nav.handle(key("h")) == .none && nav.area == .sessions && nav.cursorID == "m1", "h on a master does not move them to the sidebar")
 
         let direct = navigator(["m1", "m2"])
         direct.moveArea(.right)
         expect(direct.area == .detail, "⇧⌘L is a direct jump to the pane from a row")
-        _ = direct.handle(key("h"))
-        expect(direct.area == .sessions && direct.isRowCursor("m1"), "h from it goes back to the row")
+        expect(direct.handle(key("l")) == .none && direct.area == .detail, "l in the pane does nothing")
+        expect(direct.handle(key("h")) == .none && direct.area == .detail, "h in the pane does nothing: it no longer goes back to the row")
+        expect(direct.handle(key("j")) == .none && direct.area == .detail, "j still scrolls it")
+        direct.moveArea(.left)
+        expect(direct.area == .sessions && direct.isRowCursor("m1"), "⇧⌘H goes back to the row")
 
         let arrows = navigator(["m1"])
         _ = arrows.handle(key(nil, keyCode: 124))
-        expect(arrows.area == .detail, "the right arrow is l, as in the app's other pickers")
+        expect(arrows.area == .sessions, "the right arrow is l: it does not cross either")
+        arrows.moveArea(.right)
         _ = arrows.handle(key(nil, keyCode: 123))
-        expect(arrows.area == .sessions, "and the left arrow is h")
+        expect(arrows.area == .detail, "nor does the left arrow leave the pane")
     }
 
     /// The cursor moving into another group brings that whole group into view, whatever moved it (a key, a click, a jump), so its workers
@@ -813,7 +813,7 @@ struct DashboardTests {
         expect(store.pane?.pullRequests.map(\.pullRequest.number) == [2] && store.pane?.pullRequests.first?.watcherTags.isEmpty == true, "a worker's pane lists its own, untagged")
     }
 
-    private static func paneKeysScrollAndHReturnsOneStep() {
+    private static func paneKeysScrollAndHDoesNothing() {
         let nav = navigator(["m1"])
         expect(nav.paneScroll == nil, "nothing has scrolled")
         nav.moveArea(.right)
@@ -836,9 +836,10 @@ struct DashboardTests {
         expect(nav.handle(key(nil, keyCode: 36)) == .none && nav.handle(key("o")) == .none && nav.handle(key("f")) == .none, "Return, o and f are not the pane's")
         expect(nav.handle(key("l")) == .none && nav.area == .detail, "l has nowhere further to go")
         expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves from the pane too")
-        expect(nav.handle(key("h")) == .none && nav.area == .sessions, "h returns to the row")
+        expect(nav.handle(key("h")) == .none && nav.area == .detail, "h does nothing in the pane: ⇧⌘H goes back to the row")
+        nav.moveArea(.left)
         _ = nav.handle(key("j"))
-        expect(nav.cursorID == "m1", "j and k never leave the list for the pane")
+        expect(nav.cursorID == "m1" && nav.area == .sessions, "j and k never leave the list for the pane")
     }
 
     private static func pullRequestCursorLook() {
@@ -1153,6 +1154,7 @@ struct DashboardTests {
         store.send()
         expect(sent.count == 1 && sent[0].0 == "m" && sent[0].1.method == "session.send", "Return sends the pane's session its draft as session.send")
         expect(sent[0].1.data == ["session_id": "m", "text": "Please rebase\nonto main."], "the text goes as typed, line breaks kept")
+        expect(store.compose.draft(for: "m").isEmpty, "the field clears at once")
         store.send()
         expect(sent.count == 1 && store.compose.isSending("m"), "a second Return while the send is out sends nothing")
 
@@ -1166,14 +1168,14 @@ struct DashboardTests {
         store.compose.setDraft("hold", for: "m")
         store.send()
         store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "", reason: "text is typed in the input line")))
-        expect(store.compose.draft(for: "m") == "hold" && store.compose.status?.outcome == .held("text is typed in the input line"), "a held send keeps the text and shows the daemon's reason")
+        expect(store.compose.draft(for: "m") == "hold" && store.compose.status?.outcome == .held("text is typed in the input line"), "a held send puts the text back and shows the daemon's reason")
         expect(store.compose.status?.outcome.text == "Held: text is typed in the input line" && store.compose.status?.outcome.statusKind == .blocked, "the line names it held, in the Blocked colour")
         store.compose.setDraft("hold on", for: "m")
         expect(store.compose.status == nil, "typing again drops the refusal's line")
 
         store.send()
         store.compose.finish(sessionID: "m", result: .failure(ServeClientError.serverRejected("worker session is not running")))
-        expect(store.compose.draft(for: "m") == "hold on" && store.compose.status?.outcome == .failed("worker session is not running"), "a failed send keeps the text and shows the error")
+        expect(store.compose.draft(for: "m") == "hold on" && store.compose.status?.outcome == .failed("worker session is not running"), "a failed send puts the text back and shows the error")
 
         store.send()
         store.compose.setDraft("hold on, and more", for: "m")
