@@ -376,6 +376,7 @@ enum LogicSelfTests {
         ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testAWorkerRowPlateShowsALongestTitleBesideItsTime", testAWorkerRowPlateShowsALongestTitleBesideItsTime),
+        ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
         ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
         ("testDashboardGrowingCursorGroupIsShownAgain", testDashboardGrowingCursorGroupIsShownAgain),
@@ -12667,7 +12668,7 @@ enum LogicSelfTests {
         try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        try expect(column == 247, "the log column is 247 wide (the grid and the 230 plate take the room), ending a gutter short of the grid beside it, got \(column)")
+        try expect(column == 272, "the log column is 272 wide (the fitted grid and the 230 plate take the room), ending a gutter short of the grid beside it, got \(column)")
         let width = column - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
@@ -12675,7 +12676,7 @@ enum LogicSelfTests {
         }
         try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment("Received status [Working]", .normal)]), width: width) == 1, "a short entry is one line")
         let long = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
-        try expect(long == 7, "the sample wraps onto six full lines and a seventh in the 247 column, got \(long)")
+        try expect(long == 6, "the sample wraps onto five full lines and a sixth in the 272 column, got \(long)")
         try expect(DashboardLineMeasure.lineCount(of: entry([]), width: width) == 1, "an empty entry is a line")
         try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: 0) == 1, "no width measures one line")
         let again = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
@@ -12812,12 +12813,35 @@ enum LogicSelfTests {
         }
     }
 
-    /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it
-    /// (each move scrolls to the row), draws no row again and leaves the scroll content's height alone. The list was a `LazyVStack`,
-    /// whose estimates of rows not yet drawn change as it learns them: rows were drawn as they came into view, the content's height
-    /// moved at each step, and on the user's machine the measure and place cycle of one scroll ran for minutes on the main thread (the
-    /// hang of 2026-12-08). A page of 80 sessions stands for a busy one; the real page lists about 20.
+    /// Each grid cell is as wide as its widest realistic content in the page's font (rounded up to the 5 rhythm), so a font change cannot overflow one
+    /// silently: the four pull request kinds at one digit (failing CI and `9+` overflow left of the right-aligned cell), the working state tag with its time, a two-digit worker count and the
+    /// longest age. The health bar is the cell's width exactly.
     @MainActor
+    private static func testDashboardGridCellsHoldTheirWidestContent() throws {
+        func fit<V: View>(_ view: V) -> CGFloat { NSHostingView(rootView: view).fittingSize.width }
+        let font = AppFonts.dashboardChat.swiftUI
+        let chips = DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1)
+        let tag: (String) -> CGFloat = { fit(DashboardBracketTag(label: $0, color: AppPalette.text, font: AppFonts.dashboardChat)) }
+        let working = tag("Working") + fit(Text("(00h00m)").font(font))
+        let labels = ["needs input", "idle (started)", "stopped - continue", "exited - continue", "checking", "blocked", "error", "done"]
+        let longestLabel = labels.map { tag($0.prefix(1).uppercased() + $0.dropFirst()) }.max() ?? 0
+        let age = fit(DashboardAgeClock(createdAt: Date(timeIntervalSinceNow: -(2 * 86_400 + 23 * 3_600 + 59 * 60 + 30))))
+        let measured: [(DashboardGrid.Cell, String, CGFloat)] = [
+            (.chips, "the four kinds at one digit", fit(DashboardPullRequestChipsView(chips: chips))),
+            (.state, "[Working](00h00m)", working),
+            (.workers, "a two-digit count", fit(DashboardWorkerCount(count: 99))),
+            (.age, "2d 23h 59m", age),
+        ]
+        print("DashboardGrid measured: \(measured.map { "\($0.0) \($0.2)" }), longest label \(longestLabel)")
+        for (cell, what, width) in measured {
+            try expect(CGFloat(DashboardGrid.width(of: cell)) >= width, "the \(cell) cell is \(DashboardGrid.width(of: cell)) wide; \(what) needs \(width)")
+            try expect(CGFloat(DashboardGrid.width(of: cell)) < width + 5 + 0.01, "the \(cell) cell has no more than the 5 rhythm's slack over \(what), \(width)")
+        }
+        // The longest labels (`stopped - continue`) are a master's, with no time: they clip at the state cell rather than reach the next one.
+        try expect(longestLabel <= 140, "the longest state label is \(longestLabel), which the clipped cell shows most of")
+        try expect(DashboardGrid.width(of: .health) == 100, "the health bar is the cell's width exactly")
+    }
+
     /// A worker's title is at most 16 runes; on the list's plate it must show whole beside a running turn's time, in the terminal font.
     private static func testAWorkerRowPlateShowsALongestTitleBesideItsTime() throws {
         let layout = TrackerPlateTextLayout(
@@ -12834,6 +12858,12 @@ enum LogicSelfTests {
         )
     }
 
+    /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it
+    /// (each move scrolls to the row), draws no row again and leaves the scroll content's height alone. The list was a `LazyVStack`,
+    /// whose estimates of rows not yet drawn change as it learns them: rows were drawn as they came into view, the content's height
+    /// moved at each step, and on the user's machine the measure and place cycle of one scroll ran for minutes on the main thread (the
+    /// hang of 2026-12-08). A page of 80 sessions stands for a busy one; the real page lists about 20.
+    @MainActor
     private static func testDashboardListScrollsWithoutDrawingRowsAgain() throws {
         let outcome = try DashboardScrollFixture.run(groups: 16, workers: 4)
         try expect(outcome.rowCount == 80, "the fixture should list 80 rows (a master and four working workers, 16 times), got \(outcome.rowCount)")

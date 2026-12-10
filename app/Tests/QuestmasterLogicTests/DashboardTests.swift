@@ -750,7 +750,7 @@ struct DashboardTests {
         expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1082, "a 1962 page gives the list 1082")
         expect(Grid.cells(listWidth: 1082) == Grid.Cell.allCases, "a wide list keeps every cell")
         expect(Grid.Cell.allCases.last == .health && Grid.cells(listWidth: 1082).last == .health, "the health bar is the grid's last cell")
-        expect(Grid.width(of: Grid.Cell.allCases) == 130 + 140 + 30 + 80 + 100 + 40, "the five cells and four gaps add up")
+        expect(Grid.width(of: Grid.Cell.allCases) == 120 + 115 + 35 + 85 + 100 + 40, "the five cells and four gaps add up")
         let floorList = G.minListWidth
         expect(Grid.cells(listWidth: floorList) == Grid.floorCells, "at the minimum list only the cells that never drop remain")
         expect(Grid.cells(listWidth: floorList - 100) == Grid.floorCells, "below it they stay")

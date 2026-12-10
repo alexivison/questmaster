@@ -174,7 +174,7 @@ struct DashboardRowView: View, Equatable {
         HStack(spacing: DashboardLayout.gridGap) {
             ForEach(DashboardLayout.gridCells(listWidth: listWidth), id: \.self) { cell in
                 gridCell(cell)
-                    .frame(width: DashboardLayout.gridWidth(of: cell), alignment: .leading)
+                    .frame(width: DashboardLayout.gridWidth(of: cell), alignment: cell == .chips ? .trailing : .leading)
             }
         }
         .fixedSize()
@@ -186,7 +186,10 @@ struct DashboardRowView: View, Equatable {
         case .chips:
             DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
         case .state:
+            // The longest labels (`stopped - continue`, a master's) clip at the cell rather than run into the next one.
             DashboardStateTag(clock: drawn.clock, status: status, timeColor: AppPalette.muted)
+                .frame(width: DashboardLayout.gridWidth(of: .state), alignment: .leading)
+                .clipped()
         case .workers:
             if isMaster, entry.workerCount > 0 {
                 DashboardWorkerCount(count: entry.workerCount)

@@ -1,5 +1,10 @@
 import Foundation
 
+/// Each cell is as wide as its widest realistic content in the page's font, rounded up to the 5 rhythm (`testDashboardGridCellsHoldTheirWidestContent`
+/// measures them): the chips hold the four pull request kinds at one digit each (the chips are right-aligned in their cell, so more than that, a
+/// failing-CI count or `9+`, overflows left into the gutter), the state `[Working](00h00m)`, the workers a two-digit count, the age `2d 23h 59m`.
+/// The health bar is the cell's width exactly (100; the tracker fixes no master bar width, the plates' bars follow their plates).
+///
 /// The columns at the right edge of every Battle Report row, master and worker alike, so a column's items stand at one x down the list and scan
 /// vertically: the pull request chips, the state with the turn's time, the worker count (a master's), the age clock, and the health bar, which is
 /// always last. Each cell has a fixed width and its content starts at the cell's left. A narrow list drops cells from the left of the drop order
@@ -15,10 +20,10 @@ public enum DashboardGrid {
 
     public static func width(of cell: Cell) -> Double {
         switch cell {
-        case .chips: 130
-        case .state: 140
-        case .workers: 30
-        case .age: 80
+        case .chips: 120
+        case .state: 115
+        case .workers: 35
+        case .age: 85
         case .health: 100
         }
     }
