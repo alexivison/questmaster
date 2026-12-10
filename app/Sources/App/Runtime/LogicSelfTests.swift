@@ -376,6 +376,7 @@ enum LogicSelfTests {
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
+        ("testDashboardGrowingCursorGroupIsShownAgain", testDashboardGrowingCursorGroupIsShownAgain),
         ("testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected", testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected),
         ("testDashboardWorkerLogWrapsAtItsColumn", testDashboardWorkerLogWrapsAtItsColumn),
         ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
@@ -12831,6 +12832,20 @@ enum LogicSelfTests {
         let afterFilter = try [DashboardScrollFixture.shownAfterFilter(groups: 16, workers: 4, row: 79, dropped: 8), DashboardScrollFixture.shownAfterFilter(groups: 16, workers: 4, row: 62, dropped: 6)]
         try expect(!afterFilter.contains(false), "a project filter should leave the cursor's whole group inside the viewport, got \(afterFilter)")
         try expect(!jumps.contains(false), "an Attention click, a select, a row click or a key should bring the whole group into view, got \(jumps)")
+    }
+
+    /// The cursor's group growing past the list's bottom (a worker spawns into the last group) scrolls the list so the whole group shows again; a
+    /// group the user had scrolled partly out of view is left where it was.
+    @MainActor
+    private static func testDashboardGrowingCursorGroupIsShownAgain() throws {
+        let grown = try DashboardScrollFixture.growLastGroup(groups: 6, workers: 3, added: 1)
+        try expect(grown.shownBefore && grown.grewBy > 0, "the last group should stand in view and then grow, got \(grown)")
+        try expect(grown.shownAfter, "the grown group should stand inside the viewport again, got \(grown)")
+        try expect(grown.originAfter > grown.originBefore, "the list should have scrolled down to show it, got \(grown)")
+        let two = try DashboardScrollFixture.growLastGroup(groups: 6, workers: 3, added: 2)
+        try expect(two.shownAfter, "a group that grows by two workers should be shown whole as well, got \(two)")
+        let away = try DashboardScrollFixture.growLastGroup(groups: 6, workers: 3, added: 1, scrolledAway: true)
+        try expect(!away.shownBefore && away.originAfter == away.originBefore, "a group scrolled partly out of view should be left where it is when it grows, got \(away)")
     }
 
     /// The page switch goes through `MainSplitView.show`: the Dashboard hides the terminal pane but keeps its frame (so
