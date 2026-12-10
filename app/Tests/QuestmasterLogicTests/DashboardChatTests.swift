@@ -233,10 +233,10 @@ struct DashboardChatTests {
             compose.setDraft("deploy it", for: "m")
             compose.setDraft("other", for: "n")
             _ = compose.begin(sessionID: "m")
-            var told = 0
-            withObservationTracking({ _ = compose.draft(for: "m") }, onChange: { told += 1 })
+            let told = ObservationCount()
+            withObservationTracking({ _ = compose.draft(for: "m") }, onChange: { told.value += 1 })
             compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: delivery)))
-            expect(compose.draft(for: "m").isEmpty && told == 1, "\(delivery): the field's reader is told the draft cleared, told \(told)")
+            expect(compose.draft(for: "m").isEmpty && told.value == 1, "\(delivery): the field's reader is told the draft cleared, told \(told.value)")
             expect(compose.draft(for: "n") == "other", "\(delivery): another session's draft stays")
         }
         // A refused send keeps the text, and a draft edited after Return is not cleared.
@@ -262,10 +262,10 @@ struct DashboardChatTests {
         expect(!compose.isInputDisabled(for: "n"), "another session's field is not affected")
         expect(compose.begin(sessionID: "m") == nil, "Return in a disabled field sends nothing")
         expect(compose.draft(for: "m") == "deploy it", "the text stays while the field is disabled")
-        var told = 0
-        withObservationTracking({ _ = compose.isInputDisabled(for: "m") }, onChange: { told += 1 })
+        let told = ObservationCount()
+        withObservationTracking({ _ = compose.isInputDisabled(for: "m") }, onChange: { told.value += 1 })
         compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "", reason: "dialog open")))
-        expect(told == 1, "the view reading the disabled state is told when the reply lands, told \(told)")
+        expect(told.value == 1, "the view reading the disabled state is told when the reply lands, told \(told.value)")
         expect(!compose.isInputDisabled(for: "m") && compose.draft(for: "m") == "deploy it", "a held send enables the field and keeps its text")
         _ = compose.begin(sessionID: "m")
         compose.finish(sessionID: "m", result: .failure(ServeClientError.connect("no daemon client")))
