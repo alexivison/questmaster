@@ -21,8 +21,8 @@ enum RenderPreview {
             TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
         }
 
-        // The v10 design frames (scale 1): the whole page with a group selected at the design's 1962 and at 1920 and 1400, the rows alone with a group
-        // selected and with none, and the master pane with pull requests from the master and two workers.
+        // The v10 design frames (scale 1): the whole page with a group selected at the design's 1962 and at 1920 and 1400, the rows alone with the cursor on a master with workers
+        // and on another group, and the master pane with pull requests from the master and two workers.
         let v10Rows = CGSize(width: 1547, height: 1100)
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-v10-page.png")
         let threshold = DashboardSidebarVisibility.minPageWidth
@@ -31,8 +31,9 @@ enum RenderPreview {
         }
         render(dashboardPreviewView(pageWidth: 1920, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1920, height: 1075), to: "\(outputDir)/dashboard-v10-page-1920.png")
         render(dashboardPreviewView(pageWidth: 1400, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1400, height: 1075), to: "\(outputDir)/dashboard-v10-page-1400.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678-w2", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-selected.png")
-        render(dashboardPreviewView(cursorRowID: "qm-12345678", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-unselected.png")
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-master.png")
+        render(dashboardPreviewView(cursorRowID: "qm-32345678", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-other.png")
+        render(dashboardPreviewView(designRows: true, v10: true, part: .plates), size: CGSize(width: DashboardLayout.paneWidth, height: 260), to: "\(outputDir)/dashboard-v10-plates.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1155), to: "\(outputDir)/dashboard-v10-pane.png")
         // The page opened on a row far down a long list: the selected group stands whole in the viewport.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-v10-reopen") == true {
