@@ -229,9 +229,15 @@ public final class DashboardNavigator {
     /// The terminal view's chords: ⇧⌘H and ⇧⌘L step the keys one area left or right (the sidebar, the sessions list, the right column's
     /// panel that had them last), from anywhere on the page, and stay at the ends. They are the only way between areas. ⇧⌘K and ⇧⌘J are
     /// `moveMaster`'s. The sidebar is skipped while it has no stops. From an Attention row, going right selects that row's master first, so the
-    /// list and the pane show it.
+    /// list and the pane show it. Keys that come back to the list bring the cursor's group into view, so a cursor scrolled away meanwhile shows
+    /// where they landed.
     public func moveArea(_ direction: NavigationDirection) {
         let from = composeOrigin ?? area
+        defer {
+            if from != .sessions, area == .sessions {
+                revealCursorGroup()
+            }
+        }
         switch (direction, from) {
         case (.left, .sidebar): break
         case (.left, .sessions): focus(.sidebar)

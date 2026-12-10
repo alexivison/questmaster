@@ -234,9 +234,14 @@ public final class DashboardStore {
         }
     }
 
-    /// A plain key on the page. The navigator decides it; this adds what touches the filter menu: `f` opens or closes it, and Esc closes
-    /// an open menu before it would leave the page. What is left for the App comes back (`none` for those two).
+    /// A plain key on the page. An open filter menu takes its own keys first, as the Worker Log's does (`WorkerLogFilterKey`): j and k
+    /// (and the arrows) move its cursor, Return and Space tick the row, Esc and `f` close it, so none of them reaches the list. Otherwise
+    /// the navigator decides it, and this adds what touches the filter menu: `f` opens it. What is left for the App comes back (`none`
+    /// for those).
     public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if filterMenu.isOpen, handleFilterMenuKey(press) {
+            return .none
+        }
         switch navigator.handle(press) {
         case .toggleFilter:
             toggleFilterMenu()
@@ -342,6 +347,29 @@ public final class DashboardStore {
 
     public func toggleFilterMenu() {
         filterMenu.toggleOpen()
+        menuKeys = ListKeyResolver()
+    }
+
+    /// Resolves the open menu's presses (its own resolver, so a `g` there never arms the list's `gg`).
+    @ObservationIgnored private var menuKeys = ListKeyResolver()
+
+    /// Whether the open filter menu took the press.
+    private func handleFilterMenuKey(_ press: Keymap.KeyPress) -> Bool {
+        let command = menuKeys.command(for: press, in: ListCapabilities.workerLogMenu)
+        let rowCount = WorkerLogAction.allCases.count
+        switch WorkerLogFilterKey.resolve(press, command: command, menuIsOpen: true) {
+        case .toggleMenu?, .close?:
+            closeFilterMenu()
+        case .moveUp?:
+            filterMenu.moveCursor(by: -1, rowCount: rowCount)
+        case .moveDown?:
+            filterMenu.moveCursor(by: 1, rowCount: rowCount)
+        case .toggleRow?:
+            toggleAction(at: filterMenu.cursor)
+        case .toggleTranscript?, .previousTab?, .nextTab?, nil:
+            return false
+        }
+        return true
     }
 
     public func closeFilterMenu() {
