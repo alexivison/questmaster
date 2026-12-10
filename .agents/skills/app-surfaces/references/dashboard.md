@@ -220,7 +220,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   - a worker: *Pull Requests*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following
     the Action ticks; drawn by the Worker Log's own `WorkerChatRows` at the Dashboard's 11pt `WorkerChatLineStyle.dashboard`, every line in full).
   **The pane settles** (decided 2026-12-10, after a held j/k through the list ran slow: a move to another master built all 20 Markdown entries of the Log, about 870 of its 1,284 Mi). The cursor and the row's highlight always
-  move at once, and so do the pane's cheap parts: the plate, the state line, the pull requests, the message field and its figure. The Log is a skeleton
+  move at once, and so do the pane's cheap parts: the plate, the state line, the message field and its figure. The pull requests were measured at about a third of a key move (134 of 414 Mi for six rows), so they wait too, as ghost rows of the same height (`DashboardPullRequestSkeleton`, one pulse for the column). The Log is a skeleton
   (`DashboardLogSkeleton`, ghost `SkeletonBar`s in the Log's own shapes, breathing in `SkeletonPulse`) until the cursor has rested for `DashboardPaneSettle.delay`
   (120 ms: longer than a held key's repeat gap, 30 to 90 ms, so a held key never builds a Log it would drop). Only a **key move** waits (`DashboardCursorMove.key`: j, k, gg, G, l, h on the list, ⇧⌘J/K; the navigator's
   `lastMove` says which, `DashboardPaneSettle.settles(after:)` decides); a **jump** (a click, an Attention row, the page opening, a cursor landing again after a rebuild, any select) settles at once and cancels a settle that was waiting.

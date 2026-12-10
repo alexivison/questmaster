@@ -406,19 +406,24 @@ struct DashboardPaneView: View {
         if pane.pullRequestCount > 0 {
             VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
                 DashboardSectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
-                        WatcherRow(
-                            row: pull,
-                            look: pull.look(isCursor: false, areaFocused: true),
-                            horizontalInset: 0,
-                            style: .dashboard,
-                            action: {
-                                if let url = pull.url {
-                                    onOpenPullRequest(url)
+                if pane.logPhase == .settling {
+                    // The rows cost about a third of a move (measured), so they wait for the cursor to rest too, as ghosts of the same height.
+                    DashboardPullRequestSkeleton(count: pane.pullRequestCount)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
+                            WatcherRow(
+                                row: pull,
+                                look: pull.look(isCursor: false, areaFocused: true),
+                                horizontalInset: 0,
+                                style: .dashboard,
+                                action: {
+                                    if let url = pull.url {
+                                        onOpenPullRequest(url)
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
