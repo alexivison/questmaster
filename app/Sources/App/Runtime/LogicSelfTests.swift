@@ -374,6 +374,7 @@ enum LogicSelfTests {
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
+        ("testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected", testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected),
         ("testDashboardWorkerLogWrapsAtItsColumn", testDashboardWorkerLogWrapsAtItsColumn),
         ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
@@ -12545,12 +12546,8 @@ enum LogicSelfTests {
         let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
         try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
-        let column = DashboardLayout.workerTextWidth(listWidth: listWidth, variant: .worker)
+        let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
         try expect(column == 337, "the log column is 337 wide, ending a gutter short of the pull request column as a master's message does, got \(column)")
-        let focused = DashboardLayout.workerTextWidth(listWidth: listWidth, variant: .workerFocused)
-        let columnWidth = DashboardLayout.pullRequestColumnWidth(listWidth: listWidth)
-        let delta: CGFloat = columnWidth + DashboardLayout.textGutter + DashboardLayout.workerIndent - 2 * DashboardLayout.focusedRowInset
-        try expect(focused - column == delta, "the selected group's log takes the pull request column's room and the gutter, got \(focused - column)")
         let width = column - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
@@ -12615,7 +12612,7 @@ enum LogicSelfTests {
         var opened: [URL] = []
         let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
-            entry: entry, variant: .master, isCursor: false, groupLit: false, areaFocused: true, listWidth: size.width, followsGroup: false,
+            entry: entry, isCursor: false, groupLit: false, areaFocused: true, listWidth: size.width, followsGroup: false,
             onClick: { _, count in clicks.append(count) }, onOpenPullRequest: { opened.append($0) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {
@@ -12723,8 +12720,30 @@ enum LogicSelfTests {
         // A cursor move redraws the rows whose look it changes: the group it leaves and the group it enters.
         let redrawn = outcome.bodiesAfterCursorMoves - outcome.bodiesAfterScrolling
         try expect(redrawn <= outcome.cursorMoves * 2 * outcome.groupSize, "a cursor move should redraw at most two groups, got \(redrawn) bodies for \(outcome.cursorMoves) moves")
-        try expect(outcome.documentHeights.count == 1, "the scroll content's height should not move while scrolling, got \(outcome.documentHeights.sorted())")
+        try expect(outcome.documentHeights.count == 1, "the scroll content's height should not move while scrolling or moving the cursor between groups, got \(outcome.documentHeights.sorted())")
         try expect(outcome.slowestStep < 1, "every scroll step should settle within a second, the slowest took \(outcome.slowestStep)s")
+    }
+
+    /// Selecting a group changes no row's size: a master's row and a worker's take the same room in the lit, cursor-marked group as in an
+    /// unselected one, so the list does not jump as the cursor moves through it. (The marks are the panel behind and the outline.)
+    @MainActor
+    private static func testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected() throws {
+        let page = DashboardScrollFixture.page(groups: 2, workers: 2)
+        let width: CGFloat = 1000
+        func size(of entry: DashboardRowEntry, selected: Bool) -> CGSize {
+            let view = DashboardRowView(
+                entry: entry, isCursor: selected, groupLit: selected, areaFocused: true, listWidth: width, followsGroup: false,
+                onClick: { _, _ in }, onOpenPullRequest: { _ in }
+            )
+            return NSHostingView(rootView: view.frame(width: width)).fittingSize
+        }
+        for entry in page.entries {
+            let plain = size(of: entry, selected: false)
+            let selected = size(of: entry, selected: true)
+            try expect(plain == selected, "\(entry.id) should be \(plain) selected or not, got \(selected) selected")
+            try expect(plain.height > 0, "\(entry.id) should have a height")
+        }
+        try expect(page.entries.contains { $0.row.kind == .master } && page.entries.contains { $0.row.kind == .worker }, "the page should hold both kinds")
     }
 
     /// A page that opens on a row far down the list (an Attention row, a restored selection) shows the cursor's whole group, not only its master.
@@ -12732,6 +12751,24 @@ enum LogicSelfTests {
         // 16 groups of five rows: the last row of a lower group, a worker in the middle, the top, and the very last row.
         let shown = try DashboardScrollFixture.reopen(groups: 16, workers: 4, rows: [59, 43, 0, 79, 21])
         try expect(!shown.contains(false), "each group should stand fully inside the viewport after the page opens on it, got \(shown)")
+        // A click on an Attention row, a key and a click on a row move into a group too: its whole group, its last worker included, comes into view.
+        let attention1: (DashboardNavigator, [String]) -> Void = { nav, _ in _ = nav.clickSidebar(.attention("qm-1011"), count: 1) }
+        let attention2: (DashboardNavigator, [String]) -> Void = { nav, _ in _ = nav.clickSidebar(.attention("qm-1003"), count: 1) }
+        let attention3: (DashboardNavigator, [String]) -> Void = { nav, _ in _ = nav.clickSidebar(.attention("qm-1015"), count: 1) }
+        let select: (DashboardNavigator, [String]) -> Void = { nav, ids in nav.select(ids[43]) }
+        let rowClick: (DashboardNavigator, [String]) -> Void = { nav, ids in _ = nav.click(ids[62], count: 1) }
+        let keys: (DashboardNavigator, [String]) -> Void = { nav, ids in
+            nav.select(ids[0])
+            let down = Keymap.KeyPress(keyCode: 0, character: "j", modifiers: [])
+            for _ in 0..<5 {
+                _ = nav.handle(down)
+            }
+        }
+        let jumps = try DashboardScrollFixture.shownAfter(groups: 16, workers: 4, moves: [attention1, attention2, attention3, select, rowClick, keys])
+        // A project filter rebuilds the list under the cursor and reveals its group: the last group, and a middle one, after the list shrinks.
+        let afterFilter = try [DashboardScrollFixture.shownAfterFilter(groups: 16, workers: 4, row: 79, dropped: 8), DashboardScrollFixture.shownAfterFilter(groups: 16, workers: 4, row: 62, dropped: 6)]
+        try expect(!afterFilter.contains(false), "a project filter should leave the cursor's whole group inside the viewport, got \(afterFilter)")
+        try expect(!jumps.contains(false), "an Attention click, a select, a row click or a key should bring the whole group into view, got \(jumps)")
     }
 
     /// The page switch goes through `MainSplitView.show`: the Dashboard hides the terminal pane but keeps its frame (so

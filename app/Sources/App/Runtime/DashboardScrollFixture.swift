@@ -101,17 +101,13 @@ enum DashboardScrollFixture {
         }
         var outcome = Outcome(rowCount: page.entries.count, viewportHeight: scroll.contentView.bounds.height)
         outcome.bodiesAfterLayout = DashboardRowView.bodyEvaluations - first
-        // The list's height follows which group is selected (its master collapses), so only scrolling is held to one height.
-        var recordsHeights = true
         func settle(_ move: () -> Void) {
             let started = Date()
             move()
             hosting.layoutSubtreeIfNeeded()
             pump(0.02)
             outcome.slowestStep = max(outcome.slowestStep, Date().timeIntervalSince(started))
-            if recordsHeights {
-                outcome.documentHeights.insert(Int(document.frame.height.rounded()))
-            }
+            outcome.documentHeights.insert(Int(document.frame.height.rounded()))
         }
         let bottom = max(0, document.frame.height - scroll.contentView.bounds.height)
         outcome.scrolledTo = bottom
@@ -123,7 +119,6 @@ enum DashboardScrollFixture {
             }
         }
         outcome.bodiesAfterScrolling = DashboardRowView.bodyEvaluations - first
-        recordsHeights = false
         // The cursor to rows across the list: each move scrolls to its row.
         let ids = page.rowIDs
         outcome.cursorMoves = 60
@@ -138,9 +133,16 @@ enum DashboardScrollFixture {
     /// The page opens with the cursor on each of `rows` in turn (a restored selection far down the list, a worker, the last row), and the
     /// cursor's whole group must stand inside the viewport each time. Returns whether it did, and writes the last one's snapshot to `path`.
     static func reopen(groups: Int, workers: Int, rows rowIndexes: [Int], snapshotTo path: String? = nil) throws -> [Bool] {
+        try shownAfter(groups: groups, workers: workers, moves: rowIndexes.map { index in { navigator, ids in navigator.open(attachedSessionID: ids[index]) } }, snapshotTo: path)
+    }
+
+    /// Each of `moves` moves the navigator's cursor (a click on an Attention row, a programmatic select) in a list of `groups` groups, and the
+    /// cursor's whole group must stand inside the viewport after each. Returns whether it did, and writes the last one's snapshot to `path`.
+    static func shownAfter(groups: Int, workers: Int, moves: [(DashboardNavigator, [String]) -> Void], snapshotTo path: String? = nil) throws -> [Bool] {
         let page = page(groups: groups, workers: workers)
         let navigator = DashboardNavigator()
         navigator.update(rows: page.navRows, attachedSessionID: nil)
+        navigator.update(sidebar: page.entries.filter { $0.row.kind == .master }.map { .attention($0.id) })
         let scroller = DashboardListScroller()
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
@@ -156,8 +158,8 @@ enum DashboardScrollFixture {
         pump(0.3)
         let ids = page.rowIDs
         var shown: [Bool] = []
-        for index in rowIndexes {
-            navigator.open(attachedSessionID: ids[index])
+        for move in moves {
+            move(navigator, ids)
             pump(0.4)
             guard case .revealGroup(let first, let last)? = navigator.revealIntent(), let span = scroller.span(from: first, to: last) else {
                 shown.append(false)
@@ -170,6 +172,57 @@ enum DashboardScrollFixture {
             try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         }
         return shown
+    }
+
+    /// Hosts a list whose page the fixture swaps, as the project filter does.
+    @MainActor
+    private final class PageBox: ObservableObject {
+        @Published var page: DashboardPage
+        init(_ page: DashboardPage) { self.page = page }
+    }
+
+    private struct FilterHost: View {
+        @ObservedObject var box: PageBox
+        let navigator: DashboardNavigator
+        let scroller: DashboardListScroller
+        let width: CGFloat
+
+        var body: some View {
+            DashboardListView(
+                page: box.page, navigator: navigator, areaFocused: true, modalDrawn: false,
+                listWidth: width, onClick: { _, _ in }, onOpenPullRequest: { _ in }, injectedScroller: scroller
+            )
+        }
+    }
+
+    /// The page opens on `row` of a list of `groups` groups, then a project filter drops the first `dropped` groups (the page is rebuilt, then the
+    /// cursor's group is revealed, as `DashboardStore.toggleProjectFilter` does). The cursor stays on its row, and its whole group must stand
+    /// inside the viewport. Returns whether it did.
+    static func shownAfterFilter(groups: Int, workers: Int, row: Int, dropped: Int) throws -> Bool {
+        let full = page(groups: groups, workers: workers)
+        let filtered = DashboardPage(groups: Array(full.groups.dropFirst(dropped)))
+        let navigator = DashboardNavigator()
+        navigator.update(rows: full.navRows, attachedSessionID: nil)
+        let scroller = DashboardListScroller()
+        let box = PageBox(full)
+        let size = CGSize(width: 1000, height: 800)
+        let hosting = NSHostingView(rootView: FilterHost(box: box, navigator: navigator, scroller: scroller, width: size.width).frame(width: size.width, height: size.height))
+        let window = HeadlessWindow(size: size)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        pump(0.3)
+        navigator.open(attachedSessionID: full.rowIDs[row])
+        pump(0.4)
+        box.page = filtered
+        navigator.update(rows: filtered.navRows, attachedSessionID: nil)
+        navigator.revealCursorGroup()
+        pump(0.4)
+        guard case .revealGroup(let first, let last)? = navigator.revealIntent(), let span = scroller.span(from: first, to: last) else {
+            return false
+        }
+        return span.top >= 0 && span.bottom <= span.viewport
     }
 }
 #endif

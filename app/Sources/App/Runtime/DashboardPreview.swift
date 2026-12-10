@@ -234,7 +234,6 @@ extension RenderPreview {
             ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
                 DashboardRowView(
                     entry: entry,
-                    variant: DashboardRowVariant(kind: entry.row.kind, inSelectedGroup: entry.groupID == cursorGroupID),
                     isCursor: entry.id == cursorRowID,
                     groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
                     listWidth: listWidth,
@@ -248,6 +247,17 @@ extension RenderPreview {
             switch part {
             case .pane:
                 paneView
+            case .plates:
+                // The three plates (the master's and a worker's in the pane, a worker's in a row), for the zoomed crops of their right ends.
+                let drawn = { (id: String) in page.entries.first { $0.id == id }!.row.drawn }
+                VStack(alignment: .leading, spacing: DashboardLayout.inset) {
+                    DashboardMasterPlate(drawn: drawn("qm-22345678"), projectName: "Dotfiles", width: DashboardLayout.paneContentWidth)
+                    DashboardWorkerPlate(drawn: drawn("qm-22345678-w1"), width: DashboardLayout.paneContentWidth)
+                    DashboardRowPlate(drawn: drawn("qm-22345678-w1"))
+                }
+                .padding(DashboardLayout.inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(AppPalette.window.swiftUI)
             case .rows:
                 rowViews.padding(DashboardLayout.inset).background(AppPalette.window.swiftUI)
             case .page:
@@ -271,13 +281,13 @@ extension RenderPreview {
     }
 }
 
-/// Which part of the Dashboard a preview shows: the whole page, the detail pane alone (as the design frames show it) or the list's rows alone.
+/// Which part of the Dashboard a preview shows: the whole page, the detail pane alone (as the design frames show it), the list's rows alone or the plates alone.
 /// A master's turn in the preview: running (its latest message is a mid-turn one, the chat's live entry) or ended (the latest message is the turn-end reply).
 enum DashboardPreviewTurn {
     case running, ended
 }
 
 enum DashboardPreviewPart {
-    case page, pane, rows
+    case page, pane, rows, plates
 }
 #endif

@@ -29,11 +29,6 @@ enum DashboardLayout {
     static var workerRuleInset: CGFloat { masterPortraitDiameter / 2 }
     static let workerPortraitInset = Space.item
     static var workerIndent: CGFloat { workerRuleInset + workerPortraitInset }
-    /// The selected group's worker rows stand inside its panel (the design's cursor box starts 10 in from the panel's edge) and have no indent:
-    /// the plate stands at the row's padding.
-    static let focusedRowInset = Space.item
-    static func workerIndent(for variant: DashboardRowVariant) -> CGFloat { variant == .worker ? workerIndent : 0 }
-    static func rowInset(for variant: DashboardRowVariant) -> CGFloat { variant == .workerFocused ? focusedRowInset : 0 }
     /// The master's portrait to its text (the snippet beside it) and to its header line above it: 10 from the portrait's frame each way, as the
     /// design measures (the snippet starts 10 from the disc's right edge; the header's descenders end 10 above the compass diamond). The ring and
     /// diamonds draw about 3.5 past the frame, so the visible gap is less.
@@ -74,15 +69,11 @@ enum DashboardLayout {
     }
 
     /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, the indent and plate, the gap before the
-    /// column and, in a group whose rows show pull requests, the gutter after it (it ends where a master's message does, `textGutter` short of
-    /// the pull request column) and the pull request column. The selected group's rows have none, so the log runs to the row's padding. The
-    /// entries wrap and cut at it (`DashboardModel.workerTextLines`).
-    static func workerTextWidth(listWidth: CGFloat, variant: DashboardRowVariant) -> CGFloat {
-        let base = listWidth - 2 * rowPadding - 2 * rowInset(for: variant) - workerIndent(for: variant) - rowPlateWidth - rowPlateToText
-        guard variant.showsPullRequests else {
-            return base
-        }
-        return base - (textGutter - workerPullRequestShift) - (pullRequestColumnWidth(listWidth: listWidth) + workerPullRequestShift)
+    /// column, the gutter after it (it ends where a master's message does, `textGutter` short of the pull request column) and the pull
+    /// request column. The entries wrap and cut at it (`DashboardModel.workerTextLines`).
+    static func workerTextWidth(listWidth: CGFloat) -> CGFloat {
+        listWidth - 2 * rowPadding - workerIndent - rowPlateWidth - rowPlateToText
+            - (textGutter - workerPullRequestShift) - (pullRequestColumnWidth(listWidth: listWidth) + workerPullRequestShift)
     }
 
     /// The detail pane's width and its inner margin; its sections' gaps.

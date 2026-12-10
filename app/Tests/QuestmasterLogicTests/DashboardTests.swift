@@ -26,8 +26,7 @@ struct DashboardTests {
         sessionKeysMoveTheCursorAndReturnJumps()
         areaChordsJumpBetweenListAndPaneAndMasterChordsStepOverMasters()
         sidewaysIsAChainFromRowToThePane()
-        theSelectedGroupCollapsesAndItsWorkersLoseTheirPullRequests()
-        theListHoldsTheRowOfTheNewGroupInPlace()
+        movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing()
         aJumpBringsTheWholeGroupIntoView()
         theRowColumnsShareTheListWidthDownToTheirFloors()
         theListScrollsTheLeastToShowASpan()
@@ -546,50 +545,43 @@ struct DashboardTests {
         expect(arrows.area == .sessions, "and the left arrow is h")
     }
 
-    /// The group of the cursor is the selected one: its master collapses to a header and its workers give their pull request column to the log.
-    private static func theSelectedGroupCollapsesAndItsWorkersLoseTheirPullRequests() {
-        expect(DashboardRowVariant(kind: .master, inSelectedGroup: false) == .master, "a master of another group is whole")
-        expect(DashboardRowVariant(kind: .master, inSelectedGroup: true) == .masterCollapsed, "the selected group's master collapses")
-        expect(DashboardRowVariant(kind: .worker, inSelectedGroup: false) == .worker, "a worker of another group keeps its pull request column")
-        expect(DashboardRowVariant(kind: .worker, inSelectedGroup: true) == .workerFocused, "the selected group's worker has the log across the full width")
-        let shows = [DashboardRowVariant.master, .masterCollapsed, .worker, .workerFocused].map(\.showsPullRequests)
-        expect(shows == [true, false, true, false], "only the rows of the other groups show pull requests, got \(shows)")
-        expect(DashboardRowVariant.master.showsHeaderDetail && !DashboardRowVariant.masterCollapsed.showsHeaderDetail, "a collapsed header has no health bar and no state tag")
-        expect(DashboardRowVariant.master.showsMasterBody && !DashboardRowVariant.masterCollapsed.showsMasterBody, "and no portrait or message")
-        // A selection change changes the variants of two groups' rows only.
-        let ids = ["m1", "w1", "m2", "w2", "m3"]
-        let rows = navRows(ids)
-        func variants(cursor: String) -> [DashboardRowVariant] {
-            let selected = rows.first { $0.id == cursor }?.groupID
-            return rows.map { DashboardRowVariant(kind: $0.isMaster ? .master : .worker, inSelectedGroup: $0.groupID == selected) }
+    /// The cursor moving into another group brings that whole group into view, whatever moved it (a key, a click, a jump), so its workers
+    /// show; moving within a group asks for nothing beyond the cursor's own row, which the list shows after any move.
+    private static func movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing() {
+        let nav = navigator(["m1", "w1", "w2", "m2", "w3", "w4"])
+        var intents: [DashboardScrollIntent] = []
+        nav.onScrollAnchor = { intents.append($0) }
+        // Typed values and one helper, so the checks stay cheap to type-check.
+        let secondGroup: DashboardScrollIntent = .revealGroup(first: "m2", last: "w4")
+        let firstGroup: DashboardScrollIntent = .revealGroup(first: "m1", last: "w2")
+        func expectIntents(_ expected: [DashboardScrollIntent], _ message: String) {
+            expect(intents == expected, "\(message), got \(intents)")
         }
-        let changed = zip(variants(cursor: "m1"), variants(cursor: "w2")).filter { $0 != $1 }.count
-        expect(changed == 4, "moving between groups changes the two groups' rows, got \(changed)")
-        expect(variants(cursor: "m1") == variants(cursor: "w1"), "moving within a group changes nothing")
-    }
-
-    /// Moving the selection to another group with a key or a click holds one row in place on screen: a key the new group's header line (its
-    /// master's row), a click the clicked row. Moving within a group holds nothing.
-    private static func theListHoldsTheRowOfTheNewGroupInPlace() {
-        let nav = navigator(["m1", "w1", "w2", "m2", "w3"])
-        var held: [DashboardScrollIntent] = []
-        nav.onScrollAnchor = { held.append($0) }
         _ = nav.handle(key("j"))
         _ = nav.handle(key("j"))
-        expect(held.isEmpty, "moving within a group holds nothing, got \(held)")
+        expect(nav.isRowCursor("w2"), "j twice lands on the group's last worker")
+        expectIntents([], "j within a group reveals nothing")
         _ = nav.handle(key("j"))
-        expect(held == [.hold("m2")], "j into the next group holds that group's header line, got \(held)")
+        expectIntents([secondGroup], "j into the next group reveals it down to its last worker")
         _ = nav.handle(key("k"))
-        expect(held == [.hold("m2"), .hold("m1")], "k back into the group above holds its header line, from its last worker, got \(held)")
-        held = []
+        expectIntents([secondGroup, firstGroup], "k back up into a group reveals it, landing on its last worker")
+        _ = nav.click("w1", count: 1)
+        expectIntents([secondGroup, firstGroup], "a click within the group reveals nothing")
         _ = nav.click("w3", count: 1)
-        expect(held == [.hold("w3")], "a click holds the clicked row, so it stays under the pointer, got \(held)")
-        _ = nav.click("w3", count: 1)
-        expect(held == [.hold("w3")], "a click on the selected row holds nothing more")
+        expectIntents([secondGroup, firstGroup, secondGroup], "a click into another group reveals it")
         nav.moveMaster(.up)
-        expect(held == [.hold("w3")], "⇧⌘K from a worker to its own master holds nothing")
+        expect(nav.isRowCursor("m2"), "⇧⌘K from a worker steps to its own master")
+        expectIntents([secondGroup, firstGroup, secondGroup], "and reveals nothing")
         nav.moveMaster(.up)
-        expect(held == [.hold("w3"), .hold("m1")], "⇧⌘K to the master of another group holds its header, got \(held)")
+        expectIntents([secondGroup, firstGroup, secondGroup, firstGroup], "⇧⌘K to the master of another group reveals it")
+        nav.moveMaster(.up)
+        expectIntents([secondGroup, firstGroup, secondGroup, firstGroup, secondGroup], "⇧⌘K wrapping to the last group reveals it")
+        _ = nav.handle(key("g"))
+        _ = nav.handle(key("g"))
+        expectIntents([secondGroup, firstGroup, secondGroup, firstGroup, secondGroup, firstGroup], "gg to the first row reveals the first group")
+        _ = nav.handle(key("G"))
+        expect(nav.isRowCursor("w4"), "G lands on the last row")
+        expectIntents([secondGroup, firstGroup, secondGroup, firstGroup, secondGroup, firstGroup, secondGroup], "and reveals the last group")
     }
 
     /// The pull request column keeps its width while the rows' text columns keep their floors, then gives way down to its own floor; the
@@ -614,7 +606,7 @@ struct DashboardTests {
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
     }
 
-    /// A jump (an Attention row, a project filter, the page opening, a programmatic select) brings the whole group into view, not a held row.
+    /// A programmatic select, the page opening and a project filter bring the whole group into view.
     private static func aJumpBringsTheWholeGroupIntoView() {
         let nav = navigator(["m1", "w1", "m2", "w2", "w3"])
         var intents: [DashboardScrollIntent] = []
@@ -637,7 +629,7 @@ struct DashboardTests {
         opened.open(attachedSessionID: "w3")
         expect(open == [.revealGroup(first: "m2", last: "w3")], "opening on a restored lower worker reveals its whole group, got \(open)")
         expect(opened.revealIntent() == .revealGroup(first: "m2", last: "w3"), "and the page can ask for it again when it appears")
-        expect(DashboardScrollAnchor.intent(from: nil, to: nil, source: .jump, rows: []) == nil, "no row, no scroll")
+        expect(DashboardScrollAnchor.intent(from: nil, to: nil, rows: []) == nil, "no row, no scroll")
     }
 
     /// Where the list scrolls to show a group: nowhere when it is in view, the least that shows it, and its top at the top when it is taller.

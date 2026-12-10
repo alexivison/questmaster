@@ -12,6 +12,7 @@ struct DashboardSidebarTests {
         hAndLChainThroughTheSidebar()
         areaChordsStepOneAreaAtATime()
         clicksOpenAProjectAndSelectOrJumpToAMaster()
+        anAttentionClickRevealsTheMastersWholeGroup()
         theCursorSurvivesUpdatesAndLandsAgain()
         aProjectRowFiltersTheListAndItsSummary()
         theFilterClearsByTheSameRowByEscAndWhenTheSidebarHides()
@@ -191,6 +192,23 @@ struct DashboardSidebarTests {
         expect(nav.clickSidebar(.attention("m2"), count: 2) == .jump("m2"), "the second click of a double click jumps")
         let other = navigator(["m1"], attention: ["m9"])
         expect(other.clickSidebar(.attention("m9"), count: 1) == .none && other.cursorID == "m1", "a master the list does not show is left alone")
+    }
+
+    /// A click on an Attention row moves the cursor into the master's group, so the whole group comes into view, not only the master's row.
+    private static func anAttentionClickRevealsTheMastersWholeGroup() {
+        let nav = navigator(["m1", "m2"], attention: ["m2"])
+        nav.update(rows: [
+            DashboardNavRow(id: "m1", isMaster: true, groupID: "m1"), DashboardNavRow(id: "w1", isMaster: false, groupID: "m1"),
+            DashboardNavRow(id: "m2", isMaster: true, groupID: "m2"), DashboardNavRow(id: "w2", isMaster: false, groupID: "m2"),
+            DashboardNavRow(id: "w3", isMaster: false, groupID: "m2"),
+        ], attachedSessionID: nil)
+        var intents: [DashboardScrollIntent] = []
+        nav.onScrollAnchor = { intents.append($0) }
+        _ = nav.clickSidebar(.attention("m2"), count: 1)
+        let expected: [DashboardScrollIntent] = [.revealGroup(first: "m2", last: "w3")]
+        expect(intents == expected, "the click reveals the master's group down to its last worker, got \(intents)")
+        expect(nav.cursorID == "m2" && nav.area == .sessions, "and the sessions list takes the keys")
+        expect(nav.clickSidebar(.attention("m2"), count: 2) == .jump("m2"), "a double click still jumps")
     }
 
     private static func theCursorSurvivesUpdatesAndLandsAgain() {
