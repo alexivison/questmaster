@@ -375,6 +375,7 @@ enum LogicSelfTests {
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt", testDashboardRowTakesClicksAndAPullRequestsClickWinsOverIt),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
+        ("testAWorkerRowPlateShowsALongestTitleBesideItsTime", testAWorkerRowPlateShowsALongestTitleBesideItsTime),
         ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
         ("testDashboardGrowingCursorGroupIsShownAgain", testDashboardGrowingCursorGroupIsShownAgain),
@@ -12666,7 +12667,7 @@ enum LogicSelfTests {
         try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        try expect(column == 337, "the log column is 337 wide, ending a gutter short of the pull request column as a master's message does, got \(column)")
+        try expect(column == 307, "the log column is 307 wide (337 before the worker plate widened to 230), ending a gutter short of the pull request column as a master's message does, got \(column)")
         let width = column - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
@@ -12830,6 +12831,22 @@ enum LogicSelfTests {
     /// moved at each step, and on the user's machine the measure and place cycle of one scroll ran for minutes on the main thread (the
     /// hang of 2026-12-08). A page of 80 sessions stands for a busy one; the real page lists about 20.
     @MainActor
+    /// A worker's title is at most 16 runes; on the list's plate it must show whole beside a running turn's time, in the terminal font.
+    private static func testAWorkerRowPlateShowsALongestTitleBesideItsTime() throws {
+        let layout = TrackerPlateTextLayout(
+            titleX: DashboardRowPlateDesign.textLeft,
+            rightEdge: DashboardLayout.rowPlateWidth - DashboardRowPlateDesign.svgTextRightInset,
+            titleBaseline: DashboardRowPlateDesign.textBaseline,
+            timeBaseline: DashboardRowPlateDesign.textBaseline
+        )
+        let title = String(repeating: "W", count: 16)
+        let needed = (title as NSString).size(withAttributes: [.font: AppFonts.trackerTitle]).width
+        try expect(
+            layout.titleWidth(time: "00h00m") >= needed,
+            "a 16-rune title needs \(needed), the plate gives it \(layout.titleWidth(time: "00h00m"))"
+        )
+    }
+
     private static func testDashboardListScrollsWithoutDrawingRowsAgain() throws {
         let outcome = try DashboardScrollFixture.run(groups: 16, workers: 4)
         try expect(outcome.rowCount == 80, "the fixture should list 80 rows, got \(outcome.rowCount)")

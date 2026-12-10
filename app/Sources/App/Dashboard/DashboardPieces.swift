@@ -296,7 +296,7 @@ private struct DashboardWorkerPlateShape: View, Equatable {
     }
 }
 
-/// A worker's small plate in a list row, in points from the disc's frame (v10, `Dashboard Worker Item.svg`, scale 1): 200 across, the body 32 high
+/// A worker's small plate in a list row, in points from the disc's frame (v10, `Dashboard Worker Item.svg`, scale 1): 230 across (the design draws 200; widened so a 16-rune title fits beside its time, `DashboardPageGeometry.workerPlate`), the body 32 high
 /// and centred on the 45 disc (a 1 border), the title strip 19 high with the turn's time at its right end, and the 10 high health bar under it.
 /// The strip's and bar's right edges stand 1 inside the plate's.
 enum DashboardRowPlateDesign {

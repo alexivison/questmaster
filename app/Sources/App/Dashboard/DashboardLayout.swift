@@ -37,7 +37,7 @@ enum DashboardLayout {
     /// column (the design's time column starts 11 past the plate, 10 and the glyph's bearing). The plate stands `workerPlateTopInset` under the
     /// row's top, the log and pull request columns `workerTextTopInset` further down, as the design draws them. The pill's top is 5.5 under
     /// the disc (the design's, off the 5s).
-    static let rowPlateWidth: CGFloat = 200
+    static let rowPlateWidth = CGFloat(DashboardPageGeometry.workerPlate)
     static let rowPlateToText = Space.item
     static let workerPlateTopInset = Space.row
     static let workerTextTopInset = Space.row

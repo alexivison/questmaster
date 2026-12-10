@@ -19,7 +19,11 @@ public enum DashboardPageGeometry {
     static let textGutter = 20.0
     static let workerPullRequestShift = 10.0
     static let workerIndent = 45.0
-    static let workerPlate = 200.0
+    /// A worker's row plate: wide enough that a worker title at its longest (16 runes, `session/start.go`) shows whole beside a running
+    /// turn time (`00h00m`) in the UI font, which follows the terminal's family (12pt semibold title, 11pt time). JetBrains Mono needs 50 to
+    /// the title, 115.2 of title, the 5 gap, 39.6 of time and the 13 inset (222.8); the system monospaced fallback, used when the family is
+    /// missing, needs 118.7 and 40.8 (227.5). So 230 (widened from the design's 200 on 2026-12-10).
+    public static let workerPlate = 230.0
     static let plateToText = 10.0
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
     public static let logTimeColumn = 40.0
