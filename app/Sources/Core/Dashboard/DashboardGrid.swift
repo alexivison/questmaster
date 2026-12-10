@@ -21,9 +21,9 @@ public enum DashboardGrid {
     public static func width(of cell: Cell) -> Double {
         switch cell {
         case .chips: 120
-        case .state: 115
+        case .state: 120
         case .workers: 35
-        case .age: 85
+        case .age: 90
         case .health: 100
         }
     }
