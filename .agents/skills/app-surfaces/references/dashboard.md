@@ -161,8 +161,10 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     project filter, the page opening or coming back, any programmatic select) the list brings that whole group into view by the least scroll (`revealGroup`), so its workers show; a group already in view does not scroll, so nothing moves under a click, and a group taller than the list puts its header at the top.
     After any cursor move the cursor's row then ends fully visible (the least scroll again, inside the list's fade): l into a tall group lands on its first worker, which stays visible. Moving **within** a group (l, h, j and k on its workers) scrolls only as much as that takes. j/k on masters and j past a group's last worker are moves into another group, so the key map's tree needed no change here.
   - *A master*: a header line (`Title · Project · [State](turn time)`, the title bold and a size up (`AppFonts.dashboardTitle`), the project
-    in its colour, a rule out to the right, then with a dot between each: the health bar (v10: a well 300 by 10 with ten pips, `DashboardHeaderHealthBar`, an empty well with no score; it gives way to the title in a narrow list), the worker count
-    (a people glyph drawn as a Path like the clock, 12 box, 1 stroke, and the number; only a group with workers) and the age clock at the far right), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
+    in its colour, a rule out to the right, then with a dot between each: the worker count
+    (a people glyph drawn as a Path like the clock, 12 box, 1 stroke, and the number; only a group with workers), the age clock, and the health bar at the far right
+    (v10: a well 300 by 10 with ten pips, `DashboardHeaderHealthBar`, an empty well with no score; it gives way to the title in a narrow list; moved from first to last
+    on 2026-12-10, the user's call)), then its round portrait (`TrackerPortraitOnly`, 70 across) with the
     agent badge, its latest message (`TrackerSession.lastMessage`, else `narration`) as plain text (`DashboardPlainText`) with no time column,
     upright in the body grey (`AppFonts.dashboardChat`) when it is the turn-end reply (`DashboardRow.messageIsFinal`, from `last_message.final`), italic and in the dimmer grey
     (`AppFonts.dashboardMessage`, `AppPalette.dim`) when it is a mid-turn message or the narration fallback, so it starts `DashboardLayout.masterTextGap` (10) from the portrait's frame, clamped to `DashboardModel.masterLineLimit` (4) lines, and
