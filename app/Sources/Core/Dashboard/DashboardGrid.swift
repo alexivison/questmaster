@@ -18,7 +18,7 @@ public enum DashboardGrid {
         case .chips: 130
         case .state: 140
         case .workers: 30
-        case .age: 70
+        case .age: 80
         case .health: 100
         }
     }

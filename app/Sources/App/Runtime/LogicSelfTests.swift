@@ -12610,7 +12610,7 @@ enum LogicSelfTests {
         try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        try expect(column == 287, "the log column is 287 wide, ending a gutter short of the grid beside it, got \(column)")
+        try expect(column == 277, "the log column is 277 wide, ending a gutter short of the grid beside it, got \(column)")
         let width = column - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
