@@ -85,8 +85,9 @@ public struct DashboardComposeStatus: Equatable, Sendable {
 }
 
 /// The Battle Report's message field, as a store: a draft per session (so a half-written message never goes to another session when the
-/// cursor moves), the send in flight, and the last outcome. A send is one-shot: Return sends the draft, the field clears when the daemon says
-/// it went, and keeps the text when it was held or failed. Replies are not here; they show in the pane as they do now.
+/// cursor moves), the send in flight, and the last outcome. A send is one-shot: Return sends the draft and the field clears at once (decided
+/// 2026-12-10); the text waits in `sending`, and a send that was held or failed puts it back, unless the user has written something since.
+/// Replies are not here; they show in the pane as they do now.
 ///
 /// A send to a master also makes a bubble of the chat (`pending(for:)`, a `DashboardPendingSend`) that shows its state until the
 /// conversation holds the message: the status line is for sessions that have no chat.
@@ -106,7 +107,7 @@ public final class DashboardCompose {
     /// The most sends one session's chat keeps: a refused send's bubble goes with the next edit or send, a delivered one with its entry.
     public static let maxPending = 8
 
-    /// Observed: the field's view reads `draft(for:)`, so a draft cleared by a delivered send redraws it (it was not, and the text stayed).
+    /// Observed: the field's view reads `draft(for:)`, so a draft cleared by a send, or put back by a refused one, redraws it.
     private var drafts: [String: String] = [:]
     /// The text of each session's send in flight. Observed: the field's view reads `isInputDisabled(for:)`, so a reply re-enables it.
     private var sending: [String: String] = [:]
@@ -149,9 +150,9 @@ public final class DashboardCompose {
         sending[sessionID] != nil
     }
 
-    /// Whether the field of `sessionID` takes no typing: while its send is in flight (Return pressed, no reply yet) the field is disabled, and
-    /// Return sends nothing. The reply (sent, held or failed, and a send that got no reply fails when the socket's read times out, 35 s) enables
-    /// it again; a held or failed send keeps the text. Per session: another session's field is its own.
+    /// Whether the field of `sessionID` takes no typing: while its send is in flight (Return pressed, no reply yet) the field is empty and
+    /// disabled, and Return sends nothing. The reply (sent, held or failed, and a send that got no reply fails when the socket's read times out,
+    /// 35 s) enables it again; a held or failed send puts the text back. Per session: another session's field is its own.
     public func isInputDisabled(for sessionID: String) -> Bool {
         isSending(sessionID)
     }
@@ -168,6 +169,7 @@ public final class DashboardCompose {
             return nil
         }
         sending[sessionID] = text
+        drafts[sessionID] = nil
         dropRefused(for: sessionID)
         if showsBubble {
             pendingSerial &+= 1
@@ -179,7 +181,8 @@ public final class DashboardCompose {
         return request
     }
 
-    /// The daemon answered, or the send failed. A message that went clears its draft, unless the user has written more since.
+    /// The daemon answered, or the send failed. A message that went needs nothing more (the draft cleared at `begin`); one that was held or
+    /// failed puts its text back for an edit and a resend, only while the draft is still empty: new text is never overwritten.
     public func finish(sessionID: String, result: Result<SessionSendPayload, Error>) {
         let sentText = sending.removeValue(forKey: sessionID)
         let outcome: DashboardSendOutcome
@@ -187,8 +190,8 @@ public final class DashboardCompose {
         case .success(let payload): outcome = DashboardSendOutcome(payload)
         case .failure(let error): outcome = .failed(Self.message(for: error))
         }
-        if outcome.sent, let sentText, draft(for: sessionID) == sentText {
-            drafts[sessionID] = nil
+        if !outcome.sent, let sentText, draft(for: sessionID).isEmpty {
+            drafts[sessionID] = sentText
         }
         if let id = trackedSends.removeValue(forKey: sessionID), var sends = pendingSends[sessionID], let index = sends.firstIndex(where: { $0.id == id }) {
             switch outcome {

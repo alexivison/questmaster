@@ -138,8 +138,8 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// `Title · Project · [State](turn)`, a rule out to the right, then the items at the far end with a dot between each: the health bar, the
-    /// worker count (when the group has workers), the age clock.
+    /// `Title · Project · [State](turn)`, a rule out to the right, then the items at the far end with a dot between each: the worker count
+    /// (when the group has workers), the age clock, and the health bar last, at the row's right edge.
     private var headerLine: some View {
         HStack(spacing: Space.item) {
             Text(title)
@@ -167,18 +167,16 @@ struct DashboardRowView: View, Equatable {
 
     @ViewBuilder
     private var headerEnd: some View {
-        DashboardHeaderHealthBar(score: drawn.healthScore)
-            .equatable()
-        if entry.workerCount > 0 || drawn.createdAt != nil {
-            DashboardHeaderDot()
-        }
         if entry.workerCount > 0 {
             DashboardWorkerCount(count: entry.workerCount)
-            if drawn.createdAt != nil {
-                DashboardHeaderDot()
-            }
+            DashboardHeaderDot()
         }
-        DashboardAgeClock(createdAt: drawn.createdAt)
+        if drawn.createdAt != nil {
+            DashboardAgeClock(createdAt: drawn.createdAt)
+            DashboardHeaderDot()
+        }
+        DashboardHeaderHealthBar(score: drawn.healthScore)
+            .equatable()
     }
 
     private var workerContent: some View {
