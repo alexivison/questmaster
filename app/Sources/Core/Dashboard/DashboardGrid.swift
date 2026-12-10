@@ -1,7 +1,7 @@
 import Foundation
 
-/// Each cell is as wide as its widest realistic content in the page's font, rounded up to the 5 rhythm (`testDashboardGridCellsHoldTheirWidestContent`
-/// measures them): the chips hold the four pull request kinds at one digit each (the chips are right-aligned in their cell, so more than that, a
+/// Each cell is as wide as its widest realistic content in the page's font, rounded up to the 5 rhythm (the app measures the font at launch and
+/// calls `fit`; until then the widths are the ones drawn in JetBrains Mono; `testDashboardGridCellsHoldTheirWidestContent` measures them again): the chips hold the four pull request kinds at one digit each (the chips are right-aligned in their cell, so more than that, a
 /// failing-CI count or `9+`, overflows left into the gutter), the state `[Working](00h00m)`, the workers a two-digit count, the age `2d 23h 59m`.
 /// The health bar is the cell's width exactly (100; the tracker fixes no master bar width, the plates' bars follow their plates).
 ///
@@ -19,6 +19,11 @@ public enum DashboardGrid {
     public static let gap = 10.0
 
     public static func width(of cell: Cell) -> Double {
+        fitted[cell] ?? designed(cell)
+    }
+
+    /// The widths drawn in JetBrains Mono, the font the page was designed in: what a cell is until the app has measured the font it runs in.
+    static func designed(_ cell: Cell) -> Double {
         switch cell {
         case .chips: 120
         case .state: 115
@@ -26,6 +31,15 @@ public enum DashboardGrid {
         case .age: 85
         case .health: 100
         }
+    }
+
+    /// The cells' widths as measured in the page's font (`fit`); empty until then. Set once at launch, before the page lays out, on the main thread.
+    nonisolated(unsafe) private static var fitted: [Cell: Double] = [:]
+
+    /// Sizes the cells from their widest content as measured in the page's font: each is `measured` rounded up to the 5 rhythm, so no font clips
+    /// a cell, and the font the page was designed in comes out at the designed widths. The health bar is a drawn bar, not text, and keeps its width.
+    public static func fit(measured: [Cell: Double]) {
+        fitted = measured.filter { $0.key != .health }.mapValues { (($0 / 5).rounded(.up)) * 5 }
     }
 
     /// The cells a narrow list gives up first to last. The state, the age and the health bar always stay.

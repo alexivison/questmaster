@@ -1698,6 +1698,13 @@ private enum QuestmasterMain {
         preloadLoginShellEnvironment()
         UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
         #if DEBUG
+        // A self-test run measures the same widths on every machine, whatever Ghostty config it reads (the CI runner has none): the system mono.
+        if headlessMode == "--run-logic-tests" {
+            GhosttyFontFamily.pinnedForTests = .init(family: nil)
+        }
+        #endif
+        DashboardFontFit.apply()
+        #if DEBUG
         // Self-tests and renders draw in off-screen HeadlessWindows: no Dock icon, never the active app.
         if headlessMode != nil {
             NSApplication.shared.setActivationPolicy(.prohibited)

@@ -35,6 +35,7 @@ struct DashboardTests {
         movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing()
         aJumpBringsTheWholeGroupIntoView()
         theRowColumnsShareTheListWidthDownToTheirFloors()
+        theGridAndPlateTakeTheirWidthsFromTheMeasuredFont()
         theListScrollsTheLeastToShowASpan()
         theListScrollsTheLeastToShowASpan()
         aGroupThatGrowsPastTheListsBottomIsShownAgain()
@@ -769,6 +770,26 @@ struct DashboardTests {
         expect(G.listWidth(pageWidth: threshold, sidebarShown: true) == floorList, "the threshold leaves the list its minimum")
         expect(G.listWidth(pageWidth: threshold - 1, sidebarShown: true) < floorList, "one point under leaves it less")
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
+    }
+
+    /// The grid's cells and the worker plate follow the font the app measured: each cell is its widest content rounded up to the 5 rhythm (the
+    /// designed widths for the numbers JetBrains Mono measures), the health bar keeps its width, and the plate grows only past 230.
+    private static func theGridAndPlateTakeTheirWidthsFromTheMeasuredFont() {
+        typealias Grid = DashboardGrid
+        defer {
+            Grid.fit(measured: [:])
+            DashboardPageGeometry.fitPlate(shortfall: 0)
+        }
+        Grid.fit(measured: [.chips: 118, .state: 113, .workers: 31, .age: 83])
+        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [120, 115, 35, 85, 100], "JetBrains Mono's measures give the designed widths, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
+        Grid.fit(measured: [.chips: 121, .state: 117, .workers: 35, .age: 85.5, .health: 400])
+        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [125, 120, 35, 90, 100], "a wider font widens the cells it overflows and never the bar, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
+        Grid.fit(measured: [:])
+        expect(Grid.width(of: .state) == 115, "with nothing measured the cells are the designed ones")
+        DashboardPageGeometry.fitPlate(shortfall: -20)
+        expect(DashboardPageGeometry.workerPlate == 230, "a font the plate holds leaves it at 230")
+        DashboardPageGeometry.fitPlate(shortfall: 12)
+        expect(DashboardPageGeometry.workerPlate == 245, "a font that overruns its strip by 12 widens it to the next 5, got \(DashboardPageGeometry.workerPlate)")
     }
 
     /// A programmatic select, the page opening and a project filter bring the whole group into view.
