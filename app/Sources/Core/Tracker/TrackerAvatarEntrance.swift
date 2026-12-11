@@ -88,6 +88,20 @@ public struct TrackerAvatarEntrance: Equatable, Sendable {
         TimeInterval(steps) * tickSeconds
     }
 
+    /// Every PNG the entrance draws, named as the file names it: the parts' images, the effects, and the still the parts draw by default.
+    public var files: Set<String> {
+        var files: Set<String> = [Self.stillFile]
+        for part in parts {
+            for case let step? in part.steps {
+                files.insert(step.image ?? Self.stillFile)
+            }
+        }
+        for case let file? in behind + front {
+            files.insert(file)
+        }
+        return files
+    }
+
     /// The tick on screen `elapsed` seconds into the entrance, or nil before it starts and once it has ended.
     public func index(at elapsed: TimeInterval) -> Int? {
         guard elapsed >= 0 else {

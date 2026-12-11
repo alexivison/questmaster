@@ -657,7 +657,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     private func syncWorkerChat() {
-        let sessionID = runtimeStore.currentTerminalSessionID
+        let sessionID = runtimeStore.followedSessionID
         let reads = shellPages.dockReads(panelOpen: isChatDockOpen)
         workerChatController.sync(
             selectedSessionID: sessionID,
@@ -681,7 +681,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
 
     private func syncPullRequests() {
         pullRequestController.sync(
-            selectedSessionID: runtimeStore.currentTerminalSessionID,
+            selectedSessionID: runtimeStore.followedSessionID,
             sessions: runtimeStore.snapshot.tracker.repos.flatMap(\.sessions),
             isVisible: shellPages.dockReads(panelOpen: dockPanels.top)
         )

@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The art the Battle Report's figure draws and the slot it stands in. A class's figure and its familiar draw at one size: the small
 /// preset's pixel for a master (1 pt to an art pixel, rounded to whole backing pixels). A familiar's art is drawn at a higher resolution
-/// and its figure is smaller. The slot is each figure's own, measured once from its idle's rest frames (`TrackerAvatarSprites.figureExtent`).
+/// and its figure is smaller. The slot is each figure's own, measured once from its idle's rest frames (`TrackerAvatarSprites.measureFigureExtent`).
 /// The message field the figure stands in is one height for all of them (`fieldHeight`).
 @MainActor
 enum DashboardFigureLibrary {
@@ -26,12 +26,18 @@ enum DashboardFigureLibrary {
         return pixel
     }
 
-    /// The reach of each art set's figure over its idle and steady loops, in art pixels; measured once and kept.
-    private static var measured: [TrackerAvatarArtKey: DashboardFigureExtent] = [:]
+    /// The reach of each art set's figure over its idle and steady loops, in art pixels; measured once and kept. Observable, so a slot that
+    /// asked before the measurement finished is drawn again when it has.
+    @MainActor @Observable
+    fileprivate final class Measurements {
+        var extents: [TrackerAvatarArtKey: DashboardFigureExtent] = [:]
+    }
+
+    fileprivate static let measured = Measurements()
     private static var isWarming = false
 
-    /// Measures every figure's frames off the main thread, so the first show of the Battle Report finds the slots ready. A selection that comes
-    /// first measures its own art itself, with the same result.
+    /// Measures every figure's frames off the main thread, once, so the first show of the Battle Report finds the slots ready. A slot asked for
+    /// before it finishes is empty until it has.
     static func warm() {
         guard !isWarming else {
             return
@@ -43,19 +49,21 @@ enum DashboardFigureLibrary {
                 TrackerAvatarSprites.measureFigureExtent(animation: source.animation, folder: source.folder).map { (key, $0) }
             }
             await MainActor.run {
-                measured.merge(results) { current, _ in current }
-                isWarming = false
+                measured.extents.merge(results) { current, _ in current }
             }
         }
     }
 
     private static func extent(for key: TrackerAvatarArtKey) -> DashboardFigureExtent? {
-        if let known = measured[key] {
-            return known
+        warm()
+        #if DEBUG
+        // The self-tests and render previews read the slot without waiting for the background measurement.
+        if measured.extents[key] == nil, TrackerAvatarSprites.decodesOnDemandForTesting, let source = TrackerAvatarLibrary.sprites[key]?.figureMeasurementSource,
+           let extent = TrackerAvatarSprites.measureFigureExtent(animation: source.animation, folder: source.folder) {
+            measured.extents[key] = extent
         }
-        let extent = TrackerAvatarLibrary.sprites[key]?.figureExtent
-        measured[key] = extent
-        return extent
+        #endif
+        return measured.extents[key]
     }
 
     /// The slot of the figure that draws `key`'s art: its own width and height, so a class with a staff or a familiar sets the entries in by its
@@ -72,8 +80,8 @@ enum DashboardFigureLibrary {
     private static var fieldHeights: [CGFloat: CGFloat] = [:]
 
     /// The message field's height: the tallest slot over every class and familiar and the padding round it, the same for every selection so the
-    /// field never jumps (`DashboardComposeField.height`). Measures the art not measured yet (a launch's warm-up has usually done it); held per
-    /// display scale.
+    /// field never jumps (`DashboardComposeField.height`). Reads the extents the launch's background warm-up has measured so far (an art set not measured yet
+    /// has an empty slot); held per display scale once all are.
     static func fieldHeight(displayScale: CGFloat) -> CGFloat {
         if let known = fieldHeights[displayScale] {
             return known
@@ -83,7 +91,8 @@ enum DashboardFigureLibrary {
             slotHeights: slots, padding: Double(DashboardLayout.composeFigurePadding), step: Double(Space.row),
             minimum: Double(DashboardLayout.composeHeight)
         ))
-        if !slots.isEmpty {
+        // Held only once every art set is measured: the background measurement may still be running, and the view reads this again when it ends.
+        if !slots.isEmpty, TrackerAvatarLibrary.sprites.keys.allSatisfy({ extent(for: $0) != nil }) {
             fieldHeights[displayScale] = height
         }
         return height

@@ -188,20 +188,27 @@ final class TerminalSessionController {
         }
         switchToken += 1
         let token = switchToken
-        // The avatar follows the selection at once; the attach settles it when it lands or fails.
+        // The avatar, the Worker Log and the Watcher follow the selection at once; the attach settles it when it lands or fails.
         runtimeStore.setPendingAttachedSessionID(sessionID)
+        // The Worker Log and the Watcher read the followed session when the shell renders.
+        render()
         attachEmbeddedTerminal(to: sessionID) { [weak self] succeeded in
             self?.settlePendingSwitch(token: token)
             completion?(succeeded)
         }
     }
 
-    /// Clears the avatar's switch in flight once it has settled, unless a newer switch has taken over the slot.
+    /// Clears the switch in flight once it has settled, unless a newer switch has taken over the slot.
     private func settlePendingSwitch(token: Int) {
         guard token == switchToken else {
             return
         }
+        let followed = runtimeStore.followedSessionID
         runtimeStore.setPendingAttachedSessionID(nil)
+        // A failed or cancelled attach returns the Worker Log and the Watcher to the attached session.
+        if runtimeStore.followedSessionID != followed {
+            render()
+        }
     }
 
     func drainPendingTerminalAttachments() {

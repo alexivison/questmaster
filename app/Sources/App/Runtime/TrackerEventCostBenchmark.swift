@@ -255,7 +255,7 @@ enum TrackerEventCostBenchmark {
                 let previousRows = projection.selectableRows
                 _ = projection.update(snapshot: store.snapshot)
                 let sessions = projection.sessions
-                let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
+                let attachedID = TerminalSessionChipResolver.cleanSessionID(store.followedSessionID)
                 avatar.observe(sessions: sessions, attachedID: attachedID)
                 TrackerAvatarLibrary.prefetch(for: sessions, attachedID: attachedID, attachedPose: avatar.pose)
                 commandState.recoverStaleSelection(previousRows: previousRows, rows: projection.selectableRows, currentTerminalSessionID: store.currentTerminalSessionID)

@@ -59,7 +59,7 @@ final class InstructionsActionsModel: ObservableObject {
     func editAvailability(of scope: InstructionsScope) -> InstructionsEditAvailability {
         InstructionsEdit.availability(
             scope: scope,
-            attachedSessionID: runtime.avatarAttachedSessionID,
+            attachedSessionID: runtime.followedSessionID,
             sessions: runtime.snapshot.tracker.repos.flatMap(\.sessions)
         )
     }

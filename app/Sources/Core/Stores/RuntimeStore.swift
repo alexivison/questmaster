@@ -76,12 +76,14 @@ public final class RuntimeStore {
         notify()
     }
 
-    /// The session a switch in flight is attaching to, set when the switch starts. The avatar follows it at once; the attach clears it
-    /// when it settles, so on success the attached session shows and on failure or a stop the attached session shows again.
+    /// The session a switch in flight is attaching to, set when the switch starts. The avatar, the Worker Log and the Watcher follow it at
+    /// once; the attach clears it when it settles, so on success the attached session shows and on failure or a stop the attached session
+    /// shows again.
     public private(set) var pendingAttachedSessionID: String?
 
-    /// The session the tracker's avatar shows: the switch in flight, else the attached session.
-    public var avatarAttachedSessionID: String? {
+    /// The session the avatar, the Worker Log and the Watcher show: the switch in flight, else the attached session. What needs the
+    /// attached terminal itself (a jump's return, a PR diff, the dock layout) reads `currentTerminalSessionID` instead.
+    public var followedSessionID: String? {
         pendingAttachedSessionID ?? currentTerminalSessionID
     }
 

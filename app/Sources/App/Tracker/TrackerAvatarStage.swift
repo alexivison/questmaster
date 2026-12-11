@@ -29,6 +29,8 @@ final class TrackerAvatarStage {
     @ObservationIgnored private var detector: TrackerAvatarEventDetector
     @ObservationIgnored private let clock: () -> TimeInterval
     @ObservationIgnored private var wakeTimer: Timer?
+    @ObservationIgnored private var artObserver: NSObjectProtocol?
+    @ObservationIgnored private var fidgetCount = 0
 
     /// The clock is the wall clock: a session's working start (`elapsedSince`) is a wall-clock time.
     init(clock: @escaping () -> TimeInterval = { Date().timeIntervalSince1970 }) {
@@ -65,6 +67,7 @@ final class TrackerAvatarStage {
         detector = TrackerAvatarEventDetector(catalog: catalog)
         fidgets = TrackerAvatarFidgets(available: [], reducesMotion: Motion.reducesMotion(), random: SystemRandomNumberGenerator())
         sprites = nil
+        stopObservingArt()
         pose = nil
         fidget = nil
         beat = 0
@@ -79,11 +82,33 @@ final class TrackerAvatarStage {
             return
         }
         sprites = next
-        fidgets = TrackerAvatarFidgets(
-            available: next?.availableFidgets ?? [],
-            reducesMotion: Motion.reducesMotion(),
-            random: SystemRandomNumberGenerator()
-        )
+        startFidgets()
+        stopObservingArt()
+        guard let next else {
+            return
+        }
+        // A fidget needs the idle pose's frames, which land after the switch: the fidgets start afresh once they have.
+        artObserver = NotificationCenter.default.addObserver(forName: .trackerAvatarArtReady, object: next, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let sprites = self.sprites, sprites.availableFidgets.count != self.fidgetCount else {
+                    return
+                }
+                self.startFidgets()
+            }
+        }
+    }
+
+    private func startFidgets() {
+        let available = sprites?.availableFidgets ?? []
+        fidgetCount = available.count
+        fidgets = TrackerAvatarFidgets(available: available, reducesMotion: Motion.reducesMotion(), random: SystemRandomNumberGenerator())
+    }
+
+    private func stopObservingArt() {
+        if let artObserver {
+            NotificationCenter.default.removeObserver(artObserver)
+        }
+        artObserver = nil
     }
 
     private func refresh(at now: TimeInterval) {
@@ -133,6 +158,14 @@ enum TrackerAvatarLibrary {
         }
         return art
     }()
+
+    /// Builds the library now. Loading each class's, familiar's and company size's sprites measures its resting figure from one still, so
+    /// the app does it at launch, and no switch opens a sprite file for it.
+    static func load() {
+        _ = sprites
+        _ = companions
+        _ = catalog
+    }
 
     /// A designed familiar's small sizes, by class id, largest first (`company/1.5x`, `1.25x`, `1x`): what the Worker Log draws in place
     /// of the familiar's full frames, on the 2x device grid.

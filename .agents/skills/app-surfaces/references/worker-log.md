@@ -1,5 +1,7 @@
 # Worker Log
 
+- **Which session it follows.** The log shows the *followed* session: the switch in flight (`RuntimeStore.pendingAttachedSessionID`, set when a click starts the attach), else the attached session (`RuntimeStore.followedSessionID`, Core). So a click shows the clicked master's log at once, and a failed or cancelled attach clears the pending id and returns it to the attached master's. What needs the attached terminal itself (`rememberWorkerLogJump`, the dock layout, `logAttached`) reads `currentTerminalSessionID`.
+
 - The Worker Log's filter (`WorkerLogFilterPanel`) is a dropdown of the Action
   checkbox rows on `dropdownChrome(.raised)`: it stands in front of the dock, so it is
   lighter than it (`item` fill, `line` border, radius 4.5), and its rows take the
