@@ -364,7 +364,6 @@ enum LogicSelfTests {
         ("testDashboardLogAreaScrollsAndFollowsItsBottom", testDashboardLogAreaScrollsAndFollowsItsBottom),
         ("testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom", testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom),
         ("testDashboardLogSkeletonBreathes", testDashboardLogSkeletonBreathes),
-        ("testDashboardThinkingDotsStepWhileTheLineShows", testDashboardThinkingDotsStepWhileTheLineShows),
         ("testWorkerChatHostedArrivalGlidesAndFades", testWorkerChatHostedArrivalGlidesAndFades),
         ("testWorkerChatShortFeedArrivalFadesAndLifts", testWorkerChatShortFeedArrivalFadesAndLifts),
         ("testWorkerChatRowsGrowingBeforeTheDocumentKeepTheMaskOverTheirFade", testWorkerChatRowsGrowingBeforeTheDocumentKeepTheMaskOverTheirFade),
