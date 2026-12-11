@@ -13751,8 +13751,11 @@ enum LogicSelfTests {
               let wheel = NSEvent(cgEvent: cgEvent) else {
             throw TestFailure("could not make a wheel event")
         }
+        // AppKit applies a wheel on the window's screen's display link, so a window with no screen never scrolls.
+        try expect(feed.window?.screen != nil, "the headless window has no screen (NSScreen.main is \(NSScreen.main == nil ? "nil" : "set"), \(NSScreen.screens.count) screens)")
         (hit ?? feed).scrollWheel(with: wheel)
-        try expect(waitUntil { feed.contentView.bounds.origin.y != before }, "a wheel over the headroom should scroll the feed (offset stayed \(before))")
+        try expect(waitUntil { feed.contentView.bounds.origin.y != before },
+                   "a wheel over the headroom should scroll the feed (offset stayed \(before); NSScreen.main is \(NSScreen.main == nil ? "nil" : "set"), the window's screen is \(feed.window?.screen == nil ? "nil" : "set"))")
 
         // Clicks: SwiftUI's gestures take no click in a window of an inactive app, so what is checked is where a click goes. One over the feed's
         // bottom line (which stands in the headroom's rows) and one just over the box's top land in the feed's views; one on the resting box lands in
