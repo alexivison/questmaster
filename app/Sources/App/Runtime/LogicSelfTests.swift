@@ -14350,7 +14350,7 @@ enum LogicSelfTests {
         let items = (0..<20).map { DashboardChatItem(id: "e\($0)", role: .agent, text: "\($0) \(body)", time: "10:00") }
         let size = CGSize(width: DashboardLayout.paneContentWidth, height: 300)
         var secondStep: (() -> Void)?
-        let log = DashboardChatLogArea(items: items, portrait: nil, scheduleSecondStep: { secondStep = $0 })
+        let log = DashboardPaneLog(content: .chat(items: items, portrait: nil), scheduleSecondStep: { secondStep = $0 })
         let hosting = NSHostingView(rootView: log.frame(width: size.width, height: size.height))
         let window = HeadlessWindow(size: size)
         window.contentView = hosting

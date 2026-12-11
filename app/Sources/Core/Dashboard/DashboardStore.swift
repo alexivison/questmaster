@@ -78,6 +78,8 @@ public final class DashboardStore {
     /// selected session's poses and, for a master, the cues of its workers' exchanges, as the tracker's avatar does. Observed by the figure alone.
     public private(set) var figureSessions: [TrackerSession] = []
     @ObservationIgnored private var sessionsByID: [String: TrackerSession] = [:]
+    /// A project's name by its id, for the Artifacts section's project column: the listed projects', else the tracker's repos'.
+    @ObservationIgnored private var projectNames: [String: String] = [:]
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var attachedSessionID: String?
     @ObservationIgnored private var plainMessages = DashboardPlainTextCache()
@@ -174,8 +176,13 @@ public final class DashboardStore {
             isFirstInGroup: entry.isFirstInGroup, isLastInGroup: entry.isLastInGroup, workerCount: entry.workerCount
         )
         let group = entry.row.kind == .master ? page.groups.first { $0.id == entry.groupID } : nil
+        // The artifacts of the sessions the pane speaks for: a master's group, a worker itself. Few and cheap, so they do not wait for the cursor to rest.
+        let artifacts = DashboardPaneArtifacts.make(
+            sessions: group.map { group in group.rows.map { sessionsByID[$0.id] ?? $0.session } } ?? [session],
+            projectNames: projectNames, fallbackProjectName: entry.projectName
+        )
         guard isSettled else {
-            return DashboardPane.settling(entry: entry, group: group)
+            return DashboardPane.settling(entry: entry, group: group, artifacts: artifacts)
         }
         var lines: [WorkerChatLine] = []
         if entry.row.kind == .worker {
@@ -187,7 +194,7 @@ public final class DashboardStore {
         let sends = conversations.unsupported ? [] : compose.pending(for: id)
         let pane = DashboardPane.make(
             entry: entry, workerLines: lines, group: group, fullMessage: messages.message(for: session),
-            conversation: conversations.entries(for: session), pending: sends, calendar: calendar
+            conversation: conversations.entries(for: session), pending: sends, artifacts: artifacts, calendar: calendar
         )
         // A master whose first conversation read is out shows the Log as a skeleton, not the message it falls back on.
         return entry.row.kind == .master && conversations.isAwaiting(session) ? pane.with(logPhase: .awaitingConversation) : pane
@@ -403,6 +410,7 @@ public final class DashboardStore {
         let opens = isVisible && !self.isVisible
         self.repos = repos
         sessionsByID = Dictionary(repos.flatMap { $0.sessions }.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        projectNames = Dictionary(repos.map { ($0.id, $0.name) } + projects.map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
         self.attachedSessionID = attachedSessionID
         self.isVisible = isVisible
         if !isVisible {

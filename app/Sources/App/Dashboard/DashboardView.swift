@@ -228,7 +228,7 @@ struct DashboardRowView: View, Equatable {
 /// each tagged with its session) and then a master's chat or a worker's Worker Log scroll together. The pane follows the cursor, never the pointer, and scrolls under its keys (`scroll`).
 struct DashboardPaneView: View {
     let pane: DashboardPane?
-    /// The figure beside the message field reads the tracker's rows from it, and nothing else of the pane does.
+    /// The figure in the Log reads the tracker's rows from it, and nothing else of the pane does.
     let store: DashboardStore
     /// The pane has the keys: its frame lifts one step, as a focused dock panel's does.
     let hasKeys: Bool
@@ -237,6 +237,9 @@ struct DashboardPaneView: View {
     /// The message field at the pane's foot.
     let compose: DashboardComposeBinding
     let onOpenPullRequest: (URL) -> Void
+    /// A click on an artifact of the Artifacts section: the app's viewer opens it (the Artifacts dock's own path).
+    var onOpenArtifact: (String) -> Void = { _ in }
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Group {
@@ -254,7 +257,8 @@ struct DashboardPaneView: View {
                     }
                     // Another selection starts at the top.
                     .id(pane.entry.id)
-                    DashboardComposeRow(store: store, sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose)
+                    DashboardComposeView(sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose)
+                        .padding(.top, DashboardLayout.composeTopGap)
                 }
                 .padding(DashboardLayout.paneInset)
             } else {
@@ -304,46 +308,52 @@ struct DashboardPaneView: View {
         }
     }
 
-    /// The scrolling column (`DashboardPaneColumn`, the v8 design): the Pull Requests at the top, then
-    /// the Log, which takes the rest of the scroll area down to the message field with its entries standing at its foot (`DashboardLogArea`).
+    /// The scrolling column (`DashboardPaneColumn`): the Pull Requests and the Artifacts at the top, then the Log, which takes the rest of the
+    /// scroll area down to the message field. The Log's body is one view for every phase (`DashboardPaneLog`): its entries stand at its foot and
+    /// the figure stands at its bottom left, with the entries level with it set in.
     @ViewBuilder
     private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
-        DashboardPaneColumn(viewportHeight: viewportHeight) {
+        let slot = DashboardFigureLibrary.slot(displayScale: displayScale)
+        DashboardPaneColumn(viewportHeight: viewportHeight, logMinHeight: max(DashboardLayout.logMinHeight, CGFloat(slot.height))) {
             pullRequestSection(pane)
-            if pane.logPhase != .ready {
-                // The cursor has not rested, or the master's conversation is still on its way: the Log is a ghost, not built.
-                DashboardSectionHeader(title: "Log").columnRole(.logHeader)
-                DashboardLogSkeleton(isChat: pane.isMaster)
-                    .columnRole(.logBody)
-            } else {
-                switch pane.body {
-                case .conversation(let chat):
-                    DashboardSectionHeader(title: "Log").columnRole(.logHeader)
-                    DashboardChatLogArea(items: chat.items, portrait: pane.row.drawn.portrait)
-                        .columnRole(.logBody)
-                case .workerLog(let lines) where !lines.isEmpty:
-                    DashboardSectionHeader(title: "Log").columnRole(.logHeader)
-                    // The Worker Log's own rows: its spacing, padding and time column, every line in full, at the Battle Report's size.
-                    DashboardLogArea { WorkerChatRows(lines: lines, style: .dashboard) }
-                        .columnRole(.logBody)
-                default:
-                    bodySection(pane)
-                }
-            }
+            artifactSection(pane)
+            logHeader(pane)
+            DashboardPaneLog(
+                content: logContent(pane),
+                figure: DashboardLogFigure(store: store, sessionID: pane.entry.id, slot: slot)
+            )
+            .columnRole(.logBody)
+        }
+    }
+
+    /// A master with no conversation yet shows its latest message under that title, with its time; everything else is the Log.
+    private func logHeader(_ pane: DashboardPane) -> some View {
+        if pane.logPhase == .ready, case .message(let message?) = pane.body {
+            return DashboardSectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time).columnRole(.logHeader)
+        }
+        return DashboardSectionHeader(title: "Log").columnRole(.logHeader)
+    }
+
+    private func logContent(_ pane: DashboardPane) -> DashboardLogContent {
+        guard pane.logPhase == .ready else {
+            // The cursor has not rested, or the master's conversation is still on its way: the Log is a ghost, not built.
+            return .skeleton(isChat: pane.isMaster)
+        }
+        switch pane.body {
+        case .conversation(let chat): return .chat(items: chat.items, portrait: pane.row.drawn.portrait)
+        case .workerLog(let lines): return lines.isEmpty ? .empty : .workerLines(lines)
+        case .message(let message): return message.map(DashboardLogContent.message) ?? .empty
         }
     }
 
     @ViewBuilder
-    private func bodySection(_ pane: DashboardPane) -> some View {
-        if case .message(let message?) = pane.body {
+    private func artifactSection(_ pane: DashboardPane) -> some View {
+        if !pane.artifacts.isEmpty {
             VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
-                DashboardSectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time)
-                VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
-                    ForEach(Array(message.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                        Text(paragraph)
-                            .font((message.isFinal ? AppFonts.dashboardChat : AppFonts.dashboardMessage).swiftUI)
-                            .foregroundStyle((message.isFinal ? AppPalette.muted : AppPalette.dim).swiftUI)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                DashboardSectionHeader(title: "Artifacts", trailing: "\(pane.artifacts.total)")
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(pane.artifacts.rows) { row in
+                        DashboardArtifactRow(row: row, onOpen: onOpenArtifact)
                     }
                 }
             }
@@ -433,6 +443,8 @@ struct DashboardRootView: View {
     /// A session action on a row (`WorkerLogSessionAction`), run as the tracker's own: the Edit Session sheet from a row's context menu.
     var onSessionAction: (WorkerLogSessionAction, String) -> Bool = { _, _ in false }
     let onOpenPullRequest: (URL) -> Void
+    /// A click on an artifact in the pane: the app's artifact viewer opens it, and the page leaves (a dock command does).
+    var onOpenArtifact: (String) -> Void = { _ in }
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
     /// The Battle Report's own page: its live times stop while the terminal page shows.
@@ -463,7 +475,8 @@ struct DashboardRootView: View {
                     hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
                     scroll: store.navigator.paneScroll,
                     compose: composeBinding,
-                    onOpenPullRequest: onOpenPullRequest
+                    onOpenPullRequest: onOpenPullRequest,
+                    onOpenArtifact: onOpenArtifact
                 )
             }
             .padding(DashboardLayout.inset)
@@ -661,6 +674,7 @@ struct DashboardWiring {
     let onJump: (String) -> Void
     let onSessionAction: (WorkerLogSessionAction, String) -> Bool
     let onOpenPullRequest: (URL) -> Void
+    let onOpenArtifact: (String) -> Void
     let onFocusPage: () -> Void
 }
 

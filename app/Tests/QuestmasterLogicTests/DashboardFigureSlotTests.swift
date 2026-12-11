@@ -1,7 +1,7 @@
 import Foundation
 import QuestmasterCore
 
-/// The slot beside the Battle Report's message field: sized from the idle art about the body column, one for every class.
+/// The slot of the figure in the Battle Report's Log: sized from the idle art about the body column, one for every class.
 struct DashboardFigureSlotTests {
     static func run() {
         anExtentIsCountedFromTheBodyColumnNotTheBoundingBox()
@@ -9,7 +9,7 @@ struct DashboardFigureSlotTests {
         theSlotFitsTheWidestAndTallestFigureAndRoundsUp()
         aFamiliarCountsAtItsOwnPixelSize()
         aKindWithNoArtLeavesTheOtherAlone()
-        noArtLeavesTheFieldItsWholeWidth()
+        noArtLeavesAnEmptySlot()
         idleRestFramesAreTheStillAndTheBreathing()
         anAuthoredIdleLoopRestsOnItsLoopFrames()
     }
@@ -37,7 +37,6 @@ struct DashboardFigureSlotTests {
         )
         // 2 x 66 = 132 wide, 150 tall; the width rounds up to 135.
         expect(slot == DashboardFigureSlot(width: 135, height: 150), "the widest and tallest, rounded up, \(slot)")
-        expect(slot.fieldWidth(contentWidth: 520, gap: 10) == 375, "the field takes the rest")
     }
 
     private static func aFamiliarCountsAtItsOwnPixelSize() {
@@ -55,10 +54,9 @@ struct DashboardFigureSlotTests {
         expect(slot == DashboardFigureSlot(width: 25, height: 35), "familiars alone, \(slot)")
     }
 
-    private static func noArtLeavesTheFieldItsWholeWidth() {
+    private static func noArtLeavesAnEmptySlot() {
         let slot = DashboardFigureSlot.fitting(masters: nil, masterPixel: 1, familiars: nil, familiarPixel: 1, step: 5)
         expect(slot == DashboardFigureSlot(width: 0, height: 0), "an empty slot, \(slot)")
-        expect(slot.fieldWidth(contentWidth: 520, gap: 10) == 520, "the field spans the content")
     }
 
     private static func idleRestFramesAreTheStillAndTheBreathing() {

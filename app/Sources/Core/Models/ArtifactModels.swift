@@ -70,6 +70,30 @@ public struct ArtifactReference: Decodable, Equatable, Identifiable {
     }
 }
 
+extension ArtifactReference {
+    /// The `yyyy-MM-dd` the registry's `addedAt` starts with (the day as written, in the registry's own zone), nil when it does not read as one.
+    public var addedDay: String? {
+        let value = addedAt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.count >= 10 else {
+            return nil
+        }
+        let date = String(value.prefix(10))
+        let parts = date.split(separator: "-")
+        guard parts.count == 3,
+              parts[0].count == 4,
+              parts[1].count == 2,
+              parts[2].count == 2,
+              Int(parts[0]) != nil,
+              let month = Int(parts[1]),
+              let day = Int(parts[2]),
+              (1...12).contains(month),
+              (1...31).contains(day) else {
+            return nil
+        }
+        return date
+    }
+}
+
 public enum ArtifactScope: String, CaseIterable, Equatable {
     case session
     case project

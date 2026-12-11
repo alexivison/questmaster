@@ -462,6 +462,61 @@ struct DashboardSectionHeader: View {
     }
 }
 
+/// A row of the pane's Artifacts section (the v6 design), laid out as a pull request row is (`WatcherRowStyle.dashboard`: 37 high, the text on a
+/// 16 line): the kind icon centred in a column at the left, the title, and under it the day it was added with the project's name at the right
+/// end. A click opens the artifact in the app's viewer. The row has the standard hover and no cursor: the page's keys do not reach it.
+struct DashboardArtifactRow: View {
+    let row: DashboardPaneArtifact
+    let onOpen: (String) -> Void
+    private let style = WatcherRowStyle.dashboard
+
+    var body: some View {
+        let look = RowLook.cursor(highlighted: false, areaFocused: true)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: DashboardLayout.artifactTextGap) {
+                icon(look)
+                VStack(alignment: .leading, spacing: style.lineGap) {
+                    text(row.artifact.label, color: AppPalette.textBody)
+                    HStack(alignment: .top, spacing: style.itemGap) {
+                        text(row.date, color: look.meta.color)
+                            .fixedSize()
+                        Spacer(minLength: 0)
+                        text(row.projectName, color: look.meta.color)
+                    }
+                    .frame(height: style.lineHeight, alignment: .top)
+                }
+            }
+            .padding(.horizontal, WatcherMetrics.rowInset)
+            .padding(.top, style.topInset)
+            .frame(height: style.rowHeight, alignment: .top)
+            .stateRow(look, cornerRadius: WatcherMetrics.cornerRadius)
+            .onTapGesture { onOpen(row.id) }
+        }
+        .help(row.artifact.path)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.artifact.label)
+        .accessibilityHint("Open artifact")
+    }
+
+    private func icon(_ look: RowLook) -> some View {
+        Group {
+            if let image = row.artifact.kindIcon.image(glyphSide: DashboardLayout.artifactIconSide, tint: look.icon.color) {
+                Image(nsImage: image)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: DashboardLayout.artifactIconColumn)
+    }
+
+    private func text(_ value: String, color: NSColor) -> some View {
+        BaselineText(value, font: style.font, color: color, baseline: style.lineBaseline)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(height: style.lineHeight, alignment: .top)
+    }
+}
+
 /// Scrolls the pane's `ListScrollView` when the pane's keys ask: put in the scroll content's background, it finds its own scroll view. A
 /// request that was already there when the view appeared is not replayed.
 struct DashboardPaneScroller: NSViewRepresentable {
@@ -527,8 +582,6 @@ struct DashboardComposeView: View {
     /// Whether the pane's chat carries the send's outcome (its bubble's mark), so the field has no status line of its own.
     let chatShowsOutcome: Bool
     let binding: DashboardComposeBinding
-    /// The field's height: `DashboardLayout.composeHeight`, or the slot's when a figure stands beside it (`DashboardComposeRow`).
-    var fieldHeight = DashboardLayout.composeHeight
 
     var body: some View {
         let compose = binding.compose
@@ -573,7 +626,7 @@ struct DashboardComposeView: View {
                 .padding(.horizontal, DashboardLayout.composeSendInset)
                 .padding(.vertical, DashboardLayout.composeSendVerticalInset)
             }
-            .frame(height: fieldHeight)
+            .frame(height: DashboardLayout.composeHeight)
         }
         .padding(.bottom, DashboardLayout.composeBottomInset)
     }

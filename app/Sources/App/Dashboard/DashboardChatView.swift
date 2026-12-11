@@ -214,41 +214,28 @@ enum DashboardChatDesign {
     }
 }
 
-/// A master's chat in the Log, filled in two steps (`DashboardChatFill`). The Log opens pinned to its bottom, so the first step builds the
-/// newest entries that fill its room, and the older ones follow on the next run-loop turn, above them. The stack stays a plain one, so the
-/// heights are exact; the follower is told the older entries are content added above the bottom, so it pins to the bottom without a glide and
-/// the entries on screen do not move. A pane for another session is another view (`DashboardPaneView` keys its column by session), so a step
-/// that was still to come for a session the cursor has left is dropped with it.
-struct DashboardChatLogArea: View {
-    let items: [DashboardChatItem]
-    let portrait: SessionPortrait?
-    /// Runs the second step: the next run-loop turn; a self-test holds it to look at the first.
-    var scheduleSecondStep: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
-    @State private var showsAll = false
-
-    var body: some View {
-        DashboardLogArea(revision: showsAll ? 1 : 0, trimCount: showsAll ? 1 : 0) { room in
-            let count = showsAll ? items.count : DashboardChatFill.firstStepCount(of: items, room: Double(room))
-            VStack(alignment: .leading, spacing: DashboardLayout.chatEntrySpacing) {
-                ForEach(items.suffix(count)) { item in
-                    DashboardChatEntryView(item: item, portrait: portrait)
-                        .equatable()
-                }
-            }
-            .onAppear {
-                if count < items.count {
-                    scheduleSecondStep { showsAll = true }
-                }
-            }
-        }
-    }
-}
-
 /// The Log's ghost while it cannot show yet: a master's chat as the entries it will hold, a worker's as lines with a time column, each bar a
 /// `SkeletonBar`, standing at the Log's foot where its entries will, breathing together (`SkeletonPulse`). It builds nothing of the real Log, so
-/// a held key pays for these few bars and not for the entries.
+/// a held key pays for these few bars and not for the entries. It is one child of the Log's layout (`DashboardLogFloatLayout`) with the height
+/// its bars add up to, so the figure stands beside it as it does beside the entries. `barLimit` is the width a bar may reach when the figure
+/// takes some of the Log's (a bar that would pass it is cut to it).
 struct DashboardLogSkeleton: View {
     let isChat: Bool
+    var barLimit: CGFloat?
+
+    /// What the ghost adds up to: the bars' heights and gaps, the entries' lines under them and the gaps between entries.
+    static func height(isChat: Bool) -> CGFloat {
+        func bars(_ count: Int) -> CGFloat {
+            CGFloat(count) * DashboardLayout.logSkeletonBarHeight + CGFloat(count - 1) * DashboardLayout.logSkeletonLineGap
+        }
+        guard isChat else {
+            return bars(DashboardLayout.logSkeletonWorkerLines.count)
+        }
+        let line = DashboardLayout.chatLineGap + DashboardLayout.chatAvatarDiameter
+        let agent = bars(DashboardLayout.logSkeletonAgentLines.count) + line
+        let user = bars(DashboardLayout.logSkeletonUserLines.count) + DashboardLayout.chatBubblePadding.top + DashboardLayout.chatBubblePadding.bottom + line
+        return 2 * agent + user + 2 * DashboardLayout.chatEntrySpacing
+    }
 
     var body: some View {
         SkeletonPulse(from: DashboardLayout.logSkeletonPulseFrom, to: DashboardLayout.logSkeletonPulseTo) {
@@ -261,12 +248,19 @@ struct DashboardLogSkeleton: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.height(isChat: isChat))
     }
 
-    private func bars(_ widths: [CGFloat]) -> some View {
+    /// A bar's width, cut to what the figure leaves, less the room round it.
+    private func bar(_ width: CGFloat, inset: CGFloat = 0) -> some View {
+        SkeletonBar(width: min(width, (barLimit ?? width) - inset), height: DashboardLayout.logSkeletonBarHeight)
+    }
+
+    private func bars(_ widths: [CGFloat], inset: CGFloat = 0) -> some View {
         VStack(alignment: .leading, spacing: DashboardLayout.logSkeletonLineGap) {
             ForEach(Array(widths.enumerated()), id: \.offset) { _, width in
-                SkeletonBar(width: width, height: DashboardLayout.logSkeletonBarHeight)
+                bar(width, inset: inset)
             }
         }
     }
@@ -287,7 +281,7 @@ struct DashboardLogSkeleton: View {
 
     private var agentEntry: some View {
         VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
-            bars(DashboardLayout.logSkeletonAgentLines)
+            bars(DashboardLayout.logSkeletonAgentLines, inset: 2 * DashboardLayout.chatTextInset)
                 .padding(.horizontal, DashboardLayout.chatTextInset)
             timeLine
         }
@@ -295,7 +289,7 @@ struct DashboardLogSkeleton: View {
 
     private var userEntry: some View {
         VStack(alignment: .trailing, spacing: DashboardLayout.chatLineGap) {
-            bars(DashboardLayout.logSkeletonUserLines)
+            bars(DashboardLayout.logSkeletonUserLines, inset: DashboardLayout.chatBubblePadding.leading + DashboardLayout.chatBubblePadding.trailing)
                 .padding(DashboardLayout.chatBubblePadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
@@ -322,7 +316,7 @@ struct DashboardLogSkeleton: View {
             ForEach(Array(DashboardLayout.logSkeletonWorkerLines.enumerated()), id: \.offset) { _, width in
                 HStack(spacing: DashboardLayout.chatMetaGap) {
                     SkeletonBar(width: DashboardLayout.logSkeletonTimeWidth, height: DashboardLayout.logSkeletonBarHeight)
-                    SkeletonBar(width: width, height: DashboardLayout.logSkeletonBarHeight)
+                    bar(width, inset: DashboardLayout.logSkeletonTimeWidth + DashboardLayout.chatMetaGap)
                 }
             }
         }

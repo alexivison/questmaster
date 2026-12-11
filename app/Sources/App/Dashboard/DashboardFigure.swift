@@ -3,12 +3,6 @@ import Observation
 import QuestmasterCore
 import SwiftUI
 
-/// Where the figure stands beside the message field.
-enum DashboardFigureLayout {
-    /// The gap between the figure's slot and the field.
-    static let gap = Space.item
-}
-
 /// The art the Battle Report's figure draws and the slot it stands in. A class's figure and its familiar draw at one size: the small
 /// preset's pixel for a master (1 pt to an art pixel, rounded to whole backing pixels). A familiar's art is drawn at a higher resolution
 /// and its figure is smaller, so at the master's pixel every familiar still stands inside the slot the masters set. The slot is measured
@@ -125,31 +119,6 @@ struct DashboardFigure: View {
             stage.observe(sessions: feed.sessions, attachedID: feed.selectedID)
         } else {
             stage.stop()
-        }
-    }
-}
-
-/// The detail pane's foot: the message field with the selected session's figure standing to its left. The field is as tall as the slot,
-/// which the tallest idle figure sets, and the figure's soles stand on the field's bottom edge.
-struct DashboardComposeRow: View {
-    let store: DashboardStore
-    let sessionID: String
-    let chatShowsOutcome: Bool
-    let binding: DashboardComposeBinding
-    @Environment(\.displayScale) private var displayScale
-
-    var body: some View {
-        let slot = DashboardFigureLibrary.slot(displayScale: displayScale)
-        HStack(alignment: .bottom, spacing: DashboardFigureLayout.gap) {
-            if slot.width > 0 {
-                // The field's own bottom inset sits under it, so the figure stands that far up from the row's bottom.
-                DashboardFigure(store: store, sessionID: sessionID, slot: slot)
-                    .padding(.bottom, DashboardLayout.composeBottomInset)
-            }
-            DashboardComposeView(
-                sessionID: sessionID, chatShowsOutcome: chatShowsOutcome, binding: binding,
-                fieldHeight: slot.height > 0 ? slot.height : DashboardLayout.composeHeight
-            )
         }
     }
 }

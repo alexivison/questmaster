@@ -229,8 +229,26 @@ extension RenderPreview {
             }
         }
         let pane = cursorEntry.map { entry -> DashboardPane in
+            // The Artifacts section: the group's artifacts for a master (six, so five show), a worker's own (two).
+            func artifact(_ title: String, kind: String, day: String, missing: Bool = false) -> DashboardPaneArtifact {
+                DashboardPaneArtifact(
+                    artifact: ArtifactReference(kind: kind, path: "/tmp/\(title).\(kind)", label: title, addedAt: "\(day)T09:00:00Z", missing: missing),
+                    date: day, projectName: entry.projectName
+                )
+            }
+            let artifactRows = [
+                artifact("Tracker rearrangement renders and SVG diffs", kind: "image", day: "2026-04-05"),
+                artifact("Session health research notes", kind: "markdown", day: "2026-04-04"),
+                artifact("Pane layout comparison", kind: "html", day: "2026-04-03"),
+                artifact("A title long enough that it has to be cut off at the pane's right edge and end in an ellipsis", kind: "html", day: "2026-04-02"),
+                artifact("Removed report", kind: "html", day: "2026-04-01", missing: true),
+            ]
+            let artifacts = entry.row.kind == .master ? DashboardPaneArtifacts(rows: artifactRows, total: 6) : DashboardPaneArtifacts(rows: Array(artifactRows.prefix(2)), total: 2)
             if paneLogPhase == .settling {
-                return DashboardPane.settling(entry: entry, group: entry.row.kind == .master ? groups.first { $0.id == entry.groupID } : nil)
+                return DashboardPane.settling(
+                    entry: entry, group: entry.row.kind == .master ? groups.first { $0.id == entry.groupID } : nil,
+                    artifacts: artifacts
+                )
             }
             let isMaster = entry.row.kind == .master
             let sends = pendingSends.enumerated().map {
@@ -241,6 +259,7 @@ extension RenderPreview {
                 group: isMaster ? groups.first { $0.id == entry.groupID } : nil,
                 conversation: isMaster ? conversation : [],
                 pending: isMaster ? sends : [],
+                artifacts: artifacts,
                 calendar: calendar
             )
             return paneLogPhase == .ready ? made : made.with(logPhase: paneLogPhase)

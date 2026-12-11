@@ -44,15 +44,21 @@ public struct DashboardPane: Equatable {
     /// The pull requests the pane lists: a master's pane lists every one of its group (its own and its workers'), each tagged with the session
     /// whose it is, in the Watcher's order; a worker's pane lists its own, untagged.
     public let pullRequests: [PullRequestDisplayRow]
+    /// The artifacts registered to the sessions the pane speaks for: a master's pane its group's, a worker's its own.
+    public let artifacts: DashboardPaneArtifacts
     public let logPhase: DashboardLogPhase
 
     /// A worker's pane keeps this many of its newest lines at most (the store reads `WorkerChatStore.recentRecordLimit` records).
     public static let workerLineLimit = 40
 
-    public init(entry: DashboardRowEntry, body: DashboardPaneBody, pullRequests: [PullRequestDisplayRow], logPhase: DashboardLogPhase = .ready) {
+    public init(
+        entry: DashboardRowEntry, body: DashboardPaneBody, pullRequests: [PullRequestDisplayRow],
+        artifacts: DashboardPaneArtifacts = .none, logPhase: DashboardLogPhase = .ready
+    ) {
         self.entry = entry
         self.body = body
         self.pullRequests = pullRequests
+        self.artifacts = artifacts
         self.logPhase = logPhase
     }
 
@@ -70,18 +76,20 @@ public struct DashboardPane: Equatable {
 
     /// The pane for `entry` while its cursor has not rested: the cheap parts, the session's own, and no Log. Nothing is built for it, so a
     /// pane made again for each press of a held key costs next to nothing.
-    public static func settling(entry: DashboardRowEntry, group: DashboardGroup? = nil) -> DashboardPane {
+    public static func settling(entry: DashboardRowEntry, group: DashboardGroup? = nil, artifacts: DashboardPaneArtifacts = .none) -> DashboardPane {
         switch entry.row.kind {
         case .master:
-            return DashboardPane(entry: entry, body: .message(nil), pullRequests: group?.allPullRequests ?? entry.row.pullRequests, logPhase: .settling)
+            return DashboardPane(
+                entry: entry, body: .message(nil), pullRequests: group?.allPullRequests ?? entry.row.pullRequests, artifacts: artifacts, logPhase: .settling
+            )
         case .worker:
-            return DashboardPane(entry: entry, body: .workerLog([]), pullRequests: entry.row.pullRequests, logPhase: .settling)
+            return DashboardPane(entry: entry, body: .workerLog([]), pullRequests: entry.row.pullRequests, artifacts: artifacts, logPhase: .settling)
         }
     }
 
     /// The same pane with its Log's phase set (a master whose conversation is still to come).
     public func with(logPhase: DashboardLogPhase) -> DashboardPane {
-        DashboardPane(entry: entry, body: body, pullRequests: pullRequests, logPhase: logPhase)
+        DashboardPane(entry: entry, body: body, pullRequests: pullRequests, artifacts: artifacts, logPhase: logPhase)
     }
 
     /// The pane for `entry`: a master shows its `conversation` once it has one, else its latest message (`fullMessage` when the daemon has
@@ -89,22 +97,23 @@ public struct DashboardPane: Equatable {
     /// the user's sends its conversation does not hold yet; they show in the chat as bubbles.
     public static func make(
         entry: DashboardRowEntry, workerLines: [WorkerChatLine], group: DashboardGroup? = nil, fullMessage: TrackerMessage? = nil,
-        conversation: [ConversationEntry] = [], pending: [DashboardPendingSend] = [], calendar: Calendar
+        conversation: [ConversationEntry] = [], pending: [DashboardPendingSend] = [], artifacts: DashboardPaneArtifacts = .none, calendar: Calendar
     ) -> DashboardPane {
         switch entry.row.kind {
         case .master:
             let pullRequests = group?.allPullRequests ?? entry.row.pullRequests
             let thinking = DashboardChat.thinking(of: entry.row.session, full: fullMessage)
             if let chat = DashboardChat.make(entries: conversation, pending: pending, thinking: thinking, calendar: calendar) {
-                return DashboardPane(entry: entry, body: .conversation(chat), pullRequests: pullRequests)
+                return DashboardPane(entry: entry, body: .conversation(chat), pullRequests: pullRequests, artifacts: artifacts)
             }
             return DashboardPane(
                 entry: entry,
                 body: .message(DashboardModel.masterMessage(of: entry.row.session, full: fullMessage, calendar: calendar)),
-                pullRequests: pullRequests
+                pullRequests: pullRequests,
+                artifacts: artifacts
             )
         case .worker:
-            return DashboardPane(entry: entry, body: .workerLog(workerLines), pullRequests: entry.row.pullRequests)
+            return DashboardPane(entry: entry, body: .workerLog(workerLines), pullRequests: entry.row.pullRequests, artifacts: artifacts)
         }
     }
 }

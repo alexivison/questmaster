@@ -650,21 +650,31 @@ private struct WorkerChatBlockRows: View, Equatable {
         VStack(alignment: .leading, spacing: style.itemGap) {
             ForEach(lines) { line in
                 WorkerChatLineView(
-                    line: line,
-                    chatFont: style.chatFont,
-                    nameFont: style.nameFont,
-                    lineHeight: style.lineHeight,
-                    timeAdvance: style.timeAdvance,
-                    hangsWrap: style.hangsWrap,
-                    pitchesExactly: style.pitchesExactly,
-                    timeColor: style.timeColor,
-                    lineLimit: line.visibleLineLimit(fullTranscript: fullTranscript, isOpened: openedLineIDs.contains(line.id)),
-                    opensOnClick: line.opensOnClick(fullTranscript: fullTranscript),
+                    line: line, style: style, fullTranscript: fullTranscript, isOpened: openedLineIDs.contains(line.id),
                     onToggle: { onToggleLine(line.id) }
                 )
                 .equatable()
             }
         }
+    }
+}
+
+extension WorkerChatLineView {
+    /// A line drawn in `style`: the Worker Log's rows and the Battle Report's Log (which lays its lines out itself) build theirs here.
+    init(line: WorkerChatLine, style: WorkerChatLineStyle, fullTranscript: Bool = true, isOpened: Bool = false, onToggle: @escaping () -> Void = {}) {
+        self.init(
+            line: line,
+            chatFont: style.chatFont,
+            nameFont: style.nameFont,
+            lineHeight: style.lineHeight,
+            timeAdvance: style.timeAdvance,
+            hangsWrap: style.hangsWrap,
+            pitchesExactly: style.pitchesExactly,
+            timeColor: style.timeColor,
+            lineLimit: line.visibleLineLimit(fullTranscript: fullTranscript, isOpened: isOpened),
+            opensOnClick: line.opensOnClick(fullTranscript: fullTranscript),
+            onToggle: onToggle
+        )
     }
 }
 

@@ -36,9 +36,9 @@ public struct DashboardFigureExtent: Equatable, Sendable {
     public var halfWidth: Int { max(left, right, 0) }
 }
 
-/// The figure beside the Battle Report's message field: one slot for every class, so the field's left edge never moves when the
+/// The figure at the bottom left of the Battle Report's Log: one slot for every class, so the room the entries beside it leave never changes when the
 /// selection does. It is as wide as the widest idle figure standing centred on its body, and as tall as the tallest, each rounded up
-/// to a whole `step`. The field is as tall as the slot, and a figure's soles stand on the field's bottom edge.
+/// to a whole `step`. A figure's soles stand on the slot's bottom edge, which is the Log's bottom.
 public struct DashboardFigureSlot: Equatable, Sendable {
     public let width: Double
     public let height: Double
@@ -66,11 +66,5 @@ public struct DashboardFigureSlot: Equatable, Sendable {
 
     private static func roundedUp(_ value: Double, to step: Double) -> Double {
         step > 0 ? (value / step).rounded(.up) * step : value
-    }
-
-    /// The message field's width: what the pane's content leaves beside the slot and the gap between them. The whole content width
-    /// when there is no art.
-    public func fieldWidth(contentWidth: Double, gap: Double) -> Double {
-        width > 0 ? contentWidth - width - gap : contentWidth
     }
 }
