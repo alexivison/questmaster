@@ -132,16 +132,9 @@ extension RenderPreview {
                 groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
         }
-        /// The daemon's `pull_request_counts` for a master: its group's pull requests counted by git state.
-        func counted(_ master: TrackerSession, _ pulls: [PullRequestDisplayRow]) -> TrackerSession {
-            let chips = DashboardPullRequestChips(rows: pulls)
-            var made = master
-            made.pullRequestCounts = PullRequestCounts(conflicts: chips.conflicts, open: chips.open, draft: chips.draft, merged: chips.merged)
-            return made
-        }
         func group(_ project: String, _ master: TrackerSession, _ own: [PullRequestDisplayRow], _ workers: [(TrackerSession, [PullRequestDisplayRow])]) -> DashboardGroup {
             DashboardGroup(
-                projectName: project, master: row(counted(master, own + workers.flatMap(\.1)), .master, own),
+                projectName: project, master: row(master, .master, own),
                 workers: workers.map { row($0.0, .worker, $0.1) }
             )
         }
@@ -159,7 +152,7 @@ extension RenderPreview {
             group("Scry", masterE, [pull(97640, state: "merged"), pull(97641, state: "merged")], [
                 (workerE1, [pull(97642, state: "merged")]), (workerE2, [pull(97643, state: "merged")]), (workerE3, []),
             ]),
-            group("Scry", masterF, [pull(97650, author: "alexivison"), pull(97651), pull(97652, draft: true), pull(97653, ci: "failure", conflicts: true), pull(97654, review: "changes_requested", ci: "failure")], []),
+            group("Scry", masterF, [pull(97650, author: "alexivison"), pull(97651), pull(97652, draft: true), pull(97653, ci: "failure", conflicts: true), pull(97654, review: "changes_requested", ci: "failure"), pull(97655, ci: "pending"), pull(97656, state: "merged"), pull(97657, author: "alexivison")], []),
         ]
         let allGroups = v10 ? v10Groups : [
             DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
@@ -281,7 +274,7 @@ extension RenderPreview {
         let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown)
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(page.items.enumerated()), id: \.element.id) { index, item in
+            ForEach(page.items) { item in
                 let lit = DashboardLook.groupIsLit(containsCursor: item.groupID == cursorGroupID, modalDrawn: false)
                 switch item {
                 case .row(let entry):
@@ -290,7 +283,7 @@ extension RenderPreview {
                         isCursor: entry.id == cursorRowID,
                         groupLit: lit, areaFocused: !keysInMessageField,
                         listWidth: listWidth,
-                        followsGroup: index > 0 && entry.isFirstInGroup, previewHovered: entry.id == hoveredRowID,
+                        previewHovered: entry.id == hoveredRowID,
                         onClick: { _, _ in }
                     )
                 case .quiet(let line):
@@ -312,7 +305,6 @@ extension RenderPreview {
                 VStack(alignment: .leading, spacing: DashboardLayout.inset) {
                     DashboardMasterPlate(drawn: drawn("qm-22345678"), projectName: "Dotfiles", width: DashboardLayout.paneContentWidth)
                     DashboardWorkerPlate(drawn: drawn("qm-22345678-w1"), width: DashboardLayout.paneContentWidth)
-                    DashboardWorkerHead(drawn: drawn("qm-22345678-w1"), runtime: page.entries.first { $0.id == "qm-22345678-w1" }!.row.runtime)
                 }
                 .padding(DashboardLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

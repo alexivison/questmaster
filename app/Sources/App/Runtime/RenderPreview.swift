@@ -37,6 +37,8 @@ enum RenderPreview {
         render(dashboardPreviewView(pageWidth: 1400, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1400, height: 1075), to: "\(outputDir)/dashboard-v10-page-1400.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-master.png")
         render(dashboardPreviewView(cursorRowID: "qm-32345678", designRows: true, v10: true, part: .rows), size: v10Rows, to: "\(outputDir)/dashboard-v10-rows-other.png")
+        // The Scry project alone: a master whose seven pull requests end in the `+n more` line, and folded workers with pull request marks.
+        render(dashboardPreviewView(cursorRowID: "qm-62345678", projectFilter: "/p/scry", designRows: true, v10: true, part: .rows), size: CGSize(width: 1547, height: 560), to: "\(outputDir)/dashboard-v10-rows-more.png")
         render(dashboardPreviewView(designRows: true, v10: true, part: .plates), size: CGSize(width: DashboardLayout.paneWidth, height: 260), to: "\(outputDir)/dashboard-v10-plates.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1155), to: "\(outputDir)/dashboard-v10-pane.png")
         // The pane while the cursor has not rested (the plate and pull requests are the session's, the Log a skeleton), and settled.

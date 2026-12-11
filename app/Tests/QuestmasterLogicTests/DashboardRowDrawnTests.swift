@@ -55,12 +55,12 @@ struct DashboardRowDrawnTests {
         "requestedReasoningEffort": Field { $0.requestedReasoningEffort = "high" },
         "narration": Field { $0.narration = "A new line." },
         "lastMessage": Field { $0.lastMessage = TrackerMessage(text: "Said it.", at: epoch) },
-        // A master's pull request chips: the daemon's counts of its group.
-        "pullRequestCounts": Field { $0.pullRequestCounts = PullRequestCounts(open: 3) },
     ]
 
     /// What no view of the page draws from a row. A push that changes only these leaves the page equal.
     private static let undrawn: [String: Field] = [
+        // The daemon's counts of a master's pull requests: the row draws a line for each pull request its session owns, not the counts.
+        "pullRequestCounts": Field { $0.pullRequestCounts = PullRequestCounts(open: 3) },
         // The project filter reads it from the rows the store was given, before the page is built.
         "repoIdentity": Field { $0.repoIdentity = "/p/other" },
         "repoName": Field { $0.repoName = "Other" },
@@ -109,10 +109,6 @@ struct DashboardRowDrawnTests {
             field.change(&changed)
             expect(page(changed, worker()) != base, "changing \(name) should change the page: it is drawn")
         }
-        // A worker's chips are counted from the pull requests it owns, so its session's counts are not drawn.
-        var counted = worker()
-        counted.pullRequestCounts = PullRequestCounts(open: 3)
-        expect(page(master(), counted) == base, "changing a worker's pullRequestCounts should leave the page equal: its chips come from its own pull requests")
         for (name, field) in undrawn {
             var changed = master()
             field.change(&changed)
@@ -155,7 +151,7 @@ struct DashboardRowDrawnTests {
         let source = master()
         let row = page(source, worker()).groups[0].master
         let fields = Set(Mirror(reflecting: row).children.compactMap(\.label))
-        let compared: Set<String> = ["kind", "lines", "message", "messageIsFinal", "runtime", "pullRequests", "status", "isCompacting", "groupColor", "ciFailing"]
+        let compared: Set<String> = ["kind", "lines", "message", "messageIsFinal", "runtime", "pullRequests", "status", "isCompacting", "groupColor"]
         expect(fields.subtracting(compared).subtracting(["session"]).isEmpty, "a field of DashboardRow is neither compared nor the session: \(fields.subtracting(compared).subtracting(["session"]).sorted()). Compare it in DashboardRow.==.")
         let base = row
         func changed(_ build: (DashboardRow) -> DashboardRow) -> Bool { build(base) != base }
@@ -164,7 +160,6 @@ struct DashboardRowDrawnTests {
         expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, messageIsFinal: true, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "its style is compared")
         expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, runtime: ["m"], pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the runtime is compared")
         expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: DashboardGroupColor(sessionColor: "green")) }, "the group colour is compared")
-        expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, runtime: $0.runtime, pullRequests: $0.pullRequests, ciFailing: 2, groupColor: $0.groupColor) }, "the failing CI count is compared")
     }
 
     // MARK: - The store

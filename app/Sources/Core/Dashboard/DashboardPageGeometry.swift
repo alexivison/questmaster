@@ -1,8 +1,9 @@
 import Foundation
 
 /// The Battle Report's page geometry that decides how wide its columns may get: the page's insets and fixed columns, a row's fixed parts, and
-/// the floors its flexible columns (a master's message, a worker's log) shrink to beside the grid at the rows' right edge (`DashboardGrid`). One
-/// place, so the list's rows, the sidebar's visibility and the tests read the same numbers. The App's `DashboardLayout` takes its widths from here.
+/// the floors its flexible columns (a master's message, a worker's log) shrink to beside the pull request column at the rows' right edge, which is
+/// as wide as the Item Section above it (`DashboardGrid`). One place, so the list's rows, the sidebar's visibility and the tests read the same
+/// numbers. The App's `DashboardLayout` takes its widths from here.
 public enum DashboardPageGeometry {
     /// The page's margin to the window's edges and the gap between its columns.
     public static let inset = 20.0
@@ -10,30 +11,16 @@ public enum DashboardPageGeometry {
     public static let sidebarWidth = 240.0
     public static let paneWidth = 560.0
 
-    /// A row's padding and the fixed parts left of and between its columns.
+    /// A group's panel padding, which is also the gap between the rows of a group.
     static let rowPadding = 10.0
-    /// A master's portrait, and the gap from it to its header line and message beside it.
+    /// A master's portrait and a worker's, and the gap from either to the text column beside it (a master's message, a worker's log).
     static let masterPortrait = 50.0
-    static let masterTextGap = 10.0
-    /// The gap between a row's text (a worker's log) and the grid after it.
-    public static let textGutter = 20.0
-    /// A worker's plate stands half the master's portrait plus 10 in from the row's left edge (the hairline starts under the portrait's centre).
-    static let workerIndent = masterPortrait / 2 + 10
-    /// A worker's head in a row (its portrait, then its title over its model and effort; the plate it replaced on 2026-12-11 was as wide): wide
-    /// enough that a worker title at its longest (16 runes, `session/start.go`) shows whole beside the 45 portrait in the UI font, which follows
-    /// the terminal's family (12pt semibold), or the system monospaced fallback used when the family is missing.
-    public static let workerPlateDesigned = 230.0
-    public static var workerPlate: Double { workerPlateDesigned + plateGrowth }
-
-    /// How much wider than `workerPlateDesigned` the plate must be for the 16-rune title in the page's font (`fitPlate`); 0 until measured, and for a font the 230
-    /// already holds, which is every monospaced one in use.
-    nonisolated(unsafe) private static var plateGrowth = 0.0
-
-    /// Widens the plate by `shortfall` (how far the longest title overruns the room beside the portrait), rounded up to the 5 rhythm.
-    public static func fitPlate(shortfall: Double) {
-        plateGrowth = max(0, (shortfall / 5).rounded(.up) * 5)
-    }
-    static let plateToText = 10.0
+    static let workerPortrait = 40.0
+    static let portraitToText = 10.0
+    /// A worker's row stands this far in from a master's left edge (title and portrait both).
+    public static let workerIndent = 25.0
+    /// The gap from the text column to the pull request column's box, whose own 5 padding makes it 10 to the first line's icon.
+    public static let textToPullRequests = 5.0
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
     public static let logTimeColumn = 40.0
 
@@ -43,22 +30,33 @@ public enum DashboardPageGeometry {
     public static let workerLogFloor = 200.0
     public static let masterTitleFloor = 150.0
 
-    /// What a master's row has besides its message: its padding, the portrait and the gap after it. A worker's besides its log (with its time
-    /// column) and grid: its padding, indent, plate and the gaps either side of the log.
-    public static var masterFixed: Double { 2 * rowPadding + masterPortrait + masterTextGap }
-    public static var workerFixed: Double { 2 * rowPadding + workerIndent + workerPlate + plateToText + textGutter }
+    /// The width of the pull request column: the Item Section's, at the row's right edge, drawn for every row whether it has pull requests or not.
+    public static var pullRequestColumnWidth: Double { DashboardGrid.sectionWidth }
 
-    /// The width of a worker's log text (after its time column) in a list `listWidth` wide beside a grid `gridWidth` wide.
-    public static func workerLogWidth(listWidth: Double, gridWidth: Double) -> Double {
-        listWidth - workerFixed - logTimeColumn - gridWidth
+    /// What a master's row has besides its message: its panel padding, the portrait, the gap after it and the gap before the pull request column.
+    /// A worker's besides its log (with its time column): its padding, indent, portrait and the same gaps.
+    public static var masterFixed: Double { 2 * rowPadding + masterPortrait + portraitToText + textToPullRequests + pullRequestColumnWidth }
+    public static var workerFixed: Double {
+        2 * rowPadding + workerIndent + workerPortrait + portraitToText + textToPullRequests + pullRequestColumnWidth
     }
 
-    /// The narrowest list whose rows keep every floor beside the grid's cells that never drop: the tightest is a worker's.
+    /// The width of a master's message in a list `listWidth` wide.
+    public static func masterMessageWidth(listWidth: Double) -> Double {
+        listWidth - masterFixed
+    }
+
+    /// The width of a worker's log text (after its time column) in a list `listWidth` wide.
+    public static func workerLogWidth(listWidth: Double) -> Double {
+        listWidth - workerFixed - logTimeColumn
+    }
+
+    /// The narrowest list whose rows keep every floor beside the pull request column: the tightest is a worker's.
     public static var minListWidth: Double {
         max(
-            masterFixed + masterTitleFloor + textGutter + DashboardGrid.width(of: DashboardGrid.floorCells),
             masterFixed + masterMessageFloor,
-            workerFixed + logTimeColumn + workerLogFloor + DashboardGrid.width(of: DashboardGrid.floorCells)
+            // A master's header: its title, the 10 to its rule, then the section.
+            2 * rowPadding + masterTitleFloor + DashboardGrid.gap + DashboardGrid.sectionWidth,
+            workerFixed + logTimeColumn + workerLogFloor
         )
     }
 

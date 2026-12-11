@@ -3,71 +3,72 @@ import QuestmasterCore
 import SwiftUI
 
 /// The Dashboard's geometry, every number in one place. The page is a list of groups (a master's row, its workers' rows under it) beside
-/// a fixed detail pane. A master's row is a header line over its portrait, its text and its pull requests; a worker's is its portrait, a
-/// three-line meta block, its text and its pull requests. The pull request column is one fixed width at the row's right edge, so its
-/// x is the same on every row.
+/// a fixed detail pane. Every row, master and worker, is a header line over a body: the header runs the session's title and its facts, then a
+/// rule to the Item Section at the row's right edge (`DashboardGrid`); the body is the portrait, a text column (a master's message, a worker's
+/// log) and the pull request column under the section. The section and the pull request column are one fixed width at the row's right edge, so
+/// their x is the same on every row.
 enum DashboardLayout {
     /// The page's margin to the window's edges, and the gap between the list and the pane.
     static let inset = Space.section
     static let columnGap = Space.section
 
-    /// A row's padding, the gap between a row's columns, and the gap between its parts in a column.
+    /// A group's panel padding, which is also the gap between the rows of a group (the groups themselves stand edge to edge).
     static let rowPadding = Space.item
-    static let columnSpacing = Space.item
-    static let partSpacing = Space.row
-    static let groupSpacing = Space.item
-    static let groupRadius = Token.Radius.card
+    /// The group panel's corner radius, 10 as the design draws it (`rx` 9.5 on a 1 border); `Token.Radius` has no step that large.
+    static let groupRadius: CGFloat = 10
     static let rowRadius = Token.Radius.control
+    /// The gap between the parts of a pane column (the pane's state line when it wraps).
+    static let partSpacing = Space.row
+    /// How far a row's cursor and hover outline stand outside its content, so they clear the row's own text and portrait.
+    static let rowOutline = Space.row
 
-    /// A master's round portrait (the tracker's master size) with the header line and the message stacked beside it, and the room its agent
-    /// badge hangs into past the disc's left and bottom edges, which the row's padding gives it. A worker's disc is its plate's 45. The hairline
-    /// between worker rows starts under the centre of the master's portrait (`workerRuleInset`, half of it), and the worker's portrait stands
-    /// `workerPortraitInset` in from the hairline's start.
+    /// A master's round portrait (the tracker's master size) and a worker's, with the gap to the text column beside each, and the room each
+    /// agent badge hangs into past the disc's left and bottom edges, which the row's padding gives it. A worker's row stands
+    /// `workerIndent` in from a master's left edge.
     static let masterPortraitDiameter: CGFloat = 50
-    static let workerPortraitDiameter: CGFloat = 45
+    static let workerPortraitDiameter: CGFloat = 40
     static let portraitOverhang = TrackerPlateDesign.badgeOverhang
-    static var workerRuleInset: CGFloat { masterPortraitDiameter / 2 }
-    static let workerPortraitInset = Space.item
-    static var workerIndent: CGFloat { workerRuleInset + workerPortraitInset }
-    /// The master's portrait to its header line and message beside it, and the header line to the message under it.
-    static let masterTextGap = Space.item
-    static let masterHeaderGap = Space.row
-    /// A worker's head in a row (`DashboardWorkerHead`): `DashboardPageGeometry.workerPlate` across from the disc's left edge, and the gap from it
-    /// to the log column. The head stands `workerPlateTopInset` under the row's top, the log `workerTextTopInset` further down.
-    static var rowPlateWidth: CGFloat { CGFloat(DashboardPageGeometry.workerPlate) }
-    static let rowPlateToText = Space.item
-    static let workerPlateTopInset = Space.row
-    static let workerTextTopInset = Space.row
-    /// A worker's head: its portrait to the title beside it, and the title's top under the portrait's, so the two lines sit on the disc.
-    static let workerHeadGap = Space.item
-    static let workerHeadTextTopInset = Space.row
-    /// A worker's grid cells stand on the head's title line: the grid's line centred on the title's 15 line, under the head's top.
-    static let workerTitleLineHeight: CGFloat = 15
-    static var workerGridTopInset: CGFloat { workerHeadTextTopInset - (stateLineHeight - workerTitleLineHeight) / 2 }
+    static let portraitToText = Space.item
+    static var workerIndent: CGFloat { CGFloat(DashboardPageGeometry.workerIndent) }
+    /// The header line's height (a master's title is a size up) and the gap under it to the body.
+    static let masterHeaderHeight: CGFloat = 20
+    static let workerHeaderHeight: CGFloat = 15
+    static let headerToBody = Space.item
+    /// Between the items of a header line: the title, the dots, the project, the count, the model and effort.
+    static let headerSpacing = Space.item
 
-    /// The health bar's height in the grid, and its pips' corner radius. The grid's cell widths are Core's (`DashboardGrid`).
+    /// The health bar's height in the Item Section, and its pips' corner radius. The cells' widths are Core's (`DashboardGrid`).
     static let headerHealthHeight: CGFloat = 10
     static let headerHealthRadius: CGFloat = 2
     static let peopleGlyphSide: CGFloat = 12
     static let svgHeaderDotSide: CGFloat = 2.8
 
-    /// The width of a grid cell, and the gap between cells.
+    /// The width of a cell of the Item Section, and the gap between cells (and between a cell's content and its rule).
     static func gridWidth(of cell: DashboardGrid.Cell) -> CGFloat { CGFloat(DashboardGrid.width(of: cell)) }
     static let gridGap = CGFloat(DashboardGrid.gap)
-    /// The cells every row draws in a list `listWidth` wide (a narrow list drops the same ones on every row).
-    static func gridCells(listWidth: CGFloat) -> [DashboardGrid.Cell] { DashboardGrid.cells(listWidth: Double(listWidth)) }
-    static func gridWidth(listWidth: CGFloat) -> CGFloat { CGFloat(DashboardGrid.width(of: DashboardGrid.cells(listWidth: Double(listWidth)))) }
-    static let textGutter = Space.section
+    static var sectionWidth: CGFloat { CGFloat(DashboardGrid.sectionWidth) }
+
+    /// The pull request column under the section: its width (the section's), the gap from the text column to its box, and a line's height, its
+    /// padding inside the hover box, the git and CI icons' side and the gaps between a line's parts (icon to text, text to the CI mark, the mark to
+    /// `CI`). The line's box is `pullRequestLineHeight` tall with `pullRequestPadding` inside it on every side.
+    static var pullRequestColumnWidth: CGFloat { CGFloat(DashboardPageGeometry.pullRequestColumnWidth) }
+    static let textToPullRequests = CGFloat(DashboardPageGeometry.textToPullRequests)
+    static let pullRequestLineHeight: CGFloat = 20
+    static let pullRequestPadding = Space.row
+    static let pullRequestIconSide = Space.item
+    static let pullRequestIconGap = Space.row
+    static let pullRequestChecksGap = Space.item
+    static let pullRequestChecksLabelGap = Space.row
 
     /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the pane, with a column gap between each.
     static func listWidth(pageWidth: CGFloat, sidebarShown: Bool) -> CGFloat {
         CGFloat(DashboardPageGeometry.listWidth(pageWidth: Double(pageWidth), sidebarShown: sidebarShown))
     }
 
-    /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, the indent and plate, the gap before the
-    /// column, the gutter after it and the grid. The entries wrap and cut at it (`DashboardModel.workerTextLines`).
+    /// The width of a worker's log column in a list `listWidth` wide: the row less its panel padding, the indent and portrait, the gap before the
+    /// column and the pull request column with its gap. The entries wrap and cut at it (`DashboardModel.workerTextLines`), after their time.
     static func workerTextWidth(listWidth: CGFloat) -> CGFloat {
-        listWidth - 2 * rowPadding - workerIndent - rowPlateWidth - rowPlateToText - textGutter - gridWidth(listWidth: listWidth)
+        CGFloat(DashboardPageGeometry.workerLogWidth(listWidth: Double(listWidth))) + CGFloat(DashboardPageGeometry.logTimeColumn)
     }
 
     /// The quiet line's chips: the portrait's size, the gap inside a chip, between chips and between wrapped lines, and the small health bar's size.
@@ -78,8 +79,8 @@ enum DashboardLayout {
     static let quietChipPadding = Space.row
     static let quietHealthWidth: CGFloat = 50
     static let quietHealthHeight: CGFloat = 5
-    /// The chips' counts: an icon's side, and the gap between chips of the header grid.
-    static let chipIconSide = Space.item
+    /// A quiet chip's pull request marks: an icon's side (a pull request's git icon and its CI mark side by side), and the gap between pull requests.
+    static let chipMarkSpacing = Space.item
 
     /// The detail pane's width and its inner margin; its sections' gaps.
     static let paneWidth = CGFloat(DashboardPageGeometry.paneWidth)

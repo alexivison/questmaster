@@ -35,7 +35,7 @@ struct DashboardTests {
         movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing()
         aJumpBringsTheWholeGroupIntoView()
         theRowColumnsShareTheListWidthDownToTheirFloors()
-        theGridAndPlateTakeTheirWidthsFromTheMeasuredFont()
+        theGridTakesItsWidthsFromTheMeasuredFont()
         theListScrollsTheLeastToShowASpan()
         theListScrollsTheLeastToShowASpan()
         aGroupThatGrowsPastTheListsBottomIsShownAgain()
@@ -743,27 +743,25 @@ struct DashboardTests {
         expect(intents.last == firstGroup && intents.count == 8, "and reveals it")
     }
 
-    /// The grid keeps every cell while the worker's log keeps its floor beside it, then gives up the chips and then the worker count, down to the
-    /// cells that never drop; the sidebar's threshold is the page that leaves the list the width where every row keeps its floors, and no wider.
+    /// The Item Section is three 150 cells 10 apart (470) and nothing drops; the pull request column under it is as wide and narrows the text beside it.
+    /// The sidebar's threshold is the page that leaves the list the width where every row keeps its floors, and no wider.
     private static func theRowColumnsShareTheListWidthDownToTheirFloors() {
         typealias G = DashboardPageGeometry
         typealias Grid = DashboardGrid
         expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1082, "a 1962 page gives the list 1082")
-        expect(Grid.cells(listWidth: 1082) == Grid.Cell.allCases, "a wide list keeps every cell")
-        expect(Grid.Cell.allCases.last == .health && Grid.cells(listWidth: 1082).last == .health, "the health bar is the grid's last cell")
-        expect(Grid.width(of: Grid.Cell.allCases) == 120 + 120 + 35 + 90 + 100 + 40, "the five cells and four gaps add up")
+        expect(Grid.Cell.allCases == [.state, .age, .health], "the section's cells are the state, the age and the health bar, in that order")
+        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150] && Grid.gap == 10, "each cell is 150 wide, 10 apart")
+        expect(Grid.sectionWidth == 470 && G.pullRequestColumnWidth == 470, "the section is 470 across and the pull request column under it as wide")
+        expect(G.masterMessageWidth(listWidth: 1082) == 1082 - (20 + 50 + 10 + 5 + 470), "a master's message has what the panel's padding, the portrait and the pull request column leave")
+        expect(G.workerLogWidth(listWidth: 1082) == 1082 - (20 + 25 + 40 + 10 + 5 + 470) - 40, "a worker's log has what the padding, the indent, the portrait and the column leave, less its time column")
+        expect(G.workerIndent == 25, "a worker's row stands 25 in from a master's")
         let floorList = G.minListWidth
-        expect(Grid.cells(listWidth: floorList) == Grid.floorCells, "at the minimum list only the cells that never drop remain")
-        expect(Grid.cells(listWidth: floorList - 100) == Grid.floorCells, "below it they stay")
-        expect(!Grid.floorCells.contains(.chips) && !Grid.floorCells.contains(.workers) && Grid.floorCells.contains(.health), "the chips and the worker count drop, the health bar stays")
-        var previous = Grid.cells(listWidth: floorList).count
+        expect(floorList == 20 + 25 + 40 + 10 + 5 + 470 + 40 + 200, "the minimum list is the worker's: its log keeps its floor beside the column, got \(floorList)")
+        expect(G.minPageWidthWithSidebar == 40 + 240 + 20 + floorList + 20 + 560, "the page's threshold adds the insets, the sidebar and the pane")
         for width in stride(from: floorList, through: 1400, by: 10) {
-            let cells = Grid.cells(listWidth: width)
-            expect(cells.count >= previous, "a wider list never has fewer cells, got \(cells.count) at \(width) after \(previous)")
-            previous = cells.count
-            let log = G.workerLogWidth(listWidth: width, gridWidth: Grid.width(of: cells))
-            expect(log >= G.workerLogFloor, "the worker's log keeps its floor beside the grid at \(width), got \(log)")
-            expect(width - G.masterFixed - G.textGutter - Grid.width(of: cells) >= G.masterTitleFloor, "and a master's header keeps its title floor at \(width)")
+            expect(G.workerLogWidth(listWidth: width) >= G.workerLogFloor, "the worker's log keeps its floor at \(width)")
+            expect(G.masterMessageWidth(listWidth: width) >= G.masterMessageFloor, "and a master's message keeps its own at \(width)")
+            expect(width - 2 * 10 - Grid.sectionWidth - Grid.gap >= G.masterTitleFloor, "and a master's header keeps its title floor at \(width)")
         }
         // The sidebar shows from the page that leaves the list its minimum, and hides one point below.
         let threshold = DashboardSidebarVisibility.minPageWidth
@@ -772,24 +770,18 @@ struct DashboardTests {
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
     }
 
-    /// The grid's cells and the worker plate follow the font the app measured: each cell is its widest content rounded up to the 5 rhythm (the
-    /// designed widths for the numbers JetBrains Mono measures), the health bar keeps its width, and the plate grows only past 230.
-    private static func theGridAndPlateTakeTheirWidthsFromTheMeasuredFont() {
+    /// The grid's text cells follow the font the app measured: each is its widest content plus the rule's gap rounded up to the 5 rhythm, never under the
+    /// designed 150, so a wider font widens the cell it overflows and nothing else; the health bar keeps its width.
+    private static func theGridTakesItsWidthsFromTheMeasuredFont() {
         typealias Grid = DashboardGrid
-        defer {
-            Grid.fit(measured: [:])
-            DashboardPageGeometry.fitPlate(shortfall: 0)
-        }
-        Grid.fit(measured: [.chips: 118, .state: 113, .workers: 31, .age: 83])
-        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [120, 120, 35, 90, 100], "JetBrains Mono's measures keep the designed widths, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
-        Grid.fit(measured: [.chips: 121, .state: 126, .workers: 35, .age: 91.5, .health: 400])
-        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [125, 130, 35, 95, 100], "a wider font widens the cells it overflows and never the bar, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
+        defer { Grid.fit(measured: [:]) }
+        Grid.fit(measured: [.state: 113, .age: 83])
+        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150], "JetBrains Mono's measures keep the designed widths, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
+        Grid.fit(measured: [.state: 146, .age: 140, .health: 400])
+        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [160, 150, 150], "a wider font widens the cell it overflows (its content and the 10 to the rule) and never the bar, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
+        expect(Grid.sectionWidth == 480 && DashboardPageGeometry.pullRequestColumnWidth == 480, "the section and the pull request column follow it")
         Grid.fit(measured: [:])
-        expect(Grid.width(of: .state) == 120, "with nothing measured the cells are the designed ones")
-        DashboardPageGeometry.fitPlate(shortfall: -20)
-        expect(DashboardPageGeometry.workerPlate == 230, "a font the plate holds leaves it at 230")
-        DashboardPageGeometry.fitPlate(shortfall: 12)
-        expect(DashboardPageGeometry.workerPlate == 245, "a font that overruns its strip by 12 widens it to the next 5, got \(DashboardPageGeometry.workerPlate)")
+        expect(Grid.width(of: .state) == 150 && Grid.sectionWidth == 470, "with nothing measured the cells are the designed ones")
     }
 
     /// A programmatic select, the page opening and a project filter bring the whole group into view.
