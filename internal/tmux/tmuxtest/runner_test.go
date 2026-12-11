@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexivison/questmaster/internal/tmux"
 )
 
 // fakeTmux puts a stub named tmux first on PATH. The stub records its argv and
@@ -252,4 +254,27 @@ func contains(lines []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestIsNoServerCoversAServerThatIsExiting(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"never started", &tmux.ExitError{Code: 1, Stderr: "no server running on /tmp/x.sock"}, true},
+		{"socket gone", &tmux.ExitError{Code: 1, Stderr: "error connecting to /tmp/x.sock (No such file or directory)"}, true},
+		{"exiting", &tmux.ExitError{Code: 1, Stderr: "server exited unexpectedly"}, true},
+		{"lost", &tmux.ExitError{Code: 1, Stderr: "lost server"}, true},
+		{"another failure", &tmux.ExitError{Code: 1, Stderr: "can't find session: x"}, false},
+		{"not an exit error", errors.New("no server running"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := isNoServer(tc.err); got != tc.want {
+				t.Fatalf("isNoServer(%v) = %t, want %t", tc.err, got, tc.want)
+			}
+		})
+	}
 }

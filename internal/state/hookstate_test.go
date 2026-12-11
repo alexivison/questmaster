@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -1452,6 +1453,39 @@ func TestStateLockTimeoutDoesNotKeepTheLock(t *testing.T) {
 	defer cancelNext()
 	if err := withStateLockContext(next, root, id, func() error { return nil }); err != nil {
 		t.Fatalf("lock after the timed-out writer was granted it: %v", err)
+	}
+}
+
+// A waiter that gave up must not bring the lock file back: its holder removed
+// the file (so the waiter's grant is on a dead inode), and the retry that
+// follows would otherwise create a fresh file after the owner cleaned up.
+func TestAbandonedLockWaiterDoesNotRecreateTheLockFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.lock")
+	holder, err := lockFile(t.Context(), path)
+	if err != nil {
+		t.Fatalf("hold lock: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		f, err := acquireLock(ctx, path, syscall.LOCK_EX, true)
+		if err == nil {
+			unlockFile(f)
+		}
+		done <- err
+	}()
+	// Whether the waiter is already blocked in flock or has not started yet,
+	// it must come back without a lock once ctx is done and the file is gone.
+	cancel()
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("remove lock file: %v", err)
+	}
+	holder()
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatalf("acquireLock = %v, want nil or the cancellation", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("lock file recreated by an abandoned waiter: %v", err)
 	}
 }
 

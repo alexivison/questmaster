@@ -1694,7 +1694,7 @@ func lockFileMode(ctx context.Context, lockPath string, mode int) (func(), error
 // onto the new file instead.
 func openLock(ctx context.Context, lockPath string, mode int, create bool) (func(), error) {
 	if _, bounded := ctx.Deadline(); !bounded {
-		f, err := acquireLock(lockPath, mode, create)
+		f, err := acquireLock(context.WithoutCancel(ctx), lockPath, mode, create)
 		if err != nil {
 			return nil, err
 		}
@@ -1706,7 +1706,7 @@ func openLock(ctx context.Context, lockPath string, mode int, create bool) (func
 	}
 	granted := make(chan result, 1)
 	go func() {
-		f, err := acquireLock(lockPath, mode, create)
+		f, err := acquireLock(ctx, lockPath, mode, create)
 		granted <- result{f, err}
 	}()
 	select {
@@ -1727,13 +1727,18 @@ func openLock(ctx context.Context, lockPath string, mode int, create bool) (func
 
 // acquireLock opens lockPath and flocks it, starting again whenever the
 // locked file is no longer the one at the path (it was removed, or removed and
-// recreated, while this call waited).
-func acquireLock(lockPath string, mode int, create bool) (*os.File, error) {
+// recreated, while this call waited). Once ctx is done it opens nothing more:
+// a caller that gave up must not have this goroutine create the lock file
+// again after its holder removed it (or after the directory was cleaned up).
+func acquireLock(ctx context.Context, lockPath string, mode int, create bool) (*os.File, error) {
 	flags := os.O_RDWR
 	if create {
 		flags |= os.O_CREATE
 	}
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		f, err := os.OpenFile(lockPath, flags, 0o644)
 		if err != nil {
 			return nil, fmt.Errorf("open: %w", err)
