@@ -7,6 +7,8 @@ import SwiftUI
 extension RenderPreview {
     /// A class for a fixture session by id, over the one the fixture gives it: the figure beside the message field follows the class.
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
+    /// The agent's reply in the design chat, over the lorem one: a reply of several blocks that reaches across the figure's top.
+    @MainActor static var dashboardReplyOverride: String?
 
     @MainActor
     static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
@@ -225,7 +227,7 @@ extension RenderPreview {
         // The user's messages with each receipt: taken, queued, and the sends the conversation does not hold yet.
         let designEntries = [
             said(.user, 30, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),
-            said(.agent, 28, longMessage),
+            said(.agent, 28, dashboardReplyOverride ?? longMessage),
         ]
         let conversation = designChat ? designEntries : withConversation ? [
             said(.user, 50, "Clean up the symlinks in the dotfiles repo."),

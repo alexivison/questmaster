@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The art the Battle Report's figure draws and the slot it stands in. A class's figure and its familiar draw at one size: the small
 /// preset's pixel for a master (1 pt to an art pixel, rounded to whole backing pixels). A familiar's art is drawn at a higher resolution
-/// and its figure is smaller. The slot is each figure's own, measured once from its idle and steady-loop frames (`TrackerAvatarSprites.figureExtent`).
+/// and its figure is smaller. The slot is each figure's own, measured once from its idle's rest frames (`TrackerAvatarSprites.figureExtent`).
 @MainActor
 enum DashboardFigureLibrary {
     static let sizePreset = TrackerSpriteSize.small

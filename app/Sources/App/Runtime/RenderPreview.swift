@@ -44,6 +44,27 @@ enum RenderPreview {
         // The Scry project alone: a master whose seven pull requests end in the `+n more` line, and folded workers with pull request marks.
         render(dashboardPreviewView(cursorRowID: "qm-62345678", projectFilter: "/p/scry", designRows: true, v10: true, part: .rows), size: CGSize(width: 1547, height: 560), to: "\(outputDir)/dashboard-v10-rows-more.png")
         render(dashboardPreviewView(designRows: true, v10: true, part: .plates), size: CGSize(width: DashboardLayout.paneWidth, height: 260), to: "\(outputDir)/dashboard-v10-plates.png")
+        // The Log's text wraps round the figure: a long reply of paragraphs, a tight list and a code block, whose top lines stand above the figure's top.
+        dashboardReplyOverride = """
+        The narrow-window worker has opened draft PR #795. On narrow pages the PR column drops and the count chips return to the header line. With the sidebar showing, the switch happens below a 1690-wide page; with it hidden, below 1430. Your 1962 page keeps the PR lines.
+
+        - The title gets room first and is cut off at the end if it must be.
+        - Every other item is shown whole or left out: a worker's effort goes first, then its model, and a master's project.
+
+        The render at 1400 showed one fault, so I sent it back before merging. The header text gets squeezed into scraps: the project name shrinks to a sliver, and model names read `c…-5` or `clau…-5-5`. I also changed one of its choices: in narrow mode a master's chips count only its own PRs, the same set the wide column lists, so no PR counts on two rows, and the **page** at 1400 keeps its [header](https://example.com) on one line.
+
+        ```
+        rm bin/old-tool
+        ```
+
+        The Unrated Quests worker has the build slot now. The narrow-window fix and my figure branch follow it.
+        """
+        for (name, classID) in [("druid", "druid"), ("fighter", "fighter")] {
+            dashboardClassOverrides = ["qm-22345678": classID]
+            render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1155), to: "\(outputDir)/dashboard-v10-pane-wrap-\(name).png")
+        }
+        dashboardClassOverrides = [:]
+        dashboardReplyOverride = nil
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1155), to: "\(outputDir)/dashboard-v10-pane.png")
         // The pane while the cursor has not rested (the plate and pull requests are the session's, the Log a skeleton), and settled.
         let settleSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)

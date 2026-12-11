@@ -3,51 +3,105 @@ import MarkdownUI
 import QuestmasterCore
 import SwiftUI
 
-/// One entry of a master's chat in the pane's Log (the v8 design): the user's words are a bubble across the content width, and under it, right-aligned,
-/// the time, behind the receipt mark when there is one (sending, sent, queued; a taken message has none: `DashboardReceipt.showsMark`; a refused send's bubble and mark take the Blocked
-/// colour), then the Questmaster Q avatar; the agent's reply is upright text across the content width (its mid-turn message, the one live entry, italic and dimmer), and under it, left-aligned, the master's
-/// class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
-/// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardPaneColumn`, `DashboardLogArea`).
-struct DashboardChatEntryView: View, Equatable {
+/// One entry of a master's chat in the pane's Log (the v8 design), cut into the children the Log's layout places (`DashboardLogFloatLayout`): the user's
+/// words are a bubble across the content width, and under it, right-aligned, the time, behind the receipt mark when there is one (sending, sent,
+/// queued; a taken message has none: `DashboardReceipt.showsMark`; a refused send's bubble and mark take the Blocked colour), then the Questmaster Q
+/// avatar; the agent's reply is upright text across the content width (its mid-turn message, the one live entry, italic and dimmer), and under it,
+/// left-aligned, the master's class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per
+/// text (`DashboardChatSegments`). The reply is one child per block (and per item of a tight list), so the figure sets in the blocks level with it
+/// and not the ones above its top, and a plain paragraph is two children, whole and cut (`DashboardParagraphMeasure`), of which the layout draws one.
+struct DashboardChatChild: Identifiable, Equatable {
+    enum Kind: Equatable {
+        case userBubble
+        case userLine
+        case block(MarkdownContent)
+        /// A plain paragraph drawn whole, and the same paragraph drawn cut at the line the figure's top falls on.
+        case paragraph(DashboardChatParagraph)
+        case paragraphCut(DashboardChatParagraph)
+        case agentLine
+    }
+
+    let id: String
     let item: DashboardChatItem
+    let kind: Kind
+    /// The gap above the child, between it and the one before.
+    let gapBefore: CGFloat
+
+    /// The children of an entry, oldest first, the first with the gap between entries above it.
+    static func children(of item: DashboardChatItem) -> [DashboardChatChild] {
+        switch item.role {
+        case .user:
+            return [
+                DashboardChatChild(id: "\(item.id)-bubble", item: item, kind: .userBubble, gapBefore: DashboardLayout.chatEntrySpacing),
+                DashboardChatChild(id: "\(item.id)-line", item: item, kind: .userLine, gapBefore: DashboardLayout.chatLineGap),
+            ]
+        case .agent:
+            var children: [DashboardChatChild] = []
+            for (index, part) in DashboardChatSegments.parts(of: item.text).enumerated() {
+                let gap = children.isEmpty ? DashboardLayout.chatEntrySpacing : (part.continuesList ? 0 : DashboardChatDesign.blockGap)
+                switch part.block {
+                case .markdown(let content):
+                    children.append(DashboardChatChild(id: "\(item.id)-\(index)", item: item, kind: .block(content), gapBefore: gap))
+                case .paragraph(let paragraph):
+                    children.append(DashboardChatChild(id: "\(item.id)-\(index)", item: item, kind: .paragraph(paragraph), gapBefore: gap))
+                    children.append(DashboardChatChild(id: "\(item.id)-\(index)-cut", item: item, kind: .paragraphCut(paragraph), gapBefore: gap))
+                }
+            }
+            children.append(DashboardChatChild(id: "\(item.id)-line", item: item, kind: .agentLine, gapBefore: DashboardLayout.chatLineGap))
+            return children
+        }
+    }
+}
+
+extension DashboardChatParagraph: Equatable {
+    static func == (lhs: DashboardChatParagraph, rhs: DashboardChatParagraph) -> Bool {
+        lhs === rhs
+    }
+}
+
+/// One child of a chat entry. `cutInset` is how far the figure sets the text in, for a paragraph drawn cut.
+struct DashboardChatChildView: View, Equatable {
+    let child: DashboardChatChild
     let portrait: SessionPortrait?
+    var cutInset: CGFloat = 0
+
+    private var item: DashboardChatItem { child.item }
 
     var body: some View {
-        switch item.role {
-        case .user: userEntry
-        case .agent: agentEntry
-        }
-    }
-
-    private var userEntry: some View {
-        VStack(alignment: .trailing, spacing: DashboardLayout.chatLineGap) {
-            DashboardChatMarkdown(text: item.text, role: .user, dimmed: item.receipt?.dimsText ?? false)
-                .padding(DashboardLayout.chatBubblePadding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                        .fill(AppPalette.item.swiftUI)
-                )
-                .overlay {
-                    if let kind = item.receipt?.statusKind {
-                        RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                            .strokeBorder(TrackerRenderer.color(for: kind).swiftUI, lineWidth: Token.Size.divider)
-                    }
-                }
-            userLine
-        }
-    }
-
-    private var agentEntry: some View {
-        VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
-            DashboardChatMarkdown(text: item.text, role: .agent, thinking: item.isThinking)
+        switch child.kind {
+        case .userBubble: bubble
+        case .userLine: userLine
+        case .block(let content):
+            DashboardChatMarkdown(content: content, role: .agent, thinking: item.isThinking)
                 .padding(.horizontal, DashboardLayout.chatTextInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        case .paragraph(let paragraph):
+            DashboardParagraphWholeView(paragraph: paragraph, thinking: item.isThinking)
+        case .paragraphCut(let paragraph):
+            DashboardParagraphCutView(paragraph: paragraph, thinking: item.isThinking, inset: cutInset)
+        case .agentLine:
             HStack(alignment: .center, spacing: DashboardLayout.chatAgentTimeGap) {
                 avatar
                 time
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var bubble: some View {
+        DashboardChatMarkdown(text: item.text, role: .user, dimmed: item.receipt?.dimsText ?? false)
+            .padding(DashboardLayout.chatBubblePadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
+                    .fill(AppPalette.item.swiftUI)
+            )
+            .overlay {
+                if let kind = item.receipt?.statusKind {
+                    RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
+                        .strokeBorder(TrackerRenderer.color(for: kind).swiftUI, lineWidth: Token.Size.divider)
+                }
+            }
     }
 
     @ViewBuilder
@@ -85,6 +139,52 @@ struct DashboardChatEntryView: View, Equatable {
     }
 }
 
+/// A plain paragraph drawn whole in the size the layout gives it (its height is TextKit's, `DashboardParagraphMeasure`), or nothing when the
+/// layout draws the cut one instead and gives it no size.
+struct DashboardParagraphWholeView: View {
+    let paragraph: DashboardChatParagraph
+    let thinking: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            if proxy.size.width > 0 {
+                DashboardChatMarkdown(content: paragraph.content, role: .agent, thinking: thinking)
+                    .padding(.horizontal, DashboardLayout.chatTextInset)
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            }
+        }
+    }
+}
+
+/// A plain paragraph cut at the line the figure's top falls on: the first lines at the whole width, the rest set in by `inset`. The layout gives
+/// this view the whole width and the paragraph's cut height (and nothing when the paragraph is not cut); the height says where it is cut
+/// (`DashboardParagraphMeasure.pieces`), so the view needs nothing else from the layout.
+struct DashboardParagraphCutView: View {
+    let paragraph: DashboardChatParagraph
+    let thinking: Bool
+    let inset: CGFloat
+
+    var body: some View {
+        GeometryReader { proxy in
+            if proxy.size.height > 0 {
+                let pieces = paragraph.measure.pieces(width: proxy.size.width, narrow: proxy.size.width - inset, height: proxy.size.height)
+                ZStack(alignment: .topLeading) {
+                    if let head = pieces.head {
+                        DashboardChatMarkdown(content: head, role: .agent, thinking: thinking)
+                            .padding(.horizontal, DashboardLayout.chatTextInset)
+                            .frame(width: proxy.size.width, alignment: .topLeading)
+                    }
+                    DashboardChatMarkdown(content: pieces.tail, role: .agent, thinking: thinking)
+                        .padding(.horizontal, DashboardLayout.chatTextInset)
+                        .frame(width: proxy.size.width - inset, alignment: .topLeading)
+                        .offset(x: inset, y: pieces.headHeight)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            }
+        }
+    }
+}
+
 /// The user's avatar: the Questmaster Q on the pane's own colour with the soft hairline ring the agent's portrait has.
 struct DashboardChatUserAvatar: View {
     var body: some View {
@@ -101,15 +201,26 @@ struct DashboardChatUserAvatar: View {
 /// One entry's text as Markdown, in the dock's own text style: upright, except the master's mid-turn message, which is italic and dimmer. The parse happens once per text
 /// and role, not per frame.
 struct DashboardChatMarkdown: View {
-    let text: String
+    let content: MarkdownContent
     let role: ConversationRole
     /// A user message not yet sent: the meta step of the text greys instead of the body step (`DashboardReceipt.dimsText`).
     var dimmed = false
     /// The master's mid-turn message: italic and in the dimmer grey, where a turn-end reply is upright.
     var thinking = false
 
+    init(text: String, role: ConversationRole, dimmed: Bool = false, thinking: Bool = false) {
+        self.init(content: DashboardChatMarkdownCache.content(for: text), role: role, dimmed: dimmed, thinking: thinking)
+    }
+
+    init(content: MarkdownContent, role: ConversationRole, dimmed: Bool = false, thinking: Bool = false) {
+        self.content = content
+        self.role = role
+        self.dimmed = dimmed
+        self.thinking = thinking
+    }
+
     var body: some View {
-        Markdown(DashboardChatMarkdownCache.content(for: text))
+        Markdown(content)
             .markdownTheme(DashboardChatDesign.theme(for: role, dimmed: dimmed, thinking: thinking))
             .textSelection(.enabled)
     }
@@ -142,9 +253,15 @@ enum DashboardChatMarkdownCache {
 enum DashboardChatDesign {
     /// The chat's own text size, and the gap between blocks as a fraction of it.
     static let textSize = AppFonts.dashboardChat.pointSize
-    static var blockGap: RelativeSize { .em(0.8) }
+    static let blockRatio = 0.8
+    static var blockGapSize: RelativeSize { .em(blockRatio) }
+    /// The gap between blocks in points, for the Log's layout, which places the blocks itself.
+    static var blockGap: CGFloat { textSize * blockRatio }
     /// A line is 14 at 11pt; the design sets 15 (the user's bubble measures 43 for two lines, text pitch 15).
-    static var lineSpacing: RelativeSize { .em(0.09) }
+    static let lineRatio = 0.09
+    static var lineSpacing: RelativeSize { .em(lineRatio) }
+    /// The spacing between lines in points, as TextKit sets it when it breaks the lines (`DashboardParagraphMeasure`).
+    static var lineSpacingPoints: CGFloat { textSize * lineRatio }
     static let codePadding = Space.row
     static let codeRadius = Token.Radius.hairline
 
@@ -187,7 +304,7 @@ enum DashboardChatDesign {
                 configuration.label
                     .fixedSize(horizontal: false, vertical: true)
                     .relativeLineSpacing(lineSpacing)
-                    .markdownMargin(top: .zero, bottom: blockGap)
+                    .markdownMargin(top: .zero, bottom: blockGapSize)
             }
             .listItem { $0.label.markdownMargin(top: .zero, bottom: .em(0.2)) }
             .codeBlock { configuration in
@@ -200,13 +317,13 @@ enum DashboardChatDesign {
                     .padding(codePadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(AppPalette.well.swiftUI, in: RoundedRectangle(cornerRadius: codeRadius, style: .continuous))
-                    .markdownMargin(top: .zero, bottom: blockGap)
+                    .markdownMargin(top: .zero, bottom: blockGapSize)
             }
     }
 
     private static func heading(_ configuration: BlockConfiguration, scale: Double) -> some View {
         configuration.label
-            .markdownMargin(top: .zero, bottom: blockGap)
+            .markdownMargin(top: .zero, bottom: blockGapSize)
             .markdownTextStyle {
                 FontWeight(.bold)
                 FontSize(.em(scale))
