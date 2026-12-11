@@ -13622,11 +13622,11 @@ enum LogicSelfTests {
     /// selects its worker's tab, as a click on its pill does.
     private static func testWheelProbeLoop() throws {
         var failures: [String] = []
-        for index in 0..<15 {
+        for index in 0..<40 {
             do { try testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough() } catch { failures.append("#\(index): \(error)") }
         }
-        print("WHEELLOOP failures=\(failures.count)/15")
-        if !failures.isEmpty { throw TestFailure("WHEELLOOP failures=\(failures.count)/15 first: \(failures[0])") }
+        print("WHEELLOOP failures=\(failures.count)/40")
+        if !failures.isEmpty { throw TestFailure("WHEELLOOP failures=\(failures.count)/40 first: \(failures[0])") }
     }
 
     private static func testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough() throws {
@@ -13711,6 +13711,10 @@ enum LogicSelfTests {
         let headroomPoint = CGPoint(x: box.midX, y: rect(strip).minY - Space.item)
         let hit = hosting.superview.flatMap { hosting.hitTest($0.convert(windowPoint(headroomPoint), from: nil)) }
         try expect(hit.map { !$0.isDescendant(of: strip) } ?? true, "a point over the headroom should not hit the tab strip, got \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
+        let keepTicker = DisplayLinkProbe()
+        let keepLink = feed.displayLink(target: keepTicker, selector: #selector(DisplayLinkProbe.windowTick))
+        if wheelProbeKeepsLink { keepLink.add(to: .main, forMode: .common) }
+        defer { keepLink.invalidate() }
         let before = feed.contentView.bounds.origin.y
         guard let cgEvent = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 120, wheel2: 0, wheel3: 0),
               let wheel = NSEvent(cgEvent: cgEvent) else {
@@ -13730,7 +13734,7 @@ enum LogicSelfTests {
             while Date() < end { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
             link?.invalidate()
             windowLink.invalidate()
-            report += " screenLinkTicks=\(ticker.screenTicks) viewLinkTicks=\(ticker.viewTicks) linkMade=\(link != nil)"
+            report += " afterLinkWait=\(feed.contentView.bounds.origin.y) screenLinkTicks=\(ticker.screenTicks) viewLinkTicks=\(ticker.viewTicks) linkMade=\(link != nil)"
             (hit ?? feed).scrollWheel(with: wheel)
             let end2 = Date().addingTimeInterval(2)
             while Date() < end2 { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
@@ -15563,4 +15567,8 @@ final class DisplayLinkProbe: NSObject {
     @objc func tick() { screenTicks += 1 }
     @objc func windowTick() { viewTicks += 1 }
 }
+#endif
+
+#if DEBUG
+let wheelProbeKeepsLink = false
 #endif
