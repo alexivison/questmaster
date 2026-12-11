@@ -313,7 +313,7 @@ struct DashboardPaneView: View {
     /// the figure stands at its bottom left, with the entries level with it set in.
     @ViewBuilder
     private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
-        let slot = DashboardFigureLibrary.slot(displayScale: displayScale)
+        let slot = DashboardFigureLibrary.slot(for: TrackerAvatarLibrary.catalog.art(for: pane.row.drawn.portrait), displayScale: displayScale)
         DashboardPaneColumn(viewportHeight: viewportHeight, logMinHeight: max(DashboardLayout.logMinHeight, CGFloat(slot.height))) {
             pullRequestSection(pane)
             artifactSection(pane)

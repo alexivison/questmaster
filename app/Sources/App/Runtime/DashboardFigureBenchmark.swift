@@ -28,7 +28,12 @@ enum DashboardFigureBenchmark {
         let binding: DashboardComposeBinding
 
         var body: some View {
-            DashboardFigure(store: store, sessionID: selection.sessionID, slot: DashboardFigureLibrary.slot(displayScale: 2))
+            DashboardFigure(
+                store: store, sessionID: selection.sessionID,
+                slot: DashboardFigureLibrary.slot(
+                    for: TrackerAvatarLibrary.catalog.art(for: store.figureSessions.first { $0.id == selection.sessionID }), displayScale: 2
+                )
+            )
                 .padding(DashboardLayout.paneInset)
                 .environment(\.pageVisibility, page)
         }

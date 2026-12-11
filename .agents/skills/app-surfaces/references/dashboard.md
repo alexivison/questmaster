@@ -101,7 +101,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   under the same rules. A click on a PR line (a row's or the pane's) opens it in the browser. Everything else is watching. The page was watch-only until 2026-12-08, when the
   user reversed it (qst-1796712073): the field sends one message at a time, it is not a chat, and replies show in the pane as they arrive.
 - **Message field** (`DashboardComposeView` in `DashboardPieces.swift` over the shared `FormTextArea`; Core `DashboardCompose`, `DashboardStore.compose`).
-  At the foot of the detail pane, for a master and a worker alike: a multi-line box across the pane's whole content width, `DashboardLayout.composeHeight` (120; it was as tall as the figure's slot while the figure stood beside it, until the v6 design of 2026-12-11 moved the figure into the Log), the placeholder
+  At the foot of the detail pane, for a master and a worker alike: a multi-line box across the pane's whole content width, `DashboardLayout.composeHeight` (90, the design's 92 on the 5 rhythm; it was as tall as the figure's slot while the figure stood beside it, until the v6 design of 2026-12-11 moved the figure into the Log), the placeholder
   `Send a message to the session...`, the quill (`castEditQuill`, a `ChromeIconButton`) at the right end of a transparent strip along the field's
   bottom (`FormTextArea.toolbarHeight`, `DashboardLayout.composeToolbarHeight`: the quill's height and 5 above and below it, so 30 in all; the quill stands 10 from the right edge). The strip is inside the
   border and has no fill or divider; the text and its scrolling end above it, so nothing runs under the quill. The field sits 20 in from the pane
@@ -115,14 +115,14 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   the director and the detector, so no stale cue plays for an event from before it was selected. The view reads `DashboardStore.figureSessions` (the tracker's rows, whole,
   while the page shows; empty while it is hidden) and nothing else of the store. *Decided 2026-12-10*: a worker's familiar draws at the *master's* Small pixel
   (`TrackerSpriteSize.small`, 1 pt to an art pixel, whole backing pixels), not half of it as the tracker's Small does: familiar art is drawn at a higher resolution and a canvas is about 260 x 188,
-  so at 1 pt every familiar still stands inside the slot the masters set (widest, the druid's 92 x 150; the tracker's own familiar size is unchanged). On a 2x display the only crisp
-  steps are 0.5 pt (1 backing pixel) and 1 pt (2): the next, 1.5 pt, takes the tallest familiar to 225, past the 180 slot. *The slot is fixed*: one width and height for every class and both kinds, so the room the entries beside it leave never changes with the selection. Core measures nothing itself: each class's rest figure (the still and the breathing frames, or an authored idle
-  loop's frames: `TrackerAvatarAnimation.idleRestFrameNames`; fidgets and effects are left out) is read from its PNGs once (`TrackerAvatarSprites.restExtent`, warmed
-  off the main thread at launch by `DashboardFigureLibrary.warm()`, measured on the spot if the page shows first), as how far it reaches left and right of its body
-  column (`body_column`, the same anchor the tracker centres on) and up from its sole. The slot is twice the longest reach either side of the body, so a figure
-  centred on its body never leaves it (a staff on one side widens the slot, never shifts the body: the necromancer's sets the width, 150), and as tall as the tallest
-  figure, each rounded up to 5. The entries beside the figure take the rest of the pane's content width beside the slot and `DashboardLayout.logFigureGap` (20, the design's). Every figure
-  is centred on its body in the slot with its soles on the Log's bottom edge. The figure is a `TrackerAvatar` (the avatar's
+  so at 1 pt a familiar draws twice the tracker's Small familiar (the tracker's own familiar size is unchanged). On a 2x display the only crisp
+  steps are 0.5 pt (1 backing pixel) and 1 pt (2). *The slot is the figure's own* (decided 2026-12-11, the v6 design: the entries are set in by the figure's width, not a fixed one): each class's figure and each familiar has a slot of its own, so a class with a staff sets
+  the entries in further than one without, and the inset never moves with a pose. Core measures nothing itself: each art set's figure is read from the PNGs of **all** its frames once (`TrackerAvatarAnimation.figureFrames`: the idle's rest frames and every
+  pose's loop, enter, finish and once frames of the character track; fidgets and effects are left out), as how far it reaches left and right of its body column (`body_column`, the same anchor the tracker
+  centres on) and up from its sole, the furthest each way and the tallest over the frames (`TrackerAvatarSprites.figureExtent`, warmed off the main thread at launch by `DashboardFigureLibrary.warm()`, measured on the spot if the page shows first).
+  `DashboardFigureSlot.fitting` (Core, tested) makes the slot: its width runs from the figure's leftmost to its rightmost opaque pixel and its height is the tallest frame, each rounded up to 5; the figure's box is centred on its
+  body column, so a figure with a staff on one side reaches into the slot's left by the difference of its two sides (`figureOffset`). The entries beside the figure take the rest of the pane's content width beside the slot and
+  `DashboardLayout.logFigureGap` (20: the design's inset is about 86 in all). Every figure stands with its soles on the Log's bottom edge. The figure is a `TrackerAvatar` (the avatar's
   `CAKeyframeAnimation` rigs over the tracker's decoded frames in `TrackerAvatarLibrary.sprites`: a selection swaps the sprites in place, so a class decodes once), takes no clicks, and
   its effects and fidgets draw past the slot unclipped; Reduce Motion is honoured as in the tracker. *It costs nothing while the page is hidden*: the view reads `pageVisibility`,
   `TrackerAvatarView.isPaused` stops its animations and blink, and `TrackerAvatarStage.stop()` drops the timer, the director's queue and the detector's baseline; showing the page feeds the stage
@@ -238,7 +238,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   *The figure in the Log* (v6 design, 2026-12-11; `DashboardLogFloatLayout`, Core `DashboardLogFloat`, tested): the selected session's figure stands at the bottom left of the Log's content, its feet on the Log's bottom, and
   the entries level with it are set in to its right (the slot's width and `logFigureGap`), as text runs round a float: counting from the newest up, an entry is set in while any of it lies at or below the figure's top (it is set in whole, and
   its height is the set-in one); the older entries above run the full width. It is part of the content, so scrolling up takes the figure away with the entries beside it and no entry ever slides under it, and which entries are set in
-  never changes with the scroll. The Log is as tall as its entries or the figure, whichever is taller. The slot is the fixed one (above), so the inset is the same for every class. The figure is a view of the Log, so it is made again with a selection
+  never changes with the scroll. The Log is as tall as its entries or the figure, whichever is taller. The slot is the figure's own (above), so the inset is stable per class and never changes with a pose. The figure is a view of the Log, so it is made again with a selection
   (the Log is keyed by session) but not when the skeleton gives way to the entries.
   Another session opens at its bottom (the pane's `.id`). Pointer and trackpad only: the pane's keys (`DashboardPaneScroller`) move the outer column. It scrolls only
   through the entries held (the conversation read's `limit`, `DashboardChat.maxItems`, 20, and the worker's `workerLineLimit`); there is no paging. The Dashboard sets

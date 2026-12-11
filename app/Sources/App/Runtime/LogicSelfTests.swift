@@ -3199,22 +3199,19 @@ enum LogicSelfTests {
         try expect(!play([working, reportedThird], attached: "qm-f", seconds: 5), "a familiar plays no cue")
         stage.stop()
 
-        // Every familiar draws at the master's pixel and still stands inside the slot the masters set: 150 x 180 at 1 pt to an art pixel.
+        // Every figure has a slot of its own, from its widest and tallest frame: it fits the idle's frame, and a class and its familiar
+        // draw at the master's pixel, so a familiar's slot is no wider than its art.
         for scale in [CGFloat(1), 2] {
-            let pixel = Double(DashboardFigureLibrary.pixelPoints(displayScale: scale))
-            let slot = DashboardFigureLibrary.slot(displayScale: scale)
-            let masters = TrackerAvatarLibrary.sprites.filter { $0.key.kind == .master }.compactMap(\.value.restExtent)
-            let masterSlot = DashboardFigureSlot.fitting(
-                masters: masters.dropFirst().reduce(masters.first) { total, next in total?.union(next) }, masterPixel: pixel,
-                familiars: nil, familiarPixel: pixel, step: Double(Space.row)
-            )
-            try expect(slot == masterSlot, "the familiars should not widen the slot the masters set at \(scale)x: \(slot) against \(masterSlot)")
-            for (key, sprites) in TrackerAvatarLibrary.sprites where key.kind == .familiar {
-                guard let extent = sprites.restExtent else {
+            for (key, sprites) in TrackerAvatarLibrary.sprites {
+                guard let extent = sprites.figureExtent else {
                     continue
                 }
-                try expect(Double(2 * extent.halfWidth) * pixel <= slot.width && Double(extent.height) * pixel <= slot.height,
-                           "the \(key.classID) familiar (\(2 * extent.halfWidth) x \(extent.height) art pixels) should fit the \(slot.width) x \(slot.height) slot at \(scale)x")
+                let slot = DashboardFigureLibrary.slot(for: key, displayScale: scale)
+                let figurePixel = Double(DashboardFigureLibrary.pixelPoints(for: key.kind, displayScale: scale))
+                try expect(slot.width >= Double(extent.left + extent.right) * figurePixel && slot.height >= Double(extent.height) * figurePixel,
+                           "the \(key.classID) \(key.kind) (\(extent)) should fit its \(slot) slot at \(scale)x")
+                try expect(slot.width > 0 && slot.width <= Double(DashboardLayout.paneContentWidth) / 2,
+                           "the \(key.classID) \(key.kind)'s slot should leave the entries room beside it, got \(slot) at \(scale)x")
             }
         }
         try expect(DashboardFigureLibrary.pixelPoints(displayScale: 2) == 1, "the figure's pixel is 1 pt on a 2x display, 2 backing pixels")

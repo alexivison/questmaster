@@ -608,27 +608,24 @@ final class TrackerAvatarSprites {
     /// are, because a designed familiar's company drop and its name tag ask for them on every tracker refresh.
     lazy var restRows: ClosedRange<Int>? = idleFrame(1).flatMap { Self.opaqueRows(of: $0) }
 
-    /// How far the figure at rest reaches about its body column and above its sole, over every frame it rests on (`idleRestFrameNames`), in
-    /// art pixels: what the Battle Report's figure slot is sized from. Read once, from the files; the frames are decoded and dropped, so
-    /// measuring every class does not fill the shared cache. Nil while the idle has no art.
-    lazy var restExtent: DashboardFigureExtent? = Self.measureRestExtent(animation: animation, folder: folder)
+    /// How far the figure reaches about its body column and above its sole, over every frame of it (`TrackerAvatarAnimation.figureFrames`:
+    /// the idle's and each pose's, not the fidgets' or the effects'), in art pixels: what the Battle Report's figure slot is sized from. Read once,
+    /// from the files; the frames are decoded and dropped, so measuring every class does not fill the shared cache. Nil while the idle has no art.
+    lazy var figureExtent: DashboardFigureExtent? = Self.measureFigureExtent(animation: animation, folder: folder)
 
-    /// What `measureRestExtent` reads, for a caller that measures off the main thread.
-    var restMeasurementSource: (animation: TrackerAvatarAnimation, folder: URL) {
+    /// What `measureFigureExtent` reads, for a caller that measures off the main thread.
+    var figureMeasurementSource: (animation: TrackerAvatarAnimation, folder: URL) {
         (animation, folder)
     }
 
-    nonisolated static func measureRestExtent(animation: TrackerAvatarAnimation, folder: URL) -> DashboardFigureExtent? {
-        guard let placement = animation.animation(for: .idle) else {
-            return nil
-        }
+    nonisolated static func measureFigureExtent(animation: TrackerAvatarAnimation, folder: URL) -> DashboardFigureExtent? {
         var extent: DashboardFigureExtent?
-        for name in animation.idleRestFrameNames {
-            guard let image = decodeFrame(at: folder.appendingPathComponent("\(name).png")),
+        for placed in animation.figureFrames {
+            guard let image = decodeFrame(at: folder.appendingPathComponent("\(placed.name).png")),
                   let columns = opaqueColumns(of: image), let rows = opaqueRows(of: image) else {
                 continue
             }
-            let frame = DashboardFigureExtent(columns: columns, rows: rows, bodyColumn: placement.bodyColumn, footRow: placement.footRow)
+            let frame = DashboardFigureExtent(columns: columns, rows: rows, bodyColumn: placed.bodyColumn, footRow: placed.footRow)
             extent = extent.map { $0.union(frame) } ?? frame
         }
         return extent

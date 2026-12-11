@@ -92,7 +92,7 @@ enum DashboardLayout {
     /// right corner, and the status line's room. The field's bottom strip (inside its border, no fill) is the quill's own row, so the text
     /// never runs under it: the quill's height and its inset above and below. `composeBottomInset` is the room below the field, past the
     /// pane's own padding: the design leaves 25 from the field's bottom edge to the frame's (the pane's inset gives 20).
-    static let composeHeight: CGFloat = 120
+    static let composeHeight: CGFloat = 90
     static let composeSpacing = Space.row
     /// The quill's inset from the field's right edge, and above and below it (the strip is the quill's height and twice the latter).
     static let composeSendInset = Space.item

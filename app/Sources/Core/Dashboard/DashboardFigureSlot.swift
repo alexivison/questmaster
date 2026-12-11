@@ -36,31 +36,37 @@ public struct DashboardFigureExtent: Equatable, Sendable {
     public var halfWidth: Int { max(left, right, 0) }
 }
 
-/// The figure at the bottom left of the Battle Report's Log: one slot for every class, so the room the entries beside it leave never changes when the
-/// selection does. It is as wide as the widest idle figure standing centred on its body, and as tall as the tallest, each rounded up
-/// to a whole `step`. A figure's soles stand on the slot's bottom edge, which is the Log's bottom.
+/// The figure at the bottom left of the Battle Report's Log: one slot per class (and per familiar), from the figure's own reach over all its
+/// frames, so the entries set in beside it are set in by the same amount whatever pose it takes. It is as wide as the figure from its leftmost
+/// to its rightmost opaque pixel and as tall as its tallest frame, each rounded up to a whole `step`. A figure's soles stand on the slot's bottom edge, which is
+/// the Log's bottom.
 public struct DashboardFigureSlot: Equatable, Sendable {
+    /// The room the figure takes in the Log: its span from its leftmost to its rightmost opaque pixel, and its tallest frame, each rounded up.
     public let width: Double
     public let height: Double
+    /// The box the figure is drawn in, centred on its body column (`TrackerAvatar` puts the body column on the box's centre line), and where its
+    /// left edge stands relative to the slot's: at most zero, since the figure's short side is narrower than its long one.
+    public let figureWidth: Double
+    public let figureOffset: Double
 
-    public init(width: Double, height: Double) {
+    public init(width: Double, height: Double, figureWidth: Double? = nil, figureOffset: Double = 0) {
         self.width = width
         self.height = height
+        self.figureWidth = figureWidth ?? width
+        self.figureOffset = figureOffset
     }
 
-    /// The slot for the reach of the masters' idle figures and the familiars' (the art that can show), each drawn at its own
-    /// `pixel` points per art pixel; nil for a kind with no art.
-    public static func fitting(
-        masters: DashboardFigureExtent?, masterPixel: Double,
-        familiars: DashboardFigureExtent?, familiarPixel: Double,
-        step: Double
-    ) -> DashboardFigureSlot {
-        let kinds = [(masters, masterPixel), (familiars, familiarPixel)].compactMap { extent, pixel in
-            extent.map { (width: Double(2 * $0.halfWidth) * pixel, height: Double($0.height) * pixel) }
-        }
+    /// The slot for one figure's reach (`extent`, over all its frames), drawn at `pixel` points to an art pixel: as wide as the figure is from
+    /// its leftmost to its rightmost pixel (so the entries beside it are set in by what it needs and no more) and as tall as its tallest frame,
+    /// each rounded up to `step`. Its box stands on the body column, so a figure with a staff on one side reaches into the slot's left by
+    /// the difference of its two sides.
+    public static func fitting(extent: DashboardFigureExtent, pixel: Double, step: Double) -> DashboardFigureSlot {
+        let box = roundedUp(Double(2 * extent.halfWidth) * pixel, to: step)
         return DashboardFigureSlot(
-            width: roundedUp(kinds.map(\.width).max() ?? 0, to: step),
-            height: roundedUp(kinds.map(\.height).max() ?? 0, to: step)
+            width: roundedUp(Double(extent.left + extent.right) * pixel, to: step),
+            height: roundedUp(Double(extent.height) * pixel, to: step),
+            figureWidth: box,
+            figureOffset: Double(extent.left) * pixel - box / 2
         )
     }
 

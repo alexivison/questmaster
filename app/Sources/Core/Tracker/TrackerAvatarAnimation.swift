@@ -378,6 +378,20 @@ public enum TrackerAvatarArtKind: Hashable, Sendable {
     }
 }
 
+/// One art file of a figure and the body column and foot row it is placed by.
+public struct TrackerAvatarFigureFrame: Hashable, Sendable {
+    /// The file's name without the extension.
+    public let name: String
+    public let bodyColumn: Int
+    public let footRow: Int
+
+    public init(name: String, bodyColumn: Int, footRow: Int) {
+        self.name = name
+        self.bodyColumn = bodyColumn
+        self.footRow = footRow
+    }
+}
+
 public struct TrackerAvatarAnimation: Equatable, Sendable {
     /// The only `version` this build reads.
     public static let supportedVersion = 1
@@ -451,6 +465,29 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         }
         var seen: Set<String> = []
         return names.filter { seen.insert($0).inserted }
+    }
+
+    /// Every frame of the figure itself, with the placement it is drawn at: the idle's still and breathing frames and each pose's character
+    /// frames (its loop, enter, finish and once blocks), each once. Fidget frames and effect layers are left out: they draw past the figure.
+    /// What the Battle Report's figure measures its width and height from, so they hold for every pose it can take.
+    public var figureFrames: [TrackerAvatarFigureFrame] {
+        var seen: Set<TrackerAvatarFigureFrame> = []
+        var frames: [TrackerAvatarFigureFrame] = []
+        func add(_ name: String, _ placement: TrackerAvatarPoseAnimation) {
+            let frame = TrackerAvatarFigureFrame(name: name, bodyColumn: placement.bodyColumn, footRow: placement.footRow)
+            if seen.insert(frame).inserted {
+                frames.append(frame)
+            }
+        }
+        if let idle = poses[.idle] {
+            idleRestFrameNames.forEach { add($0, idle) }
+        }
+        for (pose, placement) in poses.sorted(by: { $0.key.resourceName < $1.key.resourceName }) {
+            for block in [placement.loop, placement.enter, placement.finish, placement.once].compactMap({ $0 }) {
+                block.character.steps.forEach { add("\(pose.resourceName)-f\($0.frame)", placement) }
+            }
+        }
+        return frames
     }
 
     /// How long a one-shot plays: its `once` block's length. Zero for a pose that doesn't play once.

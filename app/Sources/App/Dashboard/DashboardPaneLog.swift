@@ -6,13 +6,13 @@ private struct DashboardLogFigureKey: LayoutValueKey {
 }
 
 /// The Log's layout (`DashboardLogFloat`): its entries stand one above the other, the newest on the Log's bottom, and the figure stands at the
-/// bottom left with its feet on that bottom. The entries level with the figure are set in to its right (its width and `gap`); the older ones
-/// above its top run the whole width. An entry's height depends on its width, so the layout measures each from the newest up as the rule asks.
-/// The figure is the child marked `isFigure`; with `figure` zero (no art) nothing is set in. The layout is as tall as the entries, or as the
+/// bottom left with its feet on that bottom. The entries level with the figure are set in to its right (its own width and `gap`); the older
+/// ones above its top run the whole width. An entry's height depends on its width, so the layout measures each from the newest up as the rule asks.
+/// The figure is the child marked `logFigure()`; with `figure` empty (no art) nothing is set in. The layout is as tall as the entries, or as the
 /// figure when they are shorter.
 struct DashboardLogFloatLayout: Layout {
-    /// The figure's slot: where it stands is its bottom left, whatever the figure draws in it.
-    var figure: CGSize
+    /// The figure's slot: its own width and height, standing at the Log's bottom left. The figure's box may reach left of it by `figureOffset`.
+    var figure: DashboardFigureSlot
     var gap: CGFloat
     var spacing: CGFloat
 
@@ -31,7 +31,7 @@ struct DashboardLogFloatLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let width = proposal.width ?? DashboardLayout.paneContentWidth
         resolve(width: width, subviews: subviews, cache: &cache)
-        return CGSize(width: width, height: max(cache.total, figure.height))
+        return CGSize(width: width, height: max(cache.total, CGFloat(figure.height)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
@@ -41,15 +41,15 @@ struct DashboardLogFloatLayout: Layout {
         for subview in subviews.reversed() {
             if subview[DashboardLogFigureKey.self] {
                 subview.place(
-                    at: CGPoint(x: bounds.minX, y: bounds.maxY - figure.height), anchor: .topLeading,
-                    proposal: ProposedViewSize(figure)
+                    at: CGPoint(x: bounds.minX + CGFloat(figure.figureOffset), y: bounds.maxY - CGFloat(figure.height)), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: CGFloat(figure.figureWidth), height: CGFloat(figure.height))
                 )
                 continue
             }
             entry -= 1
             let height = cache.heights[entry]
             y -= height
-            let inset = cache.insets[entry] ? figure.width + gap : 0
+            let inset = cache.insets[entry] ? CGFloat(figure.width) + gap : 0
             subview.place(
                 at: CGPoint(x: bounds.minX + inset, y: y), anchor: .topLeading,
                 proposal: ProposedViewSize(width: bounds.width - inset, height: height)
@@ -68,12 +68,12 @@ struct DashboardLogFloatLayout: Layout {
             if let known = measured[index]?[inset] {
                 return known
             }
-            let room = inset ? width - figure.width - gap : width
+            let room = inset ? width - CGFloat(figure.width) - gap : width
             let value = entries[index].sizeThatFits(ProposedViewSize(width: room, height: nil)).height
             measured[index, default: [:]][inset] = value
             return value
         }
-        let insets = DashboardLogFloat.insets(count: entries.count, figureHeight: Double(figure.height), spacing: Double(spacing)) { index, inset in
+        let insets = DashboardLogFloat.insets(count: entries.count, figureHeight: figure.height, spacing: Double(spacing)) { index, inset in
             Double(height(index, inset: inset))
         }
         let heights = entries.indices.map { height($0, inset: insets[$0]) }
@@ -138,7 +138,7 @@ struct DashboardPaneLog: View {
         let stepped = content.isChat && showsAll
         DashboardLogArea(revision: stepped ? 1 : 0, trimCount: stepped ? 1 : 0) { room in
             DashboardLogFloatLayout(
-                figure: figure.map { CGSize(width: $0.slot.width, height: $0.slot.height) } ?? .zero,
+                figure: figure?.slot ?? DashboardFigureSlot(width: 0, height: 0),
                 gap: DashboardLayout.logFigureGap, spacing: spacing
             ) {
                 if let figure, figure.slot.width > 0 {
@@ -189,7 +189,7 @@ struct DashboardPaneLog: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         case .skeleton(let isChat):
-            DashboardLogSkeleton(isChat: isChat, barLimit: figure.map { DashboardLayout.paneContentWidth - $0.slot.width - DashboardLayout.logFigureGap })
+            DashboardLogSkeleton(isChat: isChat, barLimit: figure.map { DashboardLayout.paneContentWidth - CGFloat($0.slot.width) - DashboardLayout.logFigureGap })
         case .empty:
             EmptyView()
         }
