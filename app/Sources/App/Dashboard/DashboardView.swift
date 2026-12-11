@@ -651,42 +651,25 @@ struct DashboardListView: View {
     }
 
     var body: some View {
-        let items = page.items
         let entries = page.entries
         let cursorGroupID = entries.first { $0.id == navigator.cursorID }?.groupID
         let ends = Self.groupEnds(of: navigator.cursorID, in: entries)
         ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
             // The rows are the stack's own children.
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(items) { item in
-                    let lit = DashboardLook.groupIsLit(containsCursor: item.groupID == cursorGroupID, modalDrawn: modalDrawn)
-                    switch item {
-                    case .row(let entry):
-                        DashboardRowView(
-                            entry: entry,
-                            isCursor: navigator.isRowCursor(entry.id),
-                            groupLit: lit,
-                            areaFocused: areaFocused,
-                            listWidth: listWidth,
-                            scroller: scroller,
-                            onClick: onClick,
-                            onEditSession: onEditSession,
-                            onOpenPullRequest: onOpenPullRequest
-                        )
-                        .equatable()
-                    case .quiet(let line):
-                        DashboardQuietLineView(
-                            line: line,
-                            cursorID: line.chips.first { navigator.isRowCursor($0.id) }?.id,
-                            groupLit: lit,
-                            areaFocused: areaFocused,
-                            listWidth: listWidth,
-                            scroller: scroller,
-                            onClick: onClick,
-                            onEditSession: onEditSession
-                        )
-                        .equatable()
-                    }
+                ForEach(entries) { entry in
+                    DashboardRowView(
+                        entry: entry,
+                        isCursor: navigator.isRowCursor(entry.id),
+                        groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: modalDrawn),
+                        areaFocused: areaFocused,
+                        listWidth: listWidth,
+                        scroller: scroller,
+                        onClick: onClick,
+                        onEditSession: onEditSession,
+                        onOpenPullRequest: onOpenPullRequest
+                    )
+                    .equatable()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)

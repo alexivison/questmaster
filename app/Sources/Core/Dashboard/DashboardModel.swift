@@ -50,9 +50,6 @@ public struct DashboardRow: Equatable, Identifiable {
 
     public var id: String { session.id }
 
-    /// A worker that folds into its group's quiet line: done, idle or stopped (`DashboardRowFold`). Never a master.
-    public var isFolded: Bool { kind == .worker && DashboardRowFold.folds(status.kind) }
-
     /// The pull request column the row draws: a line for each pull request the session owns (its own watch, master's or worker's alike).
     public var pullRequestColumn: DashboardPullRequestColumn {
         DashboardPullRequestColumn(rows: pullRequests)
@@ -164,13 +161,8 @@ public struct DashboardGroup: Equatable, Identifiable {
         self.workers = workers
     }
 
-    /// The workers that keep a full row (working, blocked, errored, needing input), in the tracker's order.
-    public var fullWorkers: [DashboardRow] { workers.filter { !$0.isFolded } }
-    /// The workers that fold into the group's quiet line (done, idle, stopped), in the tracker's order.
-    public var foldedWorkers: [DashboardRow] { workers.filter(\.isFolded) }
-
-    /// Every row in the order the list stands and the cursor walks: the master, the full worker rows, then the folded workers' chips.
-    public var rows: [DashboardRow] { [master] + fullWorkers + foldedWorkers }
+    /// Every row in the order the list stands and the cursor walks: the master, then each of its workers (whatever its status) in the tracker's order.
+    public var rows: [DashboardRow] { [master] + workers }
 
     /// Every pull request of the group, the master's and its workers', in the Watcher's sort order, each tagged with the session whose it is
     /// (its title and agent, as the Watcher tags a master's rows with the worker that watches them). The pane lists these.
@@ -192,7 +184,7 @@ public struct DashboardRowEntry: Equatable, Identifiable {
     public let groupID: String
     public let isFirstInGroup: Bool
     public let isLastInGroup: Bool
-    /// How many workers the group lists, folded ones included: a master's header shows it.
+    /// How many workers the group lists: a master's header shows it.
     public let workerCount: Int
 
     public var id: String { row.id }
@@ -211,39 +203,6 @@ public struct DashboardRowEntry: Equatable, Identifiable {
         self.isFirstInGroup = isFirstInGroup
         self.isLastInGroup = isLastInGroup
         self.workerCount = workerCount
-    }
-}
-
-/// A group's folded workers, drawn as one line of chips under its last full row. Each chip is a stop of the cursor (an entry of the page).
-public struct DashboardQuietLine: Equatable, Identifiable {
-    public let groupID: String
-    public let chips: [DashboardRowEntry]
-
-    public var id: String { "quiet-" + groupID }
-
-    /// Whether the two lines draw the same (each chip's entry, `DashboardRowEntry.drawsSameAs`).
-    public func drawsSameAs(_ other: DashboardQuietLine) -> Bool {
-        groupID == other.groupID && chips.count == other.chips.count && zip(chips, other.chips).allSatisfy { $0.drawsSameAs($1) }
-    }
-}
-
-/// What the list draws, top to bottom: a row of a master or a full worker, or a group's quiet line.
-public enum DashboardListItem: Equatable, Identifiable {
-    case row(DashboardRowEntry)
-    case quiet(DashboardQuietLine)
-
-    public var id: String {
-        switch self {
-        case .row(let entry): entry.id
-        case .quiet(let line): line.id
-        }
-    }
-
-    public var groupID: String {
-        switch self {
-        case .row(let entry): entry.groupID
-        case .quiet(let line): line.groupID
-        }
     }
 }
 
@@ -268,20 +227,7 @@ public struct DashboardPage: Equatable {
     public var navRows: [DashboardNavRow] {
         groups.flatMap { group in group.rows.map { DashboardNavRow(id: $0.id, isMaster: $0.kind == .master, groupID: group.id) } }
     }
-    /// What the list draws: each group's master row, its full workers' rows, then its quiet line when it has folded workers. A group's first
-    /// item is its master's row.
-    public var items: [DashboardListItem] {
-        let entries = entries
-        return groups.flatMap { group -> [DashboardListItem] in
-            let own = entries.filter { $0.groupID == group.id }
-            let chips = own.filter(\.row.isFolded)
-            return own.filter { !$0.row.isFolded }.map(DashboardListItem.row)
-                + (chips.isEmpty ? [] : [.quiet(DashboardQuietLine(groupID: group.id, chips: chips))])
-        }
-    }
-
-    /// The rows in page order (a group's master, its full workers, then its folded workers), each with its group's name and place in it:
-    /// the cursor's stops.
+    /// The rows in page order (a group's master, then its workers), each with its group's name and place in it: what the list draws and the cursor's stops.
     public var entries: [DashboardRowEntry] {
         groups.flatMap { group in
             group.rows.enumerated().map { index, row in
@@ -332,12 +278,10 @@ public enum DashboardModel {
             let groupColor = DashboardGroupColor(master: master, repo: repo)
             let workerRows = (workersByMaster[master.id] ?? []).map { worker -> DashboardRow in
                 let pulls = pullRows(for: worker)
-                let folds = DashboardRowFold.folds(TrackerStatusClassifier.classify(worker).kind)
                 return DashboardRow(
                     session: worker,
                     kind: .worker,
-                    // A folded worker draws a chip, not its log.
-                    lines: folds ? [] : Array((workerLines[worker.id] ?? []).suffix(workerEntryLimit)),
+                    lines: Array((workerLines[worker.id] ?? []).suffix(workerEntryLimit)),
                     runtime: runtime(of: worker),
                     pullRequests: pulls,
                     groupColor: groupColor

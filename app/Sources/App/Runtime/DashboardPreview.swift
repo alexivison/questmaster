@@ -125,7 +125,7 @@ extension RenderPreview {
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, _ pulls: [PullRequestDisplayRow]) -> DashboardRow {
             DashboardRow(
                 session: session, kind: kind,
-                lines: kind == .master || DashboardRowFold.folds(TrackerStatusClassifier.classify(session).kind) ? [] : Array(rowFeed(session.id).suffix(DashboardModel.workerEntryLimit)),
+                lines: kind == .master ? [] : Array(rowFeed(session.id).suffix(DashboardModel.workerEntryLimit)),
                 message: kind == .master ? DashboardPlainText.strip(session.lastMessage?.text ?? session.narration) : "",
                 messageIsFinal: session.lastMessage?.isFinal ?? false,
                 runtime: [session.model, session.reasoningEffort], pullRequests: pulls,
@@ -307,24 +307,15 @@ extension RenderPreview {
         let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown)
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
-            ForEach(page.items) { item in
-                let lit = DashboardLook.groupIsLit(containsCursor: item.groupID == cursorGroupID, modalDrawn: false)
-                switch item {
-                case .row(let entry):
-                    DashboardRowView(
-                        entry: entry,
-                        isCursor: entry.id == cursorRowID,
-                        groupLit: lit, areaFocused: !keysInMessageField,
-                        listWidth: listWidth,
-                        previewHovered: entry.id == hoveredRowID,
-                        onClick: { _, _ in }
-                    )
-                case .quiet(let line):
-                    DashboardQuietLineView(
-                        line: line, cursorID: line.chips.first { $0.id == cursorRowID }?.id, groupLit: lit, areaFocused: !keysInMessageField,
-                        listWidth: listWidth, previewHoveredID: line.chips.first { $0.id == hoveredRowID }?.id, onClick: { _, _ in }
-                    )
-                }
+            ForEach(page.entries) { entry in
+                DashboardRowView(
+                    entry: entry,
+                    isCursor: entry.id == cursorRowID,
+                    groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
+                    listWidth: listWidth,
+                    previewHovered: entry.id == hoveredRowID,
+                    onClick: { _, _ in }
+                )
             }
         }
         .fixedSize(horizontal: false, vertical: true)
