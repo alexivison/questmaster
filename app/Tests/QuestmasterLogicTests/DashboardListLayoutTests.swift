@@ -1,15 +1,14 @@
 import Foundation
 import QuestmasterCore
 
-/// The Battle Report list's layout decisions: which workers fold into a group's quiet line, the order the list and the cursor walk (the master,
-/// the full worker rows, then the folded workers' chips), the pull request lines a row draws, and what makes a row draw again.
+/// The Battle Report list's layout decisions: the order the list and the cursor walk (a master, then every one of its workers in the tracker's
+/// order, whatever its status), the pull request lines a row draws, and what makes a row draw again.
 struct DashboardListLayoutTests {
     static func run() {
-        foldedStatusesAreDoneIdleAndStopped()
-        aGroupStandsMasterFullWorkersThenChips()
-        theCursorWalksFullRowsThenChipsInOrder()
-        aChipIsAStopLikeAnyRow()
-        aChipTakesTheSessionKeysAndRecoversLikeAWorkerRow()
+        aGroupStandsMasterThenEveryWorkerInTheTrackersOrder()
+        theCursorWalksEveryRowInOrder()
+        aDoneWorkerTakesTheSessionKeysAndRecoversLikeAnyRow()
+        aDoneWorkerIsAStopLikeAnyRow()
         aRowDrawsALineForEachPullRequestItWatches()
         aColumnCutsAtFiveLinesWithAMoreLine()
         chipsCountAMastersGroupAndAWorkersOwn()
@@ -18,24 +17,7 @@ struct DashboardListLayoutTests {
         print("DashboardListLayoutTests: all tests passed")
     }
 
-    private static func foldedStatusesAreDoneIdleAndStopped() {
-        for (kind, folds) in [(TrackerStatusKind.done, true), (.idle, true), (.stopped, true), (.working, false), (.blocked, false), (.error, false), (.needsInput, false)] {
-            expect(DashboardRowFold.folds(kind) == folds, "\(kind) \(folds ? "folds" : "keeps its row")")
-        }
-        // A working worker in a TUI is working: the mode does not matter.
-        let tui = TrackerSession(id: "w", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m", mode: "tui")
-        expect(!DashboardRow(session: tui, kind: .worker, runtime: [], pullRequests: []).isFolded, "a working TUI worker keeps its row")
-        var stopped = tui
-        stopped.state = "stopped"
-        stopped.lifecycle = "stopped"
-        expect(DashboardRow(session: stopped, kind: .worker, runtime: [], pullRequests: []).isFolded, "a stopped worker folds")
-        var waiting = tui
-        waiting.state = "needs-input"
-        expect(!DashboardRow(session: waiting, kind: .worker, runtime: [], pullRequests: []).isFolded, "a worker that needs input keeps its row")
-        expect(!DashboardRow(session: stopped, kind: .master, runtime: [], pullRequests: []).isFolded, "a master never folds")
-    }
-
-    /// m1 has workers a (done), b (working), c (idle), d (blocked): the rows are m1, b, d, then the chips a and c.
+    /// m1 has workers a (done), b (working), c (idle), d (blocked): every one has its row, in the tracker's order.
     private static func page(states: [String] = ["done", "working", "idle", "blocked"], extra: [TrackerSession] = [], pulls: [PullRequestRow] = []) -> DashboardPage {
         var sessions = [TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")]
         for (index, state) in states.enumerated() {
@@ -45,28 +27,16 @@ struct DashboardListLayoutTests {
         return DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: sessions)], pullRequests: pulls, workerLines: [:])
     }
 
-    private static func aGroupStandsMasterFullWorkersThenChips() {
+    private static func aGroupStandsMasterThenEveryWorkerInTheTrackersOrder() {
         let page = page()
         let group = page.groups[0]
-        expect(group.rows.map(\.id) == ["m1", "m1-b", "m1-d", "m1-a", "m1-c"], "the group's order is the master, the full rows, then the chips, got \(group.rows.map(\.id))")
-        expect(group.fullWorkers.map(\.id) == ["m1-b", "m1-d"] && group.foldedWorkers.map(\.id) == ["m1-a", "m1-c"], "the workers split by status, in the tracker's order")
-        let items = page.items
-        expect(items.map(\.id) == ["m1", "m1-b", "m1-d", "quiet-m1"], "the list draws the rows, then the quiet line, got \(items.map(\.id))")
-        guard case .quiet(let line) = items[3] else {
-            return expect(false, "the last item is the quiet line")
-        }
-        expect(line.chips.map(\.id) == ["m1-a", "m1-c"], "the line holds the chips in order")
+        expect(group.rows.map(\.id) == ["m1", "m1-a", "m1-b", "m1-c", "m1-d"], "the group's order is the master, then every worker as the tracker lists them, got \(group.rows.map(\.id))")
         let entries = page.entries
-        expect(entries.map(\.id) == ["m1", "m1-b", "m1-d", "m1-a", "m1-c"], "the cursor's stops are the same order")
-        expect(entries.map(\.isFirstInGroup) == [true, false, false, false, false] && entries.map(\.isLastInGroup) == [false, false, false, false, true], "the last stop of the group is its last chip, so the last full row is not the panel's end")
-        expect(entries.allSatisfy { $0.workerCount == 4 }, "the master's count includes the folded workers")
-        expect(!DashboardPage(groups: [page.groups[0]]).items.isEmpty, "a page holds its items")
-        let noQuiet = self.page(states: ["working"])
-        expect(noQuiet.items.map(\.id) == ["m1", "m1-a"], "a group with nothing folded has no quiet line")
-        let allQuiet = self.page(states: ["done", "idle"])
-        expect(allQuiet.items.map(\.id) == ["m1", "quiet-m1"], "a group whose workers all fold is its master and the line")
-        let lonely = self.page(states: [])
-        expect(lonely.items.map(\.id) == ["m1"], "a master with no workers is a row alone")
+        expect(entries.map(\.id) == ["m1", "m1-a", "m1-b", "m1-c", "m1-d"], "the list draws a row for each, in the same order the cursor walks")
+        expect(entries.map(\.isFirstInGroup) == [true, false, false, false, false] && entries.map(\.isLastInGroup) == [false, false, false, false, true], "the group's panel ends on its last worker")
+        expect(entries.allSatisfy { $0.workerCount == 4 }, "the master's count includes every worker")
+        expect(self.page(states: ["done", "idle"]).entries.map(\.id) == ["m1", "m1-a", "m1-b"], "a group whose workers are all done or idle lists them all")
+        expect(self.page(states: []).entries.map(\.id) == ["m1"], "a master with no workers is a row alone")
     }
 
     private static func navigator(for page: DashboardPage) -> DashboardNavigator {
@@ -79,67 +49,63 @@ struct DashboardListLayoutTests {
         Keymap.KeyPress(keyCode: 0, character: String(c), modifiers: [])
     }
 
-    private static func theCursorWalksFullRowsThenChipsInOrder() {
+    private static func theCursorWalksEveryRowInOrder() {
         let page = page(extra: [TrackerSession(id: "m2", title: "m2", repoName: "A", agent: "claude", role: "master", state: "idle")])
         let nav = navigator(for: page)
         expect(nav.cursorID == "m1", "the cursor starts on the first master")
         _ = nav.handle(key("l"))
-        expect(nav.cursorID == "m1-b", "l goes to the group's first full worker, not a chip, got \(nav.cursorID ?? "nil")")
+        expect(nav.cursorID == "m1-a", "l goes to the group's first worker, whatever its status, got \(nav.cursorID ?? "nil")")
         var walked: [String] = []
         for _ in 0..<4 {
             _ = nav.handle(key("j"))
             walked.append(nav.cursorID ?? "nil")
         }
-        expect(walked == ["m1-d", "m1-a", "m1-c", "m2"], "j walks the full rows, then the chips, then the next master, got \(walked)")
+        expect(walked == ["m1-b", "m1-c", "m1-d", "m2"], "j walks the workers in order, then the next master, got \(walked)")
         nav.select("m1-c")
         _ = nav.handle(key("k"))
-        expect(nav.cursorID == "m1-a", "k steps back along the chips")
-        _ = nav.handle(key("k"))
-        expect(nav.cursorID == "m1-d", "and from the first chip to the last full row")
+        expect(nav.cursorID == "m1-b", "k steps back along the workers")
         nav.select("m1-a")
+        _ = nav.handle(key("k"))
+        expect(nav.cursorID == "m1", "k from the first worker goes to its master")
+        nav.select("m1-c")
         _ = nav.handle(key("h"))
-        expect(nav.cursorID == "m1", "h from a chip goes back to its master")
-        // A group of chips only: l goes to its first chip.
-        let chipsOnly = navigator(for: self.page(states: ["done", "idle"]))
-        _ = chipsOnly.handle(key("l"))
-        expect(chipsOnly.cursorID == "m1-a", "l into a group of chips only lands on the first chip")
+        expect(nav.cursorID == "m1", "h from an idle worker goes back to its master")
     }
 
-    /// A chip's worker is a target of `e`, `E`, `d` and `y`, and a deleted chip's worker hands the cursor to the next chip, else the master.
-    private static func aChipTakesTheSessionKeysAndRecoversLikeAWorkerRow() {
+    /// A done or idle worker is a target of `e`, `E`, `d` and `y` like any row, and a deleted worker's row hands the cursor to the next worker, else the master.
+    private static func aDoneWorkerTakesTheSessionKeysAndRecoversLikeAnyRow() {
         let page = page()
         let nav = navigator(for: page)
         nav.select("m1-a")
-        expect(nav.handle(Keymap.KeyPress(keyCode: 14, character: "e", modifiers: [])) == .sessionAction(.edit, "m1-a"), "e edits a chip's worker")
-        expect(nav.handle(Keymap.KeyPress(keyCode: 2, character: "d", modifiers: [])) == .sessionAction(.delete, "m1-a"), "d deletes a chip's worker")
-        expect(nav.handle(Keymap.KeyPress(keyCode: 16, character: "y", modifiers: [])) == .sessionAction(.copyID, "m1-a"), "y copies a chip's worker ID")
+        expect(nav.handle(Keymap.KeyPress(keyCode: 14, character: "e", modifiers: [])) == .sessionAction(.edit, "m1-a"), "e edits a done worker")
+        expect(nav.handle(Keymap.KeyPress(keyCode: 2, character: "d", modifiers: [])) == .sessionAction(.delete, "m1-a"), "d deletes a done worker")
+        expect(nav.handle(Keymap.KeyPress(keyCode: 16, character: "y", modifiers: [])) == .sessionAction(.copyID, "m1-a"), "y copies a done worker's ID")
         func landing(lost: String, listed: [String]) -> String? {
             DashboardCursorRecovery.neighbour(of: lost, before: page.navRows, listed: Set(listed))
         }
-        expect(landing(lost: "m1-a", listed: ["m1", "m1-b", "m1-d", "m1-c"]) == "m1-c", "a deleted chip hands over to the next chip")
-        expect(landing(lost: "m1-c", listed: ["m1", "m1-b", "m1-d", "m1-a"]) == "m1", "the last chip hands over to the master")
-        expect(landing(lost: "m1-d", listed: ["m1", "m1-b", "m1-a", "m1-c"]) == "m1-a", "the last full row hands over to the first chip")
-        nav.select("m1-c")
-        nav.update(rows: page.navRows.filter { $0.id != "m1-c" }, attachedSessionID: nil, neighbourOnLoss: true)
-        expect(nav.cursorID == "m1", "the page's rebuild moves the cursor to the master when the last chip goes")
+        expect(landing(lost: "m1-a", listed: ["m1", "m1-b", "m1-c", "m1-d"]) == "m1-b", "a deleted worker hands over to the next worker")
+        expect(landing(lost: "m1-d", listed: ["m1", "m1-a", "m1-b", "m1-c"]) == "m1", "the last worker hands over to the master")
+        nav.select("m1-d")
+        nav.update(rows: page.navRows.filter { $0.id != "m1-d" }, attachedSessionID: nil, neighbourOnLoss: true)
+        expect(nav.cursorID == "m1", "the page's rebuild moves the cursor to the master when the last worker goes")
     }
 
-    private static func aChipIsAStopLikeAnyRow() {
+    private static func aDoneWorkerIsAStopLikeAnyRow() {
         let page = page()
         let nav = navigator(for: page)
         var intents: [DashboardScrollIntent] = []
         nav.onScrollAnchor = { intents.append($0) }
-        expect(nav.click("m1-c", count: 1) == .none && nav.cursorID == "m1-c", "a click on a chip selects it")
-        expect(nav.click("m1-a", count: 2) == .jump("m1-a"), "a double click on a chip jumps to it")
+        expect(nav.click("m1-c", count: 1) == .none && nav.cursorID == "m1-c", "a click on an idle worker selects it")
+        expect(nav.click("m1-a", count: 2) == .jump("m1-a"), "a double click on a done worker jumps to it")
         nav.select("m1-a")
-        expect(nav.handle(Keymap.KeyPress(keyCode: 36, character: "\r", modifiers: [])) == .jump("m1-a"), "Return on a chip jumps to it")
+        expect(nav.handle(Keymap.KeyPress(keyCode: 36, character: "\r", modifiers: [])) == .jump("m1-a"), "Return on a done worker jumps to it")
         expect(intents.isEmpty, "moving between a group's stops scrolls through the cursor's reveal, not the group's")
         let again = navigator(for: self.page(extra: [TrackerSession(id: "m2", title: "m2", repoName: "A", agent: "claude", role: "master", state: "idle")]))
         var moves: [DashboardScrollIntent] = []
         again.onScrollAnchor = { moves.append($0) }
         again.select("m2")
         again.select("m1-c")
-        expect(moves == [.revealGroup(first: "m2", last: "m2"), .revealGroup(first: "m1", last: "m1-c")], "a group's reveal runs to its last chip, got \(moves)")
+        expect(moves == [.revealGroup(first: "m2", last: "m2"), .revealGroup(first: "m1", last: "m1-d")], "a group's reveal runs to its last worker, got \(moves)")
     }
 
     private static func pull(_ number: Int, watcher: String, state: String = "open", draft: Bool = false, conflicts: Bool = false, ci: String = "success", title: String = "PR") -> PullRequestRow {
@@ -225,7 +191,6 @@ struct DashboardListLayoutTests {
         let six = column(6)
         expect(six.lines.map(\.id) == ["k1", "k2", "k3", "k4"] && six.more == 2 && six.moreLabel == "+2 more" && six.lineCount == 5, "six draw four and `+2 more` on the fifth line, got \(six.lines.count) lines and \(six.moreLabel ?? "none")")
         expect(column(12).moreLabel == "+8 more" && column(12).lineCount == DashboardPullRequestColumn.lineLimit, "twelve draw `+8 more`, still five lines")
-        expect(six.chipMarks.map(\.id) == ["k1", "k2", "k3", "k4", "k5"] && column(3).chipMarks.count == 3, "a quiet chip draws a mark for each pull request, five at most")
     }
 
     private static func aRowDrawsAgainOnlyWhenWhatItDrawsChanges() {

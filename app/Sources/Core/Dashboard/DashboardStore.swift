@@ -566,8 +566,7 @@ public final class DashboardStore {
         let pullRequests = pullRequestStores.values.flatMap(\.rows)
         for session in repos.flatMap({ $0.sessions }) where SessionRoleKind(role: session.role) == .worker {
             workerIDs.insert(session.id)
-            // A folded worker draws a chip, not its log: nothing is read for it.
-            guard let feed = feeds[session.parentID], !DashboardRowFold.folds(TrackerStatusClassifier.classify(session).kind) else {
+            guard let feed = feeds[session.parentID] else {
                 continue
             }
             let limit = DashboardModel.workerEntryLimit

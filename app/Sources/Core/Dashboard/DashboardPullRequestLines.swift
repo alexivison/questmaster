@@ -51,8 +51,7 @@ public struct DashboardPullRequestLine: Equatable, Identifiable, Sendable {
 
 /// The pull requests a Battle Report row draws, one line each in the row's pull request column: the pull requests its session watches (a pull
 /// request shows once, on the row of the session that watches it), those the Watcher would draw as open, draft, conflicting or merged, in
-/// the Watcher's order. The column holds `lineLimit` lines: with more pull requests than that the last line reads `+n more`. A folded
-/// worker's chip shows only each pull request's marks, up to the same limit.
+/// the Watcher's order. The column holds `lineLimit` lines: with more pull requests than that the last line reads `+n more`.
 public struct DashboardPullRequestColumn: Equatable, Sendable {
     /// The most lines a row's column draws, the `+n more` line included.
     public static let lineLimit = 5
@@ -87,7 +86,4 @@ public struct DashboardPullRequestColumn: Equatable, Sendable {
 
     /// The lines the column occupies, the `+n more` line included.
     public var lineCount: Int { lines.count + (more > 0 ? 1 : 0) }
-
-    /// What a quiet line's chip draws for the worker's pull requests: one mark each, at most `lineLimit`.
-    public var chipMarks: [DashboardPullRequestLine] { Array(all.prefix(Self.lineLimit)) }
 }

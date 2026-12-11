@@ -204,28 +204,6 @@ struct DashboardPullRequestChipsView: View {
     }
 }
 
-/// A folded worker's pull requests on its quiet chip: for each, the git state icon and the CI mark (when it has one), no titles.
-struct DashboardPullRequestMarksView: View {
-    let column: DashboardPullRequestColumn
-
-    var body: some View {
-        HStack(spacing: DashboardLayout.chipMarkSpacing) {
-            ForEach(column.chipMarks) { line in
-                HStack(spacing: DashboardLayout.pullRequestIconGap) {
-                    PullRequestIconView(icon: line.kind.icon.icon, color: line.kind.icon.color, side: DashboardLayout.pullRequestIconSide)
-                    if let checks = line.checks {
-                        PullRequestIconView(icon: checks.icon.icon, color: checks.icon.color, side: DashboardLayout.pullRequestIconSide)
-                    }
-                }
-                .help("\(line.label), \(line.kind.noun)\(line.checks.map { ", \($0.noun)" } ?? "")")
-            }
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(column.all.count) pull requests")
-    }
-}
-
 /// A worker's `model · effort` in a header line: dimmer than the title, a small diamond between the parts. Every part is whole: a header too short for
 /// them shows fewer parts (`DashboardHeaderFacts`), never a cut one.
 struct DashboardRuntimeLine: View {

@@ -74,17 +74,6 @@ enum DashboardLayout {
     /// The header's pull request chips: an icon's side, in the gap between a chip's icon and its count (`Space.row`) and between chips (`Space.item`).
     static let chipIconSide = Space.item
 
-    /// The quiet line's chips: the portrait's size, the gap inside a chip, between chips and between wrapped lines, and the small health bar's size.
-    static let quietPortraitDiameter: CGFloat = 25
-    static let quietChipGap = Space.row
-    static let quietChipSpacing = Space.section
-    static let quietLineSpacing = Space.row
-    static let quietChipPadding = Space.row
-    static let quietHealthWidth: CGFloat = 50
-    static let quietHealthHeight: CGFloat = 5
-    /// A quiet chip's pull request marks: an icon's side (a pull request's git icon and its CI mark side by side), and the gap between pull requests.
-    static let chipMarkSpacing = Space.item
-
     /// The detail pane's width and its inner margin; its sections' gaps.
     static let paneWidth = CGFloat(DashboardPageGeometry.paneWidth)
     static let paneInset = PanelMetrics.contentInset

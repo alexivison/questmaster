@@ -142,8 +142,8 @@ enum DashboardScrollFixture {
         return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
     }
 
-    /// How many times a row's or a quiet line's body has run.
-    @MainActor private static var bodies: Int { DashboardRowView.bodyEvaluations + DashboardQuietLineView.bodyEvaluations }
+    /// How many times a row's body has run.
+    @MainActor private static var bodies: Int { DashboardRowView.bodyEvaluations }
 
     private static func pump(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
@@ -210,7 +210,7 @@ enum DashboardScrollFixture {
         guard let scroll = scrollView(in: hosting), let document = scroll.documentView else {
             throw NSError(domain: "DashboardScrollFixture", code: 1, userInfo: [NSLocalizedDescriptionKey: "the list has no scroll view"])
         }
-        var outcome = Outcome(rowCount: page.items.count, viewportHeight: scroll.contentView.bounds.height)
+        var outcome = Outcome(rowCount: page.entries.count, viewportHeight: scroll.contentView.bounds.height)
         outcome.bodiesAfterLayout = DashboardScrollFixture.bodies - first
         func settle(_ move: () -> Void) {
             let started = Date()
@@ -233,7 +233,7 @@ enum DashboardScrollFixture {
         // The cursor to rows across the list: each move scrolls to its row.
         let ids = page.rowIDs
         outcome.cursorMoves = 24
-        outcome.groupSize = page.items.count / groups
+        outcome.groupSize = page.entries.count / groups
         for index in 0..<outcome.cursorMoves {
             settle { navigator.open(attachedSessionID: ids[(index * 37) % ids.count]) }
         }

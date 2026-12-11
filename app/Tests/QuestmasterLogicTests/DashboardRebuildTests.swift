@@ -12,7 +12,7 @@ struct DashboardRebuildTests {
         repliesInOneTurnShareOneRebuild()
         aFilterChangeStillUpdatesTheRows()
         recordsOnlyStoresKeepRecordsButBuildNoHistory()
-        aFoldedWorkerReadsNoLinesAndPullRequestsRebuildNone()
+        everyWorkerReadsItsNewestLinesAndPullRequestsRebuildNone()
     }
 
     /// One store over `masters` masters with two workers each, with every feed and pull-request read it handed out kept, and its rebuild
@@ -98,9 +98,9 @@ struct DashboardRebuildTests {
         expect(store.lineBuildCount == beforeGone + 1, "a master that left while the page was hidden and came back is built afresh, got \(store.lineBuildCount - beforeGone)")
     }
 
-    /// A worker reads its three newest entries whatever pull requests it owns (the row draws lines, not logs), so a pull request change builds no lines; a
-    /// worker that folds (done, idle, stopped) draws a chip and reads nothing, and reads again when it works.
-    private static func aFoldedWorkerReadsNoLinesAndPullRequestsRebuildNone() {
+    /// A worker reads its three newest entries whatever pull requests it owns (the row draws lines, not logs), so a pull request change builds no lines;
+    /// a worker reads them whatever its status (a done one has its full row too).
+    private static func everyWorkerReadsItsNewestLinesAndPullRequestsRebuildNone() {
         let rig = Rig(masters: ["m1"])
         let store = rig.store!
         rig.receive((0..<30).map { entry(TimeInterval($0), "m1-w0", "say", "line \($0)") } + (0..<30).map { entry(TimeInterval($0), "m1-w1", "say", "other \($0)") }, master: "m1")
@@ -115,12 +115,8 @@ struct DashboardRebuildTests {
         rig.sessions[2].state = "done"
         rig.sync()
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 0], "a worker that is done folds and carries no lines, got \(store.page.groups[0].workers.map(\.lines.count))")
-        expect(store.page.groups[0].foldedWorkers.map(\.id) == ["m1-w1"] && store.page.groups[0].fullWorkers.map(\.id) == ["m1-w0"], "it stands in the quiet line")
-        rig.sessions[2].state = "working"
-        rig.sync()
-        rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "and reads its lines again when it works")
+        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "a worker that is done keeps its row and its lines, got \(store.page.groups[0].workers.map(\.lines.count))")
+        expect(store.page.groups[0].rows.map(\.id) == ["m1", "m1-w0", "m1-w1"], "and its place in the group")
     }
 
     private static func aDayChangeRebuildsTheLines() {

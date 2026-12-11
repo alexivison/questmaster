@@ -12897,7 +12897,7 @@ enum LogicSelfTests {
             )
             return NSHostingView(rootView: view.frame(width: width)).fittingSize
         }
-        for entry in page.items.compactMap({ item -> DashboardRowEntry? in if case .row(let entry) = item { entry } else { nil } }) {
+        for entry in page.entries {
             let plain = size(of: entry, selected: false)
             let selected = size(of: entry, selected: true)
             try expect(plain == selected, "\(entry.id) should be \(plain) selected or not, got \(selected) selected")
