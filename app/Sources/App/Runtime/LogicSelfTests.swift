@@ -165,13 +165,13 @@ enum LogicSelfTests {
         ("testAWorkerAvatarDrawsItsFamiliar", testAWorkerAvatarDrawsItsFamiliar),
         ("testTheDashboardFigureSwapsArtInPlaceAndIdlesOnlyWhileItsPageShows", testTheDashboardFigureSwapsArtInPlaceAndIdlesOnlyWhileItsPageShows),
         ("testAPrefetchedPoseIsDecodedBeforeASwitchShowsIt", testAPrefetchedPoseIsDecodedBeforeASwitchShowsIt),
+        ("testSwitchDecodesNothingOnTheMainThread", testSwitchDecodesNothingOnTheMainThread),
         ("testAvatarCacheBoundsCompanySizesAndKeepsWarmSwitches", testAvatarCacheBoundsCompanySizesAndKeepsWarmSwitches),
         ("testCompanyPrefetchPrioritizesAttachedWork", testCompanyPrefetchPrioritizesAttachedWork),
         ("testCompanyPrefetchReordersQueuedPosesOnAttach", testCompanyPrefetchReordersQueuedPosesOnAttach),
         ("testSharedCompanyPosesKeepTheirQueuePriorities", testSharedCompanyPosesKeepTheirQueuePriorities),
         ("testActiveCompanyGroupYieldsToDirectArt", testActiveCompanyGroupYieldsToDirectArt),
         ("testSmallSizeEntrancesMatchTheOriginalCanvas", testSmallSizeEntrancesMatchTheOriginalCanvas),
-        ("testSmallSizeEntranceReusesAFullCanvasPoseFrame", testSmallSizeEntranceReusesAFullCanvasPoseFrame),
         ("testAttachedCompanyDoesNotDisplaceDirectPoses", testAttachedCompanyDoesNotDisplaceDirectPoses),
         ("testAttachedCompanyPrefetchUsesTheShownPose", testAttachedCompanyPrefetchUsesTheShownPose),
         ("testAttachedCompanyRetriesAnEvictedPose", testAttachedCompanyRetriesAnEvictedPose),
@@ -467,6 +467,8 @@ enum LogicSelfTests {
 
         // Cases run as if Reduce Motion is off whatever the machine says; the ones that test it set it themselves.
         Motion.reducesMotion = { false }
+        // The cases read sprite frames at once; the ones that check the switch itself turn this off (`testSwitchDecodesNothingOnTheMainThread`).
+        TrackerAvatarSprites.decodesOnDemandForTesting = true
         var passed = 0
         // QUESTMASTER_SELFTEST_ONLY=name,name runs just those cases, for a quick check while working on one.
         let only = ProcessInfo.processInfo.environment["QUESTMASTER_SELFTEST_ONLY"]?.split(separator: ",").map(String.init)
@@ -2753,7 +2755,8 @@ enum LogicSelfTests {
         plainWindow.contentView = plainAvatar
         plainWindow.show()
         plainAvatar.configure(pose: .idle, beat: 0, finish: nil, reduceMotion: false)
-        try expect((plainAvatar.layer?.sublayers ?? []).count == 1, "an idle with no effect should draw only the figure's layers")
+        try expect((plainAvatar.layer?.sublayers ?? []).count == 1,
+                   "an idle with no effect should draw only the figure's layers, got \((plainAvatar.layer?.sublayers ?? []).count)")
     }
 
     /// Every bundled class whose idle carries an effect has all its art, and each effect track loops on its own length rather than
@@ -3204,7 +3207,8 @@ enum LogicSelfTests {
         // draw at the master's pixel, so a familiar's slot is no wider than its art.
         for scale in [CGFloat(1), 2] {
             for (key, sprites) in TrackerAvatarLibrary.sprites {
-                guard let extent = sprites.figureExtent else {
+                let source = sprites.figureMeasurementSource
+                guard let extent = TrackerAvatarSprites.measureFigureExtent(animation: source.animation, folder: source.folder) else {
                     continue
                 }
                 let slot = DashboardFigureLibrary.slot(for: key, displayScale: scale)
@@ -3295,16 +3299,84 @@ enum LogicSelfTests {
         try waitForMainQueue("the prefetched idle pose", until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         try expect(sprites.cachedFrameCount > before, "a prefetch should decode the pose's frames in the background")
         #if DEBUG
-        let decodesBefore = TrackerAvatarDecodeProbe.count
+        let decodesBefore = TrackerAvatarDecodeProbe.counts.main
         #endif
         try expect(sprites.frame(.idle, .character, 1) != nil, "the idle's first frame should be decoded once the prefetch has run")
         #if DEBUG
-        try expect(TrackerAvatarDecodeProbe.count == decodesBefore, "a prefetched frame should come from the cache, with no decode on the switch")
+        try expect(TrackerAvatarDecodeProbe.counts.main == decodesBefore, "a prefetched frame should come from the cache, with no decode on the switch")
         #endif
         let decoded = sprites.cachedFrameCount
         sprites.prefetch([.idle])
         try waitForMainQueue("the repeated idle prefetch", until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         try expect(sprites.cachedFrameCount == decoded, "asking again for a pose that was requested should decode nothing")
+    }
+
+    /// A switch opens and decodes no sprite file on the main thread: the new class's slot is empty until its prefetch has landed, then the
+    /// figure shows; a pose change on ready sprites keeps the pose on screen until the new one has landed; a class switch never shows the
+    /// previous class's figure; and the Worker Log's familiar metrics and the Battle Report's slots read no file either. The probe counts
+    /// each decode by thread.
+    @MainActor
+    private static func testSwitchDecodesNothingOnTheMainThread() throws {
+        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
+        guard let resources = AppSymbolStyle.resourceBundle().resourceURL,
+              let bard = TrackerAvatarSprites(classID: "bard", folder: resources.appendingPathComponent("Sprites/bard", isDirectory: true)),
+              let wizard = TrackerAvatarSprites(classID: "wizard", folder: resources.appendingPathComponent("Sprites/wizard", isDirectory: true)),
+              let company = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first else {
+            throw TestFailure("the bard, the wizard and the fighter's company should load")
+        }
+        TrackerAvatarSprites.decodesOnDemandForTesting = false
+        defer {
+            TrackerAvatarSprites.decodesOnDemandForTesting = true
+            bard.prefetch([])
+            wizard.prefetch([])
+            company.prefetch([])
+        }
+        // The slot's rest figure is measured when the sprites load (the library is built at launch); the switch reads none of it again.
+        _ = TrackerAvatarMetrics.slotHeight
+        TrackerAvatarLibrary.load()
+        TrackerAvatarDecodeProbe.reset()
+        let view = TrackerAvatarView(frame: NSRect(x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight))
+
+        view.sprites = bard
+        view.configure(pose: .idle, beat: 0, finish: nil, reduceMotion: false)
+        try expect(view.probePose == nil, "a class whose frames have not landed should show an empty slot")
+        try expect(bard.availableFidgets.isEmpty, "no fidget art is in the cache before the idle pose has landed")
+        try waitForMainQueue("the bard's idle pose", timeout: 60, until: { view.probePose == .idle })
+        try expect(bard.hasPreparedPose(.idle), "the idle pose is ready once the figure shows")
+
+        // Another pose of the same class: the idle stays up until the new pose has landed, then it shows.
+        view.configure(pose: .pondering, beat: 0, finish: nil, reduceMotion: false)
+        if !bard.hasPreparedPose(.pondering) {
+            try expect(view.probePose == .idle, "the pose on screen should stay until the next pose's frames have landed")
+        }
+        try waitForMainQueue("the bard's pondering pose", timeout: 60, until: { view.probePose == .pondering })
+
+        // Another class: its empty slot, never the bard's figure, until its idle has landed.
+        view.sprites = wizard
+        view.configure(pose: .idle, beat: 0, finish: nil, reduceMotion: false)
+        try expect(view.probePose == nil, "a class switch should not show the previous class's figure while the new one loads")
+        try waitForMainQueue("the wizard's idle pose", timeout: 60, until: { view.probePose == .idle })
+
+        // A small size's entrance draws from files that load with the idle pose, and shows once they have.
+        let entranceView = TrackerAvatarView(frame: NSRect(x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight))
+        entranceView.sprites = company
+        entranceView.configure(pose: .idle, beat: 0, finish: nil, entrance: 0, reduceMotion: false)
+        try expect(entranceView.probePose == nil, "an entrance should show nothing until its art has landed")
+        try waitForMainQueue("the fighter company's entrance", timeout: 60, until: { entranceView.probePose != nil })
+
+        let counts = TrackerAvatarDecodeProbe.counts
+        try expect(counts.main == 0, "a switch should decode no sprite file on the main thread, but \(counts.main) decoded there")
+        try expect(counts.background > 0, "the frames should have been decoded off the main thread")
+
+        // The Worker Log's familiar and the Battle Report's slots need no frame to be sized.
+        TrackerAvatarDecodeProbe.reset()
+        for size in [WorkerLogSpriteSize.tab, .focus] {
+            try expect(WorkerLogFamiliarMetrics(classID: "fighter", size: size, displayScale: 2) != nil, "the familiar's metrics should not wait for its frames")
+        }
+        let key = TrackerAvatarArtKey(kind: .familiar, classID: "fighter")
+        _ = DashboardFigureLibrary.slot(for: key, displayScale: 2)
+        try waitForMainQueue("the figure slot's measurement", timeout: 120, until: { DashboardFigureLibrary.slot(for: key, displayScale: 2).height > 0 })
+        try expect(TrackerAvatarDecodeProbe.counts.main == 0, "the familiar metrics and the Battle Report's slot should read no file on the main thread")
     }
 
     @MainActor
@@ -3336,11 +3408,11 @@ enum LogicSelfTests {
 
         let view = TrackerAvatarView(frame: NSRect(x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight))
         view.sprites = masterSprites
-        let decodesBeforeSwitch = TrackerAvatarDecodeProbe.count
+        let decodesBeforeSwitch = TrackerAvatarDecodeProbe.counts.main
         view.configure(pose: .idle, beat: 0, finish: nil, reduceMotion: false)
         try expect(view.probePose == .idle, "a warm idle switch should show its requested pose")
         try expect(
-            TrackerAvatarDecodeProbe.count == decodesBeforeSwitch,
+            TrackerAvatarDecodeProbe.counts.main == decodesBeforeSwitch,
             "a warm switch should not decode frames synchronously on the main thread"
         )
     }
@@ -3492,62 +3564,12 @@ enum LogicSelfTests {
     }
 
     @MainActor
-    private static func testSmallSizeEntranceReusesAFullCanvasPoseFrame() throws {
-        try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
-        guard let resources = AppSymbolStyle.resourceBundle().resourceURL,
-              let company = TrackerAvatarSprites.bundledCompanions()["fighter"]?.first,
-              let original = TrackerAvatarSprites(
-                  classID: "fighter", folder: resources.appendingPathComponent("Familiars/fighter/company/1.5x", isDirectory: true),
-                  kind: .familiar, outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)
-              ), let crop = company.crop(for: .working) else { throw TestFailure("Fighter company art should load") }
-        defer { company.prefetch([]) }
-        company.prefetch([.working], priority: .attachedCompany)
-        try waitForMainQueue("fighter working prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
-        try expect(company.hasPreparedPose(.working), "the reused pose should be prefetched")
-        let file = "03-working-f1.png"
-        guard let beforeEntrance = company.frame(.working, .character, 1), let full = company.entranceImage(file),
-              let originalFull = original.entranceImage(file) else { throw TestFailure("the reused pose frame should load") }
-        try expect(beforeEntrance.width == crop.rect[2] && beforeEntrance.height == crop.rect[3], "the pose should use its crop")
-        try expect(full.width == crop.canvas[0] && full.height == crop.canvas[1] && (try rgbaBytes(full) == rgbaBytes(originalFull)),
-                   "an entrance should read the full outlined pose canvas even after prefetch")
-
-        let window = TrackerAvatarEntrance.Window(x0: 200, y0: 220, x1: 420, y1: 440)
-        let entrance = try TrackerAvatarEntrance(
-            tick: MotionTick.seconds, origin: .init(x: 0, y: 0),
-            parts: [.init(name: "figure", steps: [
-                .init(image: file, dx: 0, dy: 0, window: nil),
-                .init(image: file, dx: 0, dy: 0, window: window),
-                .init(image: nil, dx: 0, dy: 0, window: nil),
-            ])],
-            behind: ["03-working-behind-f1.png", nil, nil],
-            front: ["03-working-front-f1.png", nil, nil]
-        )
-        guard let oldRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: original),
-              let newRig = TrackerAvatarEntranceRig(entrance: entrance, sprites: company) else {
-            throw TestFailure("the reused-frame entrance should load")
-        }
-        let slot = CGRect(x: 140, y: 80, width: 320, height: 160)
-        oldRig.place(in: slot, scale: 0.5)
-        newRig.place(in: slot, scale: 0.5)
-        oldRig.show()
-        newRig.show()
-        for tick in 0..<entrance.steps {
-            let elapsed = Double(tick) * entrance.tickSeconds
-            oldRig.show(elapsed: elapsed)
-            newRig.show(elapsed: elapsed)
-            let before = try renderCompanyRig(oldRig)
-            let after = try renderCompanyRig(newRig)
-            try expect(before.contains(where: { $0 != 0 }), "reused-frame entrance tick \(tick) must draw visible pixels")
-            try expect(before == after, "reused-frame entrance tick \(tick) must retain full-canvas windows and effects")
-        }
-        guard let afterEntrance = company.frame(.working, .character, 1) else { throw TestFailure("the cropped pose should remain cached") }
-        try expect(afterEntrance.width == crop.rect[2] && afterEntrance.height == crop.rect[3],
-                   "a full-canvas entrance read must not replace the cropped pose cache entry")
-        try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
-    }
-
-    @MainActor
     private static func testAttachedCompanyDoesNotDisplaceDirectPoses() throws {
+        // A window an earlier case left open keeps its avatar views pinning poses at the attached avatar's priority, which would crowd the cache.
+        for window in NSApp.windows {
+            window.contentView = nil
+            window.close()
+        }
         try waitForMainQueue("previous avatar prefetch", timeout: 60, until: { TrackerAvatarSprites.outstandingPrefetchWork == 0 })
         var sessions: [TrackerSession] = []
         for sessionClass in SessionClass.allCases {
@@ -3584,8 +3606,9 @@ enum LogicSelfTests {
         }
         try expect(direct.count == sessions.count, "every fixture session should have direct art")
         try expect(company.hasPreparedPose(.idle), "the visible Cleric idle company should stay prepared")
-        try expect(direct.allSatisfy { $0.0.hasPreparedPose($0.1) },
-                   "the Worker Log's small art must not evict directly selectable poses that fit with it")
+        let unprepared = direct.filter { !$0.0.hasPreparedPose($0.1) }.map { "\($0.0.classID) \($0.0.kind) \($0.1)" }
+        try expect(unprepared.isEmpty,
+                   "the Worker Log's small art must not evict directly selectable poses that fit with it; not prepared: \(unprepared)")
         try expect(!company.hasPreparedPose(.working), "a pose no worker of the attached master shows is not prepared")
         try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should remain bounded")
     }
@@ -3646,11 +3669,11 @@ enum LogicSelfTests {
         ]
         for (classID, index, size, pose) in cases {
             let folder = resources.appendingPathComponent("Familiars/\(classID)/company/\(size)", isDirectory: true)
-            guard let cropped = TrackerAvatarLibrary.companions[classID]?[index], let crop = cropped.crop(for: pose),
+            guard let cropped = TrackerAvatarLibrary.companions[classID]?[index], cropped.isReadyToDraw(pose), let crop = cropped.crop(for: pose),
                   let original = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
                                                       bubbleFolder: resources.appendingPathComponent("Sprites/shared", isDirectory: true),
                                                       outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline)),
-                  let placement = cropped.animation.animation(for: pose),
+                  let placement = cropped.animation.animation(for: pose), original.isReadyToDraw(pose),
                   let oldRig = TrackerAvatarFrameRig(pose: pose, placement: placement, sprites: original),
                   let newRig = TrackerAvatarFrameRig(pose: pose, placement: placement, sprites: cropped) else {
                 throw TestFailure("\(classID) \(size) \(pose) should have checked company art")
@@ -3758,9 +3781,9 @@ enum LogicSelfTests {
         try expect(fighter.hasPreparedPose(.working), "the largest company pose should fit the per-pose prefetch budget")
         let view = TrackerAvatarView(frame: NSRect(x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight))
         view.sprites = fighter
-        let before = TrackerAvatarDecodeProbe.count
+        let before = TrackerAvatarDecodeProbe.counts.main
         view.configure(pose: .working, beat: 0, finish: nil, reduceMotion: false)
-        try expect(view.probePose == .working && TrackerAvatarDecodeProbe.count == before,
+        try expect(view.probePose == .working && TrackerAvatarDecodeProbe.counts.main == before,
                    "a prefetched fighter company should switch without synchronous decodes")
         try expect(TrackerAvatarLibrary.cachedByteCount <= TrackerAvatarFrameCache.maximumRetainedBytes, "the cache should stay bounded")
     }
@@ -3825,7 +3848,7 @@ enum LogicSelfTests {
             x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight
         ))
         #if DEBUG
-        let synchronousDecodesBeforeSwitch = TrackerAvatarDecodeProbe.count
+        let synchronousDecodesBeforeSwitch = TrackerAvatarDecodeProbe.counts.main
         #endif
         for (sprites, pose) in directPoses {
             view.sprites = sprites
@@ -3834,7 +3857,7 @@ enum LogicSelfTests {
         }
         #if DEBUG
         try expect(
-            TrackerAvatarDecodeProbe.count == synchronousDecodesBeforeSwitch,
+            TrackerAvatarDecodeProbe.counts.main == synchronousDecodesBeforeSwitch,
             "all 22 direct idle switches should avoid synchronous decodes after unchanged snapshots"
         )
         #endif
@@ -15388,10 +15411,10 @@ enum LogicSelfTests {
         controller.installPlaceholder(fake)
         var completions: [Bool] = []
         controller.switchTerminal(to: "qm-old") { completions.append($0) }
-        try expect(runtime.avatarAttachedSessionID == "qm-old" && runtime.pendingAttachedSessionID == "qm-old",
+        try expect(runtime.followedSessionID == "qm-old" && runtime.pendingAttachedSessionID == "qm-old",
                    "the avatar should follow a selection as soon as its switch starts")
         controller.switchTerminal(to: "qm-new") { completions.append($0) }
-        try expect(runtime.avatarAttachedSessionID == "qm-new",
+        try expect(runtime.followedSessionID == "qm-new",
                    "a second selection should take the avatar over before the first has settled")
         try expect(routes.pending.count == 2, "the route client must hold both lookups")
         routes.pending[1](.success([try TmuxRoute(sessionID: "qm-new", label: "default", configFiles: [], live: true, createdUnix: 1)]))
@@ -15400,7 +15423,7 @@ enum LogicSelfTests {
         fake.pending[0](.success("qm-new"))
         try expect(runtime.currentTerminalSessionID == "qm-new" && fake.starts == 1,
                    "the controller must apply only the newest attach result")
-        try expect(runtime.pendingAttachedSessionID == nil && runtime.avatarAttachedSessionID == "qm-new",
+        try expect(runtime.pendingAttachedSessionID == nil && runtime.followedSessionID == "qm-new",
                    "a landed switch should settle the avatar on the attached session")
         try expect(completions == [false, true], "a superseded activation must finish false and the newest true")
 
@@ -15425,16 +15448,16 @@ enum LogicSelfTests {
         routes.pending[4](.success([try TmuxRoute(sessionID: "qm-keep", label: "default", configFiles: [], live: true, createdUnix: 1)]))
         try expect(waitUntil { fake.pending.count == 4 }, "the kept session should reach the host")
         fake.pending[3](.success("qm-keep"))
-        try expect(runtime.currentTerminalSessionID == "qm-keep" && runtime.avatarAttachedSessionID == "qm-keep",
+        try expect(runtime.currentTerminalSessionID == "qm-keep" && runtime.followedSessionID == "qm-keep",
                    "a landed switch should leave the avatar on the attached session")
 
         controller.switchTerminal(to: "qm-bad") { completions.append($0) }
-        try expect(runtime.avatarAttachedSessionID == "qm-bad", "the avatar should follow the failing selection too")
+        try expect(runtime.followedSessionID == "qm-bad", "the avatar should follow the failing selection too")
         routes.pending[5](.success([try TmuxRoute(sessionID: "qm-bad", label: "default", configFiles: [], live: true, createdUnix: 1)]))
         try expect(waitUntil { fake.pending.count == 5 }, "the failing session should reach the host")
         fake.pending[4](.failure(TestFailure("connect refused")))
         try expect(runtime.currentTerminalSessionID == "qm-keep" && runtime.pendingAttachedSessionID == nil
-                   && runtime.avatarAttachedSessionID == "qm-keep" && completions.last == false,
+                   && runtime.followedSessionID == "qm-keep" && completions.last == false,
                    "a failed attach must revert the avatar to the attached session")
     }
 

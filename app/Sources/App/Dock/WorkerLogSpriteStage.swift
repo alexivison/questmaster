@@ -332,7 +332,7 @@ struct WorkerLogFamiliarMetrics {
         height = sprites.restHeight(pixel: pixel)
         centreOffset = sprites.restCentreOffset(pixel: pixel)
         drop = sprites.restDrop(pixel: pixel)
-        let highest = sprites.animation.highestDrawnRow(bubbleHeight: sprites.bubble?.height)
+        let highest = sprites.animation.highestDrawnRow(bubbleHeight: sprites.bubbleHeight)
         reach = CGFloat((sprites.restLowestRow ?? 0) + 1 - highest) * pixel
     }
 }

@@ -124,6 +124,7 @@ final class ShellWindowController {
         splitView.trackerVisible = navigation.trackerVisible
         splitView.setDockVisible(navigation.dockVisible, animated: false)
 
+        TrackerAvatarLibrary.load()
         DashboardFigureLibrary.warm()
         let dashboardHosting = DashboardHostingView(rootView: DashboardRootView(
             navigation: dashboard.navigation,

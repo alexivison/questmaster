@@ -263,9 +263,15 @@ final class TrackerAvatarFrameCache {
     }
 }
 
-/// One session class's avatar: its `animation.json` and the art beside it in `Resources/Sprites/<class>/`. Art loads when it is first
-/// drawn, or ahead of that when the tracker prefetches its poses (`prefetch`). Decoded frames live in the shared, byte-bounded LRU cache.
-/// A class with no readable file has no sprites, and so no avatar.
+/// Posted, with the sprites as its object, when a pose's frames have been decoded into the cache and the pose is ready to draw.
+extension Notification.Name {
+    static let trackerAvatarArtReady = Notification.Name("QuestmasterTrackerAvatarArtReady")
+}
+
+/// One session class's avatar: its `animation.json` and the art beside it in `Resources/Sprites/<class>/`. Art loads only on the bounded
+/// background prefetch queue (`prefetch`, and `pin` for the pose a view wants), never on the main thread: every accessor here reads the
+/// shared, byte-bounded LRU cache and answers nil for a frame that has not landed. A pose is ready (`hasPreparedPose`) once all its frames
+/// are cached, and `trackerAvatarArtReady` says when. A class with no readable file has no sprites, and so no avatar.
 @MainActor
 final class TrackerAvatarSprites {
     let classID: String
@@ -274,6 +280,14 @@ final class TrackerAvatarSprites {
     let kind: TrackerAvatarArtKind
     /// The idle figure's height in sprite pixels above its sole, read once when the class loads to size the shared slot.
     private(set) var idleFigureHeight: Int?
+    /// The opaque columns of `01-idle-f1`, counted from its canvas's left edge: how wide the figure rests. Read once when the class loads,
+    /// from the file, so a class with an authored idle loop (no layered idle) has them too. Nil while the still has no art.
+    private(set) var restColumns: ClosedRange<Int>?
+    /// The first and last opaque rows of `01-idle-f1`, counted from the top: the resting figure's height. Read once with the columns,
+    /// because a designed familiar's company drop and its name tag ask for them on every tracker refresh.
+    private(set) var restRows: ClosedRange<Int>?
+    /// The shared calling-out bubble's height in art pixels, read once for all sprites: the Worker Log sizes its band by it.
+    private(set) var bubbleHeight: Int?
     private let folder: URL
     /// The folder of the shared calling-out bubble: `Sprites/shared`, for classes and familiars alike.
     private let bubbleFolder: URL
@@ -285,7 +299,14 @@ final class TrackerAvatarSprites {
     private enum CropCheck {
         case checked(TrackerCompanyCrop?)
     }
+    /// A pose's crop, set by its prefetch before the pose is ready.
     private var checkedCrops: [TrackerAvatarPose: CropCheck] = [:]
+    /// The pose each view that draws these sprites wants on screen, by view: demanded at the view's priority until the view lets go.
+    private struct Pin {
+        weak var owner: AnyObject?
+        let pose: TrackerAvatarPose
+    }
+    private var pins: [ObjectIdentifier: Pin] = [:]
     private let defaultCachePriority: TrackerAvatarCachePriority
     private var posePriorities: [TrackerAvatarPose: TrackerAvatarCachePriority] = [:]
     private let cacheID = UUID()
@@ -306,7 +327,7 @@ final class TrackerAvatarSprites {
     private static let maximumOutstandingPrefetchWork = 64
     private static let maximumConcurrentPrefetchWork = 1
     private static let maximumPosesPerPrefetchWork = 3
-    private static let maximumPrefetchPoseBytes = 48 * 1_048_576
+    nonisolated private static let maximumPrefetchPoseBytes = 48 * 1_048_576
 
     /// The current background prefetch queue size, including the active work item. Used by deterministic avatar cache checks.
     static var outstandingPrefetchWork: Int {
@@ -333,7 +354,8 @@ final class TrackerAvatarSprites {
         cropCandidates = crops
         self.outlineMasks = outlineMasks
         defaultCachePriority = cachePriority
-        idleFigureHeight = measureIdleFigure()
+        measureRestingFigure()
+        bubbleHeight = Self.sharedBubbleHeight(in: self.bubbleFolder)
     }
 
     /// The sprites in `folder`, or nil when it has no `animation.json`, or the file doesn't read. A familiar's file is read as one.
@@ -368,13 +390,31 @@ final class TrackerAvatarSprites {
         kind == .master ? TrackerAvatarDesign.pixelPoints : TrackerAvatarDesign.familiarPixelPoints
     }
 
-    /// The idle figure's height: from idle's foot row to idle f1's top opaque row. Nil while idle's first frame has no art.
-    private func measureIdleFigure() -> Int? {
-        guard let body = idleFrame(1), let footRow = animation.animation(for: .idle)?.footRow,
-              let topRow = Self.opaqueRows(of: body)?.lowerBound else {
-            return nil
+    /// Reads `01-idle-f1` once, as the class loads (the library is built at launch, not on a switch), and keeps what the layout asks of it:
+    /// the resting columns and rows, and the idle figure's height from idle's foot row to the still's top opaque row. All stay nil while the
+    /// still has no art. The frame is measured and dropped; the cache gets it with the idle pose's prefetch.
+    private func measureRestingFigure() {
+        let url = folder.appendingPathComponent("01-idle-f1.png")
+        guard let body = Self.decodedFrame(at: url, outline: Self.outlinesFrame(named: url.lastPathComponent) ? outline : nil) else {
+            return
         }
-        return TrackerTagLayout.figureHeight(topRow: topRow, footRow: footRow)
+        restColumns = Self.opaqueColumns(of: body)
+        restRows = Self.opaqueRows(of: body)
+        if let footRow = animation.animation(for: .idle)?.footRow, let topRow = restRows?.lowerBound {
+            idleFigureHeight = TrackerTagLayout.figureHeight(topRow: topRow, footRow: footRow)
+        }
+    }
+
+    private static var sharedBubbleHeights: [String: Int?] = [:]
+
+    /// The height of `bubble.png` in `folder`, read once per folder (every class and familiar shares one).
+    private static func sharedBubbleHeight(in folder: URL) -> Int? {
+        if let known = sharedBubbleHeights[folder.path] {
+            return known
+        }
+        let height = decodeFrame(at: folder.appendingPathComponent("bubble.png"))?.height
+        sharedBubbleHeights[folder.path] = height
+        return height
     }
 
     /// The first and last rows, counted from the top, that hold a pixel which isn't clear. Nil when the image is clear throughout.
@@ -518,30 +558,21 @@ final class TrackerAvatarSprites {
     }
 
     /// The art frame `number` of a pose's `layer`: `<pose>-f<n>` for the character, `<pose>-behind-f<n>` and `<pose>-front-f<n>` for
-    /// the effects. Nil while its art is missing.
+    /// the effects. Nil while its art is missing or has not been prefetched.
     func frame(_ pose: TrackerAvatarPose, _ layer: TrackerAvatarLayer, _ number: Int) -> CGImage? {
         let infix = switch layer {
         case .character: "-"
         case .behind: "-behind-"
         case .front: "-front-"
         }
-        return image(named: "\(pose.resourceName)\(infix)f\(number)")
+        return cachedImage(named: "\(pose.resourceName)\(infix)f\(number)")
     }
 
-    /// Verify the pose's complete set before using its shared rectangle. A changed, added or missing frame uses the original canvas.
+    /// The pose's shared crop rectangle, when its complete set of PNGs matched the manifest. The prefetch verifies the set off the main thread
+    /// before it publishes the pose, so a ready pose has its answer; a changed, added or missing frame uses the original canvas (nil).
     func crop(for pose: TrackerAvatarPose) -> TrackerCompanyCrop? {
         if case let .checked(crop)? = checkedCrops[pose] { return crop }
-        guard let candidate = cropCandidates[pose.resourceName] else { return nil }
-        let files = Self.poseFiles(in: folder, pose: pose)
-        let crop = candidate.valid(for: files) ? candidate : nil
-        checkedCrops[pose] = .checked(crop)
-        return crop
-    }
-
-    nonisolated private static func poseFiles(in folder: URL, pose: TrackerAvatarPose) -> [URL] {
-        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == "png" && $0.lastPathComponent.hasPrefix("\(pose.resourceName)-") }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        return nil
     }
 
     /// The idle fidget's art frame `number` (`01-idle-f<n>`); nil while its art hasn't landed.
@@ -552,21 +583,97 @@ final class TrackerAvatarSprites {
     /// A fidget's own effect art, frame `number` of its `behind` or `front` track: `01-idle-fidget-<name>-<layer>-f<n>`. Nil while its art
     /// is missing, and for the character layer, which a fidget draws from `01-idle-f<n>`.
     func fidgetEffectFrame(_ fidget: String, _ layer: TrackerAvatarLayer, _ number: Int) -> CGImage? {
-        layer == .character ? nil : image(named: "01-idle-fidget-\(fidget)-\(layer.rawValue)-f\(number)")
+        layer == .character ? nil : cachedImage(named: "01-idle-fidget-\(fidget)-\(layer.rawValue)-f\(number)")
     }
 
-    /// A small size's entrance PNG in its folder, named as the file names it; nil while it is missing. Its figure parts carry the outline,
-    /// and its effect layers stand bare, as the frames do.
+    /// A small size's entrance PNG in its folder, named as the file names it; nil while it has not been loaded (`loadEntrance`). The entrance's
+    /// own files are held apart from the cache (see `loadEntrance`), and a pose frame it reuses, the still, comes from the cache. Its figure
+    /// parts carry the outline, and its effect layers stand bare, as the frames do.
     func entranceImage(_ file: String) -> CGImage? {
         let name = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
-        // An entrance may reuse a pose PNG, but its windows and offsets refer to the original canvas.
-        let usesCrop = Self.pose(forFrameNamed: name).flatMap { crop(for: $0) } != nil
-        return image(named: name, fullCanvas: usesCrop)
+        #if DEBUG
+        if entranceImages[name] == nil, Self.decodesOnDemandForTesting {
+            loadEntranceNow()
+        }
+        #endif
+        return entranceImages[name] ?? (Self.pose(forFrameNamed: name) == nil ? nil : cachedImage(named: name))
     }
+
+    /// The entrance's own PNGs (`entrance-*`) by name, while they are held for an entrance to play. They are not in the LRU: an entrance's
+    /// frames are as large as the idle pose's, and play once, so a rig takes them when it is built and the sprites let go (`releaseEntrance`).
+    private var entranceImages: [String: CGImage] = [:]
+    private var isLoadingEntrance = false
+
+    private var entranceFileNames: [String] {
+        (animation.entrance?.files ?? []).map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+            .filter { Self.pose(forFrameNamed: $0) == nil }.sorted()
+    }
+
+    /// Whether an entrance can be built now: its own files are loaded and the idle still it stands on is ready.
+    var isEntranceReady: Bool {
+        #if DEBUG
+        if Self.decodesOnDemandForTesting {
+            loadEntranceNow()
+        }
+        #endif
+        return animation.entrance != nil && entranceFileNames.allSatisfy { entranceImages[$0] != nil } && isReadyToDraw(.idle)
+    }
+
+    /// Whether the entrance's files are on their way.
+    var awaitsEntrance: Bool {
+        animation.entrance != nil && !entranceFileNames.allSatisfy { entranceImages[$0] != nil }
+    }
+
+    /// Decodes the entrance's files on a background queue, once, and posts `trackerAvatarArtReady` when they have landed.
+    func loadEntrance() {
+        guard animation.entrance != nil, !isLoadingEntrance, awaitsEntrance else {
+            return
+        }
+        isLoadingEntrance = true
+        let urls = entranceFileNames.map { folder.appendingPathComponent("\($0).png") }
+        let outline = outline
+        let owner = self
+        Task.detached(priority: .utility) {
+            let frames = Self.decodeEntrance(urls, outline: outline)
+            await MainActor.run { owner.adoptEntrance(frames) }
+        }
+    }
+
+    nonisolated private static func decodeEntrance(_ urls: [URL], outline: TrackerAvatarOutlineInk?) -> [String: CGImage]? {
+        var frames: [String: CGImage] = [:]
+        for url in urls {
+            guard let image = decodedFrame(at: url, outline: outlinesFrame(named: url.lastPathComponent) ? outline : nil) else {
+                return nil
+            }
+            frames[url.deletingPathExtension().lastPathComponent] = image
+        }
+        return frames
+    }
+
+    private func adoptEntrance(_ frames: [String: CGImage]?) {
+        isLoadingEntrance = false
+        guard let frames else {
+            return
+        }
+        entranceImages = frames
+        NotificationCenter.default.post(name: .trackerAvatarArtReady, object: self)
+    }
+
+    /// Lets go of the entrance's files once a rig holds them.
+    func releaseEntrance() {
+        entranceImages = [:]
+    }
+
+    #if DEBUG
+    private func loadEntranceNow() {
+        guard animation.entrance != nil, awaitsEntrance else { return }
+        adoptEntrance(Self.decodeEntrance(entranceFileNames.map { folder.appendingPathComponent("\($0).png") }, outline: outline))
+    }
+    #endif
 
     /// The authored breathing PNG, named independently of the fidget frame sequence.
     func idleBreathingFrame(_ file: String) -> CGImage? {
-        image(named: URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent)
+        cachedImage(named: URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent)
     }
 
     /// Every authored breathing image and its matching eyelid stencil, in playback order from `resume_frame`. Nil when any PNG is
@@ -600,21 +707,8 @@ final class TrackerAvatarSprites {
         return art.count == frames.count ? art : nil
     }
 
-    /// The opaque columns of `01-idle-f1`, counted from its canvas's left edge: how wide the figure rests. Read from the file, so a class
-    /// with an authored idle loop (no layered idle) has them too. Nil while the still has no art.
-    lazy var restColumns: ClosedRange<Int>? = idleFrame(1).flatMap { Self.opaqueColumns(of: $0) }
-
-    /// The first and last opaque rows of `01-idle-f1`, counted from the top: the resting figure's height. Read once, as the rest columns
-    /// are, because a designed familiar's company drop and its name tag ask for them on every tracker refresh.
-    lazy var restRows: ClosedRange<Int>? = idleFrame(1).flatMap { Self.opaqueRows(of: $0) }
-
-    /// How far the figure reaches about its body column and above its sole, over the frames it stands in (`TrackerAvatarAnimation.figureFrames`:
-    /// the idle's rest frames only, not the other poses, fidgets or effects), in art pixels:
-    /// what the Battle Report's figure slot is sized from. Read once,
-    /// from the files; the frames are decoded and dropped, so measuring every class does not fill the shared cache. Nil while the idle has no art.
-    lazy var figureExtent: DashboardFigureExtent? = Self.measureFigureExtent(animation: animation, folder: folder)
-
-    /// What `measureFigureExtent` reads, for a caller that measures off the main thread.
+    /// What `measureFigureExtent` reads: the Battle Report measures every figure off the main thread (`DashboardFigureLibrary.warm`), from
+    /// the files, and decodes and drops the frames, so measuring every class does not fill the shared cache.
     var figureMeasurementSource: (animation: TrackerAvatarAnimation, folder: URL) {
         (animation, folder)
     }
@@ -707,9 +801,9 @@ final class TrackerAvatarSprites {
         )
     }
 
-    /// The shared calling-out bubble, `Resources/Sprites/shared/bubble.png`, beside the class folders. Nil while it has no art.
+    /// The shared calling-out bubble, `Resources/Sprites/shared/bubble.png`, beside the class folders. Nil until a prefetch has loaded it.
     var bubble: CGImage? {
-        image(named: "bubble", in: bubbleFolder)
+        cachedImage(named: "bubble")
     }
 
     /// The fidgets whose every frame has its art, effect layers included, so the core may play them.
@@ -722,35 +816,21 @@ final class TrackerAvatarSprites {
         }
     }
 
-    /// The PNG `name` in `directory` (this class's folder by default), decoded on a cache miss; nil when it is missing.
-    private func image(named name: String, in directory: URL? = nil, fullCanvas: Bool = false) -> CGImage? {
-        // NUL cannot occur in a filename. A full-canvas image and the cropped pose image of the same name must not share a cache entry.
-        let cacheName = fullCanvas ? "\0full-canvas:\(name)" : name
-        if let cached = TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: cacheName) {
+    /// The decoded PNG `name`, from the cache; nil while it has not been prefetched or has been evicted. Never reads a file.
+    private func cachedImage(named name: String) -> CGImage? {
+        if let cached = TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: name) {
             return cached
         }
-        let url = (directory ?? folder).appendingPathComponent("\(name).png")
         #if DEBUG
-        let started = ProcessInfo.processInfo.systemUptime
-        #endif
-        // A frame of this folder carries the outline; a shared bubble doesn't.
-        let crop = directory == nil && !fullCanvas ? Self.pose(forFrameNamed: name).flatMap { self.crop(for: $0) } : nil
-        let decoded = directory == nil ? Self.decodedFrame(at: url, outline: Self.outlinesFrame(named: url.lastPathComponent) ? outline : nil, crop: crop, masks: outlineMasks) : Self.decodeFrame(at: url)
-        guard let image = decoded else {
-            return nil
+        if Self.decodesOnDemandForTesting {
+            // The frame comes back even when a full cache evicts it at once, so a case need not depend on what an earlier one left cached.
+            return decodeForTesting(frameNamed: name)
         }
-        #if DEBUG
-        TrackerAvatarDecodeProbe.record(seconds: ProcessInfo.processInfo.systemUptime - started)
         #endif
-        let pose: TrackerAvatarPose? = directory == bubbleFolder ? .callingOut : Self.pose(forFrameNamed: name)
-        TrackerAvatarFrameCache.shared.insert(
-            ownerID: cacheID, name: cacheName, image: image, priority: priority(for: pose),
-            pose: pose, affectsPreparedPose: !fullCanvas && directory == nil
-        )
-        return image
+        return nil
     }
 
-    /// How many frames the cache holds, from a switch's decode or a prefetch. The self-tests and the switch timing wait on it.
+    /// How many frames the cache holds, from a prefetch. The self-tests and the switch timing wait on it.
     var cachedFrameCount: Int {
         TrackerAvatarFrameCache.shared.frameCount(ownerID: cacheID)
     }
@@ -764,6 +844,21 @@ final class TrackerAvatarSprites {
         TrackerAvatarFrameCache.shared.isPrepared(ownerID: cacheID, pose: pose)
     }
 
+    /// Whether a rig can be built for `pose` now: all its frames are in the cache.
+    func isReadyToDraw(_ pose: TrackerAvatarPose) -> Bool {
+        #if DEBUG
+        if Self.decodesOnDemandForTesting {
+            prepareForTesting(poses: [pose])
+        }
+        #endif
+        return hasPreparedPose(pose)
+    }
+
+    /// Whether `pose` has art that is still on its way: the animation names it, it is not in the cache, and no prefetch has given it up.
+    func awaitsArt(for pose: TrackerAvatarPose) -> Bool {
+        animation.animation(for: pose) != nil && !hasPreparedPose(pose) && !unprefetchablePoses.contains(pose)
+    }
+
     private func priority(for pose: TrackerAvatarPose?) -> TrackerAvatarCachePriority {
         pose.flatMap { posePriorities[$0] } ?? .incidental
     }
@@ -771,9 +866,33 @@ final class TrackerAvatarSprites {
     /// Decodes demanded poses on a bounded background queue. A pose is attempted once while it remains demanded; eviction does not cause
     /// unchanged snapshots to decode it again. A missing pose can be retried when demand returns or it becomes attached.
     func prefetch(
-        _ poses: [TrackerAvatarPose], priority: TrackerAvatarCachePriority? = nil,
+        _ requested: [TrackerAvatarPose], priority: TrackerAvatarCachePriority? = nil,
         overrides: [TrackerAvatarPose: TrackerAvatarCachePriority] = [:]
     ) {
+        lastRequest = (requested, priority, overrides)
+        applyDemand(requested, priority: priority, overrides: overrides)
+    }
+
+    /// What the last `prefetch` asked for, without the views' pins, so a view that lets go demotes its pose again.
+    private var lastRequest: (poses: [TrackerAvatarPose], priority: TrackerAvatarCachePriority?, overrides: [TrackerAvatarPose: TrackerAvatarCachePriority]) = ([], nil, [:])
+
+    private func applyDemand(
+        _ requested: [TrackerAvatarPose], priority: TrackerAvatarCachePriority?,
+        overrides requestedOverrides: [TrackerAvatarPose: TrackerAvatarCachePriority]
+    ) {
+        // The poses views have pinned are demanded whatever the caller asks for, at least at the views' priority.
+        var poses = requested
+        var overrides = requestedOverrides
+        // A view that is gone holds nothing.
+        pins = pins.filter { $0.value.owner != nil }
+        for pose in pins.values.map(\.pose) {
+            if !poses.contains(pose) {
+                poses.append(pose)
+            }
+            if (overrides[pose] ?? priority ?? defaultCachePriority).rawValue < pinPriority.rawValue {
+                overrides[pose] = pinPriority
+            }
+        }
         let demand = Set(poses.filter { animation.animation(for: $0) != nil })
         var seen: Set<TrackerAvatarPose> = []
         orderedDemand = poses.filter { demand.contains($0) && seen.insert($0).inserted }
@@ -853,53 +972,123 @@ final class TrackerAvatarSprites {
         }
     }
 
+    /// What a pose's decode brings back: the crop its set verified, and its frames, nil when the pose is skipped (too large, or a frame
+    /// does not decode); the shared bubble, when it was asked for.
+    private struct PoseDecode {
+        let crop: TrackerCompanyCrop?
+        let frames: [(name: String, image: CGImage)]?
+        let bubble: CGImage?
+    }
+
+    /// Everything one pose's decode needs, copied off the main actor.
+    private struct PoseDecodeJob: Sendable {
+        let pose: TrackerAvatarPose
+        let folder: URL
+        let bubbleURL: URL?
+        let outline: TrackerAvatarOutlineInk?
+        let candidate: TrackerCompanyCrop?
+        let masks: Data?
+        /// The most a pose may decode to; the self-tests lift it so a full-canvas reference pose can be read.
+        let byteLimit: Int
+    }
+
+    private func decodeJob(for pose: TrackerAvatarPose, wantsBubble: Bool) -> PoseDecodeJob {
+        PoseDecodeJob(
+            pose: pose, folder: folder,
+            bubbleURL: wantsBubble ? bubbleFolder.appendingPathComponent("bubble.png") : nil,
+            outline: outline, candidate: cropCandidates[pose.resourceName], masks: outlineMasks, byteLimit: byteLimit
+        )
+    }
+
+    private var byteLimit: Int {
+        #if DEBUG
+        if Self.decodesOnDemandForTesting { return .max }
+        #endif
+        return Self.maximumPrefetchPoseBytes
+    }
+
+    /// Whether this pose's decode should also load the shared bubble: only a calling-out pose draws it. Its height is known from launch
+    /// (`bubbleHeight`), so the Worker Log's band does not wait for the image.
+    private func wantsBubble(for pose: TrackerAvatarPose) -> Bool {
+        pose == .callingOut && TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: "bubble") == nil
+    }
+
+    /// Reads a pose's files: the only place a sprite PNG is opened after launch. Runs on a background queue.
+    nonisolated private static func decodePose(_ job: PoseDecodeJob) -> PoseDecode {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: job.folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "png" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let prefix = "\(job.pose.resourceName)-"
+        let matching = files.filter { $0.lastPathComponent.hasPrefix(prefix) }
+        let crop = job.candidate.flatMap { $0.valid(for: matching) ? $0 : nil }
+        let estimatedBytes = crop.map { $0.decodedBytesPerFrame * matching.count } ?? matching.reduce(into: 0) { total, url in
+            total += estimatedDecodedByteCount(at: url) ?? job.byteLimit &+ 1
+        }
+        var frames: [(name: String, image: CGImage)]?
+        if estimatedBytes <= job.byteLimit {
+            let decoded = matching.compactMap { url in
+                decodedFrame(at: url, outline: outlinesFrame(named: url.lastPathComponent) ? job.outline : nil, crop: crop, masks: job.masks)
+                    .map { (url.deletingPathExtension().lastPathComponent, $0) }
+            }
+            if decoded.count == matching.count && !matching.isEmpty {
+                frames = decoded
+            }
+        }
+        return PoseDecode(crop: crop, frames: frames, bubble: job.bubbleURL.flatMap { decodeFrame(at: $0) })
+    }
+
     private func decodePrefetch(_ poses: [TrackerAvatarPose]) {
         guard let pose = poses.first else { finishPrefetch([], deferred: []); return }
         let deferred = Array(poses.dropFirst())
-        let folder = folder
-        let bubbleURL = bubbleFolder.appendingPathComponent("bubble.png")
-        let wantsBubble = pose == .callingOut && TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: "bubble") == nil
-        let maximumPoseBytes = Self.maximumPrefetchPoseBytes
+        let job = decodeJob(for: pose, wantsBubble: wantsBubble(for: pose))
         let owner = self
-        let outline = self.outline
-        let candidates = cropCandidates
-        let masks = outlineMasks
         Task.detached(priority: .utility) {
-            let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-                .filter { $0.pathExtension == "png" }
-                .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            let prefix = "\(pose.resourceName)-"
-            let matching = files.filter { $0.lastPathComponent.hasPrefix(prefix) }
-            let candidate = candidates[pose.resourceName]
-            let crop = candidate.flatMap { $0.valid(for: matching) ? $0 : nil }
-            await MainActor.run { owner.checkedCrops[pose] = .checked(crop) }
-            let estimatedBytes = crop.map { $0.decodedBytesPerFrame * matching.count } ?? matching.reduce(into: 0) { total, url in
-                total += Self.estimatedDecodedByteCount(at: url) ?? maximumPoseBytes + 1
-            }
-            if estimatedBytes <= maximumPoseBytes {
-                let frames = matching.compactMap { url in
-                    Self.decodedFrame(at: url, outline: Self.outlinesFrame(named: url.lastPathComponent) ? outline : nil, crop: crop, masks: masks)
-                        .map { (url.deletingPathExtension().lastPathComponent, $0) }
-                }
-                await MainActor.run {
-                    if frames.count == matching.count && !matching.isEmpty {
-                        owner.adopt(frames, for: pose)
-                    } else {
-                        owner.skipPrefetch(pose)
-                    }
-                }
-            } else {
-                await MainActor.run { owner.skipPrefetch(pose) }
-            }
-            let bubble = wantsBubble ? Self.decodeFrame(at: bubbleURL) : nil
+            let decoded = Self.decodePose(job)
             await MainActor.run {
-                if let bubble {
-                    owner.adoptBubble(bubble)
-                }
+                owner.apply(decoded, for: pose)
                 owner.finishPrefetch([pose], deferred: deferred)
             }
         }
     }
+
+    /// Takes a pose's decode into the cache. The bubble goes in first, so a calling-out pose is never ready without it.
+    private func apply(_ decoded: PoseDecode, for pose: TrackerAvatarPose) {
+        checkedCrops[pose] = .checked(decoded.crop)
+        if let bubble = decoded.bubble {
+            adoptBubble(bubble)
+        }
+        if let frames = decoded.frames {
+            adopt(frames, for: pose)
+        } else {
+            skipPrefetch(pose)
+        }
+    }
+
+    #if DEBUG
+    /// Whether a frame the cache lacks is decoded where it is asked for, on the calling thread, through the same decode the prefetch runs. The
+    /// self-tests and the render previews turn it on so they need not wait on the queue; the switch checks leave it off.
+    static var decodesOnDemandForTesting = false
+
+    private func decodeForTesting(frameNamed name: String) -> CGImage? {
+        let pose: TrackerAvatarPose = name == "bubble" ? .callingOut : Self.pose(forFrameNamed: name) ?? .idle
+        guard animation.animation(for: pose) != nil else { return nil }
+        guard !hasPreparedPose(pose) else { return TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: name) }
+        demandedPoses.insert(pose)
+        let decoded = Self.decodePose(decodeJob(for: pose, wantsBubble: wantsBubble(for: pose)))
+        apply(decoded, for: pose)
+        return TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: name)
+            ?? (name == "bubble" ? decoded.bubble : decoded.frames?.first { $0.name == name }?.image)
+    }
+
+    /// Decodes `poses` (every pose the animation names when nil) on the calling thread and publishes them as a prefetch would.
+    func prepareForTesting(poses: [TrackerAvatarPose]? = nil) {
+        for pose in poses ?? TrackerAvatarPose.allCases where animation.animation(for: pose) != nil {
+            guard !hasPreparedPose(pose) else { continue }
+            demandedPoses.insert(pose)
+            apply(Self.decodePose(decodeJob(for: pose, wantsBubble: wantsBubble(for: pose))), for: pose)
+        }
+    }
+    #endif
 
     private func adopt(_ frames: [(name: String, image: CGImage)], for pose: TrackerAvatarPose) {
         guard demandedPoses.contains(pose) else { return }
@@ -909,9 +1098,27 @@ final class TrackerAvatarSprites {
         TrackerAvatarFrameCache.shared.insertPrefetched(
             frames, ownerID: cacheID, priority: priority(for: pose), pose: pose
         )
+        NotificationCenter.default.post(name: .trackerAvatarArtReady, object: self)
         #if DEBUG
         Self.prefetchAdoptedForTesting?(self, pose)
         #endif
+    }
+
+    /// The priority a pose a view wants on screen is held at: the attached avatar's, or the attached company's for a Worker Log familiar.
+    private var pinPriority: TrackerAvatarCachePriority {
+        defaultCachePriority == .speculativeCompany ? .attachedCompany : .attachedAvatar
+    }
+
+    /// Says which pose `owner`, a view drawing these sprites, wants (nil: none, as it leaves the screen). The pose is demanded as long as
+    /// the view holds it, on top of whatever the tracker's prefetch asks for, so a pose the director moves to is decoded without waiting
+    /// for the next tracker update.
+    func pin(_ pose: TrackerAvatarPose?, by owner: AnyObject) {
+        let id = ObjectIdentifier(owner)
+        guard pins[id]?.pose != pose else {
+            return
+        }
+        pins[id] = pose.map { Pin(owner: owner, pose: $0) }
+        applyDemand(lastRequest.poses, priority: lastRequest.priority, overrides: lastRequest.overrides)
     }
 
     private func adoptBubble(_ image: CGImage) {
@@ -945,12 +1152,15 @@ final class TrackerAvatarSprites {
         // A group reserves one queue slot, but each pose yields before the next so newer higher-priority demand can run.
         prefetchingPoses.subtract(deferred)
         attemptedPrefetchPoses.subtract(deferred)
-        prefetch(orderedDemand, priority: .incidental, overrides: posePriorities)
+        applyDemand(orderedDemand, priority: .incidental, overrides: posePriorities)
     }
 
     /// The PNG at `url`, decoded when it is read rather than at its first draw (`kCGImageSourceShouldCacheImmediately`). The pixels and
     /// their format are the same as a lazy read gives; only the time of the decode moves.
     nonisolated static func decodeFrame(at url: URL) -> CGImage? {
+        #if DEBUG
+        TrackerAvatarDecodeProbe.recordDecode()
+        #endif
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             return nil
         }
@@ -1101,16 +1311,32 @@ struct TrackerAvatarOutlineInk: Sendable {
 }
 
 #if DEBUG
-/// Dev-only timing of cold PNG decodes (`TrackerAvatarSprites.image(named:)` misses). The switch timing reads it.
+/// Dev-only count of PNG decodes, by thread. The switch must decode none on the main thread: the self-tests and the switch timing read it.
 enum TrackerAvatarDecodeProbe {
-    private(set) static var count = 0
-    private(set) static var seconds: TimeInterval = 0
+    private static let lock = NSLock()
+    private static var mainThread = 0
+    private static var background = 0
     private(set) static var prefetchedFrameCount = 0
     private(set) static var prefetchedByteCount = 0
 
-    static func record(seconds decode: TimeInterval) {
-        count += 1
-        seconds += decode
+    /// Decodes that ran on the main thread, and on any other, since the last `reset`.
+    static var counts: (main: Int, background: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (mainThread, background)
+    }
+
+    static func reset() {
+        lock.lock()
+        mainThread = 0
+        background = 0
+        lock.unlock()
+    }
+
+    static func recordDecode() {
+        lock.lock()
+        if Thread.isMainThread { mainThread += 1 } else { background += 1 }
+        lock.unlock()
     }
 
     static func recordPrefetched(_ frames: [(name: String, image: CGImage)]) {
@@ -1394,7 +1620,11 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
     /// The shared bubble, on a calling-out pose's anchor. It sits over the figure and its front effect, and shows with the pose.
     let bubble = CALayer()
     private let placement: TrackerAvatarPoseAnimation
-    private let sprites: TrackerAvatarSprites
+    /// The pose's crop and shared bubble, and every frame its blocks name by layer and number: all taken from the cache when the rig is
+    /// built, so the rig holds its art itself and a later eviction does not blank it.
+    private let crop: TrackerCompanyCrop?
+    private let bubbleImage: CGImage?
+    private let images: [TrackerAvatarLayer: [Int: CGImage]]
     /// The block the pose plays: its loop, or its one-shot.
     private let block: TrackerAvatarBlock
     /// Set once a one-shot has started in this showing, so it plays once.
@@ -1402,21 +1632,23 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
     /// The scale its last placement drew at, so a move steps in the same units.
     private var scale: CGFloat = TrackerAvatarDesign.pixelPoints
 
-    /// Nil when the pose plays no frames, or a frame its blocks need has no art.
+    /// Nil when the pose plays no frames, or a frame its blocks need is not in the cache: the rig is built once the pose is ready.
     init?(pose: TrackerAvatarPose, placement: TrackerAvatarPoseAnimation, sprites: TrackerAvatarSprites) {
-        guard let block = placement.loop ?? placement.once, Self.hasArt(pose, placement, sprites) else {
+        guard let block = placement.loop ?? placement.once, let images = Self.images(pose, placement, sprites) else {
             return nil
         }
         self.pose = pose
         self.placement = placement
-        self.sprites = sprites
+        self.images = images
+        crop = sprites.crop(for: pose)
+        bubbleImage = pose == .callingOut ? sprites.bubble : nil
         self.block = block
         root.addSublayer(behind)
         root.addSublayer(figure)
         root.addSublayer(bubble)
         figure.addSublayer(character)
         figure.addSublayer(front)
-        bubble.contents = pose == .callingOut ? sprites.bubble : nil
+        bubble.contents = bubbleImage
         for layer in [root, figure, bubble, behind, character, front] {
             layer.actions = TrackerAvatarLayerActions.immediate
             layer.magnificationFilter = .nearest
@@ -1427,13 +1659,26 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
         }
     }
 
-    /// Whether every frame the pose's blocks name has its art.
-    private static func hasArt(_ pose: TrackerAvatarPose, _ placement: TrackerAvatarPoseAnimation, _ sprites: TrackerAvatarSprites) -> Bool {
-        [placement.loop, placement.enter, placement.once, placement.finish].compactMap { $0 }.allSatisfy { block in
-            TrackerAvatarLayer.allCases.allSatisfy { layer in
-                (block.track(for: layer)?.steps ?? []).allSatisfy { sprites.frame(pose, layer, $0.frame) != nil }
+    /// Every frame the pose's blocks name, from the cache; nil when any has no art.
+    private static func images(
+        _ pose: TrackerAvatarPose, _ placement: TrackerAvatarPoseAnimation, _ sprites: TrackerAvatarSprites
+    ) -> [TrackerAvatarLayer: [Int: CGImage]]? {
+        var images: [TrackerAvatarLayer: [Int: CGImage]] = [:]
+        for block in [placement.loop, placement.enter, placement.once, placement.finish].compactMap({ $0 }) {
+            for layer in TrackerAvatarLayer.allCases {
+                for step in block.track(for: layer)?.steps ?? [] where images[layer]?[step.frame] == nil {
+                    guard let image = sprites.frame(pose, layer, step.frame) else {
+                        return nil
+                    }
+                    images[layer, default: [:]][step.frame] = image
+                }
             }
         }
+        return images
+    }
+
+    private func frame(_ kind: TrackerAvatarLayer, _ number: Int) -> CGImage? {
+        images[kind]?[number]
     }
 
     private func layer(_ kind: TrackerAvatarLayer) -> CALayer {
@@ -1449,13 +1694,12 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
         guard let frame = block.track(for: kind)?.steps.first?.frame else {
             return nil
         }
-        return sprites.frame(pose, kind, frame)
+        return self.frame(kind, frame)
     }
 
     func place(in bounds: CGRect, scale: CGFloat) {
         self.scale = scale
         let canvas = restImage(.character).map { CGSize(width: $0.width, height: $0.height) } ?? .zero
-        let crop = sprites.crop(for: pose)
         placeRoot(pixels: canvas, footRow: placement.footRow - (crop?.rect[1] ?? 0),
                   bodyColumn: placement.bodyColumn - (crop?.rect[0] ?? 0), in: bounds, scale: scale)
         let local = CGRect(origin: .zero, size: root.bounds.size)
@@ -1468,11 +1712,10 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
     /// Puts the bubble's bottom centre on the pose's anchor, in the canvas's own rows and columns (row 0 at the top), so it keeps the
     /// figure's place and never moves with its frames. Nothing is placed without an anchor or art.
     private func placeBubble(canvas: CGSize, scale: CGFloat) {
-        guard let anchor = placement.bubble, let image = sprites.bubble else {
+        guard let anchor = placement.bubble, let image = bubbleImage else {
             return
         }
         let pixel = scale
-        let crop = sprites.crop(for: pose)
         let bottom = CGFloat(Int(canvas.height) - 1 - anchor.y + (crop?.rect[1] ?? 0)) * pixel
         bubble.transform = CATransform3DIdentity
         bubble.frame = CGRect(
@@ -1530,7 +1773,7 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
         for kind in TrackerAvatarLayer.allCases {
             layer(kind).removeAnimation(forKey: TrackerAvatarMotionKey.frames)
             layer(kind).contents = block.track(for: kind).flatMap { track in
-                sprites.frame(pose, kind, track.frame(at: elapsed, looping: false))
+                frame(kind, track.frame(at: elapsed, looping: false))
             }
         }
     }
@@ -1560,7 +1803,7 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
                 continue
             }
             // The layer rests on the follow-through, and plays the order: each frame from its start, and the last one holds.
-            layer(kind).contents = track.steps.last.flatMap { sprites.frame(pose, kind, $0.frame) }
+            layer(kind).contents = track.steps.last.flatMap { frame(kind, $0.frame) }
             addFrames(of: kind, track: track, duration: block.seconds, looping: false)
         }
         addMove(TrackerAvatarMotion.steps(for: pose, in: placement), duration: block.seconds)
@@ -1569,7 +1812,7 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
     /// Plays a track's frames as discrete keyframes over `duration` (`TrackerAvatarFramesAnimation`): a loop cycles, and a one-shot
     /// plays once and holds its last frame.
     private func addFrames(of kind: TrackerAvatarLayer, track: TrackerAvatarTrack, duration: TimeInterval, looping: Bool) {
-        let images = track.steps.compactMap { sprites.frame(pose, kind, $0.frame) }
+        let images = track.steps.compactMap { frame(kind, $0.frame) }
         guard let frames = TrackerAvatarFramesAnimation.make(images: images, track: track, duration: duration, looping: looping) else {
             return
         }
@@ -1608,15 +1851,34 @@ fileprivate final class TrackerAvatarFidgetRig: TrackerAvatarPoseRig {
     private let character = CALayer()
     private let front = CALayer()
     private let placement: TrackerAvatarPoseAnimation
-    private let sprites: TrackerAvatarSprites
+    /// The idle frames and the effect frames the fidgets name, taken from the cache when the rig is built (a frame with no art is absent).
+    private let idleFrames: [Int: CGImage]
+    private let effectFrames: [String: CGImage]
     private var bounds = CGRect.zero
     private var canvas = CGSize.zero
     private var scale: CGFloat = TrackerAvatarDesign.pixelPoints
     private var art: TrackerAvatarFidgetArt?
 
+    private static func effectKey(_ fidget: String, _ layer: TrackerAvatarLayer, _ number: Int) -> String {
+        "\(fidget)|\(layer.rawValue)|\(number)"
+    }
+
     init(placement: TrackerAvatarPoseAnimation, sprites: TrackerAvatarSprites) {
         self.placement = placement
-        self.sprites = sprites
+        var idleFrames: [Int: CGImage] = [:]
+        var effectFrames: [String: CGImage] = [:]
+        for fidget in sprites.animation.fidgets {
+            for number in fidget.frames where idleFrames[number] == nil {
+                idleFrames[number] = sprites.idleFrame(number)
+            }
+            for layer in [TrackerAvatarLayer.behind, .front] {
+                for step in fidget.effect(layer)?.steps ?? [] {
+                    effectFrames[Self.effectKey(fidget.name, layer, step.frame)] = sprites.fidgetEffectFrame(fidget.name, layer, step.frame)
+                }
+            }
+        }
+        self.idleFrames = idleFrames
+        self.effectFrames = effectFrames
         for layer in [behind, character, front] {
             root.addSublayer(layer)
         }
@@ -1633,10 +1895,10 @@ fileprivate final class TrackerAvatarFidgetRig: TrackerAvatarPoseRig {
             return
         }
         self.art = art
-        let image = sprites.idleFrame(art.frame)
+        let image = idleFrames[art.frame]
         character.contents = image
-        behind.contents = art.behind.flatMap { sprites.fidgetEffectFrame(art.fidget, .behind, $0) }
-        front.contents = art.front.flatMap { sprites.fidgetEffectFrame(art.fidget, .front, $0) }
+        behind.contents = art.behind.flatMap { effectFrames[Self.effectKey(art.fidget, .behind, $0)] }
+        front.contents = art.front.flatMap { effectFrames[Self.effectKey(art.fidget, .front, $0)] }
         canvas = image.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
         place(in: bounds, scale: scale)
     }
@@ -1673,15 +1935,23 @@ final class TrackerAvatarView: NSView {
         case entrance
     }
 
-    /// The class's sprites the rigs draw from. A different class drops the rigs, which are built again from the new sprites.
+    /// The class's sprites the rigs draw from. A different class drops the rigs, which are built again from the new sprites, once their
+    /// art is ready: until then the slot is empty, never the previous class's figure.
     var sprites: TrackerAvatarSprites? {
         didSet {
             guard sprites !== oldValue else {
                 return
             }
+            oldValue?.pin(nil, by: self)
+            observeArt()
             resetRigs()
         }
     }
+
+    /// The rig the last `configure` asked for, which shows once its pose is ready (`show`), and the token of the readiness observer.
+    private var wantedKey: RigKey?
+    private var artObserver: NSObjectProtocol?
+    private var isShowing = false
 
     private var rigs: [RigKey: any TrackerAvatarPoseRig] = [:]
     /// The idle's effect layers, built with the first idle shown. They stay up through a fidget and hide with any other pose.
@@ -1725,7 +1995,45 @@ final class TrackerAvatarView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        if let artObserver {
+            NotificationCenter.default.removeObserver(artObserver)
+        }
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Listens for the sprites' poses to land in the cache, to show the rig that was waiting for one.
+    private func observeArt() {
+        if let artObserver {
+            NotificationCenter.default.removeObserver(artObserver)
+            self.artObserver = nil
+        }
+        guard let sprites else {
+            return
+        }
+        artObserver = NotificationCenter.default.addObserver(forName: .trackerAvatarArtReady, object: sprites, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.artDidLand()
+            }
+        }
+    }
+
+    /// Shows the rig the last `configure` asked for, now that its art may have landed.
+    private func artDidLand() {
+        // A frame can land while a rig is being built (the notification is delivered at once, on the main thread): `show` finishes first.
+        guard !isShowing, wantedKey != shownKey else {
+            return
+        }
+        show(wantedKey)
+        if let fidget = lastFidget, let rig = shown as? TrackerAvatarFidgetRig {
+            rig.show(art: fidget)
+        }
+        if let entrance = lastEntrance, let rig = shown as? TrackerAvatarEntranceRig {
+            rig.show(elapsed: entrance)
+        }
+        updateMotion()
+    }
 
     override func layout() {
         super.layout()
@@ -1735,6 +2043,8 @@ final class TrackerAvatarView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         needsLayout = true
+        // A view out of the window wants no art; back in, it wants its pose again.
+        sprites?.pin(window == nil ? nil : wantedKey.flatMap(Self.pose(of:)), by: self)
         updateMotion()
     }
 
@@ -1776,6 +2086,9 @@ final class TrackerAvatarView: NSView {
         self.reduceMotion = reduceMotion
         let playsEntrance = entrance != nil && sprites?.animation.entrance != nil
         let key = playsEntrance ? RigKey.entrance : Self.key(pose: pose, fidget: fidget)
+        wantedKey = key
+        lastFidget = fidget
+        lastEntrance = entrance
         if key != shownKey {
             show(key)
         } else if beat != self.beat {
@@ -1793,6 +2106,17 @@ final class TrackerAvatarView: NSView {
         updateMotion()
     }
 
+    private var lastFidget: TrackerAvatarFidgetArt?
+    private var lastEntrance: TimeInterval?
+
+    /// The pose whose art a rig draws from: a fidget and an entrance draw from the idle's.
+    private static func pose(of key: RigKey) -> TrackerAvatarPose {
+        switch key {
+        case .pose(let pose): pose
+        case .fidget, .entrance: .idle
+        }
+    }
+
     private static func key(pose: TrackerAvatarPose?, fidget: TrackerAvatarFidgetArt?) -> RigKey? {
         guard let pose else {
             return nil
@@ -1800,8 +2124,20 @@ final class TrackerAvatarView: NSView {
         return pose == .idle && fidget != nil ? .fidget : .pose(pose)
     }
 
-    /// Snaps to `key`'s rig: the shown rig hides and the new one shows at once, with no fade. A pose without art shows nothing.
+    /// Snaps to `key`'s rig: the shown rig hides and the new one shows at once, with no fade. A pose without art shows nothing. Art that has
+    /// not landed yet is asked for (`pin`), and the pose on screen stays until it has: `artDidLand` shows the new one then. A view with no
+    /// sprites yet (a class switch drops them) shows nothing meanwhile.
     private func show(_ key: RigKey?) {
+        isShowing = true
+        defer { isShowing = false }
+        sprites?.pin(key.map(Self.pose(of:)), by: self)
+        if key == .entrance {
+            sprites?.loadEntrance()
+        }
+        let next = key.flatMap(rig(for:))
+        if let key, next == nil, awaitsArt(for: key) {
+            return
+        }
         let previousKey = shownKey
         shown?.hide()
         shown = nil
@@ -1809,7 +2145,7 @@ final class TrackerAvatarView: NSView {
             previous.root.removeFromSuperlayer()
         }
         shownKey = key
-        shown = key.flatMap(rig(for:))
+        shown = next
         shown?.show()
         showIdleEffects(key == .pose(.idle) || key == .fidget)
     }
@@ -1847,14 +2183,27 @@ final class TrackerAvatarView: NSView {
         if let rig = rigs[key] {
             return rig
         }
-        guard let sprites, let rig = makeRig(for: key, sprites: sprites) else {
+        guard let sprites, sprites.isReadyToDraw(Self.pose(of: key)), key != .entrance || sprites.isEntranceReady,
+              let rig = makeRig(for: key, sprites: sprites) else {
             return nil
         }
         rig.place(in: spriteBounds, scale: scale)
         rig.root.isHidden = true
         layer?.addSublayer(rig.root)
         rigs[key] = rig
+        if key == .entrance {
+            // The rig holds the entrance's images now.
+            sprites.releaseEntrance()
+        }
         return rig
+    }
+
+    /// Whether the art `key` draws is still on its way.
+    private func awaitsArt(for key: RigKey) -> Bool {
+        guard let sprites else {
+            return false
+        }
+        return sprites.awaitsArt(for: Self.pose(of: key)) || (key == .entrance && sprites.awaitsEntrance)
     }
 
     private func makeRig(for key: RigKey, sprites: TrackerAvatarSprites) -> (any TrackerAvatarPoseRig)? {

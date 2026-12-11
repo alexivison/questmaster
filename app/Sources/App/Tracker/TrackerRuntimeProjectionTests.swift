@@ -251,7 +251,7 @@ enum TrackerRuntimeProjectionBenchmark {
             snapshot = store.snapshot
             let sessions = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(snapshot))
             TrackerAvatarLibrary.prefetch(for: sessions)
-            let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
+            let attachedID = TerminalSessionChipResolver.cleanSessionID(store.followedSessionID)
             avatar.observe(sessions: sessions, attachedID: attachedID)
             let rows = selectableRows(from: TrackerRenderer.tracker(snapshot))
             commandState.recoverStaleSelection(previousRows: previousRows, rows: rows, currentTerminalSessionID: store.currentTerminalSessionID)
@@ -309,7 +309,7 @@ enum TrackerRuntimeProjectionBenchmark {
             }
             let sessions = projection.sessions
             TrackerAvatarLibrary.prefetch(for: sessions)
-            let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
+            let attachedID = TerminalSessionChipResolver.cleanSessionID(store.followedSessionID)
             avatar.observe(sessions: sessions, attachedID: attachedID)
             let rows = projection.selectableRows
             commandState.recoverStaleSelection(previousRows: previousRows, rows: rows, currentTerminalSessionID: store.currentTerminalSessionID)

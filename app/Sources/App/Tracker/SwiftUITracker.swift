@@ -457,7 +457,7 @@ struct TrackerRootView: View {
     /// the attached session.
     private func feedAvatar() {
         let sessions = trackerProjection.sessions
-        let attachedID = TerminalSessionChipResolver.cleanSessionID(store.avatarAttachedSessionID)
+        let attachedID = TerminalSessionChipResolver.cleanSessionID(store.followedSessionID)
         avatarStage.observe(sessions: sessions, attachedID: attachedID)
         TrackerAvatarLibrary.prefetch(for: sessions, attachedID: attachedID, attachedPose: avatarStage.pose)
     }

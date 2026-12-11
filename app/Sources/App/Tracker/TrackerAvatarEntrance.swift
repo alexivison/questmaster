@@ -11,7 +11,8 @@ final class TrackerAvatarEntranceRig: TrackerAvatarPoseRig {
     /// The whole entrance. Shows and hides as one, like any rig.
     let root = CALayer()
     private let entrance: TrackerAvatarEntrance
-    private let sprites: TrackerAvatarSprites
+    /// The entrance's PNGs by file name, taken from the cache when the rig is built, so an eviction mid-entrance blanks nothing.
+    private let images: [String: CGImage]
     /// The company still's anchor: the entrance stands on the familiar's idle feet and body column.
     private let placement: TrackerAvatarPoseAnimation
     /// The canvas the entrance is drawn on: the small size's still's size, in device pixels.
@@ -28,13 +29,15 @@ final class TrackerAvatarEntranceRig: TrackerAvatarPoseRig {
     /// The tick on screen, nil before the entrance starts and after it ends.
     private var index: Int?
 
-    /// Nil when the small size's still is missing, so there is no canvas to draw on.
+    /// Nil when the small size's still is not in the cache, so there is no canvas to draw on: the rig is built once the idle pose is ready.
     init?(entrance: TrackerAvatarEntrance, sprites: TrackerAvatarSprites) {
         guard let placement = sprites.animation.animation(for: .idle), let still = sprites.idleFrame(1) else {
             return nil
         }
         self.entrance = entrance
-        self.sprites = sprites
+        images = entrance.files.reduce(into: [:]) { images, file in
+            images[file] = sprites.entranceImage(file)
+        }
         self.placement = placement
         canvas = CGSize(width: still.width, height: still.height)
         root.addSublayer(behind)
@@ -86,7 +89,7 @@ final class TrackerAvatarEntranceRig: TrackerAvatarPoseRig {
     /// The image a step draws: the named file, cut to its window. Nil when the file is missing or the window is outside it.
     private func drawnImage(_ step: TrackerAvatarEntrance.Step) -> CGImage? {
         let file = step.image ?? TrackerAvatarEntrance.stillFile
-        guard let image = sprites.entranceImage(file) else {
+        guard let image = images[file] else {
             return nil
         }
         guard let window = step.window else {
@@ -106,7 +109,7 @@ final class TrackerAvatarEntranceRig: TrackerAvatarPoseRig {
 
     /// Shows an effect layer's file at the entrance's origin, or hides it for a tick without one.
     private func show(effect layer: CALayer, file: String?) {
-        guard let file, let image = sprites.entranceImage(file) else {
+        guard let file, let image = images[file] else {
             layer.isHidden = true
             layer.contents = nil
             return

@@ -68,21 +68,21 @@ enum AvatarSwitchTiming {
         }
         let view = TrackerAvatarView(frame: NSRect(x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight))
         view.sprites = sprites
-        let decodes = TrackerAvatarDecodeProbe.count
+        let decodes = TrackerAvatarDecodeProbe.counts.main
         let start = now()
         view.configure(pose: .working, beat: 0, finish: nil, reduceMotion: false)
         let coldMs = ms(since: start)
         guard view.probePose == .working else { log("working pose did not show"); exit(1) }
         log(String(format: "fighter 1.5x working switch: %.2f ms, %d synchronous decodes, retained %.2f MiB",
-                   coldMs, TrackerAvatarDecodeProbe.count - decodes,
+                   coldMs, TrackerAvatarDecodeProbe.counts.main - decodes,
                    Double(sprites.cachedByteCount - beforeBytes) / 1_048_576))
         view.sprites = nil
         view.sprites = sprites
-        let warmDecodes = TrackerAvatarDecodeProbe.count
+        let warmDecodes = TrackerAvatarDecodeProbe.counts.main
         let warmStart = now()
         view.configure(pose: .working, beat: 0, finish: nil, reduceMotion: false)
         log(String(format: "fighter 1.5x working warm switch: %.2f ms, %d synchronous decodes",
-                   ms(since: warmStart), TrackerAvatarDecodeProbe.count - warmDecodes))
+                   ms(since: warmStart), TrackerAvatarDecodeProbe.counts.main - warmDecodes))
     }
 
     /// A 33-session sweep followed by the oversubscribed all-class idle demand that previously re-decoded on every snapshot.
@@ -170,7 +170,7 @@ enum AvatarSwitchTiming {
         let view = TrackerAvatarView(frame: NSRect(
             x: 0, y: 0, width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight
         ))
-        let decodeCount = TrackerAvatarDecodeProbe.count
+        let decodeCount = TrackerAvatarDecodeProbe.counts.main
         let switchStart = now()
         for (_, sprites, pose) in directRequests {
             view.sprites = sprites
@@ -180,7 +180,7 @@ enum AvatarSwitchTiming {
                 exit(1)
             }
         }
-        let synchronousDecodes = TrackerAvatarDecodeProbe.count - decodeCount
+        let synchronousDecodes = TrackerAvatarDecodeProbe.counts.main - decodeCount
         log(String(
             format: "22 warm off-screen direct switches from repeated demand: %.2f ms total; synchronous frame decodes %d",
             ms(since: switchStart), synchronousDecodes
@@ -254,7 +254,7 @@ enum AvatarSwitchTiming {
         }
         let shared = resources.appendingPathComponent("Sprites/shared", isDirectory: true)
         log("cold build, fresh sprites per folder (ms): decodeAll = every PNG read and drawn; init = sprites and idle figure;")
-        log("  fidgets = availableFidgets; poses = configure each pose once on a new view; frames = PNGs decoded on that path")
+        log("  fidgets = availableFidgets; poses = configure each pose once on a new view; frames = PNGs decoded on the main thread on that path (none)")
         for sessionClass in SessionClass.allCases {
             let classID = sessionClass.rawValue
             let folders: [(String, TrackerAvatarArtKind, URL)] = [
@@ -264,8 +264,7 @@ enum AvatarSwitchTiming {
             ]
             for (name, kind, folder) in folders where FileManager.default.fileExists(atPath: folder.path) {
                 let decodeAll = decodeEveryPNG(in: folder)
-                let decodesBefore = TrackerAvatarDecodeProbe.count
-                let secondsBefore = TrackerAvatarDecodeProbe.seconds
+                let decodesBefore = TrackerAvatarDecodeProbe.counts.main
                 let initStart = now()
                 guard let sprites = TrackerAvatarSprites(classID: classID, folder: folder, kind: kind, bubbleFolder: shared) else {
                     log("\(classID) \(name): no animation.json")
@@ -288,11 +287,10 @@ enum AvatarSwitchTiming {
                         poseMax = (elapsed, String(describing: pose))
                     }
                 }
-                let frames = TrackerAvatarDecodeProbe.count - decodesBefore
-                let frameMs = (TrackerAvatarDecodeProbe.seconds - secondsBefore) * 1000
+                let frames = TrackerAvatarDecodeProbe.counts.main - decodesBefore
                 log(String(
-                    format: "%-10@ %-8@ decodeAll %7.2f  init %6.2f  fidgets %6.2f  poses %7.2f (max %6.2f %@)  frames %3d  decode %7.2f",
-                    classID, name, decodeAll, initMs, fidgetMs, poseTotal, poseMax.ms, poseMax.pose, frames, frameMs
+                    format: "%-10@ %-8@ decodeAll %7.2f  init %6.2f  fidgets %6.2f  poses %7.2f (max %6.2f %@)  main-thread decodes %3d",
+                    classID, name, decodeAll, initMs, fidgetMs, poseTotal, poseMax.ms, poseMax.pose, frames
                 ))
             }
         }
@@ -342,18 +340,16 @@ enum AvatarSwitchTiming {
             let catalog = TrackerAvatarLibrary.catalog
             let expectedSprites = catalog.art(for: session).flatMap { TrackerAvatarLibrary.sprites[$0] }
             let expectedPose = TrackerAvatarPose.pose(for: session, catalog: catalog)
-            let decodesBefore = TrackerAvatarDecodeProbe.count
-            let secondsBefore = TrackerAvatarDecodeProbe.seconds
+            let decodesBefore = TrackerAvatarDecodeProbe.counts.main
             let start = now()
             store.setCurrentTerminalSessionID(attached)
             let notifyMs = ms(since: start)
             let shown = settle(host, sprites: expectedSprites, pose: expectedPose, timeout: 3)
-            let frames = TrackerAvatarDecodeProbe.count - decodesBefore
-            let frameMs = (TrackerAvatarDecodeProbe.seconds - secondsBefore) * 1000
+            let frames = TrackerAvatarDecodeProbe.counts.main - decodesBefore
             log(String(
-                format: "%2d %-6@ notify %7.2f ms  shown %@  decoded %3d (%6.2f ms)  pose %@",
+                format: "%2d %-6@ notify %7.2f ms  shown %@  main-thread decodes %3d  pose %@",
                 index + 1, attached, notifyMs, shown.map { String(format: "%7.2f ms", $0 * 1000) } ?? "timeout",
-                frames, frameMs, expectedPose.map { String(describing: $0) } ?? "none"
+                frames, expectedPose.map { String(describing: $0) } ?? "none"
             ))
         }
         window.close()
