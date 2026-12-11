@@ -1697,11 +1697,20 @@ private enum QuestmasterMain {
         #endif
         preloadLoginShellEnvironment()
         UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
+        // The shared application first, on every path: `DashboardFontFit` hosts SwiftUI views to measure them.
+        let app = NSApplication.shared
         #if DEBUG
+        // A self-test run measures the same widths on every machine, whatever Ghostty config it reads (the CI runner has none): the system mono.
+        if headlessMode == "--run-logic-tests" {
+            GhosttyFontFamily.pinnedForTests = .init(family: nil)
+        }
         // Self-tests and renders draw in off-screen HeadlessWindows: no Dock icon, never the active app.
         if headlessMode != nil {
-            NSApplication.shared.setActivationPolicy(.prohibited)
+            app.setActivationPolicy(.prohibited)
         }
+        #endif
+        DashboardFontFit.apply()
+        #if DEBUG
         _ = LogicSelfTests.runIfRequested()
         _ = RenderPreview.runIfRequested()
         _ = RingPreview.runIfRequested()
@@ -1711,7 +1720,6 @@ private enum QuestmasterMain {
             exit(0)
         }
         #endif
-        let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
         app.run()

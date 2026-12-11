@@ -34,7 +34,7 @@ enum DashboardLayout {
     static let masterHeaderGap = Space.row
     /// A worker's head in a row (`DashboardWorkerHead`): `DashboardPageGeometry.workerPlate` across from the disc's left edge, and the gap from it
     /// to the log column. The head stands `workerPlateTopInset` under the row's top, the log `workerTextTopInset` further down.
-    static let rowPlateWidth = CGFloat(DashboardPageGeometry.workerPlate)
+    static var rowPlateWidth: CGFloat { CGFloat(DashboardPageGeometry.workerPlate) }
     static let rowPlateToText = Space.item
     static let workerPlateTopInset = Space.row
     static let workerTextTopInset = Space.row

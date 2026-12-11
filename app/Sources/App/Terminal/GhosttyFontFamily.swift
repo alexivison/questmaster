@@ -5,7 +5,21 @@ import QuestmasterCore
 /// The user's Ghostty `font-family`, resolved once on first use from the config files Ghostty itself
 /// loads (ghostty_config_get cannot return this repeatable key). nil means fall back to the system mono.
 enum GhosttyFontFamily {
-    static let resolved: String? = {
+    static var resolved: String? {
+        #if DEBUG
+        if let pinned = pinnedForTests { return pinned.family }
+        #endif
+        return discovered
+    }
+
+    #if DEBUG
+    /// The self-tests pin the family so a width they measure is the same on every machine, whatever Ghostty config it reads: the run
+    /// sets it once, before any `AppFonts` token is first read. A pin of nil is the system mono, the fallback.
+    nonisolated(unsafe) static var pinnedForTests: Pin?
+    struct Pin { let family: String? }
+    #endif
+
+    private static let discovered: String? = {
         let families = GhosttyConfigParser.fontFamilies(inDirectories: GhosttyConfigFiles.searchDirectories) {
             try? String(contentsOfFile: $0, encoding: .utf8)
         }

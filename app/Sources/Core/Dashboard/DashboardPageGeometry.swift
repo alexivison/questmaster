@@ -22,7 +22,17 @@ public enum DashboardPageGeometry {
     /// A worker's head in a row (its portrait, then its title over its model and effort; the plate it replaced on 2026-12-11 was as wide): wide
     /// enough that a worker title at its longest (16 runes, `session/start.go`) shows whole beside the 45 portrait in the UI font, which follows
     /// the terminal's family (12pt semibold), or the system monospaced fallback used when the family is missing.
-    public static let workerPlate = 230.0
+    public static let workerPlateDesigned = 230.0
+    public static var workerPlate: Double { workerPlateDesigned + plateGrowth }
+
+    /// How much wider than `workerPlateDesigned` the plate must be for the 16-rune title in the page's font (`fitPlate`); 0 until measured, and for a font the 230
+    /// already holds, which is every monospaced one in use.
+    nonisolated(unsafe) private static var plateGrowth = 0.0
+
+    /// Widens the plate by `shortfall` (how far the longest title overruns the room beside the portrait), rounded up to the 5 rhythm.
+    public static func fitPlate(shortfall: Double) {
+        plateGrowth = max(0, (shortfall / 5).rounded(.up) * 5)
+    }
     static let plateToText = 10.0
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
     public static let logTimeColumn = 40.0
