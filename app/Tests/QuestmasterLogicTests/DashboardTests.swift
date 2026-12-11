@@ -743,8 +743,9 @@ struct DashboardTests {
         expect(intents.last == firstGroup && intents.count == 8, "and reveals it")
     }
 
-    /// The Item Section is three 150 cells 10 apart (470) and nothing drops; the pull request column under it is as wide and narrows the text beside it.
-    /// The sidebar's threshold is the page that leaves the list the width where every row keeps its floors, and no wider.
+    /// The Item Section is three 150 cells 10 apart (470) and nothing drops; the pull request column under it is as wide and narrows the text beside it
+    /// until the text would fall under its floor: then the column drops from every row at once and the text takes its room (the pull requests show as
+    /// chips in the header). The sidebar's threshold is the page that leaves the list the width where every row keeps its floors without the column.
     private static func theRowColumnsShareTheListWidthDownToTheirFloors() {
         typealias G = DashboardPageGeometry
         typealias Grid = DashboardGrid
@@ -755,19 +756,34 @@ struct DashboardTests {
         expect(G.masterMessageWidth(listWidth: 1082) == 1082 - (20 + 50 + 10 + 5 + 470), "a master's message has what the panel's padding, the portrait and the pull request column leave")
         expect(G.workerLogWidth(listWidth: 1082) == 1082 - (20 + 25 + 40 + 10 + 5 + 470) - 40, "a worker's log has what the padding, the indent, the portrait and the column leave, less its time column")
         expect(G.workerIndent == 25, "a worker's row stands 25 in from a master's")
-        let floorList = G.minListWidth
-        expect(floorList == 20 + 25 + 40 + 10 + 5 + 470 + 40 + 200, "the minimum list is the worker's: its log keeps its floor beside the column, got \(floorList)")
-        expect(G.minPageWidthWithSidebar == 40 + 240 + 20 + floorList + 20 + 560, "the page's threshold adds the insets, the sidebar and the pane")
-        for width in stride(from: floorList, through: 1400, by: 10) {
-            expect(G.workerLogWidth(listWidth: width) >= G.workerLogFloor, "the worker's log keeps its floor at \(width)")
-            expect(G.masterMessageWidth(listWidth: width) >= G.masterMessageFloor, "and a master's message keeps its own at \(width)")
-            expect(width - 2 * 10 - Grid.sectionWidth - Grid.gap >= G.masterTitleFloor, "and a master's header keeps its title floor at \(width)")
+        // The switch: the column stays while a master's message and a worker's log both keep their floors beside it; the worker's is the tighter.
+        let switchWidth = G.pullRequestColumnMinListWidth
+        expect(switchWidth == 20 + 25 + 40 + 10 + 5 + 470 + 40 + 200, "the column stays down to the list where the worker's log keeps its floor beside it, got \(switchWidth)")
+        expect(G.pullRequestColumnShown(listWidth: switchWidth) && !G.pullRequestColumnShown(listWidth: switchWidth - 1), "the column drops one point below it")
+        expect(G.workerLogWidth(listWidth: switchWidth) == G.workerLogFloor, "a list at the switch leaves the worker's log its floor")
+        expect(G.workerLogWidth(listWidth: switchWidth - 1) == G.workerLogFloor - 1 + 5 + 470, "and one point under, the log takes the column's room, 5 + 470 more")
+        expect(G.masterMessageWidth(listWidth: switchWidth - 1) == switchWidth - 1 - (20 + 50 + 10), "a master's message takes it too")
+        for width in stride(from: G.minListWidth, to: switchWidth, by: 10) {
+            expect(!G.pullRequestColumnShown(listWidth: width), "every row drops the column at \(width)")
+            expect(G.workerLogWidth(listWidth: width) >= G.workerLogFloor && G.masterMessageWidth(listWidth: width) >= G.masterMessageFloor, "and the text keeps its floors at \(width)")
         }
+        for width in stride(from: switchWidth, through: 1400, by: 10) {
+            expect(G.workerLogWidth(listWidth: width) >= G.workerLogFloor, "the worker's log keeps its floor beside the column at \(width)")
+            expect(G.masterMessageWidth(listWidth: width) >= G.masterMessageFloor, "and a master's message keeps its own at \(width)")
+        }
+        // The narrowest list is a master's header: the title's floor, the chips' room and the section; the sidebar hides below the page that leaves it.
+        let floorList = G.minListWidth
+        expect(floorList == 20 + 150 + 140 + 470, "the minimum list is a master's header with the chips beside the section, got \(floorList)")
+        expect(G.minPageWidthWithSidebar == 40 + 240 + 20 + floorList + 20 + 560, "the page's threshold adds the insets, the sidebar and the pane")
         // The sidebar shows from the page that leaves the list its minimum, and hides one point below.
         let threshold = DashboardSidebarVisibility.minPageWidth
         expect(G.listWidth(pageWidth: threshold, sidebarShown: true) == floorList, "the threshold leaves the list its minimum")
         expect(G.listWidth(pageWidth: threshold - 1, sidebarShown: true) < floorList, "one point under leaves it less")
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
+        // The default 1962 page keeps the column with the sidebar and the pane; it drops on a page narrower than the switch's.
+        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1962, sidebarShown: true)), "the default page shows the column")
+        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1690, sidebarShown: true)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1689, sidebarShown: true)), "with the sidebar the column drops under a 1690 page")
+        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1430, sidebarShown: false)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1429, sidebarShown: false)), "without it, under a 1430 page")
     }
 
     /// The grid's text cells follow the font the app measured: each is its widest content plus the rule's gap rounded up to the 5 rhythm, never under the

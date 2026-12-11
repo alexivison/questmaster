@@ -162,6 +162,48 @@ struct DashboardPullRequestLineView: View {
     }
 }
 
+/// A row's pull request counts as chips, an icon and a number each, 10 apart: open, draft, conflicting, merged, and the pull requests whose CI is
+/// failing. A count of zero draws no chip. A narrow list draws them in a row's header in place of its pull request column.
+struct DashboardPullRequestChipsView: View {
+    let chips: DashboardPullRequestChips
+
+    var body: some View {
+        HStack(spacing: Space.item) {
+            chip(.gitOpen, AppPalette.gitGreen, chips.open, "open")
+            chip(.gitDraft, AppPalette.controlBorder, chips.draft, "draft")
+            chip(.ringChanges, AppPalette.gitRed, chips.conflicts, "with merge conflicts")
+            chip(.gitMerged, AppPalette.gitMerged, chips.merged, "merged")
+            if chips.ciFailing > 0 {
+                HStack(spacing: Space.row) {
+                    Text("CI")
+                        .foregroundStyle(AppPalette.gitRed.swiftUI)
+                    Text(DashboardPullRequestChips.label(chips.ciFailing))
+                        .foregroundStyle(AppPalette.text.swiftUI)
+                }
+                .font(AppFonts.dashboardChat.swiftUI)
+                .help("\(chips.ciFailing) with failing checks")
+                .accessibilityLabel("\(chips.ciFailing) pull requests with failing checks")
+            }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func chip(_ icon: PullRequestIcon, _ color: NSColor, _ count: Int, _ noun: String) -> some View {
+        if count > 0 {
+            HStack(spacing: Space.row) {
+                PullRequestIconView(icon: icon, color: color, side: DashboardLayout.chipIconSide)
+                    .frame(width: DashboardLayout.chipIconSide, height: DashboardLayout.chipIconSide)
+                Text(DashboardPullRequestChips.label(count))
+                    .font(AppFonts.dashboardChat.swiftUI)
+                    .foregroundStyle(AppPalette.text.swiftUI)
+            }
+            .help("\(count) \(noun)")
+            .accessibilityLabel("\(count) pull requests \(noun)")
+        }
+    }
+}
+
 /// A folded worker's pull requests on its quiet chip: for each, the git state icon and the CI mark (when it has one), no titles.
 struct DashboardPullRequestMarksView: View {
     let column: DashboardPullRequestColumn

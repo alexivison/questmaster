@@ -12,6 +12,7 @@ struct DashboardListLayoutTests {
         aChipTakesTheSessionKeysAndRecoversLikeAWorkerRow()
         aRowDrawsALineForEachPullRequestItWatches()
         aColumnCutsAtFiveLinesWithAMoreLine()
+        chipsCountAMastersGroupAndAWorkersOwn()
         aRowDrawsAgainOnlyWhenWhatItDrawsChanges()
         print("DashboardListLayoutTests: all tests passed")
     }
@@ -174,6 +175,26 @@ struct DashboardListLayoutTests {
             "key": "github.com/owner/repo#9", "host": "github.com", "owner": "owner", "repo": "repo", "number": 9, "watchers": [],
         ] as [String: Any]))
         expect(DashboardPullRequestColumn(rows: PullRequestDisplayRow.make(from: [noStatus], selectedSessionID: nil, sessions: [])).isEmpty, "a pull request not polled yet is not drawn")
+    }
+
+    /// A narrow list draws the counts as chips: a master's are the daemon's counts of its group (closed left out) and the failing CI of the whole
+    /// group, a worker's count the pull requests it owns by the daemon's rule.
+    private static func chipsCountAMastersGroupAndAWorkersOwn() {
+        var master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")
+        master.pullRequestCounts = PullRequestCounts(conflicts: 1, open: 2, draft: 1, merged: 3, closed: 4)
+        let worker = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1")
+        let rows = [
+            pull(1, watcher: "m1"), pull(2, watcher: "m1-a", ci: "failure"), pull(3, watcher: "m1-a", state: "merged"),
+            pull(4, watcher: "m1-a", draft: true, conflicts: true, ci: "failure"), pull(5, watcher: "m1-a", draft: true), pull(6, watcher: "m1-a", state: "closed"),
+        ]
+        let page = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: rows, workerLines: [:])
+        let masterChips = page.groups[0].master.pullRequestChips
+        expect(masterChips == DashboardPullRequestChips(open: 2, draft: 1, conflicts: 1, merged: 3, ciFailing: 2), "a master's chips are the daemon's counts (closed left out) and the failing CI of its whole group, got \(masterChips)")
+        let workerChips = page.groups[0].workers[0].pullRequestChips
+        expect(workerChips == DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1, ciFailing: 2), "a worker's chips count its own pull requests by the daemon's rule, got \(workerChips)")
+        expect(DashboardPullRequestChips().isEmpty && !workerChips.isEmpty, "no counts is no chips")
+        expect(DashboardPullRequestChips.label(3) == "3" && DashboardPullRequestChips.label(9) == "9" && DashboardPullRequestChips.label(10) == "9+", "a count past nine reads 9+")
+        expect(page.groups[0].master.drawn.pullRequestChips == masterChips && page.groups[0].master.drawn.pullRequests.all.count == 1, "a row draws both: its lines and its chips")
     }
 
     /// A column draws five lines at most: with more pull requests than that the fifth line reads `+n more`, n being those past the fourth.

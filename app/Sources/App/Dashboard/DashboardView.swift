@@ -5,7 +5,8 @@ import SwiftUI
 /// One session's row, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). The header line
 /// runs a master's `Title · Project · [people] n` or a worker's `title · model · effort`, a rule, then the Item Section (`DashboardItemSection`:
 /// the state, the age and the health bar). The body is the portrait, the text column (a master's message, a worker's newest feed lines) and, under
-/// the section at the row's right edge, the pull request column (`DashboardPullRequestColumnView`). A worker's row stands `workerIndent` in from a
+/// the section at the row's right edge, the pull request column (`DashboardPullRequestColumnView`; a narrow list drops it for count chips in the
+/// header, `DashboardPullRequestChipsView`). A worker's row stands `workerIndent` in from a
 /// master's left edge; the section and the pull request column stay where they are, so their columns line up down the list. The row draws the
 /// same whether or not its group is selected. A click selects the row at once and a double click jumps to the session. The row is one stop of
 /// the cursor and one slice of its group's panel: the group of the cursor row is lit (`DashboardLook.groupIsLit`) while the page has the keys,
@@ -49,6 +50,9 @@ struct DashboardRowView: View, Equatable {
     private var status: TrackerStatusStyle { drawn.statusStyle }
     private var projectColor: Color { drawn.barColor.swiftUI }
     private var barColor: NSColor { drawn.barColor }
+    /// Whether the list is wide enough for the pull request column (`DashboardPageGeometry.pullRequestColumnShown`); a narrower one draws the pull
+    /// requests as count chips in the header instead, on every row alike.
+    private var columnShown: Bool { DashboardPageGeometry.pullRequestColumnShown(listWidth: Double(listWidth)) }
     /// A worker's row stands in from a master's left edge.
     private var indent: CGFloat { isMaster ? 0 : DashboardLayout.workerIndent }
 
@@ -110,7 +114,8 @@ struct DashboardRowView: View, Equatable {
 
     // MARK: - Header line
 
-    /// The header line: the session's facts, a rule out to the right, then the Item Section.
+    /// The header line: the session's facts, a rule out to the right, the pull request chips when the list is too narrow for the column (at their
+    /// own width, the rule running up to them), then the Item Section.
     private var header: some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
             if isMaster {
@@ -119,6 +124,9 @@ struct DashboardRowView: View, Equatable {
                 workerFacts
             }
             DashboardHeaderRule()
+            if !columnShown, !drawn.pullRequestChips.isEmpty {
+                DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
+            }
             DashboardItemSection(drawn: drawn)
         }
         .padding(.leading, indent)
@@ -180,7 +188,9 @@ struct DashboardRowView: View, Equatable {
             .padding(.leading, indent)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
-            DashboardPullRequestColumnView(column: drawn.pullRequests, onOpen: onOpenPullRequest)
+            if columnShown {
+                DashboardPullRequestColumnView(column: drawn.pullRequests, onOpen: onOpenPullRequest)
+            }
         }
     }
 

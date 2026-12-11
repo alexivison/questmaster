@@ -132,9 +132,16 @@ extension RenderPreview {
                 groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
         }
+        /// The daemon's `pull_request_counts` for a master: its group's pull requests counted by git state.
+        func counted(_ master: TrackerSession, _ pulls: [PullRequestDisplayRow]) -> TrackerSession {
+            let chips = DashboardPullRequestChips(rows: pulls)
+            var made = master
+            made.pullRequestCounts = PullRequestCounts(conflicts: chips.conflicts, open: chips.open, draft: chips.draft, merged: chips.merged)
+            return made
+        }
         func group(_ project: String, _ master: TrackerSession, _ own: [PullRequestDisplayRow], _ workers: [(TrackerSession, [PullRequestDisplayRow])]) -> DashboardGroup {
             DashboardGroup(
-                projectName: project, master: row(master, .master, own),
+                projectName: project, master: row(counted(master, own + workers.flatMap(\.1)), .master, own),
                 workers: workers.map { row($0.0, .worker, $0.1) }
             )
         }

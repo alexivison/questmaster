@@ -12860,6 +12860,9 @@ enum LogicSelfTests {
         // The longest labels (`stopped - continue`, a master's) have no time: they clip at the state cell rather than reach the next one.
         try expect(longestLabel <= 140, "the longest state label is \(longestLabel), which the clipped cell shows most of")
         try expect(DashboardGrid.width(of: .health) == 150, "the health bar is the cell's width exactly")
+        // A narrow list's header keeps `chipsRoom` for the chips between their two gaps: the four kinds at one digit fit, so the title's floor holds.
+        let chips = fit(DashboardPullRequestChipsView(chips: DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1)))
+        try expect(CGFloat(DashboardPageGeometry.chipsRoom - 2 * DashboardGrid.gap) >= chips, "the chips' room is \(DashboardPageGeometry.chipsRoom) with its gaps; the four kinds at one digit need \(chips + 20)")
     }
 
     /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it
