@@ -220,14 +220,14 @@ struct DashboardRowView: View, Equatable {
 
     private var workerContent: some View {
         HStack(alignment: .top, spacing: 0) {
-            plateColumn
+            DashboardWorkerHead(drawn: drawn, runtime: row.runtime)
                 .allowsHitTesting(false)
                 .padding(.leading, DashboardLayout.workerIndent)
             textColumn
                 .padding(.leading, DashboardLayout.rowPlateToText)
                 .padding(.top, DashboardLayout.workerTextTopInset)
             grid(cells: gridCells)
-                .padding(.top, DashboardLayout.svgWorkerGridTopInset)
+                .padding(.top, DashboardLayout.workerGridTopInset)
                 .allowsHitTesting(false)
         }
     }
@@ -238,18 +238,6 @@ struct DashboardRowView: View, Equatable {
             portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: true, barColor: barColor,
             diameter: DashboardLayout.masterPortraitDiameter
         )
-    }
-
-    /// A worker's plate, and the model pill under it, right-aligned to the plate's edge.
-    private var plateColumn: some View {
-        VStack(alignment: .trailing, spacing: DashboardLayout.svgRowPillGap) {
-            DashboardRowPlate(drawn: drawn)
-            if !row.runtime.isEmpty {
-                DashboardModelPill(parts: row.runtime)
-                    .frame(maxWidth: DashboardLayout.rowPlateWidth - Space.row, alignment: .trailing)
-            }
-        }
-        .frame(width: DashboardLayout.rowPlateWidth, alignment: .topTrailing)
     }
 
     /// A master's latest message under its header line, cut at `masterLineLimit` lines: upright in the body grey when it is the turn-end
