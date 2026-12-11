@@ -382,11 +382,22 @@ final class TrackerAvatarSprites {
         guard let pixels = premultipliedPixels(of: image) else {
             return nil
         }
-        let bytesPerRow = image.width * bytesPerPixel
-        let rows = (0..<image.height).filter { row in
-            (0..<image.width).contains { column in pixels[row * bytesPerRow + column * bytesPerPixel + alphaByte] > 0 }
+        let width = image.width
+        let height = image.height
+        var first: Int?
+        var last = 0
+        pixels.withUnsafeBufferPointer { buffer in
+            for row in 0..<height {
+                let base = row * width * bytesPerPixel + alphaByte
+                var column = 0
+                while column < width, buffer[base + column * bytesPerPixel] == 0 { column += 1 }
+                if column < width {
+                    first = first ?? row
+                    last = row
+                }
+            }
         }
-        guard let first = rows.first, let last = rows.last else {
+        guard let first else {
             return nil
         }
         return first...last
@@ -397,11 +408,23 @@ final class TrackerAvatarSprites {
         guard let pixels = premultipliedPixels(of: image) else {
             return nil
         }
-        let bytesPerRow = image.width * bytesPerPixel
-        let columns = (0..<image.width).filter { column in
-            (0..<image.height).contains { row in pixels[row * bytesPerRow + column * bytesPerPixel + alphaByte] > 0 }
+        let width = image.width
+        let height = image.height
+        var first = Int.max
+        var last = -1
+        pixels.withUnsafeBufferPointer { buffer in
+            for row in 0..<height {
+                let base = row * width * bytesPerPixel + alphaByte
+                var column = 0
+                while column < width, buffer[base + column * bytesPerPixel] == 0 { column += 1 }
+                guard column < width else { continue }
+                var end = width - 1
+                while buffer[base + end * bytesPerPixel] == 0 { end -= 1 }
+                first = min(first, column)
+                last = max(last, end)
+            }
         }
-        guard let first = columns.first, let last = columns.last else {
+        guard last >= 0 else {
             return nil
         }
         return first...last
@@ -994,14 +1017,26 @@ final class TrackerAvatarSprites {
         }
         let width = image.width
         let height = image.height
-        let opaque = (0..<(width * height)).map { pixels[$0 * bytesPerPixel + alphaByte] > 0 }
+        let count = width * height
+        var opaque = [Bool](repeating: false, count: count)
+        pixels.withUnsafeBufferPointer { source in
+            opaque.withUnsafeMutableBufferPointer { mask in
+                for index in 0..<count {
+                    mask[index] = source[index * bytesPerPixel + alphaByte] > 0
+                }
+            }
+        }
         let ring = TrackerCompanyOutline.ring(opaque: opaque, width: width, height: height)
-        for (index, inRing) in ring.enumerated() where inRing {
-            let offset = index * bytesPerPixel
-            pixels[offset] = ink.red
-            pixels[offset + 1] = ink.green
-            pixels[offset + 2] = ink.blue
-            pixels[offset + 3] = 0xff
+        pixels.withUnsafeMutableBufferPointer { target in
+            ring.withUnsafeBufferPointer { ring in
+                for index in 0..<count where ring[index] {
+                    let offset = index * bytesPerPixel
+                    target[offset] = ink.red
+                    target[offset + 1] = ink.green
+                    target[offset + 2] = ink.blue
+                    target[offset + 3] = 0xff
+                }
+            }
         }
         return Self.image(pixels: pixels, width: width, height: height)
     }

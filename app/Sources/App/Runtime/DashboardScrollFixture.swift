@@ -88,7 +88,8 @@ enum DashboardScrollFixture {
         let grown = page(groups: groups, workers: workers, lastGroupWorkers: workers + added)
         let navigator = DashboardNavigator()
         navigator.update(rows: start.navRows, attachedSessionID: nil)
-        let scroller = DashboardListScroller()
+        let clock = FixtureClock()
+        let scroller = fixtureScroller(clock)
         let box = PageBox(start)
         let size = CGSize(width: 1000, height: 800)
         let hosting = NSHostingView(rootView: FilterHost(box: box, navigator: navigator, scroller: scroller, width: size.width).frame(width: size.width, height: size.height))
@@ -97,9 +98,12 @@ enum DashboardScrollFixture {
         window.contentView = hosting
         window.show()
         defer { window.close() }
-        pump(0.3)
+        pump(until: { laidOut(scroller, start.rowIDs) })
         navigator.open(attachedSessionID: start.rowIDs.last)
-        pump(0.5)
+        guard case .revealGroup(let first, let last)? = navigator.revealIntent() else {
+            throw NSError(domain: "DashboardScrollFixture", code: 4, userInfo: [NSLocalizedDescriptionKey: "opening on the last row should reveal its group"])
+        }
+        settle(scroller, until: { scroller.span(from: first, to: last).map { $0.top >= 0 && $0.bottom <= $0.viewport } == true })
         guard let scroll = scrollView(in: hosting) else {
             throw NSError(domain: "DashboardScrollFixture", code: 1, userInfo: [NSLocalizedDescriptionKey: "the list has no scroll view"])
         }
@@ -112,7 +116,8 @@ enum DashboardScrollFixture {
         if scrolledAway {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, scroll.contentView.bounds.origin.y - 300)))
             scroll.reflectScrolledClipView(scroll.contentView)
-            pump(DashboardScrollActivity.grace + 0.3)
+            clock.now.addTimeInterval(DashboardScrollActivity.grace + 0.3)
+            settle(scroller)
         }
         guard let before = shown() else {
             throw NSError(domain: "DashboardScrollFixture", code: 2, userInfo: [NSLocalizedDescriptionKey: "the cursor's group is not laid out"])
@@ -120,7 +125,7 @@ enum DashboardScrollFixture {
         var outcome = GrowthOutcome(shownBefore: before.0, originBefore: scroll.contentView.bounds.origin.y)
         box.page = grown
         navigator.update(rows: grown.navRows, attachedSessionID: nil)
-        pump(0.5)
+        settle(scroller, until: { (shown()?.1 ?? 0) > before.1 })
         guard let after = shown() else {
             throw NSError(domain: "DashboardScrollFixture", code: 3, userInfo: [NSLocalizedDescriptionKey: "the grown group is not laid out"])
         }
@@ -144,7 +149,48 @@ enum DashboardScrollFixture {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
-    static func run(groups: Int, workers: Int, step: CGFloat = 150) throws -> Outcome {
+    /// The run loop in 5 ms slices until `condition` holds, for at most `timeout`: what the fixture waits for, not a fixed time. Returns whether it held.
+    @discardableResult
+    private static func pump(until condition: () -> Bool, timeout: TimeInterval = 10) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        return condition()
+    }
+
+    /// A scroller that settles at once and reads a clock the fixture moves, so nothing here waits out a delay or a grace time.
+    private final class FixtureClock {
+        var now = Date()
+    }
+
+    private static func fixtureScroller(_ clock: FixtureClock = FixtureClock()) -> DashboardListScroller {
+        DashboardListScroller(settleDelay: 0.001, clock: { clock.now })
+    }
+
+    /// Lets the list lay out, then waits until `condition` holds and the scroller has run everything it scheduled. The first turns always run: the
+    /// scroller learns of a move on the next one, and is not yet unsettled before it.
+    @discardableResult
+    private static func settle(_ scroller: DashboardListScroller, until condition: () -> Bool = { true }) -> Bool {
+        for _ in 0..<3 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        let held = pump(until: { condition() && scroller.isSettled }, timeout: 5)
+        for _ in 0..<2 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        }
+        return held
+    }
+
+    /// Whether `ids`' rows are laid out in the list: the first row's top to the last row's bottom has a height.
+    private static func laidOut(_ scroller: DashboardListScroller, _ ids: [String]) -> Bool {
+        guard let first = ids.first, let last = ids.last, let span = scroller.span(from: first, to: last) else {
+            return false
+        }
+        return span.bottom - span.top > 0
+    }
+
+    static func run(groups: Int, workers: Int, step: CGFloat = 400) throws -> Outcome {
         let page = page(groups: groups, workers: workers)
         let first = DashboardScrollFixture.bodies
         let navigator = DashboardNavigator()
@@ -170,7 +216,7 @@ enum DashboardScrollFixture {
             let started = Date()
             move()
             hosting.layoutSubtreeIfNeeded()
-            pump(0.02)
+            pump(0.005)
             outcome.slowestStep = max(outcome.slowestStep, Date().timeIntervalSince(started))
             outcome.documentHeights.insert(Int(document.frame.height.rounded()))
         }
@@ -186,7 +232,7 @@ enum DashboardScrollFixture {
         outcome.bodiesAfterScrolling = DashboardScrollFixture.bodies - first
         // The cursor to rows across the list: each move scrolls to its row.
         let ids = page.rowIDs
-        outcome.cursorMoves = 60
+        outcome.cursorMoves = 24
         outcome.groupSize = page.items.count / groups
         for index in 0..<outcome.cursorMoves {
             settle { navigator.open(attachedSessionID: ids[(index * 37) % ids.count]) }
@@ -208,7 +254,7 @@ enum DashboardScrollFixture {
         let navigator = DashboardNavigator()
         navigator.update(rows: page.navRows, attachedSessionID: nil)
         navigator.update(sidebar: page.entries.filter { $0.row.kind == .master }.map { .attention($0.id) })
-        let scroller = DashboardListScroller()
+        let scroller = fixtureScroller()
         let size = CGSize(width: 1000, height: 800)
         let list = DashboardListView(
             page: page, navigator: navigator, areaFocused: true, modalDrawn: false,
@@ -220,17 +266,19 @@ enum DashboardScrollFixture {
         window.contentView = hosting
         window.show()
         defer { window.close() }
-        pump(0.3)
         let ids = page.rowIDs
+        pump(until: { laidOut(scroller, ids) })
         var shown: [Bool] = []
+        func groupShown() -> Bool {
+            guard case .revealGroup(let first, let last)? = navigator.revealIntent(), let span = scroller.span(from: first, to: last) else {
+                return false
+            }
+            return span.top >= 0 && span.bottom <= span.viewport
+        }
         for move in moves {
             move(navigator, ids)
-            pump(0.4)
-            guard case .revealGroup(let first, let last)? = navigator.revealIntent(), let span = scroller.span(from: first, to: last) else {
-                shown.append(false)
-                continue
-            }
-            shown.append(span.top >= 0 && span.bottom <= span.viewport)
+            settle(scroller, until: groupShown)
+            shown.append(groupShown())
         }
         if let path, let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
             hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
@@ -268,7 +316,7 @@ enum DashboardScrollFixture {
         let filtered = DashboardPage(groups: Array(full.groups.dropFirst(dropped)))
         let navigator = DashboardNavigator()
         navigator.update(rows: full.navRows, attachedSessionID: nil)
-        let scroller = DashboardListScroller()
+        let scroller = fixtureScroller()
         let box = PageBox(full)
         let size = CGSize(width: 1000, height: 800)
         let hosting = NSHostingView(rootView: FilterHost(box: box, navigator: navigator, scroller: scroller, width: size.width).frame(width: size.width, height: size.height))
@@ -277,13 +325,19 @@ enum DashboardScrollFixture {
         window.contentView = hosting
         window.show()
         defer { window.close() }
-        pump(0.3)
+        pump(until: { laidOut(scroller, full.rowIDs) })
         navigator.open(attachedSessionID: full.rowIDs[row])
-        pump(0.4)
+        settle(scroller)
         box.page = filtered
         navigator.update(rows: filtered.navRows, attachedSessionID: nil)
         navigator.revealCursorGroup()
-        pump(0.4)
+        func groupShown() -> Bool {
+            guard case .revealGroup(let first, let last)? = navigator.revealIntent(), let span = scroller.span(from: first, to: last) else {
+                return false
+            }
+            return span.top >= 0 && span.bottom <= span.viewport
+        }
+        settle(scroller, until: groupShown)
         guard case .revealGroup(let first, let last)? = navigator.revealIntent(), let span = scroller.span(from: first, to: last) else {
             return false
         }

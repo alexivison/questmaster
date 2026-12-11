@@ -28,6 +28,18 @@ final class DashboardListScroller {
     private var movingItself = false
     private weak var observedScroll: NSScrollView?
     private var observers: [NSObjectProtocol] = []
+    /// How long after a move the list settles once more, and the clock the user's scrolling is measured on. A self-test shortens the first
+    /// and runs the second itself, so it waits out neither.
+    private let settleDelay: TimeInterval
+    private let clock: () -> Date
+
+    init(settleDelay: TimeInterval = 0.1, clock: @escaping () -> Date = Date.init) {
+        self.settleDelay = settleDelay
+        self.clock = clock
+    }
+
+    /// Whether every scroll this list has scheduled has run: a self-test waits for it instead of for a fixed time.
+    var isSettled: Bool { !settleScheduled && !growthCheckScheduled }
 
     /// How far a row stays from the viewport's ends when the cursor is brought into view: the list's fade.
     private let fade = Space.item
@@ -69,10 +81,10 @@ final class DashboardListScroller {
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.activity.began(at: Date()) }
+                MainActor.assumeIsolated { self?.activity.began(at: self?.clock() ?? Date()) }
             },
             center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.activity.ended(at: Date()) }
+                MainActor.assumeIsolated { self?.activity.ended(at: self?.clock() ?? Date()) }
             },
             center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.scrolled() }
@@ -84,7 +96,7 @@ final class DashboardListScroller {
     /// growth is compared with where the group stands under this scroll.
     private func scrolled() {
         if !movingItself {
-            activity.moved(at: Date())
+            activity.moved(at: clock())
         }
         snapshot = capture()?.span
     }
@@ -141,7 +153,7 @@ final class DashboardListScroller {
         snapshot = now.span
         guard let before, revealing == nil, !settleScheduled,
               let target = DashboardGroupGrowth.origin(
-                  before: before, after: now.span, row: now.row, margin: fade, userScrolling: activity.isScrolling(at: Date())
+                  before: before, after: now.span, row: now.row, margin: fade, userScrolling: activity.isScrolling(at: clock())
               )
         else {
             return
@@ -179,9 +191,10 @@ final class DashboardListScroller {
             return
         }
         settleScheduled = true
+        let delay = settleDelay
         DispatchQueue.main.async { [weak self] in
             self?.settle(keepsReveal: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 self?.settle(keepsReveal: false)
                 self?.settleScheduled = false
             }
