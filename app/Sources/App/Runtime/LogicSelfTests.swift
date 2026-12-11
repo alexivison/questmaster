@@ -399,6 +399,7 @@ enum LogicSelfTests {
         ("testWorkerLogBlockAtTheSlidesEndIsTheFinalOne", testWorkerLogBlockAtTheSlidesEndIsTheFinalOne),
         ("testALoneWorkersFamiliarPlaysItsEntranceBesideItsPlate", testALoneWorkersFamiliarPlaysItsEntranceBesideItsPlate),
         ("testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough", testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough),
+        ("testWheelProbeLoop", testWheelProbeLoop),
         ("testWorkerLogTabsScrollToTheSelection", testWorkerLogTabsScrollToTheSelection),
         ("testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs", testWorkerLogTabsFadeOnlyTheSidesWithHiddenTabs),
         ("testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers", testWorkerLogTabsSitUnderTheFeedAndNeedTwoWorkers),
@@ -13619,6 +13620,15 @@ enum LogicSelfTests {
     /// the layout is unchanged: the strip is as tall as the band, the pill row and the gap. The part that draws past the strip takes no input: a
     /// wheel over it scrolls the feed and a click on the feed's bottom line opens it, while a click on a familiar's resting box (and only that)
     /// selects its worker's tab, as a click on its pill does.
+    private static func testWheelProbeLoop() throws {
+        var failures: [String] = []
+        for index in 0..<15 {
+            do { try testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough() } catch { failures.append("#\(index): \(error)") }
+        }
+        print("WHEELLOOP failures=\(failures.count)/15")
+        if !failures.isEmpty { throw TestFailure("WHEELLOOP failures=\(failures.count)/15 first: \(failures[0])") }
+    }
+
     private static func testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough() throws {
         let size = CGSize(width: DockWidthPreference.panelWidth, height: 400)
         func host(blocked: Bool) throws -> (window: HeadlessWindow, hosting: NSHostingView<AnyView>, chat: WorkerChatStore) {
