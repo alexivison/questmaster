@@ -13,6 +13,7 @@ struct DashboardListLayoutTests {
         aRowDrawsALineForEachPullRequestItWatches()
         aColumnCutsAtFiveLinesWithAMoreLine()
         chipsCountAMastersGroupAndAWorkersOwn()
+        aHeaderGivesUpItsFactsWholeAndInOrder()
         aRowDrawsAgainOnlyWhenWhatItDrawsChanges()
         print("DashboardListLayoutTests: all tests passed")
     }
@@ -177,24 +178,37 @@ struct DashboardListLayoutTests {
         expect(DashboardPullRequestColumn(rows: PullRequestDisplayRow.make(from: [noStatus], selectedSessionID: nil, sessions: [])).isEmpty, "a pull request not polled yet is not drawn")
     }
 
-    /// A narrow list draws the counts as chips: a master's are the daemon's counts of its group (closed left out) and the failing CI of the whole
-    /// group, a worker's count the pull requests it owns by the daemon's rule.
+    /// A narrow list draws the counts as chips of the pull requests the row's column would list, so a pull request counts on one row only: each
+    /// row counts the pull requests it owns by the daemon's rule (a conflicting open or draft one counts only under conflicts; closed ones nowhere).
     private static func chipsCountAMastersGroupAndAWorkersOwn() {
         var master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")
         master.pullRequestCounts = PullRequestCounts(conflicts: 1, open: 2, draft: 1, merged: 3, closed: 4)
         let worker = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1")
         let rows = [
-            pull(1, watcher: "m1"), pull(2, watcher: "m1-a", ci: "failure"), pull(3, watcher: "m1-a", state: "merged"),
+            pull(1, watcher: "m1"), pull(7, watcher: "m1", ci: "failure"), pull(2, watcher: "m1-a", ci: "failure"), pull(3, watcher: "m1-a", state: "merged"),
             pull(4, watcher: "m1-a", draft: true, conflicts: true, ci: "failure"), pull(5, watcher: "m1-a", draft: true), pull(6, watcher: "m1-a", state: "closed"),
         ]
         let page = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: rows, workerLines: [:])
         let masterChips = page.groups[0].master.pullRequestChips
-        expect(masterChips == DashboardPullRequestChips(open: 2, draft: 1, conflicts: 1, merged: 3, ciFailing: 2), "a master's chips are the daemon's counts (closed left out) and the failing CI of its whole group, got \(masterChips)")
+        expect(masterChips == DashboardPullRequestChips(open: 2, ciFailing: 1), "a master's chips count the pull requests it watches itself, not its workers' and not the daemon's group counts, got \(masterChips)")
         let workerChips = page.groups[0].workers[0].pullRequestChips
         expect(workerChips == DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1, ciFailing: 2), "a worker's chips count its own pull requests by the daemon's rule, got \(workerChips)")
         expect(DashboardPullRequestChips().isEmpty && !workerChips.isEmpty, "no counts is no chips")
         expect(DashboardPullRequestChips.label(3) == "3" && DashboardPullRequestChips.label(9) == "9" && DashboardPullRequestChips.label(10) == "9+", "a count past nine reads 9+")
         expect(page.groups[0].master.drawn.pullRequestChips == masterChips && page.groups[0].master.drawn.pullRequests.all.count == 1, "a row draws both: its lines and its chips")
+    }
+
+    /// A header's facts come whole or not at all: a master gives up its project before its count, a worker its effort before its model, the title is
+    /// never given up, and no variant shows a fact while one ranked above it is left out.
+    private static func aHeaderGivesUpItsFactsWholeAndInOrder() {
+        typealias Facts = DashboardHeaderFacts
+        expect(Facts.master(hasWorkers: true) == [Facts(project: true, workerCount: true), Facts(workerCount: true), Facts()], "a master with workers drops its project, then its count")
+        expect(Facts.master(hasWorkers: false) == [Facts(project: true), Facts()], "a master with none has no count to show, and drops its project")
+        expect(Facts.worker(runtimeParts: 2) == [Facts(runtimeParts: 2), Facts(runtimeParts: 1), Facts(runtimeParts: 0)], "a worker drops its effort, then its model")
+        expect(Facts.worker(runtimeParts: 1) == [Facts(runtimeParts: 1), Facts(runtimeParts: 0)] && Facts.worker(runtimeParts: 0) == [Facts()], "a worker with one part or none has fewer to give up")
+        for variants in [Facts.master(hasWorkers: true), Facts.master(hasWorkers: false), Facts.worker(runtimeParts: 2)] {
+            expect(variants.last == Facts(), "the last variant is the title alone")
+        }
     }
 
     /// A column draws five lines at most: with more pull requests than that the fifth line reads `+n more`, n being those past the fourth.

@@ -47,9 +47,6 @@ public struct DashboardRow: Equatable, Identifiable {
     public let runtime: [String]
     /// The pull requests the session owns, which the row draws as its pull request column (`pullRequestColumn`) and the pane lists.
     public let pullRequests: [PullRequestDisplayRow]
-    /// How many of the pull requests of a master's group (a worker's own) have a failing CI: the one count of the chips the daemon's
-    /// `pull_request_counts` lacks.
-    public let ciFailing: Int
 
     public var id: String { session.id }
 
@@ -61,17 +58,15 @@ public struct DashboardRow: Equatable, Identifiable {
         DashboardPullRequestColumn(rows: pullRequests)
     }
 
-    /// The count chips a narrow list draws in the header in place of the column: a master's from the daemon's counts of its group, a worker's
-    /// from the pull requests it owns.
+    /// The count chips a narrow list draws in the header in place of the column: the same pull requests the column would list (the ones the
+    /// session owns, a master's own watches and a worker's own), so a pull request never counts on two rows.
     public var pullRequestChips: DashboardPullRequestChips {
-        kind == .master
-            ? DashboardPullRequestChips(counts: session.pullRequestCounts, ciFailing: ciFailing)
-            : DashboardPullRequestChips(rows: pullRequests)
+        DashboardPullRequestChips(rows: pullRequests)
     }
 
     public init(
         session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false,
-        runtime: [String], pullRequests: [PullRequestDisplayRow], ciFailing: Int? = nil, groupColor: DashboardGroupColor = DashboardGroupColor()
+        runtime: [String], pullRequests: [PullRequestDisplayRow], groupColor: DashboardGroupColor = DashboardGroupColor()
     ) {
         self.session = session
         self.status = TrackerStatusClassifier.classify(session)
@@ -83,7 +78,6 @@ public struct DashboardRow: Equatable, Identifiable {
         self.messageIsFinal = messageIsFinal
         self.runtime = runtime
         self.pullRequests = pullRequests
-        self.ciFailing = ciFailing ?? DashboardPullRequestChips.ciFailing(in: pullRequests)
     }
 
     /// The pill's text: model and effort, `·` between.
@@ -93,7 +87,7 @@ public struct DashboardRow: Equatable, Identifiable {
     public func replacing(session next: TrackerSession) -> DashboardRow {
         DashboardRow(
             session: next, kind: kind, lines: lines, message: message, messageIsFinal: messageIsFinal,
-            runtime: runtime, pullRequests: pullRequests, ciFailing: ciFailing, groupColor: groupColor
+            runtime: runtime, pullRequests: pullRequests, groupColor: groupColor
         )
     }
 
@@ -116,7 +110,6 @@ public struct DashboardRow: Equatable, Identifiable {
             && lhs.messageIsFinal == rhs.messageIsFinal
             && lhs.runtime == rhs.runtime
             && lhs.pullRequests == rhs.pullRequests
-            && lhs.ciFailing == rhs.ciFailing
     }
 
     /// The fields of `session` that the row, its plate, the pane's plate and state line draw, each one a view reads (the model and effort are
@@ -360,7 +353,6 @@ public enum DashboardModel {
                     messageIsFinal: master.lastMessage?.isFinal ?? false,
                     runtime: runtime(of: master),
                     pullRequests: masterPulls,
-                    ciFailing: DashboardPullRequestChips.ciFailing(in: masterPulls + workerRows.flatMap(\.pullRequests)),
                     groupColor: groupColor
                 ),
                 workers: workerRows

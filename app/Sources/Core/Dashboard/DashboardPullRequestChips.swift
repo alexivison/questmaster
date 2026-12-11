@@ -19,11 +19,6 @@ public struct DashboardPullRequestChips: Equatable, Sendable {
         self.ciFailing = ciFailing
     }
 
-    /// A master's: the daemon's counts, and the CI failures counted from its group's rows.
-    public init(counts: PullRequestCounts, ciFailing: Int) {
-        self.init(open: counts.open, draft: counts.draft, conflicts: counts.conflicts, merged: counts.merged, ciFailing: ciFailing)
-    }
-
     /// A worker's: its own rows, one chip count per pull request by the daemon's rule (a conflicting open or draft one counts only under
     /// conflicts; an inaccessible or closed one counts nowhere), and the rows whose CI is failing.
     public init(rows: [PullRequestDisplayRow]) {

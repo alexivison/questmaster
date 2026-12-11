@@ -115,14 +115,11 @@ struct DashboardRowView: View, Equatable {
     // MARK: - Header line
 
     /// The header line: the session's facts, a rule out to the right, the pull request chips when the list is too narrow for the column (at their
-    /// own width, the rule running up to them), then the Item Section.
+    /// own width, the rule running up to them), then the Item Section. The facts take the room first (`layoutPriority`) and the rule the rest.
     private var header: some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
-            if isMaster {
-                masterFacts
-            } else {
-                workerFacts
-            }
+            facts
+                .layoutPriority(2)
             DashboardHeaderRule()
             if !columnShown, !drawn.pullRequestChips.isEmpty {
                 DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
@@ -133,42 +130,67 @@ struct DashboardRowView: View, Equatable {
         .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.workerHeaderHeight)
     }
 
-    /// `Title · Project · [people] n`: the count of the group's workers, none when it has none.
+    /// The facts the line has room for, whole or not at all (`DashboardHeaderFacts`): the fullest variant whose whole line fits the room the line
+    /// leaves, else the title alone, which truncates at its tail.
+    private var facts: some View {
+        let variants = isMaster
+            ? DashboardHeaderFacts.master(hasWorkers: entry.workerCount > 0)
+            : DashboardHeaderFacts.worker(runtimeParts: row.runtime.count)
+        return ViewThatFits(in: .horizontal) {
+            ForEach(Array(variants.enumerated()), id: \.offset) { index, variant in
+                if index == variants.count - 1 {
+                    factsLine(variant)
+                } else {
+                    factsLine(variant).fixedSize(horizontal: true, vertical: false)
+                }
+            }
+        }
+    }
+
+    /// `Title · Project · [people] n` or `title · model · effort`, the parts `variant` names.
+    private func factsLine(_ variant: DashboardHeaderFacts) -> some View {
+        HStack(spacing: DashboardLayout.headerSpacing) {
+            if isMaster {
+                masterFacts(variant)
+            } else {
+                workerFacts(variant)
+            }
+        }
+    }
+
+    /// The title bold and a size up, the project in its colour, the count of the group's workers with the people glyph, a small diamond before each.
     @ViewBuilder
-    private var masterFacts: some View {
+    private func masterFacts(_ variant: DashboardHeaderFacts) -> some View {
         Text(title)
             .font(AppFonts.dashboardTitle.swiftUI)
             .foregroundStyle(AppPalette.text.swiftUI)
             .lineLimit(1)
             .truncationMode(.tail)
-            .layoutPriority(2)
-        DashboardHeaderDot()
-        Text(entry.projectName)
-            .font(AppFonts.chat.swiftUI)
-            .foregroundStyle(projectColor)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .layoutPriority(1)
-        if entry.workerCount > 0 {
+        if variant.project {
+            DashboardHeaderDot()
+            Text(entry.projectName)
+                .font(AppFonts.chat.swiftUI)
+                .foregroundStyle(projectColor)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        if variant.workerCount {
             DashboardHeaderDot()
             DashboardWorkerCount(count: entry.workerCount)
-                .layoutPriority(1)
         }
     }
 
-    /// `title · model · effort`: the title in the design's grey, the model and effort dimmer.
+    /// The title in the design's grey, the model and effort dimmer, a small diamond before each.
     @ViewBuilder
-    private var workerFacts: some View {
+    private func workerFacts(_ variant: DashboardHeaderFacts) -> some View {
         Text(title)
             .font(AppFonts.trackerTitle.swiftUI)
             .foregroundStyle(AppPalette.text.swiftUI)
             .lineLimit(1)
             .truncationMode(.tail)
-            .layoutPriority(2)
-        if !row.runtime.isEmpty {
+        if variant.runtimeParts > 0 {
             DashboardHeaderDot()
-            DashboardRuntimeLine(parts: row.runtime)
-                .layoutPriority(1)
+            DashboardRuntimeLine(parts: Array(row.runtime.prefix(variant.runtimeParts)))
         }
     }
 

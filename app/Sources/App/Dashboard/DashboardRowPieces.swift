@@ -226,20 +226,17 @@ struct DashboardPullRequestMarksView: View {
     }
 }
 
-/// A worker's `model · effort` in a header line: dimmer than the title, a small diamond between the parts. When it is short of room only the model
-/// gives way, cut in its middle: the effort after it is never cut.
+/// A worker's `model · effort` in a header line: dimmer than the title, a small diamond between the parts. Every part is whole: a header too short for
+/// them shows fewer parts (`DashboardHeaderFacts`), never a cut one.
 struct DashboardRuntimeLine: View {
     let parts: [String]
 
     var body: some View {
         HStack(spacing: Space.row) {
-            if let model = parts.first {
-                Text(model)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            ForEach(Array(parts.dropFirst().enumerated()), id: \.offset) { _, part in
-                DashboardHeaderDot(color: AppPalette.line)
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                if index > 0 {
+                    DashboardHeaderDot(color: AppPalette.line)
+                }
                 Text(part)
                     .lineLimit(1)
                     .fixedSize()
