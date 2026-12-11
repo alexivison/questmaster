@@ -60,6 +60,18 @@ final class QuestLogFilter {
         changed()
     }
 
+    /// Drops the text and every tag, so no quest is hidden.
+    func clear() {
+        guard !query.isEmpty || !tokens.isEmpty else {
+            return
+        }
+        query = ""
+        tokens = []
+        suggestionIndex = 0
+        suggestionsHidden = false
+        changed()
+    }
+
     func removeToken(_ token: ArtifactFilterToken) {
         removeToken(kind: token.kind, value: token.value)
         focusNonce &+= 1

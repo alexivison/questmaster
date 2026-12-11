@@ -64,6 +64,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     /// Return on a project's row in the sidebar: filter the list to that project, or clear the filter when it is the active one.
     /// `DashboardStore.handle` acts on it. A click does the same through `DashboardStore.clickSidebar`.
     case toggleProjectFilter(String)
+    /// Return on an Unrated Quests row, or a click on it: open the Quest Log on that quest. The App does it.
+    case openQuest(String)
     /// `e`, `E`, `d` or `y` on the cursor's row: the tracker's session action on that session (`WorkerLogSessionAction`). The App runs it, as it
     /// runs the Worker Log's, so the sheets, the delete confirmation and its recovery are the tracker's own.
     case sessionAction(WorkerLogSessionAction, String)
@@ -331,6 +333,15 @@ public final class DashboardNavigator {
         case .attention(let id):
             sidebarCursor = sidebarStops.contains(stop) ? stop : sidebarCursor
             return click(id, count: count)
+        case .quest(let id):
+            guard sidebarStops.contains(stop) else {
+                return .none
+            }
+            sidebarCursor = stop
+            if area != .sidebar {
+                focus(.sidebar)
+            }
+            return .openQuest(id)
         }
     }
 
@@ -410,6 +421,7 @@ public final class DashboardNavigator {
             switch sidebarCursor {
             case .project(let id)?: return .toggleProjectFilter(id)
             case .attention(let id)?: return rowIDs.contains(id) ? .jump(id) : .none
+            case .quest(let id)?: return .openQuest(id)
             case nil: break
             }
         default:
@@ -418,7 +430,7 @@ public final class DashboardNavigator {
         return .none
     }
 
-    /// Wraps at both ends, over the projects and then the Attention rows as one list.
+    /// Wraps at both ends, over the projects, the Attention rows and then the Unrated Quests rows as one list.
     private func moveSidebar(by delta: Int) {
         guard !sidebarStops.isEmpty else {
             return

@@ -2,7 +2,7 @@
 
 The user sees this page as **Battle Report**: the View menu item (`Keymap.Command.toggleDashboard`) and the header button's tooltip. Code names stay Dashboard.
 
-A full-window page the user toggles to, for watching every master and its workers at once: a sidebar (Projects and Attention) at the
+A full-window page the user toggles to, for watching every master and its workers at once: a sidebar (Projects, Attention and Unrated Quests) at the
 left, a list of groups beside it and a detail pane at the right. Not a region: the page keeps its own keyboard state (below).
 
 - **Toggle.** The header's Dashboard button (leading end, after the tracker toggle) and `Keymap.Command.toggleDashboard` (⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no other ⇧⌘B in `Keymap` or the
@@ -33,9 +33,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 
   | Where | Key | Does |
   |---|---|---|
-  | sidebar | j / k (and the arrows) | next / previous stop, the projects then the Attention rows as one list, wrapping at the ends |
+  | sidebar | j / k (and the arrows) | next / previous stop, the projects, the Attention rows then the Unrated Quests rows as one list, wrapping at the ends |
   | | `gg`, `G` | first / last stop |
-  | | Return (keypad Enter) | a project: filter the list to it, or clear the filter when it is the active one. An Attention row: jump to its master, as Return on a list row does |
+  | | Return (keypad Enter) | a project: filter the list to it, or clear the filter when it is the active one. An Attention row: jump to its master, as Return on a list row does. An Unrated Quests row: open the Quest Log on that quest |
   | | Esc | clears the project filter if one is set; with none, leaves the page |
   | | l, h | nothing (sideways between areas is ⇧⌘H / ⇧⌘L only; ⇧⌘L from an Attention row selects its master's row first, so the list and the pane show it) |
   | list, on a master | j / k (and the arrows) | next / previous master, skipping the workers, wrapping at the ends |
@@ -320,7 +320,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   not asked again until the page opens, and the latest message is read instead, as before. The latest message is read only then, or for a row with no
   conversation yet.
 - **Sidebar** (`DashboardSidebarView` in `DashboardSidebarView.swift`; Core `DashboardSidebar`, `DashboardStore.sidebar`). A 240 wide (narrowed from 320 on 2026-12-09 with the pane's widening; the list's width is unchanged, so the 1400 rule holds)
-  column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Two sections under the
+  column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Three sections (Attention and Unrated Quests only while they have rows) under the
   pane's section header (title, rule, muted count at the right), 10 apart in a plain `VStack` in a `ListScrollView` (never lazy), rows on
   the `panel` fill with the shared looks on top (the cursor's outline only while the sidebar has the keys, the hover outline under the
   pointer).
@@ -334,12 +334,13 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     an empty result is the list's empty icon. The filter clears when the sidebar hides (the list is never filtered invisibly) and when
     the project leaves the listed ones. The active row is the shared lasting selection (`DashboardLook.sidebarRow`, `RowLook.selected`: the `item`
     fill and bold `textSelected`); the sidebar cursor is the shell rows' (`ShellRowStyle`): a 1pt `controlBorder` outline inside the row, its fill and
-    text unchanged (`RowLook.shellCursor`), and on the active row both (`shellSelectedCursor`). Attention rows' cursor is the same outline. Attention is never filtered.
+    text unchanged (`RowLook.shellCursor`), and on the active row both (`shellSelectedCursor`). Attention rows' cursor is the same outline. Attention is never filtered; the Unrated Quests are.
   - *Attention*: the `NeedsYou` items, 50 high: the master's small class portrait (a 20 disc, `SessionPortraitDisc`) in a 30 ring coloured
     by kind (`AppPalette.needsYou`: the Blocked red, the gold of Working for low health), its title, and the reason under it as a
     `DashboardBracketTag` (`[Blocked]`, `[Low Health]`; the list's state tags are the same component). A master both blocked and low is one
     row, `[Blocked]`. A click selects the master in the list and the pane (`DashboardNavigator.clickSidebar` → `click`), a double click jumps. With
-    nothing to show the section is one `EmptyState` icon.
+    nothing to show the section is left out, header and all (`DashboardSidebar.showsAttention`; decided 2026-12-11, it drew one `EmptyState` icon).
+  - *Unrated Quests* (v6 design; `DashboardQuestRowView`, Core `DashboardSidebar.unrated`): the quests with **no size and no type** (`QuestItem.size` empty and `types` empty; decided 2026-12-11), under the same section header, its count the total. Rows like the project rows (30 high, panel fill): a short bar in the quest's project colour (none listed: `muted`), its title as the Quest Log shows it (`QuestLogPage.title`, one line cut at the tail) and its age at the right, one unit (`DashboardQuestAge`: `1w`, `5d`, `3h`, `40m`). Oldest created first (as the mock orders them), at most `DashboardSidebar.unratedLimit` (10) rows. Left out, header and all, when there is none (`showsUnrated`; decided 2026-12-11). **It follows the project filter** (the filtered list shows that project's unrated quests, the count too; `DashboardStore.refreshSidebar` re-derives it when the filter changes, as a sync does). The rows are the last stops of the sidebar's keys (`DashboardSidebarStop.quest`); a click or Return gives `DashboardKeyAction.openQuest`, and the app opens the Quest Log on that quest (`AppDelegate.openQuestLog(revealing:)`: it clears the Quest Log's filter, `QuestLogStore.reveal` picks the All tab and selects the row). Hover and cursor are the sidebar rows' (the outline).
   - *Hides below a derived page width* (`DashboardSidebarVisibility.minPageWidth` = `DashboardPageGeometry.minPageWidthWithSidebar`, 1690 with the 240 sidebar, 560 pane and the v6 rows; decided 2026-12-09, it was a flat 1400, and re-derived 2026-12-11 for the v6 rows): the list would be narrower than its rows need (`minListWidth`, 810). The view reports it (`DashboardStore.setSidebarShown`), and a hidden sidebar has no stops, so no key lands in it.
     The row columns share the list in Core (`DashboardPageGeometry` and `DashboardGrid`, tested): the Item Section and the pull request column are 470 wide at the row's right edge (three 150 cells, 10 apart), and the text beside it keeps a floor: a master's message 200, a worker's log 200 after its 40 time column, a master's title 150. `minListWidth` is the tightest of them, a worker's, 810: the panel's padding 20, the indent 25, the portrait 40 and its gap 10, the gap to the column 5, the column 470, the time 40 and the floor 200. Nothing drops below it (the section and the column are fixed): the text column narrows, and the list is clipped to its own frame, so no row ever draws under the pane.
   - *Redraws*: `DashboardSidebarView` is `Equatable` (the store and navigation by identity) and reads the store itself, so the page's other

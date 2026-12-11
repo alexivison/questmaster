@@ -111,6 +111,56 @@ struct DashboardAttentionRowView: View, Equatable {
     }
 }
 
+/// An Unrated Quests row: a short bar in the quest's project colour, its title and its age at the right, like a project's row. A click opens
+/// the Quest Log on the quest.
+struct DashboardQuestRowView: View, Equatable {
+    let row: DashboardQuestRow
+    let isCursor: Bool
+    let areaFocused: Bool
+    var previewHovered = false
+    let onClick: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.row == rhs.row && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused && lhs.previewHovered == rhs.previewHovered
+    }
+
+    private var barColor: Color {
+        (AppPalette.displayColor(row.color).map(TrackerNameplateColor.barLightness) ?? AppPalette.muted).swiftUI
+    }
+
+    var body: some View {
+        HStack(spacing: Space.item) {
+            RoundedRectangle(cornerRadius: DashboardLayout.projectBarWidth / 2)
+                .fill(barColor)
+                .frame(width: DashboardLayout.projectBarWidth, height: DashboardLayout.projectBarHeight)
+            Text(row.title)
+                .font(AppFonts.chat.swiftUI)
+                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            Text(row.age)
+                .font(AppFonts.chat.swiftUI)
+                .foregroundStyle(AppPalette.muted.swiftUI)
+                .fixedSize()
+        }
+        .padding(.horizontal, Space.item)
+        .frame(height: DashboardLayout.projectRowHeight)
+        .frame(maxWidth: .infinity)
+        .background {
+            DashboardSidebarRowSurface(
+                look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused), previewHovered: previewHovered
+            )
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onClick)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.age.isEmpty ? row.title : "\(row.title), \(row.age)")
+        .accessibilityHint("Open in the Quest Log")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// The panel-filled rounded rectangle behind a sidebar row, with the shared row look on top: the cursor while the sidebar
 /// has the keys (an outline), a project filter's selection (the fill and bold), and the hover outline under the pointer.
 private struct DashboardSidebarRowSurface: View {
@@ -127,13 +177,14 @@ private struct DashboardSidebarRowSurface: View {
     }
 }
 
-/// The sidebar: Projects (every listed project, in Settings' order, with its live masters) and Attention (the masters that are blocked or low
-/// on health), each under the section header the pane uses. It reads the store itself and is never redrawn for the page's other changes
+/// The sidebar: Projects (every listed project, in Settings' order, with its live masters), Attention (the masters that are blocked or low
+/// on health) and Unrated Quests (the oldest quests with no size and no type), each under the section header the pane uses. It reads the store itself and is never redrawn for the page's other changes
 /// (`==` says it is unchanged), so the list's rows are not touched by it.
 struct DashboardSidebarView: View, Equatable {
     let store: DashboardStore
     let navigation: NavigationStore
     let onJump: (String) -> Void
+    var onOpenQuest: (String) -> Void = { _ in }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.store === rhs.store && lhs.navigation === rhs.navigation
@@ -157,10 +208,8 @@ struct DashboardSidebarView: View, Equatable {
                         .equatable()
                         .id(DashboardSidebarStop.project(row.id))
                     }
-                    DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)")
-                    if sidebar.attention.isEmpty {
-                        EmptyState()
-                            .frame(height: DashboardLayout.attentionRowHeight)
+                    if sidebar.showsAttention {
+                        DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)")
                     }
                     ForEach(sidebar.attention) { row in
                         DashboardAttentionRowView(
@@ -168,6 +217,16 @@ struct DashboardSidebarView: View, Equatable {
                         )
                         .equatable()
                         .id(DashboardSidebarStop.attention(row.id))
+                    }
+                    if sidebar.showsUnrated {
+                        DashboardSectionHeader(title: "Unrated Quests", trailing: "\(sidebar.unratedTotal)")
+                    }
+                    ForEach(sidebar.unrated) { row in
+                        DashboardQuestRowView(
+                            row: row, isCursor: cursor == .quest(row.id), areaFocused: focused, onClick: { click(.quest(row.id), count: 1) }
+                        )
+                        .equatable()
+                        .id(DashboardSidebarStop.quest(row.id))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -182,8 +241,10 @@ struct DashboardSidebarView: View, Equatable {
     }
 
     private func click(_ stop: DashboardSidebarStop, count: Int) {
-        if case .jump(let id) = store.clickSidebar(stop, count: count) {
-            onJump(id)
+        switch store.clickSidebar(stop, count: count) {
+        case .jump(let id): onJump(id)
+        case .openQuest(let id): onOpenQuest(id)
+        default: break
         }
     }
 }

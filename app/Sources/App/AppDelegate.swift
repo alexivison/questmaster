@@ -75,6 +75,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             navigation: navigation,
             store: dashboardStore,
             onJump: { [weak self] in self?.attachSession($0) },
+            onOpenQuest: { [weak self] in self?.openQuestLog(revealing: $0) },
             onSessionAction: { [weak self] in self?.runSessionAction($0, sessionID: $1) ?? false },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
             onOpenArtifact: { [weak self] in self?.openArtifactFromDock($0) },
@@ -578,6 +579,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         dashboardController.sync(
             repos: runtimeStore.snapshot.tracker.repos,
             projects: runtimeStore.snapshot.tracker.projects,
+            quests: runtimeStore.snapshot.tracker.quests,
             isVisible: isVisible,
             attachedSessionID: runtimeStore.currentTerminalSessionID
         )
@@ -598,6 +600,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             toggleDashboard()
         case .jump(let sessionID):
             attachSession(sessionID)
+        case .openQuest(let questID):
+            openQuestLog(revealing: questID)
         }
     }
 
@@ -956,6 +960,21 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             return
         }
         syncQuestLog()
+        presentQuestLog()
+    }
+
+    /// Opens the Quest Log on a quest of the Battle Report's sidebar: the filter is cleared and the All tab picked so the row shows.
+    private func openQuestLog(revealing questID: String) {
+        guard modalCommandRoute(.toggleQuestLog) != .ignored, !questLogStore.isOpen else {
+            return
+        }
+        questLogFilter.clear()
+        syncQuestLog()
+        questLogStore.reveal(questID)
+        presentQuestLog()
+    }
+
+    private func presentQuestLog() {
         questLogStore.open()
         InWindowModalStack.shared.presentQuestLog(QuestLogModal(
             store: questLogStore,

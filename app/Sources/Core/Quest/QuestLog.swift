@@ -371,6 +371,16 @@ public final class QuestLogStore {
         ListEmptyReason.of(total: allQuests.count, shown: visibleQuests.count)
     }
 
+    /// Opens the list on a quest from outside the Quest Log: the All tab, so no project tab hides it, and its row selected. A quest the
+    /// filter hides is not reached; the caller clears the filter first.
+    public func reveal(_ id: String) {
+        if selectedProjectID != nil {
+            selectedProjectID = nil
+            regroup()
+        }
+        select(id)
+    }
+
     public func select(_ id: String) {
         guard visibleQuests.contains(where: { $0.id == id }) else {
             return

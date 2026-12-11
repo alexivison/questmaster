@@ -45,30 +45,87 @@ extension NeedsYouItem.Kind {
     }
 }
 
-/// A stop of the sidebar's keys: a project's row or an Attention row (by the master's id).
+/// One Unrated Quests row: a quest with no size and no type, as the Quest Log lists it (its title is the page's) with its project's colour (a
+/// display colour's name, empty for no project or an unlisted one) and its age in the short form (`1w`, `5d`, `3h`).
+public struct DashboardQuestRow: Equatable, Identifiable {
+    public let id: String
+    public let title: String
+    public let color: String
+    public let age: String
+
+    public init(id: String, title: String, color: String, age: String) {
+        self.id = id
+        self.title = title
+        self.color = color
+        self.age = age
+    }
+}
+
+/// How long ago a quest was created, in one unit as the Battle Report's sidebar shows it: `1w`, `5d`, `3h`, `40m` (under a minute `0m`).
+/// A quest with no readable creation time has none.
+public enum DashboardQuestAge {
+    public static func label(since date: Date, now: Date) -> String {
+        let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
+        let days = minutes / (24 * 60)
+        if days >= 7 {
+            return "\(days / 7)w"
+        }
+        if days > 0 {
+            return "\(days)d"
+        }
+        if minutes >= 60 {
+            return "\(minutes / 60)h"
+        }
+        return "\(minutes)m"
+    }
+}
+
+/// A stop of the sidebar's keys: a project's row, an Attention row (by the master's id) or an Unrated Quests row (by the quest's id).
 public enum DashboardSidebarStop: Hashable, Sendable {
     case project(String)
     case attention(String)
+    case quest(String)
 }
 
 /// The Battle Report's left sidebar, as the user sees it: the projects in the order Settings keeps them, each with its live masters, and
-/// the Attention list (`NeedsYou`). Pure data, derived on every runtime update and assigned only when it changed.
+/// the Attention list (`NeedsYou`) and the unrated quests. Pure data, derived on every runtime update and assigned only when it changed.
 public struct DashboardSidebar: Equatable {
     public var projects: [DashboardProjectRow]
     public var attention: [DashboardAttentionRow]
+    /// The oldest unrated quests, at most `unratedLimit`.
+    public var unrated: [DashboardQuestRow]
+    /// How many unrated quests there are in all (the header's count), of which `unrated` shows the oldest.
+    public var unratedTotal: Int
 
-    public init(projects: [DashboardProjectRow] = [], attention: [DashboardAttentionRow] = []) {
+    /// The most Unrated Quests rows the sidebar draws.
+    public static let unratedLimit = 10
+
+    public init(
+        projects: [DashboardProjectRow] = [], attention: [DashboardAttentionRow] = [], unrated: [DashboardQuestRow] = [], unratedTotal: Int? = nil
+    ) {
         self.projects = projects
         self.attention = attention
+        self.unrated = unrated
+        self.unratedTotal = unratedTotal ?? unrated.count
     }
 
-    /// The stops the keys walk, top to bottom: every project, then every Attention row.
+    /// Whether the Attention section draws at all: with nothing in it the header and the section are left out (decided 2026-12-11).
+    public var showsAttention: Bool { !attention.isEmpty }
+
+    /// Whether the Unrated Quests section draws at all: with no unrated quest the header and the section are left out (decided 2026-12-11).
+    public var showsUnrated: Bool { !unrated.isEmpty }
+
+    /// The stops the keys walk, top to bottom: every project, every Attention row, then every Unrated Quests row.
     public var stops: [DashboardSidebarStop] {
-        projects.map { .project($0.id) } + attention.map { .attention($0.id) }
+        projects.map { .project($0.id) } + attention.map { .attention($0.id) } + unrated.map { .quest($0.id) }
     }
 
     /// `projects` is the listed projects in the user's order (a hidden one is not in it); `needsYou` is `NeedsYou.items` for `sessions`.
-    public static func make(projects: [TrackerProject], sessions: [TrackerSession], needsYou: [NeedsYouItem]) -> DashboardSidebar {
+    /// `quests` are all the quests; the unrated ones (no size and no type) follow `projectFilter` as the list does, oldest first.
+    public static func make(
+        projects: [TrackerProject], sessions: [TrackerSession], needsYou: [NeedsYouItem],
+        quests: [QuestItem] = [], projectFilter: String? = nil, now: Date = Date()
+    ) -> DashboardSidebar {
         var counts: [String: Int] = [:]
         var byID: [String: TrackerSession] = [:]
         for session in sessions {
@@ -88,7 +145,18 @@ public struct DashboardSidebar: Equatable {
                 item: item, title: session.title.isEmpty ? session.id : session.title, portrait: SessionPortrait(session: session)
             )
         }
-        return DashboardSidebar(projects: rows, attention: attention)
+        let colors = Dictionary(projects.map { ($0.id, $0.color) }, uniquingKeysWith: { first, _ in first })
+        let unrated = quests
+            .filter { $0.size.isEmpty && $0.types.isEmpty && (projectFilter == nil || QuestDisplayState.projectKey(of: $0) == projectFilter) }
+            .sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt }
+        let questRows = unrated.prefix(unratedLimit).map { quest in
+            DashboardQuestRow(
+                id: quest.id, title: QuestLogPage(quest: quest, project: "").title,
+                color: QuestDisplayState.projectKey(of: quest).flatMap { colors[$0] } ?? "",
+                age: TrackerSession.parseInstant(quest.createdAt).map { DashboardQuestAge.label(since: $0, now: now) } ?? ""
+            )
+        }
+        return DashboardSidebar(projects: rows, attention: attention, unrated: questRows, unratedTotal: unrated.count)
     }
 }
 
