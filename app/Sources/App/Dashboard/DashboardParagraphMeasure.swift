@@ -1,6 +1,7 @@
 import AppKit
 import MarkdownUI
 import QuestmasterCore
+import SwiftUI
 
 /// Where a plain paragraph of an agent's reply breaks into lines, measured with TextKit at the fonts and line spacing the chat's Markdown theme
 /// sets (`DashboardChatDesign`), so the Log can run the lines above the figure's top across the whole width and set the rest in beside it
@@ -11,14 +12,11 @@ final class DashboardParagraphMeasure {
     struct Table {
         /// The paragraph's lines at the whole width, as ranges of its plain text.
         let lines: [NSRange]
-        /// How far apart the lines are, and what the last line's bottom lacks of a pitch (the spacing under a line is not there under the last).
-        let pitch: CGFloat
-        let trailing: CGFloat
         /// `tails[k]` is how many lines the text after the first `k` full-width lines takes set in; `tails[0]` is the whole paragraph set in.
         let tails: [Int]
 
         func height(head: Int) -> CGFloat {
-            CGFloat(head + tails[head]) * pitch - trailing
+            Metrics.height(lines: head + tails[head])
         }
     }
 
@@ -47,7 +45,8 @@ final class DashboardParagraphMeasure {
         if let held = wholes[textWidth] {
             return held
         }
-        let result = Self.layout(plain, width: textWidth).used
+        let whole = Self.layout(plain, width: textWidth)
+        let result = Metrics.height(lines: whole.lines.count)
         if wholes.count >= Self.tableLimit {
             wholes.removeAll()
         }
@@ -60,10 +59,7 @@ final class DashboardParagraphMeasure {
     /// lines run the whole width.
     func straddle(width: CGFloat, narrow: CGFloat, depth: CGFloat) -> (headLines: Int, height: CGFloat) {
         let table = table(width: width, narrow: narrow)
-        guard table.pitch > 0 else {
-            return (0, height(width: narrow))
-        }
-        let level = DashboardLogFloat.levelLines(depth: Double(depth), pitch: Double(table.pitch))
+        let level = DashboardLogFloat.levelLines(depth: Double(depth), pitch: Double(Metrics.step))
         let head = DashboardLogFloat.headLines(level: level, fullLines: table.lines.count) { table.tails[$0] }
         return (head, table.height(head: head))
     }
@@ -86,7 +82,7 @@ final class DashboardParagraphMeasure {
         return (
             DashboardInline.content(of: DashboardInline.slice(inlines, from: 0, to: headEnd)),
             DashboardInline.content(of: DashboardInline.slice(inlines, from: tailStart, to: text.length)),
-            CGFloat(head) * table.pitch
+            CGFloat(head) * Metrics.step
         )
     }
 
@@ -102,13 +98,36 @@ final class DashboardParagraphMeasure {
             let rest = plain.attributedSubstring(from: NSRange(location: line.location, length: plain.length - line.location))
             tails.append(Self.layout(rest, width: narrowWidth).lines.count)
         }
-        let pitch = full.pitch
-        let table = Table(lines: full.lines, pitch: pitch, trailing: CGFloat(full.lines.count) * pitch - full.used, tails: tails)
+        let table = Table(lines: full.lines, tails: tails)
         if tables.count >= Self.tableLimit {
             tables.removeAll()
         }
         tables[key] = table
         return table
+    }
+
+    /// How tall SwiftUI draws the chat's paragraph: the first line, and each line after it by `step` (the line's height rounded as `Text` rounds it,
+    /// and the theme's spacing). TextKit finds where the lines break but rounds heights its own way, so the heights are read from SwiftUI itself, once,
+    /// by drawing one paragraph of one line and one of five.
+    enum Metrics {
+        static let first: CGFloat = measured.first
+        static let step: CGFloat = measured.step
+
+        static func height(lines: Int) -> CGFloat {
+            lines > 0 ? first + CGFloat(lines - 1) * step : 0
+        }
+
+        private static let measured: (first: CGFloat, step: CGFloat) = {
+            func drawn(_ lines: Int) -> CGFloat {
+                let inlines = (0..<lines).flatMap { [DashboardInline.text("x")] + ($0 < lines - 1 ? [.lineBreak] : []) }
+                let view = DashboardChatMarkdown(content: DashboardInline.content(of: inlines), role: .agent)
+                    .frame(width: 100)
+                    .fixedSize(horizontal: false, vertical: true)
+                return NSHostingView(rootView: view).fittingSize.height
+            }
+            let one = drawn(1)
+            return (one, (drawn(5) - one) / 4)
+        }()
     }
 
     // MARK: TextKit
@@ -136,8 +155,8 @@ final class DashboardParagraphMeasure {
         return result
     }
 
-    /// The line breaks of `text` in `width`: each line's range of the text, the pitch between lines, and the text's used height.
-    private static func layout(_ text: NSAttributedString, width: CGFloat) -> (lines: [NSRange], pitch: CGFloat, used: CGFloat) {
+    /// The line breaks of `text` in `width`: each line's range of the text.
+    private static func layout(_ text: NSAttributedString, width: CGFloat) -> (lines: [NSRange], pitch: CGFloat) {
         let storage = NSTextStorage(attributedString: text)
         let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
@@ -153,6 +172,6 @@ final class DashboardParagraphMeasure {
                 pitch = rect.height
             }
         }
-        return (lines, pitch, layout.usedRect(for: container).height)
+        return (lines, pitch)
     }
 }

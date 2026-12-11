@@ -253,15 +253,15 @@ enum DashboardChatMarkdownCache {
 enum DashboardChatDesign {
     /// The chat's own text size, and the gap between blocks as a fraction of it.
     static let textSize = AppFonts.dashboardChat.pointSize
-    static let blockGapEm = 0.8
-    static var blockGapSize: RelativeSize { .em(blockGapEm) }
+    static let blockRatio = 0.8
+    static var blockGapSize: RelativeSize { .em(blockRatio) }
     /// The gap between blocks in points, for the Log's layout, which places the blocks itself.
-    static var blockGap: CGFloat { textSize * blockGapEm }
+    static var blockGap: CGFloat { textSize * blockRatio }
     /// A line is 14 at 11pt; the design sets 15 (the user's bubble measures 43 for two lines, text pitch 15).
-    static let lineSpacingEm = 0.09
-    static var lineSpacing: RelativeSize { .em(lineSpacingEm) }
+    static let lineRatio = 0.09
+    static var lineSpacing: RelativeSize { .em(lineRatio) }
     /// The spacing between lines in points, as TextKit sets it when it breaks the lines (`DashboardParagraphMeasure`).
-    static var lineSpacingPoints: CGFloat { textSize * lineSpacingEm }
+    static var lineSpacingPoints: CGFloat { textSize * lineRatio }
     static let codePadding = Space.row
     static let codeRadius = Token.Radius.hairline
 

@@ -12713,9 +12713,8 @@ enum LogicSelfTests {
                     let headHeight = pieces.head.map { natural($0, width: width) } ?? 0
                     let tailHeight = natural(pieces.tail, width: narrow)
                     if pieces.head != nil {
-                        // The head's lines, the last without the spacing under it: it takes what its lines' pitches make, less that spacing.
-                        let spacing = pieces.headHeight - headHeight
-                        try expect(spacing >= 0 && spacing < 3, "the head is its lines at the whole width: \(headHeight) of \(pieces.headHeight) at depth \(depth): \(text)")
+                        // The tail starts a whole number of steps down, the head's own height a spacing short of it.
+                        try expect(pieces.headHeight - headHeight >= 0 && pieces.headHeight - headHeight < 2, "the head is its lines at the whole width: \(headHeight) of \(pieces.headHeight) at depth \(depth): \(text)")
                     }
                     try expect(
                         abs(pieces.headHeight + tailHeight - cut.height) < 0.5,

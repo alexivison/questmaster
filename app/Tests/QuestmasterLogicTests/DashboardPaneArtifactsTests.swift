@@ -128,8 +128,8 @@ struct DashboardPaneArtifactsTests {
         expect(wrapped == [.full, .full, .narrow], "the heights are the set-in ones (90 and 10 more reach the figure's top), got \(wrapped)")
         expect(fits(count: 1, figureHeight: 100) { _, _ in 20 } == [.narrow], "a lone short segment is level with it")
         expect(fits(count: 0, figureHeight: 100) { _, _ in 20 }.isEmpty, "no segments, none set in")
-        // The gap above a segment is the one the rule adds on the way up: 40 + 70 reaches the top with the third.
-        let gapped = fits(count: 4, figureHeight: 100, gap: 70) { _, _ in 40 }
+        // The gap above a segment is the one the rule adds on the way up: 40 and 70 do not reach 150, 40 + 70 + 40 + 70 does.
+        let gapped = fits(count: 4, figureHeight: 150, gap: 70) { _, _ in 40 }
         expect(gapped == [.full, .full, .narrow, .narrow], "the gaps count, got \(gapped)")
     }
 
@@ -150,8 +150,8 @@ struct DashboardPaneArtifactsTests {
         }
         expect(above[0] == .full && above[1] == .full, "the segments above the straddler run the whole width, got \(above)")
         // A paragraph that ends below the figure's top stays whole.
-        let inside = fits(count: 2, figureHeight: 100, split: [1]) { _, _ in 40 }
-        expect(inside == [.full, .narrow], "a short paragraph level with the figure is set in whole, got \(inside)")
+        let inside = fits(count: 2, figureHeight: 100, split: [0, 1]) { _, _ in 40 }
+        expect(inside == [.narrow, .narrow], "short paragraphs wholly level with the figure are set in whole, got \(inside)")
         // A paragraph that is not a split candidate is never cut.
         let plain = fits(count: 2, figureHeight: 100) { index, _ in index == 1 ? 200 : 40 }
         expect(plain == [.full, .narrow], "a block that cannot split is set in whole, got \(plain)")
