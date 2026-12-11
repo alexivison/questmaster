@@ -99,12 +99,51 @@ jobs:
       - name: Test Codex startup benchmark cleanup
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_bench_codex_startup.py'
 
-  # The Swift logic tests and the app bundle share one runner, checkout and package resolution.
-  # Each step runs only for the flag it serves: a wire-fixture change needs the tests alone.
-  app:
-    name: Native App
+  # The Swift logic tests and the app bundle are separate jobs so the debug build with its self-tests
+  # and the release build run side by side, each on its own runner and gated by its own flag: a
+  # wire-fixture change needs the tests alone.
+  app-tests:
+    name: Native App tests
     needs: changes
-    if: needs.changes.outputs.swift == 'true' || needs.changes.outputs.bundle == 'true'
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache SwiftPM binary artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm/artifacts
+          key: ${{ runner.os }}-swiftpm-artifacts-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
+
+      - name: Resolve Swift packages
+        run: |
+          for attempt in 1 2 3; do
+            if swift package resolve --package-path app; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Swift package resolution failed after 3 attempts"
+              exit 1
+            fi
+            echo "Swift package resolution attempt $attempt failed; retrying in $((attempt * 10)) seconds"
+            sleep "$((attempt * 10))"
+          done
+
+      # The self-tests are DEBUG-only, so this is a debug build and cannot share the bundle's release build.
+      - name: Run app logic tests
+        run: swift run --package-path app QuestmasterLogicTests
+
+  app-bundle:
+    name: Native App bundle
+    needs: changes
+    if: needs.changes.outputs.bundle == 'true'
     runs-on: macos-26
     timeout-minutes: 25
     env:
@@ -118,22 +157,18 @@ jobs:
           fetch-depth: 0 # tags, for the git describe version stamp
 
       - name: Set up Go
-        if: needs.changes.outputs.bundle == 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.25.x'
           cache: true
 
       - name: Install script tests
-        if: needs.changes.outputs.bundle == 'true'
         run: app/Scripts/test-install.sh
 
       - name: Build prerequisite tests
-        if: needs.changes.outputs.bundle == 'true'
         run: app/Scripts/test-build-requirements.sh
 
       - name: Install tmux
-        if: needs.changes.outputs.bundle == 'true'
         run: command -v tmux >/dev/null 2>&1 || brew install tmux
 
       - name: Cache SwiftPM binary artifacts
@@ -160,7 +195,6 @@ jobs:
       # HOME, the state root and the install path are all temporary, as on a developer's machine:
       # the script refuses a mix, and --isolated skips LaunchServices and the daemon nudge.
       - name: Build and install the bundle
-        if: needs.changes.outputs.bundle == 'true'
         run: |
           export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"
           mkdir -p "$RUNNER_TEMP/home" "$RUNNER_TEMP/Applications"
@@ -168,7 +202,6 @@ jobs:
             app/Scripts/build-app.sh --install-path "$RUNNER_TEMP/Applications/Questmaster.app" --isolated
 
       - name: Check the installed bundle
-        if: needs.changes.outputs.bundle == 'true'
         run: |
           app="$RUNNER_TEMP/Applications/Questmaster.app"
           want="$(git describe --tags --always --dirty --match 'v[0-9]*')"
@@ -181,9 +214,3 @@ jobs:
           printf '%s\n' "$skills" | grep -Fq questmaster-write-instructions
           printf '%s\n' "$skills" | grep -Fq questmaster-write-quest
           codesign --verify --deep --strict "$app"
-
-      # A debug build, which the self-tests need (they are DEBUG-only), so it cannot share the
-      # release build above. It runs last, and after a failed bundle step, so neither hides the other.
-      - name: Run app logic tests
-        if: ${{ !cancelled() && needs.changes.outputs.swift == 'true' }}
-        run: swift run --package-path app QuestmasterLogicTests
