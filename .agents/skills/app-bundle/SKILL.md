@@ -63,8 +63,8 @@ a push to `main` runs everything.
 |---|---|
 | Go (ubuntu-latest): tidy check, build, vet, all tests with the tmux integration tests, Python benchmark test | always |
 | Go (macos-latest), same steps | `*.go`, `go.mod`, `go.sum`, `cmd/`, `internal/` (embedded prompts, assets and `testdata` included), `scripts/` |
-| Native App (macos-26), logic tests step | `app/`, `internal/serve/testdata/`, `internal/palette/` |
-| Native App, bundle steps (install-script and prerequisite tests, `build-app.sh`, installed-bundle checks) | `app/`, `go.mod`, `go.sum`, `main.go`, `cmd/root.go` (version stamp), `cmd/skills.go` and `internal/skills/` (the skills check) |
+| Native App tests (macos-26): `swift run QuestmasterLogicTests`, a debug build | `app/`, `internal/serve/testdata/`, `internal/palette/` |
+| Native App bundle (macos-26): install-script and prerequisite tests, `build-app.sh`, installed-bundle checks | `app/`, `go.mod`, `go.sum`, `main.go`, `cmd/root.go` (version stamp), `cmd/skills.go` and `internal/skills/` (the skills check) |
 
 The workflow and `ci-changes.sh` themselves trigger every job. Keep the path sets in step with the
 code: a new input the Swift tests read, or a new thing the bundle embeds or checks, belongs in
@@ -72,5 +72,9 @@ code: a new input the Swift tests read, or a new thing the bundle embeds or chec
 
 Superseded runs of a PR are cancelled; a push to `main` is never cancelled. The tmux integration
 tests run inside the Go job (`QUESTMASTER_TMUX_INTEGRATION=1`), not as a separate job. The Swift
-logic tests need a DEBUG build, so they cannot share the release build the bundle makes;
-`build-app.sh` builds only the `Questmaster` product, as CI used to in a separate step.
+logic tests need a DEBUG build, so they cannot share the release build the bundle makes; the two are
+separate jobs on separate runners so they run in parallel, and a PR's wall clock is the slower of the
+two (the tests job). `build-app.sh` builds only the `Questmaster` product, as CI used to in a separate
+step. Caching `app/.build` was tried and dropped: a warm run with nothing changed skips every compile,
+but about three in four app commits touch Core, which rebuilds Core, the app and the tests, so the
+~30 s restore cost what the skipped dependency compile saved (PR #791 has the measurements).
