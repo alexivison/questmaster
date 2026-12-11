@@ -85,7 +85,7 @@ scripts/, app/Scripts/   # bench-hook.sh, build-app.sh, install-app.sh (+ test-i
 **Go backend** (matches CI in `.github/workflows/ci.yml`):
 
 ```sh
-go mod tidy          # CI then verifies: git diff --exit-code -- go.mod go.sum
+go mod tidy          # CI runs go mod tidy -diff
 go build -buildvcs=false ./...
 go vet ./...
 go test ./...
@@ -99,7 +99,7 @@ swift run --package-path app QuestmasterLogicTests      # Core + app self-tests
 ```
 
 State lives at `~/.questmaster-state` (override with `QUESTMASTER_STATE_ROOT`).
-Building, installing and branch-running the app bundle: `app-bundle` skill.
+Building, installing and branch-running the app bundle, and CI path gating: `app-bundle` skill.
 
 ## Go backend
 
@@ -261,7 +261,7 @@ buttons are the shared components; an empty list is one icon; every modal follow
   live root). Tests that need real tmux use `internal/tmux/tmuxtest` (a private `-S`
   socket, TMUX vars stripped), are named `TestIntegration…` and call
   `tmuxtest.RequireIntegration` (they run only with `QUESTMASTER_TMUX_INTEGRATION=1`,
-  as in the `tmux-integration` CI job); production code must not import `tmuxtest`.
+  as in CI's Go job); production code must not import `tmuxtest`.
   `tmux.Server` rejects named `-L` selections in test binaries. Tests never reach the
   network, real harnesses or the real Codex cache: disable the models.dev catalog (or
   inject a fetcher) and inject effort-source fixtures.

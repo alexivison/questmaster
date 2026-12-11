@@ -1,34 +1,89 @@
 name: CI
 
+# macOS minutes cost ten times Linux ones, so a pull request runs them only for a change that can
+# affect them (.github/scripts/ci-changes.sh holds the path sets). A push to main runs everything.
+# Linux Go, which includes the tmux integration tests, runs on every change.
+
 on:
   push:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its superseded run. A push to main has its own group per run,
+# so it is never cancelled or replaced by a newer one waiting behind it.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go_os: ${{ steps.flags.outputs.go_os }}
+      swift: ${{ steps.flags.outputs.swift }}
+      bundle: ${{ steps.flags.outputs.bundle }}
+    steps:
+      # A pull request checks out its merge commit; its first parent is the base, so two commits of
+      # history are enough for the diff.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Decide which jobs run
+        id: flags
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            .github/scripts/ci-changes.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
+          else
+            .github/scripts/ci-changes.sh --all | tee -a "$GITHUB_OUTPUT"
+          fi
+
   go:
     name: Go (${{ matrix.os }})
+    needs: changes
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.changes.outputs.go_os) }}
+    env:
+      QUESTMASTER_TMUX_INTEGRATION: '1'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.25.x'
           cache: true
 
-      - name: Tidy modules
-        run: go mod tidy
+      - name: Install tmux
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          HOMEBREW_NO_ENV_HINTS: '1'
+        run: |
+          if ! command -v tmux >/dev/null 2>&1; then
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              sudo apt-get update
+              sudo apt-get install -y tmux
+            else
+              brew install tmux
+            fi
+          fi
+          tmux -V
 
-      - name: Verify tidy
-        run: git diff --exit-code -- go.mod go.sum
+      # Fails, and prints the change it wants, when go.mod or go.sum is not tidy.
+      - name: Verify modules are tidy
+        run: go mod tidy -diff
 
       - name: Build
         run: go build -buildvcs=false ./...
@@ -36,111 +91,53 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # One run covers the unit tests and, with the variable above, the tmux integration tests.
+      # -count=1 so an integration test never replays a cached result for a tmux that changed.
       - name: Test
-        run: go test -timeout 10m ./...
+        run: go test -count=1 -timeout 10m ./...
 
       - name: Test Codex startup benchmark cleanup
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_bench_codex_startup.py'
 
-  tmux-integration:
-    name: tmux integration (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    env:
-      QUESTMASTER_TMUX_INTEGRATION: '1'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.25.x'
-          cache: true
-
-      - name: Install tmux
-        run: |
-          if command -v tmux >/dev/null 2>&1; then
-            exit 0
-          fi
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update
-            sudo apt-get install -y tmux
-          else
-            brew install tmux
-          fi
-
-      - name: Log tmux version
-        run: tmux -V
-
-      - name: Test
-        run: go test -v -count=1 -timeout 10m -run '^TestIntegration' ./...
-
-  native-app:
+  # The Swift logic tests and the app bundle share one runner, checkout and package resolution.
+  # Each step runs only for the flag it serves: a wire-fixture change needs the tests alone.
+  app:
     name: Native App
+    needs: changes
+    if: needs.changes.outputs.swift == 'true' || needs.changes.outputs.bundle == 'true'
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Cache SwiftPM binary artifacts
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm/artifacts
-          key: ${{ runner.os }}-swiftpm-artifacts-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
-
-      - name: Resolve Swift packages
-        run: |
-          for attempt in 1 2 3; do
-            if swift package resolve --package-path app; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Swift package resolution failed after 3 attempts"
-              exit 1
-            fi
-            echo "Swift package resolution attempt $attempt failed; retrying in $((attempt * 10)) seconds"
-            sleep "$((attempt * 10))"
-          done
-
-      - name: Build app
-        run: swift build -c release --package-path app --product Questmaster
-
-      - name: Run app logic tests
-        run: swift run --package-path app QuestmasterLogicTests
-
-  bundle:
-    name: App Bundle
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # tags, for the git describe version stamp
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        if: needs.changes.outputs.bundle == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.25.x'
           cache: true
 
       - name: Install script tests
+        if: needs.changes.outputs.bundle == 'true'
         run: app/Scripts/test-install.sh
 
       - name: Build prerequisite tests
+        if: needs.changes.outputs.bundle == 'true'
         run: app/Scripts/test-build-requirements.sh
 
       - name: Install tmux
-        run: brew install tmux
+        if: needs.changes.outputs.bundle == 'true'
+        run: command -v tmux >/dev/null 2>&1 || brew install tmux
 
       - name: Cache SwiftPM binary artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/org.swift.swiftpm/artifacts
           key: ${{ runner.os }}-swiftpm-artifacts-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
@@ -159,12 +156,11 @@ jobs:
             sleep "$((attempt * 10))"
           done
 
-      - name: Build Swift packages
-        run: swift build -c release --package-path app --product Questmaster
-
+      # build-app.sh does the release build itself, once: no separate build step.
       # HOME, the state root and the install path are all temporary, as on a developer's machine:
       # the script refuses a mix, and --isolated skips LaunchServices and the daemon nudge.
       - name: Build and install the bundle
+        if: needs.changes.outputs.bundle == 'true'
         run: |
           export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"
           mkdir -p "$RUNNER_TEMP/home" "$RUNNER_TEMP/Applications"
@@ -172,6 +168,7 @@ jobs:
             app/Scripts/build-app.sh --install-path "$RUNNER_TEMP/Applications/Questmaster.app" --isolated
 
       - name: Check the installed bundle
+        if: needs.changes.outputs.bundle == 'true'
         run: |
           app="$RUNNER_TEMP/Applications/Questmaster.app"
           want="$(git describe --tags --always --dirty --match 'v[0-9]*')"
@@ -184,3 +181,9 @@ jobs:
           printf '%s\n' "$skills" | grep -Fq questmaster-write-instructions
           printf '%s\n' "$skills" | grep -Fq questmaster-write-quest
           codesign --verify --deep --strict "$app"
+
+      # A debug build, which the self-tests need (they are DEBUG-only), so it cannot share the
+      # release build above. It runs last, and after a failed bundle step, so neither hides the other.
+      - name: Run app logic tests
+        if: ${{ !cancelled() && needs.changes.outputs.swift == 'true' }}
+        run: swift run --package-path app QuestmasterLogicTests

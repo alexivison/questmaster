@@ -46,8 +46,9 @@ fi
 VERSION="$(git -C "$REPO_ROOT" describe --tags --always --dirty --match 'v[0-9]*')"
 
 ui_title "Forging Questmaster $VERSION"
-ui_step "Compiling the app" swift build -c release --package-path "$APP_DIR"
-BIN_DIR="$(swift build -c release --package-path "$APP_DIR" --show-bin-path)"
+# Only the app product: a bare `swift build` also compiles the logic-test runner in release, which the bundle never ships.
+ui_step "Compiling the app" swift build -c release --package-path "$APP_DIR" --product Questmaster
+BIN_DIR="$(swift build -c release --package-path "$APP_DIR" --product Questmaster --show-bin-path)"
 SWIFTPM_RESOURCE_BUNDLE="$(find "$BIN_DIR" -maxdepth 1 \( -name "Questmaster_Questmaster.bundle" -o -name "Questmaster_Questmaster.resources" \) -print -quit)"
 if [ -z "$SWIFTPM_RESOURCE_BUNDLE" ]; then
   echo "missing SwiftPM resource bundle in $BIN_DIR" >&2
