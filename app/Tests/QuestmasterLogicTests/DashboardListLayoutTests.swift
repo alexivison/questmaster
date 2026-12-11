@@ -2,7 +2,7 @@ import Foundation
 import QuestmasterCore
 
 /// The Battle Report list's layout decisions: which workers fold into a group's quiet line, the order the list and the cursor walk (the master,
-/// the full worker rows, then the folded workers' chips), the pull request chips a row draws, and what makes a row draw again.
+/// the full worker rows, then the folded workers' chips), the pull request lines a row draws, and what makes a row draw again.
 struct DashboardListLayoutTests {
     static func run() {
         foldedStatusesAreDoneIdleAndStopped()
@@ -10,7 +10,8 @@ struct DashboardListLayoutTests {
         theCursorWalksFullRowsThenChipsInOrder()
         aChipIsAStopLikeAnyRow()
         aChipTakesTheSessionKeysAndRecoversLikeAWorkerRow()
-        chipsCountAMastersGroupAndAWorkersOwn()
+        aRowDrawsALineForEachPullRequestItWatches()
+        aColumnCutsAtFiveLinesWithAMoreLine()
         aRowDrawsAgainOnlyWhenWhatItDrawsChanges()
         print("DashboardListLayoutTests: all tests passed")
     }
@@ -151,21 +152,45 @@ struct DashboardListLayoutTests {
         return try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
-    private static func chipsCountAMastersGroupAndAWorkersOwn() {
-        var master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")
-        master.pullRequestCounts = PullRequestCounts(conflicts: 1, open: 2, draft: 1, merged: 3, closed: 4)
+    /// A row draws a line for each pull request its session watches (a pull request shows once, on its watcher's row), with the Watcher's git state
+    /// (a conflicting open or draft one is `conflicting` alone) and its CI as a mark, none for a pull request with no CI; closed ones and ones with no
+    /// status yet are not drawn.
+    private static func aRowDrawsALineForEachPullRequestItWatches() {
+        let master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")
         let worker = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1")
         let rows = [
-            pull(1, watcher: "m1"), pull(2, watcher: "m1-a", ci: "failure"), pull(3, watcher: "m1-a", state: "merged"),
-            pull(4, watcher: "m1-a", draft: true, conflicts: true, ci: "failure"), pull(5, watcher: "m1-a", draft: true), pull(6, watcher: "m1-a", state: "closed"),
+            pull(1, watcher: "m1"), pull(2, watcher: "m1-a", ci: "failure"), pull(3, watcher: "m1-a", state: "merged", ci: "none"),
+            pull(4, watcher: "m1-a", draft: true, conflicts: true, ci: "pending"), pull(5, watcher: "m1-a", draft: true), pull(6, watcher: "m1-a", state: "closed"),
         ]
         let page = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: rows, workerLines: [:])
-        let masterChips = page.groups[0].master.pullRequestChips
-        expect(masterChips == DashboardPullRequestChips(open: 2, draft: 1, conflicts: 1, merged: 3, ciFailing: 2), "a master's chips are the daemon's counts (closed left out) and the failing CI of its whole group, got \(masterChips)")
-        let workerChips = page.groups[0].workers[0].pullRequestChips
-        expect(workerChips == DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1, ciFailing: 2), "a worker's chips count its own pull requests by the daemon's rule, got \(workerChips)")
-        expect(DashboardPullRequestChips().isEmpty && !workerChips.isEmpty, "no counts is no chips")
-        expect(DashboardPullRequestChips.label(3) == "3" && DashboardPullRequestChips.label(9) == "9" && DashboardPullRequestChips.label(10) == "9+", "a count past nine reads 9+")
+        let masterLines = page.groups[0].master.pullRequestColumn.all
+        expect(masterLines.map(\.label) == ["#1 PR"] && masterLines.map(\.kind) == [.open] && masterLines.map(\.checks) == [.passing], "a master draws the pull request it watches, not its workers', got \(masterLines)")
+        let lines = page.groups[0].workers[0].pullRequestColumn.all
+        expect(lines.map(\.kind) == [.open, .conflicting, .draft, .merged], "a worker's lines are its own, in the Watcher's order, the conflicting draft one under conflicting alone and the closed one left out, got \(lines.map(\.kind))")
+        expect(lines.map(\.checks) == [.failing, .pending, .passing, nil], "each line carries its CI: failing, running, passing, and none for a pull request with no CI")
+        expect(lines[0].label == "#2 PR" && lines[0].url?.absoluteString == "https://github.com/owner/repo/pull/2", "a line is `#number title` and opens the pull request's page, got \(lines[0])")
+        expect(DashboardPullRequestColumn().isEmpty && !page.groups[0].workers[0].pullRequestColumn.isEmpty, "a row with none has no column")
+        let noStatus = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: [
+            "key": "github.com/owner/repo#9", "host": "github.com", "owner": "owner", "repo": "repo", "number": 9, "watchers": [],
+        ] as [String: Any]))
+        expect(DashboardPullRequestColumn(rows: PullRequestDisplayRow.make(from: [noStatus], selectedSessionID: nil, sessions: [])).isEmpty, "a pull request not polled yet is not drawn")
+    }
+
+    /// A column draws five lines at most: with more pull requests than that the fifth line reads `+n more`, n being those past the fourth.
+    private static func aColumnCutsAtFiveLinesWithAMoreLine() {
+        func column(_ count: Int) -> DashboardPullRequestColumn {
+            DashboardPullRequestColumn(all: (1...max(count, 1)).prefix(count).map {
+                DashboardPullRequestLine(id: "k\($0)", kind: .open, checks: nil, label: "#\($0) t", url: nil)
+            })
+        }
+        for count in 0...5 {
+            let one = column(count)
+            expect(one.lines.count == count && one.more == 0 && one.moreLabel == nil && one.lineCount == count, "\(count) pull requests draw \(count) lines and no more line")
+        }
+        let six = column(6)
+        expect(six.lines.map(\.id) == ["k1", "k2", "k3", "k4"] && six.more == 2 && six.moreLabel == "+2 more" && six.lineCount == 5, "six draw four and `+2 more` on the fifth line, got \(six.lines.count) lines and \(six.moreLabel ?? "none")")
+        expect(column(12).moreLabel == "+8 more" && column(12).lineCount == DashboardPullRequestColumn.lineLimit, "twelve draw `+8 more`, still five lines")
+        expect(six.chipMarks.map(\.id) == ["k1", "k2", "k3", "k4", "k5"] && column(3).chipMarks.count == 3, "a quiet chip draws a mark for each pull request, five at most")
     }
 
     private static func aRowDrawsAgainOnlyWhenWhatItDrawsChanges() {
@@ -176,11 +201,11 @@ struct DashboardListLayoutTests {
         }
         let base = entry([pull(1, watcher: "m1-a")])
         let retitled = entry([pull(1, watcher: "m1-a", title: "A new title")])
-        expect(retitled != base, "the page sees a pull request's new title (the pane lists it)")
-        expect(retitled.drawsSameAs(base), "the row draws the same: it draws no title")
-        expect(!entry([pull(1, watcher: "m1-a", state: "merged")]).drawsSameAs(base), "a pull request that merged moves a chip, so the row draws again")
+        expect(retitled != base && !retitled.drawsSameAs(base), "a pull request's new title is drawn by its line")
+        expect(!entry([pull(1, watcher: "m1-a", state: "merged")]).drawsSameAs(base), "a pull request that merged changes its icon, so the row draws again")
         expect(!entry([pull(1, watcher: "m1-a", ci: "failure")]).drawsSameAs(base), "a pull request whose CI fails does too")
         expect(!entry([pull(1, watcher: "m1-a"), pull(2, watcher: "m1-a")]).drawsSameAs(base), "and a second one")
+        expect(entry([pull(1, watcher: "m1-a", ci: "pending")]).drawsSameAs(entry([pull(1, watcher: "m1-a", ci: "pending")])), "the same pull requests draw the same")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

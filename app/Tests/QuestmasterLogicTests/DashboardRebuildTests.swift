@@ -98,7 +98,7 @@ struct DashboardRebuildTests {
         expect(store.lineBuildCount == beforeGone + 1, "a master that left while the page was hidden and came back is built afresh, got \(store.lineBuildCount - beforeGone)")
     }
 
-    /// A worker reads its three newest entries whatever pull requests it owns (the row draws none), so a pull request change builds no lines; a
+    /// A worker reads its three newest entries whatever pull requests it owns (the row draws lines, not logs), so a pull request change builds no lines; a
     /// worker that folds (done, idle, stopped) draws a chip and reads nothing, and reads again when it works.
     private static func aFoldedWorkerReadsNoLinesAndPullRequestsRebuildNone() {
         let rig = Rig(masters: ["m1"])
@@ -111,7 +111,7 @@ struct DashboardRebuildTests {
         rig.runScheduled()
         expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "five pull requests change no log's size")
         expect(store.lineBuildCount == built, "and rebuild no lines, got \(store.lineBuildCount - built)")
-        expect(store.page.groups[0].workers[0].pullRequestChips.open == 5, "they show as the worker's chips")
+        expect(store.page.groups[0].workers[0].pullRequestColumn.all.count == 5, "they show as the worker's five lines")
         rig.sessions[2].state = "done"
         rig.sync()
         rig.runScheduled()

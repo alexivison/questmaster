@@ -296,35 +296,6 @@ private struct DashboardWorkerPlateShape: View, Equatable {
     }
 }
 
-/// A worker's head in a list row: its portrait with the state ring and agent badge, and beside it the title over its model and effort, as the
-/// rows had them before the plate (2026-12-11, the user's call: a plate without its health bar looked odd). The state is the grid's.
-struct DashboardWorkerHead: View {
-    let drawn: DashboardRow.Drawn
-    let runtime: [String]
-
-    var body: some View {
-        HStack(alignment: .top, spacing: DashboardLayout.workerHeadGap) {
-            TrackerPortraitOnly(
-                portrait: drawn.portrait, agent: drawn.agent, status: drawn.statusStyle, isMaster: false, barColor: drawn.barColor,
-                diameter: DashboardLayout.workerPortraitDiameter
-            )
-            VStack(alignment: .leading, spacing: 0) {
-                Text(drawn.displayTitle)
-                    .font(AppFonts.trackerTitle.swiftUI)
-                    .foregroundStyle(AppPalette.text.swiftUI)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if !runtime.isEmpty {
-                    DashboardRuntimeText(parts: runtime, color: AppPalette.textMeta)
-                        .font(AppFonts.dashboardChat.swiftUI)
-                }
-            }
-            .padding(.top, DashboardLayout.workerHeadTextTopInset)
-        }
-        .frame(width: DashboardLayout.rowPlateWidth, alignment: .topLeading)
-    }
-}
-
 /// A health bar in the grid's health cell: a well with ten pips, an empty well while the session reports no health. The cell's width is `DashboardGrid`'s.
 struct DashboardHeaderHealthBar: View, Equatable {
     let score: Double?
@@ -391,6 +362,8 @@ struct DashboardPeopleGlyph: View {
 
 /// A small diamond between the header line's items, as the design draws them (2.8 across), in the hairline colour.
 struct DashboardHeaderDot: View {
+    var color = AppPalette.lineSoftSubtle
+
     var body: some View {
         let side = DashboardLayout.svgHeaderDotSide
         Path { path in
@@ -400,7 +373,7 @@ struct DashboardHeaderDot: View {
             path.addLine(to: CGPoint(x: 0, y: side / 2))
             path.closeSubpath()
         }
-        .fill(AppPalette.lineSoftSubtle.swiftUI)
+        .fill(color.swiftUI)
         .frame(width: side, height: side)
         .accessibilityHidden(true)
     }
@@ -619,47 +592,5 @@ private struct DashboardComposeStatusLine: View {
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(outcome.text)
-    }
-}
-
-/// A row's pull request counts as chips, an icon and a number each, 10 apart: open, draft, conflicting, merged, and the pull requests whose CI is
-/// failing. A count of zero draws no chip.
-struct DashboardPullRequestChipsView: View {
-    let chips: DashboardPullRequestChips
-
-    var body: some View {
-        HStack(spacing: Space.item) {
-            chip(.gitOpen, AppPalette.gitGreen, chips.open, "open")
-            chip(.gitDraft, AppPalette.controlBorder, chips.draft, "draft")
-            chip(.ringChanges, AppPalette.gitRed, chips.conflicts, "with merge conflicts")
-            chip(.gitMerged, AppPalette.gitMerged, chips.merged, "merged")
-            if chips.ciFailing > 0 {
-                HStack(spacing: Space.row) {
-                    Text("CI")
-                        .foregroundStyle(AppPalette.gitRed.swiftUI)
-                    Text(DashboardPullRequestChips.label(chips.ciFailing))
-                        .foregroundStyle(AppPalette.text.swiftUI)
-                }
-                .font(AppFonts.dashboardChat.swiftUI)
-                .help("\(chips.ciFailing) with failing checks")
-                .accessibilityLabel("\(chips.ciFailing) pull requests with failing checks")
-            }
-        }
-        .fixedSize()
-    }
-
-    @ViewBuilder
-    private func chip(_ icon: PullRequestIcon, _ color: NSColor, _ count: Int, _ noun: String) -> some View {
-        if count > 0 {
-            HStack(spacing: Space.row) {
-                PullRequestIconView(icon: icon, color: color, side: DashboardLayout.chipIconSide)
-                    .frame(width: DashboardLayout.chipIconSide, height: DashboardLayout.chipIconSide)
-                Text(DashboardPullRequestChips.label(count))
-                    .font(AppFonts.dashboardChat.swiftUI)
-                    .foregroundStyle(AppPalette.text.swiftUI)
-            }
-            .help("\(count) \(noun)")
-            .accessibilityLabel("\(count) pull requests \(noun)")
-        }
     }
 }

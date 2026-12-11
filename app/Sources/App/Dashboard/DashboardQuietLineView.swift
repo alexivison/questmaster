@@ -3,7 +3,7 @@ import QuestmasterCore
 import SwiftUI
 
 /// A group's folded workers (done, idle, stopped) as one line under its last full row: a chip each, the portrait with its state ring, the name and
-/// a small health bar, with the pull request count when the worker owns any. A chip is a stop of the cursor like a row: it shows the cursor's look
+/// a small health bar, with a mark for each pull request the worker owns (its git state and CI). A chip is a stop of the cursor like a row: it shows the cursor's look
 /// and the pointer's hover, a click selects it, a double click jumps, and the pane shows its worker. The line is the bottom of its group's panel.
 struct DashboardQuietLineView: View, Equatable {
     let line: DashboardQuietLine
@@ -37,31 +37,21 @@ struct DashboardQuietLineView: View, Equatable {
         #if DEBUG
         let _ = { Self.bodyEvaluations += 1 }()
         #endif
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(AppPalette.lineSoftSubtle.swiftUI)
-                .frame(height: Token.Size.divider)
-                .padding(.leading, DashboardLayout.rowPadding + DashboardLayout.workerRuleInset)
-                .padding(.trailing, DashboardLayout.rowPadding)
-            DashboardFlowLayout(spacing: DashboardLayout.quietChipSpacing, lineSpacing: DashboardLayout.quietLineSpacing) {
-                ForEach(line.chips) { chip in
-                    DashboardQuietChip(
-                        row: chip.row, isCursor: chip.id == cursorID, areaFocused: areaFocused, previewHovered: chip.id == previewHoveredID,
-                        scroller: scroller, onClick: onClick, onEditSession: onEditSession
-                    )
-                }
-            }
-            .padding(.leading, DashboardLayout.rowPadding + DashboardLayout.workerIndent - DashboardLayout.quietChipPadding)
-            .padding(.trailing, DashboardLayout.rowPadding)
-            .padding(.vertical, DashboardLayout.quietChipPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background {
-            if groupLit {
-                UnevenRoundedRectangle(bottomLeadingRadius: DashboardLayout.groupRadius, bottomTrailingRadius: DashboardLayout.groupRadius)
-                    .fill(AppPalette.panel.swiftUI)
+        DashboardFlowLayout(spacing: DashboardLayout.quietChipSpacing, lineSpacing: DashboardLayout.quietLineSpacing) {
+            ForEach(line.chips) { chip in
+                DashboardQuietChip(
+                    row: chip.row, isCursor: chip.id == cursorID, areaFocused: areaFocused, previewHovered: chip.id == previewHoveredID,
+                    scroller: scroller, onClick: onClick, onEditSession: onEditSession
+                )
             }
         }
+        // The chips stand where a worker's portrait does, less their own padding, 10 under the row above and with the panel's padding under them.
+        .padding(.leading, DashboardLayout.rowPadding + DashboardLayout.workerIndent - DashboardLayout.quietChipPadding)
+        .padding(.trailing, DashboardLayout.rowPadding)
+        .padding(.top, DashboardLayout.rowPadding - DashboardLayout.quietChipPadding)
+        .padding(.bottom, DashboardLayout.rowPadding - DashboardLayout.quietChipPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { DashboardPanelSlice(isFirst: false, isLast: true, isLit: groupLit) }
     }
 }
 
@@ -92,8 +82,8 @@ private struct DashboardQuietChip: View {
                     .equatable()
             }
             .fixedSize()
-            if !drawn.pullRequestChips.isEmpty {
-                DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
+            if !drawn.pullRequests.isEmpty {
+                DashboardPullRequestMarksView(column: drawn.pullRequests)
             }
         }
         .padding(DashboardLayout.quietChipPadding)
