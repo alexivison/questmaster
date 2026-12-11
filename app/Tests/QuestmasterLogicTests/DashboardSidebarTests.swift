@@ -7,7 +7,12 @@ struct DashboardSidebarTests {
         projectsKeepSettingsOrderAndCountLiveMasters()
         attentionRowsCarryTheItemsReasonAndTheirMastersTitle()
         anEmptyAttentionSectionIsLeftOut()
+        unratedQuestsAreTheOldestWithNeitherSizeNorTypeUpToTen()
+        theUnratedSectionIsLeftOutWhenThereIsNone()
+        questAgesUseOneShortUnit()
         keysWalkProjectsThenAttentionAndWrap()
+        keysAndClicksOnUnratedQuestsOpenTheQuestLog()
+        unratedQuestsFollowTheProjectFilter()
         returnOpensAProjectAndJumpsToAnAttentionMaster()
         lSelectsAnAttentionMasterAndMovesToTheList()
         hAndLChainThroughTheSidebar()
@@ -95,6 +100,101 @@ struct DashboardSidebarTests {
         expect(make([], [session("b", title: "", state: "blocked")]).attention.first?.title == "b", "an untitled master shows its id")
         expect(sidebar.stops == [.attention("b"), .attention("l")], "the keys walk the projects, then the Attention rows")
         expect(make([project("a")], sessions).stops == [.project("a"), .attention("b"), .attention("l")], "projects first")
+    }
+
+    private static func quest(
+        _ id: String, _ content: String? = nil, project: String = "", size: String = "", types: [String] = [], created: String = "2026-12-01T10:00:00Z"
+    ) -> QuestItem {
+        QuestItem(id: id, content: content ?? "Title \(id)", types: types, size: size, projectID: project, createdAt: created)
+    }
+
+    private static let now: Date = {
+        var parts = DateComponents()
+        parts.year = 2026; parts.month = 12; parts.day = 11; parts.hour = 10
+        parts.timeZone = TimeZone(identifier: "UTC")
+        return Calendar(identifier: .gregorian).date(from: parts) ?? Date()
+    }()
+
+    private static func unratedQuests(_ quests: [QuestItem], projects: [TrackerProject] = [project("a", color: "orange")], filter: String? = nil) -> DashboardSidebar {
+        DashboardSidebar.make(projects: projects, sessions: [], needsYou: [], quests: quests, projectFilter: filter, now: now)
+    }
+
+    private static func unratedQuestsAreTheOldestWithNeitherSizeNorTypeUpToTen() {
+        let quests = [
+            quest("new", "# New one\nbody", project: "a", created: "2026-12-10T10:00:00Z"),
+            quest("old", "Old one", project: "a", created: "2026-12-01T10:00:00Z"),
+            quest("sized", size: "S"), quest("typed", types: ["bug"]), quest("both", size: "M", types: ["feature"]),
+            quest("loose", "No project", created: "2026-12-06T10:00:00Z"),
+        ]
+        let sidebar = unratedQuests(quests)
+        expect(sidebar.unrated.map(\.id) == ["old", "loose", "new"], "a quest with a size or a type is rated; the rest are oldest first, got \(sidebar.unrated.map(\.id))")
+        expect(sidebar.unrated.map(\.title) == ["Old one", "No project", "New one"], "the title is the Quest Log's: the first line without its #, got \(sidebar.unrated.map(\.title))")
+        expect(sidebar.unrated.map(\.color) == ["orange", "", "orange"], "the bar takes the project's colour; no project or an unlisted one has none, got \(sidebar.unrated.map(\.color))")
+        expect(sidebar.unrated.map(\.age) == ["1w", "5d", "1d"], "each row carries its age in the short form, got \(sidebar.unrated.map(\.age))")
+        expect(sidebar.unratedTotal == 3 && sidebar.showsUnrated, "the count is the total")
+        expect(unratedQuests([quest("x", project: "elsewhere")]).unrated.first?.color == "", "a project the sidebar does not list has no colour")
+        let many = (0..<14).map { quest(String(format: "q%02d", $0), created: String(format: "2026-12-%02dT10:00:00Z", $0 + 1)) }
+        let capped = unratedQuests(many)
+        expect(capped.unrated.count == DashboardSidebar.unratedLimit && capped.unrated.first?.id == "q00" && capped.unrated.last?.id == "q09", "at most ten rows, the oldest, got \(capped.unrated.map(\.id))")
+        expect(capped.unratedTotal == 14, "the header counts them all, got \(capped.unratedTotal)")
+        expect(capped.stops == [.project("a")] + capped.unrated.map { .quest($0.id) }, "the keys walk the projects, Attention, then the quests")
+        let tie = unratedQuests([quest("b", created: "2026-12-01T10:00:00Z"), quest("a", created: "2026-12-01T10:00:00Z")])
+        expect(tie.unrated.map(\.id) == ["a", "b"], "equal times fall back to the id")
+        expect(unratedQuests([quest("n", created: "garbage")]).unrated.first?.age == "", "an unreadable creation time has no age")
+    }
+
+    private static func theUnratedSectionIsLeftOutWhenThereIsNone() {
+        expect(!unratedQuests([]).showsUnrated, "no quests, no section, header and all")
+        expect(!unratedQuests([quest("s", size: "L"), quest("t", types: ["bug"])]).showsUnrated, "only rated quests, no section")
+        expect(unratedQuests([quest("u")]).showsUnrated, "one unrated quest shows it")
+    }
+
+    private static func questAgesUseOneShortUnit() {
+        func age(_ seconds: Double) -> String { DashboardQuestAge.label(since: now.addingTimeInterval(-seconds), now: now) }
+        expect(age(30) == "0m" && age(5 * 60) == "5m" && age(3 * 3600) == "3h" && age(26 * 3600) == "1d", "minutes, hours, days")
+        expect(age(6 * 86400) == "6d" && age(7 * 86400) == "1w" && age(20 * 86400) == "2w", "a week from seven days")
+        expect(DashboardQuestAge.label(since: now.addingTimeInterval(60), now: now) == "0m", "a time ahead of now is 0m")
+    }
+
+    private static func keysAndClicksOnUnratedQuestsOpenTheQuestLog() {
+        let nav = DashboardNavigator()
+        nav.update(rows: navRows(["m1"]), attachedSessionID: nil)
+        nav.update(sidebar: [.project("a"), .attention("m1"), .quest("q1"), .quest("q2")])
+        nav.open(attachedSessionID: nil)
+        nav.focus(.sidebar)
+        _ = nav.handle(key("G"))
+        expect(nav.sidebarCursor == .quest("q2"), "G reaches the last quest row")
+        _ = nav.handle(key("j"))
+        expect(nav.sidebarCursor == .project("a"), "j wraps from the last quest to the first project")
+        _ = nav.handle(key("k"))
+        _ = nav.handle(key("k"))
+        expect(nav.sidebarCursor == .quest("q1"), "k walks back through the quests")
+        expect(nav.handle(key(nil, keyCode: 36)) == .openQuest("q1"), "Return opens the quest in the Quest Log")
+        expect(nav.handle(key(nil, keyCode: 76)) == .openQuest("q1"), "the keypad's Enter too")
+        nav.focus(.sessions)
+        expect(nav.clickSidebar(.quest("q2"), count: 1) == .openQuest("q2"), "a click opens it")
+        expect(nav.sidebarCursor == .quest("q2") && nav.area == .sidebar, "and puts the cursor on its row")
+        expect(nav.clickSidebar(.quest("gone"), count: 1) == .none, "a quest the sidebar does not list does nothing")
+    }
+
+    private static func unratedQuestsFollowTheProjectFilter() {
+        let store = DashboardStore()
+        let quests = [quest("qa", project: "a", created: "2026-12-01T10:00:00Z"), quest("qb", project: "b", created: "2026-12-02T10:00:00Z"), quest("qn", created: "2026-12-03T10:00:00Z")]
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m1", project: "a")])], projects: [project("a"), project("b")], quests: quests, isVisible: true)
+        expect(store.sidebar.unrated.map(\.id) == ["qa", "qb", "qn"] && store.sidebar.unratedTotal == 3, "unfiltered, every project's unrated quests, got \(store.sidebar.unrated.map(\.id))")
+        store.toggleProjectFilter("b")
+        expect(store.sidebar.unrated.map(\.id) == ["qb"] && store.sidebar.unratedTotal == 1, "a filtered list shows that project's unrated quests only, count included, got \(store.sidebar.unrated.map(\.id))")
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m1", project: "a")])], projects: [project("a"), project("b")], quests: quests, isVisible: true)
+        expect(store.sidebar.unrated.map(\.id) == ["qb"], "a sync keeps the filter's quests")
+        store.navigator.focus(.sidebar)
+        store.navigator.update(sidebar: store.sidebar.stops)
+        store.toggleProjectFilter("a")
+        expect(store.sidebar.unrated.map(\.id) == ["qa"], "another project replaces them")
+        store.clearProjectFilter()
+        expect(store.sidebar.unrated.count == 3, "clearing the filter brings the others back")
+        store.toggleProjectFilter("b")
+        _ = store.sync(repos: [], projects: [project("a"), project("b")], quests: [quest("qb", project: "b", size: "S")], isVisible: true)
+        expect(!store.sidebar.showsUnrated, "a quest that gets rated leaves the section, which then draws nothing")
     }
 
     private static func keysWalkProjectsThenAttentionAndWrap() {

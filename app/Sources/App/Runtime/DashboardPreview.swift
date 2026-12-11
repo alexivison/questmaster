@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -182,7 +182,21 @@ extension RenderPreview {
             sidebarMaster("qm-31000004", "Scry Search", project: projects[2], state: "working", score: 0.8),
             sidebarMaster("qm-31000005", "Portfolio Polish", project: projects[3], state: "idle", score: 0.9),
         ]
-        _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions)], projects: projects, isVisible: false)
+        // Unrated quests (no size, no type) of the listed projects, oldest 1w, 5d, 1d, then a day apart; two rated ones the section leaves out.
+        let questTitles = ["Retry a dropped socket", "Quest title that is long enough to be cut at the tail of its row", "Sort the tracker by age", "Show the model in the plate"]
+        let ages = [8, 5, 1]
+        var quests = (0..<unratedQuests).map { index -> QuestItem in
+            let days = index < ages.count ? Double(ages[index]) : Double(1 + index % 4)
+            return QuestItem(
+                id: "qst-\(index)", content: questTitles[index % questTitles.count], projectID: projects[index % 3].id,
+                createdAt: ISO8601DateFormatter().string(from: now.addingTimeInterval(-days * 86400 - 600))
+            )
+        }
+        if unratedQuests > 0 {
+            quests.append(QuestItem(id: "qst-sized", content: "Rated by size", size: "S", projectID: projects[0].id, createdAt: "2026-11-01T10:00:00Z"))
+            quests.append(QuestItem(id: "qst-typed", content: "Rated by type", types: ["bug"], projectID: projects[1].id, createdAt: "2026-11-02T10:00:00Z"))
+        }
+        _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions)], projects: projects, quests: quests, isVisible: false)
         dashboardStore.navigator.update(sidebar: dashboardStore.sidebar.stops)
         if let projectFilter {
             dashboardStore.toggleProjectFilter(projectFilter)

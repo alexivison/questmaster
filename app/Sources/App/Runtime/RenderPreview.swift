@@ -29,6 +29,10 @@ enum RenderPreview {
         // and on another group, and the master pane with pull requests from the master and two workers.
         let v10Rows = CGSize(width: 1547, height: 1100)
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", designRows: true, v10: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-v10-page.png")
+        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", sidebarCursorSteps: 7, designRows: true, v10: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-v10-page-quest-cursor.png")
+        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", projectFilter: "/p/questmaster", designRows: true, v10: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-v10-page-quest-filtered.png")
+        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", unratedQuests: 14, designRows: true, v10: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-v10-page-quests-14.png")
+        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678-w2", unratedQuests: 0, designRows: true, v10: true), size: CGSize(width: 1962, height: 1075), to: "\(outputDir)/dashboard-v10-page-no-quests.png")
         let threshold = DashboardSidebarVisibility.minPageWidth
         for (name, width) in [("below", threshold - 1), ("at", threshold), ("1400", 1400), ("1500", 1500)] {
             render(dashboardPreviewView(pageWidth: CGFloat(width), cursorRowID: "qm-12345678", designRows: true, v10: true), size: CGSize(width: CGFloat(width), height: 1075), to: "\(outputDir)/dashboard-v10-threshold-\(name).png")

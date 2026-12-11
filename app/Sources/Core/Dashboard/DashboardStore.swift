@@ -74,6 +74,9 @@ public final class DashboardStore {
     /// Runs a `session.send` for the session's draft; the App sets it (`DashboardController`) and answers with `compose.finish`.
     @ObservationIgnored public var onSendRequest: ((String, ServeMutationRequest) -> Void)?
     @ObservationIgnored private var repos: [TrackerRepo] = []
+    /// What the last sync gave the sidebar besides the rows: the listed projects and the quests.
+    @ObservationIgnored private var listedProjects: [TrackerProject] = []
+    @ObservationIgnored private var quests: [QuestItem] = []
     /// The tracker's session rows while the page shows (none while it hides), whole, for the figure beside the message field: it plays the
     /// selected session's poses and, for a master, the cues of its workers' exchanges, as the tracker's avatar does. Observed by the figure alone.
     public private(set) var figureSessions: [TrackerSession] = []
@@ -326,9 +329,23 @@ public final class DashboardStore {
             clearProjectFilter()
         } else if sidebarShown, sidebar.projects.contains(where: { $0.id == projectID }) {
             projectFilter = projectID
+            refreshSidebar()
             rebuild(landingOnFirst: true)
             navigator.revealCursorGroup()
         }
+    }
+
+    /// Derives the sidebar from the last sync's rows and quests under the current filter, assigns it only when it changed, and hands the
+    /// navigator its stops. Run by a sync and by a change of the filter (the Unrated Quests follow it).
+    private func refreshSidebar() {
+        let sessions = repos.flatMap { $0.sessions }
+        let next = DashboardSidebar.make(
+            projects: listedProjects, sessions: sessions, needsYou: needsYou, quests: quests, projectFilter: projectFilter
+        )
+        if next != sidebar {
+            sidebar = next
+        }
+        navigator.update(sidebar: sidebarShown ? next.stops : [])
     }
 
     public func clearProjectFilter() {
@@ -336,6 +353,7 @@ public final class DashboardStore {
             return
         }
         projectFilter = nil
+        refreshSidebar()
         rebuild(landingOnFirst: true)
         navigator.revealCursorGroup()
     }
@@ -406,9 +424,14 @@ public final class DashboardStore {
 
     /// Call on every runtime update and whenever the page shows or hides. Returns the reads to run now. `attachedSessionID` is the
     /// session the terminal shows: the cursor lands on its row when the page opens. `projects` are the listed projects, in the user's order.
-    public func sync(repos: [TrackerRepo], projects: [TrackerProject] = [], isVisible: Bool, attachedSessionID: String? = nil) -> DashboardRequests {
+    /// `quests` are the tracker's quests, for the sidebar's Unrated Quests.
+    public func sync(
+        repos: [TrackerRepo], projects: [TrackerProject] = [], quests: [QuestItem] = [], isVisible: Bool, attachedSessionID: String? = nil
+    ) -> DashboardRequests {
         let opens = isVisible && !self.isVisible
         self.repos = repos
+        self.listedProjects = projects
+        self.quests = quests
         sessionsByID = Dictionary(repos.flatMap { $0.sessions }.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         projectNames = Dictionary(repos.map { ($0.id, $0.name) } + projects.map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
         self.attachedSessionID = attachedSessionID
@@ -431,14 +454,11 @@ public final class DashboardStore {
         if items != needsYou {
             needsYou = items
         }
-        let nextSidebar = DashboardSidebar.make(projects: projects, sessions: sessions, needsYou: items)
-        if nextSidebar != sidebar {
-            sidebar = nextSidebar
-        }
-        navigator.update(sidebar: sidebarShown ? nextSidebar.stops : [])
-        if let filter = projectFilter, !nextSidebar.projects.contains(where: { $0.id == filter }) {
+        refreshSidebar()
+        if let filter = projectFilter, !sidebar.projects.contains(where: { $0.id == filter }) {
             // The project left the list (hidden or deleted): the filter goes with it.
             projectFilter = nil
+            refreshSidebar()
         }
         compose.keep(Set(sessions.map(\.id)))
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
