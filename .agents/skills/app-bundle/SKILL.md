@@ -74,3 +74,28 @@ Superseded runs of a PR are cancelled; a push to `main` is never cancelled. The 
 tests run inside the Go job (`QUESTMASTER_TMUX_INTEGRATION=1`), not as a separate job. The Swift
 logic tests need a DEBUG build, so they cannot share the release build the bundle makes;
 `build-app.sh` builds only the `Questmaster` product, as CI used to in a separate step.
+
+### Swift build cache
+
+The Native App job caches `app/.build` (the debug and release builds of our modules and of the
+dependencies, about 500 MB packed; the staged `app/.build/app` bundle is deleted before the save). The exact key is the
+Package files plus `git rev-parse HEAD:app`; `restore-keys` fall back to the newest cache for the
+same Package files, then to any, and SwiftPM rebuilds whatever differs from it. Only a push to
+`main` saves, and only on an exact-key miss; it then deletes the other main entries, so there is
+one. Pull requests restore main's and never save.
+
+`actions/checkout` gives every file a fresh mtime, which SwiftPM reads as a change, so without help
+a restored cache would rebuild all our own modules. `.github/scripts/swift-source-mtimes.py` fixes
+that without trusting times: `record` stores each tracked file's git blob hash and mtime under
+`app/.build` before the save, and `restore` gives a file its recorded mtime only if its content
+hash still matches. A changed or new file keeps its fresh mtime, newer than anything the cached
+build compiled, so a stale cache can cost time and never gives a wrong result. Bump the `v1` in the
+key to drop every cache at once.
+
+What it saves, measured on CI (`Build of product` lines: debug build, then release build; runner
+speed varies by about a minute between runs): cold 120-135 s and 125-185 s; nothing changed 8 s and
+7 s; one app file edited 15 s and 86 s; Core and app files edited 70-100 s and 150-170 s. The
+dependencies are skipped in every warm run, but a Core change rebuilds Core, the app and the tests
+(a release build compiles a changed module whole, so the app's ~80 s compile is a floor for any
+app change). About three in four app commits touch Core, so for those the gain is about the dependency
+compile, the same as the ~30 s the restore costs. The self-tests (~150 s) are not cacheable.

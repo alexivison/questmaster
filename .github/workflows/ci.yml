@@ -107,6 +107,9 @@ jobs:
     if: needs.changes.outputs.swift == 'true' || needs.changes.outputs.bundle == 'true'
     runs-on: macos-26
     timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: write # drops the Swift build caches a push to main supersedes
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -141,6 +144,36 @@ jobs:
         with:
           path: ~/Library/Caches/org.swift.swiftpm/artifacts
           key: ${{ runner.os }}-swiftpm-artifacts-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
+
+      # app/.build holds the debug and release builds of our modules and of the dependencies. The
+      # key is the exact content of app/, so a hit is the very build this run needs. On a miss
+      # restore-keys give the newest build for the same Package files, then for any: SwiftPM
+      # rebuilds whatever changed against it. The mtime step makes that incremental (see the
+      # script); the build still compiles everything it finds changed, so a stale cache costs
+      # time, never a wrong result. Only a push to main saves, so pull requests restore main's
+      # cache and the repository keeps one entry.
+      - name: Key the Swift build cache
+        id: swift-key
+        run: |
+          {
+            echo "packages=${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}"
+            echo "app=$(git rev-parse HEAD:app)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Swift build cache
+        id: swift-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/.build
+          key: ${{ runner.os }}-${{ runner.arch }}-swift-build-v1-${{ steps.swift-key.outputs.packages }}-${{ steps.swift-key.outputs.app }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-swift-build-v1-${{ steps.swift-key.outputs.packages }}-
+            ${{ runner.os }}-${{ runner.arch }}-swift-build-v1-
+
+      - name: Restore unchanged sources' mtimes
+        run: |
+          du -sh app/.build 2>/dev/null || echo "no app/.build"
+          python3 -I .github/scripts/swift-source-mtimes.py restore
 
       - name: Resolve Swift packages
         run: |
@@ -187,3 +220,32 @@ jobs:
       - name: Run app logic tests
         if: ${{ !cancelled() && needs.changes.outputs.swift == 'true' }}
         run: swift run --package-path app QuestmasterLogicTests
+
+      # Only a push to main saves, and only when its key was a miss. Superseded entries go once the
+      # new one is stored, so main keeps one build cache (a failed save leaves the old one).
+      - name: Save the Swift build cache
+        id: swift-save
+        if: ${{ github.event_name == 'push' && success() && steps.swift-build-cache.outputs.cache-hit != 'true' }}
+        run: |
+          # The installed-bundle copy build-app.sh stages here is rebuilt every run: leave it out.
+          rm -rf app/.build/app
+          python3 -I .github/scripts/swift-source-mtimes.py record
+          du -sh app/.build
+
+      - name: Store the Swift build cache
+        id: swift-store
+        if: ${{ steps.swift-save.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/.build
+          key: ${{ runner.os }}-${{ runner.arch }}-swift-build-v1-${{ steps.swift-key.outputs.packages }}-${{ steps.swift-key.outputs.app }}
+
+      - name: Drop superseded Swift build caches
+        if: ${{ steps.swift-store.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ runner.os }}-${{ runner.arch }}-swift-build-v1-${{ steps.swift-key.outputs.packages }}-${{ steps.swift-key.outputs.app }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key "${RUNNER_OS}-${RUNNER_ARCH}-swift-build-v1-" \
+            --limit 100 --json id,key --jq '.[] | select(.key != env.KEEP) | .id' |
+            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY"; done
