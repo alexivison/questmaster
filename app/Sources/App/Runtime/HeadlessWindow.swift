@@ -25,9 +25,11 @@ final class HeadlessWindow: ShellWindow {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
-    /// Off every screen the window would have none, and screen-driven work (a scroll view's wheel scrolling)
-    /// wouldn't run; it behaves as if on the main display.
-    override var screen: NSScreen? { NSScreen.main }
+    /// Off every screen the window would have none, and screen-driven work (a scroll view's wheel scrolling,
+    /// which AppKit runs on that screen's display link) wouldn't run; it behaves as if on the main display.
+    /// `NSScreen.main` follows the key window, which here is off every screen, so it is not relied on alone: the
+    /// first screen stands in, and a nil screen would leave a wheel's scroll pending for good.
+    override var screen: NSScreen? { NSScreen.main ?? NSScreen.screens.first }
     override var backingScaleFactor: CGFloat { renderScale ?? super.backingScaleFactor }
 
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
