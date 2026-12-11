@@ -160,21 +160,37 @@ struct DashboardRowView: View, Equatable {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
+            // The rule runs on to the PR chips, or to the state when there are none: a master's header gives the chip cell's empty space to it.
             Rectangle()
                 .fill(AppPalette.lineSoftSubtle.swiftUI)
                 .frame(height: Token.Size.divider)
-            grid
+            if showsHeaderChips {
+                DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
+                    .fixedSize()
+                    .padding(.trailing, DashboardLayout.gridGap - Space.item)
+            }
+            grid(cells: gridCells.filter { $0 != .chips })
         }
         .frame(height: DashboardLayout.stateLineHeight)
     }
 
-    /// The grid's cells in a fixed width each, so a column stands at one x on every row: the chips, the state with the turn's time, a master's
-    /// worker count, the age clock and the health bar last.
-    private var grid: some View {
+    private var gridCells: [DashboardGrid.Cell] { DashboardLayout.gridCells(listWidth: listWidth) }
+
+    private var showsHeaderChips: Bool { gridCells.contains(.chips) && !drawn.pullRequestChips.isEmpty }
+
+    /// The grid's cells in a fixed width each, empty or not, so a column stands at one x on every row: the chips, the state with the turn's
+    /// time, a master's worker count, the age clock and the health bar last. A master's header draws its chips before the grid instead.
+    private func grid(cells: [DashboardGrid.Cell]) -> some View {
         HStack(spacing: DashboardLayout.gridGap) {
-            ForEach(DashboardLayout.gridCells(listWidth: listWidth), id: \.self) { cell in
-                gridCell(cell)
-                    .frame(width: DashboardLayout.gridWidth(of: cell), alignment: cell == .chips ? .trailing : .leading)
+            ForEach(cells, id: \.self) { cell in
+                // The empty placeholder keeps the cell when it draws nothing (no worker count, no age yet): an absent view takes no room,
+                // and every column right of it would stand off its x.
+                ZStack(alignment: cell == .chips ? .trailing : .leading) {
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                    gridCell(cell)
+                }
+                .frame(width: DashboardLayout.gridWidth(of: cell), alignment: cell == .chips ? .trailing : .leading)
             }
         }
         .fixedSize()
@@ -210,7 +226,7 @@ struct DashboardRowView: View, Equatable {
             textColumn
                 .padding(.leading, DashboardLayout.rowPlateToText)
                 .padding(.top, DashboardLayout.workerTextTopInset)
-            grid
+            grid(cells: gridCells)
                 .padding(.top, DashboardLayout.svgWorkerGridTopInset)
                 .allowsHitTesting(false)
         }
