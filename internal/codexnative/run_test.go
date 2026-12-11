@@ -331,6 +331,16 @@ func TestRunKeepsRemoteResumePermissionsOnServer(t *testing.T) {
 	}
 }
 
+// writeFileAtomic publishes data under path in one step. A test that waits for a
+// helper's file to exist then never reads it between its creation and its write.
+func writeFileAtomic(path string, data []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
 func TestCodexLauncherHelper(t *testing.T) {
 	if os.Getenv("QM_CODEX_HELPER") != "1" {
 		return
@@ -339,7 +349,7 @@ func TestCodexLauncherHelper(t *testing.T) {
 	args := os.Args
 	if strings.Contains(strings.Join(args, " "), "app-server --listen") {
 		data, _ := json.Marshal(args)
-		if err := os.WriteFile(filepath.Join(dir, "server.json"), data, 0o600); err != nil {
+		if err := writeFileAtomic(filepath.Join(dir, "server.json"), data); err != nil {
 			os.Exit(7)
 		}
 		// Publish readiness only after termination handling and the private
@@ -413,7 +423,7 @@ func TestCodexLauncherHelper(t *testing.T) {
 		return
 	}
 	data, _ := json.Marshal(map[string]any{"args": args, "worker": os.Getenv("QUESTMASTER_SESSION")})
-	if err := os.WriteFile(filepath.Join(dir, "tui.json"), data, 0o600); err != nil {
+	if err := writeFileAtomic(filepath.Join(dir, "tui.json"), data); err != nil {
 		os.Exit(5)
 	}
 	if strings.Contains(strings.Join(args, " "), " resume ") && (strings.Contains(strings.Join(args, " "), "approval_policy=") || strings.Contains(strings.Join(args, " "), "sandbox_mode=")) {

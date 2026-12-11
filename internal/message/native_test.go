@@ -959,6 +959,23 @@ func TestPiHeadlessNeverFallsBackToTmux(t *testing.T) {
 }
 
 // A send during Pi's start-up waits for the extension's socket.
+// bindPrivate binds a Unix socket with owner-only permissions at a temporary name
+// and returns publish, which moves it to path in one step. net.Listen leaves the
+// socket at the umask's permissions until a Chmod, and a sender that sees it in
+// that window refuses it; the Pi extension avoids the window by binding under a
+// 0077 umask, which a test cannot set for the whole process.
+func bindPrivate(path string) (listener net.Listener, publish func() error, err error) {
+	tmp := path + ".bind"
+	if listener, err = net.Listen("unix", tmp); err != nil {
+		return nil, nil, err
+	}
+	if err = os.Chmod(tmp, 0o600); err != nil {
+		listener.Close()
+		return nil, nil, err
+	}
+	return listener, func() error { return os.Rename(tmp, path) }, nil
+}
+
 func TestPiHeadlessSendWaitsForAPiThatIsStillStarting(t *testing.T) {
 	f := newHeadlessPiFixture(t, false)
 	f.svc.inboxWait = 5 * time.Second
@@ -966,12 +983,14 @@ func TestPiHeadlessSendWaitsForAPiThatIsStillStarting(t *testing.T) {
 	got := make(chan string, 1)
 	go func() {
 		time.Sleep(300 * time.Millisecond)
-		listener, err := net.Listen("unix", socket)
+		listener, publish, err := bindPrivate(socket)
 		if err != nil {
 			return
 		}
 		defer listener.Close()
-		_ = os.Chmod(socket, 0o600)
+		if err := publish(); err != nil {
+			return
+		}
 		for {
 			conn, err := listener.Accept()
 			if err != nil {

@@ -210,6 +210,15 @@ func (f *headlessFixture) waitLog(text string) {
 	})
 }
 
+// waitLogCount waits until the launcher has logged text at least n times.
+func (f *headlessFixture) waitLogCount(text string, n int) {
+	f.t.Helper()
+	waitUntil(f.t, fmt.Sprintf("the launcher to log %q %d times", text, n), func() bool {
+		data, err := os.ReadFile(filepath.Join(f.dir, HeadlessLogName))
+		return err == nil && strings.Count(string(data), text) >= n
+	})
+}
+
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -884,7 +893,11 @@ func TestHeadlessStopsReplacingAConnectionThatKeepsDropping(t *testing.T) {
 	f.run()
 	f.waitLog("turn turn-1 started") // a drop during startup ends the worker instead
 	for i := 1; i <= maxDrops+1; i++ {
-		f.waitFake("a subscriber", func(s *fakecodex.Server) bool { return s.Subscribers() == 1 && len(s.Find("initialize")) == i })
+		// The connection to drop is the one that has joined the thread: the first
+		// by now, each later one once the launcher has logged joining it, and the
+		// one before it has gone from the fake.
+		f.waitLogCount("reconnected to the Codex app-server", i-1)
+		f.waitFake("only the newest connection", func(s *fakecodex.Server) bool { return s.Subscribers() == 1 })
 		f.fakeP.Load().DropConnections()
 	}
 	if err := f.wait(); err == nil || !strings.Contains(err.Error(), "dropped") {
@@ -1005,14 +1018,9 @@ func TestHeadlessServerAndTUIGetTheSessionConfig(t *testing.T) {
 			if _, err := launcher.Send(t.Context(), f.dir, launcher.OpTUI); err != nil {
 				t.Fatal(err)
 			}
-			waitUntil(t, "the TUI", func() bool { return fileExists(f.dir, "tui.json") })
-			var tui struct{ Args []string }
-			data, _ = os.ReadFile(filepath.Join(f.dir, "tui.json"))
-			if err := json.Unmarshal(data, &tui); err != nil {
-				t.Fatal(err)
-			}
-			if i := slices.Index(tui.Args, instructions); i < 1 || tui.Args[i-1] != "-c" {
-				t.Errorf("the TUI was not given -c %s: %q", instructions, tui.Args)
+			tuiArgs, _ := f.tuiFile()
+			if i := slices.Index(tuiArgs, instructions); i < 1 || tuiArgs[i-1] != "-c" {
+				t.Errorf("the TUI was not given -c %s: %q", instructions, tuiArgs)
 			}
 		})
 	}

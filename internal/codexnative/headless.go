@@ -218,16 +218,25 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 		connDone = conn.done
 	}
 	var drops []time.Time
+	// A stop signal also ends the connection (its read loop runs on ctx), so
+	// select can see the closed connection and the stop together and pick either:
+	// every other case checks for the stop first.
+	stopped := func() error {
+		if opts.ClosedMidTurn != nil && h.turnActive() {
+			opts.ClosedMidTurn()
+		}
+		return ctx.Err()
+	}
 	for {
 		select {
 		case <-ctx.Done():
-			if opts.ClosedMidTurn != nil && h.turnActive() {
-				opts.ClosedMidTurn()
-			}
-			return ctx.Err()
+			return stopped()
 		case <-server.done:
 			return serverExited(server)
 		case <-connDone:
+			if ctx.Err() != nil {
+				return stopped()
+			}
 			if h.isSwitching() {
 				connDone = nil // the switch closed it; its follow-up starts the TUI
 				continue
@@ -242,6 +251,9 @@ func runHeadless(ctx context.Context, opts Options, server *child, startTUI func
 			}
 			next, err := h.reconnect(ctx, server)
 			if err != nil {
+				if ctx.Err() != nil {
+					return stopped()
+				}
 				return fmt.Errorf("lost the Codex app-server: %w", err)
 			}
 			if next == nil { // a jump took over while reconnecting
