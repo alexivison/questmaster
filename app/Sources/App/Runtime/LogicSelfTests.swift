@@ -15570,5 +15570,5 @@ final class DisplayLinkProbe: NSObject {
 #endif
 
 #if DEBUG
-let wheelProbeKeepsLink = false
+let wheelProbeKeepsLink = true
 #endif
