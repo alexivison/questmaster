@@ -13710,7 +13710,7 @@ enum LogicSelfTests {
         try expect(feed.window?.screen != nil, "the headless window has no screen (NSScreen.main is \(NSScreen.main == nil ? "nil" : "set"), \(NSScreen.screens.count) screens)")
         (hit ?? feed).scrollWheel(with: wheel)
         try expect(waitUntil { feed.contentView.bounds.origin.y != before },
-                   "a wheel over the headroom should scroll the feed (offset stayed \(before); NSScreen.main is \(NSScreen.main == nil ? "nil" : "set"), the window's screen is \(feed.window?.screen == nil ? "nil" : "set"))")
+                   "a wheel over the headroom should scroll the feed (offset stayed \(before); windows=\(NSApp.windows.count) visible=\(NSApp.windows.filter { $0.isVisible }.count) occlusion=\(String(describing: feed.window?.occlusionState.rawValue)) key=\(String(describing: feed.window?.isKeyWindow)) hitIsFeed=\(String(describing: hit.map { $0.isDescendant(of: feed) })) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") clip=\(feed.contentView.bounds) doc=\(String(describing: feed.documentView?.frame)) scrollerStyle=\(feed.scrollerStyle.rawValue) hasV=\(feed.hasVerticalScroller) active=\(NSApp.isActive))")
 
         // Clicks: SwiftUI's gestures take no click in a window of an inactive app, so what is checked is where a click goes. One over the feed's
         // bottom line (which stands in the headroom's rows) and one just over the box's top land in the feed's views; one on the resting box lands in
