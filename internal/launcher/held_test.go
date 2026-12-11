@@ -4,7 +4,6 @@ package launcher
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -80,11 +79,7 @@ func TestHeldClearRemovesTheMarker(t *testing.T) {
 func TestHeldIgnoresAStaleMarker(t *testing.T) {
 	t.Parallel()
 	dir := heldDir(t)
-	gone := exec.Command("true")
-	if err := gone.Run(); err != nil {
-		t.Fatal(err)
-	}
-	if err := state.WriteRuntimeFile(dir, HeldName, []byte(strconv.Itoa(gone.Process.Pid)+"\n")); err != nil {
+	if err := state.WriteRuntimeFile(dir, HeldName, []byte(strconv.Itoa(deadPID)+"\n")); err != nil {
 		t.Fatal(err)
 	}
 	if QuestionHeld(dir) {
