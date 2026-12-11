@@ -58,6 +58,12 @@ public struct DashboardRow: Equatable, Identifiable {
         DashboardPullRequestColumn(rows: pullRequests)
     }
 
+    /// The count chips a narrow list draws in the header in place of the column: the same pull requests the column would list (the ones the
+    /// session owns, a master's own watches and a worker's own), so a pull request never counts on two rows.
+    public var pullRequestChips: DashboardPullRequestChips {
+        DashboardPullRequestChips(rows: pullRequests)
+    }
+
     public init(
         session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false,
         runtime: [String], pullRequests: [PullRequestDisplayRow], groupColor: DashboardGroupColor = DashboardGroupColor()
@@ -126,6 +132,8 @@ public struct DashboardRow: Equatable, Identifiable {
         public let groupColor: DashboardGroupColor
         /// The pull request lines (`DashboardRow.pullRequestColumn`).
         public let pullRequests: DashboardPullRequestColumn
+        /// The pull request count chips (`DashboardRow.pullRequestChips`).
+        public let pullRequestChips: DashboardPullRequestChips
 
         /// What a title strip shows: the title, else the id.
         public var displayTitle: String { title.isEmpty ? id : title }
@@ -136,7 +144,7 @@ public struct DashboardRow: Equatable, Identifiable {
             id: session.id, title: session.title, agent: session.agent, portrait: SessionPortrait(session: session), status: status,
             isCompacting: isCompacting, clock: status.kind == .working ? TurnClock(session) : nil, healthScore: session.healthScore,
             createdAt: session.createdAt, runsAsTUI: HeadlessJump.runsAsTUI(session), groupColor: groupColor,
-            pullRequests: pullRequestColumn
+            pullRequests: pullRequestColumn, pullRequestChips: pullRequestChips
         )
     }
 }

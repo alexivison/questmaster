@@ -162,6 +162,48 @@ struct DashboardPullRequestLineView: View {
     }
 }
 
+/// A row's pull request counts as chips, an icon and a number each, 10 apart: open, draft, conflicting, merged, and the pull requests whose CI is
+/// failing. A count of zero draws no chip. A narrow list draws them in a row's header in place of its pull request column.
+struct DashboardPullRequestChipsView: View {
+    let chips: DashboardPullRequestChips
+
+    var body: some View {
+        HStack(spacing: Space.item) {
+            chip(.gitOpen, AppPalette.gitGreen, chips.open, "open")
+            chip(.gitDraft, AppPalette.controlBorder, chips.draft, "draft")
+            chip(.ringChanges, AppPalette.gitRed, chips.conflicts, "with merge conflicts")
+            chip(.gitMerged, AppPalette.gitMerged, chips.merged, "merged")
+            if chips.ciFailing > 0 {
+                HStack(spacing: Space.row) {
+                    Text("CI")
+                        .foregroundStyle(AppPalette.gitRed.swiftUI)
+                    Text(DashboardPullRequestChips.label(chips.ciFailing))
+                        .foregroundStyle(AppPalette.text.swiftUI)
+                }
+                .font(AppFonts.dashboardChat.swiftUI)
+                .help("\(chips.ciFailing) with failing checks")
+                .accessibilityLabel("\(chips.ciFailing) pull requests with failing checks")
+            }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func chip(_ icon: PullRequestIcon, _ color: NSColor, _ count: Int, _ noun: String) -> some View {
+        if count > 0 {
+            HStack(spacing: Space.row) {
+                PullRequestIconView(icon: icon, color: color, side: DashboardLayout.chipIconSide)
+                    .frame(width: DashboardLayout.chipIconSide, height: DashboardLayout.chipIconSide)
+                Text(DashboardPullRequestChips.label(count))
+                    .font(AppFonts.dashboardChat.swiftUI)
+                    .foregroundStyle(AppPalette.text.swiftUI)
+            }
+            .help("\(count) \(noun)")
+            .accessibilityLabel("\(count) pull requests \(noun)")
+        }
+    }
+}
+
 /// A folded worker's pull requests on its quiet chip: for each, the git state icon and the CI mark (when it has one), no titles.
 struct DashboardPullRequestMarksView: View {
     let column: DashboardPullRequestColumn
@@ -184,20 +226,17 @@ struct DashboardPullRequestMarksView: View {
     }
 }
 
-/// A worker's `model · effort` in a header line: dimmer than the title, a small diamond between the parts. When it is short of room only the model
-/// gives way, cut in its middle: the effort after it is never cut.
+/// A worker's `model · effort` in a header line: dimmer than the title, a small diamond between the parts. Every part is whole: a header too short for
+/// them shows fewer parts (`DashboardHeaderFacts`), never a cut one.
 struct DashboardRuntimeLine: View {
     let parts: [String]
 
     var body: some View {
         HStack(spacing: Space.row) {
-            if let model = parts.first {
-                Text(model)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            ForEach(Array(parts.dropFirst().enumerated()), id: \.offset) { _, part in
-                DashboardHeaderDot(color: AppPalette.line)
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                if index > 0 {
+                    DashboardHeaderDot(color: AppPalette.line)
+                }
                 Text(part)
                     .lineLimit(1)
                     .fixedSize()

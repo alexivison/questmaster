@@ -2,7 +2,8 @@ import Foundation
 
 /// The Battle Report's page geometry that decides how wide its columns may get: the page's insets and fixed columns, a row's fixed parts, and
 /// the floors its flexible columns (a master's message, a worker's log) shrink to beside the pull request column at the rows' right edge, which is
-/// as wide as the Item Section above it (`DashboardGrid`). One place, so the list's rows, the sidebar's visibility and the tests read the same
+/// as wide as the Item Section above it (`DashboardGrid`). A list too narrow to keep those floors beside the column drops it from every row at once
+/// (`pullRequestColumnShown`) and the rows' headers count their pull requests as chips instead. One place, so the list's rows, the sidebar's visibility and the tests read the same
 /// numbers. The App's `DashboardLayout` takes its widths from here.
 public enum DashboardPageGeometry {
     /// The page's margin to the window's edges and the gap between its columns.
@@ -33,30 +34,55 @@ public enum DashboardPageGeometry {
     /// The width of the pull request column: the Item Section's, at the row's right edge, drawn for every row whether it has pull requests or not.
     public static var pullRequestColumnWidth: Double { DashboardGrid.sectionWidth }
 
-    /// What a master's row has besides its message: its panel padding, the portrait, the gap after it and the gap before the pull request column.
-    /// A worker's besides its log (with its time column): its padding, indent, portrait and the same gaps.
-    public static var masterFixed: Double { 2 * rowPadding + masterPortrait + portraitToText + textToPullRequests + pullRequestColumnWidth }
-    public static var workerFixed: Double {
-        2 * rowPadding + workerIndent + workerPortrait + portraitToText + textToPullRequests + pullRequestColumnWidth
+    /// What the pull request column takes from a row: the gap before it and its width.
+    static var pullRequestColumnRoom: Double { textToPullRequests + pullRequestColumnWidth }
+
+    /// What a master's row has besides its message: its panel padding, the portrait, the gap after it and, while the list shows the pull request
+    /// column, the gap before it and its width. A worker's besides its log (with its time column): its padding, indent, portrait and the same gaps.
+    public static func masterFixed(columnShown: Bool) -> Double {
+        2 * rowPadding + masterPortrait + portraitToText + (columnShown ? pullRequestColumnRoom : 0)
+    }
+
+    public static func workerFixed(columnShown: Bool) -> Double {
+        2 * rowPadding + workerIndent + workerPortrait + portraitToText + (columnShown ? pullRequestColumnRoom : 0)
+    }
+
+    /// The narrowest list that keeps the pull request column: the one whose text columns keep their floors beside it (the tightest is a worker's
+    /// log). Below it the column drops from every row, and the pull requests show as count chips in each row's header (`DashboardPullRequestChips`).
+    public static var pullRequestColumnMinListWidth: Double {
+        max(
+            masterFixed(columnShown: true) + masterMessageFloor,
+            workerFixed(columnShown: true) + logTimeColumn + workerLogFloor
+        )
+    }
+
+    /// Whether a list `listWidth` wide shows the pull request column. One answer for the whole list, so every row's columns stand at one x.
+    public static func pullRequestColumnShown(listWidth: Double) -> Bool {
+        listWidth >= pullRequestColumnMinListWidth
     }
 
     /// The width of a master's message in a list `listWidth` wide.
     public static func masterMessageWidth(listWidth: Double) -> Double {
-        listWidth - masterFixed
+        listWidth - masterFixed(columnShown: pullRequestColumnShown(listWidth: listWidth))
     }
 
     /// The width of a worker's log text (after its time column) in a list `listWidth` wide.
     public static func workerLogWidth(listWidth: Double) -> Double {
-        listWidth - workerFixed - logTimeColumn
+        listWidth - workerFixed(columnShown: pullRequestColumnShown(listWidth: listWidth)) - logTimeColumn
     }
 
-    /// The narrowest list whose rows keep every floor beside the pull request column: the tightest is a worker's.
+    /// What a master's header keeps room for between its title and the Item Section when the chips show: the gap, the chips (this is the room four
+    /// kinds at one digit take; a failing-CI count or `9+` takes the rule's room first) and the gap after them.
+    public static let chipsRoom = 140.0
+
+    /// The narrowest list whose rows keep every floor with the pull request column dropped: the tightest is a master's header (the title's floor,
+    /// the chips' room, then the section), since the text columns need far less. A list below `pullRequestColumnMinListWidth` and above this is
+    /// narrow but whole; the sidebar hides below this.
     public static var minListWidth: Double {
         max(
-            masterFixed + masterMessageFloor,
-            // A master's header: its title, the 10 to its rule, then the section.
-            2 * rowPadding + masterTitleFloor + DashboardGrid.gap + DashboardGrid.sectionWidth,
-            workerFixed + logTimeColumn + workerLogFloor
+            masterFixed(columnShown: false) + masterMessageFloor,
+            2 * rowPadding + masterTitleFloor + chipsRoom + DashboardGrid.sectionWidth,
+            workerFixed(columnShown: false) + logTimeColumn + workerLogFloor
         )
     }
 

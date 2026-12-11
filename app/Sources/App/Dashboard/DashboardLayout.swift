@@ -66,10 +66,13 @@ enum DashboardLayout {
     }
 
     /// The width of a worker's log column in a list `listWidth` wide: the row less its panel padding, the indent and portrait, the gap before the
-    /// column and the pull request column with its gap. The entries wrap and cut at it (`DashboardModel.workerTextLines`), after their time.
+    /// column and, while the list shows it, the pull request column with its gap. The entries wrap and cut at it (`DashboardModel.workerTextLines`), after their time.
     static func workerTextWidth(listWidth: CGFloat) -> CGFloat {
         CGFloat(DashboardPageGeometry.workerLogWidth(listWidth: Double(listWidth))) + CGFloat(DashboardPageGeometry.logTimeColumn)
     }
+
+    /// The header's pull request chips: an icon's side, in the gap between a chip's icon and its count (`Space.row`) and between chips (`Space.item`).
+    static let chipIconSide = Space.item
 
     /// The quiet line's chips: the portrait's size, the gap inside a chip, between chips and between wrapped lines, and the small health bar's size.
     static let quietPortraitDiameter: CGFloat = 25

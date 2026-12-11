@@ -59,7 +59,7 @@ struct DashboardRowDrawnTests {
 
     /// What no view of the page draws from a row. A push that changes only these leaves the page equal.
     private static let undrawn: [String: Field] = [
-        // The daemon's counts of a master's pull requests: the row draws a line for each pull request its session owns, not the counts.
+        // The daemon's counts of a master's pull requests: the row draws a line (or a chip) for each pull request its session owns, not the counts.
         "pullRequestCounts": Field { $0.pullRequestCounts = PullRequestCounts(open: 3) },
         // The project filter reads it from the rows the store was given, before the page is built.
         "repoIdentity": Field { $0.repoIdentity = "/p/other" },
