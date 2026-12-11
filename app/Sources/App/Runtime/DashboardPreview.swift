@@ -312,7 +312,7 @@ extension RenderPreview {
                 VStack(alignment: .leading, spacing: DashboardLayout.inset) {
                     DashboardMasterPlate(drawn: drawn("qm-22345678"), projectName: "Dotfiles", width: DashboardLayout.paneContentWidth)
                     DashboardWorkerPlate(drawn: drawn("qm-22345678-w1"), width: DashboardLayout.paneContentWidth)
-                    DashboardRowPlate(drawn: drawn("qm-22345678-w1"))
+                    DashboardWorkerHead(drawn: drawn("qm-22345678-w1"), runtime: page.entries.first { $0.id == "qm-22345678-w1" }!.row.runtime)
                 }
                 .padding(DashboardLayout.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

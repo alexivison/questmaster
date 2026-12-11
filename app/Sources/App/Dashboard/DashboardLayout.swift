@@ -32,16 +32,18 @@ enum DashboardLayout {
     /// The master's portrait to its header line and message beside it, and the header line to the message under it.
     static let masterTextGap = Space.item
     static let masterHeaderGap = Space.row
-    /// A worker's plate in a row: 200 across from the disc's left edge, the model pill under it, and the gap from the plate to the log
-    /// column (the design's time column starts 11 past the plate, 10 and the glyph's bearing). The plate stands `workerPlateTopInset` under the
-    /// row's top, the log `workerTextTopInset` further down, as the design draws them. The pill's top is 5.5 under the disc (the design's, off the 5s).
+    /// A worker's head in a row (`DashboardWorkerHead`): `DashboardPageGeometry.workerPlate` across from the disc's left edge, and the gap from it
+    /// to the log column. The head stands `workerPlateTopInset` under the row's top, the log `workerTextTopInset` further down.
     static var rowPlateWidth: CGFloat { CGFloat(DashboardPageGeometry.workerPlate) }
     static let rowPlateToText = Space.item
     static let workerPlateTopInset = Space.row
     static let workerTextTopInset = Space.row
-    static let svgRowPillGap: CGFloat = 5.5
-    /// A worker's grid cells stand on the plate's title line: this far under the plate's top (the strip's centre, 22.5, less half a header line).
-    static let svgWorkerGridTopInset: CGFloat = 13
+    /// A worker's head: its portrait to the title beside it, and the title's top under the portrait's, so the two lines sit on the disc.
+    static let workerHeadGap = Space.item
+    static let workerHeadTextTopInset = Space.row
+    /// A worker's grid cells stand on the head's title line: the grid's line centred on the title's 15 line, under the head's top.
+    static let workerTitleLineHeight: CGFloat = 15
+    static var workerGridTopInset: CGFloat { workerHeadTextTopInset - (stateLineHeight - workerTitleLineHeight) / 2 }
 
     /// The health bar's height in the grid, and its pips' corner radius. The grid's cell widths are Core's (`DashboardGrid`).
     static let headerHealthHeight: CGFloat = 10

@@ -296,75 +296,32 @@ private struct DashboardWorkerPlateShape: View, Equatable {
     }
 }
 
-/// A worker's plate in a list row, measured from its disc's left edge: the 45 disc centred on the plate's left end, the body from the disc's middle
-/// (a 1 border), and the title strip filling it. 230 across (the design draws 200; widened 2026-12-10 so a 16-rune title shows whole, `DashboardPageGeometry.workerPlate`). The health bar and the turn's time are the grid's, not the plate's.
-enum DashboardRowPlateDesign {
-    static let discDiameter: CGFloat = 45
-    static let bodyLeft: CGFloat = 25
-    static let bodyTop: CGFloat = 6.5
-    static let bodyBottom: CGFloat = 38.5
-    static let bodyRadius: CGFloat = 5
-    static let border: CGFloat = 1
-    static let stripLeft: CGFloat = 27
-    static let stripTop: CGFloat = 7.5
-    static let stripBottom: CGFloat = 37.5
-    static let stripCornerRadius: CGFloat = 2
-    static let innerRightInset: CGFloat = 1
-    /// The title starts 5 past the disc; its baseline is the first line's of the strip, which stands at the grid's cells' line.
-    static let textLeft: CGFloat = 50
-    static let textBaseline: CGFloat = 27
-    static let svgTextRightInset: CGFloat = 13
-    static var height: CGFloat { discDiameter }
-}
-
-/// A worker's plate in a list row: the portrait with its state ring (the state shows through the ring alone) and the title strip.
-struct DashboardRowPlate: View {
+/// A worker's head in a list row: its portrait with the state ring and agent badge, and beside it the title over its model and effort, as the
+/// rows had them before the plate (2026-12-11, the user's call: a plate without its health bar looked odd). The state is the grid's.
+struct DashboardWorkerHead: View {
     let drawn: DashboardRow.Drawn
-
-    private typealias Design = DashboardRowPlateDesign
-    private var title: String { drawn.displayTitle }
+    let runtime: [String]
 
     var body: some View {
-        let width = DashboardLayout.rowPlateWidth
-        ZStack(alignment: .topLeading) {
-            DashboardRowPlateShape(width: width)
-                .equatable()
+        HStack(alignment: .top, spacing: DashboardLayout.workerHeadGap) {
             TrackerPortraitOnly(
                 portrait: drawn.portrait, agent: drawn.agent, status: drawn.statusStyle, isMaster: false, barColor: drawn.barColor,
-                diameter: Design.discDiameter
+                diameter: DashboardLayout.workerPortraitDiameter
             )
-            TrackerPlateTitleRow(
-                title: title, time: "",
-                layout: TrackerPlateTextLayout(
-                    titleX: Design.textLeft, rightEdge: width - Design.svgTextRightInset, titleBaseline: Design.textBaseline, timeBaseline: Design.textBaseline
-                ),
-                color: AppPalette.text, castsShadow: false
-            )
-        }
-        .frame(width: width, height: Design.height, alignment: .topLeading)
-    }
-}
-
-/// The row plate's body and title strip.
-private struct DashboardRowPlateShape: View, Equatable {
-    let width: CGFloat
-    private typealias Design = DashboardRowPlateDesign
-
-    var body: some View {
-        Canvas { context, _ in
-            let body = CGRect(x: Design.bodyLeft, y: Design.bodyTop, width: width - Design.bodyLeft, height: Design.bodyBottom - Design.bodyTop)
-            context.fill(
-                UnevenRoundedRectangle(bottomTrailingRadius: Design.bodyRadius, topTrailingRadius: Design.bodyRadius).path(in: body),
-                with: .color(AppPalette.lineSoftSubtle.swiftUI)
-            )
-            let right = width - Design.innerRightInset
-            let strip = CGRect(x: Design.stripLeft, y: Design.stripTop, width: right - Design.stripLeft, height: Design.stripBottom - Design.stripTop)
-            context.drawLayer { inside in
-                inside.clip(to: plateInside(body: body, border: Design.border, radius: Design.bodyRadius))
-                inside.fill(UnevenRoundedRectangle(bottomTrailingRadius: Design.stripCornerRadius).path(in: strip), with: .color(AppPalette.panel.swiftUI))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(drawn.displayTitle)
+                    .font(AppFonts.trackerTitle.swiftUI)
+                    .foregroundStyle(AppPalette.text.swiftUI)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if !runtime.isEmpty {
+                    DashboardRuntimeText(parts: runtime, color: AppPalette.textMeta)
+                        .font(AppFonts.dashboardChat.swiftUI)
+                }
             }
+            .padding(.top, DashboardLayout.workerHeadTextTopInset)
         }
-        .frame(width: width, height: Design.height)
+        .frame(width: DashboardLayout.rowPlateWidth, alignment: .topLeading)
     }
 }
 

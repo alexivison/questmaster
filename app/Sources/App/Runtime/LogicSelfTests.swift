@@ -12847,20 +12847,12 @@ enum LogicSelfTests {
         try expect(DashboardGrid.width(of: .health) == 100, "the health bar is the cell's width exactly")
     }
 
-    /// A worker's title is at most 16 runes; on the list's plate it must show whole beside a running turn's time, in the terminal font.
+    /// A worker's title is at most 16 runes; its head in a list row shows it whole beside the portrait, in the terminal font or its fallback.
     private static func testAWorkerRowPlateShowsALongestTitleBesideItsTime() throws {
-        let layout = TrackerPlateTextLayout(
-            titleX: DashboardRowPlateDesign.textLeft,
-            rightEdge: DashboardLayout.rowPlateWidth - DashboardRowPlateDesign.svgTextRightInset,
-            titleBaseline: DashboardRowPlateDesign.textBaseline,
-            timeBaseline: DashboardRowPlateDesign.textBaseline
-        )
         let title = String(repeating: "W", count: 16)
         let needed = (title as NSString).size(withAttributes: [.font: AppFonts.trackerTitle]).width
-        try expect(
-            layout.titleWidth(time: "00h00m") >= needed,
-            "a 16-rune title needs \(needed), the plate gives it \(layout.titleWidth(time: "00h00m"))"
-        )
+        let room = DashboardLayout.rowPlateWidth - DashboardLayout.workerPortraitDiameter - DashboardLayout.workerHeadGap
+        try expect(room >= needed, "a 16-rune title needs \(needed), the head gives it \(room)")
     }
 
     /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it

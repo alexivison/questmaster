@@ -19,9 +19,9 @@ public enum DashboardPageGeometry {
     public static let textGutter = 20.0
     /// A worker's plate stands half the master's portrait plus 10 in from the row's left edge (the hairline starts under the portrait's centre).
     static let workerIndent = masterPortrait / 2 + 10
-    /// A worker's row plate: wide enough that a worker title at its longest (16 runes, `session/start.go`) shows whole in the UI font, which
-    /// follows the terminal's family (12pt semibold). Widened from the design's 200 to 230 on 2026-12-10 (#781), so a title also fits in the
-    /// system monospaced fallback used when the family is missing.
+    /// A worker's head in a row (its portrait, then its title over its model and effort; the plate it replaced on 2026-12-11 was as wide): wide
+    /// enough that a worker title at its longest (16 runes, `session/start.go`) shows whole beside the 45 portrait in the UI font, which follows
+    /// the terminal's family (12pt semibold), or the system monospaced fallback used when the family is missing.
     public static let workerPlateDesigned = 230.0
     public static var workerPlate: Double { workerPlateDesigned + plateGrowth }
 
@@ -29,7 +29,7 @@ public enum DashboardPageGeometry {
     /// already holds, which is every monospaced one in use.
     nonisolated(unsafe) private static var plateGrowth = 0.0
 
-    /// Widens the plate by `shortfall` (how far the longest title overruns the designed plate's strip), rounded up to the 5 rhythm.
+    /// Widens the plate by `shortfall` (how far the longest title overruns the room beside the portrait), rounded up to the 5 rhythm.
     public static func fitPlate(shortfall: Double) {
         plateGrowth = max(0, (shortfall / 5).rounded(.up) * 5)
     }
