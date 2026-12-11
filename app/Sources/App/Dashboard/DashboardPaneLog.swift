@@ -141,6 +141,7 @@ struct DashboardPaneLog: View {
                 figure: figure?.slot ?? DashboardFigureSlot(width: 0, height: 0),
                 gap: DashboardLayout.logFigureGap, spacing: spacing
             ) {
+                // First, so it draws behind the entries: a one-shot that reaches past its slot never hides a line.
                 if let figure, figure.slot.width > 0 {
                     DashboardFigure(store: figure.store, sessionID: figure.sessionID, slot: figure.slot)
                         .logFigure()

@@ -467,9 +467,10 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         return names.filter { seen.insert($0).inserted }
     }
 
-    /// Every frame of the figure itself, with the placement it is drawn at: the idle's still and breathing frames and each pose's character
-    /// frames (its loop, enter, finish and once blocks), each once. Fidget frames and effect layers are left out: they draw past the figure.
-    /// What the Battle Report's figure measures its width and height from, so they hold for every pose it can take.
+    /// The frames of the figure that stands while its session is in a state, with the placement each is drawn at: the idle's still and breathing
+    /// frames and each steady pose's character frames of its `loop`, each once. A pose's enter, finish and once frames (the one-shots: release,
+    /// catch, bow) are left out, as are fidget frames and effect layers: they play for a moment and draw past the figure. What the Battle Report's
+    /// figure measures its width and height from, so its slot holds every pose it stays in.
     public var figureFrames: [TrackerAvatarFigureFrame] {
         var seen: Set<TrackerAvatarFigureFrame> = []
         var frames: [TrackerAvatarFigureFrame] = []
@@ -483,9 +484,7 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
             idleRestFrameNames.forEach { add($0, idle) }
         }
         for (pose, placement) in poses.sorted(by: { $0.key.resourceName < $1.key.resourceName }) {
-            for block in [placement.loop, placement.enter, placement.finish, placement.once].compactMap({ $0 }) {
-                block.character.steps.forEach { add("\(pose.resourceName)-f\($0.frame)", placement) }
-            }
+            placement.loop?.character.steps.forEach { add("\(pose.resourceName)-f\($0.frame)", placement) }
         }
         return frames
     }

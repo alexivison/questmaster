@@ -10,7 +10,7 @@ struct DashboardFigureSlotTests {
         aFamiliarsSlotCountsAtItsOwnPixelSize()
         aStaffOnOneSideWidensThatSideOfTheSlotOnly()
         noArtLeavesAnEmptySlot()
-        everyPoseFrameCountsNotJustTheIdleOnes()
+        everySteadyLoopCountsAndTheOneShotsDoNot()
         idleRestFramesAreTheStillAndTheBreathing()
         anAuthoredIdleLoopRestsOnItsLoopFrames()
     }
@@ -57,7 +57,7 @@ struct DashboardFigureSlotTests {
         expect(slot.figureWidth == 0 && slot.figureOffset == 0, "an empty slot draws nothing, \(slot)")
     }
 
-    private static func everyPoseFrameCountsNotJustTheIdleOnes() {
+    private static func everySteadyLoopCountsAndTheOneShotsDoNot() {
         guard let animation = try? AvatarAnimationFixture.decode(AvatarAnimationFixture.classJSON("druid")) else {
             expect(false, "the druid file should decode")
             return
@@ -65,7 +65,8 @@ struct DashboardFigureSlotTests {
         let frames = animation.figureFrames
         let names = frames.map(\.name)
         expect(Set(names).isSuperset(of: Set(animation.idleRestFrameNames)), "the idle's rest frames are in, \(names.prefix(6))")
-        expect(names.contains { $0.hasPrefix("02-pondering-f") }, "so are the other poses' frames, \(names)")
+        expect(names.contains { $0.hasPrefix("02-pondering-f") }, "so are the steady poses' loops, \(names)")
+        expect(!names.contains { $0.hasPrefix("08-release") || $0.hasPrefix("10-catching") || $0.hasPrefix("12-bow") }, "the one-shots are out, \(names)")
         expect(Set(frames).count == frames.count, "each frame and placement once")
         expect(frames.count > animation.idleRestFrameNames.count, "more than the idle's")
     }

@@ -36,9 +36,9 @@ public struct DashboardFigureExtent: Equatable, Sendable {
     public var halfWidth: Int { max(left, right, 0) }
 }
 
-/// The figure at the bottom left of the Battle Report's Log: one slot per class (and per familiar), from the figure's own reach over all its
-/// frames, so the entries set in beside it are set in by the same amount whatever pose it takes. It is as wide as the figure from its leftmost
-/// to its rightmost opaque pixel and as tall as its tallest frame, each rounded up to a whole `step`. A figure's soles stand on the slot's bottom edge, which is
+/// The figure at the bottom left of the Battle Report's Log: one slot per class (and per familiar), from the figure's own reach over its
+/// idle and steady loops, so the entries set in beside it are set in by the same amount whatever pose it takes. It is as wide as the figure from its leftmost
+/// to its rightmost opaque pixel and as tall as its tallest steady frame, each rounded up to a whole `step`. A figure's soles stand on the slot's bottom edge, which is
 /// the Log's bottom.
 public struct DashboardFigureSlot: Equatable, Sendable {
     /// The room the figure takes in the Log: its span from its leftmost to its rightmost opaque pixel, and its tallest frame, each rounded up.
@@ -56,8 +56,8 @@ public struct DashboardFigureSlot: Equatable, Sendable {
         self.figureOffset = figureOffset
     }
 
-    /// The slot for one figure's reach (`extent`, over all its frames), drawn at `pixel` points to an art pixel: as wide as the figure is from
-    /// its leftmost to its rightmost pixel (so the entries beside it are set in by what it needs and no more) and as tall as its tallest frame,
+    /// The slot for one figure's reach (`extent`, over the frames it stands in: `TrackerAvatarAnimation.figureFrames`), drawn at `pixel` points to an art pixel: as wide as the figure is from
+    /// its leftmost to its rightmost pixel (so the entries beside it are set in by what it needs and no more) and as tall as its tallest steady frame,
     /// each rounded up to `step`. Its box stands on the body column, so a figure with a staff on one side reaches into the slot's left by
     /// the difference of its two sides.
     public static func fitting(extent: DashboardFigureExtent, pixel: Double, step: Double) -> DashboardFigureSlot {
