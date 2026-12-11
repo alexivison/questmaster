@@ -27,15 +27,26 @@ enum DashboardFigureBenchmark {
         let page: PageVisibility
         let binding: DashboardComposeBinding
 
+        /// `QUESTMASTER_DASHBOARD_FIGURE_REKEY=1` keys the figure by session as the pane's Log does, so a selection makes it again; without it
+        /// the figure stays alive across selections, as the compose row's did before the v6 design moved it into the Log.
+        private static let rekeys = ProcessInfo.processInfo.environment["QUESTMASTER_DASHBOARD_FIGURE_REKEY"] == "1"
+
         var body: some View {
-            DashboardFigure(
+            let figure = DashboardFigure(
                 store: store, sessionID: selection.sessionID,
                 slot: DashboardFigureLibrary.slot(
                     for: TrackerAvatarLibrary.catalog.art(for: store.figureSessions.first { $0.id == selection.sessionID }), displayScale: 2
                 )
             )
-                .padding(DashboardLayout.paneInset)
-                .environment(\.pageVisibility, page)
+            Group {
+                if Self.rekeys {
+                    figure.id(selection.sessionID)
+                } else {
+                    figure
+                }
+            }
+            .padding(DashboardLayout.paneInset)
+            .environment(\.pageVisibility, page)
         }
     }
 
