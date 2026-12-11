@@ -195,7 +195,7 @@ struct DashboardListLayoutTests {
         expect(workerChips == DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1, ciFailing: 2), "a worker's chips count its own pull requests by the daemon's rule, got \(workerChips)")
         expect(DashboardPullRequestChips().isEmpty && !workerChips.isEmpty, "no counts is no chips")
         expect(DashboardPullRequestChips.label(3) == "3" && DashboardPullRequestChips.label(9) == "9" && DashboardPullRequestChips.label(10) == "9+", "a count past nine reads 9+")
-        expect(page.groups[0].master.drawn.pullRequestChips == masterChips && page.groups[0].master.drawn.pullRequests.all.count == 1, "a row draws both: its lines and its chips")
+        expect(page.groups[0].master.drawn.pullRequestChips == masterChips && page.groups[0].master.drawn.pullRequests.all.count == 2, "a row draws both: its lines and its chips")
     }
 
     /// A header's facts come whole or not at all: a master gives up its project before its count, a worker its effort before its model, the title is
