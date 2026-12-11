@@ -101,13 +101,13 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   under the same rules. A click on a PR line (a row's or the pane's) opens it in the browser. Everything else is watching. The page was watch-only until 2026-12-08, when the
   user reversed it (qst-1796712073): the field sends one message at a time, it is not a chat, and replies show in the pane as they arrive.
 - **Message field** (`DashboardComposeView` in `DashboardPieces.swift` over the shared `FormTextArea`; Core `DashboardCompose`, `DashboardStore.compose`).
-  At the foot of the detail pane, for a master and a worker alike: a multi-line box as tall as the figure's slot (below; `DashboardLayout.composeHeight`, 120, is only the height with no figure art; the user asked for a taller field, 2026-12-09, the v6 design's 100 being older), the placeholder
+  At the foot of the detail pane, for a master and a worker alike: a multi-line box across the pane's whole content width, `DashboardLayout.composeHeight` (90, the design's 92 on the 5 rhythm; it was as tall as the figure's slot while the figure stood beside it, until the v6 design of 2026-12-11 moved the figure into the Log), the placeholder
   `Send a message to the session...`, the quill (`castEditQuill`, a `ChromeIconButton`) at the right end of a transparent strip along the field's
   bottom (`FormTextArea.toolbarHeight`, `DashboardLayout.composeToolbarHeight`: the quill's height and 5 above and below it, so 30 in all; the quill stands 10 from the right edge). The strip is inside the
   border and has no fill or divider; the text and its scrolling end above it, so nothing runs under the quill. The field sits 20 in from the pane
-  frame's sides (the pane's padding) and 25 above its bottom edge (`composeBottomInset` on top of the padding), as the design draws it. It sends to the session the pane shows
-  *The figure* (decided 2026-12-10; `DashboardComposeRow`, `DashboardFigure` in `DashboardFigure.swift`; Core `DashboardFigureSlot`).
-  The selected session's figure stands to the field's left. *It plays what the tracker's avatar plays*, through the same machinery (`TrackerAvatarStage`: `TrackerAvatarDirector`,
+  frame's sides (the pane's padding) and 25 above its bottom edge (`composeBottomInset` on top of the padding), as the design draws it, and 20 under the Log's bottom (the column's own 10 and `composeTopGap`, 10), where the figure's feet stand. The design draws attachment chips (`filename.png x`) in the field; they need a backend and are not built. It sends to the session the pane shows
+  *The figure* (decided 2026-12-10, moved into the Log 2026-12-11 by the v6 design; `DashboardFigure` in `DashboardFigure.swift`, placed by `DashboardPaneLog`; Core `DashboardFigureSlot`).
+  The selected session's figure stands at the bottom left of the Log (below, *The Log*). *It plays what the tracker's avatar plays*, through the same machinery (`TrackerAvatarStage`: `TrackerAvatarDirector`,
   `TrackerAvatarEventDetector`, the fidgets and one wake timer), fed the *selected* session's row instead of the attached one's: the steady poses (working, a master's per-tool
   poses, pondering, calling out when blocked, idle), the bow at a turn's end, enters and finishes, the calling-out bubble, and for a master the cues of its workers'
   exchanges (`last_exchange`: spawn, message, report); a familiar plays none, as in the tracker (`class-avatar` `references/behaviour.md`). A master shows its class's art; a worker
@@ -115,15 +115,14 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   the director and the detector, so no stale cue plays for an event from before it was selected. The view reads `DashboardStore.figureSessions` (the tracker's rows, whole,
   while the page shows; empty while it is hidden) and nothing else of the store. *Decided 2026-12-10*: a worker's familiar draws at the *master's* Small pixel
   (`TrackerSpriteSize.small`, 1 pt to an art pixel, whole backing pixels), not half of it as the tracker's Small does: familiar art is drawn at a higher resolution and a canvas is about 260 x 188,
-  so at 1 pt every familiar still stands inside the slot the masters set (widest, the druid's 92 x 150; the tracker's own familiar size is unchanged). On a 2x display the only crisp
-  steps are 0.5 pt (1 backing pixel) and 1 pt (2): the next, 1.5 pt, takes the tallest familiar to 225, past the 180 slot. *The slot is fixed*: one width and height for every class and both kinds, so the field's
-  left edge and height never move with the selection. Core measures nothing itself: each class's rest figure (the still and the breathing frames, or an authored idle
-  loop's frames: `TrackerAvatarAnimation.idleRestFrameNames`; fidgets and effects are left out) is read from its PNGs once (`TrackerAvatarSprites.restExtent`, warmed
-  off the main thread at launch by `DashboardFigureLibrary.warm()`, measured on the spot if the page shows first), as how far it reaches left and right of its body
-  column (`body_column`, the same anchor the tracker centres on) and up from its sole. The slot is twice the longest reach either side of the body, so a figure
-  centred on its body never leaves it (a staff on one side widens the slot, never shifts the body: the necromancer's sets the width, 150), and as tall as the tallest
-  figure, each rounded up to 5. The field takes the rest of the pane's content width beside the slot and `DashboardFigureLayout.gap` (360 of the 520). Every figure
-  is centred on its body in the slot with its soles on the field's bottom edge (the field's bottom inset sits below both). The figure is a `TrackerAvatar` (the avatar's
+  so at 1 pt a familiar draws twice the tracker's Small familiar (the tracker's own familiar size is unchanged). On a 2x display the only crisp
+  steps are 0.5 pt (1 backing pixel) and 1 pt (2). *The slot is the figure's own* (decided 2026-12-11, the v6 design: the entries are set in by the figure's width, not a fixed one): each class's figure and each familiar has a slot of its own, so a class with a staff sets
+  the entries in further than one without, and the inset never moves with a pose. Core measures nothing itself: each art set's figure is read from the PNGs of the frames it *stands in* once (`TrackerAvatarAnimation.figureFrames`: the idle's rest frames and every
+  steady pose's loop frames of the character track; enters, finishes, the one-shots (release, catch, bow), fidgets and effects are left out, decided 2026-12-11 after all-frames made slots up to 170 wide and 245 tall against the design's 86: a one-shot may overdraw its slot for its moment, and the figure draws behind the entries so no text is hidden), as how far it reaches left and right of its body column (`body_column`, the same anchor the tracker
+  centres on) and up from its sole, the furthest each way and the tallest over those frames (`TrackerAvatarSprites.figureExtent`, warmed off the main thread at launch by `DashboardFigureLibrary.warm()`, measured on the spot if the page shows first).
+  `DashboardFigureSlot.fitting` (Core, tested) makes the slot: its width runs from the figure's leftmost to its rightmost opaque pixel and its height is the tallest frame, each rounded up to 5; the figure's box is centred on its
+  body column, so a figure with a staff on one side reaches into the slot's left by the difference of its two sides (`figureOffset`). The entries beside the figure take the rest of the pane's content width beside the slot and
+  `DashboardLayout.logFigureGap` (20: the design's inset is about 86 in all). Every figure stands with its soles on the Log's bottom edge. The figure is a `TrackerAvatar` (the avatar's
   `CAKeyframeAnimation` rigs over the tracker's decoded frames in `TrackerAvatarLibrary.sprites`: a selection swaps the sprites in place, so a class decodes once), takes no clicks, and
   its effects and fidgets draw past the slot unclipped; Reduce Motion is honoured as in the tracker. *It costs nothing while the page is hidden*: the view reads `pageVisibility`,
   `TrackerAvatarView.isPaused` stops its animations and blink, and `TrackerAvatarStage.stop()` drops the timer, the director's queue and the detector's baseline; showing the page feeds the stage
@@ -205,14 +204,20 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   while the worker is in its TUI and nothing for headless). Then a line (`stateLineHeight` 20) with the age clock, `[State](turn time)` and the
   model pill (`DashboardModelPill`). Below, scrolling together, sections with a title, a rule and a count at the right (`DashboardSectionHeader`),
   each 5 under its header, in the design's order, laid out by `DashboardPaneColumn` (a `Layout`): the sections at their natural height, then the
-  Log, whose body fills what is left down to the message field (at least `logMinHeight`, 100; shorter room makes the column scroll as the pane
-  always has). The Log itself is not a scroll view:
+  Log, whose body fills what is left down to the message field (at least `logMinHeight`, 100, or the figure's slot when that is taller, so the figure is never cut; shorter room makes the column scroll as the pane
+  always has). The Log is a scroll view of its own (below), inside the pane's:
   - a master (v10: the plate carries the turn time at its title strip's right, the stats line has no state tag, and there is no Workers section): *Pull
-    Requests* (every pull request of the master and its workers, each labelled with its session's title the way the Watcher does, `PullRequestWatcherTag`, in the Dashboard style, 37 apart, 11pt; the count is the total; `DashboardGroup.allPullRequests`), then *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there,
-    *Latest Message* (its time at the right; the whole message as plain paragraphs, never clamped, no space before a paragraph,
-    `DashboardPlainText.paragraphs`; upright or italic and dim by the same rule as the row's snippet, `DashboardPaneMessage.isFinal`);
-  - a worker: *Pull Requests*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following
-    the Action ticks; drawn by the Worker Log's own `WorkerChatRows` at the Dashboard's 11pt `WorkerChatLineStyle.dashboard`, every line in full).
+    Requests* (every pull request of the master and its workers, each labelled with its session's title the way the Watcher does, `PullRequestWatcherTag`, in the Dashboard style, 37 apart, 11pt; the count is the total; `DashboardGroup.allPullRequests`), then *Artifacts* (below), then *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there,
+    *Latest Message* in the Log's place (its time at the right; the whole message as plain paragraphs, no space before a paragraph,
+    `DashboardPlainText.paragraphs`; upright or italic and dim by the same rule as the row's snippet, `DashboardPaneMessage.isFinal`; since v6 it is the Log's scrolling body, with the figure, and no longer a section at its natural height, so one taller than the Log's room scrolls in it);
+  - a worker: *Pull Requests*, *Artifacts*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following
+    the Action ticks; `WorkerChatLineView` at the Dashboard's 11pt `WorkerChatLineStyle.dashboard`, every line in full).
+  **Artifacts** (v6 design, 2026-12-11; Core `DashboardPaneArtifacts`, tested; `DashboardArtifactRow`): the artifacts registered to the sessions the pane speaks for
+  (`TrackerSession.artifacts`, which the snapshot already carries per session: a master's pane the master's and its workers', a worker's its own; one registered to two of them counts once), newest first by `addedAt`
+  (an unreadable time last), at most `DashboardPaneArtifacts.rowLimit` (5) rows; the header's count is the total, and with none the section is left out. A row is as tall as a pull request row (37, the same text lines): the kind icon
+  (`ArtifactReference.kindIcon`, the dock's own) centred in a 30 column, the title in `textBody` at x 40 and, under it, the day it was added (`ArtifactReference.addedDay`, the dock's date) in `textMeta` with the project's name at the right
+  (the listed project's, else the group's). It takes no cursor; the pointer's hover look shows and a click opens the artifact in the app's viewer by the dock's path (`AppDelegate.openArtifactFromDock`: the viewer opens
+  and the page leaves, as any dock command leaves it; the viewer keeps an artifact the attached session does not list). Artifacts are cheap, so they do not wait for the pane to settle.
   **The pane settles** (decided 2026-12-10, after a held j/k through the list ran slow: a move to another master built all 20 Markdown entries of the Log, about 870 of its 1,284 Mi). The cursor and the row's highlight always
   move at once, and so do the pane's cheap parts: the plate, the state line, the message field and its figure. The pull requests were measured at about a third of a key move (134 of 414 Mi for six rows), so they wait too, as ghost rows of the same height (`DashboardPullRequestSkeleton`, one pulse for the column). The Log is a skeleton
   (`DashboardLogSkeleton`, ghost `SkeletonBar`s in the Log's own shapes, breathing in `SkeletonPulse`) until the cursor has rested for `DashboardPaneSettle.delay`
@@ -222,14 +227,19 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (`DashboardPane.settling`, `logPhase == .settling`) and **nothing is read** for it: the conversation and whole-message reads wait for the settle, so a held key reads nothing for the sessions it passes. The pane is always
   one session's: its plate and its Log never belong to two, so `i` (the message field) and a send target the cursor's session, which is the one the plate names (`composeSessionID`). A master's `showsChat` is true while its Log is a skeleton, so the field does not change with it.
   **A master waiting for its first conversation** shows the same skeleton (`DashboardLogPhase.awaitingConversation`: its first read is out and nothing is held, `DashboardConversationCache.isAwaiting`), not the latest message it falls back on. A conversation that is truly empty, a failed read,
-  a daemon without the method and a master with entries held (a newer read in flight) are not waiting; they show what the pane has. The figure beside the field needs no skeleton: until its art is decoded the slot is empty.
-  **The Log fills in two steps** (`DashboardChatLogArea`, Core `DashboardChatFill`). The Log opens pinned to its bottom, so the first step builds the newest entries that fill its room (heights estimated low from the text, `firstStepCount(of:room:)`: one entry more than needed at worst),
+  a daemon without the method and a master with entries held (a newer read in flight) are not waiting; they show what the pane has. The figure in the Log needs no skeleton: until its art is decoded the slot is empty. It stands in the Log's skeleton too.
+  **The Log fills in two steps** (`DashboardPaneLog`, Core `DashboardChatFill`). The Log opens pinned to its bottom, so the first step builds the newest entries that fill its room (heights estimated low from the text, `firstStepCount(of:room:)`: one entry more than needed at worst),
   and the older ones follow on the next run-loop turn, above them. The stack stays a plain one with exact heights. The follower (`WorkerChatBottomFollower`) is told by the Log's own `revision` and `trimCount` that the content grew above its bottom, so it pins without a glide and
   nothing on screen moves (`testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom`). The column is keyed by session, so a second step that was due for a session the cursor has left is dropped with it.
-  The Log scrolls (`DashboardLogArea`: a `ListScrollView` inside the pane's own, whose column gives it the room left): it opens at the bottom, the
+  The Log scrolls (`DashboardLogArea`: a `ListScrollView` inside the pane's own, whose column gives it the room left; one view for every phase, `DashboardPaneLog`, so the figure keeps its place in the tree from the skeleton on): it opens at the bottom, the
   newest entry just above the message field, with few entries leaving the room above empty, and stays pinned to the bottom as entries arrive or the
   live one is replaced (`WorkerChatBottomFollower`, the Worker Log's; no lazy stack, so wrapped heights are exact). Once the user scrolls up it holds that place
   and scrolling back to the bottom pins again. The top edge fades over `logFadeHeight` (30) while entries lie above it, the bottom over the list fade while some lie below.
+  *The figure in the Log* (v6 design, 2026-12-11; `DashboardLogFloatLayout`, Core `DashboardLogFloat`, tested): the selected session's figure stands at the bottom left of the Log's content, its feet on the Log's bottom, and
+  the entries level with it are set in to its right (the slot's width and `logFigureGap`), as text runs round a float: counting from the newest up, an entry is set in while any of it lies at or below the figure's top (it is set in whole, and
+  its height is the set-in one); the older entries above run the full width. It is part of the content, so scrolling up takes the figure away with the entries beside it and no entry ever slides under it, and which entries are set in
+  never changes with the scroll. The Log is as tall as its entries or the figure, whichever is taller. The slot is the figure's own (above), so the inset is stable per class and never changes with a pose. The figure is a view of the Log, so it is made again with a selection
+  (the Log is keyed by session) but not when the skeleton gives way to the entries.
   Another session opens at its bottom (the pane's `.id`). Pointer and trackpad only: the pane's keys (`DashboardPaneScroller`) move the outer column. It scrolls only
   through the entries held (the conversation read's `limit`, `DashboardChat.maxItems`, 20, and the worker's `workerLineLimit`); there is no paging. The Dashboard sets
   its list rows, chat and worker Log in 11pt (pitch 15) through `WorkerChatLineStyle`, whose Dashboard style also hangs wrapped lines under the text (after the time, not back under it) and draws the time in `line`; the Worker Log dock and the Watcher stay at 12 and wrap under the time.

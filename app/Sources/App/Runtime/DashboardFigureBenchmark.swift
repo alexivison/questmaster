@@ -8,7 +8,7 @@ import SwiftUI
 
 /// What the Battle Report's figure costs: a selection change (cold, the first visit to each class, and warm, a class whose frames
 /// are cached), one idle minute with the page shown and hidden, and one minute with the selected session working (its tool, and so its pose,
-/// changing every few seconds, the rows fed to the store as the tracker's pushes would be). The row beside the message field is hosted
+/// changing every few seconds, the rows fed to the store as the tracker's pushes would be). The figure in the pane's Log is hosted
 /// alone in an off-screen window with the page's visibility injected, so each number is the process's retired instructions (millions) over
 /// the step.
 /// Run: `QUESTMASTER_DASHBOARD_FIGURE_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-logic-tests`
@@ -27,10 +27,26 @@ enum DashboardFigureBenchmark {
         let page: PageVisibility
         let binding: DashboardComposeBinding
 
+        /// `QUESTMASTER_DASHBOARD_FIGURE_REKEY=1` keys the figure by session as the pane's Log does, so a selection makes it again; without it
+        /// the figure stays alive across selections, as the compose row's did before the v6 design moved it into the Log.
+        private static let rekeys = ProcessInfo.processInfo.environment["QUESTMASTER_DASHBOARD_FIGURE_REKEY"] == "1"
+
         var body: some View {
-            DashboardComposeRow(store: store, sessionID: selection.sessionID, chatShowsOutcome: true, binding: binding)
-                .padding(DashboardLayout.paneInset)
-                .environment(\.pageVisibility, page)
+            let figure = DashboardFigure(
+                store: store, sessionID: selection.sessionID,
+                slot: DashboardFigureLibrary.slot(
+                    for: TrackerAvatarLibrary.catalog.art(for: store.figureSessions.first { $0.id == selection.sessionID }), displayScale: 2
+                )
+            )
+            Group {
+                if Self.rekeys {
+                    figure.id(selection.sessionID)
+                } else {
+                    figure
+                }
+            }
+            .padding(DashboardLayout.paneInset)
+            .environment(\.pageVisibility, page)
         }
     }
 

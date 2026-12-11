@@ -305,32 +305,18 @@ struct ArtifactRow: View {
         return parts.joined(separator: ", ")
     }
 
-    private var addedDate: String? {
-        let value = artifact.addedAt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value.count >= 10 else {
-            return nil
-        }
-        let date = String(value.prefix(10))
-        let parts = date.split(separator: "-")
-        guard parts.count == 3,
-              parts[0].count == 4,
-              parts[1].count == 2,
-              parts[2].count == 2,
-              Int(parts[0]) != nil,
-              let month = Int(parts[1]),
-              let day = Int(parts[2]),
-              (1...12).contains(month),
-              (1...31).contains(day) else {
-            return nil
-        }
-        return date
-    }
+    private var addedDate: String? { artifact.addedDay }
 
-    private var kindIcon: AppIcon {
-        if artifact.missing {
+    private var kindIcon: AppIcon { artifact.kindIcon }
+}
+
+extension ArtifactReference {
+    /// The icon of the artifact's kind, as the Artifacts dock draws it and the Battle Report's Artifacts section does.
+    var kindIcon: AppIcon {
+        if missing {
             return .artifactMissingHazard
         }
-        switch artifact.resolvedKind {
+        switch resolvedKind {
         case .html:
             return .artifactHTMLTome
         case .markdown:

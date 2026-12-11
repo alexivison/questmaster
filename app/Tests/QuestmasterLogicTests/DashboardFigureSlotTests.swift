@@ -1,15 +1,16 @@
 import Foundation
 import QuestmasterCore
 
-/// The slot beside the Battle Report's message field: sized from the idle art about the body column, one for every class.
+/// The slot of the figure in the Battle Report's Log: sized from the figure's own frames about the body column, one for every class.
 struct DashboardFigureSlotTests {
     static func run() {
         anExtentIsCountedFromTheBodyColumnNotTheBoundingBox()
         aStaffOnOneSideWidensThatSideOnly()
-        theSlotFitsTheWidestAndTallestFigureAndRoundsUp()
-        aFamiliarCountsAtItsOwnPixelSize()
-        aKindWithNoArtLeavesTheOtherAlone()
-        noArtLeavesTheFieldItsWholeWidth()
+        theSlotIsTheFiguresOwnSpanAndTallestFrameRoundedUp()
+        aFamiliarsSlotCountsAtItsOwnPixelSize()
+        aStaffOnOneSideWidensThatSideOfTheSlotOnly()
+        noArtLeavesAnEmptySlot()
+        everySteadyLoopCountsAndTheOneShotsDoNot()
         idleRestFramesAreTheStillAndTheBreathing()
         anAuthoredIdleLoopRestsOnItsLoopFrames()
     }
@@ -29,36 +30,45 @@ struct DashboardFigureSlotTests {
         expect(plain.union(staff) == staff, "the union keeps the furthest each way")
     }
 
-    private static func theSlotFitsTheWidestAndTallestFigureAndRoundsUp() {
-        let narrow = DashboardFigureExtent(left: 30, right: 36, height: 120)
-        let wide = DashboardFigureExtent(left: 51, right: 66, height: 150)
-        let slot = DashboardFigureSlot.fitting(
-            masters: narrow.union(wide), masterPixel: 1, familiars: nil, familiarPixel: 0.5, step: 5
-        )
-        // 2 x 66 = 132 wide, 150 tall; the width rounds up to 135.
-        expect(slot == DashboardFigureSlot(width: 135, height: 150), "the widest and tallest, rounded up, \(slot)")
-        expect(slot.fieldWidth(contentWidth: 520, gap: 10) == 375, "the field takes the rest")
+    private static func theSlotIsTheFiguresOwnSpanAndTallestFrameRoundedUp() {
+        // 30 columns left of the body and 36 right: 66 across, which rounds to 70; 120 tall. Its box on the body is 72 across (twice the longer
+        // side), 75 rounded, with its left edge 30 - 37.5 = -7.5 from the slot's.
+        let slot = DashboardFigureSlot.fitting(extent: DashboardFigureExtent(left: 30, right: 36, height: 120), pixel: 1, step: 5)
+        expect(slot == DashboardFigureSlot(width: 70, height: 120, figureWidth: 75, figureOffset: -7.5), "the span and the tallest, rounded up, \(slot)")
+        let even = DashboardFigureSlot.fitting(extent: DashboardFigureExtent(left: 40, right: 40, height: 150), pixel: 1, step: 5)
+        expect(even.width == 80 && even.figureWidth == 80 && even.figureOffset == 0, "a figure the same either side needs no shift, \(even)")
     }
 
-    private static func aFamiliarCountsAtItsOwnPixelSize() {
-        let master = DashboardFigureExtent(left: 20, right: 20, height: 100)
+    private static func aFamiliarsSlotCountsAtItsOwnPixelSize() {
         let familiar = DashboardFigureExtent(left: 90, right: 90, height: 140)
-        let slot = DashboardFigureSlot.fitting(masters: master, masterPixel: 1, familiars: familiar, familiarPixel: 0.5, step: 5)
-        // The familiar's 180 columns draw 90 points wide and its 140 rows 70 tall; the master's 40 columns draw 40 and its 100 rows 100.
-        expect(slot == DashboardFigureSlot(width: 90, height: 100), "each kind at its own pixel, \(slot)")
+        let slot = DashboardFigureSlot.fitting(extent: familiar, pixel: 0.5, step: 5)
+        // The familiar's 180 columns draw 90 points wide and its 140 rows 70 tall.
+        expect(slot == DashboardFigureSlot(width: 90, height: 70), "the familiar at its own pixel, \(slot)")
     }
 
-    private static func aKindWithNoArtLeavesTheOtherAlone() {
-        let slot = DashboardFigureSlot.fitting(
-            masters: nil, masterPixel: 1, familiars: DashboardFigureExtent(left: 10, right: 12, height: 31), familiarPixel: 1, step: 5
-        )
-        expect(slot == DashboardFigureSlot(width: 25, height: 35), "familiars alone, \(slot)")
+    private static func aStaffOnOneSideWidensThatSideOfTheSlotOnly() {
+        let plain = DashboardFigureSlot.fitting(extent: DashboardFigureExtent(left: 40, right: 40, height: 100), pixel: 1, step: 5)
+        let staff = DashboardFigureSlot.fitting(extent: DashboardFigureExtent(left: 40, right: 60, height: 100), pixel: 1, step: 5)
+        expect(staff.width == plain.width + 20, "the staff adds its own 20, not the long side twice over: \(plain.width) to \(staff.width)")
     }
 
-    private static func noArtLeavesTheFieldItsWholeWidth() {
-        let slot = DashboardFigureSlot.fitting(masters: nil, masterPixel: 1, familiars: nil, familiarPixel: 1, step: 5)
-        expect(slot == DashboardFigureSlot(width: 0, height: 0), "an empty slot, \(slot)")
-        expect(slot.fieldWidth(contentWidth: 520, gap: 10) == 520, "the field spans the content")
+    private static func noArtLeavesAnEmptySlot() {
+        let slot = DashboardFigureSlot(width: 0, height: 0)
+        expect(slot.figureWidth == 0 && slot.figureOffset == 0, "an empty slot draws nothing, \(slot)")
+    }
+
+    private static func everySteadyLoopCountsAndTheOneShotsDoNot() {
+        guard let animation = try? AvatarAnimationFixture.decode(AvatarAnimationFixture.classJSON("druid")) else {
+            expect(false, "the druid file should decode")
+            return
+        }
+        let frames = animation.figureFrames
+        let names = frames.map(\.name)
+        expect(Set(names).isSuperset(of: Set(animation.idleRestFrameNames)), "the idle's rest frames are in, \(names.prefix(6))")
+        expect(names.contains { $0.hasPrefix("02-pondering-f") }, "so are the steady poses' loops, \(names)")
+        expect(!names.contains { $0.hasPrefix("08-release") || $0.hasPrefix("10-catching") || $0.hasPrefix("12-bow") }, "the one-shots are out, \(names)")
+        expect(Set(frames).count == frames.count, "each frame and placement once")
+        expect(frames.count > animation.idleRestFrameNames.count, "more than the idle's")
     }
 
     private static func idleRestFramesAreTheStillAndTheBreathing() {

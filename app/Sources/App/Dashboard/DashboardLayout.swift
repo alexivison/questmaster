@@ -92,7 +92,7 @@ enum DashboardLayout {
     /// right corner, and the status line's room. The field's bottom strip (inside its border, no fill) is the quill's own row, so the text
     /// never runs under it: the quill's height and its inset above and below. `composeBottomInset` is the room below the field, past the
     /// pane's own padding: the design leaves 25 from the field's bottom edge to the frame's (the pane's inset gives 20).
-    static let composeHeight: CGFloat = 120
+    static let composeHeight: CGFloat = 90
     static let composeSpacing = Space.row
     /// The quill's inset from the field's right edge, and above and below it (the strip is the quill's height and twice the latter).
     static let composeSendInset = Space.item
@@ -125,6 +125,16 @@ enum DashboardLayout {
     /// The Log's room is at least this tall; below it the pane's column scrolls. The oldest entry fades in over `logFadeHeight` at the Log's top.
     static let logMinHeight: CGFloat = 100
     static let logFadeHeight: CGFloat = 30
+    /// The figure at the Log's bottom left: the gap between its slot and the entries set in beside it (the design's 20), and the gap from the Log's
+    /// bottom, where its feet stand, to the message field (the design's 20; the pane's own spacing makes the first 10 of it).
+    static let logFigureGap = Space.section
+    static let composeTopGap = Space.item
+
+    /// The Artifacts section's rows (the v6 design): the pull request rows' height and text, the kind icon centred in a column at the row's left
+    /// (its centre 20 from the content's edge, the title 40), the date under the title and the project at the right of it.
+    static let artifactIconSide = Space.item + Space.row
+    static let artifactIconColumn = Space.section + Space.item
+    static let artifactTextGap = Space.row
 
     /// The Log's skeleton (shown while the cursor has not rested, and while a master's first conversation read is out): ghosts of the entries it
     /// will hold, in their own shapes. A chat's are an agent's three lines over its avatar and time, the user's bubble over its time and avatar,

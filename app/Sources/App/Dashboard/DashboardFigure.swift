@@ -3,16 +3,9 @@ import Observation
 import QuestmasterCore
 import SwiftUI
 
-/// Where the figure stands beside the message field.
-enum DashboardFigureLayout {
-    /// The gap between the figure's slot and the field.
-    static let gap = Space.item
-}
-
 /// The art the Battle Report's figure draws and the slot it stands in. A class's figure and its familiar draw at one size: the small
 /// preset's pixel for a master (1 pt to an art pixel, rounded to whole backing pixels). A familiar's art is drawn at a higher resolution
-/// and its figure is smaller, so at the master's pixel every familiar still stands inside the slot the masters set. The slot is measured
-/// once from the bundled idle art (`TrackerAvatarSprites.restExtent`) and is the same for every class.
+/// and its figure is smaller. The slot is each figure's own, measured once from its idle and steady-loop frames (`TrackerAvatarSprites.figureExtent`).
 @MainActor
 enum DashboardFigureLibrary {
     static let sizePreset = TrackerSpriteSize.small
@@ -32,52 +25,46 @@ enum DashboardFigureLibrary {
         return pixel
     }
 
-    private typealias Extents = (masters: DashboardFigureExtent?, familiars: DashboardFigureExtent?)
-
-    /// The reach of every class's idle figure, and of every familiar's, in art pixels; measured once and kept.
-    private static var measured: Extents?
+    /// The reach of each art set's figure over its idle and steady loops, in art pixels; measured once and kept.
+    private static var measured: [TrackerAvatarArtKey: DashboardFigureExtent] = [:]
     private static var isWarming = false
 
-    private static func combine(_ pairs: [(TrackerAvatarArtKind, DashboardFigureExtent?)]) -> Extents {
-        func reach(_ kind: TrackerAvatarArtKind) -> DashboardFigureExtent? {
-            pairs.filter { $0.0 == kind }.compactMap(\.1).reduce(nil) { total, next in total.map { $0.union(next) } ?? next }
-        }
-        return (reach(.master), reach(.familiar))
-    }
-
-    /// Measures the idle art off the main thread (about 220 small PNGs), so the first show of the Battle Report finds the slot ready.
-    /// A show that comes first measures it itself, with the same result.
+    /// Measures every figure's frames off the main thread, so the first show of the Battle Report finds the slots ready. A selection that comes
+    /// first measures its own art itself, with the same result.
     static func warm() {
-        guard measured == nil, !isWarming else {
+        guard !isWarming else {
             return
         }
         isWarming = true
-        let sources = TrackerAvatarLibrary.sprites.values.map { ($0.kind, $0.restMeasurementSource) }
+        let sources = TrackerAvatarLibrary.sprites.map { ($0.key, $0.value.figureMeasurementSource) }
         Task.detached(priority: .utility) {
-            let pairs = sources.map { kind, source in
-                (kind, TrackerAvatarSprites.measureRestExtent(animation: source.animation, folder: source.folder))
+            let results = sources.compactMap { key, source in
+                TrackerAvatarSprites.measureFigureExtent(animation: source.animation, folder: source.folder).map { (key, $0) }
             }
             await MainActor.run {
-                measured = measured ?? combine(pairs)
+                measured.merge(results) { current, _ in current }
                 isWarming = false
             }
         }
     }
 
-    private static var extents: Extents {
-        if let measured {
-            return measured
+    private static func extent(for key: TrackerAvatarArtKey) -> DashboardFigureExtent? {
+        if let known = measured[key] {
+            return known
         }
-        let extents = combine(TrackerAvatarLibrary.sprites.values.map { ($0.kind, $0.restExtent) })
-        measured = extents
-        return extents
+        let extent = TrackerAvatarLibrary.sprites[key]?.figureExtent
+        measured[key] = extent
+        return extent
     }
 
-    static func slot(displayScale: CGFloat) -> DashboardFigureSlot {
-        DashboardFigureSlot.fitting(
-            masters: extents.masters, masterPixel: Double(pixelPoints(displayScale: displayScale)),
-            familiars: extents.familiars, familiarPixel: Double(pixelPoints(for: .familiar, displayScale: displayScale)),
-            step: Double(Space.row)
+    /// The slot of the figure that draws `key`'s art: its own width and height, so a class with a staff or a familiar sets the entries in by its
+    /// own reach. Empty for no art.
+    static func slot(for key: TrackerAvatarArtKey?, displayScale: CGFloat) -> DashboardFigureSlot {
+        guard let key, let extent = extent(for: key) else {
+            return DashboardFigureSlot(width: 0, height: 0)
+        }
+        return DashboardFigureSlot.fitting(
+            extent: extent, pixel: Double(pixelPoints(for: key.kind, displayScale: displayScale)), step: Double(Space.row)
         )
     }
 }
@@ -115,7 +102,7 @@ struct DashboardFigure: View {
             scale: DashboardFigureLibrary.pixelPoints(for: stage.sprites?.kind ?? .master, displayScale: displayScale),
             isPaused: !page.isShowing
         )
-        .frame(width: slot.width, height: slot.height)
+        .frame(width: slot.figureWidth, height: slot.height)
         .onChange(of: feed, initial: true) { _, feed in follow(feed) }
     }
 
@@ -125,31 +112,6 @@ struct DashboardFigure: View {
             stage.observe(sessions: feed.sessions, attachedID: feed.selectedID)
         } else {
             stage.stop()
-        }
-    }
-}
-
-/// The detail pane's foot: the message field with the selected session's figure standing to its left. The field is as tall as the slot,
-/// which the tallest idle figure sets, and the figure's soles stand on the field's bottom edge.
-struct DashboardComposeRow: View {
-    let store: DashboardStore
-    let sessionID: String
-    let chatShowsOutcome: Bool
-    let binding: DashboardComposeBinding
-    @Environment(\.displayScale) private var displayScale
-
-    var body: some View {
-        let slot = DashboardFigureLibrary.slot(displayScale: displayScale)
-        HStack(alignment: .bottom, spacing: DashboardFigureLayout.gap) {
-            if slot.width > 0 {
-                // The field's own bottom inset sits under it, so the figure stands that far up from the row's bottom.
-                DashboardFigure(store: store, sessionID: sessionID, slot: slot)
-                    .padding(.bottom, DashboardLayout.composeBottomInset)
-            }
-            DashboardComposeView(
-                sessionID: sessionID, chatShowsOutcome: chatShowsOutcome, binding: binding,
-                fieldHeight: slot.height > 0 ? slot.height : DashboardLayout.composeHeight
-            )
         }
     }
 }

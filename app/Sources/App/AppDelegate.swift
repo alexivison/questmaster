@@ -77,6 +77,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onJump: { [weak self] in self?.attachSession($0) },
             onSessionAction: { [weak self] in self?.runSessionAction($0, sessionID: $1) ?? false },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
+            onOpenArtifact: { [weak self] in self?.openArtifactFromDock($0) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
         ),
         pages: shellPages

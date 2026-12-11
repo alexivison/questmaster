@@ -71,6 +71,7 @@ struct DashboardRowDrawnTests {
         "parentID": Field { $0.parentID = "elsewhere" },
         "workerCount": Field { $0.workerCount = 7 },
         "pullRequestsRev": Field { $0.pullRequestsRev = "r9" },
+        // The pane's Artifacts section reads them from the store's latest rows, not from the page's.
         "artifacts": Field {
             $0.artifacts = [ArtifactReference(kind: "html", path: "/tmp/a.html", label: "A", addedAt: "2026-12-01T00:00:00Z")]
         },

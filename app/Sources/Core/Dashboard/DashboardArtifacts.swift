@@ -1,0 +1,70 @@
+import Foundation
+
+/// One row of the detail pane's Artifacts section: the artifact, the day it was added as the Artifacts dock writes it, and the name of its project.
+public struct DashboardPaneArtifact: Equatable, Identifiable {
+    public let artifact: ArtifactReference
+    /// `yyyy-MM-dd`, the first ten characters of the registry's time (the dock's own date); empty when it does not read as one.
+    public let date: String
+    public let projectName: String
+
+    public var id: String { artifact.id }
+
+    public init(artifact: ArtifactReference, date: String, projectName: String) {
+        self.artifact = artifact
+        self.date = date
+        self.projectName = projectName
+    }
+}
+
+/// The artifacts the pane lists: those registered to the sessions it speaks for (a master's pane: the master and its workers; a worker's: its own),
+/// newest first, at most `rowLimit` of them; `total` is how many there are, the section header's count. An artifact registered to two of the
+/// sessions counts once.
+public struct DashboardPaneArtifacts: Equatable {
+    public let rows: [DashboardPaneArtifact]
+    public let total: Int
+
+    /// The most rows the section draws.
+    public static let rowLimit = 5
+
+    public static let none = DashboardPaneArtifacts(rows: [], total: 0)
+
+    public init(rows: [DashboardPaneArtifact], total: Int) {
+        self.rows = rows
+        self.total = total
+    }
+
+    public var isEmpty: Bool { total == 0 }
+
+    /// The artifacts of `sessions` (each row's own `artifacts`, as the snapshot carries them), by when they were added, the newest first; an
+    /// artifact whose time does not read goes last, and equal times keep the order given. `projectNames` maps a project id to its name; an
+    /// artifact of an unknown project takes `fallbackProjectName`.
+    public static func make(sessions: [TrackerSession], projectNames: [String: String], fallbackProjectName: String) -> DashboardPaneArtifacts {
+        var seen = Set<String>()
+        var unique: [ArtifactReference] = []
+        for artifact in sessions.flatMap(\.artifacts) where seen.insert(artifact.id).inserted {
+            unique.append(artifact)
+        }
+        let ordered = unique.enumerated().sorted { lhs, rhs in
+            let left = instant(lhs.element.addedAt), right = instant(rhs.element.addedAt)
+            return left == right ? lhs.offset < rhs.offset : left > right
+        }.map(\.element)
+        let rows = ordered.prefix(rowLimit).map { artifact in
+            DashboardPaneArtifact(
+                artifact: artifact, date: artifact.addedDay ?? "",
+                projectName: projectNames[artifact.projectID] ?? fallbackProjectName
+            )
+        }
+        return DashboardPaneArtifacts(rows: Array(rows), total: ordered.count)
+    }
+
+    private static let fractionalInstant: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    private static let plainInstant = ISO8601DateFormatter()
+
+    private static func instant(_ raw: String) -> Date {
+        fractionalInstant.date(from: raw) ?? plainInstant.date(from: raw) ?? .distantPast
+    }
+}
