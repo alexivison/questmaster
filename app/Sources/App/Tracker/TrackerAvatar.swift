@@ -609,7 +609,7 @@ final class TrackerAvatarSprites {
     lazy var restRows: ClosedRange<Int>? = idleFrame(1).flatMap { Self.opaqueRows(of: $0) }
 
     /// How far the figure reaches about its body column and above its sole, over the frames it stands in (`TrackerAvatarAnimation.figureFrames`:
-    /// the idle's and each steady pose's loop, not the enters, finishes, one-shots, fidgets or effects), in art pixels:
+    /// the idle's rest frames only, not the other poses, fidgets or effects), in art pixels:
     /// what the Battle Report's figure slot is sized from. Read once,
     /// from the files; the frames are decoded and dropped, so measuring every class does not fill the shared cache. Nil while the idle has no art.
     lazy var figureExtent: DashboardFigureExtent? = Self.measureFigureExtent(animation: animation, folder: folder)

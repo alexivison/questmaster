@@ -141,12 +141,14 @@ struct DashboardPaneLog: View {
                 figure: figure?.slot ?? DashboardFigureSlot(width: 0, height: 0),
                 gap: DashboardLayout.logFigureGap, spacing: spacing
             ) {
-                // First, so it draws behind the entries: a one-shot that reaches past its slot never hides a line.
+                entries(room: room)
+                // Last, so it draws over the entries (decided 2026-12-11): a pose or its effects past the idle's slot may cross the text, and the
+                // pointer passes through it to the entries under it.
                 if let figure, figure.slot.width > 0 {
                     DashboardFigure(store: figure.store, sessionID: figure.sessionID, slot: figure.slot)
+                        .allowsHitTesting(false)
                         .logFigure()
                 }
-                entries(room: room)
             }
         }
         .onChange(of: content.isChat) { _, _ in showsAll = false }
