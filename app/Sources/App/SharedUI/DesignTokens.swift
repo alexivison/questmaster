@@ -121,6 +121,13 @@ enum Motion {
         return animation
     }
 
+    /// An endless cycle of `keyPath` that holds each of `values` in turn for an equal share of `period`, then starts again (the thinking line's dots).
+    nonisolated static func cycle(_ keyPath: String = "opacity", values: [Double], period: TimeInterval) -> CAKeyframeAnimation {
+        let animation = stepped(keyPath, values: values, duration: period)
+        animation.repeatCount = .infinity
+        return animation
+    }
+
     /// An endless breath of `keyPath`: from `from` up to `to` and back once every `period`, on the breathing easing.
     nonisolated static func breath(_ keyPath: String = "opacity", from: Double, to: Double, period: TimeInterval) -> CAKeyframeAnimation {
         let animation = stepped(keyPath, values: MotionLoop.breath(from: from, to: to, count: MotionLoop.stepCount(duration: period)), duration: period)

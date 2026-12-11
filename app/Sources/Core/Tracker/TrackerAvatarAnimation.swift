@@ -469,7 +469,7 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
 
     /// The frames the Battle Report's figure measures its width and height from: the idle's rest frames (the still and each breathing
     /// frame), each once. Every other pose, the fidgets and the effect layers are left out (decided 2026-12-11, the v6 design's inset): they may
-    /// draw past the slot and over the Log's text for as long as they play.
+    /// draw past the slot and over the field's text for as long as they play.
     public var figureFrames: [TrackerAvatarFigureFrame] {
         guard let idle = poses[.idle] else { return [] }
         var seen: Set<TrackerAvatarFigureFrame> = []

@@ -3,105 +3,51 @@ import MarkdownUI
 import QuestmasterCore
 import SwiftUI
 
-/// One entry of a master's chat in the pane's Log (the v8 design), cut into the children the Log's layout places (`DashboardLogFloatLayout`): the user's
-/// words are a bubble across the content width, and under it, right-aligned, the time, behind the receipt mark when there is one (sending, sent,
-/// queued; a taken message has none: `DashboardReceipt.showsMark`; a refused send's bubble and mark take the Blocked colour), then the Questmaster Q
-/// avatar; the agent's reply is upright text across the content width (its mid-turn message, the one live entry, italic and dimmer), and under it,
-/// left-aligned, the master's class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per
-/// text (`DashboardChatSegments`). The reply is one child per block (and per item of a tight list), so the figure sets in the blocks level with it
-/// and not the ones above its top, and a plain paragraph is two children, whole and cut (`DashboardParagraphMeasure`), of which the layout draws one.
-struct DashboardChatChild: Identifiable, Equatable {
-    enum Kind: Equatable {
-        case userBubble
-        case userLine
-        case block(MarkdownContent)
-        /// A plain paragraph drawn whole, and the same paragraph drawn cut at the line the figure's top falls on.
-        case paragraph(DashboardChatParagraph)
-        case paragraphCut(DashboardChatParagraph)
-        case agentLine
-    }
-
-    let id: String
+/// One entry of a master's chat in the pane's Log (the v8 design): the user's words are a bubble across the content width, and under it, right-aligned,
+/// the time, behind the receipt mark when there is one (sending, sent, queued; a taken message has none: `DashboardReceipt.showsMark`; a refused send's bubble and mark take the Blocked
+/// colour), then the Questmaster Q avatar; the agent's reply is upright text across the content width (its mid-turn message, the one live entry, italic and dimmer), and under it, left-aligned, the master's
+/// class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
+/// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardPaneColumn`, `DashboardLogArea`).
+struct DashboardChatEntryView: View, Equatable {
     let item: DashboardChatItem
-    let kind: Kind
-    /// The gap above the child, between it and the one before.
-    let gapBefore: CGFloat
-
-    /// The children of an entry, oldest first, the first with the gap between entries above it.
-    static func children(of item: DashboardChatItem) -> [DashboardChatChild] {
-        switch item.role {
-        case .user:
-            return [
-                DashboardChatChild(id: "\(item.id)-bubble", item: item, kind: .userBubble, gapBefore: DashboardLayout.chatEntrySpacing),
-                DashboardChatChild(id: "\(item.id)-line", item: item, kind: .userLine, gapBefore: DashboardLayout.chatLineGap),
-            ]
-        case .agent:
-            var children: [DashboardChatChild] = []
-            for (index, part) in DashboardChatSegments.parts(of: item.text).enumerated() {
-                let gap = children.isEmpty ? DashboardLayout.chatEntrySpacing : (part.continuesList ? 0 : DashboardChatDesign.blockGap)
-                switch part.block {
-                case .markdown(let content):
-                    children.append(DashboardChatChild(id: "\(item.id)-\(index)", item: item, kind: .block(content), gapBefore: gap))
-                case .paragraph(let paragraph):
-                    children.append(DashboardChatChild(id: "\(item.id)-\(index)", item: item, kind: .paragraph(paragraph), gapBefore: gap))
-                    children.append(DashboardChatChild(id: "\(item.id)-\(index)-cut", item: item, kind: .paragraphCut(paragraph), gapBefore: gap))
-                }
-            }
-            children.append(DashboardChatChild(id: "\(item.id)-line", item: item, kind: .agentLine, gapBefore: DashboardLayout.chatLineGap))
-            return children
-        }
-    }
-}
-
-extension DashboardChatParagraph: Equatable {
-    static func == (lhs: DashboardChatParagraph, rhs: DashboardChatParagraph) -> Bool {
-        lhs === rhs
-    }
-}
-
-/// One child of a chat entry. `cutInset` is how far the figure sets the text in, for a paragraph drawn cut.
-struct DashboardChatChildView: View, Equatable {
-    let child: DashboardChatChild
     let portrait: SessionPortrait?
-    var cutInset: CGFloat = 0
-
-    private var item: DashboardChatItem { child.item }
 
     var body: some View {
-        switch child.kind {
-        case .userBubble: bubble
-        case .userLine: userLine
-        case .block(let content):
-            DashboardChatMarkdown(content: content, role: .agent, thinking: item.isThinking)
+        switch item.role {
+        case .user: userEntry
+        case .agent: agentEntry
+        }
+    }
+
+    private var userEntry: some View {
+        VStack(alignment: .trailing, spacing: DashboardLayout.chatLineGap) {
+            DashboardChatMarkdown(text: item.text, role: .user, dimmed: item.receipt?.dimsText ?? false)
+                .padding(DashboardLayout.chatBubblePadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
+                        .fill(AppPalette.item.swiftUI)
+                )
+                .overlay {
+                    if let kind = item.receipt?.statusKind {
+                        RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
+                            .strokeBorder(TrackerRenderer.color(for: kind).swiftUI, lineWidth: Token.Size.divider)
+                    }
+                }
+            userLine
+        }
+    }
+
+    private var agentEntry: some View {
+        VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
+            DashboardChatMarkdown(text: item.text, role: .agent, thinking: item.isThinking)
                 .padding(.horizontal, DashboardLayout.chatTextInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        case .paragraph(let paragraph):
-            DashboardParagraphWholeView(paragraph: paragraph, thinking: item.isThinking)
-        case .paragraphCut(let paragraph):
-            DashboardParagraphCutView(paragraph: paragraph, thinking: item.isThinking, inset: cutInset)
-        case .agentLine:
             HStack(alignment: .center, spacing: DashboardLayout.chatAgentTimeGap) {
                 avatar
                 time
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private var bubble: some View {
-        DashboardChatMarkdown(text: item.text, role: .user, dimmed: item.receipt?.dimsText ?? false)
-            .padding(DashboardLayout.chatBubblePadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                    .fill(AppPalette.item.swiftUI)
-            )
-            .overlay {
-                if let kind = item.receipt?.statusKind {
-                    RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                        .strokeBorder(TrackerRenderer.color(for: kind).swiftUI, lineWidth: Token.Size.divider)
-                }
-            }
     }
 
     @ViewBuilder
@@ -131,57 +77,20 @@ struct DashboardChatChildView: View, Equatable {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
+    @ViewBuilder
     private var time: some View {
+        if item.isThinking {
+            DashboardThinkingLine()
+        } else {
+            timeText
+        }
+    }
+
+    private var timeText: some View {
         Text(item.time)
             .font(AppFonts.chatTime.swiftUI)
             .foregroundStyle(AppPalette.line.swiftUI)
             .lineLimit(1)
-    }
-}
-
-/// A plain paragraph drawn whole in the size the layout gives it (its height is TextKit's, `DashboardParagraphMeasure`), or nothing when the
-/// layout draws the cut one instead and gives it no size.
-struct DashboardParagraphWholeView: View {
-    let paragraph: DashboardChatParagraph
-    let thinking: Bool
-
-    var body: some View {
-        GeometryReader { proxy in
-            if proxy.size.width > 0 {
-                DashboardChatMarkdown(content: paragraph.content, role: .agent, thinking: thinking)
-                    .padding(.horizontal, DashboardLayout.chatTextInset)
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-            }
-        }
-    }
-}
-
-/// A plain paragraph cut at the line the figure's top falls on: the first lines at the whole width, the rest set in by `inset`. The layout gives
-/// this view the whole width and the paragraph's cut height (and nothing when the paragraph is not cut); the height says where it is cut
-/// (`DashboardParagraphMeasure.pieces`), so the view needs nothing else from the layout.
-struct DashboardParagraphCutView: View {
-    let paragraph: DashboardChatParagraph
-    let thinking: Bool
-    let inset: CGFloat
-
-    var body: some View {
-        GeometryReader { proxy in
-            if proxy.size.height > 0 {
-                let pieces = paragraph.measure.pieces(width: proxy.size.width, narrow: proxy.size.width - inset, height: proxy.size.height)
-                ZStack(alignment: .topLeading) {
-                    if let head = pieces.head {
-                        DashboardChatMarkdown(content: head, role: .agent, thinking: thinking)
-                            .padding(.horizontal, DashboardLayout.chatTextInset)
-                            .frame(width: proxy.size.width, alignment: .topLeading)
-                    }
-                    DashboardChatMarkdown(content: pieces.tail, role: .agent, thinking: thinking)
-                        .padding(.horizontal, DashboardLayout.chatTextInset)
-                        .frame(width: proxy.size.width - inset, alignment: .topLeading)
-                        .offset(x: inset, y: pieces.headHeight)
-                }
-                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-            }
-        }
     }
 }
 
@@ -201,26 +110,15 @@ struct DashboardChatUserAvatar: View {
 /// One entry's text as Markdown, in the dock's own text style: upright, except the master's mid-turn message, which is italic and dimmer. The parse happens once per text
 /// and role, not per frame.
 struct DashboardChatMarkdown: View {
-    let content: MarkdownContent
+    let text: String
     let role: ConversationRole
     /// A user message not yet sent: the meta step of the text greys instead of the body step (`DashboardReceipt.dimsText`).
     var dimmed = false
     /// The master's mid-turn message: italic and in the dimmer grey, where a turn-end reply is upright.
     var thinking = false
 
-    init(text: String, role: ConversationRole, dimmed: Bool = false, thinking: Bool = false) {
-        self.init(content: DashboardChatMarkdownCache.content(for: text), role: role, dimmed: dimmed, thinking: thinking)
-    }
-
-    init(content: MarkdownContent, role: ConversationRole, dimmed: Bool = false, thinking: Bool = false) {
-        self.content = content
-        self.role = role
-        self.dimmed = dimmed
-        self.thinking = thinking
-    }
-
     var body: some View {
-        Markdown(content)
+        Markdown(DashboardChatMarkdownCache.content(for: text))
             .markdownTheme(DashboardChatDesign.theme(for: role, dimmed: dimmed, thinking: thinking))
             .textSelection(.enabled)
     }
@@ -253,15 +151,9 @@ enum DashboardChatMarkdownCache {
 enum DashboardChatDesign {
     /// The chat's own text size, and the gap between blocks as a fraction of it.
     static let textSize = AppFonts.dashboardChat.pointSize
-    static let blockRatio = 0.8
-    static var blockGapSize: RelativeSize { .em(blockRatio) }
-    /// The gap between blocks in points, for the Log's layout, which places the blocks itself.
-    static var blockGap: CGFloat { textSize * blockRatio }
+    static var blockGap: RelativeSize { .em(0.8) }
     /// A line is 14 at 11pt; the design sets 15 (the user's bubble measures 43 for two lines, text pitch 15).
-    static let lineRatio = 0.09
-    static var lineSpacing: RelativeSize { .em(lineRatio) }
-    /// The spacing between lines in points, as TextKit sets it when it breaks the lines (`DashboardParagraphMeasure`).
-    static var lineSpacingPoints: CGFloat { textSize * lineRatio }
+    static var lineSpacing: RelativeSize { .em(0.09) }
     static let codePadding = Space.row
     static let codeRadius = Token.Radius.hairline
 
@@ -304,7 +196,7 @@ enum DashboardChatDesign {
                 configuration.label
                     .fixedSize(horizontal: false, vertical: true)
                     .relativeLineSpacing(lineSpacing)
-                    .markdownMargin(top: .zero, bottom: blockGapSize)
+                    .markdownMargin(top: .zero, bottom: blockGap)
             }
             .listItem { $0.label.markdownMargin(top: .zero, bottom: .em(0.2)) }
             .codeBlock { configuration in
@@ -317,13 +209,13 @@ enum DashboardChatDesign {
                     .padding(codePadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(AppPalette.well.swiftUI, in: RoundedRectangle(cornerRadius: codeRadius, style: .continuous))
-                    .markdownMargin(top: .zero, bottom: blockGapSize)
+                    .markdownMargin(top: .zero, bottom: blockGap)
             }
     }
 
     private static func heading(_ configuration: BlockConfiguration, scale: Double) -> some View {
         configuration.label
-            .markdownMargin(top: .zero, bottom: blockGapSize)
+            .markdownMargin(top: .zero, bottom: blockGap)
             .markdownTextStyle {
                 FontWeight(.bold)
                 FontSize(.em(scale))
@@ -333,26 +225,9 @@ enum DashboardChatDesign {
 
 /// The Log's ghost while it cannot show yet: a master's chat as the entries it will hold, a worker's as lines with a time column, each bar a
 /// `SkeletonBar`, standing at the Log's foot where its entries will, breathing together (`SkeletonPulse`). It builds nothing of the real Log, so
-/// a held key pays for these few bars and not for the entries. It is one child of the Log's layout (`DashboardLogFloatLayout`) with the height
-/// its bars add up to, so the figure stands beside it as it does beside the entries. `barLimit` is the width a bar may reach when the figure
-/// takes some of the Log's (a bar that would pass it is cut to it).
+/// a held key pays for these few bars and not for the entries.
 struct DashboardLogSkeleton: View {
     let isChat: Bool
-    var barLimit: CGFloat?
-
-    /// What the ghost adds up to: the bars' heights and gaps, the entries' lines under them and the gaps between entries.
-    static func height(isChat: Bool) -> CGFloat {
-        func bars(_ count: Int) -> CGFloat {
-            CGFloat(count) * DashboardLayout.logSkeletonBarHeight + CGFloat(count - 1) * DashboardLayout.logSkeletonLineGap
-        }
-        guard isChat else {
-            return bars(DashboardLayout.logSkeletonWorkerLines.count)
-        }
-        let line = DashboardLayout.chatLineGap + DashboardLayout.chatAvatarDiameter
-        let agent = bars(DashboardLayout.logSkeletonAgentLines.count) + line
-        let user = bars(DashboardLayout.logSkeletonUserLines.count) + DashboardLayout.chatBubblePadding.top + DashboardLayout.chatBubblePadding.bottom + line
-        return 2 * agent + user + 2 * DashboardLayout.chatEntrySpacing
-    }
 
     var body: some View {
         SkeletonPulse(from: DashboardLayout.logSkeletonPulseFrom, to: DashboardLayout.logSkeletonPulseTo) {
@@ -365,19 +240,12 @@ struct DashboardLogSkeleton: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.height(isChat: isChat))
     }
 
-    /// A bar's width, cut to what the figure leaves, less the room round it.
-    private func bar(_ width: CGFloat, inset: CGFloat = 0) -> some View {
-        SkeletonBar(width: min(width, (barLimit ?? width) - inset), height: DashboardLayout.logSkeletonBarHeight)
-    }
-
-    private func bars(_ widths: [CGFloat], inset: CGFloat = 0) -> some View {
+    private func bars(_ widths: [CGFloat]) -> some View {
         VStack(alignment: .leading, spacing: DashboardLayout.logSkeletonLineGap) {
             ForEach(Array(widths.enumerated()), id: \.offset) { _, width in
-                bar(width, inset: inset)
+                SkeletonBar(width: width, height: DashboardLayout.logSkeletonBarHeight)
             }
         }
     }
@@ -398,7 +266,7 @@ struct DashboardLogSkeleton: View {
 
     private var agentEntry: some View {
         VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
-            bars(DashboardLayout.logSkeletonAgentLines, inset: 2 * DashboardLayout.chatTextInset)
+            bars(DashboardLayout.logSkeletonAgentLines)
                 .padding(.horizontal, DashboardLayout.chatTextInset)
             timeLine
         }
@@ -406,7 +274,7 @@ struct DashboardLogSkeleton: View {
 
     private var userEntry: some View {
         VStack(alignment: .trailing, spacing: DashboardLayout.chatLineGap) {
-            bars(DashboardLayout.logSkeletonUserLines, inset: DashboardLayout.chatBubblePadding.leading + DashboardLayout.chatBubblePadding.trailing)
+            bars(DashboardLayout.logSkeletonUserLines)
                 .padding(DashboardLayout.chatBubblePadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
@@ -433,7 +301,7 @@ struct DashboardLogSkeleton: View {
             ForEach(Array(DashboardLayout.logSkeletonWorkerLines.enumerated()), id: \.offset) { _, width in
                 HStack(spacing: DashboardLayout.chatMetaGap) {
                     SkeletonBar(width: DashboardLayout.logSkeletonTimeWidth, height: DashboardLayout.logSkeletonBarHeight)
-                    bar(width, inset: DashboardLayout.logSkeletonTimeWidth + DashboardLayout.chatMetaGap)
+                    SkeletonBar(width: width, height: DashboardLayout.logSkeletonBarHeight)
                 }
             }
         }
@@ -476,5 +344,122 @@ struct DashboardPullRequestSkeleton: View {
         .padding(.horizontal, WatcherMetrics.rowInset)
         .padding(.top, style.topInset)
         .frame(height: style.rowHeight, alignment: .top)
+    }
+}
+
+/// The line under the live entry: "Pondering" and its three dots, which come on one at a time and clear while the line shows
+/// (`DashboardThinkingDots`). It draws as the time does (`chatTime`, `line`). It animates only while the Battle Report shows.
+struct DashboardThinkingLine: View {
+    @Environment(\.pageVisibility) private var page
+
+    var body: some View {
+        DashboardThinkingLineRepresentable(isAnimating: page.isShowing)
+            .accessibilityElement()
+            .accessibilityLabel(DashboardThinkingDots.label)
+    }
+}
+
+private struct DashboardThinkingLineRepresentable: NSViewRepresentable {
+    let isAnimating: Bool
+
+    func makeNSView(context: Context) -> DashboardThinkingLineView {
+        DashboardThinkingLineView()
+    }
+
+    func updateNSView(_ view: DashboardThinkingLineView, context: Context) {
+        view.configure(isAnimating: isAnimating, reduceMotion: Motion.reducesMotion())
+    }
+}
+
+/// The word is one label and each dot a label of its own, laid out once at their final places, so the line's width is the whole label's from the
+/// first draw and never changes; a dot's opacity steps through a lap in Core Animation (`Motion.cycle`), which the render server runs, so SwiftUI
+/// draws nothing while it does. The animation runs only while the line is in a window, the page shows and Reduce Motion is off; otherwise the
+/// dots rest on, as the label reads. It takes no clicks.
+final class DashboardThinkingLineView: NSView {
+    static let animationKey = "thinking-dots"
+    private let word = DashboardThinkingLineView.label(DashboardThinkingDots.word)
+    private let dots = (0..<DashboardThinkingDots.dotCount).map { _ in DashboardThinkingLineView.label(".") }
+    private var isAnimating = false
+    private var reduceMotion = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        ([word] + dots).forEach(addSubview)
+        rebuild()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private static func label(_ text: String) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        field.font = AppFonts.chatTime
+        field.textColor = AppPalette.line
+        field.isSelectable = false
+        field.wantsLayer = true
+        return field
+    }
+
+    /// The dot's animation while it runs, nil when it does not. Tests read it.
+    func dotAnimation(_ index: Int) -> CAKeyframeAnimation? {
+        dots[index].layer?.animation(forKey: Self.animationKey) as? CAKeyframeAnimation
+    }
+
+    func dotOpacity(_ index: Int) -> Float {
+        dots[index].layer?.opacity ?? 0
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override var intrinsicContentSize: NSSize {
+        let wordSize = word.intrinsicContentSize
+        let dotWidth = dots.first?.intrinsicContentSize.width ?? 0
+        return NSSize(width: wordSize.width + dotWidth * CGFloat(dots.count), height: wordSize.height)
+    }
+
+    override func layout() {
+        super.layout()
+        let wordSize = word.intrinsicContentSize
+        word.frame = NSRect(x: 0, y: 0, width: wordSize.width, height: bounds.height)
+        var x = wordSize.width
+        for dot in dots {
+            let width = dot.intrinsicContentSize.width
+            dot.frame = NSRect(x: x, y: 0, width: width, height: bounds.height)
+            x += width
+        }
+    }
+
+    func configure(isAnimating: Bool, reduceMotion: Bool) {
+        guard self.isAnimating != isAnimating || self.reduceMotion != reduceMotion else {
+            return
+        }
+        self.isAnimating = isAnimating
+        self.reduceMotion = reduceMotion
+        rebuild()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        rebuild()
+    }
+
+    private func rebuild() {
+        let runs = isAnimating && !reduceMotion && window != nil
+        for (index, dot) in dots.enumerated() {
+            guard let layer = dot.layer else {
+                continue
+            }
+            layer.removeAnimation(forKey: Self.animationKey)
+            layer.opacity = Float(DashboardThinkingDots.restingOpacity)
+            if runs {
+                layer.add(
+                    Motion.cycle(values: DashboardThinkingDots.opacities(dot: index), period: DashboardThinkingDots.period),
+                    forKey: Self.animationKey
+                )
+            }
+        }
     }
 }

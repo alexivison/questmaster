@@ -6,6 +6,7 @@ import SwiftUI
 /// The art the Battle Report's figure draws and the slot it stands in. A class's figure and its familiar draw at one size: the small
 /// preset's pixel for a master (1 pt to an art pixel, rounded to whole backing pixels). A familiar's art is drawn at a higher resolution
 /// and its figure is smaller. The slot is each figure's own, measured once from its idle's rest frames (`TrackerAvatarSprites.figureExtent`).
+/// The message field the figure stands in is one height for all of them (`fieldHeight`).
 @MainActor
 enum DashboardFigureLibrary {
     static let sizePreset = TrackerSpriteSize.small
@@ -66,6 +67,26 @@ enum DashboardFigureLibrary {
         return DashboardFigureSlot.fitting(
             extent: extent, pixel: Double(pixelPoints(for: key.kind, displayScale: displayScale)), step: Double(Space.row)
         )
+    }
+
+    private static var fieldHeights: [CGFloat: CGFloat] = [:]
+
+    /// The message field's height: the tallest slot over every class and familiar and the padding round it, the same for every selection so the
+    /// field never jumps (`DashboardComposeField.height`). Measures the art not measured yet (a launch's warm-up has usually done it); held per
+    /// display scale.
+    static func fieldHeight(displayScale: CGFloat) -> CGFloat {
+        if let known = fieldHeights[displayScale] {
+            return known
+        }
+        let slots = TrackerAvatarLibrary.sprites.keys.map { slot(for: $0, displayScale: displayScale).height }
+        let height = CGFloat(DashboardComposeField.height(
+            slotHeights: slots, padding: Double(DashboardLayout.composeFigurePadding), step: Double(Space.row),
+            minimum: Double(DashboardLayout.composeHeight)
+        ))
+        if !slots.isEmpty {
+            fieldHeights[displayScale] = height
+        }
+        return height
     }
 }
 

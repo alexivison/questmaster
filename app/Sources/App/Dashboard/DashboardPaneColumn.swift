@@ -25,8 +25,6 @@ extension View {
 struct DashboardPaneColumn: Layout {
     /// The scroll area's height; the Log takes what the sections leave of it.
     var viewportHeight: CGFloat
-    /// The least room the Log gets: `DashboardLayout.logMinHeight`, or the figure's slot when that is taller, so the figure is never cut.
-    var logMinHeight = DashboardLayout.logMinHeight
 
     struct Cache {
         var width: CGFloat?
@@ -89,7 +87,7 @@ struct DashboardPaneColumn: Layout {
             subview[DashboardColumnRoleKey.self] == .logBody ? 0 : subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         }
         if let body = subviews.indices.first(where: { subviews[$0][DashboardColumnRoleKey.self] == .logBody }) {
-            heights[body] = max(viewportHeight - heights.reduce(0, +) - gaps(subviews: subviews, heights: heights.enumerated().map { $0.offset == body ? 1 : $0.element }), logMinHeight)
+            heights[body] = max(viewportHeight - heights.reduce(0, +) - gaps(subviews: subviews, heights: heights.enumerated().map { $0.offset == body ? 1 : $0.element }), DashboardLayout.logMinHeight)
         }
         cache.width = width
         cache.heights = heights

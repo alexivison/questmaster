@@ -574,17 +574,34 @@ struct DashboardComposeBinding {
     let onFocusChanged: (Bool) -> Bool
 }
 
+/// What stands in the message field: the selected session's figure and the slot it stands in (`DashboardFigureSlot`).
+struct DashboardComposeFigure {
+    let store: DashboardStore
+    let slot: DashboardFigureSlot
+}
+
 /// The message field at the foot of the detail pane: a status line over a multi-line field (`FormTextArea`) whose bottom strip holds the quill at
-/// its right end, under the text's room. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc leaves the field.
+/// its right end, under the text's room. The selected session's figure stands inside the box at its left, its soles on the bottom padding, and the
+/// text area runs to its right (`DashboardComposeField`); the field's height is the one every figure fits (`fieldHeight`). The figure takes no
+/// clicks (its effects may draw past the box), and a click anywhere in the box puts the keys in the text. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc leaves the field.
 /// The text is the store's draft for that session, so it stays when the cursor moves away and back.
 struct DashboardComposeView: View {
     let sessionID: String
     /// Whether the pane's chat carries the send's outcome (its bubble's mark), so the field has no status line of its own.
     let chatShowsOutcome: Bool
     let binding: DashboardComposeBinding
+    /// The figure in the box; nil, or an empty slot, for none.
+    var figure: DashboardComposeFigure?
+    /// The field's height: `DashboardLayout.composeHeight`, or what the tallest figure needs (`DashboardFigureLibrary.fieldHeight`).
+    var fieldHeight = DashboardLayout.composeHeight
 
     var body: some View {
         let compose = binding.compose
+        let slot = figure?.slot ?? DashboardFigureSlot(width: 0, height: 0)
+        let leading = CGFloat(DashboardComposeField.textLeadingInset(
+            slotWidth: slot.width, padding: DashboardLayout.composeFigurePadding, gap: DashboardLayout.composeFigureGap,
+            textInset: FormTextAreaMetrics.inset.width
+        ))
         VStack(alignment: .leading, spacing: DashboardLayout.composeSpacing) {
             if !chatShowsOutcome, let status = compose.status, status.sessionID == sessionID {
                 DashboardComposeStatusLine(outcome: status.outcome)
@@ -615,8 +632,23 @@ struct DashboardComposeView: View {
                             return true
                         }
                     },
-                    toolbarHeight: DashboardLayout.composeToolbarHeight
+                    toolbarHeight: DashboardLayout.composeToolbarHeight,
+                    leadingInset: leading
                 )
+                if let figure, slot.width > 0 {
+                    // The box's left, where the figure stands: a click here is a click in the field.
+                    Color.clear
+                        .frame(width: leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { compose.requestFocus() }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    DashboardFigure(store: figure.store, sessionID: sessionID, slot: slot)
+                        .id(sessionID)
+                        .padding(.leading, DashboardLayout.composeFigurePadding + CGFloat(slot.figureOffset))
+                        .padding(.bottom, DashboardLayout.composeFigurePadding)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .allowsHitTesting(false)
+                }
                 ChromeIconButton(
                     glyph: .icon(.castEditQuill),
                     accessibilityLabel: "Send message",
@@ -626,7 +658,7 @@ struct DashboardComposeView: View {
                 .padding(.horizontal, DashboardLayout.composeSendInset)
                 .padding(.vertical, DashboardLayout.composeSendVerticalInset)
             }
-            .frame(height: DashboardLayout.composeHeight)
+            .frame(height: fieldHeight)
         }
         .padding(.bottom, DashboardLayout.composeBottomInset)
     }

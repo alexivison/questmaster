@@ -364,6 +364,7 @@ enum LogicSelfTests {
         ("testDashboardLogAreaScrollsAndFollowsItsBottom", testDashboardLogAreaScrollsAndFollowsItsBottom),
         ("testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom", testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom),
         ("testDashboardLogSkeletonBreathes", testDashboardLogSkeletonBreathes),
+        ("testDashboardThinkingDotsStepWhileTheLineShows", testDashboardThinkingDotsStepWhileTheLineShows),
         ("testWorkerChatHostedArrivalGlidesAndFades", testWorkerChatHostedArrivalGlidesAndFades),
         ("testWorkerChatShortFeedArrivalFadesAndLifts", testWorkerChatShortFeedArrivalFadesAndLifts),
         ("testWorkerChatRowsGrowingBeforeTheDocumentKeepTheMaskOverTheirFade", testWorkerChatRowsGrowingBeforeTheDocumentKeepTheMaskOverTheirFade),
@@ -381,8 +382,6 @@ enum LogicSelfTests {
         ("testDashboardGrowingCursorGroupIsShownAgain", testDashboardGrowingCursorGroupIsShownAgain),
         ("testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected", testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected),
         ("testDashboardWorkerLogWrapsAtItsColumn", testDashboardWorkerLogWrapsAtItsColumn),
-        ("testDashboardParagraphMeasureMatchesTheMarkdownItDraws", testDashboardParagraphMeasureMatchesTheMarkdownItDraws),
-        ("testDashboardChatSegmentsSplitBlocksAndTightListItems", testDashboardChatSegmentsSplitBlocksAndTightListItems),
         ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
         ("testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView", testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView),
@@ -12681,73 +12680,6 @@ enum LogicSelfTests {
         try expect(chat.filter.workerID == "w1", "] is the tabs' only on the worker log")
     }
 
-
-    /// The Log cuts a paragraph where TextKit breaks its lines, and sizes it by TextKit's heights, so those must be what SwiftUI draws: a paragraph's
-    /// height, and the heights of the two pieces a cut makes (the head at the whole width, the tail set in), to within half a point.
-    private static func testDashboardParagraphMeasureMatchesTheMarkdownItDraws() throws {
-        let texts = [
-            "A short line.",
-            "The render at 1400 showed one fault, so I sent it back before merging. The header text gets squeezed into scraps: the project name shrinks to a sliver, and model names read `c…-5` or `clau…-5-5`.",
-            "Some **bold words** and *italic ones* with a [link](https://example.com/a/long/path) and `code spans` that wrap over several lines of the narrow column, then more text to make it longer still, ending here.",
-            "A hard break\\\nand a soft\nbreak in the same paragraph, and then a long enough tail to wrap onto a second and a third line.",
-        ]
-        func natural(_ content: MarkdownContent, width: CGFloat) -> CGFloat {
-            let view = DashboardChatMarkdown(content: content, role: .agent)
-                .padding(.horizontal, DashboardLayout.chatTextInset)
-                .frame(width: width)
-                .fixedSize(horizontal: false, vertical: true)
-            return NSHostingView(rootView: view).fittingSize.height
-        }
-        for text in texts {
-            guard case .paragraph(let paragraph)? = DashboardChatSegments.parts(of: text).first?.block else {
-                throw TestFailure("the sample is a plain paragraph: \(text)")
-            }
-            for width in [CGFloat(420), 560] {
-                let measured = paragraph.measure.height(width: width)
-                let drawn = natural(paragraph.content, width: width)
-                try expect(abs(measured - drawn) < 0.5, "the measured height \(measured) is the drawn \(drawn) at \(width): \(text)")
-                let narrow = width - 200
-                for depth in [CGFloat(10), 40, 70] {
-                    let cut = paragraph.measure.straddle(width: width, narrow: narrow, depth: depth)
-                    let pieces = paragraph.measure.pieces(width: width, narrow: narrow, height: cut.height)
-                    let headHeight = pieces.head.map { natural($0, width: width) } ?? 0
-                    let tailHeight = natural(pieces.tail, width: narrow)
-                    if pieces.head != nil {
-                        // The tail starts a whole number of steps down, the head's own height a spacing short of it.
-                        try expect(pieces.headHeight - headHeight >= 0 && pieces.headHeight - headHeight < 2, "the head is its lines at the whole width: \(headHeight) of \(pieces.headHeight) at depth \(depth): \(text)")
-                    }
-                    try expect(
-                        abs(pieces.headHeight + tailHeight - cut.height) < 0.5,
-                        "the head's lines and the tail's drawn height \(tailHeight) make the cut height \(cut.height) (head \(pieces.headHeight)) at depth \(depth): \(text)"
-                    )
-                }
-            }
-        }
-    }
-
-    /// An agent's reply is cut into the blocks the Log places: each block, each item of a tight list, and a plain paragraph keeps its inlines.
-    private static func testDashboardChatSegmentsSplitBlocksAndTightListItems() throws {
-        let text = "First **paragraph** with `code`.\n\n- one\n- two\n  more of two\n\n3. three\n4. four\n\n```\ncode\n\nblock\n```\n\nLast one, [linked](https://example.com)."
-        let parts = DashboardChatSegments.parts(of: text)
-        try expect(parts.count == 7, "a paragraph, two bullet items, two numbered, a code block and a paragraph make seven, got \(parts.count)")
-        func isParagraph(_ part: DashboardChatBlockPart) -> Bool {
-            if case .paragraph = part.block { return true }
-            return false
-        }
-        try expect(isParagraph(parts[0]) && isParagraph(parts[6]), "plain paragraphs keep their inlines")
-        try expect(parts.map(\.continuesList) == [false, false, true, false, true, false, false], "a list's later items follow with no gap")
-        let loose = DashboardChatSegments.parts(of: "- one\n\n- two")
-        try expect(loose.count == 1, "a loose list stays one block, got \(loose.count)")
-        try expect(DashboardChatSegments.parts(of: "").isEmpty, "no text, no blocks")
-        let image = DashboardChatSegments.parts(of: "A paragraph with ![an image](https://example.com/a.png) in it.")
-        try expect(image.count == 1 && !isParagraph(image[0]), "a paragraph with an image stays a block")
-        guard case .paragraph(let paragraph) = parts[0].block else {
-            throw TestFailure("the first part is a paragraph")
-        }
-        let inlines = DashboardInline.slice(paragraph.inlines, from: 6, to: 20)
-        try expect(DashboardInline.plainText(of: inlines) == "paragraph with", "a slice is the text between its offsets, got \(DashboardInline.plainText(of: inlines))")
-    }
-
     /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1082, which leaves the text 472 wide after the time.
     private static func testDashboardWorkerLogWrapsAtItsColumn() throws {
         let style = WorkerChatLineStyle.dashboard
@@ -14469,6 +14401,40 @@ enum LogicSelfTests {
             defer { window.close() }
             try expect(waitUntil { skeletonLayerBreathes(in: hosting) }, "the \(isChat ? "chat" : "worker") skeleton should breathe on a Core Animation fade")
         }
+    }
+
+    /// The live entry's line is "Pondering" with three dots that step on one at a time while the line is in a window and the page shows: each dot
+    /// holds the Core's values over a lap, a hidden page or Reduce Motion stops them with the dots at rest (on), and the line's width never changes.
+    private static func testDashboardThinkingDotsStepWhileTheLineShows() throws {
+        defer { Motion.reducesMotion = { false } }
+        Motion.reducesMotion = { false }
+        let page = PageVisibility(isShowing: true)
+        let hosting = NSHostingView(rootView: DashboardThinkingLine().environment(\.pageVisibility, page))
+        let window = HeadlessWindow(size: CGSize(width: 200, height: 40))
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        try expect(waitUntil { descendant(DashboardThinkingLineView.self, in: hosting) != nil }, "the line should be one view")
+        guard let line = descendant(DashboardThinkingLineView.self, in: hosting) else {
+            throw TestFailure("the line should be one view")
+        }
+        let width = line.intrinsicContentSize.width
+        try expect(waitUntil { line.dotAnimation(0) != nil }, "the dots should step while the line shows")
+        for dot in 0..<DashboardThinkingDots.dotCount {
+            guard let animation = line.dotAnimation(dot) else {
+                throw TestFailure("dot \(dot) should animate")
+            }
+            try expect(
+                animation.values as? [Double] == DashboardThinkingDots.opacities(dot: dot) && animation.calculationMode == .discrete
+                    && animation.duration == DashboardThinkingDots.period && animation.repeatCount == .infinity,
+                "dot \(dot) holds each value of the lap in turn, endlessly"
+            )
+        }
+        page.setShowing(false)
+        try expect(waitUntil { line.dotAnimation(0) == nil && line.dotOpacity(2) == 1 }, "a hidden page stops the dots, at rest on")
+        page.setShowing(true)
+        try expect(waitUntil { line.dotAnimation(1) != nil }, "showing the page starts them again")
+        try expect(line.intrinsicContentSize.width == width, "the line's width does not change")
     }
 
     private static func skeletonLayerBreathes(in view: NSView) -> Bool {

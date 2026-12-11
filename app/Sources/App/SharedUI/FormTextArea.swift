@@ -32,6 +32,9 @@ struct FormTextArea: View {
     /// A transparent strip along the bottom of the box, inside its border: the text ends above it, so nothing typed or scrolled runs
     /// under what the owner lays over it (a send field's button). The strip has no fill and no divider.
     var toolbarHeight: CGFloat = 0
+    /// The text area starts this far in from the box's left edge, beyond the text's own inset: what the owner lays over the box's left (a send
+    /// field's figure) stands in it. The box's chrome still spans the whole width.
+    var leadingInset: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,6 +47,7 @@ struct FormTextArea: View {
                 onFocusChanged: onFocusChanged,
                 onKeyDown: onKeyDown
             )
+            .padding(.leading, leadingInset)
             if toolbarHeight > 0 {
                 Color.clear.frame(height: toolbarHeight)
             }

@@ -260,7 +260,7 @@ struct DashboardRowView: View, Equatable {
 /// each tagged with its session) and then a master's chat or a worker's Worker Log scroll together. The pane follows the cursor, never the pointer, and scrolls under its keys (`scroll`).
 struct DashboardPaneView: View {
     let pane: DashboardPane?
-    /// The figure in the Log reads the tracker's rows from it, and nothing else of the pane does.
+    /// The figure in the message field reads the tracker's rows from it, and nothing else of the pane does.
     let store: DashboardStore
     /// The pane has the keys: its frame lifts one step, as a focused dock panel's does.
     let hasKeys: Bool
@@ -289,8 +289,14 @@ struct DashboardPaneView: View {
                     }
                     // Another selection starts at the top.
                     .id(pane.entry.id)
-                    DashboardComposeView(sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose)
-                        .padding(.top, DashboardLayout.composeTopGap)
+                    DashboardComposeView(
+                        sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose,
+                        figure: DashboardComposeFigure(
+                            store: store,
+                            slot: DashboardFigureLibrary.slot(for: TrackerAvatarLibrary.catalog.art(for: pane.row.drawn.portrait), displayScale: displayScale)
+                        ),
+                        fieldHeight: DashboardFigureLibrary.fieldHeight(displayScale: displayScale)
+                    )
                 }
                 .padding(DashboardLayout.paneInset)
             } else {
@@ -341,20 +347,15 @@ struct DashboardPaneView: View {
     }
 
     /// The scrolling column (`DashboardPaneColumn`): the Pull Requests and the Artifacts at the top, then the Log, which takes the rest of the
-    /// scroll area down to the message field. The Log's body is one view for every phase (`DashboardPaneLog`): its entries stand at its foot and
-    /// the figure stands at its bottom left, with the entries level with it set in.
+    /// scroll area down to the message field. The Log's body is one view for every phase (`DashboardPaneLog`): its entries stand at its foot.
     @ViewBuilder
     private func column(_ pane: DashboardPane, viewportHeight: CGFloat) -> some View {
-        let slot = DashboardFigureLibrary.slot(for: TrackerAvatarLibrary.catalog.art(for: pane.row.drawn.portrait), displayScale: displayScale)
-        DashboardPaneColumn(viewportHeight: viewportHeight, logMinHeight: max(DashboardLayout.logMinHeight, CGFloat(slot.height))) {
+        DashboardPaneColumn(viewportHeight: viewportHeight) {
             pullRequestSection(pane)
             artifactSection(pane)
             logHeader(pane)
-            DashboardPaneLog(
-                content: logContent(pane),
-                figure: DashboardLogFigure(store: store, sessionID: pane.entry.id, slot: slot)
-            )
-            .columnRole(.logBody)
+            DashboardPaneLog(content: logContent(pane))
+                .columnRole(.logBody)
         }
     }
 
