@@ -13709,8 +13709,30 @@ enum LogicSelfTests {
         // AppKit applies a wheel on the window's screen's display link, so a window with no screen never scrolls.
         try expect(feed.window?.screen != nil, "the headless window has no screen (NSScreen.main is \(NSScreen.main == nil ? "nil" : "set"), \(NSScreen.screens.count) screens)")
         (hit ?? feed).scrollWheel(with: wheel)
-        try expect(waitUntil { feed.contentView.bounds.origin.y != before },
-                   "a wheel over the headroom should scroll the feed (offset stayed \(before); NSScreen.main is \(NSScreen.main == nil ? "nil" : "set"), the window's screen is \(feed.window?.screen == nil ? "nil" : "set"))")
+        if !waitUntil({ feed.contentView.bounds.origin.y != before }) {
+            var report = "PROBE windows=\(NSApp.windows.count) visible=\(NSApp.windows.filter { $0.isVisible }.count) occlusion=\(String(describing: feed.window?.occlusionState.rawValue)) key=\(String(describing: feed.window?.isKeyWindow)) active=\(NSApp.isActive) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") hitInFeed=\(String(describing: hit.map { $0.isDescendant(of: feed) })) clip=\(feed.contentView.bounds) doc=\(String(describing: feed.documentView?.frame)) scrollers=\(feed.scrollerStyle.rawValue)/\(feed.hasVerticalScroller)"
+            let ticker = DisplayLinkProbe()
+            let link = feed.window?.screen?.displayLink(target: ticker, selector: #selector(DisplayLinkProbe.tick))
+            link?.add(to: .main, forMode: .common)
+            let windowLink = feed.displayLink(target: ticker, selector: #selector(DisplayLinkProbe.windowTick))
+            windowLink.add(to: .main, forMode: .common)
+            let end = Date().addingTimeInterval(2)
+            while Date() < end { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+            link?.invalidate()
+            windowLink.invalidate()
+            report += " screenLinkTicks=\(ticker.screenTicks) viewLinkTicks=\(ticker.viewTicks) linkMade=\(link != nil)"
+            (hit ?? feed).scrollWheel(with: wheel)
+            let end2 = Date().addingTimeInterval(2)
+            while Date() < end2 { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+            report += " afterSecondWheel=\(feed.contentView.bounds.origin.y)"
+            if let window = feed.window {
+                let location = window.convertPoint(fromScreen: NSPoint(x: window.frame.midX, y: window.frame.midY))
+                if let event = NSEvent.otherEvent(with: .applicationDefined, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, subtype: 0, data1: 0, data2: 0) {
+                    window.sendEvent(event)
+                }
+            }
+            throw TestFailure(report)
+        }
 
         // Clicks: SwiftUI's gestures take no click in a window of an inactive app, so what is checked is where a click goes. One over the feed's
         // bottom line (which stands in the headroom's rows) and one just over the box's top land in the feed's views; one on the resting box lands in
@@ -15520,5 +15542,15 @@ private final class DeferredRuleListCompiler: ArtifactRuleListCompiling {
         pendingCompletion?(nil, TestFailure("injected rule list failure"))
         pendingCompletion = nil
     }
+}
+#endif
+
+#if DEBUG
+@MainActor
+final class DisplayLinkProbe: NSObject {
+    var screenTicks = 0
+    var viewTicks = 0
+    @objc func tick() { screenTicks += 1 }
+    @objc func windowTick() { viewTicks += 1 }
 }
 #endif
