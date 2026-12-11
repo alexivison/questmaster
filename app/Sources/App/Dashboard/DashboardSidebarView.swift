@@ -157,10 +157,8 @@ struct DashboardSidebarView: View, Equatable {
                         .equatable()
                         .id(DashboardSidebarStop.project(row.id))
                     }
-                    DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)")
-                    if sidebar.attention.isEmpty {
-                        EmptyState()
-                            .frame(height: DashboardLayout.attentionRowHeight)
+                    if sidebar.showsAttention {
+                        DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)")
                     }
                     ForEach(sidebar.attention) { row in
                         DashboardAttentionRowView(

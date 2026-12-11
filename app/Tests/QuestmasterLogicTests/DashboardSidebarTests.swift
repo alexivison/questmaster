@@ -6,6 +6,7 @@ struct DashboardSidebarTests {
     static func run() {
         projectsKeepSettingsOrderAndCountLiveMasters()
         attentionRowsCarryTheItemsReasonAndTheirMastersTitle()
+        anEmptyAttentionSectionIsLeftOut()
         keysWalkProjectsThenAttentionAndWrap()
         returnOpensAProjectAndJumpsToAnAttentionMaster()
         lSelectsAnAttentionMasterAndMovesToTheList()
@@ -72,6 +73,13 @@ struct DashboardSidebarTests {
         expect(sidebar.projects.map(\.masterCount) == [2, 1, 0], "the count is live masters only: no workers, stopped masters or unlisted sessions, got \(sidebar.projects.map(\.masterCount))")
         expect(sidebar.projects.first?.color == "orange" && sidebar.projects.first?.name == "B", "a row carries its project's name and colour")
         expect(make([], sessions).projects.isEmpty, "no listed projects, no rows")
+    }
+
+    private static func anEmptyAttentionSectionIsLeftOut() {
+        let calm = make([project("a")], [session("ok", project: "a", score: 0.9)])
+        expect(calm.attention.isEmpty && !calm.showsAttention, "with nothing needing the user the Attention section is left out, header and all")
+        let blocked = make([project("a")], [session("b", project: "a", state: "blocked", score: 0.9)])
+        expect(blocked.showsAttention, "one master needing the user shows the section")
     }
 
     private static func attentionRowsCarryTheItemsReasonAndTheirMastersTitle() {

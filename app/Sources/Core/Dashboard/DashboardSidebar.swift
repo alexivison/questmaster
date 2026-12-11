@@ -62,6 +62,9 @@ public struct DashboardSidebar: Equatable {
         self.attention = attention
     }
 
+    /// Whether the Attention section draws at all: with nothing in it the header and the section are left out (decided 2026-12-11).
+    public var showsAttention: Bool { !attention.isEmpty }
+
     /// The stops the keys walk, top to bottom: every project, then every Attention row.
     public var stops: [DashboardSidebarStop] {
         projects.map { .project($0.id) } + attention.map { .attention($0.id) }
