@@ -53,7 +53,7 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   `MotionLoop.stepsPerSecond` (30) of them a second (`MotionLoop`, Core): `Motion.lap` for an endless turn or sweep at an
   even pace (the spinner, the shimmer), `Motion.breath` for an endless up-and-back on the breathing easing (the pulses,
   the skeletons), `Motion.run` for one long run that holds its end (the cast bar's fill, with no more steps than the
-  pixels it crosses). A view never builds an endless animation itself. One-shots stay eased: they end within a step.
+  pixels it crosses), `Motion.cycle` for a list of values held in turn, endlessly (the Battle Report's thinking dots). A view never builds an endless animation itself. One-shots stay eased: they end within a step.
 - **A new transition** picks `fast` or `standard`; a step is added to `MotionStep` only for a new pace the app doesn't have
   yet, never a one-off number.
 - **Selected-session panel:** the disc's icon is the class portrait; a shell, tmux or orphan session shows the shell

@@ -363,7 +363,7 @@ struct DashboardChatTests {
         let first = chat("one"), second = chat("two")
         expect(first.map(\.text) == ["go", "first reply", "and more", "one"], "the thinking entry is last, under the user's pending send, got \(first.map(\.text))")
         expect(first.last?.isThinking == true && first.last?.role == .agent && first.dropLast().allSatisfy { !$0.isThinking }, "only the last entry is the thinking one")
-        expect(first.last?.time == "Thinking...", "the thinking entry's line reads Thinking... where a time would be")
+        expect(first.last?.time == "Pondering...", "the thinking entry's line reads Pondering... where a time would be")
         expect(first.last?.id == second.last?.id && second.last?.text == "two", "the next message replaces the thinking entry under the same id")
         expect(Array(first.dropLast()) == Array(second.dropLast()), "the other entries are equal across a replacement, so they are not redrawn")
         expect(DashboardChat.make(entries: [], thinking: TrackerMessage(text: "first words", at: t0), calendar: tokyo)?.items.count == 1, "a turn with only a thinking entry is a chat")

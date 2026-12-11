@@ -8,14 +8,14 @@ public struct DashboardChatItem: Equatable, Identifiable {
     public let text: String
     public let time: String
     public let receipt: DashboardReceipt?
-    /// The master's mid-turn message, the chat's one live entry (`DashboardChat.thinking`): italic and dimmer, its line below reading "Thinking..." in
+    /// The master's mid-turn message, the chat's one live entry (`DashboardChat.thinking`): italic and dimmer, its line below reading "Pondering..." (the dots animate: `DashboardThinkingDots`) in
     /// place of a time, and replaced in place by the next message.
     public let isThinking: Bool
 
     /// The id the thinking entry always has, so each later message replaces it in place.
     public static let thinkingID = "thinking"
     /// What stands where the time does under the thinking entry: it has no time of its own while the turn runs (the v9 design).
-    public static let thinkingLabel = "Thinking..."
+    public static let thinkingLabel = DashboardThinkingDots.label
 
     public init(id: String, role: ConversationRole, text: String, time: String, receipt: DashboardReceipt? = nil, isThinking: Bool = false) {
         self.id = id

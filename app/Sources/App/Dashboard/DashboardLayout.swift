@@ -117,10 +117,10 @@ enum DashboardLayout {
     /// The Log's room is at least this tall; below it the pane's column scrolls. The oldest entry fades in over `logFadeHeight` at the Log's top.
     static let logMinHeight: CGFloat = 100
     static let logFadeHeight: CGFloat = 30
-    /// The figure at the Log's bottom left: the gap between its slot and the entries set in beside it (the design's 20), and the gap from the Log's
-    /// bottom, where its feet stand, to the message field (the design's 20; the pane's own spacing makes the first 10 of it).
-    static let logFigureGap = Space.section
-    static let composeTopGap = Space.item
+    /// The figure standing in the message field (the user's design, 2026-12-11): the padding round it inside the field's border (its soles stand
+    /// on the bottom one), and the gap from its slot to the text beside it.
+    static let composeFigurePadding = Space.item + Space.row
+    static let composeFigureGap = Space.section
 
     /// The Artifacts section's rows (the v6 design): the pull request rows' height and text, the kind icon centred in a column at the row's left
     /// (its centre 20 from the content's edge, the title 40), the date under the title and the project at the right of it.
