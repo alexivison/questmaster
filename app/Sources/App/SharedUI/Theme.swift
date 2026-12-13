@@ -305,6 +305,10 @@ enum AppFonts {
     /// A Battle Report chat entry's text, 11pt as the v8 design sets it (the Worker Log's lines stay at 12).
     static let dashboardChat = monospaced(size: 11)
     static let dashboardChatName = monospaced(size: 11, weight: .bold)
+    /// The master Log's text (the chat's Markdown and the latest-message fallback in its place), 12pt as the Worker Log dock sets it, a size up from the
+    /// rest of the Battle Report because the user reads it most.
+    static let dashboardLog = monospaced(size: 12)
+    static let dashboardLogMessage = monospaced(size: 12, italic: true)
 
     /// Tracker plate titles at 12pt semibold, as the plate SVGs set them.
     static let trackerTitle = monospaced(size: 12, weight: .semibold)

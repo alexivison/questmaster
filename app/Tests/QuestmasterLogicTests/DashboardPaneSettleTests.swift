@@ -268,10 +268,10 @@ struct DashboardPaneSettleTests {
             DashboardChatItem(id: id, role: .agent, text: Array(repeating: String(repeating: "x", count: width), count: lines).joined(separator: "\n"), time: "")
         }
         let short = item("a", lines: 1)
-        expect(DashboardChatFill.estimatedHeight(of: short) == 15 + 35, "one line is its pitch plus the line under it and the gaps")
-        expect(DashboardChatFill.estimatedHeight(of: item("b", lines: 3)) == 45 + 35, "lines add their pitch")
-        expect(DashboardChatFill.estimatedHeight(of: item("c", lines: 1, width: 91)) == 30 + 35, "a line past the estimate's width wraps")
-        expect(DashboardChatFill.estimatedHeight(of: DashboardChatItem(id: "d", role: .user, text: "", time: "")) == 15 + 35, "an empty text is a line")
+        expect(DashboardChatFill.estimatedHeight(of: short) == 15 + 50, "one line is its pitch plus the line under it and the gaps (50)")
+        expect(DashboardChatFill.estimatedHeight(of: item("b", lines: 3)) == 45 + 50, "lines add their pitch")
+        expect(DashboardChatFill.estimatedHeight(of: item("c", lines: 1, width: 91)) == 30 + 50, "a line past the estimate's width wraps")
+        expect(DashboardChatFill.estimatedHeight(of: DashboardChatItem(id: "d", role: .user, text: "", time: "")) == 15 + 50, "an empty text is a line")
 
         let items = (0..<20).map { item("i\($0)", lines: 2) }
         let each = DashboardChatFill.estimatedHeight(of: items[0])

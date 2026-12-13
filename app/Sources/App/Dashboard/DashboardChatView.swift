@@ -147,13 +147,15 @@ enum DashboardChatMarkdownCache {
     }
 }
 
-/// The chat's Markdown theme: the design's 11pt text, headings scaled down to it, code on the `well` fill.
+/// The chat's Markdown theme: 12pt text (the master Log's size, a step over the design's 11 so it reads at a glance), headings scaled down to it,
+/// code on the `well` fill, a table across the entry with a gap above and below.
 enum DashboardChatDesign {
     /// The chat's own text size, and the gap between blocks as a fraction of it.
-    static let textSize = AppFonts.dashboardChat.pointSize
+    static let textSize = AppFonts.dashboardLog.pointSize
     static var blockGap: RelativeSize { .em(0.8) }
-    /// A line is 14 at 11pt; the design sets 15 (the user's bubble measures 43 for two lines, text pitch 15).
+    /// SwiftUI sets a 12pt line of this font 15 apart; the Worker Log dock's pitch is 16, so one more.
     static var lineSpacing: RelativeSize { .em(0.09) }
+    static let tableCellPadding = EdgeInsets(top: Space.row, leading: Space.item, bottom: Space.row, trailing: Space.item)
     static let codePadding = Space.row
     static let codeRadius = Token.Radius.hairline
 
@@ -199,6 +201,24 @@ enum DashboardChatDesign {
                     .markdownMargin(top: .zero, bottom: blockGap)
             }
             .listItem { $0.label.markdownMargin(top: .zero, bottom: .em(0.2)) }
+            .table { configuration in
+                configuration.label
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .markdownTableBorderStyle(.init(color: AppPalette.lineSoftSubtle.swiftUI))
+                    .markdownMargin(top: blockGap, bottom: blockGap)
+            }
+            .tableCell { configuration in
+                configuration.label
+                    .markdownTextStyle {
+                        if configuration.row == 0 {
+                            FontWeight(.bold)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(tableCellPadding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             .codeBlock { configuration in
                 configuration.label
                     .fixedSize(horizontal: false, vertical: true)
@@ -369,6 +389,12 @@ private struct DashboardThinkingLineRepresentable: NSViewRepresentable {
     func updateNSView(_ view: DashboardThinkingLineView, context: Context) {
         view.configure(isAnimating: isAnimating, reduceMotion: Motion.reducesMotion())
     }
+
+    /// The line is exactly its labels' size, whatever room it is offered. Left to its own devices SwiftUI offers an AppKit view the whole Log's
+    /// height, and the entry's centred avatar row then stood that tall, the portrait at its foot far from the word.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: DashboardThinkingLineView, context: Context) -> CGSize? {
+        nsView.contentSize
+    }
 }
 
 /// The word is one label and each dot a label of its own, laid out once at their final places, so the line's width is the whole label's from the
@@ -377,6 +403,8 @@ private struct DashboardThinkingLineRepresentable: NSViewRepresentable {
 /// dots rest on, as the label reads. It takes no clicks.
 final class DashboardThinkingLineView: NSView {
     static let animationKey = "thinking-dots"
+    /// What a label's cell leaves free at each end of its text.
+    private static let glyphCellInset: CGFloat = 2
     private let word = DashboardThinkingLineView.label(DashboardThinkingDots.word)
     private let dots = (0..<DashboardThinkingDots.dotCount).map { _ in DashboardThinkingLineView.label(".") }
     private var isAnimating = false
@@ -414,21 +442,23 @@ final class DashboardThinkingLineView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    override var intrinsicContentSize: NSSize {
-        let wordSize = word.intrinsicContentSize
-        let dotWidth = dots.first?.intrinsicContentSize.width ?? 0
-        return NSSize(width: wordSize.width + dotWidth * CGFloat(dots.count), height: wordSize.height)
+    /// The word and the dots side by side, each label at its own whole size (rounded up, so no glyph is cut at an edge).
+    var contentSize: NSSize {
+        let sizes = ([word] + dots).map { $0.intrinsicContentSize }
+        return NSSize(width: ceil(sizes.reduce(0) { $0 + $1.width }), height: ceil(sizes.map(\.height).max() ?? 0))
     }
+
+    override var intrinsicContentSize: NSSize { contentSize }
 
     override func layout() {
         super.layout()
-        let wordSize = word.intrinsicContentSize
-        word.frame = NSRect(x: 0, y: 0, width: wordSize.width, height: bounds.height)
-        var x = wordSize.width
-        for dot in dots {
-            let width = dot.intrinsicContentSize.width
-            dot.frame = NSRect(x: x, y: 0, width: width, height: bounds.height)
-            x += width
+        var x: CGFloat = 0
+        for label in [word] + dots {
+            let size = label.intrinsicContentSize
+            // A label's cell draws its text `glyphCellInset` in from its left edge, so the frame starts that far before the glyphs and ends that far after
+            // them: a frame as wide as the text alone cut the last glyph's right side ("Ponderinc").
+            label.frame = NSRect(x: x - Self.glyphCellInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width + 2 * Self.glyphCellInset, height: size.height)
+            x += size.width
         }
     }
 

@@ -365,6 +365,7 @@ enum LogicSelfTests {
         ("testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom", testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom),
         ("testDashboardLogSkeletonBreathes", testDashboardLogSkeletonBreathes),
         ("testDashboardThinkingDotsStepWhileTheLineShows", testDashboardThinkingDotsStepWhileTheLineShows),
+        ("testDashboardThinkingEntryKeepsItsPortraitBesideTheWord", testDashboardThinkingEntryKeepsItsPortraitBesideTheWord),
         ("testWorkerChatHostedArrivalGlidesAndFades", testWorkerChatHostedArrivalGlidesAndFades),
         ("testWorkerChatShortFeedArrivalFadesAndLifts", testWorkerChatShortFeedArrivalFadesAndLifts),
         ("testWorkerChatRowsGrowingBeforeTheDocumentKeepTheMaskOverTheirFade", testWorkerChatRowsGrowingBeforeTheDocumentKeepTheMaskOverTheirFade),
@@ -12703,19 +12704,19 @@ enum LogicSelfTests {
         try expect(chat.filter.workerID == "w1", "] is the tabs' only on the worker log")
     }
 
-    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1082, which leaves the text 472 wide after the time.
+    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1002, which leaves the text 392 wide after the time.
     private static func testDashboardWorkerLogWrapsAtItsColumn() throws {
         let style = WorkerChatLineStyle.dashboard
         let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
-        try expect(listWidth == 1082, "a 1962 page gives the list 1082, got \(listWidth)")
+        try expect(listWidth == 1002, "a 1962 page gives the list 1002, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        // 512 with the designed section (470 across): the list less the panel's padding, the indent, the 40 portrait and its gap, and the pull request
+        // 432 with the designed section (470 across): the list less the panel's padding, the indent, the 40 portrait and its gap, and the pull request
         // column with its gap; a font that widens the section takes that much from the column.
-        let designedColumn: CGFloat = 512
         let grown = CGFloat(DashboardGrid.sectionWidth - 470)
-        try expect(column == designedColumn - grown, "the log column is 512 wide less what the font adds to the section (\(grown)), ending short of the pull request column beside it, got \(column)")
-        let width = designedColumn - style.timeColumnWidth
+        try expect(column == 432 - grown, "the log column is 432 wide less what the font adds to the section (\(grown)), ending short of the pull request column beside it, got \(column)")
+        // The wrap samples below are measured at a 512 column, whatever the pane's width.
+        let width: CGFloat = 512 - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
         func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
             WorkerChatLine(id: "e", time: "08:20", agent: "claude", segments: segments, showsName: false)
@@ -14468,6 +14469,36 @@ enum LogicSelfTests {
         page.setShowing(true)
         try expect(waitUntil { line.dotAnimation(1) != nil }, "showing the page starts them again")
         try expect(line.intrinsicContentSize.width == width, "the line's width does not change")
+    }
+
+    /// The live entry's last line is the portrait and "Pondering...", centred on each other. The word is an AppKit view, and SwiftUI offers one the
+    /// whole room it is given: in the Log that is its viewport's height, which made the line, and so the portrait centred on it, hundreds of points
+    /// tall, the disc at the Log's foot and the word at its top. The line is its labels' own size however tall the room is, and its labels hold
+    /// their text whole.
+    private static func testDashboardThinkingEntryKeepsItsPortraitBesideTheWord() throws {
+        let item = DashboardChatItem(id: DashboardChatItem.thinkingID, role: .agent, text: "Checking `bin/` once more.", time: "", isThinking: true)
+        let root = DashboardChatEntryView(item: item, portrait: nil).frame(width: 400, height: 600, alignment: .top)
+        let hosting = NSHostingView(rootView: root)
+        let window = HeadlessWindow(size: CGSize(width: 400, height: 600))
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+        try expect(waitUntil { descendant(DashboardThinkingLineView.self, in: hosting) != nil }, "the entry should hold the thinking line")
+        guard let line = descendant(DashboardThinkingLineView.self, in: hosting) else {
+            throw TestFailure("the entry should hold the thinking line")
+        }
+        hosting.layoutSubtreeIfNeeded()
+        let size = line.contentSize
+        try expect(
+            abs(line.frame.height - size.height) < 1 && abs(line.frame.width - size.width) < 1,
+            "the line is its labels' size (\(size)) in a 600 tall room, got \(line.frame.size)"
+        )
+        try expect(size.height < DashboardLayout.chatAvatarDiameter, "the word is no taller than the portrait beside it, got \(size.height)")
+        let labels = line.subviews.compactMap { $0 as? NSTextField }
+        try expect(labels.count == 1 + DashboardThinkingDots.dotCount, "the word and each dot are a label")
+        for label in labels {
+            try expect(label.frame.width >= label.intrinsicContentSize.width && label.frame.height >= label.intrinsicContentSize.height, "a label holds its text whole, got \(label.frame) for \(label.stringValue)")
+        }
     }
 
     private static func skeletonLayerBreathes(in view: NSView) -> Bool {
