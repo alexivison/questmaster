@@ -822,6 +822,13 @@ enum LogicSelfTests {
         }
         try expect(TrackerPortraitStatusGeometry.glowPeakOpacity == 0.15 && TrackerPortraitStatusGeometry.glowSigma == 1.5 && TrackerPortraitStatusGeometry.glowSpread == 1, "the glow should be tight")
 
+        // The Battle Report's panel portrait keeps its ring `panelStatusInset` inside the plates' place, clear of the frame's rim over it:
+        // the disc's outer edge is still the panel's 35, and the whole 2-point ring shows inside the rim's 31.
+        let panel = TrackerPlateDesign.panelPortrait.statusGeometry
+        try expectClose(panel.outerRadius, 35 - TrackerPlateDesign.panelStatusInset, "panel portrait status outer radius")
+        try expectClose(panel.pathRadius - panel.stroke / 2, 31, "panel portrait ring's visible outer edge")
+        try expectClose(panel.pathRadius - panel.stroke / 2 - panel.ringInnerRadius, 2, "panel portrait visible ring width")
+
         // The layers sit on the discs: the master's centre is the canvas', the worker's the plate's own indent.
         try expectClose(master.center.x, 25, "master status centre x")
         try expectClose(master.center.y, 27, "master status centre y")
