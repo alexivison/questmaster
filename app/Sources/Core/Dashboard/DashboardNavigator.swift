@@ -116,6 +116,10 @@ public final class DashboardNavigator {
     public private(set) var cursorID: String? {
         didSet {
             if cursorID != oldValue {
+                if !movesFromRebuild {
+                    // The user (a key, a click) moved the cursor: it no longer waits for a row that was not there yet.
+                    pendingSelection = nil
+                }
                 announceAnchor(from: oldValue)
                 onCursorChange?()
             }
@@ -137,6 +141,10 @@ public final class DashboardNavigator {
     @ObservationIgnored public var onScrollAnchor: ((DashboardScrollIntent) -> Void)?
 
     @ObservationIgnored private var rows: [DashboardNavRow] = []
+    /// A row the cursor is to move to once the page lists it (a session just started: its row waits for the next snapshot).
+    @ObservationIgnored private var pendingSelection: DashboardPendingSelection?
+    /// True while the page's own rebuild moves the cursor (landing, a pending selection arriving), as opposed to the user.
+    @ObservationIgnored private var movesFromRebuild = false
     @ObservationIgnored private var sidebarStops: [DashboardSidebarStop] = []
     /// The column's panel that had the keys last, which ⇧⌘L returns to.
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
@@ -201,18 +209,42 @@ public final class DashboardNavigator {
     }
 
     /// The page was rebuilt: the cursor stays on its row while that row is listed. A row that left (deleted) hands the cursor to its neighbour
-    /// (`DashboardCursorRecovery`) when `neighbourOnLoss`; else, or with none to hand it to, it lands as on opening.
-    public func update(rows: [DashboardNavRow], attachedSessionID: String?, neighbourOnLoss: Bool = false) {
+    /// (`DashboardCursorRecovery`) when `neighbourOnLoss`; else, or with none to hand it to, it lands as on opening. A pending selection
+    /// (`select(whenListed:now:)`) moves the cursor to its row once the row is listed, and is dropped when it has waited out its lifetime.
+    public func update(rows: [DashboardNavRow], attachedSessionID: String?, neighbourOnLoss: Bool = false, now: Date = Date()) {
+        movesFromRebuild = true
+        defer { movesFromRebuild = false }
         let before = self.rows
         self.rows = rows
-        guard let lost = cursorID, !rowIDs.contains(lost) else {
-            if cursorID == nil {
-                cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
-            }
+        if let lost = cursorID, !rowIDs.contains(lost) {
+            let neighbour = neighbourOnLoss ? DashboardCursorRecovery.neighbour(of: lost, before: before, listed: Set(rowIDs)) : nil
+            cursorID = neighbour ?? Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
+        } else if cursorID == nil {
+            cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
+        }
+        applyPendingSelection(now: now)
+    }
+
+    /// Moves the cursor to `id` as soon as the page lists it: at once when it already does, else on the first rebuild that has it. A session
+    /// started from the page waits for its row this way. The wait ends when the user moves the cursor, another call replaces it, or
+    /// `DashboardPendingSelection.lifetime` passes, so a row that never lands (filtered out, never created) leaves nothing behind.
+    public func select(whenListed id: String, now: Date = Date()) {
+        pendingSelection = DashboardPendingSelection(id: id, requestedAt: now)
+        movesFromRebuild = true
+        defer { movesFromRebuild = false }
+        applyPendingSelection(now: now)
+    }
+
+    private func applyPendingSelection(now: Date) {
+        guard let pending = pendingSelection else {
             return
         }
-        let neighbour = neighbourOnLoss ? DashboardCursorRecovery.neighbour(of: lost, before: before, listed: Set(rowIDs)) : nil
-        cursorID = neighbour ?? Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
+        if pending.isExpired(at: now) {
+            pendingSelection = nil
+        } else if rowIDs.contains(pending.id) {
+            pendingSelection = nil
+            cursorID = pending.id
+        }
     }
 
     /// The sidebar's stops changed: the cursor stays on its stop while that is listed, else it lands on the first. With no stops the keys

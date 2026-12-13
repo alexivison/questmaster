@@ -544,6 +544,16 @@ public final class DashboardStore {
         schedule { [weak self] in self?.flushPendingRebuild() }
     }
 
+    /// A session was just started from the page: the cursor, and so the pane, moves to its row as soon as the page lists it
+    /// (`DashboardNavigator.select(whenListed:now:)`), and the page stays open. Nothing happens while the page is hidden: opening lands on
+    /// the attached session, which a started session is.
+    public func selectWhenListed(_ sessionID: String) {
+        guard isVisible else {
+            return
+        }
+        navigator.select(whenListed: sessionID, now: now())
+    }
+
     /// Runs the rebuild a reply asked for, now. The scheduled turn calls it; so may a test.
     public func flushPendingRebuild() {
         if rebuildPending {
@@ -594,7 +604,7 @@ public final class DashboardStore {
         if next != page {
             page = next
         }
-        navigator.update(rows: next.navRows, attachedSessionID: landingOnFirst ? nil : attachedSessionID, neighbourOnLoss: !landingOnFirst)
+        navigator.update(rows: next.navRows, attachedSessionID: landingOnFirst ? nil : attachedSessionID, neighbourOnLoss: !landingOnFirst, now: now())
         // The selected master may have said something new since its conversation or whole message was read. Asked before the pane is made,
         // so a master waiting for its first conversation shows its Log's skeleton from the first frame.
         requestReadsIfNeeded()

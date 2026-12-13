@@ -25,6 +25,13 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   toggle (which only leaves; the tracker stays as it was), or a session switch (`attachSession`, so a row's jump and the session chords).
   `NavigationStore.focus` does not leave: the terminal asks for focus by itself after a session attaches, and that must not close the
   page. Its click monitor ignores a hidden ancestor, so clicks on the page never reach it.
+  *A session started from the page* (⌘N or a quest's start, both through `AppDelegate.presentNewSession`; decided 2026-12-14) does not leave either:
+  its `onSuccess` attaches the terminal under the page (`activateTerminalSession`, which never calls `leaveDashboard`; focus goes back to the page's
+  view) and asks `DashboardStore.selectWhenListed` to move the cursor, so the pane, to the new row. The row is not in the held snapshot, so the
+  navigator keeps a pending selection (`DashboardPendingSelection`, `DashboardNavigator.select(whenListed:now:)`): a rebuild that lists the row
+  moves the cursor to it, as a jump (the pane settles at once and the list scrolls to the group). The keys stay in the area that had them.
+  The wait ends on the move, on any move of the user's (key, click, the page opening, a newer request) and after `DashboardPendingSelection.lifetime`
+  (30 s: a row hidden by the project filter, or never created, leaves nothing behind). A hidden page takes none; opening lands on the attached session.
 - **Keys.** The page takes the keys while it shows (`DashboardHostingView.keyDown`); every plain press goes to `DashboardNavigator.handle`
   (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. Three areas, left to right: the sidebar
   (`DashboardArea.sidebar`), the sessions list, and the right column, a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
