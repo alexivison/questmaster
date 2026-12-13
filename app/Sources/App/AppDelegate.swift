@@ -1470,6 +1470,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                 }
                 onCreated?()
                 if let sessionID {
+                    // On the Battle Report the page stays: its cursor, and so the pane, moves to the new row once the page lists it.
+                    self.dashboardStore.selectWhenListed(sessionID)
                     self.sessionCoordinator?.activateTerminalSession(sessionID, intent: .switchSession) { _ in }
                 } else {
                     self.renderSnapshot()
