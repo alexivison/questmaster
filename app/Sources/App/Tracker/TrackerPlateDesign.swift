@@ -128,7 +128,7 @@ extension TrackerPlateDesign {
     /// The old selected-session panel's portrait (`Selected Session.svg`): its disc and its ring, with the diamonds at the four compass
     /// points. The Battle Report draws a master's round portrait in it. The disc's outer edge is 70 across and its centre (38, 38): the
     /// ornaments sit as the Battle Report's designs draw them round a 70 disc, so a 70 portrait draws them at scale 1. The disc's stroke is the 3
-    /// the plates' discs have, so the status ring sits where it does on them. Only the disc
+    /// the plates' discs have; the status ring sits `panelStatusInset` inside where it does on them. Only the disc
     /// and the ornaments are used: the panel's strips are the shapes the artwork needs a path for.
     static let panelPortrait = TrackerPlateArtwork(
         size: CGSize(width: 76, height: 76),
@@ -140,8 +140,15 @@ extension TrackerPlateDesign {
         snippetStrip: nil,
         disc: TrackerPlateDisc(center: CGPoint(x: 38, y: 38), radius: 33.5, stroke: 3),
         ornaments: TrackerPlateShapes.panelOrnaments,
-        offset: .zero
+        offset: .zero,
+        statusInset: panelStatusInset
     )
+
+    /// How far this portrait's status ring sits inside where the plates' discs put it. The panel's ornaments are drawn over the ring and
+    /// include a rim in the frame's line colour from about 31 out (the disc's path is at 33.5, its stroke 3 wide), so a ring at the plates'
+    /// 30.25 to 33.5 showed only its inner three quarters of a point: a hairline. Moved in by 1, the ring's 2 points all show, from 29 to 31,
+    /// against the rim. The tracker's plates have no such rim over their rings and keep `statusInset` 0.
+    static let panelStatusInset: CGFloat = 1
 }
 
 /// The health pips on a plate's narration row (`TrackerHealthPips`): ten equal pips with small gaps from the disc's right
@@ -234,7 +241,8 @@ struct TrackerPlateArtwork {
     /// The part of the disc its stroke covers.
     let discRing: Path
     let ornaments: [(role: TrackerPlateShapes.Role, path: Path)]
-    /// Where the disc's status ring and glow sit.
+    /// Where the disc's status ring and glow sit. The ring is drawn under the disc's stroke and the ornaments, and the geometry's ring runs
+    /// from `ringWidth` inside the stroke's inner edge out to the stroke's path (`init`'s `statusInset` moves it in).
     let statusGeometry: TrackerPortraitStatusGeometry
     /// The attached-session dot, in canvas points. It reaches left of the canvas, so it is drawn in its own layer rather than
     /// the silhouette layers, which clip at the margin.
@@ -254,7 +262,8 @@ struct TrackerPlateArtwork {
         snippetStrip: String?,
         disc: TrackerPlateDisc,
         ornaments: [TrackerPlateShapes.Piece],
-        offset: CGSize
+        offset: CGSize,
+        statusInset: CGFloat = 0
     ) {
         func parse(_ d: String) -> Path {
             TrackerPlateShapes.parse(d, shorteningBy: shorteningBy, dx: offset.width, dy: offset.height)
@@ -277,7 +286,7 @@ struct TrackerPlateArtwork {
         ))
         self.discStroke = disc.stroke
         self.discRing = Path(self.disc.cgPath.copy(strokingWithWidth: disc.stroke, lineCap: .butt, lineJoin: .miter, miterLimit: 10))
-        self.statusGeometry = TrackerPortraitStatusGeometry(center: center, pathRadius: disc.radius, stroke: disc.stroke)
+        self.statusGeometry = TrackerPortraitStatusGeometry(center: center, pathRadius: disc.radius - statusInset, stroke: disc.stroke)
         self.ornaments = ornaments.map { (role: $0.role, path: parse($0.d)) }
 
         let reaches: [(Path, CGFloat)] = [self.tab, self.body].compactMap { $0.map { ($0, 0) } } + [(self.discEdge, 0)]
