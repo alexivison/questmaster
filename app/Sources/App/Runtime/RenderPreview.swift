@@ -96,6 +96,8 @@ enum RenderPreview {
         }
         dashboardClassOverrides = [:]
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-pane-turn-ended.png")
+        // The master Log made readable: a table, user bubbles, replies and the live thinking entry (the before/after fixture).
+        render(dashboardPreviewView(cursorRowID: "qm-22345678", readableChat: true, turn: .running, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1800), to: "\(outputDir)/dashboard-log-readable.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-running.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-ended.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 800), to: "\(outputDir)/dashboard-master-short.png")

@@ -64,7 +64,7 @@ struct DashboardPaneLog: View {
             VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
                 ForEach(Array(message.paragraphs.enumerated()), id: \.offset) { _, paragraph in
                     Text(paragraph)
-                        .font((message.isFinal ? AppFonts.dashboardChat : AppFonts.dashboardMessage).swiftUI)
+                        .font((message.isFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
                         .foregroundStyle((message.isFinal ? AppPalette.muted : AppPalette.dim).swiftUI)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

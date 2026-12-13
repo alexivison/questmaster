@@ -749,12 +749,12 @@ struct DashboardTests {
     private static func theRowColumnsShareTheListWidthDownToTheirFloors() {
         typealias G = DashboardPageGeometry
         typealias Grid = DashboardGrid
-        expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1082, "a 1962 page gives the list 1082")
+        expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1002, "a 1962 page gives the list 1002")
         expect(Grid.Cell.allCases == [.state, .age, .health], "the section's cells are the state, the age and the health bar, in that order")
         expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150] && Grid.gap == 10, "each cell is 150 wide, 10 apart")
         expect(Grid.sectionWidth == 470 && G.pullRequestColumnWidth == 470, "the section is 470 across and the pull request column under it as wide")
-        expect(G.masterMessageWidth(listWidth: 1082) == 1082 - (20 + 50 + 10 + 5 + 470), "a master's message has what the panel's padding, the portrait and the pull request column leave")
-        expect(G.workerLogWidth(listWidth: 1082) == 1082 - (20 + 25 + 40 + 10 + 5 + 470) - 40, "a worker's log has what the padding, the indent, the portrait and the column leave, less its time column")
+        expect(G.masterMessageWidth(listWidth: 1002) == 1002 - (20 + 50 + 10 + 5 + 470), "a master's message has what the panel's padding, the portrait and the pull request column leave")
+        expect(G.workerLogWidth(listWidth: 1002) == 1002 - (20 + 25 + 40 + 10 + 5 + 470) - 40, "a worker's log has what the padding, the indent, the portrait and the column leave, less its time column")
         expect(G.workerIndent == 25, "a worker's row stands 25 in from a master's")
         // The switch: the column stays while a master's message and a worker's log both keep their floors beside it; the worker's is the tighter.
         let switchWidth = G.pullRequestColumnMinListWidth
@@ -774,7 +774,7 @@ struct DashboardTests {
         // The narrowest list is a master's header: the title's floor, the chips' room and the section; the sidebar hides below the page that leaves it.
         let floorList = G.minListWidth
         expect(floorList == 20 + 150 + 140 + 470, "the minimum list is a master's header with the chips beside the section, got \(floorList)")
-        expect(G.minPageWidthWithSidebar == 40 + 240 + 20 + floorList + 20 + 560, "the page's threshold adds the insets, the sidebar and the pane")
+        expect(G.minPageWidthWithSidebar == 40 + 240 + 20 + floorList + 20 + 640, "the page's threshold adds the insets, the sidebar and the pane")
         // The sidebar shows from the page that leaves the list its minimum, and hides one point below.
         let threshold = DashboardSidebarVisibility.minPageWidth
         expect(G.listWidth(pageWidth: threshold, sidebarShown: true) == floorList, "the threshold leaves the list its minimum")
@@ -782,8 +782,8 @@ struct DashboardTests {
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
         // The default 1962 page keeps the column with the sidebar and the pane; it drops on a page narrower than the switch's.
         expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1962, sidebarShown: true)), "the default page shows the column")
-        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1690, sidebarShown: true)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1689, sidebarShown: true)), "with the sidebar the column drops under a 1690 page")
-        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1430, sidebarShown: false)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1429, sidebarShown: false)), "without it, under a 1430 page")
+        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1770, sidebarShown: true)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1769, sidebarShown: true)), "with the sidebar the column drops under a 1770 page")
+        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1510, sidebarShown: false)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1509, sidebarShown: false)), "without it, under a 1510 page")
     }
 
     /// The grid's text cells follow the font the app measured: each is its widest content plus the rule's gap rounded up to the 5 rhythm, never under the

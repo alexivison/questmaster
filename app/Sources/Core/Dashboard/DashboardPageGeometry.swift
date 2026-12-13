@@ -10,7 +10,7 @@ public enum DashboardPageGeometry {
     public static let inset = 20.0
     public static let columnGap = 20.0
     public static let sidebarWidth = 240.0
-    public static let paneWidth = 560.0
+    public static let paneWidth = 640.0
 
     /// A group's panel padding, which is also the gap between the rows of a group.
     static let rowPadding = 10.0
