@@ -413,7 +413,7 @@ struct DashboardPaneView: View {
     @ViewBuilder
     private func artifactSection(_ pane: DashboardPane) -> some View {
         if !pane.artifacts.isEmpty {
-            VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
+            VStack(alignment: .leading, spacing: DashboardLayout.artifactHeaderGap) {
                 DashboardSectionHeader(title: "Artifacts", trailing: "\(pane.artifacts.total)")
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(pane.artifacts.rows) { row in

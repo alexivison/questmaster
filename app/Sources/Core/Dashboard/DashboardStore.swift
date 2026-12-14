@@ -83,6 +83,7 @@ public final class DashboardStore {
     @ObservationIgnored private var sessionsByID: [String: TrackerSession] = [:]
     /// A project's name by its id, for the Artifacts section's project column: the listed projects', else the tracker's repos'.
     @ObservationIgnored private var projectNames: [String: String] = [:]
+    @ObservationIgnored private var projectColors: [String: String] = [:]
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var attachedSessionID: String?
     @ObservationIgnored private var plainMessages = DashboardPlainTextCache()
@@ -182,7 +183,7 @@ public final class DashboardStore {
         // The artifacts of the sessions the pane speaks for: a master's group, a worker itself. Few and cheap, so they do not wait for the cursor to rest.
         let artifacts = DashboardPaneArtifacts.make(
             sessions: group.map { group in group.rows.map { sessionsByID[$0.id] ?? $0.session } } ?? [session],
-            projectNames: projectNames, fallbackProjectName: entry.projectName
+            projectNames: projectNames, projectColors: projectColors, fallbackProjectName: entry.projectName
         )
         guard isSettled else {
             return DashboardPane.settling(entry: entry, group: group, artifacts: artifacts)
@@ -436,6 +437,9 @@ public final class DashboardStore {
         self.quests = quests
         sessionsByID = Dictionary(repos.flatMap { $0.sessions }.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         projectNames = Dictionary(repos.map { ($0.id, $0.name) } + projects.map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
+        projectColors = Dictionary(
+            (repos.map { ($0.id, $0.color) } + projects.map { ($0.id, $0.color) }).filter { !$0.1.isEmpty }, uniquingKeysWith: { _, latest in latest }
+        )
         self.attachedSessionID = attachedSessionID
         self.isVisible = isVisible
         if !isVisible {

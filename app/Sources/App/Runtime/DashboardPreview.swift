@@ -253,7 +253,7 @@ extension RenderPreview {
             func artifact(_ title: String, kind: String, day: String, missing: Bool = false) -> DashboardPaneArtifact {
                 DashboardPaneArtifact(
                     artifact: ArtifactReference(kind: kind, path: "/tmp/\(title).\(kind)", label: title, addedAt: "\(day)T09:00:00Z", missing: missing),
-                    date: day, projectName: entry.projectName
+                    date: day, projectName: entry.projectName, projectColor: "green"
                 )
             }
             let artifactRows = [

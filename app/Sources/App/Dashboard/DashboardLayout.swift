@@ -112,8 +112,9 @@ enum DashboardLayout {
     static let chatBubbleRadius: CGFloat = 10
     static let chatTextInset = Space.item
     static let chatEmblemMargin = Space.row
-    /// The gap between entries: 25, so a bubble and the reply under it, or a reply and the next bubble, read as separate turns.
-    static let chatEntrySpacing = Space.section + Space.row
+    /// The gap between entries: 20 (decided 2026-12-14; the design draws 10 to 15, the user chose 20), so a bubble and the reply under it, or a reply and
+    /// the next bubble, read as separate turns.
+    static let chatEntrySpacing = Space.section
     /// The text or bubble to the avatar line under it, the user's time to its avatar (and the receipt to the time), the agent's avatar to its time.
     static let chatLineGap = Space.row
     static let chatMetaGap = Space.row
@@ -129,14 +130,17 @@ enum DashboardLayout {
     static let logFadeHeight: CGFloat = 30
     /// The figure standing in the message field (the user's design, 2026-12-11): the padding round it inside the field's border (its soles stand
     /// on the bottom one), and the gap from its slot to the text beside it.
-    static let composeFigurePadding = Space.item + Space.row
+    static let composeFigurePadding = Space.item
     static let composeFigureGap = Space.section
 
-    /// The Artifacts section's rows (the v6 design): the pull request rows' height and text, the kind icon centred in a column at the row's left
-    /// (its centre 20 from the content's edge, the title 40), the date under the title and the project at the right of it.
+    /// The Artifacts section's rows (the v6 design): one line 30 high, the kind icon centred in a column at the row's left (its centre 15 from the
+    /// content's edge, the title 35), then the title, the project's name in its colour and the date at the right, 10 apart. The header's gap to the
+    /// first row is `artifactHeaderGap`.
+    static let artifactRowHeight: CGFloat = 30
     static let artifactIconSide = Space.item + Space.row
     static let artifactIconColumn = Space.section + Space.item
     static let artifactTextGap = Space.row
+    static let artifactHeaderGap = Space.item
 
     /// The Log's skeleton (shown while the cursor has not rested, and while a master's first conversation read is out): ghosts of the entries it
     /// will hold, in their own shapes. A chat's are an agent's three lines over its avatar and time, the user's bubble over its time and avatar,
