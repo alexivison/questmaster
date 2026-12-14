@@ -59,10 +59,12 @@ enum AppPalette {
     static let codex = NSColor(hex: 0x1a73e8)
     static let pi = NSColor(hex: 0xa371f7)
     static let trackerWorking = accent
-    /// An Attention row's ring and tag (the Battle Report's sidebar): the Blocked state's red, and the gold of a master running low on health.
+    /// An Attention row's ring and tag (the Battle Report's sidebar): the Blocked, Needs input and Error states' colours, and the gold of a master running low on health.
     static func needsYou(_ kind: NeedsYouItem.Kind) -> NSColor {
         switch kind {
         case .blocked: return trackerBlocked
+        case .needsInput: return trackerNeedsInput
+        case .error: return trackerError
         case .lowHealth: return accent
         }
     }

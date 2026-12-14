@@ -40,6 +40,8 @@ extension NeedsYouItem.Kind {
     public var tag: String {
         switch self {
         case .blocked: return "Blocked"
+        case .needsInput: return "Needs Input"
+        case .error: return "Error"
         case .lowHealth: return "Low Health"
         }
     }
@@ -80,17 +82,20 @@ public enum DashboardQuestAge {
     }
 }
 
-/// A stop of the sidebar's keys: a project's row, an Attention row (by the master's id) or an Unrated Quests row (by the quest's id).
+/// A stop of the sidebar's keys: a project's row, a Status row, an Attention row (by the master's id) or an Unrated Quests row (by the quest's id).
 public enum DashboardSidebarStop: Hashable, Sendable {
     case project(String)
+    case status(DashboardStatusBucket)
     case attention(String)
     case quest(String)
 }
 
-/// The Battle Report's left sidebar, as the user sees it: the projects in the order Settings keeps them that have a live master, each with its count, and
-/// the Attention list (`NeedsYou`) and the unrated quests. Pure data, derived on every runtime update and assigned only when it changed.
+/// The Battle Report's left sidebar, as the user sees it: the projects in the order Settings keeps them that have a live master, each with its count, the
+/// four statuses with theirs, and the Attention list (`NeedsYou`) and the unrated quests. Pure data, derived on every runtime update and assigned only when it changed.
 public struct DashboardSidebar: Equatable {
     public var projects: [DashboardProjectRow]
+    /// The four Status rows with their counts (always all four).
+    public var statuses: [DashboardStatusRow]
     public var attention: [DashboardAttentionRow]
     /// The oldest unrated quests, at most `unratedLimit`.
     public var unrated: [DashboardQuestRow]
@@ -101,9 +106,11 @@ public struct DashboardSidebar: Equatable {
     public static let unratedLimit = 10
 
     public init(
-        projects: [DashboardProjectRow] = [], attention: [DashboardAttentionRow] = [], unrated: [DashboardQuestRow] = [], unratedTotal: Int? = nil
+        projects: [DashboardProjectRow] = [], statuses: [DashboardStatusRow] = DashboardStatusRow.rows(counts: [:]),
+        attention: [DashboardAttentionRow] = [], unrated: [DashboardQuestRow] = [], unratedTotal: Int? = nil
     ) {
         self.projects = projects
+        self.statuses = statuses
         self.attention = attention
         self.unrated = unrated
         self.unratedTotal = unratedTotal ?? unrated.count
@@ -118,16 +125,17 @@ public struct DashboardSidebar: Equatable {
     /// Whether the Unrated Quests section draws at all: with no unrated quest the header and the section are left out (decided 2026-12-11).
     public var showsUnrated: Bool { !unrated.isEmpty }
 
-    /// The stops the keys walk, top to bottom: every project, every Attention row, then every Unrated Quests row.
+    /// The stops the keys walk, top to bottom: every project, the four statuses, every Attention row, then every Unrated Quests row.
     public var stops: [DashboardSidebarStop] {
-        projects.map { .project($0.id) } + attention.map { .attention($0.id) } + unrated.map { .quest($0.id) }
+        projects.map { .project($0.id) } + statuses.map { .status($0.bucket) } + attention.map { .attention($0.id) } + unrated.map { .quest($0.id) }
     }
 
     /// `projects` is the listed projects in the user's order (a hidden one is not in it); one with no live master is left out. `needsYou` is `NeedsYou.items` for `sessions`.
+    /// `statusCounts` are the page's sessions per status bucket (`DashboardPage.statusCounts` under the project filter).
     /// `quests` are all the quests; the unrated ones (no size and no type) follow `projectFilter` (a set of project ids, empty for none) as the list does, oldest first.
     public static func make(
         projects: [TrackerProject], sessions: [TrackerSession], needsYou: [NeedsYouItem],
-        quests: [QuestItem] = [], projectFilter: Set<String> = [], now: Date = Date()
+        quests: [QuestItem] = [], projectFilter: Set<String> = [], statusCounts: [DashboardStatusBucket: Int] = [:], now: Date = Date()
     ) -> DashboardSidebar {
         var counts: [String: Int] = [:]
         var byID: [String: TrackerSession] = [:]
@@ -161,7 +169,7 @@ public struct DashboardSidebar: Equatable {
                 age: TrackerSession.parseInstant(quest.createdAt).map { DashboardQuestAge.label(since: $0, now: now) } ?? ""
             )
         }
-        return DashboardSidebar(projects: rows, attention: attention, unrated: questRows, unratedTotal: unrated.count)
+        return DashboardSidebar(projects: rows, statuses: DashboardStatusRow.rows(counts: statusCounts), attention: attention, unrated: questRows, unratedTotal: unrated.count)
     }
 }
 

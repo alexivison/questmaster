@@ -600,8 +600,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         switch dashboardStore.handle(press) {
         case .none, .toggleFilter, .focusCompose:
             break
-        case .toggleProjectFilter:
-            // `DashboardStore.handle` filters the list itself; nothing is left for the app.
+        case .toggleProjectFilter, .toggleStatusFilter:
+            // `DashboardStore.handle` filters the list itself (project or status); nothing is left for the app.
             break
         case .sessionAction(let action, let sessionID):
             // The tracker's own action on the cursor's session; the sheets and the delete confirmation open over the page.

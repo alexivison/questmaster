@@ -46,6 +46,13 @@ public final class DashboardStore {
     /// The projects the list is filtered to (listed projects' ids); empty for every project. Kept in memory only. The list, its summary and the
     /// pane's workers follow it; Attention does not.
     public private(set) var projectFilter: Set<String> = []
+    /// The statuses the list is filtered to; empty for every status. It combines with `projectFilter` (both must hold) and, like it, is kept in
+    /// memory only. The list and the pane's workers follow it; Attention does not.
+    public private(set) var statusFilter: Set<DashboardStatusBucket> = []
+    /// The chips above the list: one for each filter that is set, none when neither is.
+    public var filterChips: [DashboardFilterChip] {
+        DashboardFilterChip.chips(projects: sidebar.projects, projectFilter: projectFilter, statusFilter: statusFilter)
+    }
     /// Whether the sidebar is on screen (`DashboardSidebarVisibility`). While it is not, the navigator has no sidebar stops.
     public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
@@ -57,8 +64,6 @@ public final class DashboardStore {
     /// The Worker Log's own filter, whose Action ticks are app-wide (its worker tab is the Worker Log's alone).
     public var filter: WorkerLogFilter { appLog.filter }
     public var actions: Set<WorkerLogAction> { appLog.filter.actions }
-    /// The chip's text, nil with nothing ticked.
-    public var actionSummary: String? { appLog.filter.actionSummary }
 
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let homeDirectory: String
@@ -254,12 +259,15 @@ public final class DashboardStore {
         case .toggleProjectFilter(let id):
             toggleProjectFilter(id)
             return .none
+        case .toggleStatusFilter(let bucket):
+            toggleStatusFilter(bucket)
+            return .none
         case .leave where filterMenu.isOpen:
             closeFilterMenu()
             return .none
-        case .leave where navigator.area == .sidebar && !projectFilter.isEmpty:
-            // Esc with the keys on the sidebar clears the whole filter before it would leave the page.
-            clearProjectFilter()
+        case .leave where navigator.area == .sidebar && (!projectFilter.isEmpty || !statusFilter.isEmpty):
+            // Esc with the keys on the sidebar clears both filters before it would leave the page.
+            clearFilters()
             return .none
         case let action:
             return action
@@ -308,9 +316,9 @@ public final class DashboardStore {
         }
         sidebarShown = shown
         navigator.update(sidebar: shown ? sidebar.stops : [])
-        // The filter is set from the sidebar, so a hidden sidebar must not leave the list filtered where nothing says so.
+        // The filters are set from the sidebar, so a hidden sidebar must not leave the list filtered where nothing says so.
         if !shown {
-            clearProjectFilter()
+            clearFilters()
         }
     }
 
@@ -324,9 +332,7 @@ public final class DashboardStore {
         } else {
             return
         }
-        refreshSidebar()
-        rebuild(landingOnFirst: true)
-        navigator.revealCursorGroup()
+        applyFilterChange()
     }
 
     /// Derives the sidebar from the last sync's rows and quests under the current filter, assigns it only when it changed, and hands the
@@ -334,7 +340,8 @@ public final class DashboardStore {
     private func refreshSidebar() {
         let sessions = repos.flatMap { $0.sessions }
         let next = DashboardSidebar.make(
-            projects: listedProjects, sessions: sessions, needsYou: needsYou, quests: quests, projectFilter: projectFilter
+            projects: listedProjects, sessions: sessions, needsYou: needsYou, quests: quests, projectFilter: projectFilter,
+            statusCounts: DashboardModel.statusCounts(repos: repos, projectIDs: projectFilter)
         )
         if next != sidebar {
             sidebar = next
@@ -342,11 +349,46 @@ public final class DashboardStore {
         navigator.update(sidebar: sidebarShown ? next.stops : [])
     }
 
+    /// Toggles a status in or out of the filter: the list shows the groups with a session in one of them (the master as the header, the
+    /// matching workers under it), every group while it is empty. Only a shown sidebar sets it. The cursor lands as a project's toggle does.
+    public func toggleStatusFilter(_ bucket: DashboardStatusBucket) {
+        if statusFilter.contains(bucket) {
+            statusFilter.remove(bucket)
+        } else if sidebarShown {
+            statusFilter.insert(bucket)
+        } else {
+            return
+        }
+        applyFilterChange()
+    }
+
     public func clearProjectFilter() {
         guard !projectFilter.isEmpty else {
             return
         }
         projectFilter = []
+        applyFilterChange()
+    }
+
+    public func clearStatusFilter() {
+        guard !statusFilter.isEmpty else {
+            return
+        }
+        statusFilter = []
+        applyFilterChange()
+    }
+
+    /// Clears the project and the status filter together (Esc in the sidebar, a hidden sidebar).
+    public func clearFilters() {
+        guard !projectFilter.isEmpty || !statusFilter.isEmpty else {
+            return
+        }
+        projectFilter = []
+        statusFilter = []
+        applyFilterChange()
+    }
+
+    private func applyFilterChange() {
         refreshSidebar()
         rebuild(landingOnFirst: true)
         navigator.revealCursorGroup()
@@ -358,6 +400,9 @@ public final class DashboardStore {
         switch navigator.clickSidebar(stop, count: count) {
         case .toggleProjectFilter(let id):
             toggleProjectFilter(id)
+            return .none
+        case .toggleStatusFilter(let bucket):
+            toggleStatusFilter(bucket)
             return .none
         case let action:
             return action
@@ -407,12 +452,6 @@ public final class DashboardStore {
         }
         filterMenu.setCursor(index, rowCount: all.count)
         appLog.toggleAction(all[index])
-        rebuild()
-    }
-
-    /// The chip's x: no Action ticked.
-    public func clearActions() {
-        appLog.clearActions()
         rebuild()
     }
 
@@ -595,6 +634,9 @@ public final class DashboardStore {
         )
         if !projectFilter.isEmpty {
             next = next.filtered(toProjects: projectFilter)
+        }
+        if !statusFilter.isEmpty {
+            next = next.filtered(toStatuses: statusFilter)
         }
         if next != page {
             page = next

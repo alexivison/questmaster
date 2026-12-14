@@ -37,6 +37,15 @@ enum RenderPreview {
             marks("keys-away", cursor: "qm-22345678-w5", shown: "qm-32345678", keysAway: true)
             return true
         }
+        // The Project and Status filters together (the chips above the list), one of each, and neither (only the funnel).
+        // RENDER_ONLY=dashboard-status-filters,dashboard-status-filter-done,dashboard-no-filters renders just these (each file stem), RENDER_SCALE=2.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-status-filters") == true {
+            let size = CGSize(width: 1962, height: 1075)
+            render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678", projectFilters: ["/p/dotfiles", "/p/questmaster"], statusFilter: [.working, .idle, .blocked, .done]), size: size, to: "\(outputDir)/dashboard-status-filters.png")
+            render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678", projectFilters: ["/p/questmaster"], statusFilter: [.done]), size: size, to: "\(outputDir)/dashboard-status-filter-done.png")
+            render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678"), size: size, to: "\(outputDir)/dashboard-no-filters.png")
+            return true
+        }
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-log-growth") == true {
             renderFamiliarLogGrowth(to: outputDir)
             return true
@@ -136,7 +145,7 @@ enum RenderPreview {
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-32345678", projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-32345678", sidebarCursorSteps: 0, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-32345678", sidebarCursorSteps: 1, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys-on-active.png")
-        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-32345678", sidebarCursorSteps: 5, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys-attention.png")
+        render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-32345678", sidebarCursorSteps: 9, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys-attention.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-32345678", sidebarCursorSteps: 2, projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter-sidebar-keys-other.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-32345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-few.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-12345678"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-pane-no-workers.png")

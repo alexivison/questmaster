@@ -327,6 +327,21 @@ public enum DashboardModel {
         return (masters, workersByMaster, Dictionary(grouping: assignments(of: pullRequests, onPage: onPage), by: \.owner))
     }
 
+    /// How many of the page's sessions (every master and the workers under it) are in each status bucket, over the masters in `projectIDs` (all of them
+    /// when it is empty). The same sessions `build` lists, counted without building the rows.
+    public static func statusCounts(repos: [TrackerRepo], projectIDs: Set<String> = []) -> [DashboardStatusBucket: Int] {
+        let (masters, workersByMaster, _) = ownership(repos: repos, pullRequests: [])
+        var counts: [DashboardStatusBucket: Int] = [:]
+        for master in masters where projectIDs.isEmpty || projectIDs.contains(master.session.repoIdentity) {
+            for session in [master.session] + (workersByMaster[master.session.id] ?? []) {
+                if let bucket = DashboardStatusBucket.bucket(of: session) {
+                    counts[bucket, default: 0] += 1
+                }
+            }
+        }
+        return counts
+    }
+
     // MARK: - Pull requests
 
     struct Assignment {

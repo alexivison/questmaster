@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -161,8 +161,15 @@ extension RenderPreview {
             DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: []),
         ]
         let masterIdentities = Dictionary(uniqueKeysWithValues: [masterA, masterB, masterC, masterD, masterE, masterF].map { ($0.id, $0.repoIdentity) })
-        let groups = allGroups.filter { projectFilter == nil || masterIdentities[$0.master.id] == projectFilter }
-        let page = DashboardPage(groups: groups)
+        let projectIDs = Set(projectFilters + [projectFilter].compactMap { $0 })
+        var page = DashboardPage(groups: allGroups.filter { projectFilter == nil || masterIdentities[$0.master.id] == projectFilter })
+        if !projectFilters.isEmpty {
+            page = page.filtered(toProjects: Set(projectFilters))
+        }
+        if !statusFilter.isEmpty {
+            page = page.filtered(toStatuses: Set(statusFilter))
+        }
+        let groups = page.groups
         // The page's filter bar over the list, with one Action ticked so the chip shows too.
         let dashboardStore = DashboardStore(calendar: calendar)
         // The sidebar: four listed projects in Settings' order, each with live masters, and two masters that need the user.
@@ -196,10 +203,22 @@ extension RenderPreview {
             quests.append(QuestItem(id: "qst-sized", content: "Rated by size", size: "S", projectID: projects[0].id, createdAt: "2026-11-01T10:00:00Z"))
             quests.append(QuestItem(id: "qst-typed", content: "Rated by type", types: ["bug"], projectID: projects[1].id, createdAt: "2026-11-02T10:00:00Z"))
         }
-        _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions)], projects: projects, quests: quests, isVisible: false)
+        var sidebarWorker = sidebarSessions[0]
+        sidebarWorker.role = "worker"
+        sidebarWorker.parentID = sidebarSessions[0].id
+        let sidebarWorkers = [("qm-31000011", "done"), ("qm-31000012", "idle"), ("qm-31000013", "error")].map { id, state -> TrackerSession in
+            var worker = sidebarWorker
+            worker.id = id
+            worker.state = state
+            return worker
+        }
+        _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions + sidebarWorkers)], projects: projects, quests: quests, isVisible: false)
         dashboardStore.navigator.update(sidebar: dashboardStore.sidebar.stops)
-        if let projectFilter {
-            dashboardStore.toggleProjectFilter(projectFilter)
+        for id in projectIDs {
+            dashboardStore.toggleProjectFilter(id)
+        }
+        for bucket in statusFilter {
+            dashboardStore.toggleStatusFilter(bucket)
         }
         // The keys in the sidebar, `sidebarCursorSteps` rows down (as j presses them).
         if let steps = sidebarCursorSteps {
@@ -361,6 +380,8 @@ extension RenderPreview {
                     paneView
                 }
                 .padding(DashboardLayout.inset)
+                .frame(width: pageWidth, height: pageHeight, alignment: .topLeading)
+                .clipped()
                 .background(AppPalette.window.swiftUI)
             }
         }

@@ -43,6 +43,8 @@ struct DashboardSidebarTests {
         return session
     }
 
+    private static let statusStops: [DashboardSidebarStop] = DashboardStatusBucket.allCases.map { .status($0) }
+
     private static func project(_ id: String, color: String = "green") -> TrackerProject {
         TrackerProject(id: id, name: id.uppercased(), path: "/p/\(id)", color: color)
     }
@@ -101,8 +103,8 @@ struct DashboardSidebarTests {
         expect(sidebar.attention.map(\.title) == ["Blocked One", "Low One"], "rows carry the master's title")
         expect(sidebar.attention.allSatisfy { $0.portrait == .master(.rogue) }, "and its class portrait")
         expect(make([], [session("b", title: "", state: "blocked")]).attention.first?.title == "b", "an untitled master shows its id")
-        expect(sidebar.stops == [.attention("b"), .attention("l")], "the keys walk the projects, then the Attention rows")
-        expect(make([project("a")], sessions + [session("pm", project: "a")]).stops == [.project("a"), .attention("b"), .attention("l")], "projects first")
+        expect(sidebar.stops == statusStops + [.attention("b"), .attention("l")], "the keys walk the projects, the statuses, then the Attention rows")
+        expect(make([project("a")], sessions + [session("pm", project: "a")]).stops == [.project("a")] + statusStops + [.attention("b"), .attention("l")], "projects first")
     }
 
     private static func quest(
@@ -140,7 +142,7 @@ struct DashboardSidebarTests {
         let capped = unratedQuests(many)
         expect(capped.unrated.count == DashboardSidebar.unratedLimit && capped.unrated.first?.id == "q00" && capped.unrated.last?.id == "q09", "at most ten rows, the oldest, got \(capped.unrated.map(\.id))")
         expect(capped.unratedTotal == 14, "the header counts them all, got \(capped.unratedTotal)")
-        expect(capped.stops == capped.unrated.map { .quest($0.id) }, "with no project holding a session the keys walk the quests alone")
+        expect(capped.stops == statusStops + capped.unrated.map { .quest($0.id) }, "with no project holding a session the keys walk the statuses and the quests")
         let tie = unratedQuests([quest("b", created: "2026-12-01T10:00:00Z"), quest("a", created: "2026-12-01T10:00:00Z")])
         expect(tie.unrated.map(\.id) == ["a", "b"], "equal times fall back to the id")
         expect(unratedQuests([quest("n", created: "garbage")]).unrated.first?.age == "", "an unreadable creation time has no age")

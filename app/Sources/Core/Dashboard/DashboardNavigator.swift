@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The page's keyboard areas, left to right: the sidebar (projects and Attention), the sessions list and, in the column at the right, the
+/// The page's keyboard areas, left to right: the sidebar (projects, statuses, Attention and Unrated Quests), the sessions list and, in the column at the right, the
 /// panel that shows (the detail pane or the Artifacts panel, `DashboardColumn`; none while the column is closed). The message field at the
 /// pane's foot is entered by `i` and left by Esc, back to the area it came from, so it is not a stop of the chain and not one of the
 /// column's panels.
@@ -58,6 +58,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     /// Return on a project's row in the sidebar: filter the list to that project, or clear the filter when it is the active one.
     /// `DashboardStore.handle` acts on it. A click does the same through `DashboardStore.clickSidebar`.
     case toggleProjectFilter(String)
+    /// Space on a Status row in the sidebar, or a click on it: add the status to the filter, or take it out. Return does nothing there.
+    case toggleStatusFilter(DashboardStatusBucket)
     /// Return on an Unrated Quests row, or a click on it: open that quest's edit form over the page. The App does it.
     case editQuest(String)
     /// `e`, `E`, `d` or `y` on the cursor's row: the tracker's session action on that session (`WorkerLogSessionAction`). The App runs it, as it
@@ -191,6 +193,7 @@ public final class DashboardNavigator {
     /// The viewer scrolls under the shared moves and takes the same four.
     static let artifactViewerKeys: ListCapabilities = [.externalOpen, .copyID, .copyPath, .refresh]
     /// The sidebar's keys: the shared moves and Return, which opens a project or jumps to an Attention row's master.
+    /// Space (`.mark`) toggles a Status row.
     static let sidebarKeys: ListCapabilities = [.opensOnReturn, .mark]
 
     public init() {}
@@ -415,6 +418,15 @@ public final class DashboardNavigator {
                 focus(.sidebar)
             }
             return count == 1 ? .toggleProjectFilter(id) : .none
+        case .status(let bucket):
+            guard sidebarStops.contains(stop) else {
+                return .none
+            }
+            sidebarCursor = stop
+            if area != .sidebar {
+                focus(.sidebar)
+            }
+            return count == 1 ? .toggleStatusFilter(bucket) : .none
         case .attention(let id):
             sidebarCursor = sidebarStops.contains(stop) ? stop : sidebarCursor
             return click(id, count: count)
@@ -507,11 +519,13 @@ public final class DashboardNavigator {
             switch sidebarCursor {
             case .attention(let id)?: return rowIDs.contains(id) ? .jump(id) : .none
             case .quest(let id)?: return .editQuest(id)
-            case .project?, nil: break
+            case .project?, .status?, nil: break
             }
         case .toggleMark?:
-            if case .project(let id)? = sidebarCursor {
-                return .toggleProjectFilter(id)
+            switch sidebarCursor {
+            case .project(let id)?: return .toggleProjectFilter(id)
+            case .status(let bucket)?: return .toggleStatusFilter(bucket)
+            case .attention?, .quest?, nil: break
             }
         default:
             break
@@ -519,7 +533,7 @@ public final class DashboardNavigator {
         return .none
     }
 
-    /// Wraps at both ends, over the projects, the Attention rows and then the Unrated Quests rows as one list.
+    /// Wraps at both ends, over the projects, the statuses, the Attention rows and then the Unrated Quests rows as one list.
     private func moveSidebar(by delta: Int) {
         guard !sidebarStops.isEmpty else {
             return
