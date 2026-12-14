@@ -24,6 +24,9 @@ struct DashboardRowView: View, Equatable {
     let listWidth: CGFloat
     /// The pointer drawn over the row, for the renders.
     var previewHovered = false
+    /// The empty gap above the row's slice, when it opens a group after the first (`DashboardLayout.groupGap`). It sits inside the row, under
+    /// the raise below, so the row's z-order is the one its list sees.
+    var topGap: CGFloat = 0
     /// Tells the list where the row stands, so it can bring the cursor's into view or show a group; nil in a render.
     var scroller: DashboardListScroller?
     /// A click on the row with its count (1, or 2 on the second click of a double click).
@@ -40,7 +43,11 @@ struct DashboardRowView: View, Equatable {
             && lhs.areaFocused == rhs.areaFocused
             && lhs.listWidth == rhs.listWidth
             && lhs.previewHovered == rhs.previewHovered
+            && lhs.topGap == rhs.topGap
     }
+
+    /// The pointer is over the row's click target (outline included). Only the raise below reads it; the look has its own hover.
+    @State private var pointerOver = false
 
     private var row: DashboardRow { entry.row }
     /// What the row draws. The views below read this alone, never the session, so a field that is not in it cannot be drawn.
@@ -78,6 +85,10 @@ struct DashboardRowView: View, Equatable {
                     DashboardRowProbe(rowID: row.id, scroller: scroller)
                 }
             }
+            .padding(.top, topGap)
+            // The cursor's and the hovered row's outline stands `rowOutline` past the row, over its neighbours' padding and, in a lit group, their
+            // opaque panel slices, which draw after it. The row stands above them while it has the outline, so its bottom edge shows.
+            .zIndex(isCursor || pointerOver || previewHovered ? 1 : 0)
     }
 
     private var content: some View {
@@ -101,8 +112,9 @@ struct DashboardRowView: View, Equatable {
         Color.clear
             .stateRow(
                 DashboardLook.row(isCursor: isCursor, areaFocused: areaFocused).underPointer(previewHovered),
-                cornerRadius: DashboardLayout.rowRadius
+                cornerRadius: DashboardLayout.groupRadius
             )
+            .onHover { pointerOver = $0 }
             .onTapGesture { onClick(row.id, 1) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(row.id, 2) })
             .contextMenu {
@@ -665,13 +677,13 @@ struct DashboardListView: View {
                         groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: modalDrawn),
                         areaFocused: areaFocused,
                         listWidth: listWidth,
+                        topGap: entry.isFirstInGroup && entry.id != entries.first?.id ? DashboardLayout.groupGap : 0,
                         scroller: scroller,
                         onClick: onClick,
                         onEditSession: onEditSession,
                         onOpenPullRequest: onOpenPullRequest
                     )
                     .equatable()
-                    .padding(.top, entry.isFirstInGroup && entry.id != entries.first?.id ? DashboardLayout.groupGap : 0)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)

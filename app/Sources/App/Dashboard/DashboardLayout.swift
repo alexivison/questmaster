@@ -22,8 +22,10 @@ enum DashboardLayout {
     static let rowRadius = Token.Radius.control
     /// The gap between the parts of a pane column (the pane's state line when it wraps).
     static let partSpacing = Space.row
-    /// How far a row's cursor and hover outline stand outside its content, so they clear the row's own text and portrait.
-    static let rowOutline = Space.row
+    /// How far a row's cursor and hover outline stand outside its content: the group panel's padding, so the outline is the panel's own shape
+    /// (offset `rowPadding`, radius `groupRadius`, a `Token.Size.divider` stroke) and clears the row's own text and portrait. Rows of a group are
+    /// `rowPadding` apart, so the outlines of two neighbours meet in the gap between them.
+    static let rowOutline = rowPadding
 
     /// A master's round portrait (the tracker's master size) and a worker's, with the gap to the text column beside each, and the room each
     /// agent badge hangs into past the disc's left and bottom edges, which the row's padding gives it. A worker's row stands
