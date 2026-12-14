@@ -332,7 +332,7 @@ struct ContractFixtureTests {
         }
         _ = store.receive(response, for: first)
         expect(store.lines.map(\.action) == [.thinking, .message], "the golden's thinking and say entries should file under Thinking and Message, got \(store.lines.map(\.action))")
-        expect(store.lines.first?.segments.last == WorkerChatSegment(" The test failed on the second case, so I will read it first.", .muted), "the golden's thinking entry should be a muted line, got \(String(describing: store.lines.first?.segments))")
+        expect(store.lines.first?.segments.last == WorkerChatSegment(" The test failed on the second case, so I will read it first.", .thinking), "the golden's thinking entry should be a dim italic line, got \(String(describing: store.lines.first?.segments))")
 
         // The next pull sends back both cursors the response carried, and builds the golden request from its own.
         var changed = sessions

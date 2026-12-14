@@ -145,8 +145,8 @@ struct WorkerLogFilterTests {
         expect(store.lines.map(\.action) == [.thinking, .thinking], "Thinking alone should show the two thinking lines and not the say line, got \(store.lines.map(\.action))")
         expect(store.filter.actionSummary == "Thinking", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
         expect(
-            store.lines[0].segments == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" The test failed on the second case.", .muted)],
-            "a thinking line should be the name and the text in muted style, with no verb or tag, got \(store.lines[0].segments)"
+            store.lines[0].segments == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" The test failed on the second case.", .thinking)],
+            "a thinking line should be the name and the text in thinking style, with no verb or tag, got \(store.lines[0].segments)"
         )
         store.selectWorker("w2")
         expect(store.lines.map(\.workerID) == ["w2"], "Worker Two's tab should show only its own thinking line, got \(store.lines.map(\.workerID))")

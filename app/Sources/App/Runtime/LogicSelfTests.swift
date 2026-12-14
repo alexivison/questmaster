@@ -375,6 +375,7 @@ enum LogicSelfTests {
         ("testAgentLogosAreLoadedOncePerSideAndTint", testAgentLogosAreLoadedOncePerSideAndTint),
         ("testDockPaneRoutesTheWorkerLogFilterKeys", testDockPaneRoutesTheWorkerLogFilterKeys),
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
+        ("testWorkerChatTextLadder", testWorkerChatTextLadder),
         ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
@@ -12772,6 +12773,20 @@ enum LogicSelfTests {
     /// The row stands alone, not in the page's scroll view: a SwiftUI scroll view hands a click to its views only once the window is
     /// active, which the headless windows never are.
     @MainActor
+    /// The text ladder: a worker's speech and report text are the body grey (a step under the bold name's `text`), its thinking the meta grey in the
+    /// chat font's italic face, and the group gap is one `Space.item`.
+    private static func testWorkerChatTextLadder() throws {
+        try expect(WorkerChatMetrics.color(for: .normal) == AppPalette.muted, "worker speech should be the body grey")
+        try expect(WorkerChatMetrics.color(for: .name) == AppPalette.text, "the worker's name should stay the selected text grey")
+        try expect(WorkerChatMetrics.color(for: .thinking) == AppPalette.dim, "worker thinking should be the meta grey")
+        let chat = AppFonts.dashboardChat
+        let thinking = WorkerChatMetrics.font(for: .thinking, chat: chat, name: AppFonts.dashboardChatName)
+        try expect(thinking.pointSize == chat.pointSize, "thinking should keep the chat font's size")
+        try expect(thinking == AppFonts.monospaced(size: chat.pointSize, italic: true), "thinking should be the chat font's italic face")
+        try expect(WorkerChatMetrics.font(for: .normal, chat: chat, name: AppFonts.dashboardChatName) == chat, "speech should stay upright")
+        try expect(DashboardLayout.groupGap == Space.item, "the gap between groups should be one Space.item")
+    }
+
     private static func testDashboardRowTakesClicks() throws {
         let session = TrackerSession(id: "qm-a", title: "First", repoName: "Repo", repoColor: "indigo", sessionClass: "barbarian", agent: "claude", role: "master", state: "idle", parentID: "")
         let row = DashboardRow(

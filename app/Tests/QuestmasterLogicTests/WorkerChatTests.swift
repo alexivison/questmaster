@@ -116,7 +116,7 @@ struct WorkerChatTests {
         ])
         expect(store.lines.count == 1, "a blank thinking entry should produce no line, got \(store.lines.count)")
         expect(
-            segments(store, 0) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" The test failed on the second case.\n\nI will read it first.", .muted)],
+            segments(store, 0) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" The test failed on the second case.\n\nI will read it first.", .thinking)],
             "thinking should be muted plain text and keep its paragraphs, got \(segments(store, 0))"
         )
         expect(store.lines[0].action == .thinking, "and file under Thinking, got \(store.lines[0].action)")

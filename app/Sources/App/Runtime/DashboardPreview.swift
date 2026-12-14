@@ -322,6 +322,7 @@ extension RenderPreview {
                     previewHovered: entry.id == hoveredRowID,
                     onClick: { _, _ in }
                 )
+                .padding(.top, entry.isFirstInGroup && entry.id != page.entries.first?.id ? DashboardLayout.groupGap : 0)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
