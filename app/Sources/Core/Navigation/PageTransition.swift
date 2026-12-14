@@ -7,7 +7,7 @@ public enum PageSwitchStyle: Equatable, Sendable {
     /// The old page fades out and the new one in, and nothing flies: the first time the Battle Report opens after launch (the rows have no feeds
     /// yet, so their frames would move under the flight), or a switch with no session to fly.
     case fade
-    /// The plates become rows, or the rows become plates.
+    /// The masters' portraits fly from their plates into their rows, or back, and the list rises or sinks.
     case flight
 }
 

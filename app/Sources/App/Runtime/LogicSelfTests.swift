@@ -389,9 +389,12 @@ enum LogicSelfTests {
         ("testPageFlightOpensAsAFadeThenFliesAndLandsInTheFinalState", testPageFlightOpensAsAFadeThenFliesAndLandsInTheFinalState),
         ("testPageFlightCutShortLandsAtOnceAndASecondToggleReverses", testPageFlightCutShortLandsAtOnceAndASecondToggleReverses),
         ("testPageFlightSkipsUnderReduceMotion", testPageFlightSkipsUnderReduceMotion),
-        ("testPageFlightUnlitBoxesStayClearOnceTheirRunEnds", testPageFlightUnlitBoxesStayClearOnceTheirRunEnds),
+        ("testPageFlightSamplesRunFromTheDepartureCircleToTheLandingOne", testPageFlightSamplesRunFromTheDepartureCircleToTheLandingOne),
+        ("testPageFlightDrawsPortraitsOnlyAndTheListRises", testPageFlightDrawsPortraitsOnlyAndTheListRises),
+        ("testPageFlightRunsNoRowOrPlateBodyDuringTheFlight", testPageFlightRunsNoRowOrPlateBodyDuringTheFlight),
         ("testPageFlightFadesLeaveNothingOnTheLayersOnceLanded", testPageFlightFadesLeaveNothingOnTheLayersOnceLanded),
         ("testPageFlightFramesComeFromTheProbesAndLandOnTheirParts", testPageFlightFramesComeFromTheProbesAndLandOnTheirParts),
+        ("testPageFlightPortraitsLandOnTheCirclesTheyAreDrawnIn", testPageFlightPortraitsLandOnTheCirclesTheyAreDrawnIn),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
         ("testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView", testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView),
         ("testWorkerLogFilterFollowsTheBottomPanelsKeys", testWorkerLogFilterFollowsTheBottomPanelsKeys),
@@ -13100,8 +13103,8 @@ enum LogicSelfTests {
 
         rig.clearEvents()
         rig.split.show(.dashboard)
-        try expect(rig.overlayLayerCount > 0 && rig.overlayLayerCount % 2 == 0, "a later open flies: a box and a portrait a session, got \(rig.overlayLayerCount)")
-        try expect(!rig.flightState.held.isEmpty, "the page holds back the portraits and panels the layers draw")
+        try expect(rig.overlayLayerCount > 0 && rig.overlayLayerCount == rig.flightLegs.count, "a later open flies: one portrait layer a master, got \(rig.overlayLayerCount) for \(rig.flightLegs.count) legs")
+        try expect(!rig.flightState.held.isEmpty, "the page holds back the portraits the layers draw")
         try expect(!tracker.isHidden && !dashboard.isHidden, "both pages show while the flight runs")
         try expect(!rig.events.contains { $0.hasPrefix("terminal did hide") }, "the terminal is hidden only when the flight lands, got \(rig.events)")
         try expect(rig.pump(until: { tracker.isHidden && rig.flightState.held.isEmpty }), "the flight lands")
@@ -13146,8 +13149,8 @@ enum LogicSelfTests {
         try expect(rig.terminal.alphaValue == 1 && rig.tracker.alphaValue == 1, "at full alpha")
     }
 
-    /// The frames a flight is aimed at come from the pages' own probes: every row's portrait stands inside its box, a master's plate is the top of its row
-    /// in the tracker, a worker's circle sits under it, and the planner pairs them, so each flying session's portrait lands inside its row's box.
+    /// The frames a flight is aimed at come from the pages' own probes: every master's row reports the circle its portrait's picture shows in, inside
+    /// its row; a tracker plate reports its own, inside the plate; a worker has none on either side (it does not fly); and the planner pairs them.
     @MainActor
     private static func testPageFlightFramesComeFromTheProbesAndLandOnTheirParts() throws {
         let rig = try PageFlightRig()
@@ -13155,38 +13158,60 @@ enum LogicSelfTests {
         guard let bridge = rig.split.flightBridge else { throw TestFailure("the rig has no bridge") }
         rig.split.show(.dashboard)
         try expect(rig.pump(until: { rig.tracker.isHidden }), "the open lands")
+        let masters = rig.store.page.groups.map(\.master.id)
         let rows = bridge.rows(in: rig.split)
         let rowViewport = bridge.rowViewport(in: rig.split)
-        try expect(rows.count == rig.store.page.entries.count && !rows.isEmpty, "every row reported its frame, got \(rows.count) of \(rig.store.page.entries.count)")
-        try expect(rows.allSatisfy { $0.box.contains($0.portrait) }, "a row's portrait stands inside its box")
+        try expect(!masters.isEmpty && rows.map(\.id) == masters, "every master's row reported its frame and its portrait, in list order, and no worker's did, got \(rows.map(\.id))")
+        try expect(rows.allSatisfy { $0.portrait.width > 0 }, "a row's portrait has a circle")
         try expect(rowViewport != .null, "the list has a viewport")
-        let lit = Set(rows.filter(\.isLit).map(\.id))
-        let cursorGroup = rig.store.page.entries.first { $0.id == rig.store.navigator.cursorID }?.groupID
-        try expect(lit == Set(rig.store.page.entries.filter { $0.groupID == cursorGroup }.map(\.id)), "the cursor's group is the lit one")
 
         rig.split.show(.terminal)
         try expect(rig.pump(until: { rig.dashboard.isHidden }), "the close lands")
         let plates = bridge.plateFrames(in: rig.split)
-        let masters = rig.store.page.groups.map(\.master.id)
-        try expect(!masters.isEmpty && masters.allSatisfy { plates[$0]?.look == .plate }, "every master has a plate on screen, got \(plates.keys.sorted())")
-        let workers = rig.store.page.groups.flatMap(\.workers)
-        try expect(!workers.isEmpty && workers.allSatisfy { plates[$0.id]?.look == .circle }, "every worker has a circle, got \(plates.keys.sorted())")
-        try expect(plates.values.allSatisfy { $0.box.contains($0.portrait) }, "a plate's portrait stands inside its box")
+        try expect(Set(plates.keys) == Set(masters), "every master has a plate on screen and no worker has an entry, got \(plates.keys.sorted())")
         let plateViewport = bridge.plateViewport(in: rig.split)
-        try expect(plateViewport != .null && plates.values.allSatisfy { $0.box.intersects(plateViewport) }, "the plates stand in the tracker's viewport \(plateViewport)")
+        try expect(plateViewport != .null && plates.values.allSatisfy { plateViewport.contains($0.portrait) }, "the plates' portraits stand in the tracker's viewport \(plateViewport)")
 
         let legs = PageFlightPlanner.open(rows: rows, rowViewport: rowViewport, plates: plates, plateViewport: plateViewport)
-        try expect(!legs.isEmpty, "some sessions fly")
-        try expect(legs.allSatisfy { $0.boxTo.contains($0.portraitTo) && $0.boxFrom.contains($0.portraitFrom) }, "each leg's portrait lands and starts inside its box")
+        try expect(!legs.isEmpty, "some masters fly")
+        try expect(legs.allSatisfy { masters.contains($0.id) }, "only masters fly")
         try expect(legs.map(\.order) == Array(0..<legs.count), "the stagger runs in list order")
     }
 
-    /// A leg's animation group goes when its own run ends, up to the stagger's span before the flight lands, so the box's model must already hold the
-    /// end state: an unlit row's box stays clear (it must not pop back opaque before the landing fade), the others stay drawn.
+    /// A flight's portraits start and land on the circles the real portraits' pictures show in, measured from the portrait views themselves (their
+    /// probes), not worked out from layout constants: an open and a close, each leg's two ends within half a point of the real circle at takeoff and,
+    /// once the flight has landed and the pages have settled, its far end still on the circle that is drawn there. Only masters fly.
     @MainActor
-    private static func testPageFlightUnlitBoxesStayClearOnceTheirRunEnds() throws {
+    private static func testPageFlightPortraitsLandOnTheCirclesTheyAreDrawnIn() throws {
         let rig = try PageFlightRig()
         defer { rig.shutdown() }
+        guard let bridge = rig.split.flightBridge else { throw TestFailure("the rig has no bridge") }
+        let tolerance: CGFloat = 0.5
+
+        func circle(_ id: String, row: Bool) -> CGRect? {
+            row ? bridge.scroller.portraits.frames(in: rig.split)[id] : bridge.plates.frames(in: rig.split)[TrackerPlateRegistry.portraitKey(id)]
+        }
+        func differs(_ a: CGRect, _ b: CGRect) -> CGFloat {
+            max(abs(a.minX - b.minX), abs(a.minY - b.minY), abs(a.width - b.width), abs(a.height - b.height))
+        }
+        /// Every leg's ends against the circles now drawn; `startToo` also checks the end it left from.
+        func check(_ legs: [FlightLeg], masters: Set<String>, opening: Bool, when: String, startToo: Bool) throws {
+            try expect(!legs.isEmpty, "\(when): some portraits fly")
+            for leg in legs {
+                guard let row = circle(leg.id, row: true), let plate = circle(leg.id, row: false) else {
+                    throw TestFailure("\(when): \(leg.id) has no drawn portrait to measure on both sides, so it should not fly")
+                }
+                try expect(masters.contains(leg.id), "\(when): only a master flies, not \(leg.id)")
+                let landing = opening ? row : plate
+                try expect(differs(leg.portraitTo, landing) <= tolerance, "\(when): \(leg.id) lands on \(leg.portraitTo) but its picture is drawn at \(landing)")
+                if startToo {
+                    let start = opening ? plate : row
+                    try expect(differs(leg.portraitFrom, start) <= tolerance, "\(when): \(leg.id) starts at \(leg.portraitFrom) but its picture is drawn at \(start)")
+                }
+            }
+        }
+
+        // The first open is a fade; the flights follow it.
         rig.split.show(.dashboard)
         try expect(rig.pump(until: { rig.tracker.isHidden }), "the first open lands")
         rig.split.show(.terminal)
@@ -13194,18 +13219,181 @@ enum LogicSelfTests {
         rig.sync(visible: false)
 
         rig.split.show(.dashboard)
-        let boxes = rig.overlayLayers.filter { $0.borderWidth > 0 }
-        try expect(!boxes.isEmpty, "a flight is running with boxes")
-        try expect(boxes.contains { $0.opacity == 0 }, "an unlit row's box holds clear in its model")
-        try expect(boxes.contains { $0.opacity == 1 }, "the lit group's boxes stay drawn")
-        try expect(boxes.allSatisfy { $0.animation(forKey: "flight") != nil }, "every box is flying")
-        rig.split.cutTransitionShort()
+        let opening = rig.flightLegs
+        let masters = Set(rig.store.page.groups.map(\.master.id))
+        try expect(!masters.isEmpty, "the page has masters")
+        try check(opening, masters: masters, opening: true, when: "opening, at takeoff", startToo: true)
+        try expect(rig.pump(until: { rig.tracker.isHidden && rig.overlayLayerCount == 0 }), "the open lands")
+        try check(opening, masters: masters, opening: true, when: "opening, landed", startToo: false)
 
-        // Closing, boxes form from clear and end drawn.
         rig.split.show(.terminal)
-        let closing = rig.overlayLayers.filter { $0.borderWidth > 0 }
-        try expect(!closing.isEmpty && closing.allSatisfy { $0.opacity == 1 }, "leaving, every box ends drawn")
-        rig.split.cutTransitionShort()
+        let closing = rig.flightLegs
+        try check(closing, masters: masters, opening: false, when: "closing, at takeoff", startToo: true)
+        try expect(rig.pump(until: { rig.dashboard.isHidden && rig.overlayLayerCount == 0 }), "the close lands")
+        try check(closing, masters: masters, opening: false, when: "closing, landed", startToo: false)
+    }
+
+    /// The presentation values, sampled through an open and a close: every portrait layer holds its departure circle until its own start (the stagger),
+    /// then closes on the landing circle without ever moving away from it, stays a circle throughout, and ends within half a point of the circle the
+    /// real picture is drawn in; the list rises (opening) or sinks (closing) by `riseDistance`, from the lower end to its place. With
+    /// `QUESTMASTER_FLIGHT_RECORDING=<path>` the samples are also written there as JSON, for the review page; run with `QUESTMASTER_ANIMATION_SLOWDOWN`
+    /// to take more of them.
+    @MainActor
+    private static func testPageFlightSamplesRunFromTheDepartureCircleToTheLandingOne() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        guard let bridge = rig.split.flightBridge else { throw TestFailure("the rig has no bridge") }
+        let slowdown = Motion.slowdown
+        func box(_ r: CGRect) -> [Double] { [r.minX, r.minY, r.width, r.height].map { Double($0) } }
+        func presented(_ layer: CALayer) -> CGRect? {
+            guard let now = layer.presentation() else { return nil }
+            return CGRect(x: now.position.x - now.bounds.width / 2, y: now.position.y - now.bounds.height / 2, width: now.bounds.width, height: now.bounds.height)
+        }
+        func distance(_ a: CGRect, _ b: CGRect) -> CGFloat { max(abs(a.midX - b.midX), abs(a.midY - b.midY), abs(a.width - b.width)) }
+
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }, timeout: 4 + 3 * slowdown), "the first open lands")
+        guard let list = bridge.listView else { throw TestFailure("the page has no list") }
+        rig.split.show(.terminal)
+        try expect(rig.pump(until: { rig.dashboard.isHidden }, timeout: 4 + 3 * slowdown), "the close lands")
+        rig.sync(visible: false)
+        rig.pump(seconds: 0.1)
+
+        var flights: [[String: Any]] = []
+        for opening in [true, false] {
+            let word = opening ? "opening" : "closing"
+            rig.split.show(opening ? .dashboard : .terminal)
+            let legs = rig.flightLegs
+            let layers = rig.overlayLayers
+            try expect(!legs.isEmpty && layers.count == legs.count, "\(word): a layer a leg")
+            let started = CACurrentMediaTime()
+            CATransaction.flush()
+            let down: Double = (list.superview?.isFlipped ?? false) ? 1 : -1
+            var samples: [[String: Any]] = []
+            var last: [CGRect?] = Array(repeating: nil, count: legs.count)
+            var progress: [[CGFloat]] = Array(repeating: [], count: legs.count)
+            func sample() {
+                let t = (CACurrentMediaTime() - started) / slowdown
+                let rects = layers.map(presented)
+                for (index, rect) in rects.enumerated() {
+                    guard let rect else { continue }
+                    last[index] = rect
+                    progress[index].append(distance(rect, legs[index].portraitTo))
+                }
+                let lift = (list.layer?.presentation()?.value(forKeyPath: "transform.translation.y") as? Double).map { $0 * down } ?? 0
+                samples.append([
+                    "t": t,
+                    "layers": zip(layers, rects).map { layer, rect in
+                        ["rect": rect.map(box) ?? [], "share": Double(layer.presentation()?.contentsRect.width ?? 0), "opacity": Double(layer.presentation()?.opacity ?? 0)]
+                    },
+                    "listSink": lift,
+                    "pageOpacity": Double(rig.dashboard.layer?.presentation()?.opacity ?? 1),
+                    "trackerOpacity": Double(rig.tracker.layer?.presentation()?.opacity ?? 1),
+                ])
+            }
+            let end = Date().addingTimeInterval(4 + 3 * slowdown)
+            let framesDirectory = ProcessInfo.processInfo.environment["QUESTMASTER_FLIGHT_FRAMES"]
+            var nextFrame = 0.0
+            var frames = 0
+            var frameTimes: [Double] = []
+            while rig.overlayLayerCount > 0, Date() < end {
+                sample()
+                if let framesDirectory, CACurrentMediaTime() - started >= nextFrame,
+                   let image = rig.captureFrame(rect: CGRect(x: 0, y: 0, width: 1000, height: 600), scale: 2) {
+                    nextFrame += 0.06
+                    try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(framesDirectory)/\(word)-\(String(format: "%03d", frames)).png"))
+                    frames += 1
+                    frameTimes.append((CACurrentMediaTime() - started) / slowdown)
+                }
+                rig.pump(seconds: 0.004)
+            }
+            try expect(rig.overlayLayerCount == 0, "\(word): the flight lands")
+            try expect(samples.count > 5, "\(word): sampled through the flight, got \(samples.count)")
+            for (index, leg) in legs.enumerated() {
+                let first = presentedFirst(samples, index)
+                try expect(first.map { distance($0, leg.portraitFrom) < distance($0, leg.portraitTo) } ?? false, "\(word): \(leg.id) is still nearer its departure circle \(leg.portraitFrom) than its landing one at the first sample, got \(String(describing: first))")
+                try expect(last[index].map { distance($0, leg.portraitTo) <= 0.5 } ?? false, "\(word): \(leg.id) ends on its landing circle \(leg.portraitTo), got \(String(describing: last[index]))")
+                try expect(zip(progress[index], progress[index].dropFirst()).allSatisfy { $0 + 0.01 >= $1 }, "\(word): \(leg.id) never moves away from where it lands")
+            }
+            let sink = samples.compactMap { $0["listSink"] as? Double }
+            try expect(sink.contains { abs($0) > 0.5 } && sink.allSatisfy { $0 >= -0.01 && $0 <= Double(DashboardLayout.riseDistance) + 0.01 }, "\(word): the list moves between its place and \(DashboardLayout.riseDistance) lower, got \(sink.min() ?? 0)...\(sink.max() ?? 0)")
+            // The rise is taken off the list at landing, so a leaving list is back in place for the last samples, under the page that has faded out.
+            let rise = Double(DashboardLayout.riseDistance)
+            try expect(opening ? ((sink.first ?? 0) > rise / 2 && (sink.last ?? rise) < 0.5) : ((sink.first ?? rise) < rise / 2 && (sink.max() ?? 0) > rise - 1), "\(word): the list rises on opening and sinks on closing, got \(sink.first ?? 0), \(sink.max() ?? 0), \(sink.last ?? 0)")
+            flights.append([
+                "kind": opening ? "open" : "close", "duration": Motion.duration(.standard) / slowdown,
+                "legs": legs.map { ["id": $0.id, "order": $0.order, "from": box($0.portraitFrom), "to": box($0.portraitTo)] },
+                "plates": bridge.plateFrames(in: rig.split).sorted { $0.key < $1.key }.map { ["id": $0.key, "portrait": box($0.value.portrait)] },
+                "rows": bridge.rows(in: rig.split).map { ["id": $0.id, "portrait": box($0.portrait)] },
+                "rowViewport": box(bridge.rowViewport(in: rig.split)), "plateViewport": box(bridge.plateViewport(in: rig.split)),
+                "samples": samples, "frameTimes": frameTimes,
+            ])
+            rig.pump(seconds: 0.1)
+            if !opening { rig.sync(visible: false) }
+        }
+        if let path = ProcessInfo.processInfo.environment["QUESTMASTER_FLIGHT_RECORDING"] {
+            let data = try JSONSerialization.data(withJSONObject: ["slowdown": slowdown, "window": [Double(rig.size.width), Double(rig.size.height)], "flights": flights])
+            try data.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    private static func presentedFirst(_ samples: [[String: Any]], _ index: Int) -> CGRect? {
+        guard let layers = samples.first?["layers"] as? [[String: Any]], let rect = layers[index]["rect"] as? [Double], rect.count == 4 else { return nil }
+        return CGRect(x: rect[0], y: rect[1], width: rect[2], height: rect[3])
+    }
+
+    /// What a flight draws is portraits only, and the list rises: every layer is a picture clipped to a circle (no box, no border, no fill), each
+    /// flying, the list's own layer carries the rise while the flight runs, and landing takes both away. Opening and closing alike.
+    @MainActor
+    private static func testPageFlightDrawsPortraitsOnlyAndTheListRises() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the first open lands")
+        guard let list = rig.split.flightBridge?.listView else { throw TestFailure("the page has no list") }
+        rig.split.show(.terminal)
+        try expect(rig.pump(until: { rig.dashboard.isHidden }), "the close lands")
+        rig.sync(visible: false)
+        try expect(list.layer?.animation(forKey: PageRise.key) == nil, "no rise is left on the list")
+
+        for opening in [true, false] {
+            rig.split.show(opening ? .dashboard : .terminal)
+            let layers = rig.overlayLayers
+            let word = opening ? "opening" : "closing"
+            try expect(!layers.isEmpty, "\(word) flies")
+            try expect(layers.allSatisfy { $0.borderWidth == 0 && $0.backgroundColor == nil && $0.contents != nil && $0.masksToBounds }, "\(word): every layer is a picture clipped to its circle, no box")
+            try expect(layers.allSatisfy { $0.cornerRadius == $0.bounds.width / 2 && $0.animation(forKey: "flight") != nil }, "\(word): each is a circle and flies")
+            try expect(layers.allSatisfy { $0.opacity == 1 }, "\(word): none is faded or hidden in its model")
+            try expect(list.layer?.animation(forKey: PageRise.key) != nil, "\(word): the list's own layer carries the rise")
+            try expect(rig.pump(until: { rig.overlayLayerCount == 0 && (opening ? rig.tracker.isHidden : rig.dashboard.isHidden) }), "\(word) lands and the layers go")
+            try expect(list.layer?.animation(forKey: PageRise.key) == nil, "\(word): the rise is gone after landing")
+            if opening { rig.pump(seconds: 0.05) } else { rig.sync(visible: false) }
+        }
+    }
+
+    /// Nothing re-renders for a flight: from takeoff to landing, in both directions, no Battle Report row and no tracker plate runs its body. The
+    /// layers animate on the render server, the list rises on its own layer, and the held set and the entrance are leaf views.
+    @MainActor
+    private static func testPageFlightRunsNoRowOrPlateBodyDuringTheFlight() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the first open lands")
+        rig.split.show(.terminal)
+        try expect(rig.pump(until: { rig.dashboard.isHidden }), "the close lands")
+        rig.sync(visible: false)
+        rig.pump(seconds: 0.1)
+
+        for opening in [true, false] {
+            rig.split.show(opening ? .dashboard : .terminal)
+            try expect(rig.overlayLayerCount > 0, "a flight is running")
+            let rows = DashboardRowView.bodyEvaluations, plates = RenderBodyCount.trackerPlates
+            try expect(rig.pump(until: { rig.overlayLayerCount == 0 && (opening ? rig.tracker.isHidden : rig.dashboard.isHidden) }), "the flight lands")
+            rig.pump(seconds: 0.1)
+            try expect(DashboardRowView.bodyEvaluations == rows, "\(opening ? "opening" : "closing") ran \(DashboardRowView.bodyEvaluations - rows) row bodies")
+            try expect(RenderBodyCount.trackerPlates == plates, "\(opening ? "opening" : "closing") ran \(RenderBodyCount.trackerPlates - plates) plate bodies")
+            if !opening { rig.sync(visible: false) }
+        }
     }
 
     /// A fade whose model alpha already is its end is not held past its run: after a landing nothing is left on a pane's layer to mask its own alpha
@@ -13225,6 +13413,7 @@ enum LogicSelfTests {
         rig.pump(seconds: 0.3)
         try expect(rig.dashboard.layer?.animation(forKey: PageFade.key) == nil, "the page's arriving fade is gone")
         try expect(rig.tracker.layer?.animation(forKey: PageFade.key) == nil && rig.terminal.layer?.animation(forKey: PageFade.key) == nil, "and the panes that left hold nothing after the landing")
+        try expect(rig.split.flightBridge?.listView?.layer?.animation(forKey: PageRise.key) == nil, "nor does the list")
     }
 
     /// Under Reduce Motion a switch is an instant swap: no layers, the final state at once, the hooks in the order they always had.

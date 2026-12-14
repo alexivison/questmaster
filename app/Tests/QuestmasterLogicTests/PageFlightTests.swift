@@ -1,16 +1,17 @@
 import Foundation
 import QuestmasterCore
 
-/// The plates-become-rows flight (which sessions fly, the stagger and its cap, the unlit rows' edge) and the page switch's state machine.
+/// The portraits' flight between the tracker's plates and the Battle Report's rows (which sessions fly, the stagger and its cap, where a portrait starts
+/// and lands) and the page switch's state machine.
 struct PageFlightTests {
     static func run() {
         theStaggerStepsThenHoldsAtItsCap()
         aFlightLastsItsLastStartPlusOneRun()
         onlySessionsWithARowAndAPlateInViewFly()
+        aPortraitCutOffByAViewportDoesNotFly()
         theLegsAreNumberedInListOrderAmongThoseThatFly()
-        anOpeningLegGoesFromThePlateToTheRow()
-        aClosingLegGoesFromTheRowToThePlate()
-        anUnlitRowKeepsThePlateLookAndDissolvesOrForms()
+        anOpeningLegGoesFromThePlatesPictureToTheRowsPicture()
+        aClosingLegGoesFromTheRowsPictureToThePlatesPicture()
         theFirstOpenFadesAndLaterOnesFly()
         reduceMotionSwapsAtOnce()
         aRequestForThePageHeadedToIsIgnored()
@@ -27,12 +28,12 @@ struct PageFlightTests {
     private static let listViewport = rect(500, 0, 800, 600)
     private static let trackerViewport = rect(0, 0, 300, 600)
 
-    private static func row(_ id: String, y: Double, lit: Bool = true) -> FlightRow {
-        FlightRow(id: id, box: rect(500, y, 700, 80), portrait: rect(510, y + 10, 50, 50), isLit: lit)
+    private static func row(_ id: String, y: Double) -> FlightRow {
+        FlightRow(id: id, portrait: rect(512, y + 12, 46, 46))
     }
 
-    private static func plate(y: Double, look: FlightBoxLook = .plate) -> FlightPlate {
-        FlightPlate(box: rect(20, y, 250, 50), portrait: rect(25, y, 40, 40), look: look)
+    private static func plate(y: Double) -> FlightPlate {
+        FlightPlate(portrait: rect(23, y + 3, 44, 44))
     }
 
     private static func theStaggerStepsThenHoldsAtItsCap() {
@@ -62,6 +63,16 @@ struct PageFlightTests {
         expect(legs.map(\.id) == ["in"], "a row with no plate, a row out of the list's view and a plate out of the tracker's do not fly, and a plate with no row stays, got \(legs.map(\.id))")
     }
 
+    private static func aPortraitCutOffByAViewportDoesNotFly() {
+        // A row's portrait stands 12 up from the row's y and a plate's 3: 8 under the list's bottom edge, and 7 under the tracker's.
+        let cutByList = PageFlightPlanner.open(rows: [row("m", y: -20)], rowViewport: listViewport, plates: ["m": plate(y: 100)], plateViewport: trackerViewport)
+        expect(cutByList.isEmpty, "a row whose portrait is cut off by the list's edge arrives with the page")
+        let cutByTracker = PageFlightPlanner.open(rows: [row("m", y: 100)], rowViewport: listViewport, plates: ["m": plate(y: -10)], plateViewport: trackerViewport)
+        expect(cutByTracker.isEmpty, "and so does one whose plate's portrait is cut off by the tracker's")
+        let whole = PageFlightPlanner.open(rows: [row("m", y: -12)], rowViewport: listViewport, plates: ["m": plate(y: 100)], plateViewport: trackerViewport)
+        expect(whole.count == 1, "a portrait exactly inside the viewport's edge flies")
+    }
+
     private static func theLegsAreNumberedInListOrderAmongThoseThatFly() {
         let rows = [row("a", y: 0), row("skipped", y: 100), row("b", y: 200), row("c", y: 300)]
         let plates = ["a": plate(y: 0), "b": plate(y: 100), "c": plate(y: 200)]
@@ -69,33 +80,18 @@ struct PageFlightTests {
         expect(legs.map(\.id) == ["a", "b", "c"] && legs.map(\.order) == [0, 1, 2], "the skipped row leaves no gap in the stagger, got \(legs.map(\.order))")
     }
 
-    private static func anOpeningLegGoesFromThePlateToTheRow() {
+    private static func anOpeningLegGoesFromThePlatesPictureToTheRowsPicture() {
         let r = row("m", y: 100)
         let p = plate(y: 120)
         let leg = PageFlightPlanner.open(rows: [r], rowViewport: listViewport, plates: ["m": p], plateViewport: trackerViewport)[0]
-        expect(leg.boxFrom == p.box && leg.boxTo == r.box, "the box goes from the plate to the row")
-        expect(leg.portraitFrom == p.portrait && leg.portraitTo == r.portrait, "the portrait goes from the plate's to the row's")
-        expect(leg.lookFrom == .plate && leg.lookTo == .panel && leg.edge == .steady, "a lit row's box turns into the group panel")
+        expect(leg.portraitFrom == p.portrait && leg.portraitTo == r.portrait, "the portrait goes from the circle its picture shows in on the plate to the one on the row, exactly")
     }
 
-    private static func aClosingLegGoesFromTheRowToThePlate() {
+    private static func aClosingLegGoesFromTheRowsPictureToThePlatesPicture() {
         let r = row("m", y: 100)
         let p = plate(y: 120)
         let leg = PageFlightPlanner.close(rows: [r], rowViewport: listViewport, plates: ["m": p], plateViewport: trackerViewport)[0]
-        expect(leg.boxFrom == r.box && leg.boxTo == p.box, "the box goes from the row to the plate")
-        expect(leg.portraitFrom == r.portrait && leg.portraitTo == p.portrait, "the portrait goes from the row's to the plate's")
-        expect(leg.lookFrom == .panel && leg.lookTo == .plate && leg.edge == .steady, "a lit row's panel turns back into the plate")
-    }
-
-    private static func anUnlitRowKeepsThePlateLookAndDissolvesOrForms() {
-        let r = row("w", y: 100, lit: false)
-        let circle = plate(y: 120, look: .circle)
-        let open = PageFlightPlanner.open(rows: [r], rowViewport: listViewport, plates: ["w": circle], plateViewport: trackerViewport)[0]
-        expect(open.lookFrom == .circle && open.lookTo == .circle, "the box keeps the circle's look all the way, got \(open.lookFrom) to \(open.lookTo)")
-        expect(open.edge == .dissolvesOnArrival, "and dissolves to clear on arrival")
-        let close = PageFlightPlanner.close(rows: [r], rowViewport: listViewport, plates: ["w": circle], plateViewport: trackerViewport)[0]
-        expect(close.lookFrom == .circle && close.lookTo == .circle && close.edge == .formsOnDeparture, "closing, it forms from clear as it leaves and keeps the look")
-        expect(open.portraitTo == r.portrait && close.portraitFrom == r.portrait, "the portrait lands on the row's exactly")
+        expect(leg.portraitFrom == r.portrait && leg.portraitTo == p.portrait, "the portrait goes from the row's circle to the plate's, exactly")
     }
 
     private static func theFirstOpenFadesAndLaterOnesFly() {

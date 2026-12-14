@@ -1168,7 +1168,7 @@ extension GraphicsContext {
 
 /// The disc's fill and its portrait over the plate, over its drop shadow and under its inner shadow, so it sits above
 /// the bar's pulse. The status ring and glow go over it.
-private struct TrackerPortraitDisc: View, Equatable {
+struct TrackerPortraitDisc: View, Equatable {
     let artwork: TrackerPlateArtwork
     let portrait: SessionPortrait?
 
@@ -1176,13 +1176,19 @@ private struct TrackerPortraitDisc: View, Equatable {
         Canvas { context, _ in
             context.translateBy(x: TrackerPlateDesign.silhouetteMargin, y: TrackerPlateDesign.silhouetteMargin)
             context.fillDropShadow(artwork.discEdge, .raised)
-            context.fill(artwork.discEdge, with: .color(TrackerPlateDesign.discFill.swiftUI))
-            if let portrait {
-                context.drawPortrait(portrait, in: artwork.discEdge, strength: TrackerPlateDesign.portraitStrength)
-            }
-            context.fillInnerShadow(artwork.discEdge, .discInner)
+            Self.drawDisc(&context, artwork: artwork, portrait: portrait)
         }
         .silhouetteFrame(artwork.size)
+    }
+
+    /// The disc itself, in the artwork's coordinates: its fill, the picture washed to the plates' strength, and the inner shadow. The page flight draws
+    /// its portraits through this too, so what flies is what the page draws.
+    static func drawDisc(_ context: inout GraphicsContext, artwork: TrackerPlateArtwork, portrait: SessionPortrait?) {
+        context.fill(artwork.discEdge, with: .color(TrackerPlateDesign.discFill.swiftUI))
+        if let portrait {
+            context.drawPortrait(portrait, in: artwork.discEdge, strength: TrackerPlateDesign.portraitStrength)
+        }
+        context.fillInnerShadow(artwork.discEdge, .discInner)
     }
 }
 
@@ -1238,6 +1244,8 @@ struct TrackerNameplateBackground<Text: View>: View {
     var showsAttachedDot = false
     /// The session's health score; nil (no score) draws no pips.
     var healthScore: Double? = nil
+    /// The page flight's probe: set on a master's plate, it reports the circle the portrait's picture shows in (`TrackerPlateArtwork.pictureFrame`).
+    var portraitProbe: TrackerPlateProbe? = nil
     let text: Text
 
     var body: some View {
@@ -1253,6 +1261,14 @@ struct TrackerNameplateBackground<Text: View>: View {
             .equatable()
             TrackerPortraitDisc(artwork: artwork, portrait: portrait)
                 .equatable()
+            if let portraitProbe {
+                // In the plate's own coordinates, where `TrackerPortraitDisc` draws the picture.
+                let picture = artwork.pictureFrame
+                portraitProbe
+                    .frame(width: picture.width, height: picture.height)
+                    .offset(x: picture.minX, y: picture.minY)
+                    .allowsHitTesting(false)
+            }
             if let statusColor {
                 TrackerPortraitStatus(geometry: artwork.statusGeometry, color: statusColor, ring: ring, finishColor: finishColor)
             }
@@ -1284,6 +1300,8 @@ struct TrackerPortraitOnly: View {
     var diameter: CGFloat?
     /// Whether the agent's badge hangs on the disc (a worker's plate in the Battle Report's Workers section has none).
     var showsBadge = true
+    /// The page flight's probe: it reports the circle the picture shows in (`TrackerPlateArtwork.pictureFrame`, scaled with the art).
+    var probe: TrackerPlateProbe? = nil
 
     /// A master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`); a worker's are its plate's.
     private var artwork: TrackerPlateArtwork {
@@ -1308,6 +1326,13 @@ struct TrackerPortraitOnly: View {
             .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)
             .offset(x: -discFrame.minX * scale, y: -discFrame.minY * scale)
+            if let probe {
+                let picture = artwork.pictureFrame
+                probe
+                    .frame(width: picture.width * scale, height: picture.height * scale)
+                    .offset(x: (picture.minX - discFrame.minX) * scale, y: (picture.minY - discFrame.minY) * scale)
+                    .allowsHitTesting(false)
+            }
             if portrait == nil {
                 TrackerAgentMark(agent: agent, shortcutNumber: nil, diameter: side, logoSide: side * TrackerPlateDesign.logoShare)
             } else if showsBadge {
@@ -1721,6 +1746,7 @@ private struct TrackerSessionRow: View, Equatable {
                     portrait: portrait,
                     showsAttachedDot: showsAttachedDot,
                     healthScore: session.healthScore,
+                    portraitProbe: portrait == nil ? nil : TrackerPlateProbe(key: TrackerPlateRegistry.portraitKey(session.id), registry: plateRegistry),
                     text: TrackerPlateText(
                         rendered: rendered,
                         projectName: projectName,

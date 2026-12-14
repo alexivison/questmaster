@@ -21,27 +21,40 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   tracker holds its projection and the Worker Log and Watcher stores sync with `isVisible` false (`ShellPages.dockReads`), so none of the three reads or
   redraws under the page. When the terminal page starts to show (`PageVisibility.onShow`, run synchronously before the panes un-hide) the tracker takes the
   latest snapshot at once and the two docks sync again: each pulls from the cursors it kept, so the Worker Log may show its previous lines for the one read it takes.
-- **The page transition, "plates become rows"** (decided 2026-12-14, the user's pick A from the transition mock; `MainSplitView.show`, Core `PageTransition`,
-  `PageFlightPlanner`, App `PageFlightOverlayView`, `PageFlightBridge`, `DashboardFlightState`). Opening, each tracker plate (a master's) and circle
-  (a worker's) flies into that session's row: a **box** layer morphs between the plate's frame and look and the row's group panel, and the **portrait** flies as its own
-  layer above it, `Motion.duration(.standard)` (180 ms) on the flight easing (`motion.md`), each leg `PageFlightPlanner.staggerStep` (15 ms) after the one before in list
-  order and **capped at 5 slots** (offsets 0, 15, 30, 45, 60 ms; every leg from the fifth on starts at 60 ms), so a flight lands by 240 ms. The tracker, terminal and dock fade out and the
-  page fades in on `fast` (one opacity animation on each pane's own layer); the sidebar slides in 20 from the left edge and the pane 20 from the right
-  (`DashboardFlightState.isPresent`, `dashboardEntrance`, SwiftUI one-shot on the flight easing). Closing runs it backwards: the rows fly into their plates, the tracker's
-  plates appear as the layers land. Plain Core Animation layers, **no snapshots**: nothing re-renders during the flight, and no row body runs.
-  - *Who flies.* A session flies when its row is in the list's viewport and its plate or circle in the tracker's (`PageFlightPlanner`); any other row arrives with
-    the page, a plate with no row stays with the tracker. A master beyond `TrackerWorkerSummary.maxCircles` workers has the "+N" circle, which flies nowhere.
-    Frames are not derived from metrics where a view can report them: the rows report through their `DashboardRowProbe`s (read via the list's
-    `DashboardListScroller`), the tracker's plates through `TrackerPlateProbe`s (`TrackerPlateRegistry`; a master's plate is the top 50 of its row probe, and its circles
-    need the circle row's own probe, since the cast row's open state pushes them down). A row's portrait is derived from its probe and the page's metrics.
-  - *Unlit rows.* Only the cursor's group draws a panel. An unlit row's box keeps the plate's fill and border the whole way and dissolves to clear over the last
-    40% of its run (forming from clear in the first 40% when leaving); its portrait lands exactly.
-  - *No double image.* The page draws its own portraits and panels at their final places, so while a flight runs they are held invisible
-    (`DashboardFlightHeld`, a leaf view reading `DashboardFlightState.held`, so a row's own body and its `Equatable` check never run for it). Landing releases the hold
-    with the layers' pictures exactly over the page's, then the boxes fade out over `fast` on the real panels and plates beneath, so text does not appear with a jump.
+- **The page transition, "portraits fly, rows rise"** (decided 2026-12-14: first the user's pick A from the transition mock, then, after trying it in the app,
+  "drop the boxes": only the portraits fly; `MainSplitView.show`, Core `PageTransition`, `PageFlightPlanner`, App `PageFlightOverlayView`, `PageRise`,
+  `PageFlightBridge`, `DashboardFlightState`). Opening, each **master's** portrait flies from its tracker plate into its row, one layer a master, and the
+  list rises about 10 under them (`DashboardLayout.riseDistance`); closing runs it backwards, the portraits fly into their plates and the list sinks 10 as
+  the page fades out. A portrait runs `Motion.duration(.standard)` (180 ms) on the flight easing (`motion.md`), each leg `PageFlightPlanner.staggerStep` (15 ms)
+  after the one before in list order and **capped at 5 slots** (offsets 0, 15, 30, 45, 60 ms; every leg from the fifth on starts at 60 ms), so a flight lands by
+  240 ms. The tracker, terminal and dock fade out and the page fades in on `fast` (one opacity animation on each pane's own layer); the sidebar slides in 20
+  from the left edge and the pane 20 from the right (`DashboardFlightState.isPresent`, `dashboardEntrance`, SwiftUI one-shot on the flight easing). Plain Core
+  Animation layers, **no snapshots**: nothing re-renders during the flight, and no row or plate body runs.
+  - *The list rises as one layer, not row by row.* The mock's option C had the rows come up one after another, 15 ms apart. A row has no layer of its own
+    (SwiftUI draws them), so a per-row rise would be a SwiftUI animation, run on the main thread every frame. `PageRise` instead adds one one-shot translation
+    to the list's scroll view layer (the page's own fade carries the opacity), and the stagger stays on the portraits.
+  - *Who flies.* A master flies when its row is in the list's viewport and its plate in the tracker's (`PageFlightPlanner`); any other row arrives with the page
+    and rises with the list, a plate with no row stays with the tracker. **Workers do not fly**: a worker's tracker circle shows the agent's logo, not the familiar
+    its row draws, so a familiar flying into it would land on a different picture; the planner is offered masters only (`PageFlightBridge`), and a worker's row
+    simply rises with the list. A master with no class portrait (the agent's logo on its disc) is not offered either.
+  - *The portrait lands on the circle its picture is drawn in.* The picture shows inside the disc's stroke (a status ring, when there is one, covers more of
+    it), so a layer filling the whole disc landed bigger than what the page then draws. Both ends are measured, not worked out from constants: a
+    `TrackerPlateProbe` sits inside the portrait view itself, on the tracker's master plate (`TrackerNameplateBackground.portraitProbe`) and in the row's
+    `TrackerPortraitOnly` (`probe`), and reports `TrackerPlateArtwork.pictureFrame` (the disc's outer circle less its stroke, scaled with the art); the plates' are in
+    `TrackerPlateRegistry` under `portraitKey`, the rows' in `DashboardListScroller.portraits`. The flying layer (`FlightPortrait`) is the disc drawn once by the
+    page's own code (`TrackerPortraitDisc.drawDisc`: fill, picture washed to `portraitStrength`, inner shadow) at the backing scale, so wash and clip are the
+    page's; the layer shows the share of it inside the stroke (`contentsRect`) and moves its bounds, corner radius and that share together from one end's circle
+    to the other's (a plate's stroke is 3, a row's about 2). Layer frames sit on whole backing pixels. The status ring, the stroke, the compass diamonds and
+    the badge are not on the layer: they appear with the page's own portrait, and the layer fades out over `fast` once it has landed.
+    The self-test compares every leg's ends with the probes at takeoff and again once landed, within half a point.
+  - *No double image.* The page draws its own portraits at their final places, so while a flight runs a flying master's is held invisible
+    (`DashboardFlightHeld`, a leaf view reading `DashboardFlightState.held`, so a row's own body and its `Equatable` check never run for it). The group panels are
+    not held: they rise with the list. The tracker's plate keeps its portrait while the page fades it out, so a portrait lifts off a plate that fades behind it.
+    Landing releases the hold with the layers' pictures exactly over the page's, then the layers fade out over `fast`, so the ring and stroke do not appear
+    with a jump.
   - *Two phases.* Prepare: `pages.show`, `onDashboardWillShow` (the app syncs the page, so its rows exist; closing it is `onTerminalWillShow` first, so the terminal is un-occluded and has drawn),
     both pages laid out in one forced pass with the old one still on screen and the frames read. Takeoff: layers and fades. Landing: the panes that left are hidden
-    (`apply`), `onTerminalDidHide` runs (opening only), the hold is released. A running switch owns the panes' visibility: layout passes only set frames.
+    (`apply`), `onTerminalDidHide` runs (opening only), the hold is released and the list's rise is taken off. A running switch owns the panes' visibility: layout passes only set frames.
   - *The first open after launch is a plain fade, no flight* (the rows have no feeds yet, so their frames would move under the flight; decided 2026-12-14). Every later open flies, and
     every close. A switch with no session to fly (nothing in view on both sides) fades too. **Reduce Motion** swaps the pages at once.
   - *Cut short.* Esc (it leaves the page, which is a second toggle), a second toggle, a resize, a switch of session (`attachSession`) and Zen Mode land the running switch in its final state at once
