@@ -2,73 +2,128 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The model and effort a session runs on, in a pill under its plate: a capsule with an outline and no fill, a circle at its leading
-/// end holding the muted brain glyph, then `model · effort` in muted text with a dimmer dot. The same text as the Worker Log's worker tag.
+/// The capsule the v6 design draws round a header fact: a 20 circle at its leading end holding a glyph, then the content, 10 of room after it, on
+/// the `panel` fill with a hairline border (`Dashboard Master Item.svg`). The model pill, the project pill and the age pill are this.
+struct DashboardPill<Glyph: View, Content: View>: View {
+    @ViewBuilder let glyph: Glyph
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: DashboardLayout.pillGap) {
+            glyph
+                .frame(width: DashboardLayout.pillHeight, height: DashboardLayout.pillHeight)
+                .overlay(Circle().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
+            content
+                .font(AppFonts.dashboardChat.swiftUI)
+                .lineLimit(1)
+                .layoutPriority(1)
+        }
+        .padding(.trailing, DashboardLayout.pillPadding)
+        .frame(height: DashboardLayout.pillHeight)
+        .background(Capsule().fill(AppPalette.panel.swiftUI))
+        .overlay(Capsule().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
+    }
+}
+
+/// A pill's glyph from an icon of the set, in the tint the design draws it.
+struct DashboardPillIcon: View {
+    let icon: AppIcon
+    let side: CGFloat
+    let tint: NSColor
+
+    var body: some View {
+        if let image = icon.image(glyphSide: side, tint: tint) {
+            Image(nsImage: image)
+        }
+    }
+}
+
+/// The model and effort a session runs on, in a pill: the brain, then `model · effort` in the body text with a small diamond between. It sits in a
+/// master's header, after its title, and at the right of the pane's state line. The same text as the Worker Log's worker tag.
 struct DashboardModelPill: View {
     let parts: [String]
 
     private var label: String { parts.joined(separator: " \u{00B7} ") }
 
     var body: some View {
-        HStack(spacing: DashboardLayout.pillGap) {
-            glyph
+        DashboardPill {
+            DashboardPillIcon(icon: .settingsModelsBrain, side: DashboardLayout.pillBrainGlyph, tint: AppPalette.textBody)
+        } content: {
             DashboardRuntimeText(parts: parts)
-                .layoutPriority(1)
         }
-        .padding(.trailing, DashboardLayout.pillPadding)
-        .frame(height: DashboardLayout.svgPillHeight)
-        .overlay(Capsule().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }
-
-    private var glyph: some View {
-        ZStack {
-            Circle().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider)
-            if let image = AppIcon.settingsModelsBrain.image(glyphSide: DashboardLayout.pillGlyphDiameter, tint: AppPalette.muted) {
-                Image(nsImage: image)
-            }
-        }
-        .frame(width: DashboardLayout.svgPillHeight, height: DashboardLayout.svgPillHeight)
-    }
 }
 
-/// `model · effort` in muted text with a dimmer dot. When it is short of room only the model gives way, cut in its middle: the effort
-/// after it is never cut.
+/// `model · effort` with a dimmer diamond between, as a pill draws it. When it is short of room only the model gives way, cut in its middle: the
+/// effort after it is never cut.
 struct DashboardRuntimeText: View {
     let parts: [String]
-    /// The text's colour: the pill's `muted`, or the list's meta block's `textMeta`.
-    var color = AppPalette.muted
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: DashboardLayout.pillGap) {
             if let model = parts.first {
                 Text(model)
-                    .foregroundStyle(color.swiftUI)
+                    .foregroundStyle(AppPalette.textBody.swiftUI)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             ForEach(Array(parts.dropFirst().enumerated()), id: \.offset) { _, part in
-                Text(" \u{00B7} ")
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
-                    .fixedSize()
+                DashboardHeaderDot(color: AppPalette.line)
                 Text(part)
-                    .foregroundStyle(color.swiftUI)
+                    .foregroundStyle(AppPalette.textBody.swiftUI)
                     .lineLimit(1)
                     .fixedSize()
             }
         }
-        .font(AppFonts.monoSmall.swiftUI)
+    }
+}
+
+/// A master's project in its Item Section cell: the folder, then the project's name in its colour, cut at its tail when the cell is too narrow for it.
+struct DashboardProjectPill: View {
+    let name: String
+    let color: Color
+
+    var body: some View {
+        DashboardPill {
+            DashboardPillIcon(icon: .settingsProjectsFolder, side: DashboardLayout.pillFolderGlyph, tint: AppPalette.textMeta)
+        } content: {
+            Text(name)
+                .foregroundStyle(color)
+                .truncationMode(.tail)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+    }
+}
+
+/// A session's age in its Item Section cell: the clock, then the age from when it was created, `2d 3h 40m`. It moves by the minute.
+struct DashboardAgePill: View {
+    let createdAt: Date
+
+    var body: some View {
+        DashboardPill {
+            DashboardClockGlyph(color: AppPalette.textMeta)
+        } content: {
+            TimelineView(.everyMinute) { context in
+                Text(DashboardAge.label(since: createdAt, now: context.date))
+                    .foregroundStyle(AppPalette.textBody.swiftUI)
+            }
+            .fixedSize()
+        }
     }
 }
 
 /// A small clock: a ring and two hands, in the age's own text colour.
 struct DashboardClockGlyph: View {
+    var color = AppPalette.muted
+
     var body: some View {
         let side = DashboardLayout.clockGlyphSide
         ZStack {
-            Circle().stroke(AppPalette.muted.swiftUI, lineWidth: Token.Size.divider)
-            DashboardLayout.clockHands(in: side).stroke(AppPalette.muted.swiftUI, lineWidth: Token.Size.divider)
+            Circle().stroke(color.swiftUI, lineWidth: Token.Size.divider)
+            DashboardLayout.clockHands(in: side).stroke(color.swiftUI, lineWidth: Token.Size.divider)
         }
         .frame(width: side, height: side)
         .accessibilityHidden(true)
@@ -360,9 +415,9 @@ struct DashboardPeopleGlyph: View {
     }
 }
 
-/// A small diamond between the header line's items, as the design draws them (2.8 across), in the hairline colour.
+/// A small diamond between the header line's items, as the design draws them (2.8 across), in the `line` colour.
 struct DashboardHeaderDot: View {
-    var color = AppPalette.lineSoftSubtle
+    var color = AppPalette.line
 
     var body: some View {
         let side = DashboardLayout.svgHeaderDotSide

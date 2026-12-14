@@ -750,7 +750,7 @@ struct DashboardTests {
         typealias G = DashboardPageGeometry
         typealias Grid = DashboardGrid
         expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1002, "a 1962 page gives the list 1002")
-        expect(Grid.Cell.allCases == [.state, .age, .health], "the section's cells are the state, the age and the health bar, in that order")
+        expect(Grid.Cell.allCases == [.project, .age, .health], "the section's cells are the project, the age and the health bar, in that order")
         expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150] && Grid.gap == 10, "each cell is 150 wide, 10 apart")
         expect(Grid.sectionWidth == 470 && G.pullRequestColumnWidth == 470, "the section is 470 across and the pull request column under it as wide")
         expect(G.masterMessageWidth(listWidth: 1002) == 1002 - (20 + 50 + 10 + 5 + 470), "a master's message has what the panel's padding, the portrait and the pull request column leave")
@@ -786,18 +786,18 @@ struct DashboardTests {
         expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1510, sidebarShown: false)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1509, sidebarShown: false)), "without it, under a 1510 page")
     }
 
-    /// The grid's text cells follow the font the app measured: each is its widest content plus the rule's gap rounded up to the 5 rhythm, never under the
-    /// designed 150, so a wider font widens the cell it overflows and nothing else; the health bar keeps its width.
+    /// The grid's age cell follows the font the app measured: its widest pill plus the rule's 5 rounded up to the 5 rhythm, never under the designed
+    /// 150, so a wider font widens the cell it overflows and nothing else; the project cell cuts its name and the health bar keeps its width.
     private static func theGridTakesItsWidthsFromTheMeasuredFont() {
         typealias Grid = DashboardGrid
         defer { Grid.fit(measured: [:]) }
-        Grid.fit(measured: [.state: 113, .age: 83])
+        Grid.fit(measured: [.age: 101])
         expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150], "JetBrains Mono's measures keep the designed widths, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
-        Grid.fit(measured: [.state: 146, .age: 140, .health: 400])
-        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [160, 150, 150], "a wider font widens the cell it overflows (its content and the 10 to the rule) and never the bar, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
-        expect(Grid.sectionWidth == 480 && DashboardPageGeometry.pullRequestColumnWidth == 480, "the section and the pull request column follow it")
+        Grid.fit(measured: [.project: 400, .age: 156, .health: 400])
+        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 165, 150], "a wider font widens the age cell it overflows (its pill and the 5 to the rule) and never the project cell or the bar, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
+        expect(Grid.sectionWidth == 485 && DashboardPageGeometry.pullRequestColumnWidth == 485, "the section and the pull request column follow it")
         Grid.fit(measured: [:])
-        expect(Grid.width(of: .state) == 150 && Grid.sectionWidth == 470, "with nothing measured the cells are the designed ones")
+        expect(Grid.width(of: .age) == 150 && Grid.sectionWidth == 470, "with nothing measured the cells are the designed ones")
     }
 
     /// A programmatic select, the page opening and a project filter bring the whole group into view.

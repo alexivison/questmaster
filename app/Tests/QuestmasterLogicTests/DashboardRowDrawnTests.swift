@@ -122,7 +122,7 @@ struct DashboardRowDrawnTests {
         }
     }
 
-    /// The turn's time is shown while working, from the first source the clock has, and is not shown otherwise.
+    /// The turn's time is shown while the session is mid-turn (working, blocked or needing input), from the first source the clock has, and is not shown otherwise.
     private static func theTurnsTimeIsDrawnFromTheSourceTheClockReads() {
         var since = master()
         since.elapsedSince = epoch
@@ -144,7 +144,12 @@ struct DashboardRowDrawnTests {
         idleLater.elapsedSince = epoch.addingTimeInterval(5)
         idleLater.elapsedSeedMS = 7
         idleLater.duration = "1:00:00"
-        expect(page(idle, worker()) == page(idleLater, worker()), "a session that is not working shows no time, whatever its clock says")
+        expect(page(idle, worker()) == page(idleLater, worker()), "a session that is not mid-turn shows no time, whatever its clock says")
+        var blocked = since
+        blocked.state = "blocked"
+        var blockedLater = blocked
+        blockedLater.elapsedSince = epoch.addingTimeInterval(5)
+        expect(page(blocked, worker()) != page(blockedLater, worker()), "a blocked session is mid-turn: its turn's time is drawn too")
     }
 
     /// `DashboardRow`'s own fields: each is compared, and `session` is compared through `Drawn`.
