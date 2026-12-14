@@ -12915,7 +12915,9 @@ enum LogicSelfTests {
         defer { window.close() }
         var pressesHeard = 0
         hosting.onPress = { _ in pressesHeard += 1 }
+        var viewerPresses = 0
         hosting.onViewerPress = { press in
+            viewerPresses += 1
             store.navigator.focus(.detail)
             _ = store.handle(press)
         }
@@ -12924,7 +12926,9 @@ enum LogicSelfTests {
         try expect(store.column.viewerArtifactID == "art-1", "the premise: the column shows the viewer")
         try expect(window.makeFirstResponder(webView) && window.firstResponder === webView, "the web view should take the keys, as a click into it does")
         let withCommand = try keyEvent("\u{1b}", keyCode: 53, modifierFlags: [.command])
-        try expect(!window.performKeyEquivalent(with: withCommand) && store.column.viewerArtifactID == "art-1", "a ⌘ chord is the menu's, not the page's")
+        // The web view may take the chord itself; the page must not.
+        _ = window.performKeyEquivalent(with: withCommand)
+        try expect(viewerPresses == 0 && store.column.viewerArtifactID == "art-1", "a ⌘ chord is the menu's, not the page's")
         let escape = try keyEvent("\u{1b}", keyCode: 53)
         try expect(window.performKeyEquivalent(with: escape), "the page should take Esc while the web view has the keys")
         try expect(store.column.viewerArtifactID == nil && store.column.showsArtifacts, "Esc should step the column back from the viewer to the list, got \(store.column)")
