@@ -1,6 +1,6 @@
 # Motion
 
-Every one-shot transition takes a step from the motion tokens, so the app moves at two paces on one easing. A view never
+Every one-shot transition takes a step from the motion tokens, so the app moves at two paces, on one easing (and a second for what flies). A view never
 states a duration or a curve. Core holds the numbers (`MotionStep`, `MotionEasing` in `Core/Rendering/Motion.swift`), the
 App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.swift`).
 
@@ -12,6 +12,11 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
 - **One easing:** ease out, quick at first and settling, as the cubic Bézier (0, 0, 0.58, 1), the system's own `.easeOut`.
   `Motion.timingFunction` is its Core Animation and AppKit form, `Motion.animation(_:after:)` its SwiftUI form, and
   `MotionEasing.eased` the same curve for a transition stepped by hand (the dock column).
+- **A second easing, the flight**, for a thing that travels across the window (decided 2026-12-14): the Bézier (0.2, 0, 0, 1), "Snappy": it leaves
+  faster and settles longer than the ease-out (at half the time it is 0.88 of the way, the ease-out 0.68). Numbers in `MotionEasing.flightControlPoints`;
+  `Motion.flightTimingFunction` is its Core Animation form, `Motion.flightAnimation(_:)` its SwiftUI form, and `MotionEasing.flown` the same curve sampled.
+  It is for movement of a shape from one place to another only: the header page switch's selection pill, the Battle Report's plates flying into rows
+  (and its page fade and panes sliding in on the same transition). Every other one-shot, fades and appearances included, stays on the ease-out.
 - **One breathing easing**, for a continuous animation that eases up and back (the cast bar's
   pulse): ease in and out, the Bézier (0.42, 0, 0.58, 1), the system's `.easeInEaseOut` (numbers in
   `MotionEasing.breathingControlPoints`). `Motion.breath` is its Core Animation form, drawn in steps (below). A one-shot

@@ -454,29 +454,14 @@ struct DashboardPaneView: View {
     }
 }
 
-/// The page's bar over the sessions list (the pane keeps its own top). At the left, display only: the session summary (`6 sessions`, then
-/// `[State](count)` for each status with sessions, in the tracker's state colours). At the right the Worker Log's Action filter: `Log:` and its
-/// chip while something is ticked, then the funnel, which opens the dropdown. The ticks are the Worker Log's own, app-wide.
+/// The page's bar over the sessions list (the pane keeps its own top). At the right the Worker Log's Action filter: `Log:` and its
+/// chip while something is ticked, then the funnel, which opens the dropdown. The ticks are the Worker Log's own, app-wide. The session tally that
+/// stood at its left is in the action bar header while the page shows (`ActionBarTally`).
 struct DashboardSummaryBar: View {
     let store: DashboardStore
-    let summary: DashboardSummary
 
     var body: some View {
         HStack(spacing: DashboardLayout.summaryBarSpacing) {
-            Text(summary.totalLabel)
-                .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(AppPalette.textMeta.swiftUI)
-                .fixedSize()
-            ForEach(summary.entries, id: \.kind) { entry in
-                HStack(spacing: 0) {
-                    Text("[\(entry.label)]")
-                        .foregroundStyle(TrackerRenderer.color(for: entry.kind).swiftUI)
-                    Text("(\(entry.count))")
-                        .foregroundStyle(AppPalette.textMeta.swiftUI)
-                }
-                .font(AppFonts.chat.swiftUI)
-                .fixedSize()
-            }
             Spacer(minLength: 0)
             if let actions = store.actionSummary {
                 Text("Log:")
@@ -532,7 +517,7 @@ struct DashboardRootView: View {
                         .equatable()
                 }
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
-                    DashboardSummaryBar(store: store, summary: store.page.summary)
+                    DashboardSummaryBar(store: store)
                     list(listWidth: listWidth)
                 }
                 DashboardPaneView(

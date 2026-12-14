@@ -356,6 +356,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onShowTracker = { [weak self] in self?.toggleTracker() }
         handles.actionBar.onHideTracker = { [weak self] in self?.hideTracker() }
         handles.actionBar.onToggleDashboard = { [weak self] in self?.toggleDashboard() }
+        handles.actionBar.dashboard = dashboardStore
         handles.dashboardHosting.onPress = { [weak self] press in self?.handleDashboardPress(press) }
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.showArtifactListFromDock() }
         handles.actionBar.onOpenQuests = { [weak self] in self?.toggleQuestLog() }
