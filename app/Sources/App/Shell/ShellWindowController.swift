@@ -130,7 +130,7 @@ final class ShellWindowController {
             navigation: dashboard.navigation,
             store: dashboard.store,
             onJump: dashboard.onJump,
-            onOpenQuest: dashboard.onOpenQuest,
+            onEditQuest: dashboard.onEditQuest,
             onSessionAction: dashboard.onSessionAction,
             onOpenPullRequest: dashboard.onOpenPullRequest,
             onOpenArtifact: dashboard.onOpenArtifact,

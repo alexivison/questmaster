@@ -74,10 +74,13 @@ struct DashboardSidebarTests {
             session("w1", project: "b", role: "worker"), session("m3", project: "a"), session("loose"),
         ]
         let sidebar = make([project("b", color: "orange"), project("a"), project("empty")], sessions)
-        expect(sidebar.projects.map(\.id) == ["b", "a", "empty"], "projects keep the order they were given (Settings'), got \(sidebar.projects.map(\.id))")
-        expect(sidebar.projects.map(\.masterCount) == [2, 1, 0], "the count is live masters only: no workers, stopped masters or unlisted sessions, got \(sidebar.projects.map(\.masterCount))")
+        expect(sidebar.projects.map(\.id) == ["b", "a"], "projects keep the order they were given (Settings'), and one with no live master is left out, got \(sidebar.projects.map(\.id))")
+        expect(sidebar.projects.map(\.masterCount) == [2, 1], "the count is live masters only: no workers, stopped masters or unlisted sessions, got \(sidebar.projects.map(\.masterCount))")
         expect(sidebar.projects.first?.color == "orange" && sidebar.projects.first?.name == "B", "a row carries its project's name and colour")
         expect(make([], sessions).projects.isEmpty, "no listed projects, no rows")
+        expect(sidebar.showsProjects, "projects with sessions show the section")
+        let stopped = make([project("a"), project("b")], [session("dead", project: "a", state: "stopped", lifecycle: "stopped"), session("w", project: "b", role: "worker")])
+        expect(stopped.projects.isEmpty && !stopped.showsProjects, "no project holds a live master: no rows, and the section is left out, header and all")
     }
 
     private static func anEmptyAttentionSectionIsLeftOut() {
@@ -99,7 +102,7 @@ struct DashboardSidebarTests {
         expect(sidebar.attention.allSatisfy { $0.portrait == .master(.rogue) }, "and its class portrait")
         expect(make([], [session("b", title: "", state: "blocked")]).attention.first?.title == "b", "an untitled master shows its id")
         expect(sidebar.stops == [.attention("b"), .attention("l")], "the keys walk the projects, then the Attention rows")
-        expect(make([project("a")], sessions).stops == [.project("a"), .attention("b"), .attention("l")], "projects first")
+        expect(make([project("a")], sessions + [session("pm", project: "a")]).stops == [.project("a"), .attention("b"), .attention("l")], "projects first")
     }
 
     private static func quest(
@@ -137,7 +140,7 @@ struct DashboardSidebarTests {
         let capped = unratedQuests(many)
         expect(capped.unrated.count == DashboardSidebar.unratedLimit && capped.unrated.first?.id == "q00" && capped.unrated.last?.id == "q09", "at most ten rows, the oldest, got \(capped.unrated.map(\.id))")
         expect(capped.unratedTotal == 14, "the header counts them all, got \(capped.unratedTotal)")
-        expect(capped.stops == [.project("a")] + capped.unrated.map { .quest($0.id) }, "the keys walk the projects, Attention, then the quests")
+        expect(capped.stops == capped.unrated.map { .quest($0.id) }, "with no project holding a session the keys walk the quests alone")
         let tie = unratedQuests([quest("b", created: "2026-12-01T10:00:00Z"), quest("a", created: "2026-12-01T10:00:00Z")])
         expect(tie.unrated.map(\.id) == ["a", "b"], "equal times fall back to the id")
         expect(unratedQuests([quest("n", created: "garbage")]).unrated.first?.age == "", "an unreadable creation time has no age")
@@ -169,10 +172,10 @@ struct DashboardSidebarTests {
         _ = nav.handle(key("k"))
         _ = nav.handle(key("k"))
         expect(nav.sidebarCursor == .quest("q1"), "k walks back through the quests")
-        expect(nav.handle(key(nil, keyCode: 36)) == .openQuest("q1"), "Return opens the quest in the Quest Log")
-        expect(nav.handle(key(nil, keyCode: 76)) == .openQuest("q1"), "the keypad's Enter too")
+        expect(nav.handle(key(nil, keyCode: 36)) == .editQuest("q1"), "Return opens the quest's edit form")
+        expect(nav.handle(key(nil, keyCode: 76)) == .editQuest("q1"), "the keypad's Enter too")
         nav.focus(.sessions)
-        expect(nav.clickSidebar(.quest("q2"), count: 1) == .openQuest("q2"), "a click opens it")
+        expect(nav.clickSidebar(.quest("q2"), count: 1) == .editQuest("q2"), "a click opens it")
         expect(nav.sidebarCursor == .quest("q2") && nav.area == .sidebar, "and puts the cursor on its row")
         expect(nav.clickSidebar(.quest("gone"), count: 1) == .none, "a quest the sidebar does not list does nothing")
     }
@@ -180,11 +183,11 @@ struct DashboardSidebarTests {
     private static func unratedQuestsFollowTheProjectFilter() {
         let store = DashboardStore()
         let quests = [quest("qa", project: "a", created: "2026-12-01T10:00:00Z"), quest("qb", project: "b", created: "2026-12-02T10:00:00Z"), quest("qn", created: "2026-12-03T10:00:00Z")]
-        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m1", project: "a")])], projects: [project("a"), project("b")], quests: quests, isVisible: true)
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m1", project: "a"), session("m2", project: "b")])], projects: [project("a"), project("b")], quests: quests, isVisible: true)
         expect(store.sidebar.unrated.map(\.id) == ["qa", "qb", "qn"] && store.sidebar.unratedTotal == 3, "unfiltered, every project's unrated quests, got \(store.sidebar.unrated.map(\.id))")
         store.toggleProjectFilter("b")
         expect(store.sidebar.unrated.map(\.id) == ["qb"] && store.sidebar.unratedTotal == 1, "a filtered list shows that project's unrated quests only, count included, got \(store.sidebar.unrated.map(\.id))")
-        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m1", project: "a")])], projects: [project("a"), project("b")], quests: quests, isVisible: true)
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m1", project: "a"), session("m2", project: "b")])], projects: [project("a"), project("b")], quests: quests, isVisible: true)
         expect(store.sidebar.unrated.map(\.id) == ["qb"], "a sync keeps the filter's quests")
         store.navigator.focus(.sidebar)
         store.navigator.update(sidebar: store.sidebar.stops)
@@ -412,10 +415,14 @@ struct DashboardSidebarTests {
         expect(store.projectFilter.isEmpty && listed(store).count == 4, "and the filter clears when that leaves it empty")
         let empty = DashboardStore()
         _ = empty.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m", project: "a")])], projects: [project("a"), project("z")], isVisible: true)
+        expect(empty.sidebar.projects.map(\.id) == ["a"], "a project with no sessions is not listed")
         empty.toggleProjectFilter("z")
-        expect(empty.page.isEmpty && empty.pane == nil && empty.navigator.cursorID == nil, "a project with no masters empties the list and the pane")
+        expect(empty.projectFilter.isEmpty && empty.page.rowIDs == ["m"], "and cannot be picked")
+        _ = empty.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m", project: "a"), session("n", project: "z")])], projects: [project("a"), project("z")], isVisible: true)
         empty.toggleProjectFilter("z")
-        expect(empty.page.rowIDs == ["m"] && empty.navigator.cursorID == "m", "clearing it brings them back")
+        expect(empty.projectFilter == ["z"] && empty.page.rowIDs == ["n"], "a project with a session can")
+        _ = empty.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m", project: "a")])], projects: [project("a"), project("z")], isVisible: true)
+        expect(empty.projectFilter.isEmpty && empty.page.rowIDs == ["m"], "a project that loses its last session drops out of the filter, and the emptied filter shows everything")
     }
 
     private static func theCursorLandsOnTheFilteredListsFirstRow() {

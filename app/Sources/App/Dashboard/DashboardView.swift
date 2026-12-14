@@ -486,7 +486,7 @@ struct DashboardRootView: View {
     let store: DashboardStore
     let onJump: (String) -> Void
     /// A click on an Unrated Quests row: the Quest Log opens on that quest.
-    var onOpenQuest: (String) -> Void = { _ in }
+    var onEditQuest: (String) -> Void = { _ in }
     /// A session action on a row (`WorkerLogSessionAction`), run as the tracker's own: the Edit Session sheet from a row's context menu.
     var onSessionAction: (WorkerLogSessionAction, String) -> Bool = { _, _ in false }
     let onOpenPullRequest: (URL) -> Void
@@ -509,7 +509,7 @@ struct DashboardRootView: View {
         ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
                 if sidebarShown {
-                    DashboardSidebarView(store: store, navigation: navigation, onJump: onJump, onOpenQuest: onOpenQuest)
+                    DashboardSidebarView(store: store, navigation: navigation, onJump: onJump, onEditQuest: onEditQuest)
                         .equatable()
                 }
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
@@ -703,7 +703,7 @@ struct DashboardWiring {
     let navigation: NavigationStore
     let store: DashboardStore
     let onJump: (String) -> Void
-    let onOpenQuest: (String) -> Void
+    let onEditQuest: (String) -> Void
     let onSessionAction: (WorkerLogSessionAction, String) -> Bool
     let onOpenPullRequest: (URL) -> Void
     let onOpenArtifact: (String) -> Void

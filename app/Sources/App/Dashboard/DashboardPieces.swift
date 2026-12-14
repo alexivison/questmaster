@@ -435,16 +435,18 @@ struct DashboardAgeClock: View {
     }
 }
 
-/// A section's header in the pane: its title, a rule out to the right, and a count (or a time) at the right end.
+/// A section's header: its title, a rule out to the right, and a count (or a time) at the right end. The pane's titles are `textSelected`;
+/// the sidebar's are `textBody` (`titleColor`). The count is `line` in both, as the design draws it.
 struct DashboardSectionHeader: View {
     let title: String
     var trailing: String?
+    var titleColor = AppPalette.text
 
     var body: some View {
         HStack(spacing: Space.item) {
             Text(title)
                 .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(AppPalette.text.swiftUI)
+                .foregroundStyle(titleColor.swiftUI)
                 .lineLimit(1)
                 .fixedSize()
             Rectangle()
@@ -453,7 +455,7 @@ struct DashboardSectionHeader: View {
             if let trailing {
                 Text(trailing)
                     .font(AppFonts.chat.swiftUI)
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    .foregroundStyle(AppPalette.line.swiftUI)
                     .lineLimit(1)
                     .fixedSize()
             }

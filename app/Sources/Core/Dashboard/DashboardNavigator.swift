@@ -64,8 +64,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     /// Return on a project's row in the sidebar: filter the list to that project, or clear the filter when it is the active one.
     /// `DashboardStore.handle` acts on it. A click does the same through `DashboardStore.clickSidebar`.
     case toggleProjectFilter(String)
-    /// Return on an Unrated Quests row, or a click on it: open the Quest Log on that quest. The App does it.
-    case openQuest(String)
+    /// Return on an Unrated Quests row, or a click on it: open that quest's edit form over the page. The App does it.
+    case editQuest(String)
     /// `e`, `E`, `d` or `y` on the cursor's row: the tracker's session action on that session (`WorkerLogSessionAction`). The App runs it, as it
     /// runs the Worker Log's, so the sheets, the delete confirmation and its recovery are the tracker's own.
     case sessionAction(WorkerLogSessionAction, String)
@@ -373,7 +373,7 @@ public final class DashboardNavigator {
             if area != .sidebar {
                 focus(.sidebar)
             }
-            return .openQuest(id)
+            return .editQuest(id)
         }
     }
 
@@ -453,7 +453,7 @@ public final class DashboardNavigator {
             switch sidebarCursor {
             case .project(let id)?: return .toggleProjectFilter(id)
             case .attention(let id)?: return rowIDs.contains(id) ? .jump(id) : .none
-            case .quest(let id)?: return .openQuest(id)
+            case .quest(let id)?: return .editQuest(id)
             case nil: break
             }
         default:
