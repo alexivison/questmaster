@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -233,7 +233,14 @@ extension RenderPreview {
             said(.agent, 38, "I timed all three on a cold cache. Here is what I measured:\n\n| Mode | Cold | Warm |\n| --- | --- | --- |\n| debug | 41 s | 6 s |\n| release | 118 s | 22 s |\n| bench | 163 s | 31 s |\n\nRelease is the one to watch: the warm build still takes **22 seconds** because the linker reruns every time."),
             said(.user, 20, "Can you cut the linker time? Start with release.", takenMinutesAfter: 1),
         ]
-        let conversation = readableChat ? readableEntries : designChat ? designEntries : withConversation ? [
+        // The bubble fixture: each bubble's fill against the code and the table inside it, the user's with a code block and the agent's with a block and a table.
+        let bubbleEntries = [
+            said(.user, 40, "Why does `make test` fail here? I get this:\n\n```\nFAIL internal/serve 0.41s\n```", takenMinutesAfter: 0),
+            said(.agent, 38, "The `serve` package fails on a stale golden. Regenerate it:\n\n```\ngo test ./internal/serve -update\n```\n\n| Package | Before | After |\n| --- | --- | --- |\n| serve | FAIL | ok |\n| state | ok | ok |"),
+            said(.user, 20, "Thanks. Run the whole suite once more.", takenMinutesAfter: 1),
+            said(.agent, 18, "Running it now: **all green** so far, `serve` and `state` done."),
+        ]
+        let conversation = bubbleChat ? bubbleEntries : readableChat ? readableEntries : designChat ? designEntries : withConversation ? [
             said(.user, 50, "Clean up the symlinks in the dotfiles repo."),
             said(.agent, 48, longMessage),
             said(.user, 30, "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\nSed in purus vel risus tincidunt tincidunt."),

@@ -27,6 +27,15 @@ enum RenderPreview {
             renderFamiliarLogGrowth(to: outputDir)
             return true
         }
+        // The Log's chat bubbles: the pane mid-turn (a user and an agent bubble with code and a table, the live entry and Pondering), its receipt
+        // outlines and its skeleton. RENDER_ONLY=dashboard-chat-bubbles-pane,dashboard-chat-bubbles-receipts,dashboard-chat-bubbles-skeleton (each file stem it renders), RENDER_SCALE=2.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-chat-bubbles") == true {
+            let size = CGSize(width: DashboardLayout.paneWidth, height: 1900)
+            render(dashboardPreviewView(cursorRowID: "qm-22345678", bubbleChat: true, designRows: true, v10: true, turn: .running, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-pane.png")
+            render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sending, .failed("not sent")], bubbleChat: true, designRows: true, v10: true, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-receipts.png")
+            render(dashboardPreviewView(cursorRowID: "qm-22345678", bubbleChat: true, designRows: true, v10: true, paneLogPhase: .settling, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-skeleton.png")
+            return true
+        }
         // The v10 design frames (scale 1): the whole page with a group selected at the design's 1962 and at 1920 and 1400, the rows alone with the cursor on a master with workers
         // and on another group, and the master pane with pull requests from the master and two workers.
         let v10Rows = CGSize(width: 1547, height: 1100)
