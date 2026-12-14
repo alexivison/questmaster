@@ -13,57 +13,31 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   the planner's terminal frame for a window with no tracker and no dock, and the header takes that plan's full width. The terminal is not
   resized, so tmux does not reflow. The tracker, the dock and the terminal pane are hidden while it shows (hidden, never removed: the
   Ghostty surface and its tmux client stay). Every page switch goes through `MainSplitView.show(_:)`, which tells the terminal first
-  (`onTerminalWillShow`: un-occlude and draw) and, once the pane is hidden, `onTerminalDidHide` (occlude). With the shell's `flightBridge` the switch is
-  the transition below, and `onTerminalDidHide` runs when the flight lands; without it (a fixture, a render) the switch is immediate.
+  (`onTerminalWillShow`: un-occlude and draw) and, once the pane is hidden, `onTerminalDidHide` (occlude). With the shell's `dashboardMotion` the switch is
+  the transition below, and `onTerminalDidHide` runs when it lands; without it (a fixture, a render) the switch is immediate.
   The same switch sets `ShellPages` (Core), one `PageVisibility` flag per page: a hidden `NSHostingView` keeps updating and its views never get
   `onDisappear`, so the 1 Hz duration clock (`TrackerPulseSubscription`) runs only for a page that shows, and a hidden page's live times read no
   tick. Showing a page redraws its times from the instant of that redraw, so the first frame has the current time. While the Battle Report shows, the
   tracker holds its projection and the Worker Log and Watcher stores sync with `isVisible` false (`ShellPages.dockReads`), so none of the three reads or
   redraws under the page. When the terminal page starts to show (`PageVisibility.onShow`, run synchronously before the panes un-hide) the tracker takes the
   latest snapshot at once and the two docks sync again: each pulls from the cursors it kept, so the Worker Log may show its previous lines for the one read it takes.
-- **The page transition, "portraits fly, rows rise"** (decided 2026-12-14: first the user's pick A from the transition mock, then, after trying it in the app,
-  "drop the boxes": only the portraits fly; `MainSplitView.show`, Core `PageTransition`, `PageFlightPlanner`, App `PageFlightOverlayView`, `PageRise`,
-  `PageFlightBridge`, `DashboardFlightState`). Opening, each **master's** portrait flies from its tracker plate into its row, one layer a master, and the
-  list rises about 10 under them (`DashboardLayout.riseDistance`); closing runs it backwards, the portraits fly into their plates and the list sinks 10 as
-  the page fades out. A portrait runs `Motion.duration(.standard)` (180 ms) on the flight easing (`motion.md`), each leg `PageFlightPlanner.staggerStep` (15 ms)
-  after the one before in list order and **capped at 5 slots** (offsets 0, 15, 30, 45, 60 ms; every leg from the fifth on starts at 60 ms), so a flight lands by
-  240 ms. The tracker, terminal and dock fade out and the page fades in on `fast` (one opacity animation on each pane's own layer); the sidebar slides in 20
-  from the left edge and the pane 20 from the right (`DashboardFlightState.isPresent`, `dashboardEntrance`, SwiftUI one-shot on the flight easing). Plain Core
-  Animation layers, **no snapshots**: nothing re-renders during the flight, and no row or plate body runs.
-  - *The list rises as one layer, not row by row.* The mock's option C had the rows come up one after another, 15 ms apart. A row has no layer of its own
-    (SwiftUI draws them), so a per-row rise would be a SwiftUI animation, run on the main thread every frame. `PageRise` instead adds one one-shot translation
-    to the list's scroll view layer (the page's own fade carries the opacity), and the stagger stays on the portraits.
-  - *Who flies.* A master flies when its row is in the list's viewport and its plate in the tracker's (`PageFlightPlanner`); any other row arrives with the page
-    and rises with the list, a plate with no row stays with the tracker. **Workers do not fly**: a worker's tracker circle shows the agent's logo, not the familiar
-    its row draws, so a familiar flying into it would land on a different picture; the planner is offered masters only (`PageFlightBridge`), and a worker's row
-    simply rises with the list. A master with no class portrait (the agent's logo on its disc) is not offered either.
-  - *The portrait lands on the circle its picture is drawn in.* The picture shows inside the disc's stroke (a status ring, when there is one, covers more of
-    it), so a layer filling the whole disc landed bigger than what the page then draws. Both ends are measured, not worked out from constants: a
-    `TrackerPlateProbe` sits inside the portrait view itself, on the tracker's master plate (`TrackerNameplateBackground.portraitProbe`) and in the row's
-    `TrackerPortraitOnly` (`probe`), and reports `TrackerPlateArtwork.pictureFrame` (the disc's outer circle less its stroke, scaled with the art); the plates' are in
-    `TrackerPlateRegistry` under `portraitKey`, the rows' in `DashboardListScroller.portraits`. The flying layer (`FlightPortrait`) is the disc drawn once by the
-    page's own code (`TrackerPortraitDisc.drawDisc`: fill, picture washed to `portraitStrength`, inner shadow) at the backing scale, so wash and clip are the
-    page's; the layer shows the share of it inside the stroke (`contentsRect`) and moves its bounds, corner radius and that share together from one end's circle
-    to the other's (a plate's stroke is 3, a row's about 2). Layer frames sit on whole backing pixels. The status ring, the stroke, the compass diamonds and
-    the badge are not on the layer: they appear with the page's own portrait, and the layer fades out over `fast` once it has landed.
-    The self-test compares every leg's ends with the probes at takeoff and again once landed, within half a point.
-  - *No double image.* The page draws its own portraits at their final places, so while a flight runs a flying master's is held invisible
-    (`DashboardFlightHeld`, a leaf view reading `DashboardFlightState.held`, so a row's own body and its `Equatable` check never run for it). The group panels are
-    not held: they rise with the list. On open the tracker's plate holds its own picture the same way (the disc inside `TrackerNameplateBackground`, wrapped in
-    `DashboardFlightHeld` with the session's id, reading the same `DashboardFlightState` through `TrackerRootView.flightState`), so the layer lifts off an empty
-    disc and no faded copy stays on the plate while the tracker fades out; the plate and its stroke stay. On close the tracker is at alpha 0 until the flight lands,
-    so it holds nothing then.
-    Landing releases the hold with the layers' pictures exactly over the page's, then the layers fade out over `fast`, so the ring and stroke do not appear
-    with a jump.
+- **The page transition, a fade with slides** (decided 2026-12-14: nothing flies between the tracker and the Battle Report; two flights, plates into rows and portraits
+  only, were tried in the app and dropped; `MainSplitView.show`, Core `PageTransition`, App `PageFade`, `PageRise`, `PageSwitchDashboard`, `DashboardSlideState`).
+  Every switch, opening and closing, is one 180 ms step (`Motion.duration(.standard)`). The old page fades out and the new one in on `fast` (one opacity animation on each
+  pane's own layer, the ease-out); the sidebar slides in 20 from the left edge and the pane 20 from the right (`DashboardSlideState.isPresent`, `dashboardEntrance`, SwiftUI
+  one-shot on the Snappy easing, `motion.md`); the session list rises about 10 as one layer when the page opens and sinks when it closes (`PageRise`,
+  `DashboardLayout.riseDistance`, Snappy). The header's page-switch pill and its buttons per page ride the same step. Plain Core Animation, **no snapshots and no layers over the
+  pages**: nothing re-renders during the switch, and no row or plate body runs.
+  - *The list rises as one layer, not row by row.* A row has no layer of its own (SwiftUI draws them), so a per-row rise would be a SwiftUI animation, run on the main
+    thread every frame. `PageRise` adds one one-shot translation to the list's scroll view layer (the page's own fade carries the opacity).
   - *Two phases.* Prepare: `pages.show`, `onDashboardWillShow` (the app syncs the page, so its rows exist; closing it is `onTerminalWillShow` first, so the terminal is un-occluded and has drawn),
-    both pages laid out in one forced pass with the old one still on screen and the frames read. Takeoff: layers and fades. Landing: the panes that left are hidden
-    (`apply`), `onTerminalDidHide` runs (opening only), the hold is released and the list's rise is taken off. A running switch owns the panes' visibility: layout passes only set frames.
-  - *The first open after launch is a plain fade, no flight* (the rows have no feeds yet, so their frames would move under the flight; decided 2026-12-14). Every later open flies, and
-    every close. A switch with no session to fly (nothing in view on both sides) fades too. **Reduce Motion** swaps the pages at once.
+    both pages laid out in one forced pass with the old one still on screen. Start: the fades, slides and rise. Landing: the panes that left are hidden
+    (`apply`), `onTerminalDidHide` runs (opening only) and the rise is taken off. A running switch owns the panes' visibility: layout passes only set frames.
+  - *Reduce Motion* swaps the pages at once. The shell animates a switch only with its `dashboardMotion` (the slide state and the list's scroller); without it (a fixture, a render) the switch is immediate.
   - *Cut short.* Esc (it leaves the page, which is a second toggle), a second toggle, a resize, a switch of session (`attachSession`) and Zen Mode land the running switch in its final state at once
-    (`MainSplitView.cutTransitionShort`; no layers left); a second toggle then starts the switch back from there. `PageTransition` (idle, preparing, flying, landed) owns these decisions and is tested;
-    `testPageFlight…` run a real shell on a headless window.
-  - *Not measured headless:* the Ghostty terminal's first frame on close (the terminal pane fades in under the flight; it must have drawn before) and the window server's cost.
+    (`MainSplitView.cutTransitionShort`); a second toggle then starts the switch back from there. `PageTransition` (idle, preparing, running, landed) owns these decisions and is tested;
+    `testPageSwitch…` run a real shell on a headless window (`PageSwitchRig`).
+  - *Not measured headless:* the Ghostty terminal's first frame on close (the terminal pane fades in; it must have drawn before) and the window server's cost.
 
 - **Leaving.** Only the user leaves: Esc (in the Artifacts panel Esc steps back first, below), the toggle, Focus Terminal, or a session switch (`attachSession`, so a row's jump and the
   session chords). The dock and tracker commands no longer leave (decided 2026-12-14): the header shows only what works on the page, and ⇧⌘W, ⇧⌘R, ⇧⌘[ and ⇧⌘] (the

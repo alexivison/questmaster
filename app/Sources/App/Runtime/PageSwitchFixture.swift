@@ -5,15 +5,15 @@ import QuestmasterCore
 import SwiftUI
 
 /// Dev-only: the real shell's page switch on a headless window, for the self-tests: a `MainSplitView` with the real tracker and Battle Report views
-/// on invented sessions, wired as `ShellWindowController` wires them (frame registries, flight bridge, the Battle Report syncing as it is about to
+/// on invented sessions, wired as `ShellWindowController` wires them (the page switch's dashboard motion, the Battle Report syncing as it is about to
 /// show), and the terminal and dock as plain stand-ins. It records the terminal hooks so a test can check when they ran.
 @MainActor
-final class PageFlightRig {
+final class PageSwitchRig {
     let window: HeadlessWindow
     let split = MainSplitView()
     let runtime: RuntimeStore
     let store: DashboardStore
-    let flightState = DashboardFlightState()
+    let slide = DashboardSlideState()
     let tracker: NSHostingView<TrackerRootView>
     let dashboard: DashboardHostingView
     let terminal = NSView()
@@ -24,22 +24,19 @@ final class PageFlightRig {
     init(sessionCount: Int = 15) throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
-        runtime = RuntimeStore(sourceLabel: "page-flight", currentTerminalSessionID: TrackerEventFixture.attachedID)
+        runtime = RuntimeStore(sourceLabel: "page-switch", currentTerminalSessionID: TrackerEventFixture.attachedID)
         runtime.apply(try TrackerEventCostBenchmark.decode(TrackerEventFixture.line(sessionCount: sessionCount)))
         store = DashboardStore(calendar: calendar)
-        let plates = TrackerPlateRegistry()
         let scroller = DashboardListScroller()
         let navigation = NavigationStore()
-        var trackerRoot = TrackerRootView(
+        let trackerRoot = TrackerRootView(
             store: runtime, navigation: navigation, page: split.pages.terminal,
             newSessionPresenter: NewSessionSheetPresenter(), destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
         )
-        trackerRoot.plateRegistry = plates
-        trackerRoot.flightState = flightState
         tracker = NSHostingView(rootView: trackerRoot)
         dashboard = DashboardHostingView(rootView: DashboardRootView(
             navigation: navigation, store: store, onJump: { _ in }, onOpenPullRequest: { _ in }, onFocusPage: {},
-            page: split.pages.dashboard, flight: flightState, scroller: scroller
+            page: split.pages.dashboard, slide: slide, scroller: scroller
         ))
         window = HeadlessWindow(size: size, scale: 2)
         for view in [terminal, dock] {
@@ -52,7 +49,7 @@ final class PageFlightRig {
         split.addArrangedSubview(terminal)
         split.addArrangedSubview(dock)
         split.setDashboard(dashboard)
-        split.flightBridge = PageFlightBridge(store: store, scroller: scroller, plates: plates, state: flightState)
+        split.dashboardMotion = PageSwitchDashboard(slide: slide, scroller: scroller)
         split.setDockVisible(true, animated: false)
         split.onDashboardWillShow = { [unowned self] in
             events.append("dashboard will show")
@@ -101,37 +98,6 @@ final class PageFlightRig {
             pump(seconds: 0.01)
         }
         return condition()
-    }
-
-    /// The window as Core Animation is showing it right now (the presentation layers, so a flight's in-between values), cropped to `rect` in points from
-    /// the top left, drawn at `scale` times the points. The recording for the review page takes these.
-    func captureFrame(rect: CGRect, scale: CGFloat) -> CGImage? {
-        guard let root = window.contentView, let layer = root.layer,
-              let context = CGContext(
-                data: nil, width: Int(rect.width * scale), height: Int(rect.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else { return nil }
-        context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: -rect.minX, y: -(root.bounds.height - rect.maxY))
-        (layer.presentation() ?? layer).render(in: context)
-        return context.makeImage()
-    }
-
-    var overlayLayerCount: Int {
-        overlayLayers.count
-    }
-
-    var overlayLayers: [CALayer] {
-        overlay?.layer?.sublayers ?? []
-    }
-
-    var overlay: PageFlightOverlayView? {
-        split.subviews.compactMap { $0 as? PageFlightOverlayView }.first
-    }
-
-    /// The legs of the flight that runs now.
-    var flightLegs: [FlightLeg] {
-        overlay?.legs ?? []
     }
 }
 #endif

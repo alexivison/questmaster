@@ -248,13 +248,9 @@ struct DashboardRowView: View, Equatable {
     /// always kept (an invisible line while there is no time), so a row's height and the positions in it are the same with or without it.
     private var portraitColumn: some View {
         VStack(spacing: DashboardLayout.turnTimeGap) {
-            DashboardFlightHeld(sessionID: row.id) {
-                // The page flight's probe sits in the portrait view itself and reports the circle its picture shows in. Only a master flies.
-                TrackerPortraitOnly(
-                    portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor, diameter: portraitDiameter,
-                    probe: isMaster ? scroller.map { TrackerPlateProbe(key: row.id, registry: $0.portraits) } : nil
-                )
-            }
+            TrackerPortraitOnly(
+                portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor, diameter: portraitDiameter
+            )
             TrackerElapsedTime(clock: drawn.clock) { time in
                 Text(time.isEmpty ? " " : time)
                     .font(AppFonts.dashboardChat.swiftUI)
@@ -548,9 +544,9 @@ struct DashboardRootView: View {
     let onFocusPage: () -> Void
     /// The Battle Report's own page: its live times stop while the terminal page shows.
     var page: PageVisibility = .alwaysShowing
-    /// What the page switch holds back and where the sidebar and pane stand (`DashboardFlightState`); nothing for a page built outside the shell.
-    var flight: DashboardFlightState?
-    /// The list's row frames, which the page switch flies the plates to; the list makes its own when none is given.
+    /// Where the sidebar and pane stand while the page switch runs (`DashboardSlideState`); nothing for a page built outside the shell.
+    var slide: DashboardSlideState?
+    /// The list's scroller, which the page switch reads the list's scroll view from (`PageRise`); the list makes its own when none is given.
     var scroller: DashboardListScroller?
 
     var body: some View {
@@ -564,7 +560,7 @@ struct DashboardRootView: View {
             )
         }
         .environment(\.pageVisibility, self.page)
-        .environment(\.dashboardFlight, flight)
+        .environment(\.dashboardSlide, slide)
     }
 
     private func page(sidebarShown: Bool, columnShown: Bool, listWidth: CGFloat) -> some View {

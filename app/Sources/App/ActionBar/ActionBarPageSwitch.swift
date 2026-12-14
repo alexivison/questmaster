@@ -46,7 +46,7 @@ struct ActionBarPageSwitch: View {
         }
         .overlay(track.strokeBorder(trackLook.border.color.swiftUI, lineWidth: 1).allowsHitTesting(false))
         .frame(width: CGFloat(measure.width(form: form)), height: ActionBarMetrics.switchHeight)
-        .animation(Motion.flightAnimation(.standard), value: selected)
+        .animation(Motion.snappyAnimation(.standard), value: selected)
     }
 }
 

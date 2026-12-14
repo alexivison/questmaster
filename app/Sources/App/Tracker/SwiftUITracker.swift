@@ -232,11 +232,6 @@ struct TrackerRootView: View {
     /// up when the page shows again (`runtimeChanged`).
     private let page: PageVisibility
 
-    /// Where the plates stand, for the page flight; nothing for a tracker built outside the shell.
-    var plateRegistry: TrackerPlateRegistry?
-    /// What the page flight holds back: a flying master's portrait on its plate. Nothing for a tracker built outside the shell.
-    var flightState: DashboardFlightState?
-
     private let keyboardBridge: TrackerKeyboardBridge?
     @ObservedObject private var newSessionPresenter: NewSessionSheetPresenter
     @ObservedObject private var destructiveConfirmationPresenter: DestructiveConfirmationPresenter
@@ -293,8 +288,6 @@ struct TrackerRootView: View {
         // Under the full-size-content titlebar, the safe area would lower the Tracker relative to the action bar.
         .ignoresSafeArea()
         .environment(\.pageVisibility, page)
-        .environment(\.trackerPlateRegistry, plateRegistry)
-        .environment(\.dashboardFlight, flightState)
         .background(TrackerKeyboardHandlerUpdater(
             bridge: keyboardBridge,
             onKeyDown: { handleKeyDown($0) },
@@ -1247,11 +1240,6 @@ struct TrackerNameplateBackground<Text: View>: View {
     var showsAttachedDot = false
     /// The session's health score; nil (no score) draws no pips.
     var healthScore: Double? = nil
-    /// The page flight's probe: set on a master's plate, it reports the circle the portrait's picture shows in (`TrackerPlateArtwork.pictureFrame`).
-    var portraitProbe: TrackerPlateProbe? = nil
-    /// The session whose picture the page flight holds back while it flies (`DashboardFlightHeld`), so the plate keeps no copy of it behind the layer. Set on
-    /// a master's plate; the disc's stroke, the ring and the plate stay and fade with the tracker.
-    var flightID: String? = nil
     let text: Text
 
     var body: some View {
@@ -1265,23 +1253,8 @@ struct TrackerNameplateBackground<Text: View>: View {
                 healthPips: healthScore.map { TrackerHealthPipsDraw(filled: TrackerHealthPips.filled(score: $0), startX: artwork.discEdge.boundingRect.maxX) }
             )
             .equatable()
-            if let flightID {
-                DashboardFlightHeld(sessionID: flightID) {
-                    TrackerPortraitDisc(artwork: artwork, portrait: portrait)
-                        .equatable()
-                }
-            } else {
-                TrackerPortraitDisc(artwork: artwork, portrait: portrait)
-                    .equatable()
-            }
-            if let portraitProbe {
-                // In the plate's own coordinates, where `TrackerPortraitDisc` draws the picture.
-                let picture = artwork.pictureFrame
-                portraitProbe
-                    .frame(width: picture.width, height: picture.height)
-                    .offset(x: picture.minX, y: picture.minY)
-                    .allowsHitTesting(false)
-            }
+            TrackerPortraitDisc(artwork: artwork, portrait: portrait)
+                .equatable()
             if let statusColor {
                 TrackerPortraitStatus(geometry: artwork.statusGeometry, color: statusColor, ring: ring, finishColor: finishColor)
             }
@@ -1313,8 +1286,6 @@ struct TrackerPortraitOnly: View {
     var diameter: CGFloat?
     /// Whether the agent's badge hangs on the disc (a worker's plate in the Battle Report's Workers section has none).
     var showsBadge = true
-    /// The page flight's probe: it reports the circle the picture shows in (`TrackerPlateArtwork.pictureFrame`, scaled with the art).
-    var probe: TrackerPlateProbe? = nil
 
     /// A master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`); a worker's are its plate's.
     private var artwork: TrackerPlateArtwork {
@@ -1339,13 +1310,6 @@ struct TrackerPortraitOnly: View {
             .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)
             .offset(x: -discFrame.minX * scale, y: -discFrame.minY * scale)
-            if let probe {
-                let picture = artwork.pictureFrame
-                probe
-                    .frame(width: picture.width * scale, height: picture.height * scale)
-                    .offset(x: (picture.minX - discFrame.minX) * scale, y: (picture.minY - discFrame.minY) * scale)
-                    .allowsHitTesting(false)
-            }
             if portrait == nil {
                 TrackerAgentMark(agent: agent, shortcutNumber: nil, diameter: side, logoSide: side * TrackerPlateDesign.logoShare)
             } else if showsBadge {
@@ -1637,7 +1601,6 @@ private struct TrackerSessionRowContent: View {
     let workers: [TrackerRenderedSession]
     let cast: TrackerSessionRow.CastRowState
 
-    @Environment(\.trackerPlateRegistry) private var plateRegistry
     private typealias Plate = TrackerMasterPlate
     private var session: TrackerSession { rendered.session }
     private var showsCircles: Bool { !workers.isEmpty }
@@ -1669,7 +1632,6 @@ private struct TrackerSessionRowContent: View {
             }
             if showsCircles {
                 TrackerWorkerSummaryRow(workers: workers)
-                    .background(TrackerPlateProbe(key: TrackerPlateRegistry.circlesKey(session.id), registry: plateRegistry))
                     .offset(x: Plate.circlesX, y: Plate.circlesY + castExtra)
             }
         }
@@ -1700,7 +1662,6 @@ private struct TrackerSessionRow: View, Equatable {
     var onSelect: (String) -> Void
     var onActivate: (TrackerSession) -> Void
     var onEditSession: (TrackerSession) -> Void
-    @Environment(\.trackerPlateRegistry) private var plateRegistry
 
     /// The cast row's state: what it shows, whether the row has opened for it, and whether the bar has faded in.
     struct CastRowState {
@@ -1759,8 +1720,6 @@ private struct TrackerSessionRow: View, Equatable {
                     portrait: portrait,
                     showsAttachedDot: showsAttachedDot,
                     healthScore: session.healthScore,
-                    portraitProbe: portrait == nil ? nil : TrackerPlateProbe(key: TrackerPlateRegistry.portraitKey(session.id), registry: plateRegistry),
-                    flightID: portrait == nil ? nil : session.id,
                     text: TrackerPlateText(
                         rendered: rendered,
                         projectName: projectName,
@@ -1791,7 +1750,6 @@ private struct TrackerSessionRow: View, Equatable {
                 onEditSession(session)
             }
         }
-        .background(TrackerPlateProbe(key: rendered.session.id, registry: plateRegistry))
         .id(session.id)
     }
 

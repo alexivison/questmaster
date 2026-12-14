@@ -14,8 +14,6 @@ import SwiftUI
 @MainActor
 final class DashboardListScroller {
     private var probes: [String: DashboardRowProbeView] = [:]
-    /// Where each master row's portrait is drawn, for the page flight: the probes sit in the portrait views themselves (`DashboardRowView.portraitColumn`).
-    let portraits = TrackerPlateRegistry()
     /// The group a jump brings into view, from its first row to its last, until the layout has settled.
     private var revealing: (first: String, last: String)?
     private var cursorID: String?
@@ -55,21 +53,9 @@ final class DashboardListScroller {
         return (Self.top(of: a, in: scroll) - origin, Self.top(of: b, in: scroll) + b.bounds.height - origin, scroll.contentView.bounds.height)
     }
 
-    /// The rows' frames in `view`'s coordinates, for the page flight: each row's probe, which covers the row's frame and what the panel leaves round it (a worker's inset, the room under a group's last worker).
-    func rowFrames(in view: NSView) -> [String: CGRect] {
-        probes.compactMapValues { probe in
-            probe.window == nil ? nil : probe.convert(probe.bounds, to: view)
-        }
-    }
-
-    /// The list's scroll view, nil while no row is laid out.
+    /// The list's scroll view, nil while no row is laid out: the layer the page switch's rise runs on (`PageRise`).
     var scrollView: NSScrollView? {
         probes.values.lazy.compactMap(\.enclosingScrollView).first
-    }
-
-    /// The list's visible rectangle in `view`'s coordinates, nil while no row is laid out.
-    func viewport(in view: NSView) -> CGRect? {
-        scrollView.map { $0.convert($0.bounds, to: view) }
     }
 
     func register(_ probe: DashboardRowProbeView) {

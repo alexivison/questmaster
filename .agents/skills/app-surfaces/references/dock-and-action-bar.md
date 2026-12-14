@@ -33,7 +33,7 @@
   between the groups; caffeinate `toggleGap` past them. **The buttons depend on the page** (decided 2026-12-14; Core `HeaderButtons.on`, tested): while the Battle Report shows the header carries only
   what works on it: the page switch, the tally, New Session, Quest Log, New Quest, Settings, Artifacts, the right column's toggle (`AppIcon.rightPanel`, ⇧⌘I) and caffeinate. The tracker toggle (leading end),
   Worker Log and Watcher are gone and come back in the terminal view. Artifacts there is the column's Artifacts panel (raised while the column shows it), not the dock's. A button that leaves or arrives
-  fades over `standard`, and what stays and moves over (the page switch to the leading end, the groups) travels on the flight easing over the same step, as the page switch's pill does; Reduce Motion
+  fades over `standard`, and what stays and moves over (the page switch to the leading end, the groups) travels on the Snappy easing over the same step, as the page switch's pill does; Reduce Motion
   skips both. The labelled form's room (`ActionBarMetrics.contentBesideSwitch(on:)`) is per page: the page has no tracker toggle and a shorter trailing group. A button and its chord never disagree: a
   chord of a covered surface (⇧⌘W, ⇧⌘R, ⇧⌘[, ⇧⌘], ⌘\, the dock width chords) does nothing on the page and its menu item is disabled (`PageChordPolicy`). Its glyphs are `AppIcon`s, 25pt (`ActionBarMetrics.iconSide`). A raised button (its look is active or
   on: the tracker shown, a dock panel shown, caffeinate on) is an `item` tile with a `line` border and draws the filled drawing;
@@ -47,8 +47,8 @@
   hairline, the two pages in it as segments, and the selected page's pill (the raised look: `item` fill, `line` border) under it. The labelled form shows
   `Terminal` and `Battle Report` in `AppFonts.chat`, each `switchLabelPadding` (15) in from its segment's edge, so the segments differ in width and the pill
   changes width as it slides; the selected name is `textSelected` and bold, the other `textMeta`, lit to `textSelected` under the pointer. The pill slides
-  once on selection, over `standard` on the flight easing (`Motion.flightAnimation`; nothing under Reduce Motion). A click on the page already showing
-  does nothing, a click on the other is the ⇧⌘B toggle, which runs the page transition (`dashboard.md`: plates fly into rows; the pill slide rides the same 180 ms). **The width threshold comes from the content, not a guess:** the App measures the two names in the font in use
+  once on selection, over `standard` on the Snappy easing (`Motion.snappyAnimation`; nothing under Reduce Motion). A click on the page already showing
+  does nothing, a click on the other is the ⇧⌘B toggle, which runs the page transition (`dashboard.md`: a fade with slides; the pill slide rides the same 180 ms). **The width threshold comes from the content, not a guess:** the App measures the two names in the font in use
   and Core takes the labelled form when the header is at least `ActionBarMetrics.contentBesideSwitch(on:)` (the end insets, the page's leading toggle and trailing buttons
   and the gaps; the Terminal's is 385) plus the labelled switch wide, else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
   `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the

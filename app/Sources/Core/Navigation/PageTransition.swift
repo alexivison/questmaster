@@ -4,11 +4,8 @@ import Foundation
 public enum PageSwitchStyle: Equatable, Sendable {
     /// The pages swap at once: Reduce Motion.
     case instant
-    /// The old page fades out and the new one in, and nothing flies: the first time the Battle Report opens after launch (the rows have no feeds
-    /// yet, so their frames would move under the flight), or a switch with no session to fly.
+    /// The old page fades out and the new one in, while the sidebar and pane slide in and the list rises.
     case fade
-    /// The masters' portraits fly from their plates into their rows, or back, and the list rises or sinks.
-    case flight
 }
 
 /// What the shell does with a request to show a page.
@@ -20,21 +17,18 @@ public enum PageSwitchRequest: Equatable, Sendable {
     case landThenStart(PageSwitchStyle)
 }
 
-/// The page switch's state machine: idle, preparing (the target page laid out under the old one, the flight being planned), flying (the layers
-/// run) and landed (the flight is over and the page is in its final state, a step before idle). The shell asks it what to do and tells it what
-/// happened; it owns the decisions (which style, what a request means mid-flight, what interrupts) so they are tested, and the shell owns the
-/// views.
+/// The page switch's state machine: idle, preparing (the target page laid out under the old one), running (the fades, slides and rise play) and
+/// landed (the switch is over and the page is in its final state, a step before idle). The shell asks it what to do and tells it what happened; it
+/// owns the decisions (which style, what a request means mid-switch, what interrupts) so they are tested, and the shell owns the views.
 public struct PageTransition: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
         case idle
         case preparing(ShellPage)
-        case flying(ShellPage)
+        case running(ShellPage)
         case landed(ShellPage)
     }
 
     public private(set) var phase: Phase = .idle
-    /// The Battle Report has opened at least once since launch.
-    public private(set) var hasOpenedPage = false
 
     public init() {}
 
@@ -42,48 +36,36 @@ public struct PageTransition: Equatable, Sendable {
     public var target: ShellPage? {
         switch phase {
         case .idle: nil
-        case .preparing(let page), .flying(let page), .landed(let page): page
+        case .preparing(let page), .running(let page), .landed(let page): page
         }
     }
 
     public var isRunning: Bool {
         switch phase {
-        case .preparing, .flying: true
+        case .preparing, .running: true
         case .idle, .landed: false
         }
     }
 
     /// A request to show `page` while `shown` is the page the shell is on (the target of a running switch, else the page on screen).
-    public mutating func request(_ page: ShellPage, shown: ShellPage, reduceMotion: Bool) -> PageSwitchRequest {
+    public func request(_ page: ShellPage, shown: ShellPage, reduceMotion: Bool) -> PageSwitchRequest {
         guard page != shown else { return .ignored }
-        let style = Self.style(to: page, reduceMotion: reduceMotion, hasOpenedPage: hasOpenedPage)
+        let style: PageSwitchStyle = reduceMotion ? .instant : .fade
         return isRunning ? .landThenStart(style) : .start(style)
-    }
-
-    private static func style(to page: ShellPage, reduceMotion: Bool, hasOpenedPage: Bool) -> PageSwitchStyle {
-        if reduceMotion { return .instant }
-        if page == .dashboard && !hasOpenedPage { return .fade }
-        return .flight
     }
 
     /// The switch to `page` has begun laying out its target.
     public mutating func began(to page: ShellPage) {
         phase = .preparing(page)
-        if page == .dashboard { hasOpenedPage = true }
     }
 
-    /// The legs are planned: a flight with none to fly plays as a fade.
-    public func style(afterPlanning legs: Int, was style: PageSwitchStyle) -> PageSwitchStyle {
-        style == .flight && legs == 0 ? .fade : style
-    }
-
-    /// The layers (or the fades) are running.
-    public mutating func tookOff() {
+    /// The fades, slides and rise are running.
+    public mutating func started() {
         guard case .preparing(let page) = phase else { return }
-        phase = .flying(page)
+        phase = .running(page)
     }
 
-    /// The flight ran its course, or was cut short: the page is in its final state.
+    /// The switch ran its course, or was cut short: the page is in its final state.
     public mutating func landed() {
         guard let page = target else { return }
         phase = .landed(page)
