@@ -202,7 +202,7 @@ struct DashboardSidebarView: View, Equatable {
                     DashboardSectionHeader(title: "Projects", trailing: "\(sidebar.projects.count)")
                     ForEach(sidebar.projects) { row in
                         DashboardProjectRowView(
-                            row: row, isActive: filter == row.id, isCursor: cursor == .project(row.id), areaFocused: focused,
+                            row: row, isActive: filter.contains(row.id), isCursor: cursor == .project(row.id), areaFocused: focused,
                             onClick: { click(.project(row.id), count: 1) }
                         )
                         .equatable()

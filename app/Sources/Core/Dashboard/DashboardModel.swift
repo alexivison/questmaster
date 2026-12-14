@@ -215,9 +215,9 @@ public struct DashboardPage: Equatable {
 
     public var isEmpty: Bool { groups.isEmpty }
 
-    /// The page of one project: the groups whose master lives in it (`TrackerSession.repoIdentity`, a listed project's id), workers with them.
-    public func filtered(toProject projectID: String) -> DashboardPage {
-        DashboardPage(groups: groups.filter { $0.master.session.repoIdentity == projectID })
+    /// The page of some projects: the groups whose master lives in one of them (`TrackerSession.repoIdentity`, a listed project's id), workers with them.
+    public func filtered(toProjects projectIDs: Set<String>) -> DashboardPage {
+        DashboardPage(groups: groups.filter { projectIDs.contains($0.master.session.repoIdentity) })
     }
 
     public var masterIDs: [String] { groups.map(\.id) }
