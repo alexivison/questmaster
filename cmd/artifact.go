@@ -44,6 +44,7 @@ func newArtifactAddCmd(store *state.Store, client *tmux.Client, sessionFlag *str
 			if err != nil {
 				return err
 			}
+			sessionID = artifactOwnerSession(store, sessionID)
 			root := artifactStateRoot(store)
 			artifacts, err := state.LoadArtifactsGlobal(root)
 			if err != nil {
@@ -209,6 +210,23 @@ func resolveArtifactSession(ctx context.Context, client *tmux.Client, sessionFla
 		return name, nil
 	}
 	return discoverSession(ctx, client)
+}
+
+// artifactOwnerSession returns the session an artifact is linked to: a worker's
+// master, never the worker, so the user finds it where they are talking and it
+// outlives the worker. Any other session, or an unreadable manifest, is itself.
+func artifactOwnerSession(store *state.Store, sessionID string) string {
+	if store == nil || sessionID == "" {
+		return sessionID
+	}
+	m, err := store.Read(sessionID)
+	if err != nil {
+		return sessionID
+	}
+	if parent := m.ExtraString("parent_session"); parent != "" && state.IsValidSessionID(parent) {
+		return parent
+	}
+	return sessionID
 }
 
 func resolveArtifactScopeContext(ctx context.Context, client *tmux.Client, store *state.Store, sessionFlag, scope string) (string, string, error) {
