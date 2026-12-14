@@ -35,6 +35,7 @@ final class PageFlightRig {
             newSessionPresenter: NewSessionSheetPresenter(), destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
         )
         trackerRoot.plateRegistry = plates
+        trackerRoot.flightState = flightState
         tracker = NSHostingView(rootView: trackerRoot)
         dashboard = DashboardHostingView(rootView: DashboardRootView(
             navigation: navigation, store: store, onJump: { _ in }, onOpenPullRequest: { _ in }, onFocusPage: {},

@@ -390,6 +390,7 @@ enum LogicSelfTests {
         ("testPageFlightCutShortLandsAtOnceAndASecondToggleReverses", testPageFlightCutShortLandsAtOnceAndASecondToggleReverses),
         ("testPageFlightSkipsUnderReduceMotion", testPageFlightSkipsUnderReduceMotion),
         ("testPageFlightSamplesRunFromTheDepartureCircleToTheLandingOne", testPageFlightSamplesRunFromTheDepartureCircleToTheLandingOne),
+        ("testPageFlightHoldsTheTrackersPortraitOnOpenOnly", testPageFlightHoldsTheTrackersPortraitOnOpenOnly),
         ("testPageFlightDrawsPortraitsOnlyAndTheListRises", testPageFlightDrawsPortraitsOnlyAndTheListRises),
         ("testPageFlightRunsNoRowOrPlateBodyDuringTheFlight", testPageFlightRunsNoRowOrPlateBodyDuringTheFlight),
         ("testPageFlightFadesLeaveNothingOnTheLayersOnceLanded", testPageFlightFadesLeaveNothingOnTheLayersOnceLanded),
@@ -13340,6 +13341,81 @@ enum LogicSelfTests {
     private static func presentedFirst(_ samples: [[String: Any]], _ index: Int) -> CGRect? {
         guard let layers = samples.first?["layers"] as? [[String: Any]], let rect = layers[index]["rect"] as? [Double], rect.count == 4 else { return nil }
         return CGRect(x: rect[0], y: rect[1], width: rect[2], height: rect[3])
+    }
+
+    /// On open the tracker's own copy of a flying master's picture is held back, so no fading copy stays behind on the plate while the layer leaves it: a
+    /// plate whose session is held draws no picture in the middle of its disc (and draws it again when the hold is released), the plate and the stroke stay;
+    /// a session that is not held draws its picture. A real plate takes the id of its session. On close the tracker stays at alpha 0 until it lands, so it
+    /// needs no hold.
+    @MainActor
+    private static func testPageFlightHoldsTheTrackersPortraitOnOpenOnly() throws {
+        let state = DashboardFlightState()
+        let plate = TrackerNameplateBackground(
+            artwork: TrackerMasterPlate.artwork, rowHeight: TrackerMasterPlate.canvasSize.height, color: AppPalette.accent, showsCursor: false,
+            isRecoloring: false, statusColor: nil, ring: .none, portrait: .master(.wizard), flightID: "qm-held", text: EmptyView()
+        )
+        .environment(\.dashboardFlight, state)
+        .frame(width: TrackerMasterPlate.artwork.plateWidth, height: TrackerMasterPlate.canvasSize.height)
+        let hosting = NSHostingView(rootView: plate)
+        let size = CGSize(width: TrackerMasterPlate.artwork.plateWidth, height: TrackerMasterPlate.canvasSize.height)
+        let window = HeadlessWindow(size: size, scale: 2)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        window.contentView = hosting
+        window.show()
+        defer { window.close() }
+
+        /// The middle of the disc (inside the ring), as bytes.
+        func middle() throws -> [UInt8] {
+            try pumpOneMainRunLoopTurn()
+            hosting.layoutSubtreeIfNeeded()
+            guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { throw TestFailure("no bitmap") }
+            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+            let centre = TrackerMasterPlate.portraitCenter
+            let scale = CGFloat(bitmap.pixelsWide) / size.width
+            var bytes: [UInt8] = []
+            for y in Int((centre.y - 10) * scale)..<Int((centre.y + 10) * scale) {
+                for x in Int((centre.x - 10) * scale)..<Int((centre.x + 10) * scale) {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                    bytes += [UInt8(color.redComponent * 255), UInt8(color.greenComponent * 255), UInt8(color.blueComponent * 255)]
+                }
+            }
+            return bytes
+        }
+        func differences(_ a: [UInt8], _ b: [UInt8]) -> Int { zip(a, b).filter { abs(Int($0) - Int($1)) > 8 }.count }
+
+        let shown = try middle()
+        state.held = ["qm-someone-else"]
+        try expect(differences(shown, try middle()) == 0, "a hold on another session changes nothing on the plate")
+        state.held = ["qm-held"]
+        let held = try middle()
+        try expect(differences(shown, held) > shown.count / 2, "a held session's plate draws no picture in the middle of its disc, \(differences(shown, held)) of \(shown.count) values changed")
+        state.held = []
+        try expect(differences(shown, try middle()) == 0, "releasing the hold draws the picture again")
+
+        // The tracker's own master plates take their session's id: holding a master in the shell's flight state clears the picture on its real plate.
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the open lands")
+        rig.split.show(.terminal)
+        try expect(rig.pump(until: { rig.dashboard.isHidden }), "the close lands")
+        guard let bridge = rig.split.flightBridge, let master = rig.store.page.groups.first?.master.id else { throw TestFailure("the rig has no master or bridge") }
+        try expect(rig.pump(until: { bridge.plates.frames(in: rig.split)[TrackerPlateRegistry.portraitKey(master)] != nil }), "the master's plate reports its picture")
+        guard let circle = bridge.plates.frames(in: rig.split)[TrackerPlateRegistry.portraitKey(master)] else { throw TestFailure("no picture circle") }
+        let inner = circle.insetBy(dx: circle.width / 4, dy: circle.height / 4)
+        let crop = CGRect(x: inner.minX, y: rig.size.height - inner.maxY, width: inner.width, height: inner.height)
+        func plateMiddle() throws -> [UInt8] {
+            rig.pump(seconds: 0.1)
+            guard let image = rig.captureFrame(rect: crop, scale: 2), let data = image.dataProvider?.data as Data? else { throw TestFailure("no capture") }
+            return [UInt8](data)
+        }
+        let before = try plateMiddle()
+        try expect(differences(before, try plateMiddle()) == 0, "the real plate's picture is steady while nothing is held")
+        rig.flightState.held = [master]
+        let during = try plateMiddle()
+        try expect(differences(before, during) > before.count / 4, "a held master's real plate draws no picture, \(differences(before, during)) of \(before.count) values changed")
+        rig.flightState.held = []
+        try expect(differences(before, try plateMiddle()) == 0, "releasing the hold draws the real plate's picture again")
     }
 
     /// What a flight draws is portraits only, and the list rises: every layer is a picture clipped to a circle (no box, no border, no fill), each

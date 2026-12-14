@@ -234,6 +234,8 @@ struct TrackerRootView: View {
 
     /// Where the plates stand, for the page flight; nothing for a tracker built outside the shell.
     var plateRegistry: TrackerPlateRegistry?
+    /// What the page flight holds back: a flying master's portrait on its plate. Nothing for a tracker built outside the shell.
+    var flightState: DashboardFlightState?
 
     private let keyboardBridge: TrackerKeyboardBridge?
     @ObservedObject private var newSessionPresenter: NewSessionSheetPresenter
@@ -292,6 +294,7 @@ struct TrackerRootView: View {
         .ignoresSafeArea()
         .environment(\.pageVisibility, page)
         .environment(\.trackerPlateRegistry, plateRegistry)
+        .environment(\.dashboardFlight, flightState)
         .background(TrackerKeyboardHandlerUpdater(
             bridge: keyboardBridge,
             onKeyDown: { handleKeyDown($0) },
@@ -1246,6 +1249,9 @@ struct TrackerNameplateBackground<Text: View>: View {
     var healthScore: Double? = nil
     /// The page flight's probe: set on a master's plate, it reports the circle the portrait's picture shows in (`TrackerPlateArtwork.pictureFrame`).
     var portraitProbe: TrackerPlateProbe? = nil
+    /// The session whose picture the page flight holds back while it flies (`DashboardFlightHeld`), so the plate keeps no copy of it behind the layer. Set on
+    /// a master's plate; the disc's stroke, the ring and the plate stay and fade with the tracker.
+    var flightID: String? = nil
     let text: Text
 
     var body: some View {
@@ -1259,8 +1265,15 @@ struct TrackerNameplateBackground<Text: View>: View {
                 healthPips: healthScore.map { TrackerHealthPipsDraw(filled: TrackerHealthPips.filled(score: $0), startX: artwork.discEdge.boundingRect.maxX) }
             )
             .equatable()
-            TrackerPortraitDisc(artwork: artwork, portrait: portrait)
-                .equatable()
+            if let flightID {
+                DashboardFlightHeld(sessionID: flightID) {
+                    TrackerPortraitDisc(artwork: artwork, portrait: portrait)
+                        .equatable()
+                }
+            } else {
+                TrackerPortraitDisc(artwork: artwork, portrait: portrait)
+                    .equatable()
+            }
             if let portraitProbe {
                 // In the plate's own coordinates, where `TrackerPortraitDisc` draws the picture.
                 let picture = artwork.pictureFrame
@@ -1747,6 +1760,7 @@ private struct TrackerSessionRow: View, Equatable {
                     showsAttachedDot: showsAttachedDot,
                     healthScore: session.healthScore,
                     portraitProbe: portrait == nil ? nil : TrackerPlateProbe(key: TrackerPlateRegistry.portraitKey(session.id), registry: plateRegistry),
+                    flightID: portrait == nil ? nil : session.id,
                     text: TrackerPlateText(
                         rendered: rendered,
                         projectName: projectName,

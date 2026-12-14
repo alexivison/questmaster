@@ -49,7 +49,10 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     The self-test compares every leg's ends with the probes at takeoff and again once landed, within half a point.
   - *No double image.* The page draws its own portraits at their final places, so while a flight runs a flying master's is held invisible
     (`DashboardFlightHeld`, a leaf view reading `DashboardFlightState.held`, so a row's own body and its `Equatable` check never run for it). The group panels are
-    not held: they rise with the list. The tracker's plate keeps its portrait while the page fades it out, so a portrait lifts off a plate that fades behind it.
+    not held: they rise with the list. On open the tracker's plate holds its own picture the same way (the disc inside `TrackerNameplateBackground`, wrapped in
+    `DashboardFlightHeld` with the session's id, reading the same `DashboardFlightState` through `TrackerRootView.flightState`), so the layer lifts off an empty
+    disc and no faded copy stays on the plate while the tracker fades out; the plate and its stroke stay. On close the tracker is at alpha 0 until the flight lands,
+    so it holds nothing then.
     Landing releases the hold with the layers' pictures exactly over the page's, then the layers fade out over `fast`, so the ring and stroke do not appear
     with a jump.
   - *Two phases.* Prepare: `pages.show`, `onDashboardWillShow` (the app syncs the page, so its rows exist; closing it is `onTerminalWillShow` first, so the terminal is un-occluded and has drawn),
