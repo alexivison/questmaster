@@ -75,7 +75,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             navigation: navigation,
             store: dashboardStore,
             onJump: { [weak self] in self?.attachSession($0) },
-            onOpenQuest: { [weak self] in self?.openQuestLog(revealing: $0) },
+            onEditQuest: { [weak self] in self?.editQuest(id: $0) },
             onSessionAction: { [weak self] in self?.runSessionAction($0, sessionID: $1) ?? false },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
             onOpenArtifact: { [weak self] in self?.openArtifactFromDock($0) },
@@ -600,8 +600,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             toggleDashboard()
         case .jump(let sessionID):
             attachSession(sessionID)
-        case .openQuest(let questID):
-            openQuestLog(revealing: questID)
+        case .editQuest(let questID):
+            editQuest(id: questID)
         }
     }
 
@@ -960,17 +960,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             return
         }
         syncQuestLog()
-        presentQuestLog()
-    }
-
-    /// Opens the Quest Log on a quest of the Battle Report's sidebar: the filter is cleared and the All tab picked so the row shows.
-    private func openQuestLog(revealing questID: String) {
-        guard modalCommandRoute(.toggleQuestLog) != .ignored, !questLogStore.isOpen else {
-            return
-        }
-        questLogFilter.clear()
-        syncQuestLog()
-        questLogStore.reveal(questID)
         presentQuestLog()
     }
 
@@ -1567,6 +1556,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             )
         } catch {
             errorPresenter.showTransientError(error.localizedDescription)
+        }
+    }
+
+    /// A quest of the Battle Report's sidebar: its edit form opens as the sheet over the page, which stays open underneath.
+    private func editQuest(id: String) {
+        if let quest = runtimeStore.snapshot.tracker.quests.first(where: { $0.id == id }) {
+            editQuest(quest)
         }
     }
 

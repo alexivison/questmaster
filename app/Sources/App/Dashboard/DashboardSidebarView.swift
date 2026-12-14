@@ -29,16 +29,16 @@ struct DashboardProjectRowView: View, Equatable {
             RoundedRectangle(cornerRadius: DashboardLayout.projectBarWidth / 2)
                 .fill(barColor)
                 .frame(width: DashboardLayout.projectBarWidth, height: DashboardLayout.projectBarHeight)
-            // The active filter is the selected look's bold `textSelected`; any other row keeps its own text, cursor or not.
+            // The name is `textSelected` at rest (the v6 design); the active filter is the selected look's bold, cursor or not.
             Text(row.name)
                 .font((look.bold ? AppFonts.chatName : AppFonts.chat).swiftUI)
-                .foregroundStyle((look.bold ? look.text.color : AppPalette.textBody).swiftUI)
+                .foregroundStyle(AppPalette.text.swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
             Text("\(row.masterCount)")
                 .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(AppPalette.muted.swiftUI)
+                .foregroundStyle(AppPalette.textMeta.swiftUI)
                 .fixedSize()
         }
         .padding(.horizontal, Space.item)
@@ -57,7 +57,7 @@ struct DashboardProjectRowView: View, Equatable {
     }
 }
 
-/// An Attention row: the master's small class portrait in a ring coloured by why it is here, its title, and the reason as a state tag under
+/// An Attention row: the master's small class portrait with a ring on its edge coloured by why it is here, its title, and the reason as a state tag under
 /// it. A click selects the master in the list and the pane; a double click jumps to it.
 struct DashboardAttentionRowView: View, Equatable {
     let row: DashboardAttentionRow
@@ -102,17 +102,17 @@ struct DashboardAttentionRowView: View, Equatable {
 
     private func ring(_ color: NSColor) -> some View {
         ZStack {
-            Circle().strokeBorder(color.swiftUI, lineWidth: DashboardLayout.attentionRingWidth)
             if let portrait = row.portrait {
-                SessionPortraitDisc(portrait: portrait, diameter: DashboardLayout.attentionDiscDiameter)
+                SessionPortraitDisc(portrait: portrait, diameter: DashboardLayout.attentionPortraitDiameter)
             }
+            Circle().strokeBorder(color.swiftUI, lineWidth: DashboardLayout.attentionRingWidth)
         }
-        .frame(width: DashboardLayout.attentionRingDiameter, height: DashboardLayout.attentionRingDiameter)
+        .frame(width: DashboardLayout.attentionPortraitDiameter, height: DashboardLayout.attentionPortraitDiameter)
     }
 }
 
-/// An Unrated Quests row: a short bar in the quest's project colour, its title and its age at the right, like a project's row. A click opens
-/// the Quest Log on the quest.
+/// An Unrated Quests row: the quest scroll in the quest's project colour, its title and its age at the right. A click opens
+/// the quest's edit form, over the page.
 struct DashboardQuestRowView: View, Equatable {
     let row: DashboardQuestRow
     let isCursor: Bool
@@ -124,24 +124,29 @@ struct DashboardQuestRowView: View, Equatable {
         lhs.row == rhs.row && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused && lhs.previewHovered == rhs.previewHovered
     }
 
-    private var barColor: Color {
-        (AppPalette.displayColor(row.color).map(TrackerNameplateColor.barLightness) ?? AppPalette.muted).swiftUI
+    /// The project's colour as its bar draws it; a quest with no listed project keeps the body text's.
+    private var iconColor: NSColor {
+        AppPalette.displayColor(row.color).map(TrackerNameplateColor.barLightness) ?? AppPalette.textBody
     }
 
     var body: some View {
         HStack(spacing: Space.item) {
-            RoundedRectangle(cornerRadius: DashboardLayout.projectBarWidth / 2)
-                .fill(barColor)
-                .frame(width: DashboardLayout.projectBarWidth, height: DashboardLayout.projectBarHeight)
+            Group {
+                if let image = AppIcon.questLogScroll.image(glyphSide: DashboardLayout.questIconSide, tint: iconColor) {
+                    Image(nsImage: image)
+                }
+            }
+            .frame(width: DashboardLayout.questIconColumn)
+            .accessibilityHidden(true)
             Text(row.title)
                 .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .foregroundStyle(AppPalette.text.swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
             Text(row.age)
                 .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(AppPalette.muted.swiftUI)
+                .foregroundStyle(AppPalette.textMeta.swiftUI)
                 .fixedSize()
         }
         .padding(.horizontal, Space.item)
@@ -184,7 +189,7 @@ struct DashboardSidebarView: View, Equatable {
     let store: DashboardStore
     let navigation: NavigationStore
     let onJump: (String) -> Void
-    var onOpenQuest: (String) -> Void = { _ in }
+    var onEditQuest: (String) -> Void = { _ in }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.store === rhs.store && lhs.navigation === rhs.navigation
@@ -199,7 +204,9 @@ struct DashboardSidebarView: View, Equatable {
         ScrollViewReader { proxy in
             ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
                 VStack(alignment: .leading, spacing: DashboardLayout.sidebarSpacing) {
-                    DashboardSectionHeader(title: "Projects", trailing: "\(sidebar.projects.count)")
+                    if sidebar.showsProjects {
+                        DashboardSectionHeader(title: "Projects", trailing: "\(sidebar.projects.count)", titleColor: AppPalette.textBody)
+                    }
                     ForEach(sidebar.projects) { row in
                         DashboardProjectRowView(
                             row: row, isActive: filter.contains(row.id), isCursor: cursor == .project(row.id), areaFocused: focused,
@@ -209,7 +216,7 @@ struct DashboardSidebarView: View, Equatable {
                         .id(DashboardSidebarStop.project(row.id))
                     }
                     if sidebar.showsAttention {
-                        DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)")
+                        DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)", titleColor: AppPalette.textBody)
                     }
                     ForEach(sidebar.attention) { row in
                         DashboardAttentionRowView(
@@ -219,7 +226,7 @@ struct DashboardSidebarView: View, Equatable {
                         .id(DashboardSidebarStop.attention(row.id))
                     }
                     if sidebar.showsUnrated {
-                        DashboardSectionHeader(title: "Unrated Quests", trailing: "\(sidebar.unratedTotal)")
+                        DashboardSectionHeader(title: "Unrated Quests", trailing: "\(sidebar.unratedTotal)", titleColor: AppPalette.textBody)
                     }
                     ForEach(sidebar.unrated) { row in
                         DashboardQuestRowView(
@@ -243,7 +250,7 @@ struct DashboardSidebarView: View, Equatable {
     private func click(_ stop: DashboardSidebarStop, count: Int) {
         switch store.clickSidebar(stop, count: count) {
         case .jump(let id): onJump(id)
-        case .openQuest(let id): onOpenQuest(id)
+        case .editQuest(let id): onEditQuest(id)
         default: break
         }
     }

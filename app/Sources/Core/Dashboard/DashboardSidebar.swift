@@ -87,7 +87,7 @@ public enum DashboardSidebarStop: Hashable, Sendable {
     case quest(String)
 }
 
-/// The Battle Report's left sidebar, as the user sees it: the projects in the order Settings keeps them, each with its live masters, and
+/// The Battle Report's left sidebar, as the user sees it: the projects in the order Settings keeps them that have a live master, each with its count, and
 /// the Attention list (`NeedsYou`) and the unrated quests. Pure data, derived on every runtime update and assigned only when it changed.
 public struct DashboardSidebar: Equatable {
     public var projects: [DashboardProjectRow]
@@ -109,6 +109,9 @@ public struct DashboardSidebar: Equatable {
         self.unratedTotal = unratedTotal ?? unrated.count
     }
 
+    /// Whether the Projects section draws at all: with no project holding a session the header and the section are left out (decided 2026-12-14).
+    public var showsProjects: Bool { !projects.isEmpty }
+
     /// Whether the Attention section draws at all: with nothing in it the header and the section are left out (decided 2026-12-11).
     public var showsAttention: Bool { !attention.isEmpty }
 
@@ -120,7 +123,7 @@ public struct DashboardSidebar: Equatable {
         projects.map { .project($0.id) } + attention.map { .attention($0.id) } + unrated.map { .quest($0.id) }
     }
 
-    /// `projects` is the listed projects in the user's order (a hidden one is not in it); `needsYou` is `NeedsYou.items` for `sessions`.
+    /// `projects` is the listed projects in the user's order (a hidden one is not in it); one with no live master is left out. `needsYou` is `NeedsYou.items` for `sessions`.
     /// `quests` are all the quests; the unrated ones (no size and no type) follow `projectFilter` (a set of project ids, empty for none) as the list does, oldest first.
     public static func make(
         projects: [TrackerProject], sessions: [TrackerSession], needsYou: [NeedsYouItem],
@@ -136,7 +139,9 @@ public struct DashboardSidebar: Equatable {
             }
             counts[session.repoIdentity, default: 0] += 1
         }
-        let rows = projects.map { DashboardProjectRow(id: $0.id, name: $0.name, color: $0.color, masterCount: counts[$0.id] ?? 0) }
+        let rows = projects.compactMap { project in
+            counts[project.id].map { DashboardProjectRow(id: project.id, name: project.name, color: project.color, masterCount: $0) }
+        }
         let attention = needsYou.compactMap { item -> DashboardAttentionRow? in
             guard let session = byID[item.sessionID] else {
                 return nil
