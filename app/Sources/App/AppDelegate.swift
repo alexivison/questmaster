@@ -357,6 +357,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onHideTracker = { [weak self] in self?.hideTracker() }
         handles.actionBar.onToggleDashboard = { [weak self] in self?.toggleDashboard() }
         handles.actionBar.dashboard = dashboardStore
+        handles.splitView.onDashboardWillShow = { [weak self] in self?.syncDashboard() }
         handles.dashboardHosting.onPress = { [weak self] press in self?.handleDashboardPress(press) }
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.showArtifactListFromDock() }
         handles.actionBar.onOpenQuests = { [weak self] in self?.toggleQuestLog() }
@@ -765,7 +766,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         guard shellHandles != nil, let sessionCoordinator else {
             return
         }
-        // Switching to a session, from the Dashboard's rows or a chord, leaves the page for the terminal.
+        // A switch of session cuts a running page switch short; then it leaves the page for the terminal, from the Dashboard's rows or a chord.
+        focusCoordinator.cutTransitionShort()
         leaveDashboard()
         let rows = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
         guard let session = TrackerActivationTarget.session(openedID: sessionID, selectedID: nil, sessions: rows) else {

@@ -10,6 +10,8 @@ import SwiftUI
 enum DashboardLayout {
     /// The page's margin to the window's edges, and the gap between the list and the pane.
     static let inset = Space.section
+    /// How far out the sidebar and the pane stand at the start of the page's arrival (and the end of its leaving), towards their own edges.
+    static let entranceDistance = Space.section
     static let columnGap = Space.section
 
     /// A group's panel padding, which is also the gap between the rows of a group.

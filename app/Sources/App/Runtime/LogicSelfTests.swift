@@ -386,6 +386,10 @@ enum LogicSelfTests {
         ("testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected", testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected),
         ("testDashboardWorkerLogWrapsAtItsColumn", testDashboardWorkerLogWrapsAtItsColumn),
         ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
+        ("testPageFlightOpensAsAFadeThenFliesAndLandsInTheFinalState", testPageFlightOpensAsAFadeThenFliesAndLandsInTheFinalState),
+        ("testPageFlightCutShortLandsAtOnceAndASecondToggleReverses", testPageFlightCutShortLandsAtOnceAndASecondToggleReverses),
+        ("testPageFlightSkipsUnderReduceMotion", testPageFlightSkipsUnderReduceMotion),
+        ("testPageFlightFramesComeFromTheProbesAndLandOnTheirParts", testPageFlightFramesComeFromTheProbesAndLandOnTheirParts),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
         ("testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView", testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView),
         ("testWorkerLogFilterFollowsTheBottomPanelsKeys", testWorkerLogFilterFollowsTheBottomPanelsKeys),
@@ -13067,6 +13071,127 @@ enum LogicSelfTests {
         try expect(!terminal.isHidden && dashboard.isHidden, "the terminal page should show again")
         try expect(terminal.frame == terminalFrame, "the terminal pane should be where it was, got \(terminal.frame) for \(terminalFrame)")
         try expect(events == ["did hide, pane hidden: true", "will show, pane hidden: true"], "the hooks should wrap the switch in order, once each, got \(events)")
+    }
+
+    /// The first open after launch is a plain fade (no layers); later opens and every close fly: the layers stand over the pages while the old one is
+    /// still on screen, `onTerminalDidHide` runs only at landing, and landing hides the panes that left, releases the hold and takes the layers away.
+    /// Closing, the terminal is told it will show before its pane is unhidden.
+    @MainActor
+    private static func testPageFlightOpensAsAFadeThenFliesAndLandsInTheFinalState() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        let dashboard = rig.dashboard, tracker = rig.tracker
+
+        rig.split.show(.dashboard)
+        try expect(rig.overlayLayerCount == 0, "the first open is a fade: no layers, got \(rig.overlayLayerCount)")
+        try expect(!dashboard.isHidden && !tracker.isHidden, "the new page shows and the old one has not been hidden yet")
+        try expect(!rig.events.contains { $0.hasPrefix("terminal did hide") }, "the terminal is not told it is hidden before the fade ends, got \(rig.events)")
+        try expect(rig.pump(until: { tracker.isHidden }), "the fade lands")
+        try expect(rig.events.filter { $0.hasPrefix("terminal did hide") }.count == 1, "the terminal is told once at landing, got \(rig.events)")
+        try expect(rig.overlayLayerCount == 0 && rig.flightState.held.isEmpty && dashboard.alphaValue == 1 && rig.terminal.isHidden, "landed in the final state")
+
+        rig.split.show(.terminal)
+        try expect(rig.events.last == "terminal will show, pane hidden: false" || rig.events.contains("terminal will show, pane hidden: true"), "closing tells the terminal first, got \(rig.events)")
+        try expect(rig.pump(until: { dashboard.isHidden }), "the close lands")
+        try expect(!rig.terminal.isHidden && !tracker.isHidden && rig.terminal.alphaValue == 1 && tracker.alphaValue == 1, "the panes are back")
+        rig.sync(visible: false)
+
+        rig.clearEvents()
+        rig.split.show(.dashboard)
+        try expect(rig.overlayLayerCount > 0 && rig.overlayLayerCount % 2 == 0, "a later open flies: a box and a portrait a session, got \(rig.overlayLayerCount)")
+        try expect(!rig.flightState.held.isEmpty, "the page holds back the portraits and panels the layers draw")
+        try expect(!tracker.isHidden && !dashboard.isHidden, "both pages show while the flight runs")
+        try expect(!rig.events.contains { $0.hasPrefix("terminal did hide") }, "the terminal is hidden only when the flight lands, got \(rig.events)")
+        try expect(rig.pump(until: { tracker.isHidden && rig.flightState.held.isEmpty }), "the flight lands")
+        try expect(rig.events.filter { $0.hasPrefix("terminal did hide") }.count == 1, "the terminal is told once, got \(rig.events)")
+        try expect(rig.pump(until: { rig.overlayLayerCount == 0 }), "the layers go after the soft landing")
+
+        rig.clearEvents()
+        rig.split.show(.terminal)
+        try expect(rig.overlayLayerCount > 0, "closing flies too")
+        try expect(!dashboard.isHidden && !tracker.isHidden, "closing, both pages show while it runs")
+        try expect(rig.pump(until: { dashboard.isHidden }), "the close flight lands")
+        try expect(!rig.events.contains { $0.hasPrefix("terminal did hide") }, "closing never hides the terminal, got \(rig.events)")
+        try expect(rig.pump(until: { rig.overlayLayerCount == 0 }), "the layers go")
+    }
+
+    /// Cutting a flight short (Esc, a second toggle, a resize, a switch of session) puts the pages in the final state at once with no layers left;
+    /// a second toggle then starts the switch back from there.
+    @MainActor
+    private static func testPageFlightCutShortLandsAtOnceAndASecondToggleReverses() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the first open lands")
+        rig.split.show(.terminal)
+        try expect(rig.pump(until: { rig.dashboard.isHidden }), "the close lands")
+        rig.sync(visible: false)
+
+        rig.split.show(.dashboard)
+        try expect(rig.overlayLayerCount > 0, "a flight is running")
+        rig.split.cutTransitionShort()
+        try expect(rig.overlayLayerCount == 0 && rig.tracker.isHidden && rig.terminal.isHidden && !rig.dashboard.isHidden, "cut short, the Battle Report is in its final state with no layers")
+        try expect(rig.dashboard.alphaValue == 1 && rig.flightState.held.isEmpty, "and nothing is held or faded")
+
+        rig.split.show(.terminal)
+        rig.sync(visible: false)
+        rig.split.show(.dashboard)
+        try expect(rig.overlayLayerCount > 0, "another flight runs")
+        rig.split.show(.terminal)
+        try expect(rig.dashboard.isHidden == false && rig.overlayLayerCount > 0, "a second toggle lands the open and starts the close flying back")
+        rig.split.cutTransitionShort()
+        try expect(rig.dashboard.isHidden && !rig.terminal.isHidden && !rig.tracker.isHidden && rig.overlayLayerCount == 0, "cut short, the terminal page is back with no layers")
+        try expect(rig.terminal.alphaValue == 1 && rig.tracker.alphaValue == 1, "at full alpha")
+    }
+
+    /// The frames a flight is aimed at come from the pages' own probes: every row's portrait stands inside its box, a master's plate is the top of its row
+    /// in the tracker, a worker's circle sits under it, and the planner pairs them, so each flying session's portrait lands inside its row's box.
+    @MainActor
+    private static func testPageFlightFramesComeFromTheProbesAndLandOnTheirParts() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        guard let bridge = rig.split.flightBridge else { throw TestFailure("the rig has no bridge") }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the open lands")
+        let rows = bridge.rows(in: rig.split)
+        let rowViewport = bridge.rowViewport(in: rig.split)
+        try expect(rows.count == rig.store.page.entries.count && !rows.isEmpty, "every row reported its frame, got \(rows.count) of \(rig.store.page.entries.count)")
+        try expect(rows.allSatisfy { $0.box.contains($0.portrait) }, "a row's portrait stands inside its box")
+        try expect(rowViewport != .null, "the list has a viewport")
+        let lit = Set(rows.filter(\.isLit).map(\.id))
+        let cursorGroup = rig.store.page.entries.first { $0.id == rig.store.navigator.cursorID }?.groupID
+        try expect(lit == Set(rig.store.page.entries.filter { $0.groupID == cursorGroup }.map(\.id)), "the cursor's group is the lit one")
+
+        rig.split.show(.terminal)
+        try expect(rig.pump(until: { rig.dashboard.isHidden }), "the close lands")
+        let plates = bridge.plateFrames(in: rig.split)
+        let masters = rig.store.page.groups.map(\.master.id)
+        try expect(!masters.isEmpty && masters.allSatisfy { plates[$0]?.look == .plate }, "every master has a plate on screen, got \(plates.keys.sorted())")
+        let workers = rig.store.page.groups.flatMap(\.workers)
+        try expect(!workers.isEmpty && workers.allSatisfy { plates[$0.id]?.look == .circle }, "every worker has a circle, got \(plates.keys.sorted())")
+        try expect(plates.values.allSatisfy { $0.box.contains($0.portrait) }, "a plate's portrait stands inside its box")
+        let plateViewport = bridge.plateViewport(in: rig.split)
+        try expect(plateViewport != .null && plates.values.allSatisfy { $0.box.intersects(plateViewport) }, "the plates stand in the tracker's viewport \(plateViewport)")
+
+        let legs = PageFlightPlanner.open(rows: rows, rowViewport: rowViewport, plates: plates, plateViewport: plateViewport)
+        try expect(!legs.isEmpty, "some sessions fly")
+        try expect(legs.allSatisfy { $0.boxTo.contains($0.portraitTo) && $0.boxFrom.contains($0.portraitFrom) }, "each leg's portrait lands and starts inside its box")
+        try expect(legs.map(\.order) == Array(0..<legs.count), "the stagger runs in list order")
+    }
+
+    /// Under Reduce Motion a switch is an instant swap: no layers, the final state at once, the hooks in the order they always had.
+    @MainActor
+    private static func testPageFlightSkipsUnderReduceMotion() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        let saved = Motion.reducesMotion
+        Motion.reducesMotion = { true }
+        defer { Motion.reducesMotion = saved }
+        rig.split.show(.dashboard)
+        try expect(rig.overlayLayerCount == 0 && rig.tracker.isHidden && rig.terminal.isHidden && !rig.dashboard.isHidden, "the page swaps at once")
+        try expect(rig.events.contains { $0.hasPrefix("terminal did hide") } && rig.flightState.isPresent, "the terminal is told at once and the sidebar and pane stand in place")
+        rig.split.show(.terminal)
+        try expect(rig.overlayLayerCount == 0 && rig.dashboard.isHidden && !rig.terminal.isHidden && !rig.tracker.isHidden, "and swaps back at once")
     }
 
     /// The filter keeps the sizes measured from its designs on the 5pt rhythm: the dropdown's rows are 30 high under a header
