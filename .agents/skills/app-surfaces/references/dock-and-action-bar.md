@@ -47,8 +47,7 @@
   and Core takes the labelled form when the header is at least `ActionBarMetrics.contentBesideSwitch` (the end insets, the tracker toggle, the trailing buttons
   and the gaps: 385) plus the labelled switch wide, else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
   `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the
-  header is 1003 wide and labelled; at 1440, 638 (labelled); at the 1050 minimum, 340, icons (the header's own content, 395 before the switch, is already wider than 340 there:
-  nothing in it is cut or moved by the switch). The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
+  header is 1003 wide and labelled; at 1440, 638 (labelled); at the 1050 minimum, 340, icons. The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
 - **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the switch and the trailing buttons carries the
   page's session tally (`DashboardSummary`; it left the page's summary bar). The header reads it from the Dashboard store (`ActionBarModel.dashboard`), so it
   follows the page's own updates. Forms, fullest first, the first that fits whole being drawn (`ViewThatFits`; a fact is whole or left out): `N sessions` and each

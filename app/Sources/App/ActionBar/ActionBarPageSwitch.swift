@@ -27,9 +27,10 @@ struct ActionBarPageSwitch: View {
     var body: some View {
         let pill = measure.pill(selected: selected, form: form)
         let look = ActionBarButtonLook.of(active: true, on: false, hovered: false)
+        let trackLook = ActionBarButtonLook.of(active: false, on: false, hovered: false)
         let track = Capsule()
         ZStack(alignment: .leading) {
-            track.fill(StateColor.well.color.swiftUI)
+            track.fill(trackLook.fill.color.swiftUI)
             Capsule().fill(look.fill.color.swiftUI)
                 .overlay(Capsule().strokeBorder(look.border.color.swiftUI, lineWidth: 1))
                 .frame(width: CGFloat(pill.width), height: ActionBarMetrics.switchHeight)
@@ -43,7 +44,7 @@ struct ActionBarPageSwitch: View {
                 }
             }
         }
-        .overlay(track.strokeBorder(StateColor.lineSoftSubtle.color.swiftUI, lineWidth: 1).allowsHitTesting(false))
+        .overlay(track.strokeBorder(trackLook.border.color.swiftUI, lineWidth: 1).allowsHitTesting(false))
         .frame(width: CGFloat(measure.width(form: form)), height: ActionBarMetrics.switchHeight)
         .animation(Motion.flightAnimation(.standard), value: selected)
     }
