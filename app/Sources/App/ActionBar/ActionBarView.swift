@@ -48,13 +48,16 @@ struct ActionBarView: View {
     let onOpenNewQuest: () -> Void
     let onOpenWorkerChat: () -> Void
     let onOpenWatcher: () -> Void
+    let onToggleRightColumn: () -> Void
     let onToggleCaffeine: () -> Void
     let onOpenSettings: () -> Void
+
+    private var page: HeaderPageSwitch.Page { model.isDashboardOpen ? .battleReport : .terminal }
 
     var body: some View {
         GeometryReader { proxy in
             bar(form: ActionBarPageSwitch.measure().form(
-                headerWidth: Double(proxy.size.width), otherContent: Double(ActionBarMetrics.contentBesideSwitch)
+                headerWidth: Double(proxy.size.width), otherContent: Double(ActionBarMetrics.contentBesideSwitch(on: page))
             ))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -63,74 +66,98 @@ struct ActionBarView: View {
         .ignoresSafeArea()
     }
 
+    /// The header carries what works on the page it is over (`HeaderButtons.on`). A button that goes with the page fades in or out
+    /// (`standard`), and what stays and moves over (the switch, the second group) travels on the flight easing, with the page switch's own slide.
     private func bar(form: HeaderPageSwitch.Form) -> some View {
-        let navState = model.navigation
-        let artifactsOpen = model.dockPanels.bottom && model.dockContentMode == .artifacts
-        let workerChatOpen = model.dockPanels.bottom && model.dockContentMode == .workerChat
+        let layout = HeaderButtons.on(page)
         return HStack(spacing: 0) {
-            ActionBarButton(spec: ActionBarButtonSpec(
-                icon: .trackerBanner,
-                tooltip: tooltip(navState.trackerVisible ? "Hide Tracker" : "Show Tracker", Keymap.Command.toggleTracker),
-                isActive: navState.trackerVisible,
-                action: navState.trackerVisible ? onHideTracker : onShowTracker
-            ))
+            ForEach(layout.leading, id: \.self) { button in
+                ActionBarButton(spec: spec(for: button)).transition(Self.fade)
+            }
             ActionBarPageSwitch(
                 measure: ActionBarPageSwitch.measure(),
                 form: form,
                 selected: model.isDashboardOpen ? .battleReport : .terminal,
                 onSwitch: onToggleDashboard
             )
-            .padding(.leading, ActionBarMetrics.toggleGap)
+            .padding(.leading, layout.leading.isEmpty ? 0 : ActionBarMetrics.toggleGap)
             if model.isDashboardOpen, let dashboard = model.dashboard {
                 ActionBarTally(summary: dashboard.page.summary)
                     .padding(.leading, ActionBarMetrics.toggleGap)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(Self.fade)
             } else {
                 Spacer(minLength: 0)
             }
             HStack(spacing: ActionBarMetrics.groupGap) {
-                group([
-                    ActionBarButtonSpec(icon: .newSessionHelm, tooltip: tooltip("New Session", Keymap.Command.newSession), action: onNewSession),
-                    ActionBarButtonSpec(icon: .questLogScroll, tooltip: tooltip("Quest Log", Keymap.Command.toggleQuestLog), action: onOpenQuests),
-                    ActionBarButtonSpec(icon: .newQuestScrollQuill, tooltip: tooltip("New Quest", Keymap.Command.newQuest), action: onOpenNewQuest),
-                    ActionBarButtonSpec(icon: .settingsCog, tooltip: tooltip("Settings", Keymap.Command.settings), action: onOpenSettings),
-                ])
-                group([
-                    ActionBarButtonSpec(
-                        icon: .artifactsBedrollPack,
-                        tooltip: tooltip("Open Artifacts", Keymap.Command.toggleDock),
-                        isActive: artifactsOpen,
-                        action: onOpenArtifacts
-                    ),
-                    ActionBarButtonSpec(
-                        icon: .workerLogConversation,
-                        tooltip: tooltip("Open Worker Log", Keymap.Command.toggleWorkerChatDock),
-                        isActive: workerChatOpen,
-                        action: onOpenWorkerChat
-                    ),
-                    ActionBarButtonSpec(
-                        icon: .watcherEye,
-                        tooltip: tooltip("Open Watcher", Keymap.Command.toggleWatcherDock),
-                        isActive: model.dockPanels.top,
-                        action: onOpenWatcher
-                    ),
-                ])
+                ForEach(Array(layout.groups.enumerated()), id: \.offset) { _, buttons in
+                    HStack(spacing: ActionBarMetrics.buttonSeam) {
+                        ForEach(buttons, id: \.self) { button in
+                            ActionBarButton(spec: spec(for: button)).transition(Self.fade)
+                        }
+                    }
+                }
             }
-            ActionBarButton(spec: ActionBarButtonSpec(
-                icon: .keepAwakeBolt,
-                tooltip: tooltip("Caffeinate", Keymap.Command.toggleCaffeine),
-                isOn: model.caffeineActive,
-                action: onToggleCaffeine
-            ))
-            .padding(.leading, ActionBarMetrics.toggleGap)
+            ForEach(layout.trailing, id: \.self) { button in
+                ActionBarButton(spec: spec(for: button))
+                    .padding(.leading, ActionBarMetrics.toggleGap)
+            }
         }
         .padding(.horizontal, ActionBarMetrics.endInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(Motion.flightAnimation(.standard), value: model.isDashboardOpen)
     }
 
-    private func group(_ specs: [ActionBarButtonSpec]) -> some View {
-        HStack(spacing: ActionBarMetrics.buttonSeam) {
-            ForEach(specs.indices, id: \.self) { ActionBarButton(spec: specs[$0]) }
+    private static var fade: AnyTransition { .opacity.animation(Motion.animation(.standard)) }
+
+    /// A button's look and what it does, on the page that shows.
+    private func spec(for button: HeaderButton) -> ActionBarButtonSpec {
+        let navState = model.navigation
+        let column = model.dashboard?.column ?? DashboardColumn()
+        let onPage = model.isDashboardOpen
+        switch button {
+        case .trackerToggle:
+            return ActionBarButtonSpec(
+                icon: .trackerBanner,
+                tooltip: tooltip(navState.trackerVisible ? "Hide Tracker" : "Show Tracker", Keymap.Command.toggleTracker),
+                isActive: navState.trackerVisible,
+                action: navState.trackerVisible ? onHideTracker : onShowTracker
+            )
+        case .newSession:
+            return ActionBarButtonSpec(icon: .newSessionHelm, tooltip: tooltip("New Session", Keymap.Command.newSession), action: onNewSession)
+        case .questLog:
+            return ActionBarButtonSpec(icon: .questLogScroll, tooltip: tooltip("Quest Log", Keymap.Command.toggleQuestLog), action: onOpenQuests)
+        case .newQuest:
+            return ActionBarButtonSpec(icon: .newQuestScrollQuill, tooltip: tooltip("New Quest", Keymap.Command.newQuest), action: onOpenNewQuest)
+        case .settings:
+            return ActionBarButtonSpec(icon: .settingsCog, tooltip: tooltip("Settings", Keymap.Command.settings), action: onOpenSettings)
+        case .artifacts:
+            // On the page it switches the right column between the detail pane and the Artifacts panel; in the terminal view it opens the dock's.
+            let open = onPage ? column.showsArtifacts : model.dockPanels.bottom && model.dockContentMode == .artifacts
+            let label = onPage ? (open ? "Show Details" : "Show Artifacts") : "Open Artifacts"
+            return ActionBarButtonSpec(icon: .artifactsBedrollPack, tooltip: tooltip(label, Keymap.Command.toggleDock), isActive: open, action: onOpenArtifacts)
+        case .workerLog:
+            return ActionBarButtonSpec(
+                icon: .workerLogConversation,
+                tooltip: tooltip("Open Worker Log", Keymap.Command.toggleWorkerChatDock),
+                isActive: model.dockPanels.bottom && model.dockContentMode == .workerChat,
+                action: onOpenWorkerChat
+            )
+        case .watcher:
+            return ActionBarButtonSpec(
+                icon: .watcherEye, tooltip: tooltip("Open Watcher", Keymap.Command.toggleWatcherDock), isActive: model.dockPanels.top, action: onOpenWatcher
+            )
+        case .rightColumn:
+            return ActionBarButtonSpec(
+                icon: .rightPanel,
+                tooltip: tooltip(column.isOpen ? "Hide Right Column" : "Show Right Column", Keymap.Command.toggleRightColumn),
+                isActive: column.isOpen,
+                action: onToggleRightColumn
+            )
+        case .caffeinate:
+            return ActionBarButtonSpec(
+                icon: .keepAwakeBolt, tooltip: tooltip("Caffeinate", Keymap.Command.toggleCaffeine), isOn: model.caffeineActive, action: onToggleCaffeine
+            )
         }
     }
 }

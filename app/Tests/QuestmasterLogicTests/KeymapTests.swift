@@ -239,6 +239,7 @@ controlPageAndHalfPageChords()
         expect(Keymap.Command.focusDockTop.modifiers == Keymap.Command.focusRegionLeft.modifiers && Keymap.Command.focusDockBottom.modifiers == Keymap.Command.focusRegionRight.modifiers, "the dock panel chords use the region chords' modifiers")
         expect(Keymap.Command.toggleCaffeine.modifiers == [.command, .shift], "toggle caffeinate should be command-shift, matching the other dock toggle chords")
         expect(Keymap.Command.toggleDashboard.displayGlyph == "⇧⌘B" && Keymap.Command.toggleDashboard.modifiers == [.command, .shift], "the Dashboard is ⇧⌘B, as the other surface toggles are ⇧⌘ and a letter")
+        expect(Keymap.Command.toggleRightColumn.displayGlyph == "⇧⌘I", "the Battle Report's right column is ⇧⌘I")
         expect(Keymap.Command.focusTerminal.displayGlyph == "⌥⌘2", "Focus Terminal stays ⌥⌘2")
         expect(Keymap.Command.copySessionID.keyEquivalent == "y", "copy session id key was \(Keymap.Command.copySessionID.keyEquivalent)")
         expect(Keymap.Command.copySessionID.modifiers == [.command], "copy session id should be command")
@@ -368,6 +369,7 @@ controlPageAndHalfPageChords()
             Keymap.Command.toggleTracker,
             Keymap.Command.focusTerminal,
             Keymap.Command.toggleDock,
+            Keymap.Command.toggleRightColumn,
             Keymap.Command.toggleQuestLog,
             Keymap.Command.toggleWorkerChatDock,
             Keymap.Command.previousWorkerTab,

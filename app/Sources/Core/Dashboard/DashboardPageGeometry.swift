@@ -86,13 +86,17 @@ public enum DashboardPageGeometry {
         )
     }
 
-    /// The list's width on a page `pageWidth` wide: the page's insets, the sidebar (when shown) and the pane, with a gap between each.
-    public static func listWidth(pageWidth: Double, sidebarShown: Bool) -> Double {
-        pageWidth - 2 * inset - paneWidth - columnGap - (sidebarShown ? sidebarWidth + columnGap : 0)
+    /// The list's width on a page `pageWidth` wide: the page's insets, the sidebar (when shown) and the right column (when open), with a gap between
+    /// each. A closed column leaves its room to the list.
+    public static func listWidth(pageWidth: Double, sidebarShown: Bool, columnShown: Bool = true) -> Double {
+        pageWidth - 2 * inset - (columnShown ? paneWidth + columnGap : 0) - (sidebarShown ? sidebarWidth + columnGap : 0)
     }
 
-    /// The page width from which the sidebar shows: the one that leaves the list its minimum beside the sidebar and the pane.
-    public static var minPageWidthWithSidebar: Double {
-        2 * inset + sidebarWidth + columnGap + minListWidth + columnGap + paneWidth
+    /// The page width from which the sidebar shows: the one that leaves the list its minimum beside the sidebar and the right column, if it is open.
+    public static func minPageWidthWithSidebar(columnShown: Bool = true) -> Double {
+        2 * inset + sidebarWidth + columnGap + minListWidth + (columnShown ? columnGap + paneWidth : 0)
     }
+
+    /// `minPageWidthWithSidebar` with the column open.
+    public static var minPageWidthWithSidebar: Double { minPageWidthWithSidebar(columnShown: true) }
 }

@@ -63,6 +63,8 @@ struct ArtifactDockView: View {
     var areaFocused: Bool
     /// Renders the filter as focused (RenderPreview).
     var previewFilterFocused = false
+    /// The Session/All tabs (and, under All, the filter) show. The Battle Report's Artifacts panel lists one fixed scope and has neither.
+    var showsScope = true
 
     var body: some View {
         switch model.route {
@@ -82,15 +84,17 @@ struct ArtifactDockView: View {
     /// `PanelMetrics.contentInset` in from the panel's sides.
     private var artifactSelector: some View {
         VStack(alignment: .leading, spacing: 0) {
-            scopeTabs
-            if model.artifactScope == .all {
+            if showsScope {
+                scopeTabs
+            }
+            if showsScope, model.artifactScope == .all {
                 filterBar
                     .padding(.top, PanelHeaderMetrics.elementGap)
             }
             switch model.displayState {
             case .noCurrentSession, .empty:
                 EmptyState(reason: model.emptyReason)
-                    .padding(.top, PanelHeaderMetrics.contentGap)
+                    .padding(.top, showsScope ? PanelHeaderMetrics.contentGap : PanelHeaderMetrics.bodyTopInset)
             case .missing, .unsupported, .viewing:
                 SectionedList(
                     selectedID: model.selectedArtifactID,
@@ -114,7 +118,7 @@ struct ArtifactDockView: View {
                 }
                 // The bottom corners' scoop reaches the panel's margin about 20pt up, so the list stops a margin above the edge: its
                 // last card scrolls clear of the scoop, as the Watcher's rows do.
-                .padding(.top, PanelHeaderMetrics.contentGap)
+                .padding(.top, showsScope ? PanelHeaderMetrics.contentGap : PanelHeaderMetrics.bodyTopInset)
                 .padding(.bottom, PanelMetrics.contentInset)
                 .accessibilityLabel("Artifact list")
             }

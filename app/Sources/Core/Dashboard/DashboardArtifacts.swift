@@ -25,15 +25,18 @@ public struct DashboardPaneArtifact: Equatable, Identifiable {
 public struct DashboardPaneArtifacts: Equatable {
     public let rows: [DashboardPaneArtifact]
     public let total: Int
+    /// Every artifact, in the same order: the Artifacts panel lists them all (`rows` is the section's first few).
+    public let listed: [DashboardPaneArtifact]
 
     /// The most rows the section draws.
     public static let rowLimit = 5
 
     public static let none = DashboardPaneArtifacts(rows: [], total: 0)
 
-    public init(rows: [DashboardPaneArtifact], total: Int) {
+    public init(rows: [DashboardPaneArtifact], total: Int, listed: [DashboardPaneArtifact]? = nil) {
         self.rows = rows
         self.total = total
+        self.listed = listed ?? rows
     }
 
     public var isEmpty: Bool { total == 0 }
@@ -58,13 +61,13 @@ public struct DashboardPaneArtifacts: Equatable {
             lhs.instant == rhs.instant ? lhs.offset < rhs.offset : lhs.instant > rhs.instant
         }
         let ordered = stamped.map(\.artifact)
-        let rows = ordered.prefix(rowLimit).map { artifact in
+        let listed = ordered.map { artifact in
             DashboardPaneArtifact(
                 artifact: artifact, date: artifact.addedDay ?? "",
                 projectName: projectNames[artifact.projectID] ?? fallbackProjectName, projectColor: projectColors[artifact.projectID] ?? ""
             )
         }
-        return DashboardPaneArtifacts(rows: Array(rows), total: ordered.count)
+        return DashboardPaneArtifacts(rows: Array(listed.prefix(rowLimit)), total: listed.count, listed: listed)
     }
 
     private static let fractionalInstant: ISO8601DateFormatter = {

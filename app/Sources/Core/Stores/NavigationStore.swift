@@ -171,9 +171,9 @@ public final class NavigationStore {
 
     @discardableResult
     public func toggleTracker() -> NavigationOutcome {
-        // The page hides the tracker; asking for it back leaves the page, with the layout as it was.
-        if hideDashboard() {
-            return .focused(state.focusedRegion)
+        // The page hides the tracker and the chord does nothing there (`PageChordPolicy`); it comes back with the terminal view.
+        guard !isDashboardMode else {
+            return .unchanged
         }
         return mutate { $0.toggleTracker() }
     }

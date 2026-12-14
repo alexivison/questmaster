@@ -172,7 +172,10 @@ public enum DashboardSidebarVisibility {
     /// gaps, fit.
     public static var minPageWidth: Double { DashboardPageGeometry.minPageWidthWithSidebar }
 
-    public static func shows(pageWidth: Double) -> Bool {
-        pageWidth >= minPageWidth
+    /// With the right column closed the list has its room, so the sidebar shows from a narrower page.
+    public static func minPageWidth(columnShown: Bool) -> Double { DashboardPageGeometry.minPageWidthWithSidebar(columnShown: columnShown) }
+
+    public static func shows(pageWidth: Double, columnShown: Bool = true) -> Bool {
+        pageWidth >= minPageWidth(columnShown: columnShown)
     }
 }

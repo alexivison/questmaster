@@ -45,6 +45,7 @@ final class MenuController {
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleTracker, action: actions.toggleTracker, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.focusTerminal, action: actions.focusTerminal, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleDock, action: actions.toggleDock, target: target))
+        viewMenu.addItem(commandMenuItem(Keymap.Command.toggleRightColumn, action: actions.toggleRightColumn, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleQuestLog, action: actions.toggleQuestLog, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleWorkerChatDock, action: actions.toggleWorkerChatDock, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.previousWorkerTab, action: actions.previousWorkerTab, target: target))
@@ -199,6 +200,7 @@ struct MenuActions {
     let toggleTracker: Selector
     let focusTerminal: Selector
     let toggleDock: Selector
+    let toggleRightColumn: Selector
     let toggleQuestLog: Selector
     let toggleWorkerChatDock: Selector
     let previousWorkerTab: Selector

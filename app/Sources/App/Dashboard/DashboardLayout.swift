@@ -73,9 +73,9 @@ enum DashboardLayout {
     static let pullRequestChecksGap = Space.item
     static let pullRequestChecksLabelGap = Space.row
 
-    /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the pane, with a column gap between each.
-    static func listWidth(pageWidth: CGFloat, sidebarShown: Bool) -> CGFloat {
-        CGFloat(DashboardPageGeometry.listWidth(pageWidth: Double(pageWidth), sidebarShown: sidebarShown))
+    /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the right column (when open), with a column gap between each.
+    static func listWidth(pageWidth: CGFloat, sidebarShown: Bool, columnShown: Bool = true) -> CGFloat {
+        CGFloat(DashboardPageGeometry.listWidth(pageWidth: Double(pageWidth), sidebarShown: sidebarShown, columnShown: columnShown))
     }
 
     /// The width of a worker's log column in a list `listWidth` wide: the row less its panel padding, the indent and portrait, the gap before the

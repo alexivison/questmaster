@@ -167,6 +167,32 @@ public final class DashboardStore {
         if next != pane {
             pane = next
         }
+        // The Artifacts panel lists what the cursor's session group registered, and follows the cursor with it.
+        navigator.update(artifacts: next?.artifacts.listed.map(\.id) ?? [])
+        if let id = navigator.column.viewerArtifactID, artifact(id: id) == nil {
+            navigator.viewerGone()
+        }
+    }
+
+    /// The right column: open or closed, which panel shows, and the Artifacts panel's route.
+    public var column: DashboardColumn { navigator.column }
+
+    /// An artifact of any session on the page by its ID: the viewer keeps an artifact the cursor's session does not list, as the dock's does.
+    public func artifact(id: String) -> ArtifactReference? {
+        for session in sessionsByID.values {
+            if let found = session.artifacts.first(where: { $0.id == id }) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// What the Artifacts panel's viewer shows for `id`: the artifact, or nothing when it is gone.
+    public func viewerState(for id: String) -> ArtifactViewerDisplayState {
+        guard let artifact = artifact(id: id) else {
+            return .noCurrentSession
+        }
+        return ArtifactDisplayState.displayState(sessionID: artifact.sessionID, artifacts: [artifact], selectedArtifactID: artifact.id)
     }
 
     private func makePane() -> DashboardPane? {

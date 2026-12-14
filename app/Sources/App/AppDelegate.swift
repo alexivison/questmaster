@@ -78,7 +78,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onEditQuest: { [weak self] in self?.editQuest(id: $0) },
             onSessionAction: { [weak self] in self?.runSessionAction($0, sessionID: $1) ?? false },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
-            onOpenArtifact: { [weak self] in self?.openArtifactFromDock($0) },
+            onOpenArtifact: { [weak self] in self?.openArtifactInColumn($0) },
+            onArtifactAction: { [weak self] in self?.runArtifactAction($0, artifactID: $1) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
         ),
         pages: shellPages
@@ -207,6 +208,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                 toggleTracker: #selector(toggleTracker),
                 focusTerminal: #selector(focusTerminal),
                 toggleDock: #selector(toggleDock),
+                toggleRightColumn: #selector(toggleRightColumn),
                 toggleQuestLog: #selector(toggleQuestLog),
                 toggleWorkerChatDock: #selector(toggleWorkerChatDock),
                 previousWorkerTab: #selector(previousWorkerTab),
@@ -359,7 +361,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.dashboard = dashboardStore
         handles.splitView.onDashboardWillShow = { [weak self] in self?.syncDashboard() }
         handles.dashboardHosting.onPress = { [weak self] press in self?.handleDashboardPress(press) }
-        handles.actionBar.onOpenArtifacts = { [weak self] in self?.showArtifactListFromDock() }
+        handles.actionBar.onOpenArtifacts = { [weak self] in self?.openArtifactsFromHeader() }
+        handles.actionBar.onToggleRightColumn = { [weak self] in self?.toggleRightColumn() }
         handles.actionBar.onOpenQuests = { [weak self] in self?.toggleQuestLog() }
         handles.actionBar.onOpenNewQuest = { [weak self] in self?.openNewQuest() }
         questLogFilter.onChange = { [weak self] in self?.syncQuestLog() }
@@ -604,7 +607,80 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             attachSession(sessionID)
         case .editQuest(let questID):
             editQuest(id: questID)
+        case .artifactAction(let action, let artifactID):
+            runArtifactAction(action, artifactID: artifactID)
         }
+    }
+
+    /// The page the header and the chords are on.
+    private var currentPage: HeaderPageSwitch.Page { navigation.isDashboardMode ? .battleReport : .terminal }
+
+    /// What `chord` does on the page that shows (`PageChordPolicy`).
+    private func chordAction(_ chord: PageChord) -> PageChordAction {
+        PageChordPolicy.action(for: chord, on: currentPage)
+    }
+
+    /// The header's Artifacts button: the right column's panel on the Battle Report, the dock's list in the terminal view.
+    private func openArtifactsFromHeader() {
+        if chordAction(.toggleArtifacts) == .artifactsColumn {
+            toggleArtifactsColumn()
+        } else {
+            showArtifactListFromDock()
+        }
+    }
+
+    /// ⇧⌘A and the Artifacts button on the page: the column switches between the detail pane and the Artifacts panel, opening on it when closed.
+    private func toggleArtifactsColumn() {
+        guard InWindowModalStack.shared.isEmpty else {
+            return
+        }
+        dashboardStore.navigator.toggleArtifacts()
+        focusCoordinator.focusCurrentRegion()
+    }
+
+    /// ⇧⌘I and the header's column button: the right column opens or closes. Only the page has one.
+    @objc private func toggleRightColumn() {
+        guard chordAction(.toggleRightColumn) == .rightColumn, InWindowModalStack.shared.isEmpty else {
+            return
+        }
+        dashboardStore.navigator.toggleColumn()
+        focusCoordinator.focusCurrentRegion()
+    }
+
+    /// A click on a row of the pane's Artifacts section: its viewer opens in the column's Artifacts panel, which takes the keys.
+    private func openArtifactInColumn(_ artifactID: String) {
+        guard InWindowModalStack.shared.isEmpty else {
+            return
+        }
+        dashboardStore.navigator.openArtifact(artifactID)
+        focusCoordinator.focusCurrentRegion()
+    }
+
+    /// `o`, `y`, `Y` and `r` in the Artifacts panel, and its title bar's copy and refresh.
+    private func runArtifactAction(_ action: DashboardArtifactAction, artifactID: String) {
+        guard let artifact = dashboardStore.artifact(id: artifactID) else {
+            return
+        }
+        switch action {
+        case .openExternal:
+            openArtifactExternally(artifact)
+        case .copyID:
+            copyToPasteboard(artifact.id, toast: "Copied artifact ID")
+        case .copyPath:
+            copyToPasteboard(artifact.path, toast: "Copied artifact path")
+        case .refresh:
+            dashboardStore.navigator.reloadViewer()
+        }
+    }
+
+    private func copyToPasteboard(_ value: String, toast: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        guard pasteboard.setString(value, forType: .string) else {
+            NSSound.beep()
+            return
+        }
+        toastPresenter.show(toast)
     }
 
     /// ⇧⌘H and ⇧⌘L on the page jump the keys to the list and to the pane, as in the terminal view they move them between regions;
@@ -852,9 +928,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func toggleDock() {
-        // From the Dashboard a dock command leaves the page and shows that dock.
-        let leftDashboard = leaveDashboard()
-        if !leftDashboard, DockCommandRouting.shouldHideArtifactDock(isDockVisible: dockCoordinator.state.bottomVisible, content: dockCoordinator.state.dockContent) {
+        // On the Battle Report the chord is the right column's Artifacts panel, not the dock's.
+        if chordAction(.toggleArtifacts) == .artifactsColumn {
+            toggleArtifactsColumn()
+            return
+        }
+        if DockCommandRouting.shouldHideArtifactDock(isDockVisible: dockCoordinator.state.bottomVisible, content: dockCoordinator.state.dockContent) {
             hideBottomDock()
             return
         }
@@ -1042,8 +1121,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func toggleWorkerChatDock() {
-        let leftDashboard = leaveDashboard()
-        if !leftDashboard && dockCoordinator.state.bottomVisible && dockCoordinator.state.dockContent == .workerChat {
+        // The Worker Log is covered by the Battle Report: the chord does nothing there (`PageChordPolicy`).
+        guard chordAction(.toggleWorkerLog) == .run else {
+            return
+        }
+        if dockCoordinator.state.bottomVisible && dockCoordinator.state.dockContent == .workerChat {
             hideBottomDock()
             return
         }
@@ -1061,11 +1143,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     /// Shows or hides the top panel without touching the bottom one. Showing it takes the keys.
     @objc private func toggleWatcherDock() {
         // Also reached from MenuController's key monitor, which runs before menu validation.
-        guard navigation.appCommandRoute(.shellChrome) == .allowed else {
+        guard navigation.appCommandRoute(.shellChrome) == .allowed, chordAction(.toggleWatcher) == .run else {
             return
         }
-        let leftDashboard = leaveDashboard()
-        if !leftDashboard && dockCoordinator.state.topVisible {
+        if dockCoordinator.state.topVisible {
             hideWatcher()
             return
         }
@@ -1143,7 +1224,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
 
     /// The step a window-wide tab chord takes now, or nil. Zen Mode hides the dock, so the Worker Log is not on screen then.
     private func workerTabStep(_ chord: WorkerLogTabChord) -> Int? {
-        workerChatController.windowTabStep(for: chord, logShown: isChatDockOpen && !navigation.isZenMode)
+        let page: PageChord = chord == .previous ? .previousWorkerTab : .nextWorkerTab
+        guard chordAction(page) == .run else {
+            return nil
+        }
+        return workerChatController.windowTabStep(for: chord, logShown: isChatDockOpen && !navigation.isZenMode)
     }
 
     /// Moves the keys to `panel`, when the press is the dock's (`NavigationStore.dockPanelKeyRoute`).
@@ -1167,6 +1252,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func toggleTracker() {
+        guard chordAction(.toggleTracker) == .run else {
+            return
+        }
         focusCoordinator.applyNavigationOutcome(navigation.toggleTracker())
     }
 
@@ -1651,6 +1739,10 @@ extension AppDelegate: NSMenuItemValidation {
         if action == #selector(nextWorkerTab) {
             return workerTabStep(.next) != nil
         }
+        // The chords of what the Battle Report covers do nothing there, and their items are disabled with them.
+        if let chord = Self.pageChord(for: action), chordAction(chord) == .ignore {
+            return false
+        }
         if action == #selector(focusRegionLeft) {
             return takesShellChord(.left)
         }
@@ -1658,6 +1750,20 @@ extension AppDelegate: NSMenuItemValidation {
             return takesShellChord(.right)
         }
         return true
+    }
+
+    /// The page-dependent chord a menu action is, if it is one.
+    private static func pageChord(for action: Selector) -> PageChord? {
+        switch action {
+        case #selector(toggleTracker): return .toggleTracker
+        case #selector(toggleDock): return .toggleArtifacts
+        case #selector(toggleWorkerChatDock): return .toggleWorkerLog
+        case #selector(toggleWatcherDock): return .toggleWatcher
+        case #selector(widenDock): return .widenDock
+        case #selector(narrowDock): return .narrowDock
+        case #selector(toggleRightColumn): return .toggleRightColumn
+        default: return nil
+        }
     }
 
     private func appCommandKind(for action: Selector) -> AppCommandKind {
@@ -1675,6 +1781,8 @@ extension AppDelegate: NSMenuItemValidation {
              #selector(previousWorkerTab), #selector(nextWorkerTab),
              #selector(toggleWatcherDock), #selector(widenDock), #selector(narrowDock):
             return .shellChrome
+        case #selector(toggleRightColumn):
+            return .app
         default:
             return .app
         }
