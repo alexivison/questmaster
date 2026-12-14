@@ -348,7 +348,7 @@ extension RenderPreview {
                         DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        DashboardSummaryBar(store: dashboardStore, summary: page.summary)
+                        DashboardSummaryBar(store: dashboardStore)
                             .padding(.bottom, DashboardLayout.summaryBarGap)
                         rowViews
                     }

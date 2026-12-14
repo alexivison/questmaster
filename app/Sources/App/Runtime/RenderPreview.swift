@@ -305,6 +305,15 @@ enum RenderPreview {
             size: CGSize(width: 631, height: ActionBarMetrics.height),
             to: "\(outputDir)/action-bar-rest.png"
         )
+        // The page switch: the terminal selected and the Battle Report with its tally, at widths that take the labelled form, the tally's dots and the icon form.
+        let tallyStore = actionBarTallyStore()
+        for (name, width, open) in [("terminal", 1000.0, false), ("battle-report", 1000, true), ("battle-report-narrow", 780, true), ("battle-report-tight", 700, true), ("icons-terminal", 470, false), ("icons-battle-report", 470, true)] {
+            renderView(
+                actionBarHeaderView(dashboardOpen: open, dashboard: tallyStore),
+                size: CGSize(width: width, height: ActionBarMetrics.height),
+                to: "\(outputDir)/action-bar-switch-\(name).png"
+            )
+        }
         render(actionBarButtonStatesView(), size: CGSize(width: actionBarButtonStatesWidth, height: ActionBarMetrics.height), to: "\(outputDir)/action-bar-states.png")
         // The Watcher panel as the Session Detail Dock draws it, and a row of it as the Pull Request Item draws it.
         renderView(watcherPanelView(), size: CGSize(width: 482, height: 305), to: "\(outputDir)/watcher-panel.png")
@@ -1434,16 +1443,35 @@ enum RenderPreview {
     private static func actionBarHeaderView(
         trackerVisible: Bool = true,
         caffeineActive: Bool = true,
-        dockPanels: DockPanels = DockPanels(top: true, bottom: true)
+        dockPanels: DockPanels = DockPanels(top: true, bottom: true),
+        dashboardOpen: Bool = false,
+        dashboard: DashboardStore? = nil
     ) -> NSView {
         let header = ActionBarShellView()
+        header.dashboard = dashboard
         header.update(
             navigation: AppNavigationState(focusedRegion: .terminal, trackerVisible: trackerVisible, dockVisible: dockPanels.top || dockPanels.bottom),
             dockPanels: dockPanels,
-            dockContentMode: .workerChat
+            dockContentMode: .workerChat,
+            isDashboardOpen: dashboardOpen
         )
         header.updateCaffeine(caffeineActive)
         return header
+    }
+
+    /// A page with every status the tally names, for the header's tally renders.
+    @MainActor
+    private static func actionBarTallyStore() -> DashboardStore {
+        let store = DashboardStore()
+        let states = ["working", "working", "working", "done", "blocked", "needs_input", "error", "idle", "idle", "stopped"]
+        let sessions = states.enumerated().map { index, state in
+            TrackerSession(
+                id: "qm-4000000\(index)", title: "Session \(index)", repoIdentity: "/p/sample", repoName: "Sample", agent: "claude",
+                role: "master", state: state
+            )
+        }
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sessions)], projects: [], quests: [], isVisible: true)
+        return store
     }
 
     @MainActor

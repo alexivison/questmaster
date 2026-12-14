@@ -1,11 +1,11 @@
 # Dashboard (the Battle Report)
 
-The user sees this page as **Battle Report**: the View menu item (`Keymap.Command.toggleDashboard`) and the header button's tooltip. Code names stay Dashboard.
+The user sees this page as **Battle Report**: the View menu item (`Keymap.Command.toggleDashboard`) and the header switch's second segment. Code names stay Dashboard.
 
 A full-window page the user toggles to, for watching every master and its workers at once: a sidebar (Projects, Attention and Unrated Quests) at the
 left, a list of groups beside it and a detail pane at the right. Not a region: the page keeps its own keyboard state (below).
 
-- **Toggle.** The header's Dashboard button (leading end, after the tracker toggle) and `Keymap.Command.toggleDashboard` (⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no other ⇧⌘B in `Keymap` or the
+- **Toggle.** The header's page switch (Terminal | Battle Report, leading end, after the tracker toggle; `dock-and-action-bar.md`) and `Keymap.Command.toggleDashboard` (⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no other ⇧⌘B in `Keymap` or the
   menus; View menu, and a `CommandKeyActions` entry because the terminal eats the chord). `NavigationStore.isDashboardMode` is a mode flag like Zen
   Mode: `focusedRegion` reads `.terminal`, the native-control moves step aside, the four navigation chords become the page's own
   (`CommandChordRoute.dashboard`, Keys below), and the page and Zen Mode exclude each other. The page does not change `AppNavigationState`, so toggling back restores the layout and the focused region exactly.
@@ -297,11 +297,11 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (a click, a store call) takes the id and resolves it with `DashboardStore.session(for:)` at use time.
 - **Geometry** is `DashboardLayout`; pieces in `DashboardPieces.swift`. The design frames are the v6 set (full view, master and worker items,
   master and worker detail views); the visuals are still being polished, so change numbers in `DashboardLayout` only.
-- **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). Left, display only: `N sessions` in `textMeta`
-  (every master and worker on the page), then `[State](count)` for each status with at least one, in the tracker's state colours
-  (`TrackerRenderer.color(for:)`) and a fixed order: Working, Done, Blocked, Needs input, Error, Idle, Stopped (`DashboardSummary`, Core,
-  counts by `TrackerStatusClassifier` kind). Right: `Log:` (`textMeta`) and the Worker Log's chip while something is ticked, then the funnel.
-  There is no resting chip, so with nothing ticked only the funnel shows. No title text.
+- **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). It holds only the Action filter, at the right
+  (below). The session tally that stood at its left (`N sessions`, then `[State](count)` for each status with at least one, in the tracker's state colours
+  (`TrackerRenderer.color(for:)`) and a fixed order: Working, Done, Blocked, Needs input, Error, Idle, Stopped; `DashboardSummary`, Core, counts by
+  `TrackerStatusClassifier` kind) moved into the action bar header, where it shows while the page does (decided 2026-12-14; `dock-and-action-bar.md`,
+  `HeaderTally`). No title text.
 - **Action filter.** The Worker Log's own control on the page: at the right of the summary bar, at the list's right end, its
   chip (`WorkerLogChip`, "Action:" and the ticked names, its x clears) and the funnel (`ChromeIconButton`, `dockFilterFunnel`), which opens
   the Worker Log's dropdown (`WorkerLogFilterPanel`) at the column's right end; a click elsewhere or leaving the page closes it. The ticks are the

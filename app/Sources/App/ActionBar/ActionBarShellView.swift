@@ -28,6 +28,10 @@ final class ActionBarShellView: NSView {
     var onOpenWatcher: (() -> Void)?
     var onToggleCaffeine: (() -> Void)?
     var onOpenSettings: (() -> Void)?
+    /// The Battle Report's store, whose session tally the header shows while the page does.
+    var dashboard: DashboardStore? {
+        didSet { model.dashboard = dashboard }
+    }
 
     init() {
         hostingView = ActionBarHostingView(rootView: ActionBarView(

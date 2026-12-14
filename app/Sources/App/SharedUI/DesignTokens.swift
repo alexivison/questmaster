@@ -98,6 +98,9 @@ enum Motion {
     /// The Core Animation and AppKit form of the one-shot easing.
     static let timingFunction = makeTimingFunction(MotionEasing.controlPoints)
 
+    /// The Core Animation and AppKit form of the flight easing: for what travels across the window (the Battle Report's flight, the header switch's pill).
+    static let flightTimingFunction = makeTimingFunction(MotionEasing.flightControlPoints)
+
     private static func makeTimingFunction(_ curve: (x1: Double, y1: Double, x2: Double, y2: Double)) -> CAMediaTimingFunction {
         CAMediaTimingFunction(controlPoints: Float(curve.x1), Float(curve.y1), Float(curve.x2), Float(curve.y2))
     }
@@ -159,6 +162,14 @@ enum Motion {
         let curve = MotionEasing.controlPoints
         let animation = Animation.timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: seconds)
         return delay.map { animation.delay(duration($0)) } ?? animation
+    }
+
+    /// The SwiftUI form of the flight easing over `step`: nil under Reduce Motion, so the change lands at once.
+    static func flightAnimation(_ step: MotionStep) -> Animation? {
+        let seconds = duration(step)
+        guard seconds > 0 else { return nil }
+        let curve = MotionEasing.flightControlPoints
+        return Animation.timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: seconds)
     }
 
     /// The AppKit form: runs `context` over `step` on the shared easing (an instant change under Reduce Motion).

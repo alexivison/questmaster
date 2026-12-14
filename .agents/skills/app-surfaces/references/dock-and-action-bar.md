@@ -28,7 +28,7 @@
   tracker's plates and the dock, or from the window's edges when they're hidden, with the terminal's text starting
   `Space.section` under it. `ShellSplitLayoutPlanner` gives its frame (`headerFrame`) and `MainSplitView` lays it out
   and animates it with the panes. Its buttons sit centred (`ActionBarMetrics.buttonSize`, `buttonInset`) and `endInset` in from
-  its ends: the tracker toggle alone at the leading end; New Session, Quest Log, New Quest (opens the same modal as ⌘T)
+  its ends: the tracker toggle and the page switch at the leading end; New Session, Quest Log, New Quest (opens the same modal as ⌘T)
   and Settings, then Artifacts, Worker Log and Watcher at the trailing end, `buttonSeam` apart in a group and `groupGap`
   between the groups; caffeinate `toggleGap` past them. Its glyphs are `AppIcon`s, 25pt (`ActionBarMetrics.iconSide`). A raised button (its look is active or
   on: the tracker shown, a dock panel shown, caffeinate on) is an `item` tile with a `line` border and draws the filled drawing;
@@ -37,6 +37,24 @@
   `textSelected`; the states are in `interaction-states.md`.
   Its empty space drags the window. Toasts sit `Space.section` above the
   window's bottom edge.
+- **The page switch** (decided 2026-12-14, the user's pick H4; `ActionBarPageSwitch`, Core `HeaderPageSwitch`, tested) replaces the Battle Report button, after the
+  tracker toggle (`toggleGap`), in both views: a capsule as high as a button (`ActionBarMetrics.switchHeight`, 30) on the `well` fill and a `lineSoftSubtle`
+  hairline, the two pages in it as segments, and the selected page's pill (the raised look: `item` fill, `line` border) under it. The labelled form shows
+  `Terminal` and `Battle Report` in `AppFonts.chat`, each `switchLabelPadding` (15) in from its segment's edge, so the segments differ in width and the pill
+  changes width as it slides; the selected name is `textSelected` and bold, the other `textMeta`, lit to `textSelected` under the pointer. The pill slides
+  once on selection, over `standard` on the flight easing (`Motion.flightAnimation`; nothing under Reduce Motion). A click on the page already showing
+  does nothing, a click on the other is the ⇧⌘B toggle. **The width threshold comes from the content, not a guess:** the App measures the two names in the font in use
+  and Core takes the labelled form when the header is at least `ActionBarMetrics.contentBesideSwitch` (the end insets, the tracker toggle, the trailing buttons
+  and the gaps: 385) plus the labelled switch wide, else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
+  `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the
+  header is 1003 wide and labelled; at 1440, 638 (labelled); at the 1050 minimum, 340, icons (the header's own content, 395 before the switch, is already wider than 340 there:
+  nothing in it is cut or moved by the switch). The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
+- **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the switch and the trailing buttons carries the
+  page's session tally (`DashboardSummary`; it left the page's summary bar). The header reads it from the Dashboard store (`ActionBarModel.dashboard`), so it
+  follows the page's own updates. Forms, fullest first, the first that fits whole being drawn (`ViewThatFits`; a fact is whole or left out): `N sessions` and each
+  `[State](count)` in the state's colour; the total and a coloured dot (8) and the count for each state (the labels go); the dots without the total; then fewer states,
+  dropped from the end of the order (Stopped, Idle, Error, …, so Blocked and Needs input outlast the quiet ones); nothing when not even one fits. A dot's state is
+  its colour and its accessibility label. The tally takes no clicks (the header's drag area under it moves the window).
 - Scoops are stepped (`ScoopedRectangle`): a 5pt square step at each end of the scoop, its arc centred on the step's inner
   corner. The action bar header and the tracker banner step 3 at their 13pt scoop (`ActionBarMetrics.scoopStep`); the
   cards keep the plain scoop. The artifact column has no inset of its own: its filter and rows sit `PanelMetrics.contentInset`

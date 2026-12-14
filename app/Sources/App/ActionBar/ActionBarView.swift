@@ -19,6 +19,8 @@ final class ActionBarModel {
     var dockPanels: DockPanels
     /// The Dashboard page shows.
     var isDashboardOpen: Bool
+    /// The page's store: its session tally shows in the header while the page does. Read in the view, so a change redraws the header.
+    var dashboard: DashboardStore?
 
     init(
         navigation: AppNavigationState = AppNavigationState(),
@@ -50,24 +52,42 @@ struct ActionBarView: View {
     let onOpenSettings: () -> Void
 
     var body: some View {
+        GeometryReader { proxy in
+            bar(form: ActionBarPageSwitch.measure().form(
+                headerWidth: Double(proxy.size.width), otherContent: Double(ActionBarMetrics.contentBesideSwitch)
+            ))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(WindowDragArea())
+        // The header sits under the window's transparent titlebar, whose safe area would push the buttons down.
+        .ignoresSafeArea()
+    }
+
+    private func bar(form: HeaderPageSwitch.Form) -> some View {
         let navState = model.navigation
         let artifactsOpen = model.dockPanels.bottom && model.dockContentMode == .artifacts
         let workerChatOpen = model.dockPanels.bottom && model.dockContentMode == .workerChat
-        HStack(spacing: 0) {
+        return HStack(spacing: 0) {
             ActionBarButton(spec: ActionBarButtonSpec(
                 icon: .trackerBanner,
                 tooltip: tooltip(navState.trackerVisible ? "Hide Tracker" : "Show Tracker", Keymap.Command.toggleTracker),
                 isActive: navState.trackerVisible,
                 action: navState.trackerVisible ? onHideTracker : onShowTracker
             ))
-            ActionBarButton(spec: ActionBarButtonSpec(
-                icon: .dashboardPage,
-                tooltip: tooltip(model.isDashboardOpen ? "Leave Battle Report" : "Show Battle Report", Keymap.Command.toggleDashboard),
-                isActive: model.isDashboardOpen,
-                action: onToggleDashboard
-            ))
+            ActionBarPageSwitch(
+                measure: ActionBarPageSwitch.measure(),
+                form: form,
+                selected: model.isDashboardOpen ? .battleReport : .terminal,
+                onSwitch: onToggleDashboard
+            )
             .padding(.leading, ActionBarMetrics.toggleGap)
-            Spacer(minLength: 0)
+            if model.isDashboardOpen, let dashboard = model.dashboard {
+                ActionBarTally(summary: dashboard.page.summary)
+                    .padding(.leading, ActionBarMetrics.toggleGap)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Spacer(minLength: 0)
+            }
             HStack(spacing: ActionBarMetrics.groupGap) {
                 group([
                     ActionBarButtonSpec(icon: .newSessionHelm, tooltip: tooltip("New Session", Keymap.Command.newSession), action: onNewSession),
@@ -106,9 +126,6 @@ struct ActionBarView: View {
         }
         .padding(.horizontal, ActionBarMetrics.endInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(WindowDragArea())
-        // The header sits under the window's transparent titlebar, whose safe area would push the buttons down.
-        .ignoresSafeArea()
     }
 
     private func group(_ specs: [ActionBarButtonSpec]) -> some View {
