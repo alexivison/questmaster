@@ -3,10 +3,11 @@ import MarkdownUI
 import QuestmasterCore
 import SwiftUI
 
-/// One entry of a master's chat in the pane's Log (the v8 design): the user's words are a bubble across the content width, and under it, right-aligned,
+/// One entry of a master's chat in the pane's Log (the v6 update of the design): the user's words are a bubble across the content width, one step darker than the pane (`well`), and under it, right-aligned,
 /// the time, behind the receipt mark when there is one (sending, sent, queued; a taken message has none: `DashboardReceipt.showsMark`; a refused send's bubble and mark take the Blocked
-/// colour), then the Questmaster Q avatar; the agent's reply is upright text across the content width (its mid-turn message, the one live entry, italic and dimmer), and under it, left-aligned, the master's
-/// class portrait then the time. In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
+/// colour), then the Questmaster Q avatar; the agent's reply is a bubble across the content width too, one step lighter than the pane (`item`), and under it, left-aligned, the master's
+/// class portrait then the time. Each bubble's corner nearest its avatar is square (`DashboardChatDesign.bubbleShape`). The master's mid-turn message, the one live entry, is italic dimmer text with no bubble.
+/// In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
 /// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardPaneColumn`, `DashboardLogArea`).
 struct DashboardChatEntryView: View, Equatable {
     let item: DashboardChatItem
@@ -22,31 +23,31 @@ struct DashboardChatEntryView: View, Equatable {
     private var userEntry: some View {
         VStack(alignment: .trailing, spacing: DashboardLayout.chatLineGap) {
             DashboardChatMarkdown(text: item.text, role: .user, dimmed: item.receipt?.dimsText ?? false)
-                .padding(DashboardLayout.chatBubblePadding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                        .fill(AppPalette.item.swiftUI)
-                )
-                .overlay {
-                    if let kind = item.receipt?.statusKind {
-                        RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                            .strokeBorder(TrackerRenderer.color(for: kind).swiftUI, lineWidth: Token.Size.divider)
-                    }
-                }
+                .chatBubble(role: .user, outline: item.receipt?.statusKind.map { TrackerRenderer.color(for: $0).swiftUI })
             userLine
         }
     }
 
     private var agentEntry: some View {
         VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
-            DashboardChatMarkdown(text: item.text, role: .agent, thinking: item.isThinking)
-                .padding(.horizontal, DashboardLayout.chatTextInset)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            agentText
             HStack(alignment: .center, spacing: DashboardLayout.chatAgentTimeGap) {
                 avatar
                 time
             }
+        }
+    }
+
+    /// A reply is a bubble; the mid-turn message is plain italic text, inset as the bubble's text is so both start at one x.
+    @ViewBuilder
+    private var agentText: some View {
+        let markdown = DashboardChatMarkdown(text: item.text, role: .agent, thinking: item.isThinking)
+        if item.isThinking {
+            markdown
+                .padding(.horizontal, DashboardLayout.chatTextInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            markdown.chatBubble(role: .agent)
         }
     }
 
@@ -91,6 +92,21 @@ struct DashboardChatEntryView: View, Equatable {
             .font(AppFonts.chatTime.swiftUI)
             .foregroundStyle(AppPalette.line.swiftUI)
             .lineLimit(1)
+    }
+}
+
+extension View {
+    /// The chat's bubble around a view: the bubble's padding, the full content width, the role's fill and shape (`DashboardChatDesign`), and an
+    /// outline in `outline` along the same shape (the user's receipt colour) when one is given.
+    func chatBubble(role: ConversationRole, outline: Color? = nil) -> some View {
+        padding(DashboardLayout.chatBubblePadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DashboardChatDesign.bubbleShape(for: role).fill(DashboardChatDesign.bubbleFill(for: role)))
+            .overlay {
+                if let outline {
+                    DashboardChatDesign.bubbleShape(for: role).strokeBorder(outline, lineWidth: Token.Size.divider)
+                }
+            }
     }
 }
 
@@ -148,8 +164,27 @@ enum DashboardChatMarkdownCache {
 }
 
 /// The chat's Markdown theme: 12pt text (the master Log's size, a step over the design's 11 so it reads at a glance), headings scaled down to it,
-/// code on the `well` fill, a table across the entry with a gap above and below.
+/// code on its own darker fill, a table across the entry with a gap above and below. And the bubbles' fills and shape.
 enum DashboardChatDesign {
+    /// The bubbles (v6 update: the agent's a step lighter than the pane, the user's a step darker). The pane is `panel`; `item` is the step above it
+    /// and `well` the step below. Code and inline code sit on `well` in the agent's bubble and its plain thinking text, as before, and on `panel`
+    /// in the user's, where `well` would vanish into the bubble. The table's grid is `line` in both: `lineSoftSubtle` is nearly the agent bubble's own fill.
+    static func bubbleFill(for role: ConversationRole) -> Color {
+        (role == .user ? AppPalette.well : AppPalette.item).swiftUI
+    }
+
+    /// Rounded at every corner but the one nearest the avatar under the bubble, which is square: the user's bottom right, the agent's bottom left.
+    static func bubbleShape(for role: ConversationRole) -> UnevenRoundedRectangle {
+        let radius = DashboardLayout.chatBubbleRadius
+        return UnevenRoundedRectangle(
+            topLeadingRadius: radius,
+            bottomLeadingRadius: role == .agent ? 0 : radius,
+            bottomTrailingRadius: role == .user ? 0 : radius,
+            topTrailingRadius: radius,
+            style: .continuous
+        )
+    }
+
     /// The chat's own text size, and the gap between blocks as a fraction of it.
     static let textSize = AppFonts.dashboardLog.pointSize
     static var blockGap: RelativeSize { .em(0.8) }
@@ -163,15 +198,19 @@ enum DashboardChatDesign {
         if thinking {
             return agentThinking
         }
-        return role == .user && dimmed ? userDimmed : upright
+        if role == .user {
+            return dimmed ? userDimmed : user
+        }
+        return agent
     }
 
     /// A turn-end reply and the user's words: upright, in the body grey.
-    private static let upright = theme(italic: false, color: AppPalette.muted.swiftUI)
-    private static let agentThinking = theme(italic: true, color: AppPalette.dim.swiftUI)
-    private static let userDimmed = theme(italic: false, color: AppPalette.dim.swiftUI)
+    private static let agent = theme(italic: false, color: AppPalette.muted.swiftUI, codeFill: AppPalette.well.swiftUI)
+    private static let agentThinking = theme(italic: true, color: AppPalette.dim.swiftUI, codeFill: AppPalette.well.swiftUI)
+    private static let user = theme(italic: false, color: AppPalette.muted.swiftUI, codeFill: AppPalette.panel.swiftUI)
+    private static let userDimmed = theme(italic: false, color: AppPalette.dim.swiftUI, codeFill: AppPalette.panel.swiftUI)
 
-    private static func theme(italic: Bool, color: Color) -> Theme {
+    private static func theme(italic: Bool, color: Color, codeFill: Color) -> Theme {
         Theme()
             .text {
                 FontFamily(GhosttyFontFamily.markdownFamily)
@@ -185,7 +224,7 @@ enum DashboardChatDesign {
             .strong { FontWeight(.bold) }
             .code {
                 FontFamilyVariant(.monospaced)
-                BackgroundColor(AppPalette.well.swiftUI)
+                BackgroundColor(codeFill)
             }
             .link { ForegroundColor(AppPalette.accent.swiftUI) }
             .heading1 { heading($0, scale: 1.25) }
@@ -205,7 +244,7 @@ enum DashboardChatDesign {
                 configuration.label
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .markdownTableBorderStyle(.init(color: AppPalette.lineSoftSubtle.swiftUI))
+                    .markdownTableBorderStyle(.init(color: AppPalette.line.swiftUI))
                     .markdownMargin(top: blockGap, bottom: blockGap)
             }
             .tableCell { configuration in
@@ -228,7 +267,7 @@ enum DashboardChatDesign {
                     }
                     .padding(codePadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppPalette.well.swiftUI, in: RoundedRectangle(cornerRadius: codeRadius, style: .continuous))
+                    .background(codeFill, in: RoundedRectangle(cornerRadius: codeRadius, style: .continuous))
                     .markdownMargin(top: .zero, bottom: blockGap)
             }
     }
@@ -287,7 +326,7 @@ struct DashboardLogSkeleton: View {
     private var agentEntry: some View {
         VStack(alignment: .leading, spacing: DashboardLayout.chatLineGap) {
             bars(DashboardLayout.logSkeletonAgentLines)
-                .padding(.horizontal, DashboardLayout.chatTextInset)
+                .chatBubble(role: .agent)
             timeLine
         }
     }
@@ -295,12 +334,7 @@ struct DashboardLogSkeleton: View {
     private var userEntry: some View {
         VStack(alignment: .trailing, spacing: DashboardLayout.chatLineGap) {
             bars(DashboardLayout.logSkeletonUserLines)
-                .padding(DashboardLayout.chatBubblePadding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: DashboardLayout.chatBubbleRadius, style: .continuous)
-                        .fill(AppPalette.item.swiftUI)
-                )
+                .chatBubble(role: .user)
             HStack(spacing: DashboardLayout.chatMetaGap) {
                 SkeletonBar(width: DashboardLayout.logSkeletonTimeWidth, height: DashboardLayout.logSkeletonBarHeight)
                 avatar
