@@ -34,16 +34,21 @@ struct DashboardGroupView: View, Equatable {
     var onOpenPullRequest: (URL) -> Void = { _ in }
     /// A click on an artifact line: the right column's Artifacts panel opens it, as for the pane's lines.
     var onOpenArtifact: (String) -> Void = { _ in }
+    /// A click on the card's `+N`, with the card's master: the right column's Artifacts panel opens on the group's artifacts, the master shown.
+    var onShowArtifacts: (String) -> Void = { _ in }
+    /// The `+N` drawn with the pointer over it, for the renders.
+    var hoveredMore = false
 
     /// The pointer is over the card, over the workers' frames, or over the right column's lines; the master's outline lights over the card alone.
     @State private var overCard = false
     @State private var overWorkers = false
     @State private var overColumn = false
+    @State private var overMore = false
 
     /// The master's look: the fill belongs to its row, the outline (the cursor's, or the pointer's over the card's own part) to the card.
     private var masterLook: RowLook {
         DashboardLook.row(isCursor: cursorRow == group.id, isShown: shownRow == group.id, areaFocused: areaFocused)
-            .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn))
+            .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn && !overMore))
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -129,9 +134,9 @@ struct DashboardGroupView: View, Equatable {
             .onHover { overWorkers = $0 }
             .padding(.leading, DashboardLayout.workerInset)
             .padding(.trailing, columns.hasRight ? 0 : DashboardLayout.workerInset)
-            .padding(.bottom, DashboardLayout.workerInset)
+            .padding(.bottom, DashboardLayout.workerBottomGap)
         case .artifacts:
-            artifactLines
+            artifactLines(columns)
                 .onHover { overWorkers = $0 }
                 .padding(.leading, DashboardLayout.rowPadding)
                 .padding(.trailing, columns.hasRight ? 0 : DashboardLayout.rowPadding)
@@ -148,7 +153,7 @@ struct DashboardGroupView: View, Equatable {
                 DashboardPullRequestColumnView(column: group.pullRequestColumn, onOpen: onOpenPullRequest)
             }
             if columns.rightArtifacts {
-                artifactLines
+                artifactLines(columns)
                     .frame(width: DashboardLayout.groupColumnWidth, alignment: .topLeading)
             }
         }
@@ -157,12 +162,58 @@ struct DashboardGroupView: View, Equatable {
         .padding(.bottom, DashboardLayout.rowPadding)
     }
 
-    private var artifactLines: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(group.artifacts) { artifact in
-                DashboardArtifactRow(row: artifact, onOpen: onOpenArtifact, shape: .group)
-                    .transition(.opacity)
+    /// The card's artifacts, the first `DashboardGroupColumns.artifactCap`: a grid of two columns filled row by row when there are no workers, the single
+    /// column beside them. The `+N` of the rest stands at the right end of the artifacts' top edge, on the strip above the first line (the master's row's
+    /// padding, or the gap under the pull requests), so it adds no height.
+    private func artifactLines(_ columns: DashboardGroupColumns) -> some View {
+        let shown = Array(group.artifacts.prefix(columns.shownArtifacts))
+        return Group {
+            if columns.artifactLayout == .grid {
+                artifactGrid(shown, columns: columns)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(shown) { artifact in
+                        DashboardArtifactRow(row: artifact, onOpen: onOpenArtifact, shape: .group)
+                            .transition(.opacity)
+                    }
+                }
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if columns.hiddenArtifacts > 0 {
+                DashboardMoreArtifacts(
+                    hidden: columns.hiddenArtifacts, onShow: { onShowArtifacts(group.id) }, previewHovered: hoveredMore, onHover: { overMore = $0 }
+                )
+                .offset(y: -DashboardLayout.moreRise)
+            }
+        }
+    }
+
+    /// Two cells to a row. Every cell of the card shows its project and date, or none does: whether the widest pair fits a cell beside the title's floor.
+    private func artifactGrid(_ shown: [DashboardPaneArtifact], columns: DashboardGroupColumns) -> some View {
+        let area = DashboardPageGeometry.artifactGridWidth(listWidth: Double(listWidth), hasRightColumn: columns.hasRight)
+        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area))
+        let showsMeta = DashboardArtifactGrid.showsMeta(cellWidth: Double(cellWidth), metaWidth: Double(Self.metaWidth(of: shown)))
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(DashboardArtifactGrid.rows(count: shown.count), id: \.self) { indexes in
+                HStack(alignment: .top, spacing: DashboardLayout.groupArtifactCellGap) {
+                    ForEach(indexes, id: \.self) { index in
+                        DashboardArtifactRow(row: shown[index], onOpen: onOpenArtifact, shape: .group, showsMeta: showsMeta)
+                            .frame(width: cellWidth)
+                            .transition(.opacity)
+                    }
+                }
+            }
+        }
+        .frame(width: CGFloat(area), alignment: .topLeading)
+    }
+
+    /// The widest of the artifacts' project and date pairs as a line draws them: the project, the gap and the date.
+    private static func metaWidth(of artifacts: [DashboardPaneArtifact]) -> CGFloat {
+        let attributes: [NSAttributedString.Key: Any] = [.font: WatcherRowStyle.dashboard.font]
+        return artifacts.map { artifact in
+            (artifact.projectName as NSString).size(withAttributes: attributes).width + CGFloat(DashboardPageGeometry.groupLineItemGap)
+                + (artifact.date as NSString).size(withAttributes: attributes).width
+        }.max() ?? 0
     }
 }

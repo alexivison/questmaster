@@ -490,10 +490,19 @@ struct DashboardAgeClock: View {
 
 /// A section's header: its title, a rule out to the right, and a count (or a time) at the right end. The pane's titles are `textSelected`;
 /// the sidebar's are `textBody` (`titleColor`). The count is `line` in both, as the design draws it.
-struct DashboardSectionHeader: View {
+struct DashboardSectionHeader<Accessory: View>: View {
     let title: String
     var trailing: String?
     var titleColor = AppPalette.text
+    /// What stands between the rule and the count (the Artifacts section's `+N`).
+    let accessory: Accessory
+
+    init(title: String, trailing: String? = nil, titleColor: NSColor = AppPalette.text, @ViewBuilder accessory: () -> Accessory) {
+        self.title = title
+        self.trailing = trailing
+        self.titleColor = titleColor
+        self.accessory = accessory()
+    }
 
     var body: some View {
         HStack(spacing: Space.item) {
@@ -505,6 +514,7 @@ struct DashboardSectionHeader: View {
             Rectangle()
                 .fill(AppPalette.lineSoftSubtle.swiftUI)
                 .frame(height: Token.Size.divider)
+            accessory
             if let trailing {
                 Text(trailing)
                     .font(AppFonts.chat.swiftUI)
@@ -514,6 +524,41 @@ struct DashboardSectionHeader: View {
             }
         }
         .frame(height: DashboardLayout.stateLineHeight)
+    }
+}
+
+extension DashboardSectionHeader where Accessory == EmptyView {
+    init(title: String, trailing: String? = nil, titleColor: NSColor = AppPalette.text) {
+        self.init(title: title, trailing: trailing, titleColor: titleColor) { EmptyView() }
+    }
+}
+
+/// The `+N` of a card's artifacts and of the pane's Artifacts section: how many artifacts there are beyond the ones listed. Meta text in a small box with the
+/// standard hover (the outline), 5 of padding on each side; a click shows all of them (the right column's Artifacts panel, `DashboardNavigator.showArtifacts`).
+/// It is no stop of the cursor. `previewHovered` draws the pointer's outline for the renders.
+struct DashboardMoreArtifacts: View {
+    let hidden: Int
+    let onShow: () -> Void
+    var previewHovered = false
+    /// The pointer entered or left it, for a card that keeps its master's outline off while the pointer is over it.
+    var onHover: (Bool) -> Void = { _ in }
+
+    var body: some View {
+        let look = RowLook.cursor(highlighted: false, areaFocused: true).underPointer(previewHovered)
+        Text(DashboardGroupColumns.moreLabel(hidden: hidden))
+            .font(AppFonts.dashboardItem.swiftUI)
+            .foregroundStyle(AppPalette.textMeta.swiftUI)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, DashboardLayout.moreInset)
+            .frame(height: DashboardLayout.moreHeight)
+            .stateRow(look, cornerRadius: WatcherMetrics.cornerRadius)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onShow)
+            .onHover(perform: onHover)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(hidden) more artifacts")
+            .accessibilityHint("Show all artifacts")
     }
 }
 
@@ -529,6 +574,8 @@ struct DashboardArtifactRow: View {
     let row: DashboardPaneArtifact
     let onOpen: (String) -> Void
     var shape: Shape = .pane
+    /// Whether the project and the date show after the title; a grid cell too narrow for them drops both (`DashboardArtifactGrid.showsMeta`).
+    var showsMeta = true
     private let style = WatcherRowStyle.dashboard
 
     private var height: CGFloat { shape == .pane ? DashboardLayout.artifactRowHeight : DashboardLayout.groupArtifactRowHeight }
@@ -548,10 +595,12 @@ struct DashboardArtifactRow: View {
             HStack(alignment: .center, spacing: Space.item) {
                 text(row.artifact.label, color: AppPalette.textBody)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                text(row.projectName, color: projectColor)
-                    .fixedSize()
-                text(row.date, color: AppPalette.textMeta)
-                    .fixedSize()
+                if showsMeta {
+                    text(row.projectName, color: projectColor)
+                        .fixedSize()
+                    text(row.date, color: AppPalette.textMeta)
+                        .fixedSize()
+                }
             }
         }
         .padding(.leading, leadingPadding)

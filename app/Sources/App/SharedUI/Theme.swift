@@ -303,6 +303,9 @@ enum AppFonts {
     /// A Battle Report chat entry's text, 11pt as the v8 design sets it (the Worker Log's lines stay at 12).
     static let dashboardChat = monospaced(size: 11)
     static let dashboardChatName = monospaced(size: 11, weight: .bold)
+    /// A pull request line and an artifact line, in a group's right column and in the detail pane's sections: 12pt, as the master's message and the Log beside them
+    /// (the worker's log lines stay at `dashboardChat`'s 11).
+    static let dashboardItem = monospaced(size: 12)
     /// The master Log's text (the chat's Markdown and the latest-message fallback in its place) and a master row's message beside its portrait, 12pt as the
     /// Worker Log dock sets it, a size up from the rest of the Battle Report because the user reads it most.
     static let dashboardLog = monospaced(size: 12)

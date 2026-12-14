@@ -668,6 +668,26 @@ public final class DashboardNavigator {
         }
     }
 
+    /// A click on a `+N`, on a card or in the pane's Artifacts section: the Artifacts panel opens on its list of `sessionID`'s artifacts (a master's group's,
+    /// a worker's own: the pane speaks for the shown session). A session other than the shown one becomes it, as a click on its row does, so the panel lists
+    /// what the `+N` counted. Returns whether the shown session changed. A session the page does not list is left alone.
+    @discardableResult
+    public func showArtifacts(of sessionID: String) -> Bool {
+        guard rowIDs.contains(sessionID) else {
+            return false
+        }
+        let changed = shownID != sessionID
+        leaveCompose()
+        if changed {
+            land(on: sessionID)
+        }
+        column.showArtifactList()
+        keys.reset()
+        area = .detail
+        columnPanel = .detail
+        return changed
+    }
+
     /// A click on a row of the pane's Artifacts section, or on one of the panel's list: its viewer shows in the column, which has the keys.
     public func openArtifact(_ id: String) {
         leaveCompose()

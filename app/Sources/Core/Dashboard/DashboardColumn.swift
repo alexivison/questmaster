@@ -60,6 +60,13 @@ public struct DashboardColumn: Equatable, Sendable {
         panel = panel == .artifacts ? .detail : .artifacts
     }
 
+    /// A click on a `+N`: the column opens on the Artifacts panel's list, whatever it showed.
+    public mutating func showArtifactList() {
+        isOpen = true
+        panel = .artifacts
+        route = .list
+    }
+
     /// A click on a row of the pane's Artifacts section: the column opens on that artifact's viewer.
     public mutating func openViewer(_ artifactID: String) {
         isOpen = true

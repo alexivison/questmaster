@@ -52,7 +52,26 @@ extension RenderPreview {
     static func dashboardCardView(
         _ state: DashboardCardState, listWidth: CGFloat = 1122, lit: Bool = true, cursor: String? = nil, hovered: String? = nil, shown: String? = nil
     ) -> some View {
-        let group = dashboardCardGroup(state)
+        dashboardCardView(
+            group: dashboardCardGroup(state), listWidth: listWidth, lit: lit, cursor: cursor, hovered: hovered, shown: shown
+        )
+    }
+
+    /// The card of a group with `workers` workers, `pulls` pull requests and `artifacts` artifacts (the artifact cap's renders).
+    @MainActor
+    static func dashboardCardView(
+        workers: Int, pulls: Int, artifacts: Int, listWidth: CGFloat = 1122, hoveredMore: Bool = false
+    ) -> some View {
+        dashboardCardView(
+            group: dashboardCardGroup(workers: workers, pulls: pulls, artifacts: artifacts), listWidth: listWidth, lit: true, cursor: nil, hovered: nil,
+            shown: nil, hoveredMore: hoveredMore
+        )
+    }
+
+    @MainActor
+    private static func dashboardCardView(
+        group: DashboardGroup, listWidth: CGFloat, lit: Bool, cursor: String?, hovered: String?, shown: String?, hoveredMore: Bool = false
+    ) -> some View {
         let page = DashboardPage(groups: [group])
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(page.groups) { group in
@@ -60,7 +79,7 @@ extension RenderPreview {
                     group: group,
                     cursorRow: group.rows.first { $0.id == cursor }?.id,
                     shownRow: group.rows.first { $0.id == shown }?.id,
-                    groupLit: lit, areaFocused: true, listWidth: listWidth, hoveredRow: hovered, onClick: { _, _ in }
+                    groupLit: lit, areaFocused: true, listWidth: listWidth, hoveredRow: hovered, onClick: { _, _ in }, hoveredMore: hoveredMore
                 )
             }
         }
@@ -69,7 +88,12 @@ extension RenderPreview {
     }
 
     @MainActor
-    private static func dashboardCardGroup(_ state: DashboardCardState) -> DashboardGroup {
+    static func dashboardCardGroup(_ state: DashboardCardState) -> DashboardGroup {
+        dashboardCardGroup(workers: state.workerCount, pulls: state.pullRequestCount, artifacts: state.artifactCount)
+    }
+
+    @MainActor
+    static func dashboardCardGroup(workers workerCount: Int, pulls pullRequestCount: Int, artifacts artifactCount: Int) -> DashboardGroup {
         let now = Date()
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare sollicitudin. Aenean vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue. Vestibulum luctus orci sit amet arcu blandit, vel consequat libero sollicitudin. Duis ultricies massa quam, vel posuere massa mollis id."
         func pull(_ number: Int) -> PullRequestDisplayRow {
@@ -97,8 +121,8 @@ extension RenderPreview {
             WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
         }
         // The group's pull requests and artifacts stand on its rows as the page builds them: the pull requests on the master and the first worker.
-        let pulls = (0..<state.pullRequestCount).map { pull(97612 + $0) }
-        let masterPulls = Array(pulls.prefix(state.workerCount == 0 ? pulls.count : pulls.count - pulls.count / 2))
+        let pulls = (0..<pullRequestCount).map { pull(97612 + $0) }
+        let masterPulls = Array(pulls.prefix(workerCount == 0 ? pulls.count : pulls.count - pulls.count / 2))
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, pullRequests: [PullRequestDisplayRow] = [], artifacts: [DashboardPaneArtifact] = []) -> DashboardRow {
             DashboardRow(
                 session: session, kind: kind,
@@ -118,14 +142,14 @@ extension RenderPreview {
             ("symlink-res-b", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.3, "w3"),
             ("skills-relink", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.95, "w4"),
         ]
-        let workers = workerSpecs.prefix(state.workerCount).enumerated().map { index, spec in
+        let workers = workerSpecs.prefix(workerCount).enumerated().map { index, spec in
             row(
                 session("qm-12345678-\(spec.6)", spec.0, role: "worker", parent: master.id, state: spec.4, agent: spec.1, model: spec.2, effort: spec.3, health: spec.5), .worker,
                 pullRequests: index == 0 ? Array(pulls.dropFirst(masterPulls.count)) : []
             )
         }
         return DashboardGroup(
-            projectName: "Dotfiles", master: row(master, .master, pullRequests: masterPulls, artifacts: previewArtifacts(state.artifactCount)), workers: workers
+            projectName: "Dotfiles", master: row(master, .master, pullRequests: masterPulls, artifacts: previewArtifacts(artifactCount)), workers: workers
         )
     }
 
@@ -201,11 +225,12 @@ extension RenderPreview {
     private static func previewArtifacts(_ count: Int) -> [DashboardPaneArtifact] {
         (0..<count).map { index in
             let project = index < 2 ? "Dotfiles" : "Questmaster"
+            let day = String(format: "2026-04-%02d", 15 - index)
             return DashboardPaneArtifact(
                 artifact: ArtifactReference(
-                    kind: "image", path: "/tmp/artifact-\(index).png", label: "Tracker rearrangement renders and SVG diffs", addedAt: "2026-04-0\(5 - index)T09:00:00Z"
+                    kind: "image", path: "/tmp/artifact-\(index).png", label: "Tracker rearrangement renders and SVG diffs", addedAt: "\(day)T09:00:00Z"
                 ),
-                date: "2026-04-0\(5 - index)", projectName: project, projectColor: index < 2 ? "green" : "orange"
+                date: day, projectName: project, projectColor: index < 2 ? "green" : "orange"
             )
         }
     }

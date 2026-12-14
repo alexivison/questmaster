@@ -41,6 +41,9 @@ public struct DashboardPaneArtifacts: Equatable {
 
     public var isEmpty: Bool { total == 0 }
 
+    /// How many the section does not list: its `+N`'s number.
+    public var hidden: Int { max(0, total - Self.rowLimit) }
+
     /// The artifacts of `sessions` (each row's own `artifacts`, as the snapshot carries them), by when they were added, the newest first; an
     /// artifact whose time does not read goes last, and equal times keep the order given. `projectNames` maps a project id to its name; an
     /// artifact of an unknown project takes `fallbackProjectName`. `projectColors` maps a project id to its colour name; an unknown one has none.

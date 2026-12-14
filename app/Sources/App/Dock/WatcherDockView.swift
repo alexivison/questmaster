@@ -153,12 +153,12 @@ struct WatcherRowStyle: Equatable {
     var joinsNumber = false
 
     static let dock = WatcherRowStyle()
-    /// The Battle Report's rows (the v8 design, scale 1): 11pt regular text on a 16 pitch in rows 37 apart, the icons at two thirds of the
+    /// The Battle Report's rows (the v8 design, scale 1; the text 12pt since 2026-12-15, the baseline 12.3 where a 12pt line is centred in its 16): regular text on a 16 pitch in rows 37 apart, the icons at two thirds of the
     /// Watcher's 15, the title in the body grey. The first line's box starts 3 down, so its baseline is 15 down and a 10 icon centred on the line
     /// stands 6 down, as the design draws both (the line's cap height centre, 10.5, is the icon's too).
     private static let svgTopInset: CGFloat = 3
     static let dashboard = WatcherRowStyle(
-        font: AppFonts.dashboardChat, lineHeight: 16, lineBaseline: 12, lineGap: 0, rowHeight: 37, topInset: svgTopInset, itemGap: Space.row, iconSide: 10,
+        font: AppFonts.dashboardItem, lineHeight: 16, lineBaseline: 12.3, lineGap: 0, rowHeight: 37, topInset: svgTopInset, itemGap: Space.row, iconSide: 10,
         dividerHeight: 10, restingTitleColor: AppPalette.textBody, joinsNumber: true
     )
 }

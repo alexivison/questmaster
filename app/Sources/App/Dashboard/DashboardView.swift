@@ -287,6 +287,10 @@ struct DashboardPaneView: View {
     let onOpenPullRequest: (URL) -> Void
     /// A click on an artifact of the Artifacts section: the right column's Artifacts panel opens it in its viewer.
     var onOpenArtifact: (String) -> Void = { _ in }
+    /// A click on the Artifacts section's `+N`: the Artifacts panel opens on the list of the shown session's artifacts.
+    var onShowArtifacts: (String) -> Void = { _ in }
+    /// The `+N` drawn with the pointer over it, for the renders.
+    var previewHoveredMore = false
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -399,7 +403,11 @@ struct DashboardPaneView: View {
     private func artifactSection(_ pane: DashboardPane) -> some View {
         if !pane.artifacts.isEmpty {
             VStack(alignment: .leading, spacing: DashboardLayout.artifactHeaderGap) {
-                DashboardSectionHeader(title: "Artifacts", trailing: "\(pane.artifacts.total)")
+                DashboardSectionHeader(title: "Artifacts", trailing: "\(pane.artifacts.total)") {
+                    if pane.artifacts.hidden > 0 {
+                        DashboardMoreArtifacts(hidden: pane.artifacts.hidden, onShow: { onShowArtifacts(pane.entry.id) }, previewHovered: previewHoveredMore)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(pane.artifacts.rows) { row in
                         DashboardArtifactRow(row: row, onOpen: onOpenArtifact)
@@ -513,6 +521,8 @@ struct DashboardRootView: View {
     let onOpenPullRequest: (URL) -> Void
     /// A click on an artifact in the pane: the right column's Artifacts panel opens it.
     var onOpenArtifact: (String) -> Void = { _ in }
+    /// A click on a `+N` (a card's, or the pane's Artifacts section's): the panel opens on the list of that session's artifacts.
+    var onShowArtifacts: (String) -> Void = { _ in }
     /// An artifact action of the Artifacts panel's title bar (copy the path, load it again); its keys come through the page's own.
     var onArtifactAction: (DashboardArtifactAction, String) -> Void = { _, _ in }
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
@@ -567,7 +577,8 @@ struct DashboardRootView: View {
                         scroll: store.navigator.paneScroll,
                         compose: composeBinding,
                         onOpenPullRequest: onOpenPullRequest,
-                        onOpenArtifact: onOpenArtifact
+                        onOpenArtifact: onOpenArtifact,
+                        onShowArtifacts: onShowArtifacts
                     )
                     .dashboardColumnMotion()
                     .dashboardEntrance(from: .trailing)
@@ -659,6 +670,7 @@ struct DashboardRootView: View {
                 onEditSession: editSession,
                 onOpenPullRequest: onOpenPullRequest,
                 onOpenArtifact: onOpenArtifact,
+                onShowArtifacts: onShowArtifacts,
                 injectedScroller: scroller
             )
             // Nothing in the list draws past its own frame, so no row reaches under the pane.
@@ -689,6 +701,7 @@ struct DashboardListView: View {
     /// A click on a pull request line of a group's column, and on an artifact line.
     var onOpenPullRequest: (URL) -> Void = { _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
+    var onShowArtifacts: (String) -> Void = { _ in }
 
     @State private var ownScroller = DashboardListScroller()
     /// The self-tests and renders read the list's geometry through their own scroller.
@@ -744,7 +757,8 @@ struct DashboardListView: View {
                         onClick: onClick,
                         onEditSession: onEditSession,
                         onOpenPullRequest: onOpenPullRequest,
-                        onOpenArtifact: onOpenArtifact
+                        onOpenArtifact: onOpenArtifact,
+                        onShowArtifacts: onShowArtifacts
                     )
                     .equatable()
                     .transition(.opacity)
@@ -772,6 +786,7 @@ struct DashboardWiring {
     let onSessionAction: (WorkerLogSessionAction, String) -> Bool
     let onOpenPullRequest: (URL) -> Void
     let onOpenArtifact: (String) -> Void
+    let onShowArtifacts: (String) -> Void
     let onArtifactAction: (DashboardArtifactAction, String) -> Void
     let onFocusPage: () -> Void
 }
