@@ -305,6 +305,19 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     (`DashboardSidebarVisibility.shows(pageWidth:columnShown:)`, 1080 narrower: the threshold leaves the list its `minListWidth`). The narrow-list rules are the list's own width's, so they hold
     unchanged: the group's right column shows from `groupColumnMinListWidth` and every row's text keeps its floors. A closed column has no keys: ⇧⌘L stops at the list, `i` does nothing,
     and closing it under the keys hands them to the list. The filter dropdown's column drops its pane-wide stand-in.
+  - *Motion* (decided 2026-12-14: the user asked for the terminal view's animations; Core `DashboardColumnMotion`, tested; App `DashboardColumnState`, `dashboardColumnMotion()`).
+    The column comes and goes as the dock does when it shows and hides: it fades in (alpha 0 to 1) and slides in from the page's right edge over `standard` on the ease-out,
+    and out again on close; Snappy is for what travels as a shape, not for this. **The list does not re-lay out while the column moves**: it takes the column's room at the
+    start of an opening (under the arriving column) and gives it back at the end of a closing, and the sidebar's threshold moves with it (`DashboardColumnState.layoutOpen`, which
+    the page reads; the per-frame `presence` is read by the column's own leaf modifier only, so no page body runs for it). Measured with `DashboardPaneBenchmark` (optimised, instructions
+    retired, six masters of four workers, the page at 1962; 8 runs, medians): re-laying the list out each frame (11 steps of the 660 pt room) costs 2,780 Mi, 280 ms of main thread, 25 ms a frame;
+    one snap of the list 486 Mi, 75 ms; the column as built (one snap plus the column's own motion, over 350 ms of run loop, less the idle floor) 2,680 Mi closing and 2,820 Mi opening, with
+    about 32 page layout passes a toggle in the headless run (it ticks faster than a 60 Hz display, so its total overstates the real one, about 11 frames: roughly 80 Mi, 7 ms a frame by
+    that count). The slide is most of it (opacity alone adds about 0.4 Gi, the slide about 2.1 Gi: the panel's AppKit scroll view moves each frame); a toggle with Reduce Motion costs about 1.1 Gi. So
+    the choice was snap the list, move only the column. **The detail pane and the Artifacts panel swap instantly**, as the dock's Artifacts and Worker Log swap does (`DockRootView` is a
+    plain `switch`; only a dock panel appearing or going away animates): the column keeps its place and presence. A second toggle mid-motion reverses it from where it stands (the room
+    is kept while the column is on its way in or out) and Reduce Motion, or a page that is not on screen, snaps. The slot clips the panel to its own width, so it never shows past its place; the page
+    switch's 20 pt entrance slide is outside the clip. `testDashboardColumn…` run a real page on a headless window; the motion itself is not measured headless.
   - *The Artifacts panel* (`DashboardArtifactsPanel`): the header's Artifacts button and ⇧⌘A switch the column between the detail pane and the panel, which opens a closed column; the button
     is raised while the column shows Artifacts. The panel is the detail pane's frame, full height and width, and the message field is not in it. **It is the dock's own list and viewer, not a copy**:
     `ArtifactDockView` (with `showsScope` false: the dock's Session/All tabs and filter are the dock's own scope choice, and the panel's scope is fixed) over the dock's title bar `DockTopBar`

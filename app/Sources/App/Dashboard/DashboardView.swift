@@ -523,11 +523,16 @@ struct DashboardRootView: View {
     var slide: DashboardSlideState?
     /// The list's scroller, which the page switch reads the list's scroll view from (`PageRise`); the list makes its own when none is given.
     var scroller: DashboardListScroller?
+    /// The self-tests read the right column's motion through their own state (`DashboardColumnState`); the page makes its own when none is given.
+    var injectedColumn: DashboardColumnState?
+    @State private var ownColumn = DashboardColumnState()
+    /// The right column coming and going; it keeps the room while the column moves.
+    private var columnState: DashboardColumnState { injectedColumn ?? ownColumn }
 
     var body: some View {
         GeometryReader { proxy in
-            // A closed right column leaves its room to the list, so the sidebar shows from a narrower page.
-            let columnShown = store.column.isOpen
+            // A closed right column leaves its room to the list, so the sidebar shows from a narrower page. The room is the column's until it is gone.
+            let columnShown = columnState.layoutOpen || store.column.isOpen
             let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: proxy.size.width, columnShown: columnShown)
             page(
                 sidebarShown: sidebarShown, columnShown: columnShown,
@@ -536,6 +541,10 @@ struct DashboardRootView: View {
         }
         .environment(\.pageVisibility, self.page)
         .environment(\.dashboardSlide, slide)
+        .environment(\.dashboardColumn, columnState)
+        .onChange(of: store.column.isOpen, initial: true) { wasOpen, open in
+            columnState.request(open: open, animated: self.page.isShowing && wasOpen != open)
+        }
     }
 
     private func page(sidebarShown: Bool, columnShown: Bool, listWidth: CGFloat) -> some View {
@@ -550,7 +559,7 @@ struct DashboardRootView: View {
                     DashboardSummaryBar(store: store)
                     list(listWidth: listWidth)
                 }
-                if store.column.showsDetail {
+                if columnShown, store.column.panel == .detail {
                     DashboardPaneView(
                         pane: store.pane,
                         store: store,
@@ -560,14 +569,16 @@ struct DashboardRootView: View {
                         onOpenPullRequest: onOpenPullRequest,
                         onOpenArtifact: onOpenArtifact
                     )
+                    .dashboardColumnMotion()
                     .dashboardEntrance(from: .trailing)
-                } else if store.column.showsArtifacts {
+                } else if columnShown {
                     DashboardArtifactsPanel(
                         store: store,
                         hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
                         onAction: onArtifactAction,
                         onOpenURL: { NSWorkspace.shared.open($0) }
                     )
+                    .dashboardColumnMotion()
                     .dashboardEntrance(from: .trailing)
                 }
             }

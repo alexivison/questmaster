@@ -29,6 +29,15 @@ enum DashboardPaneBenchmark {
     /// A held key repeats about every 30 ms.
     private static let repeatGap: TimeInterval = 0.04
 
+    /// Counts the page's layout passes, to tell what one frame of the column's motion costs.
+    private final class CountingHostingView: NSHostingView<DashboardRootView> {
+        nonisolated(unsafe) static var layouts = 0
+        override func layout() {
+            Self.layouts += 1
+            super.layout()
+        }
+    }
+
     @MainActor
     private final class Page {
         let store: DashboardStore
@@ -77,7 +86,7 @@ enum DashboardPaneBenchmark {
                 navigation: navigation, store: store, onJump: { _ in }, onOpenPullRequest: { _ in }, onFocusPage: {}, page: .alwaysShowing
             )
             window = HeadlessWindow(size: size, scale: 2)
-            let hosting = NSHostingView(rootView: root)
+            let hosting = CountingHostingView(rootView: root)
             hosting.frame = NSRect(origin: .zero, size: size)
             hosting.sizingOptions = []
             let container = NSView(frame: hosting.frame)
@@ -193,9 +202,103 @@ enum DashboardPaneBenchmark {
                 median(totals.map(\.instructions)), median(totals.map(\.milliseconds)), heldFloor.instructions
             ))
         }
+        measureColumn(page)
         page.window.contentView = nil
         settle(page.window)
         page.window.close()
+    }
+
+    /// What the right column's coming and going costs the main thread, and why the list does not re-lay out as it moves. The list's width changes by the
+    /// column's whole room (its width and a gap); "list re-laid out each frame" changes the page's width in 11 steps (a 180 ms step at 60 fps), as an
+    /// animated list width would, and "list snaps once" in one; "column as built" is the real page, a toggle with the column's own motion (the list
+    /// snaps once, the column's presence moves frame by frame), less the idle floor over the same wait.
+    private static func measureColumn(_ page: Page) {
+        guard let hosting = page.window.contentView?.subviews.first else {
+            return
+        }
+        let wide = hosting.frame
+        let room = DashboardLayout.paneWidth + DashboardLayout.columnGap
+        let frames = 11
+        func resize(to width: CGFloat) {
+            hosting.frame = NSRect(x: 0, y: 0, width: width, height: wide.height)
+            settle(page.window)
+        }
+        var eachFrame: [Cost] = []
+        var snapOnce: [Cost] = []
+        var closing: [Cost] = []
+        var opening: [Cost] = []
+        var instant: [Cost] = []
+        var layoutPasses: [Double] = []
+        for run in 0..<(runs + warmups) {
+            resize(to: wide.width)
+            pump(page.window, 0.2)
+            var start = Cost.now()
+            for step in 1...frames {
+                resize(to: wide.width - room * CGFloat(step) / CGFloat(frames))
+            }
+            let animated = Cost.now() - start
+            resize(to: wide.width)
+            pump(page.window, 0.2)
+            start = Cost.now()
+            resize(to: wide.width - room)
+            let snapped = Cost.now() - start
+            resize(to: wide.width)
+            pump(page.window, 0.2)
+
+            // The real page, column open, at the width the column's room leaves the list.
+            let wait = 0.35
+            let layoutsBefore = CountingHostingView.layouts
+            start = Cost.now()
+            page.store.navigator.toggleColumn()
+            pump(page.window, wait)
+            let close = Cost.now() - start
+            pump(page.window, 0.2)
+            start = Cost.now()
+            page.store.navigator.toggleColumn()
+            pump(page.window, wait)
+            let open = Cost.now() - start
+            layoutPasses.append(Double(CountingHostingView.layouts - layoutsBefore) / 2)
+            pump(page.window, 0.2)
+            // The same toggles with Reduce Motion: the list snaps and the column is at once.
+            let saved = Motion.reducesMotion
+            Motion.reducesMotion = { true }
+            start = Cost.now()
+            page.store.navigator.toggleColumn()
+            pump(page.window, wait)
+            let instantClose = Cost.now() - start
+            pump(page.window, 0.2)
+            start = Cost.now()
+            page.store.navigator.toggleColumn()
+            pump(page.window, wait)
+            let instantOpen = Cost.now() - start
+            Motion.reducesMotion = saved
+            pump(page.window, 0.2)
+            if run >= warmups {
+                instant.append(instantClose)
+                instant.append(instantOpen)
+            }
+            if run >= warmups {
+                eachFrame.append(animated)
+                snapOnce.append(snapped)
+                closing.append(close)
+                opening.append(open)
+            }
+        }
+        let floor = measureFloor(page, seconds: 0.35)
+        print("DASHBOARD_COLUMN page layout passes per toggle \(median(layoutPasses))")
+        print("DASHBOARD_COLUMN room=\(Int(room)) pt, \(frames) frames; instructions in millions (median), main-thread cpu ms")
+        for (name, costs, floored) in [
+            ("list re-laid out each frame (\(frames) frames)", eachFrame, false), ("list snaps once", snapOnce, false),
+            ("column as built: closing (350 ms, less floor)", closing, true), ("column as built: opening (350 ms, less floor)", opening, true),
+            ("column at once (Reduce Motion, 350 ms, less floor)", instant, true),
+        ] {
+            let adjusted = floored ? costs.map { $0 - floor } : costs
+            print(String(
+                format: "%@  %6.1f Mi %7.1f ms", name.padding(toLength: 52, withPad: " ", startingAt: 0),
+                median(adjusted.map(\.instructions)), median(adjusted.map(\.milliseconds))
+            ))
+        }
+        resize(to: wide.width)
     }
 
     private struct Cost {
