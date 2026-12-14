@@ -12,36 +12,43 @@ struct DashboardHeaderRule: View {
     }
 }
 
-/// The Item Section at the right edge of every row's header line (`Dashboard Item Section.svg`): three cells of `DashboardGrid`, 10 apart, in one
-/// width on every row so each column stands at one x down the list. The **state** cell holds the state tag with the turn's time and then a
-/// rule that fills the rest of the cell; the **age** cell the clock and the age, then its rule; the **health** cell the bar. A rule starts 10 after
-/// its content and ends at its cell's end, so the line always reaches the next item, whatever the tag's length. A tag longer than its cell
-/// (`stopped - continue`) clips at the cell's end.
+/// The Item Section at the right edge of a master's header line (`Dashboard Item Section.svg`): three cells of `DashboardGrid`, 10 apart, in one
+/// width on every master row so each column stands at one x down the list. The **project** cell holds the project's pill and then a rule that fills
+/// the rest of the cell; the **age** cell the age's pill, then its rule; the **health** cell the bar. A rule starts 5 after its pill and ends at its
+/// cell's end, so the line always reaches the next item. A name longer than its cell is cut at its tail inside the pill. A master's state shows
+/// through its portrait, not here.
 struct DashboardItemSection: View {
     let drawn: DashboardRow.Drawn
+    let projectName: String
+    let projectColor: Color
 
     var body: some View {
         HStack(spacing: DashboardLayout.gridGap) {
-            HStack(spacing: DashboardLayout.gridGap) {
-                DashboardStateTag(clock: drawn.clock, status: drawn.statusStyle, timeColor: AppPalette.muted)
-                    .layoutPriority(1)
-                DashboardHeaderRule()
-            }
-            .frame(width: DashboardLayout.gridWidth(of: .state), alignment: .leading)
-            .clipped()
-            HStack(spacing: DashboardLayout.gridGap) {
-                if let created = drawn.createdAt {
-                    DashboardAgeClock(createdAt: created)
-                        .layoutPriority(1)
+            cell(.project) {
+                if !projectName.isEmpty {
+                    DashboardProjectPill(name: projectName, color: projectColor)
                 }
-                DashboardHeaderRule()
             }
-            .frame(width: DashboardLayout.gridWidth(of: .age), alignment: .leading)
-            .clipped()
+            cell(.age) {
+                if let created = drawn.createdAt {
+                    DashboardAgePill(createdAt: created)
+                }
+            }
             DashboardHeaderHealthBar(score: drawn.healthScore)
                 .equatable()
         }
         .fixedSize()
+    }
+
+    /// A cell: its pill (when it has one), then a rule filling the rest of the cell's width.
+    private func cell<Pill: View>(_ cell: DashboardGrid.Cell, @ViewBuilder pill: () -> Pill) -> some View {
+        HStack(spacing: DashboardLayout.gridRuleGap) {
+            pill()
+                .layoutPriority(1)
+            DashboardHeaderRule()
+        }
+        .frame(width: DashboardLayout.gridWidth(of: cell), alignment: .leading)
+        .clipped()
     }
 }
 
@@ -204,16 +211,16 @@ struct DashboardPullRequestChipsView: View {
     }
 }
 
-/// A worker's `model · effort` in a header line: dimmer than the title, a small diamond between the parts. Every part is whole: a header too short for
-/// them shows fewer parts (`DashboardHeaderFacts`), never a cut one.
+/// A worker's `model · effort` in a header line: plain body text, a small diamond between the parts, 10 apart as the title's. Every part is whole: a
+/// header too short for them shows fewer parts (`DashboardHeaderFacts`), never a cut one.
 struct DashboardRuntimeLine: View {
     let parts: [String]
 
     var body: some View {
-        HStack(spacing: Space.row) {
+        HStack(spacing: DashboardLayout.headerSpacing) {
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                 if index > 0 {
-                    DashboardHeaderDot(color: AppPalette.line)
+                    DashboardHeaderDot()
                 }
                 Text(part)
                     .lineLimit(1)
@@ -221,7 +228,7 @@ struct DashboardRuntimeLine: View {
             }
         }
         .font(AppFonts.dashboardChat.swiftUI)
-        .foregroundStyle(AppPalette.textMeta.swiftUI)
+        .foregroundStyle(AppPalette.textBody.swiftUI)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(parts.joined(separator: ", "))
     }
@@ -251,7 +258,7 @@ struct DashboardPanelSlice: View {
                 .fill(AppPalette.panel.swiftUI)
                 .overlay {
                     shape
-                        .strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider)
+                        .strokeBorder(AppPalette.line.swiftUI, lineWidth: Token.Size.divider)
                         .padding(.top, openEdge(isFirst))
                         .padding(.bottom, openEdge(isLast))
                 }

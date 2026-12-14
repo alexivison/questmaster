@@ -2,12 +2,13 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// One session's row, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). The header line
-/// runs a master's `Title · Project · [people] n` or a worker's `title · model · effort`, a rule, then the Item Section (`DashboardItemSection`:
-/// the state, the age and the health bar). The body is the portrait, the text column (a master's message, a worker's newest feed lines) and, under
-/// the section at the row's right edge, the pull request column (`DashboardPullRequestColumnView`; a narrow list drops it for count chips in the
-/// header, `DashboardPullRequestChipsView`). A worker's row stands `workerIndent` in from a
-/// master's left edge; the section and the pull request column stay where they are, so their columns line up down the list. The row draws the
+/// One session's row, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). A master's header
+/// runs `Title`, its model pill and `[people] n`, a rule, then the Item Section (`DashboardItemSection`: the project, the age and the health bar). A
+/// worker's runs `title · model · effort`, a rule, its health bar and a rule over the pull request column. The body is the portrait (with the
+/// turn's time under it while the session is mid-turn), the text column (a master's message, a worker's newest feed lines) and, under
+/// the header's right end, the pull request column (`DashboardPullRequestColumnView`; a narrow list drops it for count chips in the
+/// header, `DashboardPullRequestChipsView`, and a worker's bar moves to the header's end). A worker's row stands `workerIndent` in from a
+/// master's left edge; the section, the bar and the pull request column stay where they are, so their columns line up down the list. The row draws the
 /// same whether or not its group is selected. A click selects the row at once and a double click jumps to the session. The row is one stop of
 /// the cursor and one slice of its group's panel: the group of the cursor row is lit (`DashboardLook.groupIsLit`) while the page has the keys,
 /// wherever they are, and the cursor row is one step lighter on top only while the list has them. The pointer shows the standard hover outline on
@@ -92,7 +93,7 @@ struct DashboardRowView: View, Equatable {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: DashboardLayout.headerToBody) {
+        VStack(alignment: .leading, spacing: isMaster ? DashboardLayout.masterHeaderToBody : DashboardLayout.workerHeaderToBody) {
             header
                 .allowsHitTesting(false)
             bodyLine
@@ -127,7 +128,8 @@ struct DashboardRowView: View, Equatable {
     // MARK: - Header line
 
     /// The header line: the session's facts, a rule out to the right, the pull request chips when the list is too narrow for the column (at their
-    /// own width, the rule running up to them), then the Item Section. The facts take the room first (`layoutPriority`) and the rule the rest.
+    /// own width, the rule running up to them), then a master's Item Section, or a worker's health bar: beside the pull request column with a rule
+    /// over it while the list shows it, at the line's end otherwise. The facts take the room first (`layoutPriority`) and the rule the rest.
     private var header: some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
             facts
@@ -136,10 +138,19 @@ struct DashboardRowView: View, Equatable {
             if !columnShown, !drawn.pullRequestChips.isEmpty {
                 DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
             }
-            DashboardItemSection(drawn: drawn)
+            if isMaster {
+                DashboardItemSection(drawn: drawn, projectName: entry.projectName, projectColor: projectColor)
+            } else {
+                DashboardHeaderHealthBar(score: drawn.healthScore)
+                    .equatable()
+                if columnShown {
+                    DashboardHeaderRule()
+                        .frame(width: DashboardLayout.pullRequestColumnWidth)
+                }
+            }
         }
         .padding(.leading, indent)
-        .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.workerHeaderHeight)
+        .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.svgWorkerHeaderHeight)
     }
 
     /// The facts the line has room for, whole or not at all (`DashboardHeaderFacts`): the fullest variant whose whole line fits the room the line
@@ -159,7 +170,7 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// `Title · Project · [people] n` or `title · model · effort`, the parts `variant` names.
+    /// `Title`, its model pill and `[people] n`, or `title · model · effort`, the parts `variant` names.
     private func factsLine(_ variant: DashboardHeaderFacts) -> some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
             if isMaster {
@@ -170,7 +181,7 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// The title bold and a size up, the project in its colour, the count of the group's workers with the people glyph, a small diamond before each.
+    /// The title bold and a size up, the model pill, the count of the group's workers with the people glyph.
     @ViewBuilder
     private func masterFacts(_ variant: DashboardHeaderFacts) -> some View {
         Text(title)
@@ -178,21 +189,15 @@ struct DashboardRowView: View, Equatable {
             .foregroundStyle(AppPalette.text.swiftUI)
             .lineLimit(1)
             .truncationMode(.tail)
-        if variant.project {
-            DashboardHeaderDot()
-            Text(entry.projectName)
-                .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(projectColor)
-                .lineLimit(1)
-                .fixedSize()
+        if variant.runtime, !row.runtime.isEmpty {
+            DashboardModelPill(parts: row.runtime)
         }
         if variant.workerCount {
-            DashboardHeaderDot()
             DashboardWorkerCount(count: entry.workerCount)
         }
     }
 
-    /// The title in the body grey, the model and effort dimmer, a small diamond before each.
+    /// The title in the body grey, the model and effort in the body text, a small diamond before each.
     @ViewBuilder
     private func workerFacts(_ variant: DashboardHeaderFacts) -> some View {
         Text(title)
@@ -212,7 +217,7 @@ struct DashboardRowView: View, Equatable {
     private var bodyLine: some View {
         HStack(alignment: .top, spacing: DashboardLayout.textToPullRequests) {
             HStack(alignment: .top, spacing: DashboardLayout.portraitToText) {
-                portrait
+                portraitColumn
                 if isMaster {
                     messageColumn
                 } else {
@@ -228,12 +233,26 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// The round portrait with its agent badge, which hangs into the row's padding.
-    private var portrait: some View {
-        TrackerPortraitOnly(
-            portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor,
-            diameter: isMaster ? DashboardLayout.masterPortraitDiameter : DashboardLayout.workerPortraitDiameter
-        )
+    private var portraitDiameter: CGFloat { isMaster ? DashboardLayout.masterPortraitDiameter : DashboardLayout.workerPortraitDiameter }
+
+    /// The round portrait with its agent badge, which hangs into the row's padding, and under it the turn's time while the session is mid-turn,
+    /// centred on the disc. A time wider than the disc stands out past both sides, so the text beside the portrait never moves.
+    private var portraitColumn: some View {
+        VStack(spacing: DashboardLayout.turnTimeGap) {
+            TrackerPortraitOnly(
+                portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor, diameter: portraitDiameter
+            )
+            TrackerElapsedTime(clock: drawn.clock) { time in
+                if !time.isEmpty {
+                    Text(time)
+                        .font(AppFonts.dashboardChat.swiftUI)
+                        .foregroundStyle(AppPalette.textMeta.swiftUI)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+        }
+        .frame(width: portraitDiameter, alignment: .top)
     }
 
     /// A master's latest message beside its portrait, cut at `masterLineLimit` lines: upright in the selected text grey when it is the turn-end
@@ -349,9 +368,9 @@ struct DashboardPaneView: View {
                     DashboardModelPill(parts: pane.row.runtime).fixedSize()
                 }
             }
-            .frame(height: DashboardLayout.stateLineHeight)
+            .frame(height: DashboardLayout.pillHeight)
             VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
-                clockAndState.frame(height: DashboardLayout.stateLineHeight)
+                clockAndState.frame(height: DashboardLayout.pillHeight)
                 DashboardModelPill(parts: pane.row.runtime)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }

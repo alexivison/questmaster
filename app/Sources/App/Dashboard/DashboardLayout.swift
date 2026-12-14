@@ -37,8 +37,11 @@ enum DashboardLayout {
     static var workerIndent: CGFloat { CGFloat(DashboardPageGeometry.workerIndent) }
     /// The header line's height (a master's title is a size up) and the gap under it to the body.
     static let masterHeaderHeight: CGFloat = 20
-    static let workerHeaderHeight: CGFloat = 15
-    static let headerToBody = Space.item
+    static let svgWorkerHeaderHeight: CGFloat = 16
+    static let masterHeaderToBody = Space.item
+    static let workerHeaderToBody = Space.row
+    /// A turn's time under a portrait: the gap from the disc to it.
+    static let turnTimeGap = Space.item
     /// Between the items of a header line: the title, the dots, the project, the count, the model and effort.
     static let headerSpacing = Space.item
 
@@ -51,6 +54,7 @@ enum DashboardLayout {
     /// The width of a cell of the Item Section, and the gap between cells (and between a cell's content and its rule).
     static func gridWidth(of cell: DashboardGrid.Cell) -> CGFloat { CGFloat(DashboardGrid.width(of: cell)) }
     static let gridGap = CGFloat(DashboardGrid.gap)
+    static let gridRuleGap = CGFloat(DashboardGrid.ruleGap)
     static var sectionWidth: CGFloat { CGFloat(DashboardGrid.sectionWidth) }
 
     /// The pull request column under the section: its width (the section's), the gap from the text column to its box, and a line's height, its
@@ -147,13 +151,15 @@ enum DashboardLayout {
     static let logSkeletonPulseFrom = 0.5
     static let logSkeletonPulseTo = 0.7
 
-    /// The model pill: a capsule with an outline and no fill, a circle at its leading end (as tall as the capsule)
-    /// holding the brain glyph, then the text. `pillPadding` is the text's trailing margin, `pillGap` the circle's to the text.
-    static let svgPillHeight: CGFloat = 19
+    /// The pill (`DashboardPill`): a capsule on the `panel` fill with a hairline border, a circle at its leading end (as tall as the capsule) holding
+    /// a glyph, then the content. `pillPadding` is the content's trailing margin, `pillGap` the circle's to the content and between the model's parts.
+    static let pillHeight: CGFloat = 20
     static let pillPadding = Space.item
     static let pillGap = Space.row
-    /// The brain in its circle, 12.5 of 20 as the design draws it (10 read as a plus in a circle). Off the 5s on purpose: the design's size.
-    static let pillGlyphDiameter: CGFloat = 12.5
+    /// The glyphs in their circle, as the design draws them: the brain 12.5 of 20 (10 read as a plus in a circle) and the folder 14. Off the 5s on
+    /// purpose: the design's sizes. The clock is `clockGlyphSide`.
+    static let pillBrainGlyph: CGFloat = 12.5
+    static let pillFolderGlyph: CGFloat = 14
 
     /// The sidebar at the page's left: its width, the gap between its rows and sections, a project row's colour bar, an Attention row's height
     /// and its portrait (the ring is drawn on its edge), and a quest row's scroll in its column (the glyph overflows the column by a little).

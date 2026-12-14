@@ -120,7 +120,7 @@ public struct DashboardRow: Equatable, Identifiable {
         public let portrait: SessionPortrait?
         public let status: TrackerStatusClassification
         public let isCompacting: Bool
-        /// The turn's time, only while the status is working: no other status shows one.
+        /// The turn's time, only while the session is mid-turn (working, blocked or needing input): no other status shows one.
         public let clock: TurnClock?
         public let healthScore: Double?
         public let createdAt: Date?
@@ -136,10 +136,15 @@ public struct DashboardRow: Equatable, Identifiable {
         public var displayTitle: String { title.isEmpty ? id : title }
     }
 
+    /// Whether a session in this status is in the middle of a turn: it works, or the turn waits on the user.
+    static func isMidTurn(_ kind: TrackerStatusKind) -> Bool {
+        kind == .working || kind == .blocked || kind == .needsInput
+    }
+
     public var drawn: Drawn {
         Drawn(
             id: session.id, title: session.title, agent: session.agent, portrait: SessionPortrait(session: session), status: status,
-            isCompacting: isCompacting, clock: status.kind == .working ? TurnClock(session) : nil, healthScore: session.healthScore,
+            isCompacting: isCompacting, clock: Self.isMidTurn(status.kind) ? TurnClock(session) : nil, healthScore: session.healthScore,
             createdAt: session.createdAt, runsAsTUI: HeadlessJump.runsAsTUI(session), groupColor: groupColor,
             pullRequests: pullRequestColumn, pullRequestChips: pullRequestChips
         )

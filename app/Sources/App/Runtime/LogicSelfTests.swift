@@ -12872,7 +12872,7 @@ enum LogicSelfTests {
             }
         }
         // The body stands under the header line: the panel's padding, the header and the gap to the body.
-        let bodyTop = DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight + DashboardLayout.headerToBody + DashboardLayout.masterPortraitDiameter / 2
+        let bodyTop = DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight + DashboardLayout.masterHeaderToBody + DashboardLayout.masterPortraitDiameter / 2
         // Clicks close together read as a double click as well, so each one is judged by whether the row heard it.
         var heard = 0
         func clickAndExpectRowHears(x: CGFloat, top: CGFloat, _ place: String) throws {
@@ -12936,27 +12936,17 @@ enum LogicSelfTests {
         }
     }
 
-    /// Each text cell of the Item Section holds its widest realistic content and the 10 to its rule in the page's font (rounded up to the 5 rhythm), so a font
-    /// change cannot overflow one silently: the working state tag with its time, and the longest age. The health bar is the cell's width exactly.
+    /// The age cell of the Item Section holds its widest realistic pill and the 5 to its rule in the page's font (rounded up to the 5 rhythm), so a font
+    /// change cannot overflow it silently. The project cell cuts a long name instead. The health bar is the cell's width exactly.
     @MainActor
     private static func testDashboardGridCellsHoldTheirWidestContent() throws {
         func fit<V: View>(_ view: V) -> CGFloat { NSHostingView(rootView: view).fittingSize.width }
-        let font = AppFonts.dashboardChat.swiftUI
-        let tag: (String) -> CGFloat = { fit(DashboardBracketTag(label: $0, color: AppPalette.text, font: AppFonts.dashboardChat)) }
-        let working = tag("Working") + fit(Text("(00h00m)").font(font))
-        let labels = ["needs input", "idle (started)", "stopped - continue", "exited - continue", "checking", "blocked", "error", "done"]
-        let longestLabel = labels.map { tag($0.prefix(1).uppercased() + $0.dropFirst()) }.max() ?? 0
-        let age = fit(DashboardAgeClock(createdAt: Date(timeIntervalSinceNow: -(2 * 86_400 + 23 * 3_600 + 59 * 60 + 30))))
-        let measured: [(DashboardGrid.Cell, String, CGFloat)] = [
-            (.state, "[Working](00h00m)", working),
-            (.age, "2d 23h 59m", age),
-        ]
-        print("DashboardGrid measured: \(measured.map { "\($0.0) \($0.2)" }), longest label \(longestLabel)")
+        let age = fit(DashboardAgePill(createdAt: Date(timeIntervalSinceNow: -(2 * 86_400 + 23 * 3_600 + 59 * 60 + 30))))
+        let measured: [(DashboardGrid.Cell, String, CGFloat)] = [(.age, "2d 23h 59m", age)]
+        print("DashboardGrid measured: \(measured.map { "\($0.0) \($0.2)" })")
         for (cell, what, width) in measured {
-            try expect(CGFloat(DashboardGrid.width(of: cell)) >= width + CGFloat(DashboardGrid.gap), "the \(cell) cell is \(DashboardGrid.width(of: cell)) wide; \(what) and the rule's 10 need \(width + 10)")
+            try expect(CGFloat(DashboardGrid.width(of: cell)) >= width + CGFloat(DashboardGrid.ruleGap), "the \(cell) cell is \(DashboardGrid.width(of: cell)) wide; \(what) and the rule's 5 need \(width + 5)")
         }
-        // The longest labels (`stopped - continue`, a master's) have no time: they clip at the state cell rather than reach the next one.
-        try expect(longestLabel <= 140, "the longest state label is \(longestLabel), which the clipped cell shows most of")
         try expect(DashboardGrid.width(of: .health) == 150, "the health bar is the cell's width exactly")
         // A narrow list's header keeps `chipsRoom` for the chips between their two gaps: the four kinds at one digit fit, so the title's floor holds.
         let chips = fit(DashboardPullRequestChipsView(chips: DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1)))

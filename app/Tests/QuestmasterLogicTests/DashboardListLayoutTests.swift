@@ -164,12 +164,12 @@ struct DashboardListLayoutTests {
         expect(page.groups[0].master.drawn.pullRequestChips == masterChips && page.groups[0].master.drawn.pullRequests.all.count == 2, "a row draws both: its lines and its chips")
     }
 
-    /// A header's facts come whole or not at all: a master gives up its project before its count, a worker its effort before its model, the title is
+    /// A header's facts come whole or not at all: a master gives up its model pill before its count, a worker its effort before its model, the title is
     /// never given up, and no variant shows a fact while one ranked above it is left out.
     private static func aHeaderGivesUpItsFactsWholeAndInOrder() {
         typealias Facts = DashboardHeaderFacts
-        expect(Facts.master(hasWorkers: true) == [Facts(project: true, workerCount: true), Facts(workerCount: true), Facts()], "a master with workers drops its project, then its count")
-        expect(Facts.master(hasWorkers: false) == [Facts(project: true), Facts()], "a master with none has no count to show, and drops its project")
+        expect(Facts.master(hasWorkers: true) == [Facts(runtime: true, workerCount: true), Facts(workerCount: true), Facts()], "a master with workers drops its model pill, then its count")
+        expect(Facts.master(hasWorkers: false) == [Facts(runtime: true), Facts()], "a master with none has no count to show, and drops its model pill")
         expect(Facts.worker(runtimeParts: 2) == [Facts(runtimeParts: 2), Facts(runtimeParts: 1), Facts(runtimeParts: 0)], "a worker drops its effort, then its model")
         expect(Facts.worker(runtimeParts: 1) == [Facts(runtimeParts: 1), Facts(runtimeParts: 0)] && Facts.worker(runtimeParts: 0) == [Facts()], "a worker with one part or none has fewer to give up")
         for variants in [Facts.master(hasWorkers: true), Facts.master(hasWorkers: false), Facts.worker(runtimeParts: 2)] {
