@@ -141,7 +141,8 @@ extension TrackerPlateDesign {
         disc: TrackerPlateDisc(center: CGPoint(x: 38, y: 38), radius: 33.5, stroke: 3),
         ornaments: TrackerPlateShapes.panelOrnaments,
         offset: .zero,
-        statusInset: panelStatusInset
+        statusInset: panelStatusInset,
+        statusRingWidth: panelRingWidth
     )
 
     /// How far this portrait's status ring sits inside where the plates' discs put it. The panel's ornaments are drawn over the ring and
@@ -149,6 +150,10 @@ extension TrackerPlateDesign {
     /// 30.25 to 33.5 showed only its inner three quarters of a point: a hairline. Moved in by 1, the ring's 2 points all show, from 29 to 31,
     /// against the rim. The tracker's plates have no such rim over their rings and keep `statusInset` 0.
     static let panelStatusInset: CGFloat = 1
+    /// How much of this portrait's status ring shows: 3 where the plates show 2. The Battle Report's list draws it at 50 of its 70
+    /// (scale 5/7), so 2 points show there as 1.4, thinner than a worker's ring (2 at its 40, scale 1); 3 shows 2.1 at 50 and 3 at the
+    /// pane's 70. It grows inward from the rim, so it stays clear of the ornaments: the ring runs 28 to 31 of the 35.
+    static let panelRingWidth: CGFloat = 3
 }
 
 /// The health pips on a plate's narration row (`TrackerHealthPips`): ten equal pips with small gaps from the disc's right
@@ -263,7 +268,8 @@ struct TrackerPlateArtwork {
         disc: TrackerPlateDisc,
         ornaments: [TrackerPlateShapes.Piece],
         offset: CGSize,
-        statusInset: CGFloat = 0
+        statusInset: CGFloat = 0,
+        statusRingWidth: CGFloat = TrackerPortraitStatusGeometry.defaultRingWidth
     ) {
         func parse(_ d: String) -> Path {
             TrackerPlateShapes.parse(d, shorteningBy: shorteningBy, dx: offset.width, dy: offset.height)
@@ -286,7 +292,7 @@ struct TrackerPlateArtwork {
         ))
         self.discStroke = disc.stroke
         self.discRing = Path(self.disc.cgPath.copy(strokingWithWidth: disc.stroke, lineCap: .butt, lineJoin: .miter, miterLimit: 10))
-        self.statusGeometry = TrackerPortraitStatusGeometry(center: center, pathRadius: disc.radius - statusInset, stroke: disc.stroke)
+        self.statusGeometry = TrackerPortraitStatusGeometry(center: center, pathRadius: disc.radius - statusInset, stroke: disc.stroke, ringWidth: statusRingWidth)
         self.ornaments = ornaments.map { (role: $0.role, path: parse($0.d)) }
 
         let reaches: [(Path, CGFloat)] = [self.tab, self.body].compactMap { $0.map { ($0, 0) } } + [(self.discEdge, 0)]

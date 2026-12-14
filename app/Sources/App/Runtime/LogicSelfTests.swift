@@ -824,11 +824,16 @@ enum LogicSelfTests {
         try expect(TrackerPortraitStatusGeometry.glowPeakOpacity == 0.15 && TrackerPortraitStatusGeometry.glowSigma == 1.5 && TrackerPortraitStatusGeometry.glowSpread == 1, "the glow should be tight")
 
         // The Battle Report's panel portrait keeps its ring `panelStatusInset` inside the plates' place, clear of the frame's rim over it:
-        // the disc's outer edge is still the panel's 35, and the whole 2-point ring shows inside the rim's 31.
+        // the disc's outer edge is still the panel's 35, and the whole ring shows inside the rim's 31. It is 3 wide, so that the list's 50 (scale
+        // 5/7) shows at least what a worker's 40 does (scale 1): 2.1 against its 2.
         let panel = TrackerPlateDesign.panelPortrait.statusGeometry
         try expectClose(panel.outerRadius, 35 - TrackerPlateDesign.panelStatusInset, "panel portrait status outer radius")
         try expectClose(panel.pathRadius - panel.stroke / 2, 31, "panel portrait ring's visible outer edge")
-        try expectClose(panel.pathRadius - panel.stroke / 2 - panel.ringInnerRadius, 2, "panel portrait visible ring width")
+        try expectClose(panel.pathRadius - panel.stroke / 2 - panel.ringInnerRadius, TrackerPlateDesign.panelRingWidth, "panel portrait visible ring width")
+        let listScale: CGFloat = DashboardLayout.masterPortraitDiameter / TrackerPlateDesign.panelPortrait.discEdge.boundingRect.width
+        let workerScale: CGFloat = DashboardLayout.workerPortraitDiameter / (2 * worker.outerRadius)
+        try expect(TrackerPlateDesign.panelRingWidth * listScale >= TrackerPortraitStatusGeometry.defaultRingWidth * workerScale, "the master's ring at the list's 50 should show at least a worker's at 40")
+        try expectClose(panel.center.x - panel.ringInnerRadius, (panel.center.x - panel.ringInnerRadius).rounded(), "panel ring's inner edge on a whole pixel")
 
         // The layers sit on the discs: the master's centre is the canvas', the worker's the plate's own indent.
         try expectClose(master.center.x, 25, "master status centre x")
