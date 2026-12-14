@@ -51,13 +51,20 @@ extension View {
     /// A row in its state look. Scooped cards keep a resting fill and border; plain rows show the list's surface.
     /// Hover adds only the look's border cue. The pointer moves no cursor here: a click acts.
     func stateRow(_ look: RowLook, cornerRadius: CGFloat = 0, scoopRadius: CGFloat? = nil) -> some View {
-        modifier(StateRowModifier(look: look, cornerRadius: cornerRadius, scoopRadius: scoopRadius))
+        modifier(StateRowModifier(look: look, cornerRadius: cornerRadius, cornerRadii: nil, scoopRadius: scoopRadius))
+    }
+
+    /// A row in its state look with a radius for each corner, for a row whose frame shares a corner with a larger shape (the Battle Report's rows at their
+    /// group panel's corners).
+    func stateRow(_ look: RowLook, cornerRadii: RectangleCornerRadii) -> some View {
+        modifier(StateRowModifier(look: look, cornerRadius: 0, cornerRadii: cornerRadii, scoopRadius: nil))
     }
 }
 
 private struct StateRowModifier: ViewModifier {
     let look: RowLook
     let cornerRadius: CGFloat
+    let cornerRadii: RectangleCornerRadii?
     let scoopRadius: CGFloat?
     @State private var pointerOver = false
 
@@ -77,11 +84,21 @@ private struct StateRowModifier: ViewModifier {
                     }
                 } else {
                     let shown = look.underPointer(pointerOver)
-                    if let fill = shown.fill {
-                        RoundedRectangle(cornerRadius: cornerRadius).fill(fill.color.swiftUI)
-                    }
-                    if let outline = shown.outline {
-                        RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(outline.color.swiftUI, lineWidth: Token.Size.divider)
+                    if let cornerRadii {
+                        let shape = UnevenRoundedRectangle(cornerRadii: cornerRadii)
+                        if let fill = shown.fill {
+                            shape.fill(fill.color.swiftUI)
+                        }
+                        if let outline = shown.outline {
+                            shape.strokeBorder(outline.color.swiftUI, lineWidth: Token.Size.divider)
+                        }
+                    } else {
+                        if let fill = shown.fill {
+                            RoundedRectangle(cornerRadius: cornerRadius).fill(fill.color.swiftUI)
+                        }
+                        if let outline = shown.outline {
+                            RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(outline.color.swiftUI, lineWidth: Token.Size.divider)
+                        }
                     }
                 }
             }

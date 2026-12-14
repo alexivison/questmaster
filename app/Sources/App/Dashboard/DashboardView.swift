@@ -7,8 +7,8 @@ import SwiftUI
 /// worker's runs `title · model · effort`, a rule, its health bar and a rule over the pull request column. The body is the portrait (with the
 /// turn's time under it while the session is mid-turn), the text column (a master's message, a worker's newest feed lines) and, under
 /// the header's right end, the pull request column (`DashboardPullRequestColumnView`; a narrow list drops it for count chips in the
-/// header, `DashboardPullRequestChipsView`, and a worker's bar moves to the header's end). A worker's row stands `workerIndent` in from a
-/// master's left edge; the section, the bar and the pull request column stay where they are, so their columns line up down the list. The row draws the
+/// header, `DashboardPullRequestChipsView`, and a worker's bar moves to the header's end). A worker's row frame stands `workerInset` in from a
+/// master's on both sides; the section, the bar and the pull request column stay where they are, so their columns line up down the list. The row draws the
 /// same whether or not its group is selected. A click selects the row at once and a double click jumps to the session. The row is one stop of
 /// the cursor and one slice of its group's panel: the group of the cursor row is lit (`DashboardLook.groupIsLit`) while the page has the keys,
 /// wherever they are, and the cursor row is one step lighter on top only while the list has them. The pointer shows the standard hover outline on
@@ -47,9 +47,6 @@ struct DashboardRowView: View, Equatable {
             && lhs.topGap == rhs.topGap
     }
 
-    /// The pointer is over the row's click target (outline included). Only the raise below reads it; the look has its own hover.
-    @State private var pointerOver = false
-
     private var row: DashboardRow { entry.row }
     /// What the row draws. The views below read this alone, never the session, so a field that is not in it cannot be drawn.
     private var drawn: DashboardRow.Drawn { row.drawn }
@@ -61,8 +58,17 @@ struct DashboardRowView: View, Equatable {
     /// Whether the list is wide enough for the pull request column (`DashboardPageGeometry.pullRequestColumnShown`); a narrower one draws the pull
     /// requests as count chips in the header instead, on every row alike.
     private var columnShown: Bool { DashboardPageGeometry.pullRequestColumnShown(listWidth: Double(listWidth)) }
-    /// A worker's row stands in from a master's left edge.
-    private var indent: CGFloat { isMaster ? 0 : DashboardLayout.workerIndent }
+    /// What a worker's frame stands in from the group panel's edge on each side, and what the panel leaves under the group's last worker; a master's
+    /// frame fills the panel's width (`DashboardLayout.workerInset`).
+    private var sideInset: CGFloat { isMaster ? 0 : DashboardLayout.workerInset }
+    private var bottomInset: CGFloat { isMaster || !entry.isLastInGroup ? 0 : DashboardLayout.workerInset }
+    /// The radii of the row's frame: the group panel's on the corners it shares with it (the top of a master, the bottom of a lone master), else the
+    /// frame's own.
+    private var frameRadii: RectangleCornerRadii {
+        let top = entry.isFirstInGroup ? DashboardLayout.groupRadius : DashboardLayout.frameRadius
+        let bottom = entry.isLastInGroup && bottomInset == 0 ? DashboardLayout.groupRadius : DashboardLayout.frameRadius
+        return RectangleCornerRadii(topLeading: top, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: top)
+    }
 
     #if DEBUG
     /// How many times a row's body has run; the scroll self-test reads it to see that scrolling draws no row again.
@@ -74,11 +80,10 @@ struct DashboardRowView: View, Equatable {
         let _ = { Self.bodyEvaluations += 1 }()
         #endif
         content
-            // The group's panel pads its rows: every row has the panel's padding above it (the group's top edge, or the gap to the row before),
-            // and the group's last row the padding under it too.
-            .padding(.horizontal, DashboardLayout.rowPadding)
-            .padding(.top, DashboardLayout.rowPadding)
-            .padding(.bottom, entry.isLastInGroup ? DashboardLayout.rowPadding : 0)
+            // The row's frame (content and padding) stands in from the panel's edges by `sideInset`, and the group's last worker has `bottomInset`
+            // under it; the panel's slice and the row's probe cover all of it, so slices stack into one panel with no gap between rows.
+            .padding(.horizontal, sideInset)
+            .padding(.bottom, bottomInset)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background {
                 DashboardPanelSlice(isFirst: entry.isFirstInGroup, isLast: entry.isLastInGroup, isLit: groupLit)
@@ -89,9 +94,6 @@ struct DashboardRowView: View, Equatable {
                 }
             }
             .padding(.top, topGap)
-            // The cursor's and the hovered row's outline stands `rowOutline` past the row, over its neighbours' padding and, in a lit group, their
-            // opaque panel slices, which draw after it. The row stands above them while it has the outline, so its bottom edge shows.
-            .zIndex(isCursor || pointerOver || previewHovered ? 1 : 0)
     }
 
     private var content: some View {
@@ -100,9 +102,12 @@ struct DashboardRowView: View, Equatable {
                 .allowsHitTesting(false)
             bodyLine
         }
-        // The click target is the row's own layer under its content, and it carries the row's look and hover too. The content over it takes
-        // no hits except the pull request lines, whose own click wins over it, so nothing in front hides it.
-        .background { clickTarget.padding(-DashboardLayout.rowOutline) }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(DashboardLayout.rowPadding)
+        // The click target is the row's own frame, its content and padding, under its content, and it carries the row's look and hover too: the
+        // cursor's fill and the hover outline are the frame itself, so they never reach a neighbour. The content over it takes no hits except the
+        // pull request lines, whose own click wins over it, so nothing in front hides it.
+        .background { clickTarget }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title), \(row.status.label)")
         .accessibilityHint("Select session; open it with a double click")
@@ -115,9 +120,8 @@ struct DashboardRowView: View, Equatable {
         Color.clear
             .stateRow(
                 DashboardLook.row(isCursor: isCursor, areaFocused: areaFocused).underPointer(previewHovered),
-                cornerRadius: DashboardLayout.groupRadius
+                cornerRadii: frameRadii
             )
-            .onHover { pointerOver = $0 }
             .onTapGesture { onClick(row.id, 1) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(row.id, 2) })
             .contextMenu {
@@ -151,7 +155,6 @@ struct DashboardRowView: View, Equatable {
                 }
             }
         }
-        .padding(.leading, indent)
         .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.svgWorkerHeaderHeight)
     }
 
@@ -226,7 +229,6 @@ struct DashboardRowView: View, Equatable {
                     textColumn
                 }
             }
-            .padding(.leading, indent)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
             if columnShown {
@@ -238,7 +240,8 @@ struct DashboardRowView: View, Equatable {
     private var portraitDiameter: CGFloat { isMaster ? DashboardLayout.masterPortraitDiameter : DashboardLayout.workerPortraitDiameter }
 
     /// The round portrait with its agent badge, which hangs into the row's padding, and under it the turn's time while the session is mid-turn,
-    /// centred on the disc. A time wider than the disc stands out past both sides, so the text beside the portrait never moves.
+    /// centred on the disc. A time wider than the disc stands out past both sides, so the text beside the portrait never moves. The time's room is
+    /// always kept (an invisible line while there is no time), so a row's height and the positions in it are the same with or without it.
     private var portraitColumn: some View {
         VStack(spacing: DashboardLayout.turnTimeGap) {
             DashboardFlightHeld(sessionID: row.id) {
@@ -249,23 +252,24 @@ struct DashboardRowView: View, Equatable {
                 )
             }
             TrackerElapsedTime(clock: drawn.clock) { time in
-                if !time.isEmpty {
-                    Text(time)
-                        .font(AppFonts.dashboardChat.swiftUI)
-                        .foregroundStyle(AppPalette.textMeta.swiftUI)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+                Text(time.isEmpty ? " " : time)
+                    .font(AppFonts.dashboardChat.swiftUI)
+                    .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(height: DashboardLayout.svgTurnTimeHeight)
+                    .opacity(time.isEmpty ? 0 : 1)
+                    .accessibilityHidden(time.isEmpty)
             }
         }
         .frame(width: portraitDiameter, alignment: .top)
     }
 
-    /// A master's latest message beside its portrait, cut at `masterLineLimit` lines: upright in the selected text grey when it is the turn-end
-    /// reply, italic and dimmer when it is a mid-turn message or the narration.
+    /// A master's latest message beside its portrait, cut at `masterLineLimit` lines, in the Log's 12pt (decided 2026-12-14): upright in the selected
+    /// text grey when it is the turn-end reply, italic and dimmer when it is a mid-turn message or the narration.
     private var messageColumn: some View {
         Text(row.message)
-            .font((row.messageIsFinal ? AppFonts.dashboardChat : AppFonts.dashboardMessage).swiftUI)
+            .font((row.messageIsFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
             .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
             .lineLimit(DashboardModel.masterLineLimit)
             .truncationMode(.tail)

@@ -55,7 +55,7 @@ final class DashboardListScroller {
         return (Self.top(of: a, in: scroll) - origin, Self.top(of: b, in: scroll) + b.bounds.height - origin, scroll.contentView.bounds.height)
     }
 
-    /// The rows' frames in `view`'s coordinates, for the page flight: each row's probe, which covers the row's content and the panel's padding round it.
+    /// The rows' frames in `view`'s coordinates, for the page flight: each row's probe, which covers the row's frame and what the panel leaves round it (a worker's inset, the room under a group's last worker).
     func rowFrames(in view: NSView) -> [String: CGRect] {
         probes.compactMapValues { probe in
             probe.window == nil ? nil : probe.convert(probe.bounds, to: view)

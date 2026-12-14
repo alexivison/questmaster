@@ -16,36 +16,41 @@ enum DashboardLayout {
     static let riseDistance = Space.item
     static let columnGap = Space.section
 
-    /// A group's panel padding, which is also the gap between the rows of a group.
+    /// What every row pads on all four sides. The row owns it: rows stack with no gap between them, and the group's panel has no padding of its own
+    /// (the design, `Dashboard View (Master Focus)`, 2026-12-14), so a row's frame, the cursor's fill and the hover outline, is its content and this
+    /// padding, and never reaches a neighbour.
     static let rowPadding = Space.item
+    /// How far a worker's frame stands in from the group panel's edge on the left and on the right, and the room the panel leaves under its last
+    /// worker (a master's frame fills the panel's width and starts at its top). A worker's content is so `workerInset` further in than a master's.
+    static var workerInset: CGFloat { CGFloat(DashboardPageGeometry.workerInset) }
     /// The empty gap between one group and the next, outside the lit group's panel: between the first row of a group and the group above it
     /// (so a lit panel stands `groupGap` clear of its neighbours, and the text of two unlit groups is `groupGap` + 2 x `rowPadding` apart).
     static let groupGap = Space.item
-    /// The group panel's corner radius, 10 as the design draws it (`rx` 9.5 on a 1 border); `Token.Radius` has no step that large.
+    /// The group panel's corner radius, 10 as the design draws it (`rx` 9.5 on a 1 border); `Token.Radius` has no step that large. A row's frame
+    /// takes it on the corners it shares with the panel (a master's top, and a lone master's bottom).
     static let groupRadius: CGFloat = 10
+    /// A row's frame's corner radius (the cursor's fill and the hover outline), 5 as the design draws it (`rx` 4.5 on a 1 border): the outline is
+    /// drawn inside the frame, a `Token.Size.divider` stroke in the group panel's border colour.
+    static let frameRadius: CGFloat = 5
     static let rowRadius = Token.Radius.control
     /// The gap between the parts of a pane column (the pane's state line when it wraps).
     static let partSpacing = Space.row
-    /// How far a row's cursor and hover outline stand outside its content: the group panel's padding, so the outline is the panel's own shape
-    /// (offset `rowPadding`, radius `groupRadius`, a `Token.Size.divider` stroke) and clears the row's own text and portrait. Rows of a group are
-    /// `rowPadding` apart, so the outlines of two neighbours meet in the gap between them.
-    static let rowOutline = rowPadding
 
     /// A master's round portrait (the tracker's master size) and a worker's, with the gap to the text column beside each, and the room each
-    /// agent badge hangs into past the disc's left and bottom edges, which the row's padding gives it. A worker's row stands
-    /// `workerIndent` in from a master's left edge.
+    /// agent badge hangs into past the disc's left and bottom edges, which the row's padding gives it.
     static let masterPortraitDiameter: CGFloat = 50
     static let workerPortraitDiameter: CGFloat = 40
     static let portraitOverhang = TrackerPlateDesign.badgeOverhang
     static let portraitToText = Space.item
-    static var workerIndent: CGFloat { CGFloat(DashboardPageGeometry.workerIndent) }
     /// The header line's height (a master's title is a size up) and the gap under it to the body.
     static let masterHeaderHeight: CGFloat = 20
     static let svgWorkerHeaderHeight: CGFloat = 16
     static let masterHeaderToBody = Space.item
     static let workerHeaderToBody = Space.row
-    /// A turn's time under a portrait: the gap from the disc to it.
+    /// A turn's time under a portrait: the gap from the disc to it, and the line's height, 8 as the design draws it (the digits' own height; off the 5s on
+    /// purpose). The room is always kept, with or without a time, so a row never changes height when a turn starts or ends.
     static let turnTimeGap = Space.item
+    static let svgTurnTimeHeight: CGFloat = 8
     /// Between the items of a header line: the title, the dots, the project, the count, the model and effort.
     static let headerSpacing = Space.item
 
@@ -78,7 +83,7 @@ enum DashboardLayout {
         CGFloat(DashboardPageGeometry.listWidth(pageWidth: Double(pageWidth), sidebarShown: sidebarShown))
     }
 
-    /// The width of a worker's log column in a list `listWidth` wide: the row less its panel padding, the indent and portrait, the gap before the
+    /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, its frame's inset on both sides and the portrait, the gap before the
     /// column and, while the list shows it, the pull request column with its gap. The entries wrap and cut at it (`DashboardModel.workerTextLines`), after their time.
     static func workerTextWidth(listWidth: CGFloat) -> CGFloat {
         CGFloat(DashboardPageGeometry.workerLogWidth(listWidth: Double(listWidth))) + CGFloat(DashboardPageGeometry.logTimeColumn)
@@ -160,9 +165,10 @@ enum DashboardLayout {
     static let logSkeletonPulseTo = 0.7
 
     /// The pill (`DashboardPill`): a capsule on the `panel` fill with a hairline border, a circle at its leading end (as tall as the capsule) holding
-    /// a glyph, then the content. `pillPadding` is the content's trailing margin, `pillGap` the circle's to the content and between the model's parts.
+    /// a glyph, then the content. `pillPadding` is the content's trailing margin, `pillGap` the circle's to the content and between the model's parts: all
+    /// 5 (the design, 2026-12-14).
     static let pillHeight: CGFloat = 20
-    static let pillPadding = Space.item
+    static let pillPadding = Space.row
     static let pillGap = Space.row
     /// The glyphs in their circle, as the design draws them: the brain 12.5 of 20 (10 read as a plus in a circle) and the folder 14. Off the 5s on
     /// purpose: the design's sizes. The clock is `clockGlyphSide`.

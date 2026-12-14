@@ -115,6 +115,10 @@ enum RenderPreview {
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending]), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-receipts.png")
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending, .held("a dialog is open")]), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-receipt-held.png")
         render(dashboardPreviewView(pageWidth: 1500, hoveredRowID: "qm-22345678-w2"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-hover.png")
+        // The rows alone, a lit group (the Questmaster project): the pointer on a worker with the cursor on the master, and the cursor alone.
+        let hoverRows = CGSize(width: 1547, height: 900)
+        render(dashboardPreviewView(cursorRowID: "qm-32345678", hoveredRowID: "qm-32345678-w2", projectFilter: "/p/questmaster", designRows: true, v10: true, part: .rows), size: hoverRows, to: "\(outputDir)/dashboard-rows-hover-worker.png")
+        render(dashboardPreviewView(cursorRowID: "qm-32345678", projectFilter: "/p/questmaster", designRows: true, v10: true, part: .rows), size: hoverRows, to: "\(outputDir)/dashboard-rows-cursor-master.png")
         // The project filter (Questmaster) with the keys in the list and in the sidebar; the pane's Workers and Pull Requests at its foot
         // with many, few and no workers or pull requests.
         render(dashboardPreviewView(pageWidth: 1962, cursorRowID: "qm-32345678", projectFilter: "/p/questmaster"), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-filter.png")

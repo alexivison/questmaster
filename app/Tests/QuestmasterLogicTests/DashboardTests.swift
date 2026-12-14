@@ -753,12 +753,12 @@ struct DashboardTests {
         expect(Grid.Cell.allCases == [.project, .age, .health], "the section's cells are the project, the age and the health bar, in that order")
         expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150] && Grid.gap == 10, "each cell is 150 wide, 10 apart")
         expect(Grid.sectionWidth == 470 && G.pullRequestColumnWidth == 470, "the section is 470 across and the pull request column under it as wide")
-        expect(G.masterMessageWidth(listWidth: 1002) == 1002 - (20 + 50 + 10 + 5 + 470), "a master's message has what the panel's padding, the portrait and the pull request column leave")
-        expect(G.workerLogWidth(listWidth: 1002) == 1002 - (20 + 25 + 40 + 10 + 5 + 470) - 40, "a worker's log has what the padding, the indent, the portrait and the column leave, less its time column")
-        expect(G.workerIndent == 25, "a worker's row stands 25 in from a master's")
+        expect(G.masterMessageWidth(listWidth: 1002) == 1002 - (20 + 50 + 10 + 5 + 470), "a master's message has what the row's padding, the portrait and the pull request column leave")
+        expect(G.workerLogWidth(listWidth: 1002) == 1002 - (20 + 10 + 40 + 10 + 5 + 470) - 40, "a worker's log has what the padding, the inset of its frame on both sides, the portrait and the column leave, less its time column")
+        expect(G.workerInset == 5, "a worker's frame stands 5 in from a master's on each side")
         // The switch: the column stays while a master's message and a worker's log both keep their floors beside it; the worker's is the tighter.
         let switchWidth = G.pullRequestColumnMinListWidth
-        expect(switchWidth == 20 + 25 + 40 + 10 + 5 + 470 + 40 + 200, "the column stays down to the list where the worker's log keeps its floor beside it, got \(switchWidth)")
+        expect(switchWidth == 20 + 10 + 40 + 10 + 5 + 470 + 40 + 200, "the column stays down to the list where the worker's log keeps its floor beside it, got \(switchWidth)")
         expect(G.pullRequestColumnShown(listWidth: switchWidth) && !G.pullRequestColumnShown(listWidth: switchWidth - 1), "the column drops one point below it")
         expect(G.workerLogWidth(listWidth: switchWidth) == G.workerLogFloor, "a list at the switch leaves the worker's log its floor")
         expect(G.workerLogWidth(listWidth: switchWidth - 1) == G.workerLogFloor - 1 + 5 + 470, "and one point under, the log takes the column's room, 5 + 470 more")
@@ -782,8 +782,8 @@ struct DashboardTests {
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
         // The default 1962 page keeps the column with the sidebar and the pane; it drops on a page narrower than the switch's.
         expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1962, sidebarShown: true)), "the default page shows the column")
-        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1770, sidebarShown: true)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1769, sidebarShown: true)), "with the sidebar the column drops under a 1770 page")
-        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1510, sidebarShown: false)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1509, sidebarShown: false)), "without it, under a 1510 page")
+        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1755, sidebarShown: true)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1754, sidebarShown: true)), "with the sidebar the column drops under a 1755 page")
+        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1495, sidebarShown: false)) && !G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1494, sidebarShown: false)), "without it, under a 1495 page")
     }
 
     /// The grid's age cell follows the font the app measured: its widest pill plus the rule's 5 rounded up to the 5 rhythm, never under the designed

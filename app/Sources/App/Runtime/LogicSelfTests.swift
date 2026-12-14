@@ -376,7 +376,7 @@ enum LogicSelfTests {
         ("testDockPaneRoutesTheWorkerLogFilterKeys", testDockPaneRoutesTheWorkerLogFilterKeys),
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testWorkerChatTextLadder", testWorkerChatTextLadder),
-        ("testDashboardOutlineStandsAboveTheNextRow", testDashboardOutlineStandsAboveTheNextRow),
+        ("testDashboardOutlineStaysInItsOwnFrame", testDashboardOutlineStaysInItsOwnFrame),
         ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
@@ -12728,17 +12728,17 @@ enum LogicSelfTests {
         try expect(chat.filter.workerID == "w1", "] is the tabs' only on the worker log")
     }
 
-    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1002, which leaves the text 392 wide after the time.
+    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1002, which leaves the text 407 wide after the time.
     private static func testDashboardWorkerLogWrapsAtItsColumn() throws {
         let style = WorkerChatLineStyle.dashboard
         let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
         try expect(listWidth == 1002, "a 1962 page gives the list 1002, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        // 432 with the designed section (470 across): the list less the panel's padding, the indent, the 40 portrait and its gap, and the pull request
-        // column with its gap; a font that widens the section takes that much from the column.
+        // 447 with the designed section (470 across): the list less the row's padding and its frame's inset on both sides, the 40 portrait and its gap, and
+        // the pull request column with its gap; a font that widens the section takes that much from the column.
         let grown = CGFloat(DashboardGrid.sectionWidth - 470)
-        try expect(column == 432 - grown, "the log column is 432 wide less what the font adds to the section (\(grown)), ending short of the pull request column beside it, got \(column)")
+        try expect(column == 447 - grown, "the log column is 447 wide less what the font adds to the section (\(grown)), ending short of the pull request column beside it, got \(column)")
         // The wrap samples below are measured at a 512 column, whatever the pane's width.
         let width: CGFloat = 512 - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
@@ -12793,50 +12793,62 @@ enum LogicSelfTests {
         try expect(DashboardLayout.groupGap == Space.item, "the gap between groups should be one Space.item")
     }
 
-    /// A hovered row's outline stands `rowOutline` (10) past its content and so over the next row's padding, which in a lit group is that row's
-    /// opaque panel slice, drawn after it. The row is raised above its neighbours while it has the outline, so the outline's bottom edge shows: a column
-    /// through the two rows holds the outline's top and bottom edges, two bands of the `line` colour.
+    /// A hovered worker's outline is its own frame: pixels change only between the frame's top and bottom edges, never over the master above it (the
+    /// frame's top edge is where the master's ends), at both ends of the row and in a lit group, where the panel's slices stack with no gap.
     @MainActor
-    private static func testDashboardOutlineStandsAboveTheNextRow() throws {
-        func entry(_ id: String, first: Bool, last: Bool) -> DashboardRowEntry {
-            let session = TrackerSession(id: id, title: "T", repoName: "Repo", sessionClass: "barbarian", agent: "claude", role: "master", state: "idle", parentID: "")
-            let row = DashboardRow(session: session, kind: .master, message: "", runtime: [], pullRequests: [])
+    private static func testDashboardOutlineStaysInItsOwnFrame() throws {
+        func entry(_ id: String, kind: DashboardRowKind, first: Bool, last: Bool) -> DashboardRowEntry {
+            let session = TrackerSession(
+                id: id, title: "T", repoName: "Repo", sessionClass: "barbarian", agent: "claude", role: kind == .master ? "master" : "worker", state: "idle",
+                parentID: kind == .master ? "" : "qm-a"
+            )
+            let row = DashboardRow(session: session, kind: kind, message: "", runtime: [], pullRequests: [])
             return DashboardRowEntry(row: row, projectName: "Repo", groupID: "g", isFirstInGroup: first, isLastInGroup: last)
         }
-        let size = CGSize(width: 1000, height: 300)
+        let size = CGSize(width: 1000, height: 400)
         let scale: CGFloat = 2
-        let rows = VStack(alignment: .leading, spacing: 0) {
-            DashboardRowView(entry: entry("qm-a", first: true, last: false), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, previewHovered: true, onClick: { _, _ in })
-            DashboardRowView(entry: entry("qm-b", first: false, last: true), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
-        }
-        let hosting = NSHostingView(rootView: rows.frame(width: size.width, height: size.height, alignment: .top).background(AppPalette.window.swiftUI))
-        hosting.frame = NSRect(origin: .zero, size: size)
-        let container = NSView(frame: hosting.frame)
-        container.addSubview(hosting)
-        let window = HeadlessWindow(size: size, scale: scale)
-        window.contentView = container
-        window.show()
-        defer { window.close() }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        let bitmap = try snapshot(hosting, size: size, scale: scale)
-        guard let outline = AppPalette.line.usingColorSpace(.deviceRGB) else {
-            throw TestFailure("no outline colour")
-        }
-        let x = Int(300 * scale)
-        let matching = (0..<bitmap.pixelsHigh).filter { y in
-            guard let pixel = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
-                return false
+        func render(hovered: Bool) throws -> NSBitmapImageRep {
+            let rows = VStack(alignment: .leading, spacing: 0) {
+                DashboardRowView(entry: entry("qm-a", kind: .master, first: true, last: false), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
+                DashboardRowView(entry: entry("qm-b", kind: .worker, first: false, last: true), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, previewHovered: hovered, onClick: { _, _ in })
             }
-            return abs(pixel.redComponent - outline.redComponent) + abs(pixel.greenComponent - outline.greenComponent) + abs(pixel.blueComponent - outline.blueComponent) < 0.015
+            let hosting = NSHostingView(rootView: rows.frame(width: size.width, height: size.height, alignment: .top).background(AppPalette.window.swiftUI))
+            hosting.frame = NSRect(origin: .zero, size: size)
+            let container = NSView(frame: hosting.frame)
+            container.addSubview(hosting)
+            let window = HeadlessWindow(size: size, scale: scale)
+            window.contentView = container
+            window.show()
+            defer { window.close() }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            return try snapshot(hosting, size: size, scale: scale)
         }
-        let bands = matching.reduce(into: [Int]()) { bands, y in
-            if bands.last.map({ y - $0 > 1 }) ?? true {
-                bands.append(y)
-            } else {
-                bands[bands.count - 1] = y
+        let plain = try render(hovered: false)
+        let hovered = try render(hovered: true)
+        // The master's frame is as tall as the master alone: its padding, header, gap and body.
+        let masterView = DashboardRowView(entry: entry("qm-a", kind: .master, first: true, last: false), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
+        let masterHeight = NSHostingView(rootView: masterView.frame(width: size.width)).fittingSize.height
+        var changedRows: [Int] = []
+        var changedColumns: [Int] = []
+        for y in 0..<plain.pixelsHigh {
+            for x in 0..<plain.pixelsWide {
+                guard let a = plain.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), let b = hovered.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                if abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent) > 0.015 {
+                    changedRows.append(y)
+                    changedColumns.append(x)
+                }
             }
         }
-        try expect(bands.count >= 2, "a hovered row in a lit group should show the outline's top and bottom edges, got edges at \(bands)")
+        guard let firstRow = changedRows.min(), let lastRow = changedRows.max(), let firstColumn = changedColumns.min(), let lastColumn = changedColumns.max() else {
+            throw TestFailure("a hovered worker should draw an outline")
+        }
+        try expect(CGFloat(firstRow) / scale >= masterHeight, "the outline's top edge (\(CGFloat(firstRow) / scale)) should be at or below the master's frame (\(masterHeight))")
+        try expect(
+            CGFloat(firstColumn) / scale >= DashboardLayout.workerInset && CGFloat(lastColumn + 1) / scale <= size.width - DashboardLayout.workerInset,
+            "the outline should stand within the worker's frame, \(DashboardLayout.workerInset) in from each side"
+        )
+        let frameBottom = CGFloat(lastRow + 1) / scale
+        try expect(frameBottom > masterHeight + 2 * DashboardLayout.rowPadding, "the outline should enclose the worker's content and padding")
     }
 
     /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row. Through the real hosting view in a window, with mouse events sent to it as the window server sends
@@ -12881,7 +12893,7 @@ enum LogicSelfTests {
                 try pumpOneMainRunLoopTurn()
             }
         }
-        // The body stands under the header line: the panel's padding, the header and the gap to the body.
+        // The body stands under the header line: the row's padding, the header and the gap to the body.
         let bodyTop = DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight + DashboardLayout.masterHeaderToBody + DashboardLayout.masterPortraitDiameter / 2
         // Clicks close together read as a double click as well, so each one is judged by whether the row heard it.
         var heard = 0
@@ -12893,7 +12905,7 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: 300, top: bodyTop, "text")
         try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
         try clickAndExpectRowHears(x: 300, top: DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight / 2, "header line")
-        try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding - DashboardLayout.rowOutline / 2, "outline")
+        try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
     }
 
     /// The Battle Report page takes each row's state and its group's colour from the row (`DashboardRow.status`, `groupColor`), not from a render
