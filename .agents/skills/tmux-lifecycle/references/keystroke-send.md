@@ -71,6 +71,12 @@ tmux session is gone are errors. Tests: `internal/message/send_user_test.go`,
   sentence goes to stderr as a warning, and `send all` lists the held workers in `held`. A held message
   is not logged as an instruction or a report in the Worker Log. A launcher's report that is held is an
   error (`cmd` `reportToMaster`), so the question is not marked reported.
+- A worker's report to its master (`message.Report`, every `send master`, a launcher's question included) ends with
+  a worktree line, `[worktree: <branch> @ <sha>, <clean|N uncommitted files>, <pushed|N commits not pushed|no upstream>]`,
+  from one bounded (2 s) `git status` in the worker's recorded cwd at send time (`internal/message/worktree.go`). It is
+  left off when the cwd is not a checkout or git fails, and it never fails the send. Being a second line it makes
+  the report go by relay file on the tmux path; that pointer shows the report's first line (`reportPointer`). The Worker
+  Log records the report without the line.
 - The screen cannot be read: nothing is typed, and the send errors.
 
 Questmaster never answers a dialog. The trust prompt stays for the person. Once they answer it, the

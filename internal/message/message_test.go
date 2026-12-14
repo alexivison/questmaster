@@ -383,7 +383,7 @@ func TestWriteRelayFile_ReturnsPointerMessage(t *testing.T) {
 func TestReportPointer_ReadOrientedPhrasing(t *testing.T) {
 	t.Parallel()
 	path := "/tmp/qm-report-xyz.md"
-	pointer := reportPointer(path)
+	pointer := reportPointer(path, "Status: DONE\nmore")
 	if !strings.Contains(pointer, path) {
 		t.Fatalf("expected path in pointer, got %q", pointer)
 	}
@@ -393,6 +393,53 @@ func TestReportPointer_ReadOrientedPhrasing(t *testing.T) {
 	if !strings.Contains(pointer, "report") {
 		t.Fatalf("expected the pointer to identify itself as a worker report, got %q", pointer)
 	}
+}
+
+func TestReportPointer_CarriesSanitizedFirstLine(t *testing.T) {
+	t.Parallel()
+	const path = "/tmp/qm-relay-1.md"
+	long := strings.Repeat("é", maxPointerFirstLine+50)
+	for _, tc := range []struct {
+		name, report, want string
+	}{
+		{"status line", "Status: DONE\nNot verified: none\nFor master: none", "First line: Status: DONE"},
+		{"skips blank lines", "\n  \nStatus: ISSUES\nx", "First line: Status: ISSUES"},
+		{"controls and spacing", "Status:\x1b[31m\tDONE\r  now\x00", "First line: Status:[31m DONE now"},
+		{"capped", long, "First line: " + strings.Repeat("é", maxPointerFirstLine-1) + "…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := reportPointer(path, tc.report)
+			if !strings.HasPrefix(got, "Worker report available at "+path+". ") || !strings.HasSuffix(got, tc.want) {
+				t.Fatalf("pointer = %q, want suffix %q", got, tc.want)
+			}
+			if strings.ContainsAny(got, "\n\r\x1b\x00") {
+				t.Fatalf("pointer must stay one clean line: %q", got)
+			}
+			if got := conversation.Classify(got); got.Kind != conversation.Automated {
+				t.Fatalf("pointer classified as %+v", got)
+			}
+		})
+	}
+	if got := reportPointer(path, " \n\t"); strings.Contains(got, "First line") {
+		t.Fatalf("a blank report has no first line: %q", got)
+	}
+}
+
+func TestReport_FallbackPointerShowsFirstLineNotPrefix(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	createManifest(t, store, "qm-master", "master", "master")
+	createWorkerManifest(t, store, "qm-w1", "qm-master")
+	var sent []string
+	svc := newService(store, idleAndSendRunner(&sent))
+	if _, err := svc.Report(t.Context(), "qm-w1", "Status: DONE\nNot verified: none\nFor master: none"); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 1 || !strings.HasPrefix(sent[0], "[WORKER:qm-w1] Worker report available at ") || !strings.HasSuffix(sent[0], " First line: Status: DONE") {
+		t.Fatalf("pointer = %v", sent)
+	}
+	t.Cleanup(func() { os.Remove(relayFilePathFromPointer(t, sent[0])) })
 }
 
 // ---------------------------------------------------------------------------
@@ -2007,10 +2054,10 @@ func TestTypedTextClassifiesByWhoWroteIt(t *testing.T) {
 		"master prefix":    recipientPrefix("qm-m", state.Manifest{Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}}, childOf("qm-m")) + "go",
 		"worker report":    "[WORKER:qm-1] done",
 		"peer pointer":     peerPointer("/tmp/qm-relay-1.md"),
-		"report pointer":   reportPointer("/tmp/qm-relay-1.md"),
+		"report pointer":   reportPointer("/tmp/qm-relay-1.md", "Status: DONE"),
 		"relay pointer":    relayPointer("/tmp/qm-relay-1.md"),
 		"tagged pointer":   senderPrefix("qm-1") + peerPointer("/tmp/qm-relay-1.md"),
-		"worker's pointer": "[WORKER:qm-1] " + reportPointer("/tmp/qm-relay-1.md"),
+		"worker's pointer": "[WORKER:qm-1] " + reportPointer("/tmp/qm-relay-1.md", "Status: DONE"),
 	} {
 		if got := conversation.Classify(text); got.Kind != conversation.Automated {
 			t.Errorf("%s classified as %+v: %q", name, got, text)

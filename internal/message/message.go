@@ -38,6 +38,8 @@ type Service struct {
 	// inboxWait bounds a send's wait for a headless worker still starting; zero
 	// is the agent package's default. Tests shorten it.
 	inboxWait time.Duration
+	// gitStatus reads a worker's checkout for its report's worktree line; nil runs git.
+	gitStatus gitStatusFunc
 }
 
 // NewService creates a messaging service.
@@ -637,11 +639,15 @@ func (s *Service) Report(ctx context.Context, sessionID, message string) (Delive
 
 	prefix := senderPrefix(sessionID)
 	pointer := peerPointer
+	text := message
 	if m.AgentSessionType() != "master" {
 		prefix = "[WORKER:" + sessionID + "] "
-		pointer = reportPointer
+		pointer = func(path string) string { return reportPointer(path, message) }
+		if tag := worktreeTag(ctx, m.Cwd, s.gitStatusFunc()); tag != "" {
+			text += "\n" + tag
+		}
 	}
-	delivery, err := s.deliver(ctx, parentManifest, handle, target, prefix+message, pointer, prefix)
+	delivery, err := s.deliver(ctx, parentManifest, handle, target, prefix+text, pointer, prefix)
 	if err != nil {
 		return "", err
 	}
@@ -649,6 +655,13 @@ func (s *Service) Report(ctx context.Context, sessionID, message string) (Delive
 		_ = workerfeed.RecordChatEntryAt(s.store.Root(), sessionID, "report", message, time.Now().UTC())
 	}
 	return delivery, nil
+}
+
+func (s *Service) gitStatusFunc() gitStatusFunc {
+	if s.gitStatus != nil {
+		return s.gitStatus
+	}
+	return gitStatus
 }
 
 func (s *Service) recordInstructions(senderID, workerID string, sender, recipient state.Manifest, text string) {
@@ -794,11 +807,35 @@ func recipientPrefix(senderID string, sender, recipient state.Manifest) string {
 	return senderPrefix(senderID)
 }
 
+// maxPointerFirstLine caps the report's first line shown in its pointer, in runes.
+const maxPointerFirstLine = 160
+
 // reportPointer returns the pointer message for a relay file sent
 // worker→master. It is a readout, not an instruction: the master
-// reads the report when convenient and decides next steps.
-func reportPointer(path string) string {
-	return "Worker report available at " + path + ". Read it to see the results."
+// reads the report when convenient and decides next steps. It carries the report's
+// first line, so the master sees its status without opening the file.
+func reportPointer(path, report string) string {
+	pointer := "Worker report available at " + path + ". Read it to see the results."
+	if line := firstLine(report, maxPointerFirstLine); line != "" {
+		pointer += " First line: " + line
+	}
+	return pointer
+}
+
+// firstLine is the first non-blank line of text with control characters dropped,
+// runs of spaces collapsed and at most max runes.
+func firstLine(text string, max int) string {
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.Join(strings.Fields(cleanLine(line)), " ")
+		if line == "" {
+			continue
+		}
+		if r := []rune(line); len(r) > max {
+			line = string(r[:max-1]) + "…"
+		}
+		return line
+	}
+	return ""
 }
 
 // prepareMessageWith writes large tmux messages to temp files. The receiver

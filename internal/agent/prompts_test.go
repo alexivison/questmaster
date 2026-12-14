@@ -136,6 +136,51 @@ func TestWorkerDecisionPolicyIsInstructionsNotMechanics(t *testing.T) {
 	}
 }
 
+// The report shape, the scope bar and the master's check are editable policy; the worktree
+// line they rely on is a mechanic Questmaster attaches, so the master prompt names it.
+func TestReportShapePolicyIsInstructionsAndWorktreeLineIsMechanics(t *testing.T) {
+	worker := DefaultInstructions("worker")
+	for _, want := range []string{
+		"Status: DONE | ISSUES | BLOCKED | QUESTION",
+		"Head: <branch> @ <sha> (pushed|not pushed)",
+		"PR: <url or none>",
+		"Checks:",
+		"Evidence:",
+		"Not verified:",
+		"For master:",
+		"acceptance criteria are the whole bar",
+		"no worse than its base",
+		"gets one line in the report, not a fix or a block",
+		"Leave non-trivial decisions to the master", // the scope bar sits beside it, not over it
+	} {
+		if !strings.Contains(worker, want) {
+			t.Errorf("default worker instructions missing %q", want)
+		}
+		if strings.Contains(workerPrompt, want) {
+			t.Errorf("worker mechanics carry the policy %q", want)
+		}
+	}
+	master := DefaultInstructions("master")
+	for _, want := range []string{
+		"A verdict covers one commit",
+		"worktree line Questmaster attached",
+		"rerun one named check at that commit",
+		"A new head after a fix round or a rebase needs a fresh check",
+		"ask once for them",
+		"naming what the worker must report",
+	} {
+		if !strings.Contains(master, want) {
+			t.Errorf("default master instructions missing %q", want)
+		}
+		if strings.Contains(masterPrompt, want) {
+			t.Errorf("master mechanics carry the policy %q", want)
+		}
+	}
+	if !strings.Contains(masterPrompt, "[worktree: <branch> @ <sha>,") || !strings.Contains(masterPrompt, "no upstream") {
+		t.Errorf("master prompt does not describe the worktree line:\n%s", masterPrompt)
+	}
+}
+
 func TestPromptsExplainTheWorkerGuard(t *testing.T) {
 	for _, want := range []string{
 		"A guard blocks a few worker actions",
