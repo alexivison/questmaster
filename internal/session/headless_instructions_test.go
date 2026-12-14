@@ -448,3 +448,20 @@ func TestHeadlessWorkerLaunchesAreStaged(t *testing.T) {
 		})
 	}
 }
+
+func TestHandoffNotePrefixFramesTheNote(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{
+		"Handoff from the previous conversation.",
+		"authoritative",
+		"do not redo finished work",
+		"verify one inherited claim against the worktree",
+	} {
+		if !strings.Contains(handoffNotePrefix, want) {
+			t.Errorf("handoffNotePrefix lacks %q", want)
+		}
+	}
+	if !strings.HasSuffix(handoffNotePrefix, "\n\n") {
+		t.Error("handoffNotePrefix must end with a blank line before the note")
+	}
+}

@@ -492,6 +492,10 @@ type continueLaunch struct {
 	manifestAgents []state.AgentManifest
 }
 
+// handoffNotePrefix frames a handoff note as the first prompt of a fresh
+// conversation. Tests match on its leading words.
+const handoffNotePrefix = "Handoff from the previous conversation. Treat the note below as authoritative and do not redo finished work; verify one inherited claim against the worktree before continuing.\n\n"
+
 // buildSavedLaunch preserves the saved role and launch settings. A handoff
 // note selects a fresh conversation and becomes its initial user turn.
 func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunch, error) {
@@ -548,7 +552,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 		}
 		prompt := note
 		if prompt != "" {
-			prompt = "Handoff from the previous conversation.\n\n" + prompt
+			prompt = handoffNotePrefix + prompt
 		}
 		mode := agentState.Mode
 		if mode == "" && role == agent.RoleAgent && agentRole == agent.RoleWorker && agent.SpecOf(provider.Name()).Runtime.Headless {
