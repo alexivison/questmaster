@@ -3,13 +3,12 @@ import QuestmasterCore
 import SwiftUI
 
 /// What a portrait's status draws, after the filter on the design's discs, made stronger and crisper (2026-10-21): a
-/// ring in the status colour at full opacity just inside the disc's stroke (2 points wide, 1.5 on a worker circle),
+/// ring in the status colour at full opacity just inside the disc's stroke (2 points wide, 1.5 on a worker circle, 3 on the Battle Report's panel portrait),
 /// and a drop shadow dilated by 1, blurred by 1.5, at 0.15 opacity, cut out of the disc, as a tight glow around it.
 /// CoreSVG draws neither effect, so both come from these values, as one layer's worth of gradient and ring.
 struct TrackerPortraitStatusGeometry: Equatable {
-    /// How much of the ring shows inside the stroke: 2 points, trimmed so its inner edge lands on the disc centre's
-    /// pixel phase (1.5 on a worker circle, whose centre is on a half point), so the edge is one crisp pixel at 1x.
-    static let ringWidth: CGFloat = 2
+    /// How much of the ring shows inside the stroke unless a portrait asks for more (`ringWidth`): 2 points.
+    static let defaultRingWidth: CGFloat = 2
     static let glowSpread: CGFloat = 1
     /// Tight, so the glow hugs the disc instead of smearing toward the ring.
     static let glowSigma: CGFloat = 1.5
@@ -22,6 +21,10 @@ struct TrackerPortraitStatusGeometry: Equatable {
     let center: CGPoint
     let pathRadius: CGFloat
     let stroke: CGFloat
+    /// How much of the ring shows inside the stroke, trimmed so its inner edge lands on the disc centre's pixel phase (1.5 on a
+    /// worker circle, whose centre is on a half point), so the edge is one crisp pixel at 1x. The panel portrait asks for more
+    /// (`TrackerPlateDesign.panelRingWidth`), because the Battle Report draws it scaled down.
+    var ringWidth: CGFloat = TrackerPortraitStatusGeometry.defaultRingWidth
 
     /// The disc's visible edge: where the stroke ends and the glow begins.
     var outerRadius: CGFloat { pathRadius + stroke / 2 }
@@ -31,7 +34,7 @@ struct TrackerPortraitStatusGeometry: Equatable {
     var ringInnerRadius: CGFloat {
         let halfPoint = (center.x * 2).rounded() / 2
         let phase = halfPoint - halfPoint.rounded(.down)
-        return (pathRadius - stroke / 2 - Self.ringWidth - phase).rounded(.up) + phase
+        return (pathRadius - stroke / 2 - ringWidth - phase).rounded(.up) + phase
     }
     /// How far the glow reaches from the disc's centre, to where it has faded to nothing.
     var reach: CGFloat { outerRadius + Self.glowSpread + Self.glowReachSigmas * Self.glowSigma }
