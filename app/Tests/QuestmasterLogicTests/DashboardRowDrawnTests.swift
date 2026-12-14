@@ -24,6 +24,10 @@ struct DashboardRowDrawnTests {
     private static let drawn: [String: Field] = [
         // The plate's title, the pane's plate and the accessibility label; the tab's session id.
         "id": Field { $0.id = "other" },
+        // The group's right column lists the artifacts of its rows (the pane's Artifacts section reads them from the store's latest rows).
+        "artifacts": Field {
+            $0.artifacts = [ArtifactReference(kind: "html", path: "/tmp/a.html", label: "A", addedAt: "2026-12-01T00:00:00Z")]
+        },
         "title": Field { $0.title = "Renamed" },
         // The agent's badge or mark on the portrait, and the tag on a pull request.
         "agent": Field { $0.agent = "codex" },
@@ -71,10 +75,6 @@ struct DashboardRowDrawnTests {
         "parentID": Field { $0.parentID = "elsewhere" },
         "workerCount": Field { $0.workerCount = 7 },
         "pullRequestsRev": Field { $0.pullRequestsRev = "r9" },
-        // The pane's Artifacts section reads them from the store's latest rows, not from the page's.
-        "artifacts": Field {
-            $0.artifacts = [ArtifactReference(kind: "html", path: "/tmp/a.html", label: "A", addedAt: "2026-12-01T00:00:00Z")]
-        },
         "piProgress": Field { $0.piProgress = "Reading the code" },
         // The activity the tracker's own plate shows; the page draws none of it.
         "cast": Field { $0.cast = TrackerCast(tool: "Bash", startedAt: epoch, typicalMS: 1000) },
@@ -157,7 +157,7 @@ struct DashboardRowDrawnTests {
         let source = master()
         let row = page(source, worker()).groups[0].master
         let fields = Set(Mirror(reflecting: row).children.compactMap(\.label))
-        let compared: Set<String> = ["kind", "lines", "message", "messageIsFinal", "runtime", "pullRequests", "status", "isCompacting", "groupColor"]
+        let compared: Set<String> = ["kind", "lines", "message", "messageIsFinal", "runtime", "pullRequests", "status", "isCompacting", "groupColor", "artifacts"]
         expect(fields.subtracting(compared).subtracting(["session"]).isEmpty, "a field of DashboardRow is neither compared nor the session: \(fields.subtracting(compared).subtracting(["session"]).sorted()). Compare it in DashboardRow.==.")
         let base = row
         func changed(_ build: (DashboardRow) -> DashboardRow) -> Bool { build(base) != base }

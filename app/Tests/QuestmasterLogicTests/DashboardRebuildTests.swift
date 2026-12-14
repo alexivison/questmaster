@@ -111,7 +111,7 @@ struct DashboardRebuildTests {
         rig.runScheduled()
         expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "five pull requests change no log's size")
         expect(store.lineBuildCount == built, "and rebuild no lines, got \(store.lineBuildCount - built)")
-        expect(store.page.groups[0].workers[0].pullRequestColumn.all.count == 5, "they show as the worker's five lines")
+        expect(store.page.groups[0].pullRequestColumn.lines.count == 5, "they show as five lines of the group's column")
         rig.sessions[2].state = "done"
         rig.sync()
         rig.runScheduled()

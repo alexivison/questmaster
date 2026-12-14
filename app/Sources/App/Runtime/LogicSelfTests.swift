@@ -12725,17 +12725,18 @@ enum LogicSelfTests {
         try expect(chat.filter.workerID == "w1", "] is the tabs' only on the worker log")
     }
 
-    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1002, which leaves the text 407 wide after the time.
+    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1002, which leaves the text 507 wide with the time column.
     private static func testDashboardWorkerLogWrapsAtItsColumn() throws {
         let style = WorkerChatLineStyle.dashboard
         let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
         try expect(listWidth == 1002, "a 1962 page gives the list 1002, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
-        let column = DashboardLayout.workerTextWidth(listWidth: listWidth)
-        // 447 with the designed section (470 across): the list less the row's padding and its frame's inset on both sides, the 40 portrait and its gap, and
-        // the pull request column with its gap; a font that widens the section takes that much from the column.
-        let grown = CGFloat(DashboardGrid.sectionWidth - 470)
-        try expect(column == 447 - grown, "the log column is 447 wide less what the font adds to the section (\(grown)), ending short of the pull request column beside it, got \(column)")
+        // 507 beside the group's right column: the list less the row's padding and its frame's inset on both sides, the 40 portrait and its gap, and
+        // the column with its gap and margin; 5 + 420 + 20 + 40 + 10 come off the list's 1002 (the log's 40 time column is in the 507).
+        let column = DashboardLayout.workerTextWidth(listWidth: listWidth, columnPresent: true)
+        try expect(column == 507, "the log column is 507 wide beside the group's right column, got \(column)")
+        let full = DashboardLayout.workerTextWidth(listWidth: listWidth, columnPresent: false)
+        try expect(full == 1002 - 2 * (10 + 5) - 40 - 10, "with no right column the workers take the card's width, got \(full)")
         // The wrap samples below are measured at a 512 column, whatever the pane's width.
         let width: CGFloat = 512 - style.timeColumnWidth
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
@@ -12791,25 +12792,25 @@ enum LogicSelfTests {
     }
 
     /// A hovered worker's outline is its own frame: pixels change only between the frame's top and bottom edges, never over the master above it (the
-    /// frame's top edge is where the master's ends), at both ends of the row and in a lit group, where the panel's slices stack with no gap.
+    /// frame's top edge is where the master's ends), at both ends of the row and in a lit group, where the card's panel is one shape under every row.
     @MainActor
     private static func testDashboardOutlineStaysInItsOwnFrame() throws {
-        func entry(_ id: String, kind: DashboardRowKind, first: Bool, last: Bool) -> DashboardRowEntry {
+        func row(_ id: String, kind: DashboardRowKind) -> DashboardRow {
             let session = TrackerSession(
                 id: id, title: "T", repoName: "Repo", sessionClass: "barbarian", agent: "claude", role: kind == .master ? "master" : "worker", state: "idle",
                 parentID: kind == .master ? "" : "qm-a"
             )
-            let row = DashboardRow(session: session, kind: kind, message: "", runtime: [], pullRequests: [])
-            return DashboardRowEntry(row: row, projectName: "Repo", groupID: "g", isFirstInGroup: first, isLastInGroup: last)
+            return DashboardRow(session: session, kind: kind, message: "", runtime: [], pullRequests: [])
         }
+        let group = DashboardGroup(projectName: "Repo", master: row("qm-a", kind: .master), workers: [row("qm-b", kind: .worker)])
         let size = CGSize(width: 1000, height: 400)
         let scale: CGFloat = 2
         func render(hovered: Bool) throws -> NSBitmapImageRep {
-            let rows = VStack(alignment: .leading, spacing: 0) {
-                DashboardRowView(entry: entry("qm-a", kind: .master, first: true, last: false), isCursor: false, isShown: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
-                DashboardRowView(entry: entry("qm-b", kind: .worker, first: false, last: true), isCursor: false, isShown: false, groupLit: true, areaFocused: true, listWidth: size.width, previewHovered: hovered, onClick: { _, _ in })
-            }
-            let hosting = NSHostingView(rootView: rows.frame(width: size.width, height: size.height, alignment: .top).background(AppPalette.window.swiftUI))
+            let card = DashboardGroupView(
+                group: group, cursorRow: nil, shownRow: nil, groupLit: true, areaFocused: true, listWidth: size.width,
+                hoveredRow: hovered ? "qm-b" : nil, onClick: { _, _ in }
+            )
+            let hosting = NSHostingView(rootView: card.frame(width: size.width, height: size.height, alignment: .top).background(AppPalette.window.swiftUI))
             hosting.frame = NSRect(origin: .zero, size: size)
             let container = NSView(frame: hosting.frame)
             container.addSubview(hosting)
@@ -12823,7 +12824,10 @@ enum LogicSelfTests {
         let plain = try render(hovered: false)
         let hovered = try render(hovered: true)
         // The master's frame is as tall as the master alone: its padding, header, gap and body.
-        let masterView = DashboardRowView(entry: entry("qm-a", kind: .master, first: true, last: false), isCursor: false, isShown: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
+        let masterView = DashboardRowView(
+            entry: group.entries[0], isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, columnPresent: false, flushBottom: false,
+            onClick: { _, _ in }
+        )
         let masterHeight = NSHostingView(rootView: masterView.frame(width: size.width)).fittingSize.height
         var changedRows: [Int] = []
         var changedColumns: [Int] = []
@@ -12862,7 +12866,7 @@ enum LogicSelfTests {
         var clicks: [Int] = []
         let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
-            entry: entry, isCursor: false, isShown: false, groupLit: false, areaFocused: true, listWidth: size.width,
+            entry: entry, isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, columnPresent: false, flushBottom: true,
             onClick: { _, count in clicks.append(count) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {
@@ -13036,18 +13040,20 @@ enum LogicSelfTests {
     private static func testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected() throws {
         let page = DashboardScrollFixture.page(groups: 2, workers: 2)
         let width: CGFloat = 1000
-        func size(of entry: DashboardRowEntry, selected: Bool) -> CGSize {
-            let view = DashboardRowView(
-                entry: entry, isCursor: selected, isShown: selected, groupLit: selected, areaFocused: true, listWidth: width,
+        func size(of group: DashboardGroup, selected: Bool, row: String?) -> CGSize {
+            let view = DashboardGroupView(
+                group: group, cursorRow: selected ? row : nil, shownRow: selected ? row : nil, groupLit: selected, areaFocused: true, listWidth: width,
                 onClick: { _, _ in }
             )
             return NSHostingView(rootView: view.frame(width: width)).fittingSize
         }
-        for entry in page.entries {
-            let plain = size(of: entry, selected: false)
-            let selected = size(of: entry, selected: true)
-            try expect(plain == selected, "\(entry.id) should be \(plain) selected or not, got \(selected) selected")
-            try expect(plain.height > 0, "\(entry.id) should have a height")
+        for group in page.groups {
+            for row in group.rows {
+                let plain = size(of: group, selected: false, row: row.id)
+                let selected = size(of: group, selected: true, row: row.id)
+                try expect(plain == selected, "\(group.id) should be \(plain) with \(row.id) selected or not, got \(selected) selected")
+                try expect(plain.height > 0, "\(group.id) should have a height")
+            }
         }
         try expect(page.entries.contains { $0.row.kind == .master } && page.entries.contains { $0.row.kind == .worker }, "the page should hold both kinds")
     }

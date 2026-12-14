@@ -92,9 +92,8 @@ extension DashboardPullRequestLine.Checks {
     }
 }
 
-/// A row's pull requests, one line each under the Item Section: its width, whether or not the row has any, so the text column beside it ends at one
-/// x on every row. Past `DashboardPullRequestColumn.lineLimit` the last line reads `+n more`. The lines take their own clicks (they open the pull
-/// request in the browser); the blank room around them is the row's.
+/// The group's pull requests, one line each, in the group's right column (`DashboardGroupView`). The lines take their own clicks (they open the pull
+/// request in the browser); they are no stops of the cursor and carry no owner mark.
 struct DashboardPullRequestColumnView: View {
     let column: DashboardPullRequestColumn
     let onOpen: (URL) -> Void
@@ -103,39 +102,33 @@ struct DashboardPullRequestColumnView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(column.lines) { line in
                 DashboardPullRequestLineView(line: line, onOpen: onOpen)
-            }
-            if let more = column.moreLabel {
-                Text(more)
-                    .font(AppFonts.dashboardChat.swiftUI)
-                    .foregroundStyle(AppPalette.muted.swiftUI)
-                    .lineLimit(1)
-                    // Under the titles: past the padding, the icon and its gap.
-                    .padding(.leading, DashboardLayout.pullRequestPadding + DashboardLayout.pullRequestIconSide + DashboardLayout.pullRequestIconGap)
-                    .frame(height: DashboardLayout.pullRequestLineHeight, alignment: .leading)
+                    .transition(.opacity)
             }
         }
-        .frame(width: DashboardLayout.pullRequestColumnWidth, alignment: .topLeading)
+        .frame(width: DashboardLayout.groupColumnWidth, alignment: .topLeading)
     }
 }
 
-/// One pull request: its git state icon, `#number title` (cut at its tail), and at the right the CI mark and `CI`. A pull request with no CI keeps the
-/// mark's room, so the titles of a column all end at one x. Hover is the standard look; a click opens the pull request. It is no stop of the cursor.
+/// One pull request, as the design `List Item` draws it: its git state icon, the CI mark and `CI`, then `#number title` (cut at its tail). A pull
+/// request with no CI keeps the mark's room, so the titles of a column all start at one x. Hover is the standard look; a click opens the pull request.
+/// It is no stop of the cursor.
 struct DashboardPullRequestLineView: View {
     let line: DashboardPullRequestLine
     let onOpen: (URL) -> Void
 
     var body: some View {
-        HStack(spacing: DashboardLayout.pullRequestIconGap) {
+        HStack(spacing: 0) {
             icon(line.kind.icon)
                 .help(line.kind.noun)
+            checks
+                .padding(.leading, DashboardLayout.pullRequestChecksGap)
             Text(line.label)
                 .font(AppFonts.dashboardChat.swiftUI)
                 .foregroundStyle(AppPalette.textBody.swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            checks
-                .padding(.leading, DashboardLayout.pullRequestChecksGap - DashboardLayout.pullRequestIconGap)
+                .padding(.leading, DashboardLayout.pullRequestTitleGap)
         }
         .padding(.horizontal, DashboardLayout.pullRequestPadding)
         .frame(height: DashboardLayout.pullRequestLineHeight)
@@ -234,35 +227,17 @@ struct DashboardRuntimeLine: View {
     }
 }
 
-/// A row's slice of its group's panel while the group is lit: the panel fill with a 1pt border, rounded at the group's top and bottom only. A slice
-/// that does not end the group draws its border's sides alone; the horizontal edges and corners of the whole shape lie outside the slice and are cut
-/// by its clip, so slices stack into one panel with no seam. Nothing is drawn for a group that is not lit.
-struct DashboardPanelSlice: View {
-    let isFirst: Bool
-    let isLast: Bool
+/// The group's panel while the group is lit: the panel fill with a 1pt border in the highlighted-item border colour, rounded at `groupRadius`, the
+/// border drawn inside the card's frame so the lit panel moves nothing. Nothing is drawn for a group that is not lit.
+struct DashboardGroupPanel: View {
     let isLit: Bool
-
-    /// How far the border's shape reaches past the slice on an edge the group continues over: out of the clip, so no seam shows.
-    private func openEdge(_ closed: Bool) -> CGFloat {
-        closed ? .zero : -DashboardLayout.groupRadius
-    }
 
     var body: some View {
         if isLit {
-            let radius = DashboardLayout.groupRadius
-            let shape = UnevenRoundedRectangle(
-                topLeadingRadius: isFirst ? radius : .zero, bottomLeadingRadius: isLast ? radius : .zero,
-                bottomTrailingRadius: isLast ? radius : .zero, topTrailingRadius: isFirst ? radius : .zero
-            )
+            let shape = RoundedRectangle(cornerRadius: DashboardLayout.groupRadius)
             shape
                 .fill(AppPalette.panel.swiftUI)
-                .overlay {
-                    shape
-                        .strokeBorder(AppPalette.line.swiftUI, lineWidth: Token.Size.divider)
-                        .padding(.top, openEdge(isFirst))
-                        .padding(.bottom, openEdge(isLast))
-                }
-                .clipped()
+                .overlay { shape.strokeBorder(AppPalette.line.swiftUI, lineWidth: Token.Size.divider) }
         }
     }
 }

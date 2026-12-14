@@ -66,17 +66,20 @@ enum DashboardLayout {
     static let gridRuleGap = CGFloat(DashboardGrid.ruleGap)
     static var sectionWidth: CGFloat { CGFloat(DashboardGrid.sectionWidth) }
 
-    /// The pull request column under the section: its width (the section's), the gap from the text column to its box, and a line's height, its
-    /// padding inside the hover box, the git and CI icons' side and the gaps between a line's parts (icon to text, text to the CI mark, the mark to
-    /// `CI`). The line's box is `pullRequestLineHeight` tall with `pullRequestPadding` inside it on every side.
-    static var pullRequestColumnWidth: CGFloat { CGFloat(DashboardPageGeometry.pullRequestColumnWidth) }
-    static let textToPullRequests = CGFloat(DashboardPageGeometry.textToPullRequests)
+    /// The group's right column (`DashboardGroupColumns`): its lines' boxes are `groupColumnWidth` wide with `groupColumnGap` between the workers' frames
+    /// and the box, `rowPadding` from the card's edge, with `groupColumnSectionGap` between the pull requests and the artifacts under them. A
+    /// pull request line is `pullRequestLineHeight` tall with `pullRequestPadding` inside its hover box on every side, then the git state icon, the CI
+    /// mark and `CI`, 5 apart, `pullRequestTitleGap` before `#number title`; the icons' side is `pullRequestIconSide`.
+    static let groupColumnWidth = CGFloat(DashboardPageGeometry.groupColumnWidth)
+    static let groupColumnGap = CGFloat(DashboardPageGeometry.groupColumnGap)
+    static let groupColumnSectionGap = Space.item
     static let pullRequestLineHeight: CGFloat = 20
     static let pullRequestPadding = Space.row
     static let pullRequestIconSide = Space.item
     static let pullRequestIconGap = Space.row
-    static let pullRequestChecksGap = Space.item
+    static let pullRequestChecksGap = Space.row
     static let pullRequestChecksLabelGap = Space.row
+    static let pullRequestTitleGap = Space.item
 
     /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the right column (when open), with a column gap between each.
     static func listWidth(pageWidth: CGFloat, sidebarShown: Bool, columnShown: Bool = true) -> CGFloat {
@@ -84,9 +87,9 @@ enum DashboardLayout {
     }
 
     /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, its frame's inset on both sides and the portrait, the gap before the
-    /// column and, while the list shows it, the pull request column with its gap. The entries wrap and cut at it (`DashboardModel.workerTextLines`), after their time.
-    static func workerTextWidth(listWidth: CGFloat) -> CGFloat {
-        CGFloat(DashboardPageGeometry.workerLogWidth(listWidth: Double(listWidth))) + CGFloat(DashboardPageGeometry.logTimeColumn)
+    /// column and, while its group has a right column, that column and its gap. The entries wrap and cut at it (`DashboardModel.workerTextLines`), after their time.
+    static func workerTextWidth(listWidth: CGFloat, columnPresent: Bool) -> CGFloat {
+        CGFloat(DashboardPageGeometry.workerLogWidth(listWidth: Double(listWidth), columnPresent: columnPresent)) + CGFloat(DashboardPageGeometry.logTimeColumn)
     }
 
     /// The header's pull request chips: an icon's side, in the gap between a chip's icon and its count (`Space.row`) and between chips (`Space.item`).
@@ -150,6 +153,11 @@ enum DashboardLayout {
     static let artifactIconColumn = Space.section + Space.item
     static let artifactTextGap = Space.row
     static let artifactHeaderGap = Space.item
+    /// The group's artifact lines (the design `List Item`, whose lines pitch 24: rounded to the 5s): 25 high, `pullRequestPadding` inside the hover box
+    /// at the left, the icon in its own column and `groupArtifactTextGap` to the title. A line's right padding is the pull request line's.
+    static let groupArtifactRowHeight: CGFloat = 25
+    static let groupArtifactIconColumn = artifactIconSide
+    static let groupArtifactTextGap = Space.item
 
     /// The Log's skeleton (shown while the cursor has not rested, and while a master's first conversation read is out): ghosts of the entries it
     /// will hold, in their own shapes. A chat's are an agent's three lines over its avatar and time, the user's bubble over its time and avatar,

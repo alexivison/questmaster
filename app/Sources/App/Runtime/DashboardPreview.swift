@@ -335,15 +335,16 @@ extension RenderPreview {
         let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown)
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
-            ForEach(page.entries) { entry in
-                DashboardRowView(
-                    entry: entry,
-                    isCursor: entry.id == cursorRowID,
-                    isShown: entry.id == shownID,
-                    groupLit: DashboardLook.groupIsLit(containsShown: entry.groupID == shownGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
+            ForEach(page.groups) { group in
+                DashboardGroupView(
+                    group: group,
+                    cursorRow: group.rows.first { $0.id == cursorRowID }?.id,
+                    shownRow: group.rows.first { $0.id == shownID }?.id,
+                    groupLit: DashboardLook.groupIsLit(containsShown: group.id == shownGroupID, modalDrawn: false),
+                    areaFocused: !keysInMessageField,
                     listWidth: listWidth,
-                    previewHovered: entry.id == hoveredRowID,
-                    topGap: entry.isFirstInGroup && entry.id != page.entries.first?.id ? DashboardLayout.groupGap : 0,
+                    hoveredRow: hoveredRowID,
+                    topGap: group.id != page.groups.first?.id ? DashboardLayout.groupGap : 0,
                     onClick: { _, _ in }
                 )
             }

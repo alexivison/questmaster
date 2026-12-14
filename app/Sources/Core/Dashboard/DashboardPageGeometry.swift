@@ -1,10 +1,9 @@
 import Foundation
 
 /// The Battle Report's page geometry that decides how wide its columns may get: the page's insets and fixed columns, a row's fixed parts, and
-/// the floors its flexible columns (a master's message, a worker's log) shrink to beside the pull request column at the rows' right edge, which is
-/// as wide as the Item Section above it (`DashboardGrid`). A list too narrow to keep those floors beside the column drops it from every row at once
-/// (`pullRequestColumnShown`) and the rows' headers count their pull requests as chips instead. One place, so the list's rows, the sidebar's visibility and the tests read the same
-/// numbers. The App's `DashboardLayout` takes its widths from here.
+/// the floors a worker's log shrinks to beside the group's right column (`DashboardGroupColumns`: its pull requests and artifacts). A list too narrow to
+/// keep that floor drops the column from every group at once (`groupColumnShown`), and the rows' headers count their pull requests as chips instead. One
+/// place, so the list's rows, the sidebar's visibility and the tests read the same numbers. The App's `DashboardLayout` takes its widths from here.
 public enum DashboardPageGeometry {
     /// The page's margin to the window's edges and the gap between its columns.
     public static let inset = 20.0
@@ -21,10 +20,16 @@ public enum DashboardPageGeometry {
     /// A worker's row frame stands this far in from the group panel's edge on the left and on the right (the design's `Dashboard View (Master Focus)`:
     /// a worker's frame is 5 inside a master's, so its content is 5 further in on both sides). The group's panel also has this under its last worker.
     public static let workerInset = 5.0
-    /// The gap from the text column to the pull request column's box, whose own 5 padding makes it 10 to the first line's icon.
-    public static let textToPullRequests = 5.0
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
     public static let logTimeColumn = 40.0
+
+    /// The group's right column (the design `List Item`, 2026-12-14, measured from its PNGs): its lines' boxes are 400 wide and end `rowPadding` from the
+    /// card's edge (a master's content edge), and `groupColumnGap` stands between the workers' frames and the box.
+    public static let groupColumnWidth = 400.0
+    public static let groupColumnGap = 10.0
+    /// What the right column takes from a worker's frame row on its side: the gap, the column and its margin to the card's edge, less the `workerInset` the
+    /// frame keeps from that edge already.
+    static var groupColumnRoom: Double { groupColumnGap + groupColumnWidth + rowPadding - workerInset }
 
     /// The least a master's message and a worker's log text (after its time) keep, so they stay readable, and the least a master's title and
     /// project keep before its header's rule.
@@ -32,56 +37,49 @@ public enum DashboardPageGeometry {
     public static let workerLogFloor = 200.0
     public static let masterTitleFloor = 150.0
 
-    /// The width of the pull request column: the Item Section's, at the row's right edge, drawn for every row whether it has pull requests or not.
-    public static var pullRequestColumnWidth: Double { DashboardGrid.sectionWidth }
-
-    /// What the pull request column takes from a row: the gap before it and its width.
-    static var pullRequestColumnRoom: Double { textToPullRequests + pullRequestColumnWidth }
-
-    /// What a master's row has besides its message: its padding, the portrait, the gap after it and, while the list shows the pull request
-    /// column, the gap before it and its width. A worker's besides its log (with its time column): its padding, the inset of its frame on both sides, portrait and the same gaps.
-    public static func masterFixed(columnShown: Bool) -> Double {
-        2 * rowPadding + masterPortrait + portraitToText + (columnShown ? pullRequestColumnRoom : 0)
+    /// What a master's row has besides its message: its padding, the portrait and the gap after it. The message runs the card's whole width, with no
+    /// column beside it. A worker's row has, besides its log (with its time column): its padding, the inset of its frame on both sides, the portrait, the
+    /// gap and, while its group has a right column, that column's room.
+    public static var masterFixed: Double {
+        2 * rowPadding + masterPortrait + portraitToText
     }
 
     public static func workerFixed(columnShown: Bool) -> Double {
-        2 * (rowPadding + workerInset) + workerPortrait + portraitToText + (columnShown ? pullRequestColumnRoom : 0)
+        2 * (rowPadding + workerInset) + workerPortrait + portraitToText + (columnShown ? groupColumnRoom : 0)
     }
 
-    /// The narrowest list that keeps the pull request column: the one whose text columns keep their floors beside it (the tightest is a worker's
-    /// log). Below it the column drops from every row, and the pull requests show as count chips in each row's header (`DashboardPullRequestChips`).
-    public static var pullRequestColumnMinListWidth: Double {
-        max(
-            masterFixed(columnShown: true) + masterMessageFloor,
-            workerFixed(columnShown: true) + logTimeColumn + workerLogFloor
-        )
+    /// The narrowest list that keeps the group's right column: the one whose worker log keeps its floor beside it. Below it the column drops from every
+    /// group (its artifacts are not shown, the pane has them), and the pull requests show as count chips in each row's header (`DashboardPullRequestChips`).
+    public static var groupColumnMinListWidth: Double {
+        workerFixed(columnShown: true) + logTimeColumn + workerLogFloor
     }
 
-    /// Whether a list `listWidth` wide shows the pull request column. One answer for the whole list, so every row's columns stand at one x.
-    public static func pullRequestColumnShown(listWidth: Double) -> Bool {
-        listWidth >= pullRequestColumnMinListWidth
+    /// Whether a list `listWidth` wide shows the group's right column. One answer for the whole list.
+    public static func groupColumnShown(listWidth: Double) -> Bool {
+        listWidth >= groupColumnMinListWidth
     }
 
     /// The width of a master's message in a list `listWidth` wide.
     public static func masterMessageWidth(listWidth: Double) -> Double {
-        listWidth - masterFixed(columnShown: pullRequestColumnShown(listWidth: listWidth))
+        listWidth - masterFixed
     }
 
-    /// The width of a worker's log text (after its time column) in a list `listWidth` wide.
-    public static func workerLogWidth(listWidth: Double) -> Double {
-        listWidth - workerFixed(columnShown: pullRequestColumnShown(listWidth: listWidth)) - logTimeColumn
+    /// The width of a worker's log text (after its time column) in a list `listWidth` wide, when its group has a right column beside it (`columnPresent`) or
+    /// not (the workers then take the card's whole width).
+    public static func workerLogWidth(listWidth: Double, columnPresent: Bool) -> Double {
+        listWidth - workerFixed(columnShown: columnPresent) - logTimeColumn
     }
 
     /// What a master's header keeps room for between its title and the Item Section when the chips show: the gap, the chips (this is the room four
     /// kinds at one digit take; a failing-CI count or `9+` takes the rule's room first) and the gap after them.
     public static let chipsRoom = 140.0
 
-    /// The narrowest list whose rows keep every floor with the pull request column dropped: the tightest is a master's header (the title's floor,
-    /// the chips' room, then the section), since the text columns need far less. A list below `pullRequestColumnMinListWidth` and above this is
+    /// The narrowest list whose rows keep every floor with the right column dropped: the tightest is a master's header (the title's floor,
+    /// the chips' room, then the section), since the text columns need far less. A list below `groupColumnMinListWidth` and above this is
     /// narrow but whole; the sidebar hides below this.
     public static var minListWidth: Double {
         max(
-            masterFixed(columnShown: false) + masterMessageFloor,
+            masterFixed + masterMessageFloor,
             2 * rowPadding + masterTitleFloor + chipsRoom + DashboardGrid.sectionWidth,
             workerFixed(columnShown: false) + logTimeColumn + workerLogFloor
         )

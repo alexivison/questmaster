@@ -47,27 +47,34 @@ public struct DashboardPaneArtifacts: Equatable {
     public static func make(
         sessions: [TrackerSession], projectNames: [String: String], projectColors: [String: String] = [:], fallbackProjectName: String
     ) -> DashboardPaneArtifacts {
+        let listed = combine(sessions.map { session in
+            session.artifacts.map { artifact in
+                DashboardPaneArtifact(
+                    artifact: artifact, date: artifact.addedDay ?? "",
+                    projectName: projectNames[artifact.projectID] ?? fallbackProjectName, projectColor: projectColors[artifact.projectID] ?? ""
+                )
+            }
+        })
+        return DashboardPaneArtifacts(rows: Array(listed.prefix(rowLimit)), total: listed.count, listed: listed)
+    }
+
+    /// `lists` merged into one: an artifact in two of them counts once (the first one kept), newest first by when it was added; an artifact whose time
+    /// does not read goes last, and equal times keep the order given. The group's rows each hold their own session's, and the list draws the merge.
+    public static func combine(_ lists: [[DashboardPaneArtifact]]) -> [DashboardPaneArtifact] {
         var seen = Set<String>()
-        var unique: [ArtifactReference] = []
-        for artifact in sessions.flatMap(\.artifacts) where seen.insert(artifact.id).inserted {
+        var unique: [DashboardPaneArtifact] = []
+        for artifact in lists.joined() where seen.insert(artifact.id).inserted {
             unique.append(artifact)
         }
         // Each time is read once, before the sort: a comparator that parsed both sides made every open pay for n log n date parses.
-        var stamped: [(offset: Int, artifact: ArtifactReference, instant: Date)] = []
+        var stamped: [(offset: Int, artifact: DashboardPaneArtifact, instant: Date)] = []
         for (offset, artifact) in unique.enumerated() {
-            stamped.append((offset: offset, artifact: artifact, instant: instant(artifact.addedAt)))
+            stamped.append((offset: offset, artifact: artifact, instant: instant(artifact.artifact.addedAt)))
         }
         stamped.sort { lhs, rhs in
             lhs.instant == rhs.instant ? lhs.offset < rhs.offset : lhs.instant > rhs.instant
         }
-        let ordered = stamped.map(\.artifact)
-        let listed = ordered.map { artifact in
-            DashboardPaneArtifact(
-                artifact: artifact, date: artifact.addedDay ?? "",
-                projectName: projectNames[artifact.projectID] ?? fallbackProjectName, projectColor: projectColors[artifact.projectID] ?? ""
-            )
-        }
-        return DashboardPaneArtifacts(rows: Array(listed.prefix(rowLimit)), total: listed.count, listed: listed)
+        return stamped.map(\.artifact)
     }
 
     private static let fractionalInstant: ISO8601DateFormatter = {
