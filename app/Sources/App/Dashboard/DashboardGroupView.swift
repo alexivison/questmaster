@@ -123,6 +123,7 @@ struct DashboardGroupView: View, Equatable {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(entries.dropFirst()) { entry in
                     rowView(entry, columns: columns, flushBottom: false)
+                        .transition(.opacity)
                 }
             }
             .onHover { overWorkers = $0 }
@@ -160,6 +161,7 @@ struct DashboardGroupView: View, Equatable {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(group.artifacts) { artifact in
                 DashboardArtifactRow(row: artifact, onOpen: onOpenArtifact, shape: .group)
+                    .transition(.opacity)
             }
         }
     }

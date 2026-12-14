@@ -102,6 +102,7 @@ struct DashboardPullRequestColumnView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(column.lines) { line in
                 DashboardPullRequestLineView(line: line, onOpen: onOpen)
+                    .transition(.opacity)
             }
         }
         .frame(width: DashboardLayout.groupColumnWidth, alignment: .topLeading)

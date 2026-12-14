@@ -129,6 +129,75 @@ extension RenderPreview {
         )
     }
 
+    /// One height change of the Battle Report list, sampled: the group goes from two workers to four (two spawn into it) with the list's motion on. A capture
+    /// of the layers takes longer than a frame, so each sample is its own run: the list is laid out, the page changes, and the presentation layers are
+    /// captured `delay` seconds later into `dashboard-motion-NN.png` (points at 1x). The first sample (delay 0) is the page as it was; the last is long after.
+    /// Returns the measured time of each capture, in milliseconds after the change.
+    @MainActor
+    static func recordDashboardHeightChange(to outputDir: String, delays: [TimeInterval] = [-1, 0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.3]) -> [Int] {
+        final class Box: ObservableObject {
+            @Published var page: DashboardPage
+            init(_ page: DashboardPage) { self.page = page }
+        }
+        struct Host: View {
+            @ObservedObject var box: Box
+            let navigator: DashboardNavigator
+            var body: some View {
+                DashboardListView(
+                    page: box.page, navigator: navigator, areaFocused: true, modalDrawn: false, listWidth: 1122, onClick: { _, _ in }
+                )
+                .background(AppPalette.window.swiftUI)
+            }
+        }
+        let size = CGSize(width: 1122, height: 640)
+        var times: [Int] = []
+        for (index, delay) in delays.enumerated() {
+            let before = DashboardPage(groups: [dashboardCardGroup(.twoWorkers)])
+            let after = DashboardPage(groups: [dashboardCardGroup(.fourWorkers)])
+            let navigator = DashboardNavigator()
+            navigator.update(rows: before.navRows, attachedSessionID: before.groups[0].id)
+            let box = Box(before)
+            let hosting = NSHostingView(rootView: Host(box: box, navigator: navigator).frame(width: size.width, height: size.height))
+            hosting.frame = NSRect(origin: .zero, size: size)
+            let window = HeadlessWindow(size: size)
+            window.contentView = hosting
+            window.show()
+            func pump(_ seconds: TimeInterval) {
+                let end = Date().addingTimeInterval(seconds)
+                repeat {
+                    hosting.layoutSubtreeIfNeeded()
+                    window.displayIfNeeded()
+                    CATransaction.flush()
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.002))
+                } while Date() < end
+            }
+            pump(0.6)
+            let start = Date()
+            if delay >= 0 {
+                navigator.update(rows: after.navRows, attachedSessionID: after.groups[0].id)
+                box.page = after
+                pump(delay)
+            }
+            let measured = Int(Date().timeIntervalSince(start) * 1000)
+            if let layer = hosting.layer,
+               let context = CGContext(
+                data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+               ) {
+                context.translateBy(x: 0, y: size.height)
+                context.scaleBy(x: 1, y: -1)
+                (layer.presentation() ?? layer).render(in: context)
+                if let image = context.makeImage(), let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                    try? data.write(to: URL(fileURLWithPath: String(format: "%@/dashboard-motion-%02d.png", outputDir, index)))
+                }
+            }
+            times.append(delay < 0 ? -1 : measured)
+            window.contentView = nil
+            window.close()
+        }
+        return times
+    }
+
     private static func previewArtifacts(_ count: Int) -> [DashboardPaneArtifact] {
         (0..<count).map { index in
             let project = index < 2 ? "Dotfiles" : "Questmaster"

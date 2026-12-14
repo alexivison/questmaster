@@ -736,9 +736,11 @@ struct DashboardListView: View {
                         onOpenArtifact: onOpenArtifact
                     )
                     .equatable()
+                    .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
+            .dashboardHeightMotion(page.heightSignature)
         }
         .onAppear {
             navigator.onScrollAnchor = { [scroller] intent in scroller.apply(intent) }

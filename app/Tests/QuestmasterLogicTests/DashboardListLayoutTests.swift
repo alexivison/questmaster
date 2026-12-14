@@ -11,6 +11,7 @@ struct DashboardListLayoutTests {
         aDoneWorkerIsAStopLikeAnyRow()
         aGroupDrawsALineForEachPullRequestOfItsRows()
         aGroupsColumnHasNoCap()
+        theHeightSignatureChangesWithWhatChangesAHeight()
         aGroupsArtifactsAreItsRowsMergedNewestFirst()
         theColumnsHoldWhatTheDesignPlacesInThem()
         chipsCountAMastersGroupAndAWorkersOwn()
@@ -154,6 +155,23 @@ struct DashboardListLayoutTests {
         let rows = (1...9).map { pull($0, watcher: "m1") }
         let page = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master])], pullRequests: rows, workerLines: [:])
         expect(page.groups[0].pullRequestColumn.lines.count == 9, "nine pull requests draw nine lines, got \(page.groups[0].pullRequestColumn.lines.count)")
+    }
+
+    /// The list animates its rows' move when this changes, and not for a change that cannot move a row (a state colour, a title).
+    private static func theHeightSignatureChangesWithWhatChangesAHeight() {
+        let base = page().heightSignature
+        expect(base == page().heightSignature, "the same page has the same signature")
+        expect(base != page(states: ["done", "working", "idle"]).heightSignature, "a worker leaving changes it")
+        expect(base != page(pulls: [pull(1, watcher: "m1")]).heightSignature, "a pull request arriving changes it")
+        expect(base == page(states: ["working", "done", "blocked", "idle"]).heightSignature, "a state change alone does not")
+        let master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working", artifacts: [artifact("a", at: "2026-12-10T09:00:00Z")])
+        let withArtifact = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master])], pullRequests: [], workerLines: [:]).heightSignature
+        let without = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")])], pullRequests: [], workerLines: [:]).heightSignature
+        expect(withArtifact != without, "an artifact arriving changes it")
+        expect(DashboardHeightMotion.animates(from: base, to: page(states: ["done", "working", "idle"]).heightSignature), "a worker leaving animates")
+        expect(!DashboardHeightMotion.animates(from: base, to: base), "no change, no animation")
+        expect(!DashboardHeightMotion.animates(from: nil, to: base), "the first layout does not animate")
+        expect(!DashboardHeightMotion.animates(from: base, to: base + base), "a group joining the page lands at once")
     }
 
     private static func artifact(_ name: String, at: String, project: String = "p1", session: String = "m1") -> ArtifactReference {

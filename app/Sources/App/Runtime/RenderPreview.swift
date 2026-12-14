@@ -23,6 +23,12 @@ enum RenderPreview {
             TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
         }
 
+        // RENDER_ONLY=dashboard-motion: one height change of the list, frame by frame (dashboard-motion-NN.png), the times on stdout.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-motion") == true {
+            print("dashboard-motion frames at ms: \(recordDashboardHeightChange(to: outputDir))")
+            return true
+        }
+
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
         // RENDER_ONLY=dashboard-card-nothing,... (each file stem), RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-card") == true {

@@ -263,6 +263,45 @@ public struct DashboardPage: Equatable {
     public var entries: [DashboardRowEntry] {
         groups.flatMap(\.entries)
     }
+
+    /// What decides the height of the list's groups and rows: which groups and rows stand on the page, how many lines each draws, how many
+    /// pull requests and artifacts a group lists, and the master's message. The list animates a move of its rows when this changes; text
+    /// inside a row never animates, so a changed message only counts for the height it may add.
+    public var heightSignature: [DashboardHeightKey] {
+        groups.map { group in
+            DashboardHeightKey(
+                id: group.id,
+                rows: group.rows.map { DashboardRowHeightKey(id: $0.id, lines: $0.lines.count, message: $0.message) },
+                pullRequests: group.pullRequestColumn.lines.count,
+                artifacts: group.artifacts.count
+            )
+        }
+    }
+}
+
+/// When the list animates a change of heights: the same groups stand in the same order and something inside them differs (a worker joins, a pull request or
+/// artifact arrives, a message grows). A change of the groups themselves (a project filter, a master starting or ending) lands at once: the list is
+/// scrolling to the cursor's group then, and the scroll reads the rows' final places.
+public enum DashboardHeightMotion {
+    public static func animates(from old: [DashboardHeightKey]?, to new: [DashboardHeightKey]) -> Bool {
+        guard let old, old.map(\.id) == new.map(\.id) else {
+            return false
+        }
+        return old != new
+    }
+}
+
+public struct DashboardRowHeightKey: Equatable {
+    public let id: String
+    public let lines: Int
+    public let message: String
+}
+
+public struct DashboardHeightKey: Equatable {
+    public let id: String
+    public let rows: [DashboardRowHeightKey]
+    public let pullRequests: Int
+    public let artifacts: Int
 }
 
 /// What the Dashboard lists, decided from the tracker and the reads: one group per master in the tracker's order, its
