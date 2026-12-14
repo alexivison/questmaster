@@ -35,6 +35,7 @@ final class PageFlightRig {
             newSessionPresenter: NewSessionSheetPresenter(), destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
         )
         trackerRoot.plateRegistry = plates
+        trackerRoot.flightState = flightState
         tracker = NSHostingView(rootView: trackerRoot)
         dashboard = DashboardHostingView(rootView: DashboardRootView(
             navigation: navigation, store: store, onJump: { _ in }, onOpenPullRequest: { _ in }, onFocusPage: {},
@@ -102,12 +103,35 @@ final class PageFlightRig {
         return condition()
     }
 
+    /// The window as Core Animation is showing it right now (the presentation layers, so a flight's in-between values), cropped to `rect` in points from
+    /// the top left, drawn at `scale` times the points. The recording for the review page takes these.
+    func captureFrame(rect: CGRect, scale: CGFloat) -> CGImage? {
+        guard let root = window.contentView, let layer = root.layer,
+              let context = CGContext(
+                data: nil, width: Int(rect.width * scale), height: Int(rect.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return nil }
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -rect.minX, y: -(root.bounds.height - rect.maxY))
+        (layer.presentation() ?? layer).render(in: context)
+        return context.makeImage()
+    }
+
     var overlayLayerCount: Int {
         overlayLayers.count
     }
 
     var overlayLayers: [CALayer] {
-        split.subviews.compactMap { $0 as? PageFlightOverlayView }.first?.layer?.sublayers ?? []
+        overlay?.layer?.sublayers ?? []
+    }
+
+    var overlay: PageFlightOverlayView? {
+        split.subviews.compactMap { $0 as? PageFlightOverlayView }.first
+    }
+
+    /// The legs of the flight that runs now.
+    var flightLegs: [FlightLeg] {
+        overlay?.legs ?? []
     }
 }
 #endif

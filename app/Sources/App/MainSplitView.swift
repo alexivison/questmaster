@@ -119,8 +119,8 @@ final class MainSplitView: NSView {
     /// header takes the full width); the terminal page puts the panes back as they were. The panes keep their own frames in
     /// both, so the terminal is never resized by a switch.
     ///
-    /// With a `flightBridge` the switch is a transition (`PageTransition` decides how it plays): the plates become rows and the rows
-    /// become plates, or the pages fade (the first open after launch, and a switch with no session to fly), or, under Reduce Motion,
+    /// With a `flightBridge` the switch is a transition (`PageTransition` decides how it plays): the masters' portraits fly between their plates
+    /// and their rows while the list rises or sinks, or the pages fade (the first open after launch, and a switch with no session to fly), or, under Reduce Motion,
     /// nothing animates. It runs in two phases. Prepare: the page that is coming is laid out under the one that is leaving (the
     /// frames of both are read, and nothing is hidden yet). Takeoff and landing: the layers fly and the pages fade, and only when
     /// they land are the panes that left hidden (`onTerminalDidHide` runs then, not before) and the layers removed. Closing,
@@ -152,7 +152,7 @@ final class MainSplitView: NSView {
         }
         let opening = page == .dashboard
         flightOverlay.frame = bounds
-        // A soft landing's fading boxes belong to the switch before.
+        // A soft landing's fading portraits belong to the switch before.
         flightOverlay.clear()
         // Closing flies from where the rows stand now, so they are read before the switch moves anything.
         var closingRows: [FlightRow] = []
@@ -202,6 +202,8 @@ final class MainSplitView: NSView {
 
         var style = requested
         var legs: [FlightLeg] = []
+        var portraits: [String: FlightPortrait] = [:]
+        let scale = window?.backingScaleFactor ?? 2
         if style == .flight {
             let plates = bridge.plateFrames(in: flightOverlay)
             let plateViewport = bridge.plateViewport(in: flightOverlay)
@@ -212,6 +214,9 @@ final class MainSplitView: NSView {
             } else {
                 legs = PageFlightPlanner.close(rows: closingRows, rowViewport: rowViewport, plates: plates, plateViewport: plateViewport)
             }
+            // A master whose disc could not be drawn stays with its row.
+            portraits = bridge.portraits(for: legs.map(\.id), scale: scale)
+            legs = legs.filter { portraits[$0.id] != nil }
             style = transition.style(afterPlanning: legs.count, was: style)
         }
 
@@ -225,9 +230,9 @@ final class MainSplitView: NSView {
         }
         var landsAfter = Motion.duration(fast)
         if style == .flight {
-            let scale = window?.backingScaleFactor ?? 2
-            landsAfter = max(landsAfter, flightOverlay.start(legs, images: bridge.portraitImages(for: legs.map(\.id)), scale: scale))
+            landsAfter = max(landsAfter, flightOverlay.start(legs, portraits: portraits, scale: scale))
             running?.hasLayers = true
+            PageRise.run(bridge.listView, rising: opening)
         }
         let tracker = panes[0]
         let leaving: [NSView] = opening ? panes.filter { !$0.isHidden } : [dashboard]
@@ -267,9 +272,9 @@ final class MainSplitView: NSView {
         transition.settled()
     }
 
-    /// Landing: the pages are put in the state the switch leaves them in, the hold on the Battle Report's own portraits and panels is released (the
-    /// layers' pictures stand exactly over them), and the layers go. Softly, the boxes fade out over the real panels and plates beneath; cut short,
-    /// everything goes at once.
+    /// Landing: the pages are put in the state the switch leaves them in, the hold on the Battle Report's own portraits is released (the layers'
+    /// pictures stand exactly over them), the list's rise is taken off and the layers go. Softly, the portraits fade out over the real ones beneath; cut
+    /// short, everything goes at once.
     private func land(softly: Bool) {
         guard let finished = running else {
             return
@@ -278,6 +283,7 @@ final class MainSplitView: NSView {
         landingToken += 1
         let opening = finished.target == .dashboard
         ([dashboard].compactMap { $0 } + panes).forEach { PageFade.remove(from: $0) }
+        PageRise.remove(from: flightBridge?.listView)
         if let layout = canonicalLayout() {
             apply(layout)
         }

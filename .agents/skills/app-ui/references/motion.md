@@ -15,9 +15,9 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
 - **A second easing, the flight**, for a thing that travels across the window (decided 2026-12-14): the Bézier (0.2, 0, 0, 1), "Snappy": it leaves
   faster and settles longer than the ease-out (at half the time it is 0.88 of the way, the ease-out 0.68). Numbers in `MotionEasing.flightControlPoints`;
   `Motion.flightTimingFunction` is its Core Animation form, `Motion.flightAnimation(_:)` its SwiftUI form, and `MotionEasing.flown` the same curve sampled.
-  It is for movement of a shape from one place to another only: the header page switch's selection pill, the Battle Report's plates flying into rows
-  (`PageFlightOverlayView`: bounds, position, corner radius and colours of the box, the portrait's bounds and position) and its sidebar and pane sliding in
-  (`DashboardFlightState.slide`). The page and pane fades of the same transition take the ease-out on `fast`, like every other fade. Every other one-shot stays on the ease-out.
+  It is for movement of a shape from one place to another only: the header page switch's selection pill, the Battle Report's portraits flying from the tracker's
+  plates into its rows (`PageFlightOverlayView`: the portrait's bounds, position, corner radius and the share of its picture shown), the list rising into place
+  and sinking away (`PageRise`) and its sidebar and pane sliding in (`DashboardFlightState.slide`). The page and pane fades of the same transition take the ease-out on `fast`, like every other fade. Every other one-shot stays on the ease-out.
   The page flight's stagger is not a step either: `PageFlightPlanner.staggerStep` (15 ms) times a slot capped at `staggerSlots` (5), named in Core.
 - **One breathing easing**, for a continuous animation that eases up and back (the cast bar's
   pulse): ease in and out, the Bézier (0.42, 0, 0.58, 1), the system's `.easeInEaseOut` (numbers in

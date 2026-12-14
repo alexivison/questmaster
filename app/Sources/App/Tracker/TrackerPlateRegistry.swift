@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 /// Where the tracker's plates and circles stand, for the page flight (the counterpart of the list's `DashboardListScroller`, which knows the rows).
-/// Each master's plate row and each master's workers' circle row has an invisible `TrackerPlateProbe` behind it; the probe registers with this
-/// while it is in a window, and the frames are read when a flight needs them, converted into the flight's own coordinates.
+/// Each master's plate row and each master's workers' circle row has an invisible `TrackerPlateProbe` behind it, and so has each master's portrait,
+/// inside the view that draws it (`TrackerNameplateBackground`); the probe registers with this while it is in a window, and the frames are read when
+/// a flight needs them, converted into the flight's own coordinates. The Battle Report's portraits report through a second registry of this kind.
 @MainActor
 final class TrackerPlateRegistry {
     private final class Entry {
@@ -15,6 +16,10 @@ final class TrackerPlateRegistry {
 
     /// The key of a master's workers' circle row, beside the master's own.
     static func circlesKey(_ masterID: String) -> String { masterID + "#circles" }
+
+    /// The key of a master's portrait: the circle its picture is drawn in. The Battle Report's rows register theirs in `DashboardListScroller.portraits`,
+    /// a registry of the same kind, under the session's own id.
+    static func portraitKey(_ sessionID: String) -> String { sessionID + "#portrait" }
 
     func register(_ probe: TrackerPlateProbeView) {
         entries[probe.key] = Entry(probe)

@@ -103,6 +103,7 @@ final class ShellWindowController {
             }
         )
         trackerRoot.plateRegistry = plateRegistry
+        trackerRoot.flightState = flightState
         let trackerContent = TrackerKeyboardHostingView(rootView: trackerRoot, keyboardBridge: keyboardBridge)
         let watcherPane = WatcherDockPane(store: pullRequestStore)
         let dockView = SwiftUIDockPane(store: runtimeStore, workerChatStore: workerChatStore, newQuestPresenter: newQuestPresenter, settingsPresenter: settingsPresenter, page: pages.terminal)

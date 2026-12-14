@@ -2,13 +2,13 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// What the Battle Report page holds back while the page switch runs (`PageFlightBridge`, `MainSplitView.show`): the portraits and group panels of the
+/// What the Battle Report page holds back while the page switch runs (`PageFlightBridge`, `MainSplitView.show`): the portraits of the
 /// rows whose layers are flying (the layers draw them, so the page's own would show twice at the landing), and whether the sidebar and the pane
 /// stand in place or 20 out at their edges. Rows read it through leaf views only, so a row's own body, and its `Equatable` check, never run for it.
 @MainActor
 @Observable
 final class DashboardFlightState {
-    /// The sessions whose row portrait and panel the page does not draw until the flight lands.
+    /// The sessions whose row portrait the page does not draw until the flight lands.
     var held: Set<String> = []
     /// The sidebar and the pane are in their places; false puts them `PageEntrance.distance` out, towards their own edges.
     var isPresent = true
@@ -37,7 +37,7 @@ extension EnvironmentValues {
     }
 }
 
-/// A part of a row the flight draws itself: invisible while its session is held. A leaf of its own so only this body runs when the hold changes.
+/// The part of a row the flight draws itself, its portrait: invisible while its session is held. A leaf of its own so only this body runs when the hold changes.
 struct DashboardFlightHeld<Content: View>: View {
     let sessionID: String
     @ViewBuilder let content: Content

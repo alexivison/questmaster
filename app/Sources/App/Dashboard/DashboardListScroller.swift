@@ -14,6 +14,8 @@ import SwiftUI
 @MainActor
 final class DashboardListScroller {
     private var probes: [String: DashboardRowProbeView] = [:]
+    /// Where each master row's portrait is drawn, for the page flight: the probes sit in the portrait views themselves (`DashboardRowView.portraitColumn`).
+    let portraits = TrackerPlateRegistry()
     /// The group a jump brings into view, from its first row to its last, until the layout has settled.
     private var revealing: (first: String, last: String)?
     private var cursorID: String?
@@ -60,9 +62,14 @@ final class DashboardListScroller {
         }
     }
 
+    /// The list's scroll view, nil while no row is laid out.
+    var scrollView: NSScrollView? {
+        probes.values.lazy.compactMap(\.enclosingScrollView).first
+    }
+
     /// The list's visible rectangle in `view`'s coordinates, nil while no row is laid out.
     func viewport(in view: NSView) -> CGRect? {
-        probes.values.lazy.compactMap(\.enclosingScrollView).first.map { $0.convert($0.bounds, to: view) }
+        scrollView.map { $0.convert($0.bounds, to: view) }
     }
 
     func register(_ probe: DashboardRowProbeView) {

@@ -81,9 +81,7 @@ struct DashboardRowView: View, Equatable {
             .padding(.bottom, entry.isLastInGroup ? DashboardLayout.rowPadding : 0)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background {
-                DashboardFlightHeld(sessionID: row.id) {
-                    DashboardPanelSlice(isFirst: entry.isFirstInGroup, isLast: entry.isLastInGroup, isLit: groupLit)
-                }
+                DashboardPanelSlice(isFirst: entry.isFirstInGroup, isLast: entry.isLastInGroup, isLit: groupLit)
             }
             .background {
                 if let scroller {
@@ -244,8 +242,10 @@ struct DashboardRowView: View, Equatable {
     private var portraitColumn: some View {
         VStack(spacing: DashboardLayout.turnTimeGap) {
             DashboardFlightHeld(sessionID: row.id) {
+                // The page flight's probe sits in the portrait view itself and reports the circle its picture shows in. Only a master flies.
                 TrackerPortraitOnly(
-                    portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor, diameter: portraitDiameter
+                    portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor, diameter: portraitDiameter,
+                    probe: isMaster ? scroller.map { TrackerPlateProbe(key: row.id, registry: $0.portraits) } : nil
                 )
             }
             TrackerElapsedTime(clock: drawn.clock) { time in

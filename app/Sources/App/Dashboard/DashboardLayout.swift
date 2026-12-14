@@ -12,6 +12,8 @@ enum DashboardLayout {
     static let inset = Space.section
     /// How far out the sidebar and the pane stand at the start of the page's arrival (and the end of its leaving), towards their own edges.
     static let entranceDistance = Space.section
+    /// How far the list rises into place as the page arrives, and sinks as it leaves (`PageRise`).
+    static let riseDistance = Space.item
     static let columnGap = Space.section
 
     /// A group's panel padding, which is also the gap between the rows of a group.
