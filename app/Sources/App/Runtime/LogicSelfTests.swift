@@ -12810,8 +12810,8 @@ enum LogicSelfTests {
         let scale: CGFloat = 2
         func render(hovered: Bool) throws -> NSBitmapImageRep {
             let rows = VStack(alignment: .leading, spacing: 0) {
-                DashboardRowView(entry: entry("qm-a", kind: .master, first: true, last: false), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
-                DashboardRowView(entry: entry("qm-b", kind: .worker, first: false, last: true), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, previewHovered: hovered, onClick: { _, _ in })
+                DashboardRowView(entry: entry("qm-a", kind: .master, first: true, last: false), isCursor: false, isShown: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
+                DashboardRowView(entry: entry("qm-b", kind: .worker, first: false, last: true), isCursor: false, isShown: false, groupLit: true, areaFocused: true, listWidth: size.width, previewHovered: hovered, onClick: { _, _ in })
             }
             let hosting = NSHostingView(rootView: rows.frame(width: size.width, height: size.height, alignment: .top).background(AppPalette.window.swiftUI))
             hosting.frame = NSRect(origin: .zero, size: size)
@@ -12827,7 +12827,7 @@ enum LogicSelfTests {
         let plain = try render(hovered: false)
         let hovered = try render(hovered: true)
         // The master's frame is as tall as the master alone: its padding, header, gap and body.
-        let masterView = DashboardRowView(entry: entry("qm-a", kind: .master, first: true, last: false), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
+        let masterView = DashboardRowView(entry: entry("qm-a", kind: .master, first: true, last: false), isCursor: false, isShown: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
         let masterHeight = NSHostingView(rootView: masterView.frame(width: size.width)).fittingSize.height
         var changedRows: [Int] = []
         var changedColumns: [Int] = []
@@ -12866,7 +12866,7 @@ enum LogicSelfTests {
         var clicks: [Int] = []
         let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
-            entry: entry, isCursor: false, groupLit: false, areaFocused: true, listWidth: size.width,
+            entry: entry, isCursor: false, isShown: false, groupLit: false, areaFocused: true, listWidth: size.width,
             onClick: { _, count in clicks.append(count) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {
@@ -13042,7 +13042,7 @@ enum LogicSelfTests {
         let width: CGFloat = 1000
         func size(of entry: DashboardRowEntry, selected: Bool) -> CGSize {
             let view = DashboardRowView(
-                entry: entry, isCursor: selected, groupLit: selected, areaFocused: true, listWidth: width,
+                entry: entry, isCursor: selected, isShown: selected, groupLit: selected, areaFocused: true, listWidth: width,
                 onClick: { _, _ in }
             )
             return NSHostingView(rootView: view.frame(width: width)).fittingSize

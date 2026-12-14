@@ -18,6 +18,8 @@ struct DashboardRowView: View, Equatable {
     let entry: DashboardRowEntry
     /// The cursor is on this row; it shows only while `areaFocused` (the sessions list has the keys).
     let isCursor: Bool
+    /// The pane shows this row's session: its `item` fill stays while the keys are elsewhere.
+    let isShown: Bool
     /// This row's group takes the panel surface (`DashboardLook.groupIsLit`): the session the dock shows is in it. A row of another group
     /// is unlit before and after the keys move, so it does not draw again.
     let groupLit: Bool
@@ -41,6 +43,7 @@ struct DashboardRowView: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry.drawsSameAs(rhs.entry)
             && lhs.isCursor == rhs.isCursor
+            && lhs.isShown == rhs.isShown
             && lhs.groupLit == rhs.groupLit
             && lhs.areaFocused == rhs.areaFocused
             && lhs.listWidth == rhs.listWidth
@@ -120,7 +123,7 @@ struct DashboardRowView: View, Equatable {
     private var clickTarget: some View {
         Color.clear
             .stateRow(
-                DashboardLook.row(isCursor: isCursor, areaFocused: areaFocused).underPointer(previewHovered),
+                DashboardLook.row(isCursor: isCursor, isShown: isShown, areaFocused: areaFocused).underPointer(previewHovered),
                 cornerRadii: frameRadii
             )
             .onTapGesture { onClick(row.id, 1) }
@@ -411,7 +414,7 @@ struct DashboardPaneView: View {
 
     private func logContent(_ pane: DashboardPane) -> DashboardLogContent {
         guard pane.logPhase == .ready else {
-            // The cursor has not rested, or the master's conversation is still on its way: the Log is a ghost, not built.
+            // The master's conversation is still on its way: the Log is a ghost, not built.
             return .skeleton(isChat: pane.isMaster)
         }
         switch pane.body {
@@ -440,24 +443,19 @@ struct DashboardPaneView: View {
         if pane.pullRequestCount > 0 {
             VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
                 DashboardSectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
-                if pane.logPhase == .settling {
-                    // The rows cost about a third of a move (measured), so they wait for the cursor to rest too, as ghosts of the same height.
-                    DashboardPullRequestSkeleton(count: pane.pullRequestCount)
-                } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
-                            WatcherRow(
-                                row: pull,
-                                look: pull.look(isCursor: false, areaFocused: true),
-                                horizontalInset: 0,
-                                style: .dashboard,
-                                action: {
-                                    if let url = pull.url {
-                                        onOpenPullRequest(url)
-                                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
+                        WatcherRow(
+                            row: pull,
+                            look: pull.look(isCursor: false, areaFocused: true),
+                            horizontalInset: 0,
+                            style: .dashboard,
+                            action: {
+                                if let url = pull.url {
+                                    onOpenPullRequest(url)
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             }
@@ -707,7 +705,7 @@ struct DashboardListView: View {
 
     var body: some View {
         let entries = page.entries
-        let cursorGroupID = entries.first { $0.id == navigator.cursorID }?.groupID
+        let shownGroupID = entries.first { $0.id == navigator.shownID }?.groupID
         let ends = Self.groupEnds(of: navigator.cursorID, in: entries)
         ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
             // The rows are the stack's own children.
@@ -716,7 +714,8 @@ struct DashboardListView: View {
                     DashboardRowView(
                         entry: entry,
                         isCursor: navigator.isRowCursor(entry.id),
-                        groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: modalDrawn),
+                        isShown: navigator.isRowShown(entry.id),
+                        groupLit: DashboardLook.groupIsLit(containsShown: entry.groupID == shownGroupID, modalDrawn: modalDrawn),
                         areaFocused: areaFocused,
                         listWidth: listWidth,
                         topGap: entry.isFirstInGroup && entry.id != entries.first?.id ? DashboardLayout.groupGap : 0,

@@ -16,13 +16,6 @@ public enum DashboardArea: Equatable, Sendable {
     public static let column: [DashboardArea] = [.detail]
 }
 
-/// What moved the cursor: a key (j, k, gg, G, l, h on the list, or ⇧⌘J/K), which a held key repeats, or a jump (a click, an Attention row, the page
-/// opening, a rebuild landing it, any programmatic select). `DashboardPaneSettle` decides what the pane does with each.
-public enum DashboardCursorMove: Equatable, Sendable {
-    case key
-    case jump
-}
-
 /// One stop of the sessions list as the navigator sees it: its id, whether it is a master's row, and the group it stands in (its master's id).
 public struct DashboardNavRow: Equatable {
     public let id: String
@@ -96,15 +89,22 @@ public enum DashboardLook {
         ShellRowStyle.look(viewed: isActive, cursor: PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused))
     }
 
-    /// The row's look: the lighter fill when it is the cursor and the list has the keys.
-    public static func row(isCursor: Bool, areaFocused: Bool) -> RowLook {
-        RowLook.cursor(highlighted: isCursor, areaFocused: areaFocused)
+    /// The row's look. Two roles, two marks: the row the pane shows takes the `item` fill (the lasting selection, kept while the keys are
+    /// elsewhere), and the cursor, while the sessions list has the keys, takes the 1pt `line` outline (the hover look's). A row in both wears both.
+    public static func row(isCursor: Bool, isShown: Bool, areaFocused: Bool) -> RowLook {
+        let cursor = PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused)
+        switch (isShown, cursor) {
+        case (true, true): return .shownCursor
+        case (true, false): return .highlighted
+        case (false, true): return .hovered
+        case (false, false): return .rest
+        }
     }
 
-    /// Whether a group takes the panel surface: the session the dock shows is in it, whichever area of the page has the keys. A modal over
+    /// Whether a group takes the panel surface: the session the pane shows is in it, whichever area of the page has the keys. A modal over
     /// the page takes the keys from every area, and the panel goes with them.
-    public static func groupIsLit(containsCursor: Bool, modalDrawn: Bool) -> Bool {
-        containsCursor && !modalDrawn
+    public static func groupIsLit(containsShown: Bool, modalDrawn: Bool) -> Bool {
+        containsShown && !modalDrawn
     }
 }
 
@@ -133,12 +133,19 @@ public final class DashboardNavigator {
                     pendingSelection = nil
                 }
                 announceAnchor(from: oldValue)
-                onCursorChange?()
             }
         }
     }
-    /// What moved the cursor last; the store reads it when told the cursor changed.
-    public private(set) var lastMove = DashboardCursorMove.jump
+    /// The row whose session the pane shows (its plate, Log, pull requests, Artifacts and message field), nil on a page with no rows. The keys move
+    /// the cursor alone; this follows it only on a deliberate pick: a click, Space, the page opening, an Attention row, a new session. A row that
+    /// leaves the list hands it to the cursor's row.
+    public private(set) var shownID: String? {
+        didSet {
+            if shownID != oldValue {
+                onShownChange?()
+            }
+        }
+    }
     /// Counts openings, so the list scrolls to the cursor when the page opens even if the cursor did not move.
     public private(set) var openCount = 0
     /// The last scroll the pane's keys asked for.
@@ -155,8 +162,8 @@ public final class DashboardNavigator {
     /// shows only while the sidebar has the keys.
     public private(set) var sidebarCursor: DashboardSidebarStop?
 
-    /// Called whenever the cursor lands on another row, for the store, which reads what the new selection needs.
-    @ObservationIgnored public var onCursorChange: (() -> Void)?
+    /// Called whenever the pane's session changes, for the store, which reads what the new session needs.
+    @ObservationIgnored public var onShownChange: (() -> Void)?
     /// Called with what the list does with its scroll when the cursor moves into another group (`DashboardScrollAnchor`): bring that group into view.
     @ObservationIgnored public var onScrollAnchor: ((DashboardScrollIntent) -> Void)?
 
@@ -176,7 +183,7 @@ public final class DashboardNavigator {
 
     /// The sessions list's keys: the shared moves (j, k and the arrows, `gg`, `G`), Return, and the tracker's session keys (`e`, `E`, `d`, `y`),
     /// which act on the row the cursor is on. Not ⌃j and ⌃k: the page's own chords move the cursor.
-    static let sessionKeys: ListCapabilities = [.opensOnReturn, .edit, .editRepo, .delete, .copyID]
+    static let sessionKeys: ListCapabilities = [.opensOnReturn, .mark, .edit, .editRepo, .delete, .copyID]
     /// The detail pane scrolls under the shared moves and takes nothing else.
     static let paneKeys: ListCapabilities = []
     /// The Artifacts panel's list: the shared moves, Return, and the dock's `o`, `y`, `Y` and `r` for the row.
@@ -184,7 +191,7 @@ public final class DashboardNavigator {
     /// The viewer scrolls under the shared moves and takes the same four.
     static let artifactViewerKeys: ListCapabilities = [.externalOpen, .copyID, .copyPath, .refresh]
     /// The sidebar's keys: the shared moves and Return, which opens a project or jumps to an Attention row's master.
-    static let sidebarKeys: ListCapabilities = [.opensOnReturn]
+    static let sidebarKeys: ListCapabilities = [.opensOnReturn, .mark]
 
     public init() {}
 
@@ -220,6 +227,11 @@ public final class DashboardNavigator {
         id == cursorID
     }
 
+    /// Whether the pane shows this row's session.
+    public func isRowShown(_ id: String) -> Bool {
+        id == shownID
+    }
+
     /// Whether the sidebar's cursor shows on `stop`: it is the cursor, and the sidebar has the keys (the caller passes `hasKeys`).
     public func isSidebarCursor(_ stop: DashboardSidebarStop) -> Bool {
         stop == sidebarCursor
@@ -230,7 +242,13 @@ public final class DashboardNavigator {
         keys.reset()
         area = .sessions
         openCount &+= 1
-        cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
+        land(on: Self.landing(attachedSessionID: attachedSessionID, in: rowIDs))
+    }
+
+    /// The cursor and the pane's session move to `id` together: a pick, as a click, the page opening or a new session is.
+    private func land(on id: String?) {
+        cursorID = id
+        shownID = id
     }
 
     /// The page was rebuilt: the cursor stays on its row while that row is listed. A row that left (deleted) hands the cursor to its neighbour
@@ -246,6 +264,10 @@ public final class DashboardNavigator {
             cursorID = neighbour ?? Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
         } else if cursorID == nil {
             cursorID = Self.landing(attachedSessionID: attachedSessionID, in: rowIDs)
+        }
+        if !(shownID.map(rowIDs.contains) ?? false) {
+            // The pane's session left the list (deleted, filtered out): the pane shows the cursor's row, where recovery placed it.
+            shownID = cursorID
         }
         applyPendingSelection(now: now)
     }
@@ -268,7 +290,7 @@ public final class DashboardNavigator {
             pendingSelection = nil
         } else if rowIDs.contains(pending.id) {
             pendingSelection = nil
-            cursorID = pending.id
+            land(on: pending.id)
         }
     }
 
@@ -303,7 +325,7 @@ public final class DashboardNavigator {
         case (.left, _): focus(.sessions)
         case (.right, .sidebar):
             if case .attention(let id)? = sidebarCursor, rowIDs.contains(id) {
-                cursorID = id
+                land(on: id)
             }
             focus(.sessions)
         case (.right, _): focus(columnPanel)
@@ -334,8 +356,6 @@ public final class DashboardNavigator {
     /// wherever the cursor is (a worker's row steps to the master before it). `.up` is the previous master and `.down` the next.
     public func moveMaster(_ direction: NavigationDirection) {
         keys.reset()
-        lastMove = .key
-        defer { lastMove = .jump }
         guard direction == .up || direction == .down else {
             return
         }
@@ -355,15 +375,20 @@ public final class DashboardNavigator {
         }
     }
 
-    /// Moves the cursor onto a row, as a click on it does.
+    /// Moves the cursor onto a row and shows it in the pane, as a click on it does.
     public func select(_ id: String) {
         guard rowIDs.contains(id) else {
             return
         }
-        cursorID = id
+        land(on: id)
     }
 
-    /// A click on a session's row. The first click selects at once (the cursor moves there, so the pane follows) and the sessions list
+    /// Space on the list: the pane shows the cursor's session.
+    private func showCursor() {
+        shownID = cursorID
+    }
+
+    /// A click on a session's row. The first click selects at once (the cursor and the pane move there together) and the sessions list
     /// takes the keys if it had not; a second click of a double click jumps. A click on a row the page does not list does nothing.
     public func click(_ id: String, count: Int) -> DashboardKeyAction {
         guard rowIDs.contains(id) else {
@@ -372,7 +397,7 @@ public final class DashboardNavigator {
         if area != .sessions {
             focus(.sessions)
         }
-        cursorID = id
+        land(on: id)
         return count >= 2 ? .jump(id) : .none
     }
 
@@ -408,7 +433,7 @@ public final class DashboardNavigator {
     /// `i`, a click in the field: the message field takes the keys, if a session is selected for it to send to. The area it left is kept.
     @discardableResult
     public func enterCompose() -> Bool {
-        guard cursorID != nil, column.showsDetail else {
+        guard shownID != nil, column.showsDetail else {
             return false
         }
         if area != .compose {
@@ -455,9 +480,6 @@ public final class DashboardNavigator {
         case .sidebar:
             return handleSidebar(press)
         case .sessions:
-            // Whatever the list's keys do to the cursor is a key move; nothing else on the page is.
-            lastMove = .key
-            defer { lastMove = .jump }
             return handleRows(press)
         case .detail:
             return handlePane(press)
@@ -483,10 +505,13 @@ public final class DashboardNavigator {
             sidebarCursor = sidebarStops.last ?? sidebarCursor
         case .open?:
             switch sidebarCursor {
-            case .project(let id)?: return .toggleProjectFilter(id)
             case .attention(let id)?: return rowIDs.contains(id) ? .jump(id) : .none
             case .quest(let id)?: return .editQuest(id)
-            case nil: break
+            case .project?, nil: break
+            }
+        case .toggleMark?:
+            if case .project(let id)? = sidebarCursor {
+                return .toggleProjectFilter(id)
             }
         default:
             break
@@ -537,6 +562,8 @@ public final class DashboardNavigator {
             cursorID = rows.last { $0.isMaster }?.id ?? rowIDs.last ?? cursorID
         case .open?:
             return cursorID.map(DashboardKeyAction.jump) ?? .none
+        case .toggleMark?:
+            showCursor()
         case let command?:
             if let action = WorkerLogSessionAction(command), let id = cursorID {
                 return .sessionAction(action, id)

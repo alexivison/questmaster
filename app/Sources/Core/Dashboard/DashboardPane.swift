@@ -29,14 +29,12 @@ public enum DashboardPaneBody: Equatable {
 public enum DashboardLogPhase: Equatable {
     /// The Log's entries show.
     case ready
-    /// The cursor moved by a key and has not rested (`DashboardPaneSettle`): the Log is not built until it does.
-    case settling
     /// A master's first read of its conversation is out and nothing is held yet.
     case awaitingConversation
 }
 
-/// The detail pane: the session the keyboard cursor is on, what it shows by kind, and the pull requests it owns. The pane follows the
-/// cursor and never the pointer. The App draws it and decides nothing.
+/// The detail pane: the session the pane shows (`DashboardNavigator.shownID`), what it shows by kind, and the pull requests it owns. The pane
+/// follows the shown session and never the pointer or the cursor. The App draws it and decides nothing.
 public struct DashboardPane: Equatable {
     /// The selected row with its group's name: the plate, the state line and the pill are drawn from it.
     public let entry: DashboardRowEntry
@@ -65,7 +63,7 @@ public struct DashboardPane: Equatable {
     public var row: DashboardRow { entry.row }
     public var isMaster: Bool { row.kind == .master }
     /// Whether the pane shows a chat: its sends' outcomes are bubbles' marks, so the message field has no status line of its own. A master
-    /// whose Log is not drawn yet (settling, or its conversation on the way) is one, so the field does not change with it.
+    /// whose Log is not drawn yet (its conversation on the way) is one, so the field does not change with it.
     public var showsChat: Bool {
         if case .conversation = body {
             return true
@@ -73,19 +71,6 @@ public struct DashboardPane: Equatable {
         return isMaster && logPhase != .ready
     }
     public var pullRequestCount: Int { pullRequests.count }
-
-    /// The pane for `entry` while its cursor has not rested: the cheap parts, the session's own, and no Log. Nothing is built for it, so a
-    /// pane made again for each press of a held key costs next to nothing.
-    public static func settling(entry: DashboardRowEntry, group: DashboardGroup? = nil, artifacts: DashboardPaneArtifacts = .none) -> DashboardPane {
-        switch entry.row.kind {
-        case .master:
-            return DashboardPane(
-                entry: entry, body: .message(nil), pullRequests: group?.allPullRequests ?? entry.row.pullRequests, artifacts: artifacts, logPhase: .settling
-            )
-        case .worker:
-            return DashboardPane(entry: entry, body: .workerLog([]), pullRequests: entry.row.pullRequests, artifacts: artifacts, logPhase: .settling)
-        }
-    }
 
     /// The same pane with its Log's phase set (a master whose conversation is still to come).
     public func with(logPhase: DashboardLogPhase) -> DashboardPane {

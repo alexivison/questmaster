@@ -73,24 +73,25 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   page. Its click monitor ignores a hidden ancestor, so clicks on the page never reach it.
   *A session started from the page* (⌘N or a quest's start, both through `AppDelegate.presentNewSession`; decided 2026-12-14) does not leave either:
   its `onSuccess` attaches the terminal under the page (`activateTerminalSession`, which never calls `leaveDashboard`; focus goes back to the page's
-  view) and asks `DashboardStore.selectWhenListed` to move the cursor, so the pane, to the new row. The row is not in the held snapshot, so the
+  view) and asks `DashboardStore.selectWhenListed` to move the cursor and the pane to the new row (a new session is a deliberate pick). The row is not in the held snapshot, so the
   navigator keeps a pending selection (`DashboardPendingSelection`, `DashboardNavigator.select(whenListed:now:)`): a rebuild that lists the row
-  moves the cursor to it, as a jump (the pane settles at once and the list scrolls to the group). The keys stay in the area that had them.
+  moves the cursor and the pane to it (the list scrolls to the group). The keys stay in the area that had them.
   The wait ends on the move, on any move of the user's (key, click, the page opening, a newer request) and after `DashboardPendingSelection.lifetime`
   (30 s: a row hidden by the project filter (a set of projects, below), or never created, leaves nothing behind). A hidden page takes none; opening lands on the attached session.
 - **Keys.** The page takes the keys while it shows (`DashboardHostingView.keyDown`); every plain press goes to `DashboardNavigator.handle`
-  (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. Three areas, left to right: the sidebar
+  (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. **The cursor and the pane's session are two things** (decided 2026-12-14, the user's call: walking the list to check on other sessions must not change the one they are watching): the keys move the cursor (`cursorID`) and nothing else; the pane shows `shownID`, which follows the cursor only on a deliberate pick, below. Three areas, left to right: the sidebar
   (`DashboardArea.sidebar`), the sessions list, and the right column, a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
   (`DashboardNavigator.open`), with the cursor on the attached session's row (a worker's too), else the first row; a rebuild keeps the
-  cursor on its row while it is listed, else it lands again. The cursor is one row. A row's pull request lines are not stops: j/k still walk sessions only, and a click on a line opens the pull request in the browser (below). **The key map:**
+  cursor on its row while it is listed, else it lands again; the shown session lands with it. The cursor is one row. A row's pull request lines are not stops: j/k still walk sessions only, and a click on a line opens the pull request in the browser (below). **The key map:**
 
   | Where | Key | Does |
   |---|---|---|
   | sidebar | j / k (and the arrows) | next / previous stop, the projects, the Attention rows then the Unrated Quests rows as one list, wrapping at the ends |
   | | `gg`, `G` | first / last stop |
-  | | Return (keypad Enter) | a project: toggle it in or out of the project filter (the active rows are the set). An Attention row: jump to its master, as Return on a list row does. An Unrated Quests row: open that quest's edit form (`editQuest`) |
+  | | Space | a project: toggle it in or out of the project filter (the active rows are the set; decided 2026-12-14). Nothing on an Attention or an Unrated Quests row |
+  | | Return (keypad Enter) | a project: nothing. An Attention row: jump to its master, as Return on a list row does. An Unrated Quests row: open that quest's edit form (`editQuest`) |
   | | Esc | clears the whole project filter (every project in the set) if one is set; with none, leaves the page |
-  | | l, h | nothing (sideways between areas is ⇧⌘H / ⇧⌘L only; ⇧⌘L from an Attention row selects its master's row first, so the list and the pane show it) |
+  | | l, h | nothing (sideways between areas is ⇧⌘H / ⇧⌘L only; ⇧⌘L from an Attention row selects its master's row first and shows it, so the list and the pane both move to it) |
   | list, on a master | j / k (and the arrows) | next / previous master, skipping the workers, wrapping at the ends |
   | | `gg`, `G` | first / last master |
   | | l | a master with workers: the cursor goes to the group's first worker. One with none: nothing |
@@ -99,21 +100,22 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | `gg`, `G` | first / last master |
   | | l | nothing |
   | | h | back to the group's master |
-  | list, on any row | Return (keypad Enter) | jump to the row, as a double click does (`attachSession`) |
+  | list, on any row | Space | show the cursor's session in the pane (`shownID` becomes `cursorID`; decided 2026-12-14). It settles at once, as a click does |
+  | | Return (keypad Enter) | jump to the cursor's row, as a double click does (`attachSession`); the pane need not show it |
   | | `f` | open or close the Action filter menu |
-  | | `i` | put the keys in the message field (also from the pane) |
-  | | `e` / `E` | the Edit Session / Edit Repo sheet for the cursor's session, a worker's too (the tracker's keys; decided 2026-12-10) |
+  | | `i` | put the keys in the message field of the *shown* session (also from the pane) |
+  | | `e` / `E` | the Edit Session / Edit Repo sheet for the cursor's session (where the eyes are, not the pane's), a worker's too (the tracker's keys; decided 2026-12-10) |
   | | `d` | delete the cursor's session, after the tracker's confirmation |
   | | `y` | copy the cursor's session ID |
   | pane | j / k | scroll a line (`DashboardPaneScroll`); Ctrl-F/B a page, Ctrl-D/U half a page, `gg`/`G` top and bottom |
   | | h, l | nothing (⇧⌘H goes back to the row) |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
-  | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
+  | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor (not the pane) to the next / previous master's row (`moveMaster`; wraps; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
   | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the right column (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list while the column is closed), as the terminal view's region chords step regions |
   | | ⇧⌘A | the right column's Artifacts panel: open on it (a closed column opens), or back to the detail pane (`DashboardColumn.toggleArtifacts`) |
   | | ⇧⌘I | open or close the right column (`DashboardColumn.toggleOpen`; the page only, the terminal view ignores it) |
   | | Esc | leave the page (an open filter menu closes first) |
-  | Artifacts panel, list | j / k, `gg`, `G` | move the cursor over the cursor's group's artifacts, wrapping |
+  | Artifacts panel, list | j / k, `gg`, `G` | move the Artifacts cursor over the shown session's group's artifacts, wrapping |
   | | Return | open the artifact in the viewer |
   | | `o` / `y` / `Y` | open it in its external app / copy its ID / copy its path (the dock's keys) |
   | | Esc | back to the detail pane (not the page) |
@@ -129,7 +131,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (`DashboardListView`, *Scrolling* below: the rows are a plain
   `VStack`'s own children, never a `LazyVStack`, whose estimate, place and item-phase cycle hung the main thread for minutes in a scroll on
   2026-12-08; `testDashboardListScrollsWithoutDrawingRowsAgain` keeps it so); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
-  `paneScroll` request (a new selection starts at the top). Page and half-page keys are not taken on the list (the tracker takes none either).
+  `paneScroll` request (a newly shown session starts at the top). Page and half-page keys are not taken on the list (the tracker takes none either).
   - *Session actions* (decided 2026-12-10): `e`, `E`, `d` and `y` are the tracker's set (`ListCapabilities.tracker` less ⌃j/⌃k, which the page's own chords replace; no
     recolour or mark key exists on the tracker either) and act on the cursor's row, a master's or a worker's, from the sessions list only (the sidebar and the pane
     take none). `DashboardNavigator` answers with `DashboardKeyAction.sessionAction(WorkerLogSessionAction, id)`; the App runs it through
@@ -142,7 +144,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     selects the row as a first click does, then opens the sheet. A deleted worker's row hands the cursor to the next worker of the group, else the group's master.
   - *After a delete* (`DashboardCursorRecovery`, applied by `DashboardNavigator.update(rows:attachedSessionID:neighbourOnLoss:)` to any rebuild that loses the cursor's
     row, a filter excepted): a worker's cursor goes to the next worker of its group, else its master; a master's to the next master, else the one before it (its workers go
-    with it); a candidate that is gone too is skipped, and with none left the cursor lands as on opening. The pane follows the cursor. The attached session does not
+    with it); a candidate that is gone too is skipped, and with none left the cursor lands as on opening. A shown session that leaves the list (deleted, or filtered out) hands the pane to the cursor's row, after that recovery. The attached session does not
     decide it.
   - *Back to the list*: ⇧⌘H or ⇧⌘L that brings the keys back to the sessions list from another area brings the cursor's group into view
     (`DashboardNavigator.moveArea`, `revealCursorGroup`), so a cursor the user scrolled away meanwhile shows the list has the keys (2026-12-11).
@@ -151,7 +153,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     (and the arrows) move its cursor, Return and Space tick the row, `f` and Esc close it; none of them reaches the list (2026-12-11). No `/` and no quest key: quests live in the Quest Log modal.
   - The cursor and the pointer are independent: hover moves no cursor. A click selects (below).
 - **Click model** (`DashboardNavigator.click(_:count:)`, Core). The first click on a session's row selects it at once: the keyboard cursor moves
-  there, so the pane follows, and the sessions list takes the keys if it had not. The second click of a double click jumps (the same
+  there and the pane shows it (`land(on:)` sets both), and the sessions list takes the keys if it had not. The second click of a double click jumps (the same
   `attachSession` path as Return). The two gestures run together (`onTapGesture` and a simultaneous `TapGesture(count: 2)`), so selecting
   never waits out the double-click interval. They sit on the row's own layer under its content, which also carries the row's look and hover (`stateRow`): the content over it
   takes no hits (the portrait, the header line and the text column are `allowsHitTesting(false)`; the pull request lines take their own hits, which open the pull request). A `stateRow` on the content itself puts a hit shape over the click target and swallows every click:
@@ -198,7 +200,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     too; the field losing the keyboard otherwise returns the keys and the page's view takes the keyboard back (`onFocusPage`), so the page is never left dead.
     ⇧⌘H and ⇧⌘L, ⇧⌘J and ⇧⌘K work from the field as everywhere on the page. This differs from Settings' multi-line fields, where Return types a line break:
     the field here is a one-shot send, as the user's brief said.
-  - *Drafts and outcome.* The text is a draft per session (`DashboardCompose.drafts`), so it waits when the cursor moves away and back, and a session that
+  - *Drafts and outcome.* The text is a draft per session (`DashboardCompose.drafts`), so it waits when the pane shows another session and comes back, and a session that
     leaves the page takes its draft. One send per session at a time. *The field clears at once when Return sends* (decided 2026-12-10, it cleared when the reply landed
     before): `DashboardCompose.begin` drops the draft and keeps the text in `sending[sessionID]` (a master's pending bubble already shows it in the Log; a worker has none, the same rule).
     `accepted` or `submitted` needs nothing more. `held` (the reply's `reason`, which is the screen check's: dialog open, text in the prompt, unknown screen) or an error makes `finish` put the text back into the draft
@@ -220,17 +222,20 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     before the time under the bubble (the user's line: mark, time, avatar), `line` grey (`DashboardChatEntryView`); only a refusal takes a colour, through `statusKind`. The bubble's text is dimmer while the message is not sent, as Claude Code's TUI dims one it has not taken: `DashboardReceipt.dimsText` (Core; *sending*, *held* and *not sent*) maps to `textMeta` instead of the body step `textBody` (`DashboardChatDesign.theme(for:dimmed:)`, Markdown inside dims with it), and *sent*, *queued* and *taken* are full. No fade: the bubble is rebuilt when the conversation holds the message. At most
     `DashboardCompose.maxPending` (8) bubbles a chat; opening the page drops delivered sends the conversation never held. A worker has no
     bubbles.
-- **Looks** (`DashboardLook`, Core; the one place for both). Two things, with two rules. The cursor is a pure cursor (`RowLook.cursor`): while the
-  sessions list has the keys and no modal is drawn, the cursor row takes the lighter `item` fill, when the keys leave, it goes. The group's `panel` surface is the selection instead (`DashboardLook.groupIsLit`, a slice per row, rounded at the
-  group's ends): the group of the session the dock shows stays lit whichever area has the keys (the list, the pane or the message
-  field) and goes only while a modal is drawn. `DashboardRowView` takes the decision as one input, `groupLit`, so rows of other groups draw nothing new
-  when the keys move; the cursor input still follows `areaFocused`. The pointer is the standard hover
-  (`RowLook.hovered`, through `stateRow`): a 1pt `line` outline, no fill, on the row's frame (radius 5) under it only. A cursor row keeps its look under the pointer.
+- **Looks** (`DashboardLook`, Core; the one place for the marks). Two roles, two marks (decided 2026-12-14, the user approved the mock). The row the pane shows
+  (`shownID`) keeps the selection's marks: its group's `panel` surface (`DashboardLook.groupIsLit(containsShown:modalDrawn:)`, a slice per row, rounded at the
+  group's ends), lit whichever area has the keys (the list, the pane or the message field) and gone only while a modal is drawn, and the row's own `item` fill
+  (`RowLook.highlighted`), which also stays while the keys are elsewhere. The cursor (`cursorID`) is the hover's outline: a 1pt `line` border on the row's
+  frame (radius 5) and no fill (`RowLook.hovered`), only while the sessions list has the keys and no modal is drawn, like every pure cursor. A row that is both
+  wears both (`RowLook.shownCursor`: the `item` fill and the `line` outline). `DashboardRowView` takes the decisions as inputs, `groupLit`, `isShown` and
+  `isCursor`, so rows of other groups draw nothing new when the keys move; the cursor input still follows `areaFocused`, and a plain key move redraws only the
+  two rows it leaves and lands on. The pointer is the standard hover (`RowLook.hovered`, through `stateRow`): the same outline on the row under it only; a row
+  with the cursor, the shown fill or both keeps its look under the pointer.
 - **Rows** (the v6 design, 2026-12-11; `Dashboard View (Master Focus)`, `Dashboard Master Item`, `Dashboard Worker Item`, `Dashboard Item Section` and `Dashboard List Pull Request Item` in `Desktop/Dashboard layouts/v6`). One group per master in the tracker's order (`TrackerShellSection.plateSessions`): the master's row first, then **every worker as a full row**, whatever its status (done, idle and stopped too), in the tracker's order. There is no quiet line: it folded the done, idle and stopped workers into chips until the user removed it on 2026-12-11. The page scrolls (`ListScrollView`); the rows and the pane fade at the top too while rows lie above (`fadesTopWhileScrolled`), as well as at the bottom. The list's direct children
   are `DashboardPage.entries` (`DashboardRowEntry`), each drawing its slice of its group's panel, so the cursor's row can be scrolled to. A line's own
   click is off (`allowsHitTesting(false)`). Shells are not listed, and a worker whose master is gone is dropped (`DashboardModel.build`).
   **Replaced rules** (the v6 design replaces the 2026-12-10 "List E" grid: none of these applies any more): there is no PR count chip column (a row draws a line for each pull request, below; **a narrow list brings the count chips back in the header and drops the column**, *The narrow list* below), no worker-count cell in the grid (the count moved into a master's header line), no hairline between worker rows (the page draws none), no 230 worker plate (a worker's header line carries its title, model and effort), and no Item Section cell a narrow list gives up (a worker's header has no Item Section at all since 2026-12-14, below). A master's message is as it was (4 lines, upright when the turn-end reply, italic and dimmer when mid-turn or the narration fallback).
-  *Decided 2026-12-10, still true*: the selected group's rows draw as the others do, with every row the same whether or not its group is selected; a collapse made the list jump as the cursor moved. The selection shows through the lit group panel and the cursor's outline alone (`groupLit`, `isCursor`), so a selection change
+  *Decided 2026-12-10, still true*: the selected group's rows draw as the others do, with every row the same whether or not its group is selected; a collapse made the list jump as the cursor moved. The shown session shows through the lit group panel and its fill, and the cursor through its outline (`groupLit`, `isShown`, `isCursor`), so a change
   redraws only those marks and changes no row's size. The pane still lists the selected group's pull requests, with their session names. What a row draws never moves with the lit group panel (the panel is only a background).
   A row takes only `DashboardRow.Drawn`, and a row redraws only when what it draws changes (`DashboardRow.drawsSameAs`, `DashboardRowEntry.drawsSameAs`): its pull request lines are in `Drawn`, so a new title, state or CI redraws the row, and a change only the pane's list shows (review, diff counts) does not.
   - *The shape of every row, master or worker* (`DashboardRowView`): a **header line** over a **body**. The header line runs the session's facts, a rule (`lineSoftSubtle`, 1 high) and then a master's **Item Section** or a worker's health bar and a rule over the pull request column, with 10 between each (decided 2026-12-14, the v6 update); the body is the portrait at the left, the text column 10 right of it and the **pull request column** at the right edge. A worker's row **frame** stands `DashboardPageGeometry.workerInset` (5) in from the group's edge on the left and on the right (decided 2026-12-14, the user's design `Dashboard View (Master Focus)`, which replaced the 25 indent): its content is so 5 further in than a master's on both sides, and its pull request column and the rule over it end 5 left of a master's Item Section. The header is `masterHeaderHeight` (20, the title is a size up, the pill's height) or `svgWorkerHeaderHeight` (16) high and `masterHeaderToBody` (10) or `workerHeaderToBody` (5) over the body: the worker's portrait stands 21 under its header's top. The row's height is the tallest of the portrait column (the portrait and its turn time's room, always kept), the text column and the pull request column, plus the row's padding. *The row owns its padding* (decided 2026-12-14, the user's design `Dashboard View (Master Focus)`; measured from its SVG): every row pads `rowPadding` (10) on all four sides and rows stack with **no gap** between them; the row's **frame** is its content and that padding. The cursor's fill and the hover outline are the frame itself (`DashboardRowView.clickTarget`), so they never reach a neighbour and the fill has 10 on every side. The design's frame numbers, which a self-test and a render check: a worker's frame is 99 tall with its turn time (header top 10 under the frame's top, the health bar's top 13 under it), 5 in from the group panel's edge on each side. The outline is the group panel's border colour (`StateColor.line`, the highlighted-item border) and stroke (1, drawn inside the frame), with radius `frameRadius` (5, the design's `rx` 4.5 on a 1 border; it was the panel's 10 from #815, which came from the older design); a frame takes the panel's 10 (`groupRadius`) on a corner it shares with the panel (a master's top corners, a lone master's bottom ones) so its fill does not poke past the panel's arc. *The group's panel* (`DashboardPanelSlice`, lit group only): `panel` fill, a 1 `line` border (`StateColor.line`; decided 2026-12-14, it was `lineSoftSubtle`), radius 10 (`DashboardLayout.groupRadius`; `Token.Radius` has no 10), **no padding of its own**: the slices of its rows tile it. The last worker's frame has `workerInset` (5) under it, in the panel and in an unlit group alike, so a row never moves when its group lights (a master with no workers has none). The border is drawn inside the frames' outer edge, so the lit panel does not move the rows; the design draws it 1 outside them (its frames are 1 further in and its lit group 1 taller each way; the unlit one's under-worker 5 is absent), which is the only difference left. Between one group and the next stands `DashboardLayout.groupGap` (10, `Space.item`) of empty room outside every panel (decided 2026-12-14: the first row of each group but the page's first carries it above its slice (`DashboardRowView.topGap`), so a lit panel stands 10 clear of its neighbours and the text of two unlit groups is 10 + 10 + 10 apart; 5 more under a group's last worker). The panel's slices and the rows' probes cover the whole slot (the frame, its inset and the room under a group's last worker).
@@ -256,7 +261,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   - The badge hangs past the disc's left and bottom edges into the row's padding. `TrackerPortraitOnly` composes the plate's own disc, status
     ring and outline pieces and scales the whole disc; the badge keeps its size.
 - **Detail pane** (`DashboardPaneView`; Core decides in `DashboardPane`, `DashboardStore.pane`). The right column, 640 wide (`DashboardLayout.paneWidth`; widened from 480 on 2026-12-09, the chat having moved into the pane, so it gets the room, and from 560 on 2026-12-14 so the Log reads in 12pt with room to spare), in a scooped
-  panel. It follows the keyboard cursor (the selection), never the pointer: a master selected shows that master, a worker that worker.
+  panel. It shows the session the user picked (`DashboardNavigator.shownID`), never the pointer and not the keyboard cursor: walking the list with j/k leaves it alone, and Space, a click, the page opening, an Attention row or a new session changes it. A master shown has its master's pane, a worker its worker's.
   At the top, fixed: the plate. A master's (`DashboardMasterPlate`, from the v8 Master Detail View, scale 1) is drawn by `DashboardPlateDesign`
   in points from the disc's frame: the 70 disc on the content's left edge (the badge hangs outside it, the ornaments reach 3 past its frame, so
   the plate's frame is the disc's 70 and the gap below it, 10, takes the badge), a 2-border tab (project and `qm` id in 11pt `textMeta`, one baseline),
@@ -279,15 +284,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (`TrackerSession.artifacts`, which the snapshot already carries per session: a master's pane the master's and its workers', a worker's its own; one registered to two of them counts once), newest first by `addedAt`
   (an unreadable time last), at most `DashboardPaneArtifacts.rowLimit` (5) rows; the header's count is the total, and with none the section is left out. A row is one line, `artifactRowHeight` (30) high, 10 under the header (`artifactHeaderGap`; decided 2026-12-14, v6): the kind icon
   (`ArtifactReference.kindIcon`, the dock's own) centred in a 30 column with no inset at the left, the title in `textBody` 5 after the column, then the project's name (the listed project's, else the group's) in the project's colour (`DashboardPaneArtifact.projectColor`, from the listed project, else the repo; `barLightness` as the list's pill; `textMeta` when none) and the day it was added (`ArtifactReference.addedDay`, the dock's date) in `textMeta`, 10 apart, the date 5 from the right edge; a long title cuts at its tail. It takes no cursor; the pointer's hover look shows and a click opens the artifact in the right column's Artifacts panel (`DashboardNavigator.openArtifact`; the page stays, and the
-  panel takes the keys). Artifacts are cheap, so they do not wait for the pane to settle.
-  **The pane settles** (decided 2026-12-10, after a held j/k through the list ran slow: a move to another master built all 20 Markdown entries of the Log, about 870 of its 1,284 Mi). The cursor and the row's highlight always
-  move at once, and so do the pane's cheap parts: the plate, the state line, the message field and its figure. The pull requests were measured at about a third of a key move (134 of 414 Mi for six rows), so they wait too, as ghost rows of the same height (`DashboardPullRequestSkeleton`, one pulse for the column). The Log is a skeleton
-  (`DashboardLogSkeleton`, ghost `SkeletonBar`s in the Log's own shapes, breathing in `SkeletonPulse`) until the cursor has rested for `DashboardPaneSettle.delay`
-  (120 ms: longer than a held key's repeat gap, 30 to 90 ms, so a held key never builds a Log it would drop). Only a **key move** waits (`DashboardCursorMove.key`: j, k, gg, G, l, h on the list, ⇧⌘J/K; the navigator's
-  `lastMove` says which, `DashboardPaneSettle.settles(after:)` decides); a **jump** (a click, an Attention row, the page opening, a cursor landing again after a rebuild, any select) settles at once and cancels a settle that was waiting.
-  `DashboardStore.cursorMoved` schedules the settle (`scheduleAfter`, one generation per press, so only the last counts), `settle()` runs it. While unsettled the pane is the cursor's session with no Log
-  (`DashboardPane.settling`, `logPhase == .settling`) and **nothing is read** for it: the conversation and whole-message reads wait for the settle, so a held key reads nothing for the sessions it passes. The pane is always
-  one session's: its plate and its Log never belong to two, so `i` (the message field) and a send target the cursor's session, which is the one the plate names (`composeSessionID`). A master's `showsChat` is true while its Log is a skeleton, so the field does not change with it.
+  panel takes the keys). Artifacts are cheap.
+  **What the pane builds, and when.** The pane is built when the shown session changes, never for a key move (the keys move the cursor alone, so a held j/k builds nothing; the settle delay and skeleton that once spared a held key are gone, 2026-12-14). A new shown session makes its pane whole at once and reads what it needs (`DashboardStore.shownChanged`): the conversation and whole-message reads for a master, the Log from the worker's feed. The pane is always
+  one session's: its plate and its Log never belong to two, so `i` (the message field) and a send target the shown session, which is the one the plate names (`composeSessionID`). A master's `showsChat` is true while its Log is a skeleton, so the field does not change with it.
   **A master waiting for its first conversation** shows the same skeleton (`DashboardLogPhase.awaitingConversation`: its first read is out and nothing is held, `DashboardConversationCache.isAwaiting`), not the latest message it falls back on. A conversation that is truly empty, a failed read,
   a daemon without the method and a master with entries held (a newer read in flight) are not waiting; they show what the pane has. The figure in the field needs no skeleton: until its art is decoded the slot is empty.
   **The Log fills in two steps** (`DashboardPaneLog`, Core `DashboardChatFill`). The Log opens pinned to its bottom, so the first step builds the newest entries that fill its room (heights estimated low from the text, `firstStepCount(of:room:)`: one entry more than needed at worst),
@@ -320,7 +319,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   `DashboardChatItem.thinkingID`, so each later message replaces it in place and the other entries' views (equatable) do not redraw; its text is the whole message once
   the `last_message` read has it, else the row's preview. It is not the model's hidden reasoning (the `thinking` feed kind). An older daemon sends no `final`, so
   nothing is thinking there.
-  A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.pane` is a stored value, made again when the page is rebuilt, the cursor moves, a conversation or whole message
+  A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.pane` is a stored value, made again when the page is rebuilt, the shown session changes, a conversation or whole message
   lands or fails, or the chat's pending sends change, and assigned only when it differs.
 - **The right column** (decided 2026-12-14; Core `DashboardColumn`, `DashboardNavigator.column`, tested; `DashboardRootView`). The column at the page's right is a stack of panels of
   which one shows: the detail pane (below) or the Artifacts panel. It can be closed. The header's two buttons (`dock-and-action-bar.md`) and their chords drive it:
@@ -332,9 +331,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   - *The Artifacts panel* (`DashboardArtifactsPanel`): the header's Artifacts button and ⇧⌘A switch the column between the detail pane and the panel, which opens a closed column; the button
     is raised while the column shows Artifacts. The panel is the detail pane's frame, full height and width, and the message field is not in it. **It is the dock's own list and viewer, not a copy**:
     `ArtifactDockView` (with `showsScope` false: the dock's Session/All tabs and filter are the dock's own scope choice, and the panel's scope is fixed) over the dock's title bar `DockTopBar`
-    (back arrow, copy path, refresh in the viewer; its X returns to the detail pane). It lists what the cursor's session group registered, the pane's Artifacts section whole (`DashboardPaneArtifacts.listed`:
-    a master's group, a worker's own, newest first, not capped at five), and follows the cursor to another session. A click on a row, or Return, opens the viewer in the panel; a click on a row of the
-    pane's Artifacts section does the same and gives the panel the keys. The viewer keeps its artifact when the cursor moves to another session (as the dock's does) and falls back to the list when the artifact is gone from every session.
+    (back arrow, copy path, refresh in the viewer; its X returns to the detail pane). It lists what the shown session's group registered, the pane's Artifacts section whole (`DashboardPaneArtifacts.listed`:
+    a master's group, a worker's own, newest first, not capped at five), and follows the shown session to another one. A click on a row, or Return, opens the viewer in the panel; a click on a row of the
+    pane's Artifacts section does the same and gives the panel the keys. The viewer keeps its artifact when the pane shows another session (as the dock's does) and falls back to the list when the artifact is gone from every session.
     Esc in the panel steps back: viewer, then list, then the detail pane (`DashboardColumn.stepBack`); from the detail pane, or with the keys elsewhere, Esc leaves the page. ⇧⌘L / ⇧⌘H move into and out of
     the panel as they do for the pane (the area is `.detail` whichever panel shows; its frame lifts while it has the keys). The viewer's scroll keys reach its web view or scroll view through `DashboardViewerScroller`.
   - *Kept like the dock's state*: whether the column is open, which panel shows and the viewer's artifact stay across page opens (in memory only, app-wide, as `DockState` is): the navigator outlives each opening and `open` resets the area, not the column.
@@ -403,7 +402,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     (decided 2026-12-14, it was one project at a time): click A and only A's masters and their workers show, then B and A's and B's show, then A again and only B's; taking
     the last project out clears the filter, so every session shows. Esc with the keys on the sidebar clears the whole set. The
     state is `DashboardStore.projectFilter`, a `Set` of project ids (Core, in memory, not saved; empty is no filter); the page (`DashboardPage.filtered(toProjects:)`), so the summary bar, the navigator's rows and the pane's
-    workers all follow it. A cursor whose row the filter drops lands on the filtered list's first row (not the attached session's);
+    workers all follow it. A cursor whose row the filter drops lands on the filtered list's first row (not the attached session's); when the session the pane shows was dropped too, the pane shows the cursor's row;
     an empty result is the list's empty icon. The filter clears when the sidebar hides (the list is never filtered invisibly); a project that leaves the
     listed ones (hidden, deleted, or its last live master gone) drops out of the set, and the set clears if that leaves it empty. Every active row is the shared lasting selection (`DashboardLook.sidebarRow`, `RowLook.selected`: the `item`
     fill and bold `textSelected`); the sidebar cursor is the shell rows' (`ShellRowStyle`): a 1pt `controlBorder` outline inside the row, its fill and

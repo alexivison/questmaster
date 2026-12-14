@@ -23,6 +23,20 @@ enum RenderPreview {
             TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
         }
 
+        // The two marks on the list: the pane's session (lit group panel, `item` fill) and the keyboard cursor (the `line` outline).
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(where: { $0.hasPrefix("dashboard-marks") }) == true {
+            let size = CGSize(width: 1547, height: 1500)
+            func marks(_ name: String, cursor: String, shown: String, keysAway: Bool = false) {
+                render(dashboardPreviewView(cursorRowID: cursor, shownRowID: shown, keysInMessageField: keysAway, projectFilter: "/p/questmaster", designRows: true, v10: true, part: .rows), size: size, to: "\(outputDir)/dashboard-marks-\(name).png")
+            }
+            // The shown session on a master, the cursor on a worker of the next group; the shown session on a worker; both on one row (a worker, a master).
+            marks("apart-master", cursor: "qm-22345678-w5", shown: "qm-32345678")
+            marks("apart-worker", cursor: "qm-22345678-w5", shown: "qm-32345678-w3")
+            marks("same-worker", cursor: "qm-32345678-w1", shown: "qm-32345678-w1")
+            marks("same-master", cursor: "qm-32345678", shown: "qm-32345678")
+            marks("keys-away", cursor: "qm-22345678-w5", shown: "qm-32345678", keysAway: true)
+            return true
+        }
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-log-growth") == true {
             renderFamiliarLogGrowth(to: outputDir)
             return true
@@ -33,7 +47,7 @@ enum RenderPreview {
             let size = CGSize(width: DashboardLayout.paneWidth, height: 1900)
             render(dashboardPreviewView(cursorRowID: "qm-22345678", bubbleChat: true, designRows: true, v10: true, turn: .running, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-pane.png")
             render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sending, .failed("not sent")], bubbleChat: true, designRows: true, v10: true, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-receipts.png")
-            render(dashboardPreviewView(cursorRowID: "qm-22345678", bubbleChat: true, designRows: true, v10: true, paneLogPhase: .settling, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-skeleton.png")
+            render(dashboardPreviewView(cursorRowID: "qm-22345678", bubbleChat: true, designRows: true, v10: true, paneLogPhase: .awaitingConversation, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-skeleton.png")
             return true
         }
         // The v10 design frames (scale 1): the whole page with a group selected at the design's 1962 and at 1920 and 1400, the rows alone with the cursor on a master with workers
@@ -66,11 +80,9 @@ enum RenderPreview {
         dashboardClassOverrides = [:]
         render(dashboardPreviewView(cursorRowID: "qm-22345678-w1", designChat: true, designRows: true, v10: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1155), to: "\(outputDir)/dashboard-v10-pane-field-familiar.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1155), to: "\(outputDir)/dashboard-v10-pane.png")
-        // The pane while the cursor has not rested (the plate and pull requests are the session's, the Log a skeleton), and settled.
+        // The pane with its Log ready, and a master's with its conversation still to come (the Log a skeleton).
         let settleSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneLogPhase: .settling, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-skeleton.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-settled.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", designChat: true, designRows: true, v10: true, paneLogPhase: .settling, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-worker-skeleton.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", designChat: true, designRows: true, v10: true, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-worker-settled.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneLogPhase: .awaitingConversation, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-awaiting.png")
         // The page opened on a row far down a long list: the selected group stands whole in the viewport.
