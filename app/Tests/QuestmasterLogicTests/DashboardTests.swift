@@ -1129,14 +1129,15 @@ struct DashboardTests {
     }
 
     private static func cursorAndHoverLooks() {
-        expect(DashboardLook.row(isCursor: true, areaFocused: true) == .highlighted, "the cursor row is the lighter fill while the list has the keys")
-        expect(DashboardLook.row(isCursor: true, areaFocused: false) == .rest, "it hides when the keys leave, like every pure cursor")
-        expect(DashboardLook.row(isCursor: false, areaFocused: true) == .rest, "no other row is lit")
-        expect(DashboardLook.groupIsLit(containsCursor: true, modalDrawn: false), "the group of the session the dock shows takes the panel, whichever area has the keys")
-        expect(!DashboardLook.groupIsLit(containsCursor: false, modalDrawn: false), "and no other group does")
-        expect(!DashboardLook.groupIsLit(containsCursor: true, modalDrawn: true), "a modal over the page takes the panel with the keys")
-        expect(DashboardLook.row(isCursor: false, areaFocused: true).underPointer(true) == RowLook.hovered, "the pointer is the standard hover outline, no fill, on a resting row")
-        expect(DashboardLook.row(isCursor: true, areaFocused: true).underPointer(true) == RowLook.highlighted, "a hovered cursor row keeps its look")
+        expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true) == .hovered, "the cursor row is the hover outline while the list has the keys")
+        expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: false) == .rest, "it hides when the keys leave, like every pure cursor")
+        expect(DashboardLook.row(isCursor: false, isShown: false, areaFocused: true) == .rest, "no other row is lit")
+        expect(DashboardLook.row(isCursor: false, isShown: true, areaFocused: false) == .highlighted, "the shown row keeps its fill whichever area has the keys")
+        expect(DashboardLook.groupIsLit(containsShown: true, modalDrawn: false), "the group of the session the pane shows takes the panel, whichever area has the keys")
+        expect(!DashboardLook.groupIsLit(containsShown: false, modalDrawn: false), "and no other group does")
+        expect(!DashboardLook.groupIsLit(containsShown: true, modalDrawn: true), "a modal over the page takes the panel with the keys")
+        expect(DashboardLook.row(isCursor: false, isShown: false, areaFocused: true).underPointer(true) == RowLook.hovered, "the pointer is the standard hover outline, no fill, on a resting row")
+        expect(DashboardLook.row(isCursor: true, isShown: true, areaFocused: true).underPointer(true) == RowLook.shownCursor, "a hovered row that is both keeps its look")
     }
 
     // MARK: - Fixtures

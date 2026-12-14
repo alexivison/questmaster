@@ -362,45 +362,6 @@ struct DashboardLogSkeleton: View {
     }
 }
 
-/// The pull requests' ghost while the cursor has not rested: one ghost row per pull request, as tall as a row (`WatcherRowStyle.dashboard`) with
-/// its title line (git glyph, number, title) and its detail line (review glyph, counters), on one shared pulse. The Watcher's own loading row
-/// breathes bar by bar, which is a hosting view per bar; the whole column here is one, so a held key pays for next to nothing.
-struct DashboardPullRequestSkeleton: View {
-    let count: Int
-    private let style = WatcherRowStyle.dashboard
-
-    var body: some View {
-        SkeletonPulse(from: WatcherMetrics.skeletonPulseFrom, to: WatcherMetrics.skeletonPulseTo) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(0..<count, id: \.self) { _ in
-                    ghostRow
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .frame(height: CGFloat(count) * style.rowHeight)
-    }
-
-    private var ghostRow: some View {
-        VStack(alignment: .leading, spacing: style.lineGap) {
-            HStack(alignment: .center, spacing: style.itemGap) {
-                SkeletonBar(width: style.iconSide, height: style.iconSide)
-                SkeletonBar(width: WatcherMetrics.skeletonNumberWidth, height: WatcherMetrics.skeletonBarHeight)
-                SkeletonBar(width: WatcherMetrics.skeletonTitleWidth, height: WatcherMetrics.skeletonBarHeight)
-            }
-            .frame(height: style.lineHeight)
-            HStack(alignment: .center, spacing: style.itemGap) {
-                SkeletonBar(width: style.iconSide, height: style.iconSide)
-                SkeletonBar(width: WatcherMetrics.skeletonDetailWidth, height: WatcherMetrics.skeletonBarHeight)
-            }
-            .frame(height: style.lineHeight)
-        }
-        .padding(.horizontal, WatcherMetrics.rowInset)
-        .padding(.top, style.topInset)
-        .frame(height: style.rowHeight, alignment: .top)
-    }
-}
-
 /// The line under the live entry: "Pondering" and its three dots, which come on one at a time and clear while the line shows
 /// (`DashboardThinkingDots`). It draws as the time does (`chatTime`, `line`). It animates only while the Battle Report shows.
 struct DashboardThinkingLine: View {

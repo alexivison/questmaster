@@ -1,25 +1,5 @@
 import Foundation
 
-/// When the detail pane's Log is built after the cursor moves. The cursor and the row's highlight always move at once, and so do the
-/// pane's cheap parts (the plate, the state line, the pull requests, the message field and its figure). The Log, which builds up to 20
-/// Markdown entries and is most of a move's cost, is a skeleton until the cursor has rested. A held key repeats faster than the delay, so
-/// it never builds a Log it would drop at the next press.
-public enum DashboardPaneSettle {
-    /// How long the cursor rests before the pane fills its Log. macOS repeats a held key every 30 to 90 ms (the System Settings range, the
-    /// default being 90), so 120 ms is longer than every repeat gap and a held key stays in the skeleton, while a single press fills its Log
-    /// a little over a tenth of a second after it, which reads as part of the move and not as a lag.
-    public static let delay: TimeInterval = 0.12
-
-    /// Whether a cursor move waits for the delay. A key moves it in steps the user may not stop at; a jump (a click, an Attention row, the
-    /// page opening or landing again) is the user choosing the session, so its pane fills at once.
-    public static func settles(after move: DashboardCursorMove) -> Bool {
-        switch move {
-        case .key: true
-        case .jump: false
-        }
-    }
-}
-
 /// How much of a master's chat the Log builds in its first step. The Log opens pinned to the bottom, so the newest entries that fill its
 /// room show first and the older ones follow on the next run-loop turn, above them (`DashboardChatLog`). The heights are not known before
 /// the entries are laid out, so they are estimated from the text, low on purpose: an estimate that is too low builds one entry more than

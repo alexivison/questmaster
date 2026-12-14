@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -211,8 +211,10 @@ extension RenderPreview {
         if let message = WorkerLogAction.allCases.firstIndex(of: .message) {
             dashboardStore.toggleAction(at: message)
         }
-        let cursorGroupID = page.entries.first { $0.id == cursorRowID }?.groupID
-        let cursorEntry = page.entries.first { $0.id == cursorRowID }
+        // The pane shows `shownRowID`, else the cursor's row; the cursor's outline is drawn on `cursorRowID`.
+        let shownID = shownRowID ?? cursorRowID
+        let shownGroupID = page.entries.first { $0.id == shownID }?.groupID
+        let cursorEntry = page.entries.first { $0.id == shownID }
         // The master's conversation: the user's words and the agent's final replies, one with Markdown.
         func said(_ role: ConversationRole, _ minutesAgo: Int, _ text: String, queued: Bool = false, takenMinutesAfter: Int? = nil) -> ConversationEntry {
             let at = now.addingTimeInterval(-Double(minutesAgo) * 60)
@@ -271,12 +273,6 @@ extension RenderPreview {
                 artifact("Removed report", kind: "html", day: "2026-04-01", missing: true),
             ]
             let artifacts = entry.row.kind == .master ? DashboardPaneArtifacts(rows: artifactRows, total: 6) : DashboardPaneArtifacts(rows: Array(artifactRows.prefix(2)), total: 2)
-            if paneLogPhase == .settling {
-                return DashboardPane.settling(
-                    entry: entry, group: entry.row.kind == .master ? groups.first { $0.id == entry.groupID } : nil,
-                    artifacts: artifacts
-                )
-            }
             let isMaster = entry.row.kind == .master
             let sends = pendingSends.enumerated().map {
                 DashboardPendingSend(id: $0.offset, text: pendingText($0.element), at: now.addingTimeInterval(-Double(pendingSends.count - $0.offset) * 20), state: $0.element)
@@ -293,13 +289,13 @@ extension RenderPreview {
         }
         // The message field: the draft of the selected session, and the reply to a send of it.
         let compose = DashboardCompose()
-        if let cursorRowID {
-            compose.setDraft(draft, for: cursorRowID)
+        if let shownID {
+            compose.setDraft(draft, for: shownID)
             if let sendReply {
-                _ = compose.begin(sessionID: cursorRowID)
-                compose.finish(sessionID: cursorRowID, result: .success(sendReply))
+                _ = compose.begin(sessionID: shownID)
+                compose.finish(sessionID: shownID, result: .success(sendReply))
             } else if sending {
-                _ = compose.begin(sessionID: cursorRowID)
+                _ = compose.begin(sessionID: shownID)
             }
         }
         let composeBinding = DashboardComposeBinding(
@@ -324,7 +320,8 @@ extension RenderPreview {
                 DashboardRowView(
                     entry: entry,
                     isCursor: entry.id == cursorRowID,
-                    groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
+                    isShown: entry.id == shownID,
+                    groupLit: DashboardLook.groupIsLit(containsShown: entry.groupID == shownGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
                     listWidth: listWidth,
                     previewHovered: entry.id == hoveredRowID,
                     topGap: entry.isFirstInGroup && entry.id != page.entries.first?.id ? DashboardLayout.groupGap : 0,

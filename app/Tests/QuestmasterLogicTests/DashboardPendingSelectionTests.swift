@@ -32,7 +32,7 @@ struct DashboardPendingSelectionTests {
         expect(nav.cursorID == "a", "a rebuild without the row leaves the cursor")
         nav.update(rows: rows(["a", "b", "new"]), attachedSessionID: "a", now: t0.addingTimeInterval(2))
         expect(nav.cursorID == "new", "the rebuild that lists the row moves the cursor there")
-        expect(nav.lastMove == .jump, "the move is a jump, so the pane settles at once")
+        expect(nav.shownID == "new", "and the pane shows it: a new session is a deliberate pick")
         nav.select("b")
         nav.update(rows: rows(["a", "b", "new"]), attachedSessionID: "a", now: t0.addingTimeInterval(3))
         expect(nav.cursorID == "b", "the selection is spent: a later rebuild does not pull the cursor back")

@@ -5,14 +5,14 @@ import Foundation
 import QuestmasterCore
 import SwiftUI
 
-/// What moving the Battle Report's cursor costs the main thread with the real page (sidebar, list, pane) on an off-screen window:
+/// What showing another session in the Battle Report's pane costs the main thread with the real page (sidebar, list, pane) on an off-screen window:
 /// six masters of four workers, each master's 20-entry conversation of about 600 characters of Markdown held, pull requests on every
 /// session. Every number is the process's retired instructions in millions (stable across core types and load) and this thread's CPU
 /// milliseconds, medians over the runs.
 ///
 /// Each scenario is measured twice: "at once" is the move plus the two layout turns that draw its first frame, and "total" runs the run loop
-/// on for `settleWait` after it, so whatever a settling pane fills in later is counted, less the same wait with no move (the idle floor).
-/// Moves go through the page's own key path (`DashboardStore.handle`, ⇧⌘J as `moveMaster`) so a pane that settles on a rest does so here.
+/// on for `settleWait` after it, so whatever the pane fills in later (the Log's second step) is counted, less the same wait with no move (the
+/// idle floor). The keys move the cursor only and cost the pane nothing; a pick (a click, Space) is what changes it, so every move here is one.
 /// Run: `QUESTMASTER_DASHBOARD_PANE_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-logic-tests`
 /// (`QUESTMASTER_DASHBOARD_PANE_RUNS` sets the runs, 20 by default; `QUESTMASTER_DASHBOARD_PANE_PRS=0` leaves out the pull requests).
 /// Prints a table and asserts nothing.
@@ -24,7 +24,7 @@ enum DashboardPaneBenchmark {
     private static let masterCount = 6
     private static let workersPerMaster = 4
     private static let warmups = 3
-    /// Long enough for a rest-and-settle pane (120 ms) and the second step of a Log's fill to land.
+    /// Long enough for the second step of a Log's fill to land.
     private static let settleWait: TimeInterval = 0.35
     /// A held key repeats about every 30 ms.
     private static let repeatGap: TimeInterval = 0.04
@@ -152,24 +152,16 @@ enum DashboardPaneBenchmark {
         page.prime()
         print("DASHBOARD_PANE runs=\(runs) masters=\(masterCount) workers/master=\(workersPerMaster) prs=\(withPullRequests ? "on" : "off") conversation=20 entries; instructions in millions (median), main-thread cpu ms")
 
-        let down = Keymap.KeyPress(keyCode: 0, character: "j", modifiers: [])
         let floor = measureFloor(page)
 
-        // Another master: the cursor on a master goes to the next master (⇧⌘J).
-        scenario("A key move to another master", page: page, floor: floor, prepare: { _ in }, move: { page in page.store.navigator.moveMaster(.down) })
-        // The jump equivalent: a click, the Attention row, the page opening. Not a rest-and-settle move.
+        // A pick of another master: a click, Space, the Attention row, the page opening.
         var jumpIndex = 0
-        scenario("B jump (click) to another master", page: page, floor: floor, prepare: { _ in }, move: { page in
+        scenario("A pick (click) of another master", page: page, floor: floor, prepare: { _ in }, move: { page in
             jumpIndex += 1
             page.store.navigator.select(page.masterIDs[jumpIndex % page.masterIDs.count])
         })
-        // Within a group: the cursor stands on a master's first worker and j goes to the next one.
-        scenario("C key move within a group (worker to worker)", page: page, floor: floor, prepare: { page in
-            page.store.navigator.select(page.workerIDs[page.masterIDs[1]]![0])
-        }, move: { page in _ = page.store.handle(down) })
-
-        // Ten held presses, 40 ms apart, as a held j delivers them.
-        for (name, key) in [("D 10 held key moves (settling when it settles)", true), ("E 10 jumps in a row (no settling)", false)] {
+        // Ten picks in a row, 40 ms apart.
+        for name in ["C 10 picks in a row"] {
             var samples: [(first: Cost, total: Cost)] = []
             for run in 0..<(runs + warmups) {
                 page.store.navigator.select(page.masterIDs[0])
@@ -179,11 +171,7 @@ enum DashboardPaneBenchmark {
                 var firstFrames = Cost.zero
                 for step in 0..<10 {
                     let before = Cost.now()
-                    if key {
-                        page.store.navigator.moveMaster(.down)
-                    } else {
-                        page.store.navigator.select(page.masterIDs[(step + 1) % page.masterIDs.count])
-                    }
+                    page.store.navigator.select(page.masterIDs[(step + 1) % page.masterIDs.count])
                     settle(page.window)
                     firstFrames = firstFrames + (Cost.now() - before)
                     pump(page.window, repeatGap)
@@ -200,7 +188,7 @@ enum DashboardPaneBenchmark {
             let totals = samples.map { $0.total - heldFloor }
             let firsts = samples.map(\.first)
             print(String(
-                format: "%@  frames while held %6.1f Mi %7.1f ms | total %6.1f Mi %7.1f ms (idle floor %.1f Mi removed)",
+                format: "%@  frames while picking %6.1f Mi %7.1f ms | total %6.1f Mi %7.1f ms (idle floor %.1f Mi removed)",
                 name.padding(toLength: 52, withPad: " ", startingAt: 0), median(firsts.map(\.instructions)), median(firsts.map(\.milliseconds)),
                 median(totals.map(\.instructions)), median(totals.map(\.milliseconds)), heldFloor.instructions
             ))

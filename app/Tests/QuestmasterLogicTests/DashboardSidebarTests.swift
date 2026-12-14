@@ -13,7 +13,7 @@ struct DashboardSidebarTests {
         keysWalkProjectsThenAttentionAndWrap()
         keysAndClicksOnUnratedQuestsOpenTheQuestLog()
         unratedQuestsFollowTheProjectFilter()
-        returnOpensAProjectAndJumpsToAnAttentionMaster()
+        spaceTogglesAProjectAndReturnJumpsToAnAttentionMaster()
         lSelectsAnAttentionMasterAndMovesToTheList()
         hAndLChainThroughTheSidebar()
         areaChordsStepOneAreaAtATime()
@@ -174,6 +174,7 @@ struct DashboardSidebarTests {
         expect(nav.sidebarCursor == .quest("q1"), "k walks back through the quests")
         expect(nav.handle(key(nil, keyCode: 36)) == .editQuest("q1"), "Return opens the quest's edit form")
         expect(nav.handle(key(nil, keyCode: 76)) == .editQuest("q1"), "the keypad's Enter too")
+        expect(nav.handle(key(" ")) == .none, "Space on a quest row does nothing")
         nav.focus(.sessions)
         expect(nav.clickSidebar(.quest("q2"), count: 1) == .editQuest("q2"), "a click opens it")
         expect(nav.sidebarCursor == .quest("q2") && nav.area == .sidebar, "and puts the cursor on its row")
@@ -229,13 +230,15 @@ struct DashboardSidebarTests {
         expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves the page")
     }
 
-    private static func returnOpensAProjectAndJumpsToAnAttentionMaster() {
+    private static func spaceTogglesAProjectAndReturnJumpsToAnAttentionMaster() {
         let nav = navigator()
         nav.focus(.sidebar)
-        expect(nav.handle(key(nil, keyCode: 36)) == .toggleProjectFilter("a"), "Return on a project filters the list to it (or clears the filter)")
-        expect(nav.handle(key(nil, keyCode: 76)) == .toggleProjectFilter("a"), "the keypad's Enter too")
+        expect(nav.handle(key(" ")) == .toggleProjectFilter("a"), "Space on a project filters the list to it (or clears the filter)")
+        expect(nav.handle(key(nil, keyCode: 36)) == .none, "Return on a project does nothing")
+        expect(nav.handle(key(nil, keyCode: 76)) == .none, "the keypad's Enter too")
         _ = nav.handle(key("j"))
         _ = nav.handle(key("j"))
+        expect(nav.handle(key(" ")) == .none, "Space on an Attention row does nothing")
         expect(nav.handle(key(nil, keyCode: 36)) == .jump("m2"), "Return on an Attention row jumps to its master, as Return on a list row does")
         expect(nav.cursorID == "m1", "and moves no list cursor itself")
         let gone = navigator(["m1"], attention: ["elsewhere"])
@@ -252,7 +255,7 @@ struct DashboardSidebarTests {
         nav.focus(.sidebar)
         _ = nav.handle(key("G"))
         nav.moveArea(.right)
-        expect(nav.area == .sessions && nav.cursorID == "m3", "⇧⌘L from an Attention row selects its master in the list (and so the pane) and moves there")
+        expect(nav.area == .sessions && nav.cursorID == "m3" && nav.shownID == "m3", "⇧⌘L from an Attention row selects its master in the list and shows it in the pane, and moves there")
         expect(nav.sidebarCursor == .attention("m3"), "the sidebar remembers where it was")
     }
 
@@ -388,12 +391,13 @@ struct DashboardSidebarTests {
     private static func theFilterClearsByTheSameRowByEscAndWhenTheSidebarHides() {
         let store = filterStore()
         store.navigator.focus(.sidebar)
-        expect(store.handle(key(nil, keyCode: 36)) == .none && store.projectFilter == ["a"], "Return on the first project filters to it")
+        expect(store.handle(key(nil, keyCode: 36)) == .none && store.projectFilter.isEmpty, "Return on a project does nothing")
+        expect(store.handle(key(" ")) == .none && store.projectFilter == ["a"], "Space on the first project filters to it")
         expect(listed(store) == ["m1", "w1"], "and the list follows")
-        expect(store.handle(key(nil, keyCode: 36)) == .none && store.projectFilter.isEmpty && listed(store).count == 4, "Return on the active project clears the filter")
-        _ = store.handle(key(nil, keyCode: 36))
+        expect(store.handle(key(" ")) == .none && store.projectFilter.isEmpty && listed(store).count == 4, "Space on the active project clears the filter")
+        _ = store.handle(key(" "))
         _ = store.handle(key("j"))
-        expect(store.handle(key(nil, keyCode: 36)) == .none && store.projectFilter == ["a", "b"], "Return on another project adds it")
+        expect(store.handle(key(" ")) == .none && store.projectFilter == ["a", "b"], "Space on another project adds it")
         expect(store.handle(key(nil, keyCode: 53)) == .none && store.projectFilter.isEmpty, "Esc with the keys on the sidebar clears the whole set and stays on the page")
         expect(store.handle(key(nil, keyCode: 53)) == .leave, "with none set, Esc leaves the page")
         expect(store.clickSidebar(.project("b"), count: 1) == .none && store.projectFilter == ["b"], "a click on a project filters too")

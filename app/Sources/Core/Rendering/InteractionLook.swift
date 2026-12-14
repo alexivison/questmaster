@@ -64,6 +64,12 @@ public struct RowLook: Equatable, Sendable {
         fill: .item, outline: nil, text: .textSelected, meta: .textMetaHighlighted, icon: .textSelected, iconBorder: .controlBorder, bold: true
     )
 
+    /// The Battle Report's row that is both the cursor and the session the pane shows: the shown row's `item` fill with the cursor's `line`
+    /// outline (`hovered`) on top. The two marks are the two roles, so a row in both wears both.
+    public static let shownCursor = RowLook(
+        fill: .item, outline: .line, text: .textSelected, meta: .textMetaHighlighted, icon: .textSelected, iconBorder: .controlBorder, bold: false
+    )
+
     /// A row on a raised surface (the Worker Log filter's dropdown, drawn in `item`): at rest, as `rest`.
     public static let raisedRest = RowLook(
         fill: nil, outline: nil, text: .textBody, meta: .textMeta, icon: .textMeta, iconBorder: .line, bold: false, hoverOutline: .controlBorder

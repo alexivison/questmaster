@@ -88,7 +88,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("NeedsYouTests") { NeedsYouTests.run() }
         timed("DashboardSidebarTests") { DashboardSidebarTests.run() }
         timed("ConversationTests") { ConversationTests.run() }
-        timed("DashboardPaneSettleTests") { DashboardPaneSettleTests.run() }
+        timed("DashboardShownSessionTests") { DashboardShownSessionTests.run() }
         timed("DashboardChatTests") { DashboardChatTests.run() }
         timed("WorkerLogCompactTests") { WorkerLogCompactTests.run() }
         timed("WorkerLogBurstReadTests") { WorkerLogBurstReadTests.run() }
