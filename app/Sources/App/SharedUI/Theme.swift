@@ -290,9 +290,8 @@ enum AppFonts {
     static let settingsButton = monospaced(size: 11, weight: .semibold)
     static let settingsSidebarGroup = monospaced(size: 11, weight: .semibold)
 
-    /// The Battle Report's master title, 15pt bold as the v8 design sets it, and a master's message, italic at the design's 11pt.
+    /// The Battle Report's master title, 15pt bold as the v8 design sets it.
     static let dashboardTitle = monospaced(size: 15, weight: .bold)
-    static let dashboardMessage = monospaced(size: 11, italic: true)
 
     /// Worker chat lines at the design's 12pt.
     static let chat = monospaced(size: 12)
@@ -302,8 +301,8 @@ enum AppFonts {
     /// A Battle Report chat entry's text, 11pt as the v8 design sets it (the Worker Log's lines stay at 12).
     static let dashboardChat = monospaced(size: 11)
     static let dashboardChatName = monospaced(size: 11, weight: .bold)
-    /// The master Log's text (the chat's Markdown and the latest-message fallback in its place), 12pt as the Worker Log dock sets it, a size up from the
-    /// rest of the Battle Report because the user reads it most.
+    /// The master Log's text (the chat's Markdown and the latest-message fallback in its place) and a master row's message beside its portrait, 12pt as the
+    /// Worker Log dock sets it, a size up from the rest of the Battle Report because the user reads it most.
     static let dashboardLog = monospaced(size: 12)
     static let dashboardLogMessage = monospaced(size: 12, italic: true)
 

@@ -12,14 +12,15 @@ public enum DashboardPageGeometry {
     public static let sidebarWidth = 240.0
     public static let paneWidth = 640.0
 
-    /// A group's panel padding, which is also the gap between the rows of a group.
+    /// What every row pads on all four sides (the row owns it; rows stack with no gap and the group's panel has none of its own).
     static let rowPadding = 10.0
     /// A master's portrait and a worker's, and the gap from either to the text column beside it (a master's message, a worker's log).
     static let masterPortrait = 50.0
     static let workerPortrait = 40.0
     static let portraitToText = 10.0
-    /// A worker's row stands this far in from a master's left edge (title and portrait both).
-    public static let workerIndent = 25.0
+    /// A worker's row frame stands this far in from the group panel's edge on the left and on the right (the design's `Dashboard View (Master Focus)`:
+    /// a worker's frame is 5 inside a master's, so its content is 5 further in on both sides). The group's panel also has this under its last worker.
+    public static let workerInset = 5.0
     /// The gap from the text column to the pull request column's box, whose own 5 padding makes it 10 to the first line's icon.
     public static let textToPullRequests = 5.0
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
@@ -37,14 +38,14 @@ public enum DashboardPageGeometry {
     /// What the pull request column takes from a row: the gap before it and its width.
     static var pullRequestColumnRoom: Double { textToPullRequests + pullRequestColumnWidth }
 
-    /// What a master's row has besides its message: its panel padding, the portrait, the gap after it and, while the list shows the pull request
-    /// column, the gap before it and its width. A worker's besides its log (with its time column): its padding, indent, portrait and the same gaps.
+    /// What a master's row has besides its message: its padding, the portrait, the gap after it and, while the list shows the pull request
+    /// column, the gap before it and its width. A worker's besides its log (with its time column): its padding, the inset of its frame on both sides, portrait and the same gaps.
     public static func masterFixed(columnShown: Bool) -> Double {
         2 * rowPadding + masterPortrait + portraitToText + (columnShown ? pullRequestColumnRoom : 0)
     }
 
     public static func workerFixed(columnShown: Bool) -> Double {
-        2 * rowPadding + workerIndent + workerPortrait + portraitToText + (columnShown ? pullRequestColumnRoom : 0)
+        2 * (rowPadding + workerInset) + workerPortrait + portraitToText + (columnShown ? pullRequestColumnRoom : 0)
     }
 
     /// The narrowest list that keeps the pull request column: the one whose text columns keep their floors beside it (the tightest is a worker's
