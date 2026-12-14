@@ -390,6 +390,8 @@ enum LogicSelfTests {
         ("testPageSwitchFadesAndLandsInTheFinalState", testPageSwitchFadesAndLandsInTheFinalState),
         ("testPageSwitchCutShortLandsAtOnceAndASecondToggleReverses", testPageSwitchCutShortLandsAtOnceAndASecondToggleReverses),
         ("testPageSwitchSkipsUnderReduceMotion", testPageSwitchSkipsUnderReduceMotion),
+        ("testDashboardColumnMovesAloneAndLeavesNothingOnTheLayers", testDashboardColumnMovesAloneAndLeavesNothingOnTheLayers),
+        ("testDashboardColumnPanelSwapIsInstant", testDashboardColumnPanelSwapIsInstant),
         ("testPageSwitchRisesTheListOnItsOwnLayer", testPageSwitchRisesTheListOnItsOwnLayer),
         ("testPageSwitchRunsNoRowOrPlateBodyDuringTheSwitch", testPageSwitchRunsNoRowOrPlateBodyDuringTheSwitch),
         ("testPageSwitchFadesLeaveNothingOnTheLayersOnceLanded", testPageSwitchFadesLeaveNothingOnTheLayersOnceLanded),
@@ -13243,6 +13245,94 @@ enum LogicSelfTests {
         try expect(rig.dashboard.layer?.animation(forKey: PageFade.key) == nil, "the page's arriving fade is gone")
         try expect(rig.tracker.layer?.animation(forKey: PageFade.key) == nil && rig.terminal.layer?.animation(forKey: PageFade.key) == nil, "and the panes that left hold nothing after the landing")
         try expect(rig.split.dashboardMotion?.scroller.scrollView?.layer?.animation(forKey: PageRise.key) == nil, "nor does the list")
+    }
+
+    /// The Battle Report's right column fades and slides in over `standard` and out again; the list gives the room back only when the column is gone
+    /// and takes it as the column starts to arrive, so it never re-lays out while the column moves. A second toggle mid-step reverses it, Reduce
+    /// Motion is instant, and a full cycle leaves no animation on the page's layers.
+    @MainActor
+    private static func testDashboardColumnMovesAloneAndLeavesNothingOnTheLayers() throws {
+        let rig = try PageSwitchRig()
+        defer { rig.shutdown() }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the page opens")
+        rig.pump(seconds: 0.3)
+        guard let list = rig.split.dashboardMotion?.scroller.scrollView else { throw TestFailure("the page has no list") }
+        let navigator = rig.store.navigator
+        let column = rig.column
+        let openWidth = list.frame.width
+        func animations(in layer: CALayer?) -> Int {
+            guard let layer else { return 0 }
+            return (layer.animationKeys()?.count ?? 0) + (layer.sublayers ?? []).reduce(0) { $0 + animations(in: $1) }
+        }
+        let baseline = animations(in: rig.dashboard.layer)
+        try expect(navigator.column.isOpen && column.layoutOpen && column.presence == 1, "the premise: the column stands open")
+
+        // Closing: the column fades and slides out while the list keeps its width; the room goes back at the end.
+        navigator.toggleColumn()
+        rig.pump(seconds: 0.04)
+        try expect(column.layoutOpen && column.isRunning && column.presence == 0, "closing: the column is on its way out")
+        try expect(list.frame.width == openWidth, "closing: the list keeps its width while the column moves, \(list.frame.width) for \(openWidth)")
+        try expect(rig.pump(until: { !column.layoutOpen }, timeout: 3), "closing lands")
+        try expect(column.presence == 0, "closing: the column is gone")
+        rig.pump(seconds: 0.05)
+        try expect(list.frame.width > openWidth, "closing: the list has the room at the end, \(list.frame.width)")
+
+        // Opening: the list takes the room at the start, and the column arrives into it.
+        navigator.toggleColumn()
+        rig.pump(seconds: 0.04)
+        try expect(column.layoutOpen && column.isRunning && column.presence == 1, "opening: the column is on its way in")
+        try expect(list.frame.width == openWidth, "opening: the list stands at its final width at once, \(list.frame.width) for \(openWidth)")
+        try expect(rig.pump(until: { column.presence == 1 }, timeout: 3), "opening lands")
+        rig.pump(seconds: 0.3)
+        try expect(animations(in: rig.dashboard.layer) <= baseline, "nothing is left on the page's layers after a full cycle, \(animations(in: rig.dashboard.layer)) against \(baseline) before")
+
+        // A second toggle mid-step reverses it, with nothing stuck.
+        navigator.toggleColumn()
+        rig.pump(seconds: 0.06)
+        navigator.toggleColumn()
+        try expect(rig.pump(until: { column.presence == 1 }, timeout: 3), "a second toggle brings the column back")
+        rig.pump(seconds: 0.3)
+        try expect(column.layoutOpen && list.frame.width == openWidth, "the reversed closing kept the room")
+        navigator.toggleColumn()
+        rig.pump(seconds: 0.06)
+        navigator.toggleColumn()
+        navigator.toggleColumn()
+        try expect(rig.pump(until: { column.presence == 0 && !column.layoutOpen }, timeout: 3), "closing, opening and closing in a row lands closed")
+        rig.pump(seconds: 0.05)
+        try expect(list.frame.width > openWidth, "and the list has the room")
+        navigator.toggleColumn()
+        try expect(rig.pump(until: { column.presence == 1 }, timeout: 3), "it opens again")
+        rig.pump(seconds: 0.3)
+
+        // Reduce Motion: at once.
+        let saved = Motion.reducesMotion
+        Motion.reducesMotion = { true }
+        defer { Motion.reducesMotion = saved }
+        navigator.toggleColumn()
+        rig.pump(seconds: 0.02)
+        try expect(column.presence == 0 && !column.layoutOpen, "Reduce Motion: the column is gone at once")
+        navigator.toggleColumn()
+        rig.pump(seconds: 0.02)
+        try expect(column.presence == 1 && column.layoutOpen, "and back at once")
+    }
+
+    /// The swap between the detail pane and the Artifacts panel stays instant, as the dock's swap between Artifacts and the Worker Log is: the column
+    /// keeps its place and its presence.
+    @MainActor
+    private static func testDashboardColumnPanelSwapIsInstant() throws {
+        let rig = try PageSwitchRig()
+        defer { rig.shutdown() }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the page opens")
+        rig.pump(seconds: 0.3)
+        let column = rig.column
+        rig.store.navigator.toggleArtifacts()
+        rig.pump(seconds: 0.03)
+        try expect(column.presence == 1 && column.layoutOpen && !column.isRunning, "the swap to Artifacts moves nothing: presence \(column.presence)")
+        rig.store.navigator.toggleArtifacts()
+        rig.pump(seconds: 0.03)
+        try expect(column.presence == 1 && column.layoutOpen && !column.isRunning, "nor does the swap back")
     }
 
     /// Under Reduce Motion a switch is an instant swap: the final state at once, the hooks in the order they always had.

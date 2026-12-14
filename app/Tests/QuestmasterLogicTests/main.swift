@@ -73,6 +73,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("WorkerChatTests") { WorkerChatTests.run() }
         timed("BoundedCacheTests") { BoundedCacheTests.run() }
         timed("PageTransitionTests") { PageTransitionTests.run() }
+        timed("DashboardColumnMotionTests") { DashboardColumnMotionTests.run() }
         timed("HeaderPageSwitchTests") { HeaderPageSwitchTests.run() }
         timed("DashboardTests") { DashboardTests.run() }
         timed("DashboardColumnTests") { DashboardColumnTests.run() }

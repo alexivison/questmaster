@@ -14,6 +14,7 @@ final class PageSwitchRig {
     let runtime: RuntimeStore
     let store: DashboardStore
     let slide = DashboardSlideState()
+    let column = DashboardColumnState()
     let tracker: NSHostingView<TrackerRootView>
     let dashboard: DashboardHostingView
     let terminal = NSView()
@@ -36,7 +37,7 @@ final class PageSwitchRig {
         tracker = NSHostingView(rootView: trackerRoot)
         dashboard = DashboardHostingView(rootView: DashboardRootView(
             navigation: navigation, store: store, onJump: { _ in }, onOpenPullRequest: { _ in }, onFocusPage: {},
-            page: split.pages.dashboard, slide: slide, scroller: scroller
+            page: split.pages.dashboard, slide: slide, scroller: scroller, injectedColumn: column
         ))
         window = HeadlessWindow(size: size, scale: 2)
         for view in [terminal, dock] {
