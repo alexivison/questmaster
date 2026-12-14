@@ -194,21 +194,19 @@ struct DashboardMasterPlate: View {
                 portrait: drawn.portrait, agent: drawn.agent, status: drawn.statusStyle, isMaster: true, barColor: barColor, diameter: Design.discDiameter
             )
             TrackerPlateLine(
-                text: projectName, font: AppFonts.monoSmall, color: AppPalette.textMeta,
+                text: projectName, font: AppFonts.monoSmall, color: barColor,
                 x: Design.textLeft, width: textRight - Design.textLeft, baseline: Design.tabBaseline
             )
             TrackerPlateLine(
                 text: drawn.id, font: AppFonts.monoSmall, color: AppPalette.textMeta,
                 x: Design.textLeft, width: textRight - Design.textLeft, baseline: Design.tabBaseline, alignment: .trailing
             )
-            // The title, and the turn's time at the strip's right end while there is one (the plate's own, as the design draws it).
-            TrackerElapsedTime(clock: drawn.clock) { time in
-                TrackerPlateTitleRow(
-                    title: title, time: time,
-                    layout: TrackerPlateTextLayout(titleX: Design.textLeft, rightEdge: textRight, titleBaseline: Design.titleBaseline, timeBaseline: Design.titleBaseline),
-                    color: AppPalette.text, castsShadow: false
-                )
-            }
+            // The title alone: the turn's time stands under the row's portrait in the list, not on the plate (decided 2026-12-14).
+            TrackerPlateTitleRow(
+                title: title, time: "",
+                layout: TrackerPlateTextLayout(titleX: Design.textLeft, rightEdge: textRight, titleBaseline: Design.titleBaseline, timeBaseline: Design.titleBaseline),
+                color: AppPalette.text, castsShadow: false
+            )
         }
         .frame(width: width, height: Design.height, alignment: .topLeading)
     }
@@ -519,36 +517,35 @@ struct DashboardSectionHeader: View {
     }
 }
 
-/// A row of the pane's Artifacts section (the v6 design), laid out as a pull request row is (`WatcherRowStyle.dashboard`: 37 high, the text on a
-/// 16 line): the kind icon centred in a column at the left, the title, and under it the day it was added with the project's name at the right
-/// end. A click opens the artifact in the app's viewer. The row has the standard hover and no cursor: the page's keys do not reach it.
+/// A row of the pane's Artifacts section (the v6 design): one line, 30 high, with the kind icon centred in a column at the left, the title, the
+/// project's name in its colour and the day it was added at the right end, 10 apart. A click opens the artifact in the app's viewer. The row has
+/// the standard hover and no cursor: the page's keys do not reach it.
 struct DashboardArtifactRow: View {
     let row: DashboardPaneArtifact
     let onOpen: (String) -> Void
     private let style = WatcherRowStyle.dashboard
 
+    private var projectColor: NSColor {
+        AppPalette.displayColor(row.projectColor).map(TrackerNameplateColor.barLightness) ?? AppPalette.textMeta
+    }
+
     var body: some View {
         let look = RowLook.cursor(highlighted: false, areaFocused: true)
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: DashboardLayout.artifactTextGap) {
-                icon(look)
-                VStack(alignment: .leading, spacing: style.lineGap) {
-                    text(row.artifact.label, color: AppPalette.textBody)
-                    HStack(alignment: .top, spacing: style.itemGap) {
-                        text(row.date, color: look.meta.color)
-                            .fixedSize()
-                        Spacer(minLength: 0)
-                        text(row.projectName, color: look.meta.color)
-                    }
-                    .frame(height: style.lineHeight, alignment: .top)
-                }
+        HStack(alignment: .center, spacing: DashboardLayout.artifactTextGap) {
+            icon(look)
+            HStack(alignment: .center, spacing: Space.item) {
+                text(row.artifact.label, color: AppPalette.textBody)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                text(row.projectName, color: projectColor)
+                    .fixedSize()
+                text(row.date, color: AppPalette.textMeta)
+                    .fixedSize()
             }
-            .padding(.horizontal, WatcherMetrics.rowInset)
-            .padding(.top, style.topInset)
-            .frame(height: style.rowHeight, alignment: .top)
-            .stateRow(look, cornerRadius: WatcherMetrics.cornerRadius)
-            .onTapGesture { onOpen(row.id) }
         }
+        .padding(.trailing, WatcherMetrics.rowInset)
+        .frame(height: DashboardLayout.artifactRowHeight)
+        .stateRow(look, cornerRadius: WatcherMetrics.cornerRadius)
+        .onTapGesture { onOpen(row.id) }
         .help(row.artifact.path)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.artifact.label)

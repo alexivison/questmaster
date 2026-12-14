@@ -8,6 +8,7 @@ struct DashboardPaneArtifactsTests {
         anArtifactOfTwoSessionsCountsOnce()
         theDayIsTheDocksOwnAndAnUnreadableTimeSortsLast()
         theProjectIsNamedByItsIdElseTheGroups()
+        theProjectColorIsTheListedProjectsElseEmpty()
         aMastersPaneListsItsGroupAndAWorkersItsOwn()
         theSectionFollowsTheSnapshot()
     }
@@ -67,6 +68,14 @@ struct DashboardPaneArtifactsTests {
         expect(result.rows.map(\.projectName) == ["Other", "Group"], "a known project by its name, an unknown one by the group's, got \(result.rows.map(\.projectName))")
     }
 
+    private static func theProjectColorIsTheListedProjectsElseEmpty() {
+        let result = DashboardPaneArtifacts.make(
+            sessions: [session("m", artifacts: [artifact("a", at: "2026-04-02T10:00:00Z", project: "/p/other"), artifact("b", at: "2026-04-01T10:00:00Z", project: "/p/gone")])],
+            projectNames: ["/p/other": "Other"], projectColors: ["/p/other": "teal"], fallbackProjectName: "Group"
+        )
+        expect(result.rows.map(\.projectColor) == ["teal", ""], "a known project by its colour, an unknown one by none, got \(result.rows.map(\.projectColor))")
+    }
+
     private static let tokyo: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
@@ -101,6 +110,7 @@ struct DashboardPaneArtifactsTests {
         )
         expect(store.pane?.artifacts.rows.map(\.id) == ["a"], "a pushed artifact reaches the pane")
         expect(store.pane?.artifacts.rows.first?.projectName == "Listed Name", "named by the listed project")
+        expect(store.pane?.artifacts.rows.first?.projectColor == "green", "coloured by the listed project")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

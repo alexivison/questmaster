@@ -1,18 +1,21 @@
 import Foundation
 
-/// One row of the detail pane's Artifacts section: the artifact, the day it was added as the Artifacts dock writes it, and the name of its project.
+/// One row of the detail pane's Artifacts section: the artifact, the day it was added as the Artifacts dock writes it, and the name and colour of its project.
 public struct DashboardPaneArtifact: Equatable, Identifiable {
     public let artifact: ArtifactReference
     /// `yyyy-MM-dd`, the first ten characters of the registry's time (the dock's own date); empty when it does not read as one.
     public let date: String
     public let projectName: String
+    /// The project's colour name (`TrackerProject.color`); empty when the project is not listed or has none.
+    public let projectColor: String
 
     public var id: String { artifact.id }
 
-    public init(artifact: ArtifactReference, date: String, projectName: String) {
+    public init(artifact: ArtifactReference, date: String, projectName: String, projectColor: String = "") {
         self.artifact = artifact
         self.date = date
         self.projectName = projectName
+        self.projectColor = projectColor
     }
 }
 
@@ -37,8 +40,10 @@ public struct DashboardPaneArtifacts: Equatable {
 
     /// The artifacts of `sessions` (each row's own `artifacts`, as the snapshot carries them), by when they were added, the newest first; an
     /// artifact whose time does not read goes last, and equal times keep the order given. `projectNames` maps a project id to its name; an
-    /// artifact of an unknown project takes `fallbackProjectName`.
-    public static func make(sessions: [TrackerSession], projectNames: [String: String], fallbackProjectName: String) -> DashboardPaneArtifacts {
+    /// artifact of an unknown project takes `fallbackProjectName`. `projectColors` maps a project id to its colour name; an unknown one has none.
+    public static func make(
+        sessions: [TrackerSession], projectNames: [String: String], projectColors: [String: String] = [:], fallbackProjectName: String
+    ) -> DashboardPaneArtifacts {
         var seen = Set<String>()
         var unique: [ArtifactReference] = []
         for artifact in sessions.flatMap(\.artifacts) where seen.insert(artifact.id).inserted {
@@ -51,7 +56,7 @@ public struct DashboardPaneArtifacts: Equatable {
         let rows = ordered.prefix(rowLimit).map { artifact in
             DashboardPaneArtifact(
                 artifact: artifact, date: artifact.addedDay ?? "",
-                projectName: projectNames[artifact.projectID] ?? fallbackProjectName
+                projectName: projectNames[artifact.projectID] ?? fallbackProjectName, projectColor: projectColors[artifact.projectID] ?? ""
             )
         }
         return DashboardPaneArtifacts(rows: Array(rows), total: ordered.count)
