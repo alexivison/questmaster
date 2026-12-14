@@ -43,9 +43,9 @@ public final class DashboardStore {
     /// The sidebar: the listed projects with their live masters, and the Attention rows. Derived on every update and assigned only when it
     /// changed, like `needsYou`, and read by the sidebar's own view alone, so the list's rows never redraw for it.
     public private(set) var sidebar = DashboardSidebar()
-    /// The project the list is filtered to (a listed project's id), nil for every project. Kept in memory only. The list, its summary and the
+    /// The projects the list is filtered to (listed projects' ids); empty for every project. Kept in memory only. The list, its summary and the
     /// pane's workers follow it; Attention does not.
-    public private(set) var projectFilter: String?
+    public private(set) var projectFilter: Set<String> = []
     /// Whether the sidebar is on screen (`DashboardSidebarVisibility`). While it is not, the navigator has no sidebar stops.
     public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
@@ -265,8 +265,8 @@ public final class DashboardStore {
         case .leave where filterMenu.isOpen:
             closeFilterMenu()
             return .none
-        case .leave where navigator.area == .sidebar && projectFilter != nil:
-            // Esc with the keys on the sidebar clears the filter before it would leave the page.
+        case .leave where navigator.area == .sidebar && !projectFilter.isEmpty:
+            // Esc with the keys on the sidebar clears the whole filter before it would leave the page.
             clearProjectFilter()
             return .none
         case let action:
@@ -322,17 +322,19 @@ public final class DashboardStore {
         }
     }
 
-    /// Filters the list to a project, or clears the filter when it already is the active one. Only a project a shown sidebar lists can be picked.
-    /// The cursor stays on its row when the filtered list has it, else it lands on the filtered list's first row.
+    /// Toggles a project in or out of the filter: the list shows the projects in the set, every project while it is empty. Only a project a
+    /// shown sidebar lists can be added. The cursor stays on its row when the filtered list has it, else it lands on the filtered list's first row.
     public func toggleProjectFilter(_ projectID: String) {
-        if projectFilter == projectID {
-            clearProjectFilter()
+        if projectFilter.contains(projectID) {
+            projectFilter.remove(projectID)
         } else if sidebarShown, sidebar.projects.contains(where: { $0.id == projectID }) {
-            projectFilter = projectID
-            refreshSidebar()
-            rebuild(landingOnFirst: true)
-            navigator.revealCursorGroup()
+            projectFilter.insert(projectID)
+        } else {
+            return
         }
+        refreshSidebar()
+        rebuild(landingOnFirst: true)
+        navigator.revealCursorGroup()
     }
 
     /// Derives the sidebar from the last sync's rows and quests under the current filter, assigns it only when it changed, and hands the
@@ -349,10 +351,10 @@ public final class DashboardStore {
     }
 
     public func clearProjectFilter() {
-        guard projectFilter != nil else {
+        guard !projectFilter.isEmpty else {
             return
         }
-        projectFilter = nil
+        projectFilter = []
         refreshSidebar()
         rebuild(landingOnFirst: true)
         navigator.revealCursorGroup()
@@ -455,9 +457,10 @@ public final class DashboardStore {
             needsYou = items
         }
         refreshSidebar()
-        if let filter = projectFilter, !sidebar.projects.contains(where: { $0.id == filter }) {
-            // The project left the list (hidden or deleted): the filter goes with it.
-            projectFilter = nil
+        let listed = Set(sidebar.projects.map(\.id))
+        if !projectFilter.isSubset(of: listed) {
+            // A project left the list (hidden or deleted): it drops out of the filter, and an emptied filter shows every project.
+            projectFilter.formIntersection(listed)
             refreshSidebar()
         }
         compose.keep(Set(sessions.map(\.id)))
@@ -598,8 +601,8 @@ public final class DashboardStore {
             calendar: calendar,
             plainMessage: { plainMessages.plain($1, for: $0) }
         )
-        if let projectFilter {
-            next = next.filtered(toProject: projectFilter)
+        if !projectFilter.isEmpty {
+            next = next.filtered(toProjects: projectFilter)
         }
         if next != page {
             page = next

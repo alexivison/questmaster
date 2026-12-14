@@ -121,10 +121,10 @@ public struct DashboardSidebar: Equatable {
     }
 
     /// `projects` is the listed projects in the user's order (a hidden one is not in it); `needsYou` is `NeedsYou.items` for `sessions`.
-    /// `quests` are all the quests; the unrated ones (no size and no type) follow `projectFilter` as the list does, oldest first.
+    /// `quests` are all the quests; the unrated ones (no size and no type) follow `projectFilter` (a set of project ids, empty for none) as the list does, oldest first.
     public static func make(
         projects: [TrackerProject], sessions: [TrackerSession], needsYou: [NeedsYouItem],
-        quests: [QuestItem] = [], projectFilter: String? = nil, now: Date = Date()
+        quests: [QuestItem] = [], projectFilter: Set<String> = [], now: Date = Date()
     ) -> DashboardSidebar {
         var counts: [String: Int] = [:]
         var byID: [String: TrackerSession] = [:]
@@ -147,7 +147,7 @@ public struct DashboardSidebar: Equatable {
         }
         let colors = Dictionary(projects.map { ($0.id, $0.color) }, uniquingKeysWith: { first, _ in first })
         let unrated = quests
-            .filter { $0.size.isEmpty && $0.types.isEmpty && (projectFilter == nil || QuestDisplayState.projectKey(of: $0) == projectFilter) }
+            .filter { $0.size.isEmpty && $0.types.isEmpty && (projectFilter.isEmpty || QuestDisplayState.projectKey(of: $0).map(projectFilter.contains) == true) }
             .sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt }
         let questRows = unrated.prefix(unratedLimit).map { quest in
             DashboardQuestRow(
