@@ -361,6 +361,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.dashboard = dashboardStore
         handles.splitView.onDashboardWillShow = { [weak self] in self?.syncDashboard() }
         handles.dashboardHosting.onPress = { [weak self] press in self?.handleDashboardPress(press) }
+        handles.dashboardHosting.onViewerPress = { [weak self] press in
+            // A click into the viewer's web view puts the keys with the column, whatever area the page had them in.
+            self?.dashboardStore.navigator.focus(.detail)
+            self?.handleDashboardPress(press)
+        }
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.openArtifactsFromHeader() }
         handles.actionBar.onToggleRightColumn = { [weak self] in self?.toggleRightColumn() }
         handles.actionBar.onOpenQuests = { [weak self] in self?.toggleQuestLog() }

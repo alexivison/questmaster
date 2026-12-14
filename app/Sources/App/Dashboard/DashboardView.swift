@@ -1,6 +1,7 @@
 import AppKit
 import QuestmasterCore
 import SwiftUI
+import WebKit
 
 /// One session's row, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). A master's header
 /// runs `Title`, its model pill and `[people] n`, a rule, then the Item Section (`DashboardItemSection`: the project, the age and the health bar). A
@@ -757,8 +758,33 @@ final class DashboardHostingView: NSHostingView<DashboardRootView> {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// A plain press made while a web view in the page (the Artifacts viewer) has the keys, which `performKeyEquivalent` takes before the
+    /// web view's own `keyDown`, as the dock's pane does for its viewer. It reaches the page's keys through `onViewerPress`, which first
+    /// gives the column the keys.
+    var onViewerPress: ((Keymap.KeyPress) -> Void)?
+
     override func keyDown(with event: NSEvent) {
         onPress?(event.keymapPress)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard Self.viewerOwnsKeyFocus(in: self), event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+            return super.performKeyEquivalent(with: event)
+        }
+        onViewerPress?(event.keymapPress)
+        return true
+    }
+
+    /// Whether the first responder is a web view in `view`, or a view inside one.
+    static func viewerOwnsKeyFocus(in view: NSView) -> Bool {
+        var responder = view.window?.firstResponder as? NSView
+        while let current = responder, current !== view {
+            if current is WKWebView {
+                return current.isDescendant(of: view)
+            }
+            responder = current.superview
+        }
+        return false
     }
 
     func focus(in window: NSWindow?) {
