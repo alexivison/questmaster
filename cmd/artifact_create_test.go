@@ -215,3 +215,43 @@ func TestArtifactCreateAndAddRefuseNonUserFacingFiles(t *testing.T) {
 		t.Fatalf("refused files were registered: %+v", artifacts)
 	}
 }
+
+func TestArtifactsOfAWorkerLinkToItsMaster(t *testing.T) {
+	store := setupStore(t)
+	t.Setenv(state.StateRootEnv, store.Root())
+	project := t.TempDir()
+	if err := os.Mkdir(filepath.Join(project, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	createManifest(t, store, "qm-boss", "boss", project, "regular")
+	createManifest(t, store, "qm-minion", "minion", project, "regular")
+	if err := store.Update("qm-minion", func(m *state.Manifest) { m.SetExtra("parent_session", "qm-boss") }); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv(state.SessionEnv, "qm-minion")
+	runCmdInput(t, store, sessionsRunner(), strings.NewReader("# Own\n"), "artifact", "create", "own.md")
+	page := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(page, []byte("<h1>Page</h1>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runCmd(t, store, sessionsRunner(), "artifact", "add", page)
+
+	// An explicit --session naming the worker is redirected too.
+	t.Setenv(state.SessionEnv, "qm-boss")
+	runCmdInput(t, store, sessionsRunner(), strings.NewReader("# Named\n"), "artifact", "create", "named.md", "--session", "qm-minion")
+
+	for _, id := range []string{"qm-boss", "qm-minion"} {
+		artifacts, err := state.LoadArtifactsAt(store.Root(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if id == "qm-boss" {
+			want = 3
+		}
+		if len(artifacts) != want {
+			t.Fatalf("%s has %d artifacts, want %d: %#v", id, len(artifacts), want, artifacts)
+		}
+	}
+}

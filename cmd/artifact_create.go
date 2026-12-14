@@ -20,6 +20,7 @@ func newArtifactCreateCmd(store *state.Store, client *tmux.Client, sessionFlag *
 			if err != nil {
 				return err
 			}
+			sessionID = artifactOwnerSession(store, sessionID)
 			projectID := resolveArtifactProjectID(store, sessionID)
 			opts := state.ArtifactCreateOptions{Name: args[0], Label: label, ProjectID: projectID}
 			if sourcePath != "" {
