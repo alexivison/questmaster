@@ -87,11 +87,10 @@ final class ShellWindowController {
 
         let trackerEffectExecutor = makeTrackerEffectExecutor(window)
         let keyboardBridge = TrackerKeyboardBridge()
-        // The page switch flies the tracker's plates into the Battle Report's rows: it reads where each stands.
-        let plateRegistry = TrackerPlateRegistry()
+        // The page switch moves the Battle Report's list and slides its sidebar and pane: it reads the list's scroll view and sets the slide.
         let listScroller = DashboardListScroller()
-        let flightState = DashboardFlightState()
-        var trackerRoot = TrackerRootView(
+        let dashboardSlide = DashboardSlideState()
+        let trackerRoot = TrackerRootView(
             store: runtimeStore,
             navigation: navigation,
             keyboardBridge: keyboardBridge,
@@ -102,8 +101,6 @@ final class ShellWindowController {
                 trackerEffectExecutor?.execute(effect) ?? false
             }
         )
-        trackerRoot.plateRegistry = plateRegistry
-        trackerRoot.flightState = flightState
         let trackerContent = TrackerKeyboardHostingView(rootView: trackerRoot, keyboardBridge: keyboardBridge)
         let watcherPane = WatcherDockPane(store: pullRequestStore)
         let dockView = SwiftUIDockPane(store: runtimeStore, workerChatStore: workerChatStore, newQuestPresenter: newQuestPresenter, settingsPresenter: settingsPresenter, page: pages.terminal)
@@ -144,14 +141,14 @@ final class ShellWindowController {
             onArtifactAction: dashboard.onArtifactAction,
             onFocusPage: dashboard.onFocusPage,
             page: pages.dashboard,
-            flight: flightState,
+            slide: dashboardSlide,
             scroller: listScroller
         ))
         // The split view sets the page's frame; its content mustn't push back on it.
         dashboardHosting.sizingOptions = []
         splitView.setDashboard(dashboardHosting)
         splitView.setHeader(actionBar)
-        splitView.flightBridge = PageFlightBridge(store: dashboard.store, scroller: listScroller, plates: plateRegistry, state: flightState)
+        splitView.dashboardMotion = PageSwitchDashboard(slide: dashboardSlide, scroller: listScroller)
 
         let root = ShellRootContainerView(splitView: splitView)
         let modalHost = InWindowModalHost(stack: .shared)

@@ -245,9 +245,6 @@ struct TrackerPlateArtwork {
     let discStroke: CGFloat
     /// The part of the disc its stroke covers.
     let discRing: Path
-    /// The circle the portrait's picture shows in: the disc's outer circle less its stroke, which covers the picture's rim (a status ring, when
-    /// there is one, covers more of it).
-    var pictureFrame: CGRect { discEdge.boundingRect.insetBy(dx: discStroke, dy: discStroke) }
     let ornaments: [(role: TrackerPlateShapes.Role, path: Path)]
     /// Where the disc's status ring and glow sit. The ring is drawn under the disc's stroke and the ornaments, and the geometry's ring runs
     /// from `ringWidth` inside the stroke's inner edge out to the stroke's path (`init`'s `statusInset` moves it in).

@@ -7,7 +7,7 @@ struct MotionTests {
         stepsAreShortAndFastIsFaster()
         reduceMotionSkipsTheStepInsteadOfShorteningIt()
         theEasingRunsFromZeroToOneAndEasesOut()
-        theFlightEasingLeavesFasterAndSettlesLonger()
+        theSnappyEasingLeavesFasterAndSettlesLonger()
         theBreathingEasingEasesInAndOutSymmetrically()
         steppedLoopsHoldAFewValuesASecond()
         print("MotionTests: all tests passed")
@@ -73,13 +73,13 @@ struct MotionTests {
         expect(abs(MotionEasing.eased(0.5) - 0.684) < 0.005, "it traces the system ease-out, got \(MotionEasing.eased(0.5)) at 0.5")
     }
 
-    private static func theFlightEasingLeavesFasterAndSettlesLonger() {
-        expect(MotionEasing.flown(0) == 0 && MotionEasing.flown(1) == 1 && MotionEasing.flown(2) == 1, "the flight runs from 0 to 1 and clamps")
-        let samples = stride(from: 0.0, through: 1.0, by: 0.05).map(MotionEasing.flown)
+    private static func theSnappyEasingLeavesFasterAndSettlesLonger() {
+        expect(MotionEasing.snapped(0) == 0 && MotionEasing.snapped(1) == 1 && MotionEasing.snapped(2) == 1, "Snappy runs from 0 to 1 and clamps")
+        let samples = stride(from: 0.0, through: 1.0, by: 0.05).map(MotionEasing.snapped)
         expect(zip(samples, samples.dropFirst()).allSatisfy { $0 < $1 }, "it rises steadily: \(samples)")
         // The Bézier (0.2, 0, 0, 1) is at about 0.878 halfway through the time; the ease-out's 0.684 is the app's other curve.
-        expect(abs(MotionEasing.flown(0.5) - 0.878) < 0.005, "it traces (0.2, 0, 0, 1), got \(MotionEasing.flown(0.5)) at 0.5")
-        expect(MotionEasing.flown(0.5) > MotionEasing.eased(0.5), "it is further along than the ease-out at half the time")
+        expect(abs(MotionEasing.snapped(0.5) - 0.878) < 0.005, "it traces (0.2, 0, 0, 1), got \(MotionEasing.snapped(0.5)) at 0.5")
+        expect(MotionEasing.snapped(0.5) > MotionEasing.eased(0.5), "it is further along than the ease-out at half the time")
         expect(MotionEasing.controlPoints == (x1: 0.0, y1: 0.0, x2: 0.58, y2: 1.0), "the ease-out stays as it was")
     }
 

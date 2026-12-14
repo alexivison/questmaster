@@ -105,7 +105,7 @@ struct ActionBarView: View {
         }
         .padding(.horizontal, ActionBarMetrics.endInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(Motion.flightAnimation(.standard), value: model.isDashboardOpen)
+        .animation(Motion.snappyAnimation(.standard), value: model.isDashboardOpen)
     }
 
     private static var fade: AnyTransition { .opacity.animation(Motion.animation(.standard)) }
