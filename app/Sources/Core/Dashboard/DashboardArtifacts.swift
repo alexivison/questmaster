@@ -49,10 +49,15 @@ public struct DashboardPaneArtifacts: Equatable {
         for artifact in sessions.flatMap(\.artifacts) where seen.insert(artifact.id).inserted {
             unique.append(artifact)
         }
-        let ordered = unique.enumerated().sorted { lhs, rhs in
-            let left = instant(lhs.element.addedAt), right = instant(rhs.element.addedAt)
-            return left == right ? lhs.offset < rhs.offset : left > right
-        }.map(\.element)
+        // Each time is read once, before the sort: a comparator that parsed both sides made every open pay for n log n date parses.
+        var stamped: [(offset: Int, artifact: ArtifactReference, instant: Date)] = []
+        for (offset, artifact) in unique.enumerated() {
+            stamped.append((offset: offset, artifact: artifact, instant: instant(artifact.addedAt)))
+        }
+        stamped.sort { lhs, rhs in
+            lhs.instant == rhs.instant ? lhs.offset < rhs.offset : lhs.instant > rhs.instant
+        }
+        let ordered = stamped.map(\.artifact)
         let rows = ordered.prefix(rowLimit).map { artifact in
             DashboardPaneArtifact(
                 artifact: artifact, date: artifact.addedDay ?? "",

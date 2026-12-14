@@ -7,6 +7,7 @@ struct DashboardPaneArtifactsTests {
         theNewestFiveShowAndTheCountIsTheTotal()
         anArtifactOfTwoSessionsCountsOnce()
         theDayIsTheDocksOwnAndAnUnreadableTimeSortsLast()
+        aLongListSortsByTheInstantNotTheText()
         theProjectIsNamedByItsIdElseTheGroups()
         theProjectColorIsTheListedProjectsElseEmpty()
         aMastersPaneListsItsGroupAndAWorkersItsOwn()
@@ -58,6 +59,27 @@ struct DashboardPaneArtifactsTests {
             projectNames: [:], fallbackProjectName: "A"
         )
         expect(ties.rows.map(\.id) == ["x", "y"], "equal times keep the order given")
+    }
+
+    private static func aLongListSortsByTheInstantNotTheText() {
+        // Mixed zones and fractions: the text order and the time order differ (a +09:00 stamp reads later than the same instant in UTC). The expected order is by the real instant, the stamp.
+        var artifacts: [ArtifactReference] = []
+        var expectedNewestFirst: [(id: String, stamp: Int)] = []
+        for index in 0..<200 {
+            let seconds = (index * 37) % 200
+            let zoneHours = index % 2 == 0 ? 0 : 9
+            let stamp = 1_800_000_000 + seconds * 60 - zoneHours * 3600
+            let date = Date(timeIntervalSince1970: TimeInterval(stamp))
+            let formatter = ISO8601DateFormatter()
+            formatter.timeZone = TimeZone(secondsFromGMT: zoneHours * 3600)
+            formatter.formatOptions = index % 3 == 0 ? [.withInternetDateTime, .withFractionalSeconds, .withTimeZone] : [.withInternetDateTime, .withTimeZone]
+            artifacts.append(artifact("a\(index)", at: formatter.string(from: date)))
+            expectedNewestFirst.append((id: "a\(index)", stamp: stamp))
+        }
+        let result = DashboardPaneArtifacts.make(sessions: [session("m", artifacts: artifacts)], projectNames: [:], fallbackProjectName: "A")
+        let expected = expectedNewestFirst.sorted { $0.stamp > $1.stamp }.prefix(DashboardPaneArtifacts.rowLimit).map(\.id)
+        expect(result.total == 200, "all two hundred count, got \(result.total)")
+        expect(result.rows.map(\.id) == expected, "the newest by instant across zones and fractions, got \(result.rows.map(\.id)) want \(expected)")
     }
 
     private static func theProjectIsNamedByItsIdElseTheGroups() {
