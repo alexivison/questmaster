@@ -77,6 +77,7 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         timed("HeaderPageSwitchTests") { HeaderPageSwitchTests.run() }
         timed("DashboardTests") { DashboardTests.run() }
         timed("DashboardColumnTests") { DashboardColumnTests.run() }
+        timed("DashboardArtifactCapTests") { DashboardArtifactCapTests.run() }
         timed("PageChromeTests") { PageChromeTests.run() }
         timed("DashboardRebuildTests") { DashboardRebuildTests.run() }
         timed("DashboardPendingSelectionTests") { DashboardPendingSelectionTests.run() }

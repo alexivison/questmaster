@@ -79,6 +79,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onSessionAction: { [weak self] in self?.runSessionAction($0, sessionID: $1) ?? false },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
             onOpenArtifact: { [weak self] in self?.openArtifactInColumn($0) },
+            onShowArtifacts: { [weak self] in self?.showArtifactsInColumn(of: $0) },
             onArtifactAction: { [weak self] in self?.runArtifactAction($0, artifactID: $1) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
         ),
@@ -658,6 +659,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             return
         }
         dashboardStore.navigator.openArtifact(artifactID)
+        focusCoordinator.focusCurrentRegion()
+    }
+
+    /// A click on a `+N`: the Artifacts panel opens on the list of that session's artifacts, which takes the keys.
+    private func showArtifactsInColumn(of sessionID: String) {
+        guard InWindowModalStack.shared.isEmpty else {
+            return
+        }
+        dashboardStore.navigator.showArtifacts(of: sessionID)
         focusCoordinator.focusCurrentRegion()
     }
 

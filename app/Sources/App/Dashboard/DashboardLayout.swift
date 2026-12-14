@@ -23,6 +23,8 @@ enum DashboardLayout {
     /// How far a worker's frame stands in from the group panel's edge on the left and on the right, and the room the panel leaves under its last
     /// worker (a master's frame fills the panel's width and starts at its top). A worker's content is so `workerInset` further in than a master's.
     static var workerInset: CGFloat { CGFloat(DashboardPageGeometry.workerInset) }
+    /// The room under a card's last worker's frame: 10 (`DashboardPageGeometry.workerBottomGap`).
+    static var workerBottomGap: CGFloat { CGFloat(DashboardPageGeometry.workerBottomGap) }
     /// The empty gap between one group and the next, outside the lit group's panel: between the first row of a group and the group above it
     /// (so a lit panel stands `groupGap` clear of its neighbours, and the text of two unlit groups is `groupGap` + 2 x `rowPadding` apart).
     static let groupGap = Space.item
@@ -73,7 +75,7 @@ enum DashboardLayout {
     static let groupColumnWidth = CGFloat(DashboardPageGeometry.groupColumnWidth)
     static let groupColumnGap = CGFloat(DashboardPageGeometry.groupColumnGap)
     static let groupColumnSectionGap = Space.item
-    static let pullRequestLineHeight: CGFloat = 20
+    static let pullRequestLineHeight: CGFloat = 25
     static let pullRequestPadding = Space.row
     static let pullRequestIconSide = Space.item
     static let pullRequestIconGap = Space.row
@@ -158,6 +160,13 @@ enum DashboardLayout {
     static let groupArtifactRowHeight: CGFloat = 25
     static let groupArtifactIconColumn = artifactIconSide
     static let groupArtifactTextGap = Space.item
+    /// The `+N` (`DashboardMoreArtifacts`): a box `moreHeight` tall that stands over the artifacts' top edge, `moreRise` of it above that edge (in the strip the
+    /// master's row or the section gap leaves, `Space.item`) and the rest, its padding, over the first line's own top padding. Beside the cells of a grid the
+    /// gap between two is `groupArtifactCellGap`.
+    static let moreHeight = ControlHeight.chip
+    static let moreRise = Space.item
+    static let moreInset = Space.row
+    static let groupArtifactCellGap = CGFloat(DashboardArtifactGrid.columnGap)
 
     /// The Log's skeleton (shown while the cursor has not rested, and while a master's first conversation read is out): ghosts of the entries it
     /// will hold, in their own shapes. A chat's are an agent's three lines over its avatar and time, the user's bubble over its time and avatar,

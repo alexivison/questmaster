@@ -123,7 +123,7 @@ struct DashboardPullRequestLineView: View {
             checks
                 .padding(.leading, DashboardLayout.pullRequestChecksGap)
             Text(line.label)
-                .font(AppFonts.dashboardChat.swiftUI)
+                .font(AppFonts.dashboardItem.swiftUI)
                 .foregroundStyle(AppPalette.textBody.swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -153,7 +153,7 @@ struct DashboardPullRequestLineView: View {
         HStack(spacing: DashboardLayout.pullRequestChecksLabelGap) {
             icon((line.checks ?? .pending).icon)
             Text("CI")
-                .font(AppFonts.dashboardChat.swiftUI)
+                .font(AppFonts.dashboardItem.swiftUI)
                 .foregroundStyle(AppPalette.line.swiftUI)
                 .fixedSize()
         }

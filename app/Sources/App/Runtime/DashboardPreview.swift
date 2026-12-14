@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, moreHovered: Bool = false, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -277,7 +277,7 @@ extension RenderPreview {
             }
         }
         let pane = cursorEntry.map { entry -> DashboardPane in
-            // The Artifacts section: the group's artifacts for a master (six, so five show), a worker's own (two).
+            // The Artifacts section: the group's artifacts for a master (seven, so five show and the `+2` says the rest), a worker's own (two).
             func artifact(_ title: String, kind: String, day: String, missing: Bool = false) -> DashboardPaneArtifact {
                 DashboardPaneArtifact(
                     artifact: ArtifactReference(kind: kind, path: "/tmp/\(title).\(kind)", label: title, addedAt: "\(day)T09:00:00Z", missing: missing),
@@ -291,7 +291,7 @@ extension RenderPreview {
                 artifact("A title long enough that it has to be cut off at the pane's right edge and end in an ellipsis", kind: "html", day: "2026-04-02"),
                 artifact("Removed report", kind: "html", day: "2026-04-01", missing: true),
             ]
-            let artifacts = entry.row.kind == .master ? DashboardPaneArtifacts(rows: artifactRows, total: 6) : DashboardPaneArtifacts(rows: Array(artifactRows.prefix(2)), total: 2)
+            let artifacts = entry.row.kind == .master ? DashboardPaneArtifacts(rows: artifactRows, total: 7) : DashboardPaneArtifacts(rows: Array(artifactRows.prefix(2)), total: 2)
             let isMaster = entry.row.kind == .master
             let sends = pendingSends.enumerated().map {
                 DashboardPendingSend(id: $0.offset, text: pendingText($0.element), at: now.addingTimeInterval(-Double(pendingSends.count - $0.offset) * 20), state: $0.element)
@@ -328,7 +328,7 @@ extension RenderPreview {
         )
         let paneView = DashboardPaneView(
             pane: pane, store: figureStore, hasKeys: false, compose: composeBinding,
-            onOpenPullRequest: { _ in }
+            onOpenPullRequest: { _ in }, previewHoveredMore: moreHovered
         )
         // The list's width on a page of `pageWidth`, as the real page's layout makes it (the `.rows` part stands alone at 1547 wide).
         let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: Double(pageWidth))

@@ -20,6 +20,8 @@ public enum DashboardPageGeometry {
     /// A worker's row frame stands this far in from the group panel's edge on the left and on the right (the design's `Dashboard View (Master Focus)`:
     /// a worker's frame is 5 inside a master's, so its content is 5 further in on both sides). The group's panel also has this under its last worker.
     public static let workerInset = 5.0
+    /// The room under a card's last worker's frame (decided 2026-12-15; it was `workerInset`, 5, until then, the design draws 10).
+    public static let workerBottomGap = 10.0
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
     public static let logTimeColumn = 40.0
 
@@ -30,6 +32,20 @@ public enum DashboardPageGeometry {
     /// What the right column takes from a worker's frame row on its side: the gap, the column and its margin to the card's edge, less the `workerInset` the
     /// frame keeps from that edge already.
     static var groupColumnRoom: Double { groupColumnGap + groupColumnWidth + rowPadding - workerInset }
+
+    /// A line of the group's artifacts (`DashboardArtifactRow(shape: .group)`): its padding on each side, the icon's column, and the gap after the icon and
+    /// between the title, the project and the date.
+    public static let groupLinePadding = 5.0
+    public static let groupLineIcon = 15.0
+    public static let groupLineItemGap = 10.0
+    /// What a line holds besides its title and what follows it: the padding on both sides, the icon and the gap after it.
+    public static var groupLineFixed: Double { 2 * groupLinePadding + groupLineIcon + groupLineItemGap }
+
+    /// The width of the left column's content when it holds the artifacts (a card with no workers): the list less the card's padding at the left and, at
+    /// the right, either the padding (no right column) or the gap, the column and its margin.
+    public static func artifactGridWidth(listWidth: Double, hasRightColumn: Bool) -> Double {
+        listWidth - rowPadding - (hasRightColumn ? groupColumnGap + groupColumnWidth + rowPadding : rowPadding)
+    }
 
     /// The least a master's message and a worker's log text (after its time) keep, so they stay readable, and the least a master's title and
     /// project keep before its header's rule.

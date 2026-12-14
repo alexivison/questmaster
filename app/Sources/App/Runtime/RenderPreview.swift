@@ -44,6 +44,24 @@ enum RenderPreview {
             render(dashboardCardView(.twoWorkers, cursor: "qm-12345678-w2", shown: "qm-12345678-w1"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-worker-cursor.png")
             return true
         }
+        // The artifact cap: a card with no workers and 2, 4 and 7 artifacts (and pull requests), and with workers and 7. RENDER_ONLY=dashboard-artcap, RENDER_SCALE=2.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-artcap") == true {
+            for (name, workers, pulls, artifacts) in [
+                ("none-2", 0, 3, 2), ("none-4", 0, 3, 4), ("none-7", 0, 3, 7), ("none-7-nopr", 0, 0, 7), ("workers-7", 2, 3, 7), ("workers-7-nopr", 2, 0, 7), ("workers-4", 2, 3, 4),
+            ] {
+                render(dashboardCardView(workers: workers, pulls: pulls, artifacts: artifacts), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-artcap-\(name).png")
+            }
+            for (name, workers, pulls) in [("none-7-more", 0, 3), ("workers-7-more", 2, 3), ("workers-7-nopr-more", 2, 0)] {
+                render(dashboardCardView(workers: workers, pulls: pulls, artifacts: 7, hoveredMore: true), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-artcap-\(name).png")
+            }
+            let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
+            render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-artcap-pane-7.png")
+            render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, moreHovered: true, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-artcap-pane-7-more.png")
+            for (name, width) in [("none-7-w1002", 1002), ("none-7-w800", 800), ("none-7-nopr-w1002", 1002)] {
+                render(dashboardCardView(workers: 0, pulls: name.contains("nopr") ? 0 : 3, artifacts: 7, listWidth: CGFloat(width)), size: CGSize(width: width, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-artcap-\(name).png")
+            }
+            return true
+        }
         // The two marks on the list: the pane's session (lit group panel, `item` fill) and the keyboard cursor (the `line` outline).
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(where: { $0.hasPrefix("dashboard-marks") }) == true {
             let size = CGSize(width: 1547, height: 1500)

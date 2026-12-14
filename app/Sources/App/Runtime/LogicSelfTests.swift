@@ -378,6 +378,7 @@ enum LogicSelfTests {
         ("testWorkerChatTextLadder", testWorkerChatTextLadder),
         ("testDashboardOutlineStaysInItsOwnFrame", testDashboardOutlineStaysInItsOwnFrame),
         ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
+        ("testDashboardCardPlusNTakesTheClickAboveTheMastersRow", testDashboardCardPlusNTakesTheClickAboveTheMastersRow),
         ("testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused", testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
@@ -12909,6 +12910,57 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
         try clickAndExpectRowHears(x: 300, top: DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight / 2, "header line")
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
+    }
+
+    /// A card's `+N` stands over the strip above the artifacts, partly on the master row's own padding: a click there reaches the `+N` (it asks for the card's
+    /// master) and the master's row does not hear it. Through the real hosting view, as `testDashboardRowTakesClicks` does.
+    @MainActor
+    private static func testDashboardCardPlusNTakesTheClickAboveTheMastersRow() throws {
+        let group = RenderPreview.dashboardCardGroup(workers: 0, pulls: 3, artifacts: 7)
+        var rowClicks = 0
+        var shown: [String] = []
+        let size = CGSize(width: 1122, height: 300)
+        let view = DashboardGroupView(
+            group: group, cursorRow: nil, shownRow: nil, groupLit: false, areaFocused: true, listWidth: size.width,
+            onClick: { _, _ in rowClicks += 1 }, onShowArtifacts: { shown.append($0) }
+        )
+        final class FirstMouseHosting: NSHostingView<AnyView> {
+            override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        }
+        let hosting = FirstMouseHosting(rootView: AnyView(view.frame(width: size.width, height: size.height, alignment: .top)))
+        let window = HeadlessWindow(size: size)
+        window.actsAsKeyForMouse = true
+        let container = NSView(frame: NSRect(origin: .zero, size: size))
+        hosting.frame = container.bounds
+        container.addSubview(hosting)
+        window.contentView = container
+        window.show(key: true)
+        defer { window.close() }
+        try pumpOneMainRunLoopTurn()
+        // The `+N` ends at the grid's right edge: the card's padding, the left column (no workers, so the artifacts' grid, beside the pull requests).
+        let gridRight = DashboardLayout.rowPadding + CGFloat(DashboardPageGeometry.artifactGridWidth(listWidth: Double(size.width), hasRightColumn: true))
+        let x = gridRight - DashboardLayout.moreInset - 10
+        var hits: [CGFloat] = []
+        for top in stride(from: CGFloat(60), to: 160, by: 1) {
+            rowClicks = 0
+            shown = []
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: x, y: size.height - top), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ) else {
+                    throw TestFailure("could not create a mouse event")
+                }
+                window.sendEvent(event)
+                try pumpOneMainRunLoopTurn()
+            }
+            if shown == [group.id] {
+                try expect(rowClicks == 0, "a click that reaches the +N should not select the master row too, at \(top)")
+                hits.append(top)
+            }
+        }
+        try expect(hits.count >= Int(DashboardLayout.moreHeight) - 2, "the +N's box (\(DashboardLayout.moreHeight) tall) should take the clicks over its height, got \(hits.count) rows of pixels")
+        try expect(zip(hits, hits.dropFirst()).allSatisfy { $1 - $0 == 1 }, "and in one run of rows, got \(hits)")
     }
 
     /// A click into the Artifacts viewer's web view makes it the first responder. The page still takes the plain keys: Esc steps the column back
