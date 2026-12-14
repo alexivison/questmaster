@@ -89,12 +89,19 @@ private struct DashboardColumnSlot: ViewModifier {
 }
 
 extension View {
-    /// The column's panel comes and goes with the column's state: it slides in from its edge and fades in, and the slot clips it to the column's own
-    /// width, so it never shows past where it stands.
+    /// The column's panel comes and goes with the column's state: it slides in from its edge and fades in. The slot clips it to the column, widened
+    /// by the panel's shadow (`Elevation.modal.bleed`) above, below and at the leading side, so the shadow is not cut into a square in the
+    /// scooped corners, and at the trailing side by the page's inset only, so a sliding panel never shows past the window's edge.
     func dashboardColumnMotion() -> some View {
         ZStack(alignment: .topLeading) {
             modifier(DashboardColumnSlot())
         }
-        .clipped()
+        .mask {
+            Rectangle()
+                .padding(.top, -Elevation.modal.bleed)
+                .padding(.bottom, -Elevation.modal.bleed)
+                .padding(.leading, -Elevation.modal.bleed)
+                .padding(.trailing, -DashboardLayout.inset)
+        }
     }
 }
