@@ -212,7 +212,7 @@ struct DashboardRebuildTests {
         expect(texts().count == 3, "nothing ticked shows all three, got \(texts())")
         store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
         expect(texts() == ["pondering"], "Thinking ticked narrows the rows at once, got \(texts())")
-        store.clearActions()
+        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
         expect(texts().count == 3, "clearing the ticks widens them again, got \(texts())")
     }
 

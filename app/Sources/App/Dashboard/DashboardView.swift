@@ -463,22 +463,18 @@ struct DashboardPaneView: View {
     }
 }
 
-/// The page's bar over the sessions list (the pane keeps its own top). At the right the Worker Log's Action filter: `Log:` and its
-/// chip while something is ticked, then the funnel, which opens the dropdown. The ticks are the Worker Log's own, app-wide. The session tally that
-/// stood at its left is in the action bar header while the page shows (`ActionBarTally`).
+/// The page's bar over the sessions list. At the left the filter chips, one for each filter that is set (`Project: ...`, `Status: ...`, each value
+/// in its own colour, the x clearing that whole filter); at the right the funnel, which opens the Worker Log's Action dropdown. The Action ticks
+/// never show as a chip here. The session tally is in the action bar header while the page shows (`ActionBarTally`).
 struct DashboardSummaryBar: View {
     let store: DashboardStore
 
     var body: some View {
         HStack(spacing: DashboardLayout.summaryBarSpacing) {
-            Spacer(minLength: 0)
-            if let actions = store.actionSummary {
-                Text("Log:")
-                    .font(AppFonts.chat.swiftUI)
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
-                    .fixedSize()
-                WorkerLogChip(summary: actions, onClear: store.clearActions)
+            ForEach(store.filterChips) { chip in
+                DashboardFilterChipView(chip: chip, onClear: { clear(chip.kind) })
             }
+            Spacer(minLength: 0)
             ChromeIconButton(
                 glyph: .icon(.dockFilterFunnel),
                 accessibilityLabel: "Filter Worker Log",
@@ -489,6 +485,47 @@ struct DashboardSummaryBar: View {
         .dockTopBarIcons()
         .padding(.horizontal, DashboardLayout.rowPadding)
         .frame(height: DashboardLayout.summaryBarHeight)
+    }
+
+    private func clear(_ kind: DashboardFilterChip.Kind) {
+        switch kind {
+        case .project: store.clearProjectFilter()
+        case .status: store.clearStatusFilter()
+        }
+    }
+}
+
+/// One filter chip: `Project:` or `Status:`, the values each in its own colour with commas between, a divider and the x.
+struct DashboardFilterChipView: View {
+    let chip: DashboardFilterChip
+    let onClear: () -> Void
+
+    var body: some View {
+        ClearableChip(label: chip.label, accessibilityLabel: "Clear \(chip.kind.rawValue) filter", onClear: onClear) {
+            values
+                .font(AppFonts.chipValue.swiftUI)
+                .lineLimit(1)
+        }
+    }
+
+    private var values: Text {
+        var text = Text("")
+        for (index, value) in chip.values.enumerated() {
+            if index > 0 {
+                text = text + Text(", ").foregroundStyle(AppPalette.textMeta.swiftUI)
+            }
+            text = text + Text(value.text).foregroundStyle(color(for: value.tint).swiftUI)
+        }
+        return text
+    }
+
+    private func color(for tint: DashboardFilterChip.Tint) -> NSColor {
+        switch tint {
+        case .display(let name):
+            return AppPalette.displayColor(name).map(TrackerNameplateColor.barLightness) ?? AppPalette.textBody
+        case .status(let bucket):
+            return TrackerRenderer.color(for: bucket.representativeKind)
+        }
     }
 }
 

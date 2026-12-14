@@ -2,7 +2,7 @@
 
 The user sees this page as **Battle Report**: the View menu item (`Keymap.Command.toggleDashboard`) and the header switch's second segment. Code names stay Dashboard.
 
-A full-window page the user toggles to, for watching every master and its workers at once: a sidebar (Projects, Attention and Unrated Quests) at the
+A full-window page the user toggles to, for watching every master and its workers at once: a sidebar (Project, Status, Attention and Unrated Quests) at the
 left, a list of groups beside it and a detail pane at the right. Not a region: the page keeps its own keyboard state (below).
 
 - **Toggle.** The header's page switch (Terminal | Battle Report, leading end, after the tracker toggle; `dock-and-action-bar.md`) and `Keymap.Command.toggleDashboard` (⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no other ⇧⌘B in `Keymap` or the
@@ -86,11 +86,11 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 
   | Where | Key | Does |
   |---|---|---|
-  | sidebar | j / k (and the arrows) | next / previous stop, the projects, the Attention rows then the Unrated Quests rows as one list, wrapping at the ends |
+  | sidebar | j / k (and the arrows) | next / previous stop, the projects, the four Status rows, the Attention rows then the Unrated Quests rows as one list, wrapping at the ends |
   | | `gg`, `G` | first / last stop |
-  | | Space | a project: toggle it in or out of the project filter (the active rows are the set; decided 2026-12-14). Nothing on an Attention or an Unrated Quests row |
-  | | Return (keypad Enter) | a project: nothing. An Attention row: jump to its master, as Return on a list row does. An Unrated Quests row: open that quest's edit form (`editQuest`) |
-  | | Esc | clears the whole project filter (every project in the set) if one is set; with none, leaves the page |
+  | | Space | a project: toggle it in or out of the project filter (the active rows are the set; decided 2026-12-14). A Status row: toggle it in or out of the status filter. Nothing on an Attention or an Unrated Quests row |
+  | | Return (keypad Enter) | a project or a Status row: nothing. An Attention row: jump to its master, as Return on a list row does. An Unrated Quests row: open that quest's edit form (`editQuest`) |
+  | | Esc | clears both filters (every project and every status in the sets) if either is set; with none, leaves the page |
   | | l, h | nothing (sideways between areas is ⇧⌘H / ⇧⌘L only; ⇧⌘L from an Attention row selects its master's row first and shows it, so the list and the pane both move to it) |
   | list, on a master | j / k (and the arrows) | next / previous master, skipping the workers, wrapping at the ends |
   | | `gg`, `G` | first / last master |
@@ -364,13 +364,17 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (a click, a store call) takes the id and resolves it with `DashboardStore.session(for:)` at use time.
 - **Geometry** is `DashboardLayout`; pieces in `DashboardPieces.swift`. The design frames are the v6 set (full view, master and worker items,
   master and worker detail views); the visuals are still being polished, so change numbers in `DashboardLayout` only.
-- **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). It holds only the Action filter, at the right
-  (below). The session tally that stood at its left (`N sessions`, then `[State](count)` for each status with at least one, in the tracker's state colours
+- **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). At the left the **filter chips**, one for each
+  filter that is set (v6 design, 2026-12-14): `Project: Dotfiles, Questmaster` and `Status: Blocked, Working, Done, Idle`, each a `ClearableChip`
+  (`DashboardFilterChipView`) whose values take their own colours (a project's bar colour, a status's colour; Core `DashboardFilterChip`, from
+  `DashboardStore.filterChips`), the project values in the sidebar's order and the status values in the Status section's (not the order they were
+  ticked). A chip shows only while its filter is set; with none the bar holds only the funnel at the right (below). The chip's x clears that whole filter
+  (`clearProjectFilter`, `clearStatusFilter`) and has the shared chip's hover. The Action ticks never show as a chip here, and there is no `Log:`
+  label. The session tally (`N sessions`, then `[State](count)` for each status with at least one, in the tracker's state colours
   (`TrackerRenderer.color(for:)`) and a fixed order: Working, Done, Blocked, Needs input, Error, Idle, Stopped; `DashboardSummary`, Core, counts by
-  `TrackerStatusClassifier` kind) moved into the action bar header, where it shows while the page does (decided 2026-12-14; `dock-and-action-bar.md`,
+  `TrackerStatusClassifier` kind) is in the action bar header, where it shows while the page does (decided 2026-12-14; `dock-and-action-bar.md`,
   `HeaderTally`). No title text.
-- **Action filter.** The Worker Log's own control on the page: at the right of the summary bar, at the list's right end, its
-  chip (`WorkerLogChip`, "Action:" and the ticked names, its x clears) and the funnel (`ChromeIconButton`, `dockFilterFunnel`), which opens
+- **Action filter.** The Worker Log's own control on the page: at the right of the summary bar, at the list's right end, the funnel (`ChromeIconButton`, `dockFilterFunnel`), which opens
   the Worker Log's dropdown (`WorkerLogFilterPanel`) at the column's right end; a click elsewhere or leaving the page closes it. The ticks are the
   Worker Log's app-wide ones: `DashboardStore` holds the app's `WorkerChatStore` (`appLog`) and ticks through
   `WorkerChatStore.toggleAction(_:)` (no master need be attached), so a tick here shows in the Worker Log and the other way round. The
@@ -391,25 +395,31 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   not asked again until the page opens, and the latest message is read instead, as before. The latest message is read only then, or for a row with no
   conversation yet.
 - **Sidebar** (`DashboardSidebarView` in `DashboardSidebarView.swift`; Core `DashboardSidebar`, `DashboardStore.sidebar`). A 240 wide (narrowed from 320 on 2026-12-09 with the pane's widening; the list's width is unchanged, so the 1400 rule holds)
-  column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Three sections (Attention and Unrated Quests only while they have rows) under the
+  column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Four sections (Attention and Unrated Quests only while they have rows) under the
   pane's section header (`DashboardSectionHeader`: title, rule, count at the right in `line`; the sidebar's titles are `textBody` through its `titleColor`, the pane's `textSelected`; v6 design, 2026-12-14), 10 apart in a plain `VStack` in a `ListScrollView` (never lazy), rows on
   the `panel` fill with the shared looks on top (the cursor's outline only while the sidebar has the keys, the hover outline under the
   pointer).
-  - *Projects*: one row per listed (non-hidden) project **that has a live master** in Settings' order (`TrackerSnapshot.projects`; decided 2026-12-14, a project with none is left out, and with none at all the section is left out, header and all: `DashboardSidebar.showsProjects`), 30 high: a short bar in the
+  - *Project* (the header reads `Project`, not `Projects`; v6 design, 2026-12-14): one row per listed (non-hidden) project **that has a live master** in Settings' order (`TrackerSnapshot.projects`; decided 2026-12-14, a project with none is left out, and with none at all the section is left out, header and all: `DashboardSidebar.showsProjects`), 30 high: a short bar in the
     project's colour (`TrackerNameplateColor.barLightness`), its name (`textSelected`, the active filter's row bold), and at the right the live masters it holds in `textMeta` (not workers, shells or
     stopped masters; `DashboardSidebar.make`). The count in the header is the number of projects shown. The rows are **filters** (decided
     2026-12-09, replacing a route to the project's Settings page): a click, or Return with the keys on it, toggles that project in or out of a set
     (decided 2026-12-14, it was one project at a time): click A and only A's masters and their workers show, then B and A's and B's show, then A again and only B's; taking
     the last project out clears the filter, so every session shows. Esc with the keys on the sidebar clears the whole set. The
-    state is `DashboardStore.projectFilter`, a `Set` of project ids (Core, in memory, not saved; empty is no filter); the page (`DashboardPage.filtered(toProjects:)`), so the summary bar, the navigator's rows and the pane's
+    state is `DashboardStore.projectFilter`, a `Set` of project ids (Core, in memory, not saved; empty is no filter); the page (`DashboardPage.filtered(toProjects:)`), so the navigator's rows and the pane's
     workers all follow it. A cursor whose row the filter drops lands on the filtered list's first row (not the attached session's); when the session the pane shows was dropped too, the pane shows the cursor's row;
     an empty result is the list's empty icon. The filter clears when the sidebar hides (the list is never filtered invisibly); a project that leaves the
     listed ones (hidden, deleted, or its last live master gone) drops out of the set, and the set clears if that leaves it empty. Every active row is the shared lasting selection (`DashboardLook.sidebarRow`, `RowLook.selected`: the `item`
     fill and bold `textSelected`); the sidebar cursor is the shell rows' (`ShellRowStyle`): a 1pt `controlBorder` outline inside the row, its fill and
-    text unchanged (`RowLook.shellCursor`), and on the active row both (`shellSelectedCursor`). Attention rows' cursor is the same outline. Attention is never filtered; the Unrated Quests are.
+    text unchanged (`RowLook.shellCursor`), and on the active row both (`shellSelectedCursor`). Attention rows' cursor is the same outline. Attention is never filtered; the Unrated Quests follow the project filter.
+  - *Status* (v6 design, 2026-12-14; `DashboardStatusRowView`, Core `DashboardStatusFilter.swift`): between Project and Attention, a header with a rule and **no count**, then the four rows Blocked, Working, Done, Idle,
+    always all four, even at count 0 (as the design draws them), 30 high like a project's: the status in brackets (`DashboardBracketTag`) in its colour (`TrackerRenderer.color(for:)`; Idle's is the dim one) and the sessions in it at the right in `textMeta`. The tracker's seven statuses fold into the four
+    (`DashboardStatusBucket.bucket(of:)`): **Needs input and Error are Blocked**, a compacting session is Working (compacting overlays the state, it is no status), and a stopped session is in no bucket, so it shows with no status filter and goes once one is set. **The counts are sessions, masters and
+    workers, within the project filter** (`DashboardModel.statusCounts`) and never narrowed by the status filter itself, so a ticked status leaves the others' counts as they were. The rows are a **multi-toggle filter** as the projects are:
+    a click, or Space with the keys on it (Return does nothing), toggles the status in or out of `DashboardStore.statusFilter`, which combines with the project filter (both must hold). **A group stays when its master or any of its workers matches** (`DashboardPage.filtered(toStatuses:)`): the master always shows as the group's
+    header, and under it only the matching workers (the header's worker count and the pane's pull requests are those of the rows shown). Esc with the keys on the sidebar clears both filters, and a hidden sidebar clears both. The active rows are the lasting selection like a project's.
   - *Attention*: the `NeedsYou` items, 50 high: the master's small class portrait (`SessionPortraitDisc`, 30) with a 1.5 ring drawn on its edge, coloured
-    by kind (`AppPalette.needsYou`: the Blocked red, the gold of Working for low health), its title, and the reason under it as a
-    `DashboardBracketTag` (`[Blocked]`, `[Low Health]`; the list's state tags are the same component). A master both blocked and low is one
+    by kind (`AppPalette.needsYou`: the Blocked red, the Needs input blue, the Error orange, the gold of Working for low health), its title, and the reason under it as a
+    `DashboardBracketTag` (`[Blocked]`, `[Needs Input]`, `[Error]`, `[Low Health]`; the list's state tags are the same component). The items are the live masters in those statuses (blocked, needing input, error: longest-waiting first within each, in that order) and then the low-health ones; a master both blocked and low is one
     row, `[Blocked]`. A click selects the master in the list and the pane (`DashboardNavigator.clickSidebar` → `click`), a double click jumps. With
     nothing to show the section is left out, header and all (`DashboardSidebar.showsAttention`; decided 2026-12-11, it drew one `EmptyState` icon).
   - *Unrated Quests* (v6 design; `DashboardQuestRowView`, Core `DashboardSidebar.unrated`): the quests with **no size and no type** (`QuestItem.size` empty and `types` empty; decided 2026-12-11), under the same section header, its count the total. Rows like the project rows (30 high, panel fill): the quest scroll (`AppIcon.questLogScroll`, 15 in a 12 column) in the quest's project colour as the project bar draws it (none listed: `textBody`), its title (`textSelected`) as the Quest Log shows it (`QuestLogPage.title`, one line cut at the tail) and its age at the right in `textMeta`, one unit (`DashboardQuestAge`: `1w`, `5d`, `3h`, `40m`). Oldest created first (as the mock orders them), at most `DashboardSidebar.unratedLimit` (10) rows. Left out, header and all, when there is none (`showsUnrated`; decided 2026-12-11). **It follows the project filter** (the filtered list shows the unrated quests of every project in the set, their union, the count too; `DashboardStore.refreshSidebar` re-derives it when the filter changes, as a sync does). The rows are the last stops of the sidebar's keys (`DashboardSidebarStop.quest`); a click or Return gives `DashboardKeyAction.editQuest` (decided 2026-12-14; it opened the Quest Log), and the app opens that quest's edit form (`AppDelegate.editQuest`, the one the Quest Log's edit key uses) as a sheet in the in-window modal stack: the Battle Report stays open underneath, and closing the sheet lands back on it. Hover and cursor are the sidebar rows' (the outline).
@@ -418,19 +428,18 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   - *Redraws*: `DashboardSidebarView` is `Equatable` (the store and navigation by identity) and reads the store itself, so the page's other
     changes do not redraw it and its changes do not redraw the list's rows. `DashboardStore.sidebar` is assigned only when it changed.
 - **Needs You** (the Attention section's logic: `NeedsYou.items(sessions:)` in `DashboardNeedsYou.swift`, Core, and
-  `DashboardStore.needsYou`). The live masters whose next move is the user's. Decided 2026-12-09: two kinds only, **blocked**
-  and **low health**, no PRs, CI or unread replies (sessions handle those and stop if they cannot). Masters only: a blocked worker is its
+  `DashboardStore.needsYou`). The live masters whose next move is the user's. Decided 2026-12-09: **blocked** and **low health**; 2026-12-14 the user added **needs input** and **error** (the v6 status filter folds both into Blocked, and Attention marks them apart), no PRs, CI or unread replies (sessions handle those and stop if they cannot). Masters only: a blocked worker is its
   master's job (the worker-attention alert reaches the master), so workers and shells never appear; a stopped or exited master does not
-  either. *Blocked* is the tracker's Blocked status (`TrackerStatusClassifier`). *Low health* is 80% or more of the budget spent
+  either. *Blocked*, *needs input* and *error* are the tracker's own statuses (`TrackerStatusClassifier`). *Low health* is 80% or more of the budget spent
   (`NeedsYou.lowHealthSpent`, one constant, not a Setting yet), judged by the plate's own pips (`TrackerHealthPips.filled(score:)`, the
   score 1 fresh to 0 hand off): the last two of the ten pips or fewer left. No score, no item. Nothing is stored or dismissed: an item
   goes when its condition does.
-  - **One item per master.** `NeedsYouItem` is `{sessionID, kind: blocked | lowHealth, since: Date?, healthRemaining: Double?}`. A master
-    both blocked and low is one item: `kind` blocked (the main reason), with `healthRemaining` set so the row shows both;
+  - **One item per master.** `NeedsYouItem` is `{sessionID, kind: blocked | needsInput | error | lowHealth, since: Date?, healthRemaining: Double?}`. A master
+    both blocked (or needing input, or in error) and low is one item: `kind` the status (the main reason), with `healthRemaining` set so the row shows both;
     `healthRemaining` is set for every low-health master and nil otherwise.
-  - **`since`.** Blocked: the row's `elapsed_since`, which the daemon sets to the last recorded event while the state is not working, so it is
-    when the block began unless the session recorded something since (the wire row has no `blocked_since`). Low health: nil, since the score is
+  - **`since`.** Blocked, needing input and error: the row's `elapsed_since`, which the daemon sets to the last recorded event while the state is not working, so it is
+    when the wait began unless the session recorded something since (the wire row has no `blocked_since`). Low health: nil, since the score is
     recomputed at each snapshot and the crossing is not recorded.
-  - **Order.** Blocked before low health; blocked longest-waiting first (no time last); low health least left first; ties by session id.
+  - **Order.** Blocked, then needs input, then error, then low health; each of the first three longest-waiting first (no time last); low health least left first; ties by session id.
   - **Store.** `DashboardStore.sync` derives the list on every runtime update (hidden page too) and assigns it only when it changed, so a view
     of it redraws on a real change and the rows, which read `page`, do not.

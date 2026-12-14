@@ -57,6 +57,51 @@ struct DashboardProjectRowView: View, Equatable {
     }
 }
 
+/// A Status row: the status in brackets in its colour (Idle's is the dim one) and how many sessions are in it at the right, drawn as a project's row
+/// is. A ticked status is the lasting selection (the bold), like an active project.
+struct DashboardStatusRowView: View, Equatable {
+    let row: DashboardStatusRow
+    let isActive: Bool
+    let isCursor: Bool
+    let areaFocused: Bool
+    var previewHovered = false
+    let onClick: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.row == rhs.row && lhs.isActive == rhs.isActive && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused
+            && lhs.previewHovered == rhs.previewHovered
+    }
+
+    private var look: RowLook { DashboardLook.sidebarRow(isActive: isActive, isCursor: isCursor, areaFocused: areaFocused) }
+
+    var body: some View {
+        HStack(spacing: Space.item) {
+            DashboardBracketTag(
+                label: row.bucket.label, color: TrackerRenderer.color(for: row.bucket.representativeKind),
+                font: look.bold ? AppFonts.chatName : AppFonts.chat
+            )
+            Spacer(minLength: 0)
+            Text("\(row.count)")
+                .font(AppFonts.chat.swiftUI)
+                .foregroundStyle(AppPalette.textMeta.swiftUI)
+                .fixedSize()
+        }
+        .padding(.horizontal, Space.item)
+        .frame(height: DashboardLayout.projectRowHeight)
+        .frame(maxWidth: .infinity)
+        .background {
+            DashboardSidebarRowSurface(look: look, previewHovered: previewHovered)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onClick)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(row.bucket.label), \(row.count)")
+        .accessibilityValue(isActive ? "Filtering the list" : "")
+        .accessibilityHint("Show only sessions with this status")
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
 /// An Attention row: the master's small class portrait with a ring on its edge coloured by why it is here, its title, and the reason as a state tag under
 /// it. A click selects the master in the list and the pane; a double click jumps to it.
 struct DashboardAttentionRowView: View, Equatable {
@@ -182,7 +227,7 @@ private struct DashboardSidebarRowSurface: View {
     }
 }
 
-/// The sidebar: Projects (every listed project, in Settings' order, with its live masters), Attention (the masters that are blocked or low
+/// The sidebar: Project (every listed project, in Settings' order, with its live masters), Status (the four buckets with their sessions), Attention (the masters that are blocked, need input, failed or are low
 /// on health) and Unrated Quests (the oldest quests with no size and no type), each under the section header the pane uses. It reads the store itself and is never redrawn for the page's other changes
 /// (`==` says it is unchanged), so the list's rows are not touched by it.
 struct DashboardSidebarView: View, Equatable {
@@ -201,11 +246,12 @@ struct DashboardSidebarView: View, Equatable {
         let focused = navigator.hasKeys(.sidebar, modalDrawn: navigation.isModalDrawn)
         let cursor = focused ? navigator.sidebarCursor : nil
         let filter = store.projectFilter
+        let statusFilter = store.statusFilter
         ScrollViewReader { proxy in
             ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
                 VStack(alignment: .leading, spacing: DashboardLayout.sidebarSpacing) {
                     if sidebar.showsProjects {
-                        DashboardSectionHeader(title: "Projects", trailing: "\(sidebar.projects.count)", titleColor: AppPalette.textBody)
+                        DashboardSectionHeader(title: "Project", trailing: "\(sidebar.projects.count)", titleColor: AppPalette.textBody)
                     }
                     ForEach(sidebar.projects) { row in
                         DashboardProjectRowView(
@@ -214,6 +260,15 @@ struct DashboardSidebarView: View, Equatable {
                         )
                         .equatable()
                         .id(DashboardSidebarStop.project(row.id))
+                    }
+                    DashboardSectionHeader(title: "Status", titleColor: AppPalette.textBody)
+                    ForEach(sidebar.statuses) { row in
+                        DashboardStatusRowView(
+                            row: row, isActive: statusFilter.contains(row.bucket), isCursor: cursor == .status(row.bucket), areaFocused: focused,
+                            onClick: { click(.status(row.bucket), count: 1) }
+                        )
+                        .equatable()
+                        .id(DashboardSidebarStop.status(row.bucket))
                     }
                     if sidebar.showsAttention {
                         DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)", titleColor: AppPalette.textBody)
