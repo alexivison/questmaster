@@ -103,7 +103,11 @@ final class PageFlightRig {
     }
 
     var overlayLayerCount: Int {
-        split.subviews.compactMap { $0 as? PageFlightOverlayView }.first?.layer?.sublayers?.count ?? 0
+        overlayLayers.count
+    }
+
+    var overlayLayers: [CALayer] {
+        split.subviews.compactMap { $0 as? PageFlightOverlayView }.first?.layer?.sublayers ?? []
     }
 }
 #endif

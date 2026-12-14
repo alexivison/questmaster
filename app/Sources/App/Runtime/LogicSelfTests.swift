@@ -389,6 +389,8 @@ enum LogicSelfTests {
         ("testPageFlightOpensAsAFadeThenFliesAndLandsInTheFinalState", testPageFlightOpensAsAFadeThenFliesAndLandsInTheFinalState),
         ("testPageFlightCutShortLandsAtOnceAndASecondToggleReverses", testPageFlightCutShortLandsAtOnceAndASecondToggleReverses),
         ("testPageFlightSkipsUnderReduceMotion", testPageFlightSkipsUnderReduceMotion),
+        ("testPageFlightUnlitBoxesStayClearOnceTheirRunEnds", testPageFlightUnlitBoxesStayClearOnceTheirRunEnds),
+        ("testPageFlightFadesLeaveNothingOnTheLayersOnceLanded", testPageFlightFadesLeaveNothingOnTheLayersOnceLanded),
         ("testPageFlightFramesComeFromTheProbesAndLandOnTheirParts", testPageFlightFramesComeFromTheProbesAndLandOnTheirParts),
         ("testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons", testDockTopBarClicksEndTheLogFilterExceptOnItsOwnButtons),
         ("testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView", testWorkerLogFilterScrollsPastItsMaxHeightAndKeepsTheCursorInView),
@@ -13177,6 +13179,52 @@ enum LogicSelfTests {
         try expect(!legs.isEmpty, "some sessions fly")
         try expect(legs.allSatisfy { $0.boxTo.contains($0.portraitTo) && $0.boxFrom.contains($0.portraitFrom) }, "each leg's portrait lands and starts inside its box")
         try expect(legs.map(\.order) == Array(0..<legs.count), "the stagger runs in list order")
+    }
+
+    /// A leg's animation group goes when its own run ends, up to the stagger's span before the flight lands, so the box's model must already hold the
+    /// end state: an unlit row's box stays clear (it must not pop back opaque before the landing fade), the others stay drawn.
+    @MainActor
+    private static func testPageFlightUnlitBoxesStayClearOnceTheirRunEnds() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the first open lands")
+        rig.split.show(.terminal)
+        try expect(rig.pump(until: { rig.dashboard.isHidden }), "the close lands")
+        rig.sync(visible: false)
+
+        rig.split.show(.dashboard)
+        let boxes = rig.overlayLayers.filter { $0.borderWidth > 0 }
+        try expect(!boxes.isEmpty, "a flight is running with boxes")
+        try expect(boxes.contains { $0.opacity == 0 }, "an unlit row's box holds clear in its model")
+        try expect(boxes.contains { $0.opacity == 1 }, "the lit group's boxes stay drawn")
+        try expect(boxes.allSatisfy { $0.animation(forKey: "flight") != nil }, "every box is flying")
+        rig.split.cutTransitionShort()
+
+        // Closing, boxes form from clear and end drawn.
+        rig.split.show(.terminal)
+        let closing = rig.overlayLayers.filter { $0.borderWidth > 0 }
+        try expect(!closing.isEmpty && closing.allSatisfy { $0.opacity == 1 }, "leaving, every box ends drawn")
+        rig.split.cutTransitionShort()
+    }
+
+    /// A fade whose model alpha already is its end is not held past its run: after a landing nothing is left on a pane's layer to mask its own alpha
+    /// changes (hiding and showing the tracker fades on its own again).
+    @MainActor
+    private static func testPageFlightFadesLeaveNothingOnTheLayersOnceLanded() throws {
+        let rig = try PageFlightRig()
+        defer { rig.shutdown() }
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden }), "the first open lands")
+        rig.split.show(.terminal)
+        try expect(rig.pump(until: { rig.dashboard.isHidden }), "the close lands")
+        rig.sync(visible: false)
+        try expect(rig.pump(until: { rig.overlayLayerCount == 0 && rig.tracker.layer?.animation(forKey: PageFade.key) == nil }, timeout: 3), "the tracker's fade is gone once it ends")
+        rig.split.show(.dashboard)
+        try expect(rig.pump(until: { rig.tracker.isHidden && rig.overlayLayerCount == 0 }), "the open lands")
+        rig.pump(seconds: 0.3)
+        try expect(rig.dashboard.layer?.animation(forKey: PageFade.key) == nil, "the page's arriving fade is gone")
+        try expect(rig.tracker.layer?.animation(forKey: PageFade.key) == nil && rig.terminal.layer?.animation(forKey: PageFade.key) == nil, "and the panes that left hold nothing after the landing")
     }
 
     /// Under Reduce Motion a switch is an instant swap: no layers, the final state at once, the hooks in the order they always had.

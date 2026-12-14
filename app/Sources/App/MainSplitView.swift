@@ -234,7 +234,7 @@ final class MainSplitView: NSView {
         let arriving: [NSView] = opening ? [dashboard] : panes.filter { !$0.isHidden && ($0 !== tracker || style != .flight) }
         bridge.state.held = opening ? Set(legs.map(\.id)) : []
         for view in leaving + arriving { view.alphaValue = 1 }
-        leaving.forEach { PageFade.run($0, from: 1, to: 0, step: fast) }
+        leaving.forEach { PageFade.run($0, from: 1, to: 0, step: fast, holdingEnd: true) }
         arriving.forEach { PageFade.run($0, from: 0, to: 1, step: fast) }
         bridge.state.slide(present: opening)
         transition.tookOff()

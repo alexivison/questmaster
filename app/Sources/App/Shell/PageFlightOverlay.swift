@@ -107,10 +107,15 @@ final class PageFlightOverlayView: NSView {
             Self.basic("backgroundColor", from: from.fill, to: to.fill),
             Self.basic("borderColor", from: from.border, to: to.border),
         ]
+        // The group is removed when its run ends, and a leg ends up to the stagger's span before the flight lands, so the model holds the end state:
+        // a box that dissolves on arrival stays clear, one that formed on departure stays drawn.
         switch leg.edge {
         case .steady: break
-        case .dissolvesOnArrival: animations.append(Self.dissolve(values: [1, 1, 0]))
-        case .formsOnDeparture: animations.append(Self.dissolve(values: [0, 1, 1]))
+        case .dissolvesOnArrival:
+            animations.append(Self.dissolve(values: [1, 1, 0]))
+            box.opacity = 0
+        case .formsOnDeparture:
+            animations.append(Self.dissolve(values: [0, 1, 1]))
         }
         box.add(Self.group(animations, begin: begin, duration: duration), forKey: "flight")
         return box
@@ -180,15 +185,17 @@ final class PageFlightOverlayView: NSView {
 enum PageFade {
     static let key = "pageFade"
 
-    /// Fades `view`'s layer from `from` to `to` over `step`, holding both ends; the model alpha is the caller's.
-    static func run(_ view: NSView?, from: Float, to: Float, step: MotionStep) {
+    /// Fades `view`'s layer from `from` to `to` over `step`, holding the start before it begins. The model alpha is the caller's. With `holdingEnd` the
+    /// end value stays on the layer until `remove(from:)`, for a fade whose model alpha is not its end (a page leaving, hidden at the landing). Without
+    /// it the animation goes when it ends, for one whose model alpha already is its end, so it cannot mask the layer's own alpha changes later.
+    static func run(_ view: NSView?, from: Float, to: Float, step: MotionStep, holdingEnd: Bool = false) {
         guard let layer = view?.layer, Motion.duration(step) > 0 else { return }
         let animation = CABasicAnimation(keyPath: "opacity")
         animation.fromValue = from
         animation.toValue = to
         animation.duration = Motion.duration(step)
-        animation.fillMode = .both
-        animation.isRemovedOnCompletion = false
+        animation.fillMode = holdingEnd ? .both : .backwards
+        animation.isRemovedOnCompletion = !holdingEnd
         animation.timingFunction = Motion.timingFunction
         layer.add(animation, forKey: key)
     }
