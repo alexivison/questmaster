@@ -232,6 +232,9 @@ struct TrackerRootView: View {
     /// up when the page shows again (`runtimeChanged`).
     private let page: PageVisibility
 
+    /// Where the plates stand, for the page flight; nothing for a tracker built outside the shell.
+    var plateRegistry: TrackerPlateRegistry?
+
     private let keyboardBridge: TrackerKeyboardBridge?
     @ObservedObject private var newSessionPresenter: NewSessionSheetPresenter
     @ObservedObject private var destructiveConfirmationPresenter: DestructiveConfirmationPresenter
@@ -288,6 +291,7 @@ struct TrackerRootView: View {
         // Under the full-size-content titlebar, the safe area would lower the Tracker relative to the action bar.
         .ignoresSafeArea()
         .environment(\.pageVisibility, page)
+        .environment(\.trackerPlateRegistry, plateRegistry)
         .background(TrackerKeyboardHandlerUpdater(
             bridge: keyboardBridge,
             onKeyDown: { handleKeyDown($0) },
@@ -1595,6 +1599,7 @@ private struct TrackerSessionRowContent: View {
     let workers: [TrackerRenderedSession]
     let cast: TrackerSessionRow.CastRowState
 
+    @Environment(\.trackerPlateRegistry) private var plateRegistry
     private typealias Plate = TrackerMasterPlate
     private var session: TrackerSession { rendered.session }
     private var showsCircles: Bool { !workers.isEmpty }
@@ -1626,6 +1631,7 @@ private struct TrackerSessionRowContent: View {
             }
             if showsCircles {
                 TrackerWorkerSummaryRow(workers: workers)
+                    .background(TrackerPlateProbe(key: TrackerPlateRegistry.circlesKey(session.id), registry: plateRegistry))
                     .offset(x: Plate.circlesX, y: Plate.circlesY + castExtra)
             }
         }
@@ -1656,6 +1662,7 @@ private struct TrackerSessionRow: View, Equatable {
     var onSelect: (String) -> Void
     var onActivate: (TrackerSession) -> Void
     var onEditSession: (TrackerSession) -> Void
+    @Environment(\.trackerPlateRegistry) private var plateRegistry
 
     /// The cast row's state: what it shows, whether the row has opened for it, and whether the bar has faded in.
     struct CastRowState {
@@ -1744,6 +1751,7 @@ private struct TrackerSessionRow: View, Equatable {
                 onEditSession(session)
             }
         }
+        .background(TrackerPlateProbe(key: rendered.session.id, registry: plateRegistry))
         .id(session.id)
     }
 

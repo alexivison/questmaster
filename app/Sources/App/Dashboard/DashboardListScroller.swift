@@ -53,6 +53,18 @@ final class DashboardListScroller {
         return (Self.top(of: a, in: scroll) - origin, Self.top(of: b, in: scroll) + b.bounds.height - origin, scroll.contentView.bounds.height)
     }
 
+    /// The rows' frames in `view`'s coordinates, for the page flight: each row's probe, which covers the row's content and the panel's padding round it.
+    func rowFrames(in view: NSView) -> [String: CGRect] {
+        probes.compactMapValues { probe in
+            probe.window == nil ? nil : probe.convert(probe.bounds, to: view)
+        }
+    }
+
+    /// The list's visible rectangle in `view`'s coordinates, nil while no row is laid out.
+    func viewport(in view: NSView) -> CGRect? {
+        probes.values.lazy.compactMap(\.enclosingScrollView).first.map { $0.convert($0.bounds, to: view) }
+    }
+
     func register(_ probe: DashboardRowProbeView) {
         probes[probe.rowID] = probe
         if let scroll = probe.enclosingScrollView {

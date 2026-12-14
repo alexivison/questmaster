@@ -111,6 +111,11 @@ final class ShellFocusCoordinator {
         }
     }
 
+    /// A running page switch lands in its final state at once (a switch of session cuts it short).
+    func cutTransitionShort() {
+        splitView()?.cutTransitionShort()
+    }
+
     func applyNavigationState(animateDockVisibility: Bool = true) {
         splitView()?.isZenMode = navigation.isZenMode
         splitView()?.show(navigation.isDashboardMode ? .dashboard : .terminal)

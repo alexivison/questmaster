@@ -58,6 +58,16 @@ final class MainSplitView: NSView {
     private var currentDockWidth: CGFloat = 0
     private var isAnimatingCanonicalLayout = false
     private var layoutAnimationGeneration = 0
+    /// The page switch's layers: above the panes and the Battle Report, under the header.
+    private let flightOverlay = PageFlightOverlayView()
+    /// What a flight reads from the two pages. Without it (a fixture, a render) a page switch is immediate.
+    var flightBridge: PageFlightBridge?
+    /// Brings the Battle Report's data up to date once it is about to show, before its row frames are read.
+    var onDashboardWillShow: (() -> Void)?
+    private var transition = PageTransition()
+    /// The switch that is running between takeoff and landing, with the window size it was planned for.
+    private var running: (size: CGSize, target: ShellPage, hasLayers: Bool)?
+    private var landingToken = 0
     var onDockFractionCommitted: ((Double) -> Void)?
     /// Reports the terminal surface's current cell size so the canonical layout can snap the
     /// terminal pane to whole columns/rows — `nil`, or `.unavailable`, before any surface has
@@ -83,6 +93,7 @@ final class MainSplitView: NSView {
             guard isZenMode != oldValue else {
                 return
             }
+            cutTransitionShort()
             applyCanonicalLayout()
         }
     }
@@ -106,12 +117,141 @@ final class MainSplitView: NSView {
 
     /// Shows a page: the Dashboard covers the layout (the tracker and the dock hide, the terminal pane hides under it, the
     /// header takes the full width); the terminal page puts the panes back as they were. The panes keep their own frames in
-    /// both, so the terminal is never resized by a switch. Today the switch is immediate; a transition would run between
-    /// `onTerminalWillShow` and `onTerminalDidHide`.
+    /// both, so the terminal is never resized by a switch.
+    ///
+    /// With a `flightBridge` the switch is a transition (`PageTransition` decides how it plays): the plates become rows and the rows
+    /// become plates, or the pages fade (the first open after launch, and a switch with no session to fly), or, under Reduce Motion,
+    /// nothing animates. It runs in two phases. Prepare: the page that is coming is laid out under the one that is leaving (the
+    /// frames of both are read, and nothing is hidden yet). Takeoff and landing: the layers fly and the pages fade, and only when
+    /// they land are the panes that left hidden (`onTerminalDidHide` runs then, not before) and the layers removed. Closing,
+    /// `onTerminalWillShow` runs first, so the terminal has drawn by the time it fades in. A request while one runs lands it first.
     func show(_ page: ShellPage) {
-        guard page != currentPage else {
+        switch transition.request(page, shown: transition.target ?? currentPage, reduceMotion: Motion.reducesMotion()) {
+        case .ignored:
+            return
+        case .start(let style):
+            begin(page, style: style)
+        case .landThenStart(let style):
+            cutTransitionShort()
+            begin(page, style: style)
+        }
+    }
+
+    /// Lands a running switch in its final state at once: Esc, a second toggle, a resize, a switch of session or Zen Mode cut it short.
+    func cutTransitionShort() {
+        guard transition.hasSomethingToCutShort else {
             return
         }
+        land(softly: false)
+    }
+
+    private func begin(_ page: ShellPage, style requested: PageSwitchStyle) {
+        guard requested != .instant, let bridge = flightBridge, window != nil, !isZenMode, panes.count == 3, let dashboard else {
+            switchAtOnce(page)
+            return
+        }
+        let opening = page == .dashboard
+        flightOverlay.frame = bounds
+        // A soft landing's fading boxes belong to the switch before.
+        flightOverlay.clear()
+        // Closing flies from where the rows stand now, so they are read before the switch moves anything.
+        var closingRows: [FlightRow] = []
+        var rowViewport = CGRect.null
+        if !opening, requested == .flight {
+            closingRows = bridge.rows(in: flightOverlay)
+            rowViewport = bridge.rowViewport(in: flightOverlay)
+        }
+
+        transition.began(to: page)
+        pages.show(page)
+        if opening {
+            onDashboardWillShow?()
+        } else {
+            onTerminalWillShow?()
+        }
+        currentPage = page
+        guard let layout = canonicalLayout() else {
+            transition.landed()
+            transition.settled()
+            applyCanonicalLayout()
+            return
+        }
+
+        // Prepare: both pages laid out, the old one still showing.
+        layoutAnimationGeneration += 1
+        isAnimatingCanonicalLayout = false
+        running = (bounds.size, page, false)
+        flightOverlay.isHidden = false
+        if opening {
+            bridge.state.place(present: false)
+            dashboard.alphaValue = 0
+        } else {
+            panes[0].isHidden = !trackerVisible
+            panes[1].isHidden = false
+            panes[2].isHidden = !dockVisible
+            panes.forEach { $0.alphaValue = 0 }
+            secondDividerGrab.isHidden = !dockVisible
+        }
+        dashboard.isHidden = false
+        setPaneFrame(panes[0], layout.trackerFrame)
+        setPaneFrame(panes[1], layout.terminalFrame)
+        setPaneFrame(panes[2], layout.dockFrame)
+        setPaneFrame(dashboard, layout.dashboardFrame)
+        secondDividerGrab.frame = layout.secondDividerFrame
+        layoutSubtreeIfNeeded()
+
+        var style = requested
+        var legs: [FlightLeg] = []
+        if style == .flight {
+            let plates = bridge.plateFrames(in: flightOverlay)
+            let plateViewport = bridge.plateViewport(in: flightOverlay)
+            if opening {
+                legs = PageFlightPlanner.open(
+                    rows: bridge.rows(in: flightOverlay), rowViewport: bridge.rowViewport(in: flightOverlay), plates: plates, plateViewport: plateViewport
+                )
+            } else {
+                legs = PageFlightPlanner.close(rows: closingRows, rowViewport: rowViewport, plates: plates, plateViewport: plateViewport)
+            }
+            style = transition.style(afterPlanning: legs.count, was: style)
+        }
+
+        // Takeoff.
+        let fast = MotionStep.fast
+        if let header {
+            NSAnimationContext.runAnimationGroup { context in
+                Motion.configure(context, .standard)
+                header.animator().frame = layout.headerFrame
+            }
+        }
+        var landsAfter = Motion.duration(fast)
+        if style == .flight {
+            let scale = window?.backingScaleFactor ?? 2
+            landsAfter = max(landsAfter, flightOverlay.start(legs, images: bridge.portraitImages(for: legs.map(\.id)), scale: scale))
+            running?.hasLayers = true
+        }
+        let tracker = panes[0]
+        let leaving: [NSView] = opening ? panes.filter { !$0.isHidden } : [dashboard]
+        let arriving: [NSView] = opening ? [dashboard] : panes.filter { !$0.isHidden && ($0 !== tracker || style != .flight) }
+        bridge.state.held = opening ? Set(legs.map(\.id)) : []
+        for view in leaving + arriving { view.alphaValue = 1 }
+        leaving.forEach { PageFade.run($0, from: 1, to: 0, step: fast, holdingEnd: true) }
+        arriving.forEach { PageFade.run($0, from: 0, to: 1, step: fast) }
+        bridge.state.slide(present: opening)
+        transition.tookOff()
+
+        landingToken += 1
+        let token = landingToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + landsAfter) { [weak self] in
+            guard let self, self.landingToken == token else {
+                return
+            }
+            self.land(softly: true)
+        }
+    }
+
+    /// The switch with nothing to animate: the pages swap in one pass.
+    private func switchAtOnce(_ page: ShellPage) {
+        transition.began(to: page)
         pages.show(page)
         if page == .terminal {
             onTerminalWillShow?()
@@ -121,6 +261,45 @@ final class MainSplitView: NSView {
         if page == .dashboard {
             onTerminalDidHide?()
         }
+        flightBridge?.state.held = []
+        flightBridge?.state.place(present: true)
+        transition.landed()
+        transition.settled()
+    }
+
+    /// Landing: the pages are put in the state the switch leaves them in, the hold on the Battle Report's own portraits and panels is released (the
+    /// layers' pictures stand exactly over them), and the layers go. Softly, the boxes fade out over the real panels and plates beneath; cut short,
+    /// everything goes at once.
+    private func land(softly: Bool) {
+        guard let finished = running else {
+            return
+        }
+        running = nil
+        landingToken += 1
+        let opening = finished.target == .dashboard
+        ([dashboard].compactMap { $0 } + panes).forEach { PageFade.remove(from: $0) }
+        if let layout = canonicalLayout() {
+            apply(layout)
+        }
+        panes[1].alphaValue = 1
+        dashboard?.alphaValue = 1
+        flightBridge?.state.held = []
+        if !opening {
+            flightBridge?.state.place(present: true)
+        }
+        if opening {
+            onTerminalDidHide?()
+        }
+        if softly, finished.hasLayers {
+            if !opening, !panes[0].isHidden {
+                PageFade.run(panes[0], from: 0, to: 1, step: .fast)
+            }
+            flightOverlay.landSoftly()
+        } else {
+            flightOverlay.clear()
+        }
+        transition.landed()
+        transition.settled()
     }
 
     var trackerVisible = true {
@@ -169,6 +348,8 @@ final class MainSplitView: NSView {
         dashboard = view
         view.isHidden = true
         addSubview(view)
+        flightOverlay.removeFromSuperview()
+        addSubview(flightOverlay)
         needsLayout = true
     }
 
@@ -196,7 +377,7 @@ final class MainSplitView: NSView {
             return
         }
         currentDockWidth = layout.dockWidth
-        if animated, !isZenMode, !isDashboardMode, window != nil {
+        if animated, !isZenMode, !isDashboardMode, running == nil, window != nil {
             animate(to: layout)
         } else {
             apply(layout)
@@ -306,6 +487,10 @@ final class MainSplitView: NSView {
     }
 
     private func apply(_ layout: CanonicalLayout) {
+        // A running switch owns the panes' visibility and alpha until it lands.
+        guard running == nil else {
+            return
+        }
         layoutAnimationGeneration += 1
         isAnimatingCanonicalLayout = false
         let showTracker = trackerVisible && !isZenMode && !isDashboardMode
@@ -417,6 +602,10 @@ final class MainSplitView: NSView {
             return
         }
         super.layout()
+        if let running, running.size != bounds.size {
+            cutTransitionShort()
+        }
+        flightOverlay.frame = bounds
         applyCanonicalLayout()
     }
 

@@ -80,7 +80,11 @@ struct DashboardRowView: View, Equatable {
             .padding(.top, DashboardLayout.rowPadding)
             .padding(.bottom, entry.isLastInGroup ? DashboardLayout.rowPadding : 0)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background { DashboardPanelSlice(isFirst: entry.isFirstInGroup, isLast: entry.isLastInGroup, isLit: groupLit) }
+            .background {
+                DashboardFlightHeld(sessionID: row.id) {
+                    DashboardPanelSlice(isFirst: entry.isFirstInGroup, isLast: entry.isLastInGroup, isLit: groupLit)
+                }
+            }
             .background {
                 if let scroller {
                     DashboardRowProbe(rowID: row.id, scroller: scroller)
@@ -239,9 +243,11 @@ struct DashboardRowView: View, Equatable {
     /// centred on the disc. A time wider than the disc stands out past both sides, so the text beside the portrait never moves.
     private var portraitColumn: some View {
         VStack(spacing: DashboardLayout.turnTimeGap) {
-            TrackerPortraitOnly(
-                portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor, diameter: portraitDiameter
-            )
+            DashboardFlightHeld(sessionID: row.id) {
+                TrackerPortraitOnly(
+                    portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor, diameter: portraitDiameter
+                )
+            }
             TrackerElapsedTime(clock: drawn.clock) { time in
                 if !time.isEmpty {
                     Text(time)
@@ -500,6 +506,10 @@ struct DashboardRootView: View {
     let onFocusPage: () -> Void
     /// The Battle Report's own page: its live times stop while the terminal page shows.
     var page: PageVisibility = .alwaysShowing
+    /// What the page switch holds back and where the sidebar and pane stand (`DashboardFlightState`); nothing for a page built outside the shell.
+    var flight: DashboardFlightState?
+    /// The list's row frames, which the page switch flies the plates to; the list makes its own when none is given.
+    var scroller: DashboardListScroller?
 
     var body: some View {
         GeometryReader { proxy in
@@ -507,6 +517,7 @@ struct DashboardRootView: View {
             page(sidebarShown: sidebarShown, listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown))
         }
         .environment(\.pageVisibility, self.page)
+        .environment(\.dashboardFlight, flight)
     }
 
     private func page(sidebarShown: Bool, listWidth: CGFloat) -> some View {
@@ -515,6 +526,7 @@ struct DashboardRootView: View {
                 if sidebarShown {
                     DashboardSidebarView(store: store, navigation: navigation, onJump: onJump, onEditQuest: onEditQuest)
                         .equatable()
+                        .dashboardEntrance(from: .leading)
                 }
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
                     DashboardSummaryBar(store: store)
@@ -529,6 +541,7 @@ struct DashboardRootView: View {
                     onOpenPullRequest: onOpenPullRequest,
                     onOpenArtifact: onOpenArtifact
                 )
+                .dashboardEntrance(from: .trailing)
             }
             .padding(DashboardLayout.inset)
             filterMenu(sidebarShown: sidebarShown)
@@ -603,7 +616,8 @@ struct DashboardRootView: View {
                 listWidth: listWidth,
                 onClick: click,
                 onEditSession: editSession,
-                onOpenPullRequest: onOpenPullRequest
+                onOpenPullRequest: onOpenPullRequest,
+                injectedScroller: scroller
             )
             // Nothing in the list draws past its own frame, so no row reaches under the pane.
             .frame(width: listWidth)
