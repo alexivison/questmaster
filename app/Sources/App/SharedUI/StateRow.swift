@@ -56,8 +56,9 @@ extension View {
 
     /// A row in its state look with a radius for each corner, for a row whose frame shares a corner with a larger shape (the Battle Report's rows at their
     /// group panel's corners).
-    func stateRow(_ look: RowLook, cornerRadii: RectangleCornerRadii) -> some View {
-        modifier(StateRowModifier(look: look, cornerRadius: 0, cornerRadii: cornerRadii, scoopRadius: nil))
+    /// `showsHover` false draws the look as given and never adds the pointer's outline (the Battle Report's master row, whose outline is its card's).
+    func stateRow(_ look: RowLook, cornerRadii: RectangleCornerRadii, showsHover: Bool = true) -> some View {
+        modifier(StateRowModifier(look: look, cornerRadius: 0, cornerRadii: cornerRadii, scoopRadius: nil, showsHover: showsHover))
     }
 }
 
@@ -66,6 +67,7 @@ private struct StateRowModifier: ViewModifier {
     let cornerRadius: CGFloat
     let cornerRadii: RectangleCornerRadii?
     let scoopRadius: CGFloat?
+    var showsHover = true
     @State private var pointerOver = false
 
     func body(content: Content) -> some View {
@@ -83,7 +85,7 @@ private struct StateRowModifier: ViewModifier {
                             .clipShape(shape)
                     }
                 } else {
-                    let shown = look.underPointer(pointerOver)
+                    let shown = look.underPointer(pointerOver && showsHover)
                     if let cornerRadii {
                         let shape = UnevenRoundedRectangle(cornerRadii: cornerRadii)
                         if let fill = shown.fill {

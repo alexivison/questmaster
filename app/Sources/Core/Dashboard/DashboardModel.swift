@@ -45,25 +45,24 @@ public struct DashboardRow: Equatable, Identifiable {
     /// The model and then the effort the Worker Log's worker tag names (`WorkerTag.runtime`): what the harness reported,
     /// else what the launch asked for. Empty when neither is known.
     public let runtime: [String]
-    /// The pull requests the session owns, which the row draws as its pull request column (`pullRequestColumn`) and the pane lists.
+    /// The pull requests the session watches. The group's column lists them with the rest of the group's (`DashboardGroup.pullRequestColumn`), the
+    /// pane lists them too, and a narrow list counts them as chips in this row's header.
     public let pullRequests: [PullRequestDisplayRow]
+    /// The artifacts registered to the session. The row draws none: the group's right column lists the group's (`DashboardGroup.artifacts`).
+    public let artifacts: [DashboardPaneArtifact]
 
     public var id: String { session.id }
 
-    /// The pull request column the row draws: a line for each pull request the session owns (its own watch, master's or worker's alike).
-    public var pullRequestColumn: DashboardPullRequestColumn {
-        DashboardPullRequestColumn(rows: pullRequests)
-    }
-
-    /// The count chips a narrow list draws in the header in place of the column: the same pull requests the column would list (the ones the
-    /// session owns, a master's own watches and a worker's own), so a pull request never counts on two rows.
+    /// The count chips a narrow list draws in the header in place of the group's column: the pull requests the session itself watches (a master's
+    /// own and a worker's own), so a pull request never counts on two rows.
     public var pullRequestChips: DashboardPullRequestChips {
         DashboardPullRequestChips(rows: pullRequests)
     }
 
     public init(
         session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false,
-        runtime: [String], pullRequests: [PullRequestDisplayRow], groupColor: DashboardGroupColor = DashboardGroupColor()
+        runtime: [String], pullRequests: [PullRequestDisplayRow], artifacts: [DashboardPaneArtifact] = [],
+        groupColor: DashboardGroupColor = DashboardGroupColor()
     ) {
         self.session = session
         self.status = TrackerStatusClassifier.classify(session)
@@ -75,6 +74,7 @@ public struct DashboardRow: Equatable, Identifiable {
         self.messageIsFinal = messageIsFinal
         self.runtime = runtime
         self.pullRequests = pullRequests
+        self.artifacts = artifacts
     }
 
     /// The pill's text: model and effort, `·` between.
@@ -84,12 +84,13 @@ public struct DashboardRow: Equatable, Identifiable {
     public func replacing(session next: TrackerSession) -> DashboardRow {
         DashboardRow(
             session: next, kind: kind, lines: lines, message: message, messageIsFinal: messageIsFinal,
-            runtime: runtime, pullRequests: pullRequests, groupColor: groupColor
+            runtime: runtime, pullRequests: pullRequests, artifacts: artifacts, groupColor: groupColor
         )
     }
 
-    /// Whether the two rows draw the same: `==` less the pull requests, which the row draws only as `pullRequestColumn` (in `drawn`). The list's views compare
-    /// this, so a change to a pull request's review or diff that moves no line redraws no row (the pane still sees it through `==`).
+    /// Whether the two rows draw the same: `==` less the pull requests and artifacts, which the row draws only as chips (in `drawn`) and the group draws as its
+    /// column (`DashboardGroup.drawsSameAs`). The list's views compare this, so a change to a pull request's review or diff that moves no line redraws no row
+    /// (the pane still sees it through `==`).
     public func drawsSameAs(_ other: DashboardRow) -> Bool {
         kind == other.kind
             && drawn == other.drawn
@@ -107,6 +108,7 @@ public struct DashboardRow: Equatable, Identifiable {
             && lhs.messageIsFinal == rhs.messageIsFinal
             && lhs.runtime == rhs.runtime
             && lhs.pullRequests == rhs.pullRequests
+            && lhs.artifacts == rhs.artifacts
     }
 
     /// The fields of `session` that the row, its plate, the pane's plate and state line draw, each one a view reads (the model and effort are
@@ -127,8 +129,6 @@ public struct DashboardRow: Equatable, Identifiable {
         /// The worker's plate carries the TUI badge only while it runs as a TUI.
         public let runsAsTUI: Bool
         public let groupColor: DashboardGroupColor
-        /// The pull request lines (`DashboardRow.pullRequestColumn`).
-        public let pullRequests: DashboardPullRequestColumn
         /// The pull request count chips (`DashboardRow.pullRequestChips`).
         public let pullRequestChips: DashboardPullRequestChips
 
@@ -146,17 +146,22 @@ public struct DashboardRow: Equatable, Identifiable {
             id: session.id, title: session.title, agent: session.agent, portrait: SessionPortrait(session: session), status: status,
             isCompacting: isCompacting, clock: Self.isMidTurn(status.kind) ? TurnClock(session) : nil, healthScore: session.healthScore,
             createdAt: session.createdAt, runsAsTUI: HeadlessJump.runsAsTUI(session), groupColor: groupColor,
-            pullRequests: pullRequestColumn, pullRequestChips: pullRequestChips
+            pullRequestChips: pullRequestChips
         )
     }
 }
 
-/// A master's row and its workers' rows under it.
+/// A master's row and its workers' rows under it, with what the group's right column lists: the pull requests and the artifacts of all of them.
 public struct DashboardGroup: Equatable, Identifiable {
     /// The name of the repo the tracker lists the master under: the plate's tab.
     public let projectName: String
     public let master: DashboardRow
     public let workers: [DashboardRow]
+    /// A line for each pull request the group's rows watch (the master's and the workers shown, so a status filter narrows it as it narrows the
+    /// rows), in the Watcher's order, none cut. They carry no owner mark.
+    public let pullRequestColumn: DashboardPullRequestColumn
+    /// The artifacts registered to the group's rows, newest first, none cut: the list the detail pane shows for the master.
+    public let artifacts: [DashboardPaneArtifact]
 
     public var id: String { master.id }
 
@@ -164,10 +169,32 @@ public struct DashboardGroup: Equatable, Identifiable {
         self.projectName = projectName
         self.master = master
         self.workers = workers
+        let rows = [master] + workers
+        pullRequestColumn = DashboardPullRequestColumn(rows: PullRequestDisplayRow.sorted(rows.flatMap(\.pullRequests)))
+        artifacts = DashboardPaneArtifacts.combine(rows.map(\.artifacts))
     }
 
     /// Every row in the order the list stands and the cursor walks: the master, then each of its workers (whatever its status) in the tracker's order.
     public var rows: [DashboardRow] { [master] + workers }
+
+    /// The rows as the list draws them, each with its place in the group.
+    public var entries: [DashboardRowEntry] {
+        rows.enumerated().map { index, row in
+            DashboardRowEntry(
+                row: row, projectName: projectName, groupID: id, isFirstInGroup: index == 0, isLastInGroup: index == workers.count, workerCount: workers.count
+            )
+        }
+    }
+
+    /// Whether the two groups draw the same: every row as it draws (`DashboardRow.drawsSameAs`) and the group's own column.
+    public func drawsSameAs(_ other: DashboardGroup) -> Bool {
+        projectName == other.projectName
+            && master.drawsSameAs(other.master)
+            && workers.count == other.workers.count
+            && zip(workers, other.workers).allSatisfy { $0.drawsSameAs($1) }
+            && pullRequestColumn == other.pullRequestColumn
+            && artifacts == other.artifacts
+    }
 
     /// Every pull request of the group, the master's and its workers', in the Watcher's sort order, each tagged with the session whose it is
     /// (its title and agent, as the Watcher tags a master's rows with the worker that watches them). The pane lists these.
@@ -234,14 +261,7 @@ public struct DashboardPage: Equatable {
     }
     /// The rows in page order (a group's master, then its workers), each with its group's name and place in it: what the list draws and the cursor's stops.
     public var entries: [DashboardRowEntry] {
-        groups.flatMap { group in
-            group.rows.enumerated().map { index, row in
-                DashboardRowEntry(
-                    row: row, projectName: group.projectName, groupID: group.id,
-                    isFirstInGroup: index == 0, isLastInGroup: index == group.rows.count - 1, workerCount: group.workers.count
-                )
-            }
-        }
+        groups.flatMap(\.entries)
     }
 }
 
@@ -265,6 +285,7 @@ public enum DashboardModel {
 
     /// - `repos`: the tracker's, whose order the groups follow. A worker whose master the tracker does not list has no group.
     /// - `pullRequests`: every row any master's read returned; a PR two reads both returned counts once.
+    /// - `projectNames`, `projectColors`: a project's name and colour name by id, for the artifacts' project labels (an unknown project takes the group's name).
     /// - `workerLines`: each worker's newest feed lines (those `excludedActions` leaves), oldest first, by worker id.
     /// - `plainMessage`: a master's message source as plain text, given the master's id; the store passes one that remembers the last.
     public static func build(
@@ -272,12 +293,19 @@ public enum DashboardModel {
         pullRequests: [PullRequestRow],
         workerLines: [String: [WorkerChatLine]],
         calendar: Calendar = .autoupdatingCurrent,
+        projectNames: [String: String] = [:],
+        projectColors: [String: String] = [:],
         plainMessage: (_ masterID: String, _ source: String) -> String = { DashboardPlainText.strip($1) }
     ) -> DashboardPage {
         let (masters, workersByMaster, owned) = ownership(repos: repos, pullRequests: pullRequests)
 
         func pullRows(for session: TrackerSession) -> [PullRequestDisplayRow] {
             PullRequestDisplayRow.make(from: (owned[session.id] ?? []).map(\.row), selectedSessionID: nil, sessions: [])
+        }
+        func artifactRows(of session: TrackerSession, fallback: String) -> [DashboardPaneArtifact] {
+            DashboardPaneArtifacts.make(
+                sessions: [session], projectNames: projectNames, projectColors: projectColors, fallbackProjectName: fallback
+            ).listed
         }
         let groups = masters.map { (master, projectName, repo) in
             let groupColor = DashboardGroupColor(master: master, repo: repo)
@@ -289,6 +317,7 @@ public enum DashboardModel {
                     lines: Array((workerLines[worker.id] ?? []).suffix(workerEntryLimit)),
                     runtime: runtime(of: worker),
                     pullRequests: pulls,
+                    artifacts: artifactRows(of: worker, fallback: projectName),
                     groupColor: groupColor
                 )
             }
@@ -302,6 +331,7 @@ public enum DashboardModel {
                     messageIsFinal: master.lastMessage?.isFinal ?? false,
                     runtime: runtime(of: master),
                     pullRequests: masterPulls,
+                    artifacts: artifactRows(of: master, fallback: projectName),
                     groupColor: groupColor
                 ),
                 workers: workerRows

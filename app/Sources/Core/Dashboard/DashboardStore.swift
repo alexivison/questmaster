@@ -630,6 +630,8 @@ public final class DashboardStore {
             pullRequests: pullRequests,
             workerLines: lines,
             calendar: calendar,
+            projectNames: projectNames,
+            projectColors: projectColors,
             plainMessage: { plainMessages.plain($1, for: $0) }
         )
         if !projectFilter.isEmpty {

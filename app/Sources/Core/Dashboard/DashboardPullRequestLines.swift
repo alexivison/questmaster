@@ -1,6 +1,6 @@
 import Foundation
 
-/// One pull request as a Battle Report row draws it: the git state icon, `#number title`, and, when the pull request has checks, their mark.
+/// One pull request as a Battle Report group draws it: the git state icon, the CI mark when the pull request has checks, then `#number title`.
 /// The git state is the Watcher's (open, draft, conflicting, merged); closed, inaccessible and not yet polled pull requests are not drawn.
 public struct DashboardPullRequestLine: Equatable, Identifiable, Sendable {
     /// The git state icon: a conflicting open or draft pull request is `conflicting` and nothing else (the Watcher's rule).
@@ -49,41 +49,19 @@ public struct DashboardPullRequestLine: Equatable, Identifiable, Sendable {
     }
 }
 
-/// The pull requests a Battle Report row draws, one line each in the row's pull request column: the pull requests its session watches (a pull
-/// request shows once, on the row of the session that watches it), those the Watcher would draw as open, draft, conflicting or merged, in
-/// the Watcher's order. The column holds `lineLimit` lines: with more pull requests than that the last line reads `+n more`.
+/// The pull requests a Battle Report group draws, one line each in the group's right column: the pull requests of the group's master and the workers
+/// shown under it, those the Watcher would draw as open, draft, conflicting or merged, in the Watcher's order. There is no cap: a tall card is rare.
 public struct DashboardPullRequestColumn: Equatable, Sendable {
-    /// The most lines a row's column draws, the `+n more` line included.
-    public static let lineLimit = 5
+    /// Every pull request drawn, in order.
+    public let lines: [DashboardPullRequestLine]
 
-    /// Every pull request the row draws, in order.
-    public let all: [DashboardPullRequestLine]
-
-    public init(all: [DashboardPullRequestLine] = []) {
-        self.all = all
+    public init(lines: [DashboardPullRequestLine] = []) {
+        self.lines = lines
     }
 
     public init(rows: [PullRequestDisplayRow]) {
-        self.init(all: rows.compactMap(DashboardPullRequestLine.init(row:)))
+        self.init(lines: rows.compactMap(DashboardPullRequestLine.init(row:)))
     }
 
-    public var isEmpty: Bool { all.isEmpty }
-
-    /// The pull request lines the column draws: all of them up to `lineLimit`, else the first `lineLimit - 1` and a `+n more` line after them.
-    public var lines: [DashboardPullRequestLine] {
-        all.count > Self.lineLimit ? Array(all.prefix(Self.lineLimit - 1)) : all
-    }
-
-    /// How many pull requests the `+n more` line stands for; zero when every one has its line.
-    public var more: Int {
-        all.count > Self.lineLimit ? all.count - (Self.lineLimit - 1) : 0
-    }
-
-    /// The `+n more` line's text, nil when there is none.
-    public var moreLabel: String? {
-        more > 0 ? "+\(more) more" : nil
-    }
-
-    /// The lines the column occupies, the `+n more` line included.
-    public var lineCount: Int { lines.count + (more > 0 ? 1 : 0) }
+    public var isEmpty: Bool { lines.isEmpty }
 }

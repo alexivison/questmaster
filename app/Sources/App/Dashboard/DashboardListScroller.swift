@@ -14,6 +14,8 @@ import SwiftUI
 @MainActor
 final class DashboardListScroller {
     private var probes: [String: DashboardRowProbeView] = [:]
+    /// Where each whole group stands, by its master's id: a group's right column may reach below its last row, so a group's bottom is the lower of the two.
+    private var groupProbes: [String: DashboardRowProbeView] = [:]
     /// The group a jump brings into view, from its first row to its last, until the layout has settled.
     private var revealing: (first: String, last: String)?
     private var cursorID: String?
@@ -50,7 +52,7 @@ final class DashboardListScroller {
             return nil
         }
         let origin = scroll.contentView.bounds.origin.y
-        return (Self.top(of: a, in: scroll) - origin, Self.top(of: b, in: scroll) + b.bounds.height - origin, scroll.contentView.bounds.height)
+        return (Self.top(of: a, in: scroll) - origin, bottom(from: first, to: b, in: scroll) - origin, scroll.contentView.bounds.height)
     }
 
     /// The list's scroll view, nil while no row is laid out: the layer the page switch's rise runs on (`PageRise`).
@@ -58,8 +60,18 @@ final class DashboardListScroller {
         probes.values.lazy.compactMap(\.enclosingScrollView).first
     }
 
+    /// The bottom of the group that starts at `first` and whose last row is `last`: the lower of the row's and the whole group's.
+    private func bottom(from first: String, to last: DashboardRowProbeView, in scroll: NSScrollView) -> CGFloat {
+        let row = Self.top(of: last, in: scroll) + last.bounds.height
+        return groupProbes[first].map { max(row, Self.top(of: $0, in: scroll) + $0.bounds.height) } ?? row
+    }
+
     func register(_ probe: DashboardRowProbeView) {
-        probes[probe.rowID] = probe
+        if probe.isGroup {
+            groupProbes[probe.rowID] = probe
+        } else {
+            probes[probe.rowID] = probe
+        }
         if let scroll = probe.enclosingScrollView {
             observe(scroll)
         }
@@ -107,7 +119,11 @@ final class DashboardListScroller {
     }
 
     func unregister(_ probe: DashboardRowProbeView) {
-        if probes[probe.rowID] === probe {
+        if probe.isGroup {
+            if groupProbes[probe.rowID] === probe {
+                groupProbes[probe.rowID] = nil
+            }
+        } else if probes[probe.rowID] === probe {
             probes[probe.rowID] = nil
         }
     }
@@ -173,7 +189,7 @@ final class DashboardListScroller {
         }
         let clip = scroll.contentView
         let span = DashboardGroupSpan(
-            top: Self.top(of: first, in: scroll), bottom: Self.top(of: last, in: scroll) + last.bounds.height,
+            top: Self.top(of: first, in: scroll), bottom: bottom(from: group.first, to: last, in: scroll),
             origin: clip.bounds.origin.y, viewport: clip.bounds.height
         )
         var row: (top: Double, bottom: Double)?
@@ -217,7 +233,7 @@ final class DashboardListScroller {
             return
         }
         if let revealing, let first = probes[revealing.first], let last = probes[revealing.last] {
-            show(top: Self.top(of: first, in: scroll), bottom: Self.top(of: last, in: scroll) + last.bounds.height, in: scroll)
+            show(top: Self.top(of: first, in: scroll), bottom: bottom(from: revealing.first, to: last, in: scroll), in: scroll)
         }
         if let cursorID, let probe = probes[cursorID] {
             reveal(probe, in: scroll)
@@ -259,13 +275,15 @@ final class DashboardListScroller {
     }
 }
 
-/// An invisible view in a row's background that tells the scroller where the row stands. It takes no hits.
+/// An invisible view in a row's (or a whole group's) background that tells the scroller where it stands. It takes no hits.
 struct DashboardRowProbe: NSViewRepresentable {
     let rowID: String
     let scroller: DashboardListScroller
+    /// The probe stands for the whole group whose master is `rowID`, not that row.
+    var isGroup = false
 
     func makeNSView(context: Context) -> DashboardRowProbeView {
-        DashboardRowProbeView(rowID: rowID, scroller: scroller)
+        DashboardRowProbeView(rowID: rowID, scroller: scroller, isGroup: isGroup)
     }
 
     func updateNSView(_ view: DashboardRowProbeView, context: Context) {}
@@ -273,10 +291,12 @@ struct DashboardRowProbe: NSViewRepresentable {
 
 final class DashboardRowProbeView: NSView {
     let rowID: String
+    let isGroup: Bool
     private weak var scroller: DashboardListScroller?
 
-    init(rowID: String, scroller: DashboardListScroller) {
+    init(rowID: String, scroller: DashboardListScroller, isGroup: Bool = false) {
         self.rowID = rowID
+        self.isGroup = isGroup
         self.scroller = scroller
         super.init(frame: .zero)
     }

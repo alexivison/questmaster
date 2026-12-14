@@ -23,6 +23,21 @@ enum RenderPreview {
             TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
         }
 
+        // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
+        // RENDER_ONLY=dashboard-card-nothing,... (each file stem), RENDER_SCALE=2.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-card") == true {
+            for state in DashboardCardState.allCases {
+                render(dashboardCardView(state), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-\(state.fileStem).png")
+            }
+            render(dashboardCardView(.fourWorkers, listWidth: 700), size: CGSize(width: 700, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-narrow.png")
+            render(dashboardCardView(.fourWorkers, lit: false), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-unlit.png")
+            render(dashboardCardView(.twoWorkers, lit: false, hovered: "qm-12345678"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-master-hovered.png")
+            render(dashboardCardView(.twoWorkers, lit: false, cursor: "qm-12345678"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-master-cursor.png")
+            render(dashboardCardView(.twoWorkers, cursor: "qm-12345678", shown: "qm-12345678"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-master-shown-cursor.png")
+            render(dashboardCardView(.twoWorkers, hovered: "qm-12345678-w1"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-worker-hovered.png")
+            render(dashboardCardView(.twoWorkers, cursor: "qm-12345678-w2", shown: "qm-12345678-w1"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-worker-cursor.png")
+            return true
+        }
         // The two marks on the list: the pane's session (lit group panel, `item` fill) and the keyboard cursor (the `line` outline).
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(where: { $0.hasPrefix("dashboard-marks") }) == true {
             let size = CGSize(width: 1547, height: 1500)

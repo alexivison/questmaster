@@ -236,10 +236,10 @@ struct DashboardColumnTests {
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold, columnShown: false) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1, columnShown: false), "the sidebar shows from it")
         expect(G.listWidth(pageWidth: threshold, sidebarShown: true, columnShown: false) == G.minListWidth, "which leaves the list its minimum")
         expect(!DashboardSidebarVisibility.shows(pageWidth: threshold), "an open column still needs the wider page")
-        // The narrow-list rules hold for the wider list: the pull request column shows from its own minimum, whatever the page's other parts.
-        let minimum = G.pullRequestColumnMinListWidth
-        expect(G.pullRequestColumnShown(listWidth: G.listWidth(pageWidth: 1050, sidebarShown: false, columnShown: false)) == (1050 - 40 >= minimum), "the column's rule reads the list's width")
-        expect(G.workerLogWidth(listWidth: closed) >= G.workerLogFloor && G.masterMessageWidth(listWidth: closed) >= G.masterMessageFloor, "the text columns keep their floors in the wider list")
+        // The narrow-list rules hold for the wider list: the group's right column shows from its own minimum, whatever the page's other parts.
+        let minimum = G.groupColumnMinListWidth
+        expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1050, sidebarShown: false, columnShown: false)) == (1050 - 40 >= minimum), "the column's rule reads the list's width")
+        expect(G.workerLogWidth(listWidth: closed, columnPresent: true) >= G.workerLogFloor && G.masterMessageWidth(listWidth: closed) >= G.masterMessageFloor, "the text columns keep their floors in the wider list")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

@@ -519,11 +519,23 @@ struct DashboardSectionHeader: View {
 
 /// A row of the pane's Artifacts section (the v6 design): one line, 30 high, with the kind icon centred in a column at the left, the title, the
 /// project's name in its colour and the day it was added at the right end, 10 apart. A click opens the artifact in the app's viewer. The row has
-/// the standard hover and no cursor: the page's keys do not reach it.
+/// the standard hover and no cursor: the page's keys do not reach it. The group's right column draws the same row in the `group` shape (25 high, the
+/// pull request line's padding at the left and right, the icon in a column of its own side).
 struct DashboardArtifactRow: View {
+    enum Shape {
+        case pane, group
+    }
+
     let row: DashboardPaneArtifact
     let onOpen: (String) -> Void
+    var shape: Shape = .pane
     private let style = WatcherRowStyle.dashboard
+
+    private var height: CGFloat { shape == .pane ? DashboardLayout.artifactRowHeight : DashboardLayout.groupArtifactRowHeight }
+    private var iconColumn: CGFloat { shape == .pane ? DashboardLayout.artifactIconColumn : DashboardLayout.groupArtifactIconColumn }
+    private var textGap: CGFloat { shape == .pane ? DashboardLayout.artifactTextGap : DashboardLayout.groupArtifactTextGap }
+    private var leadingPadding: CGFloat { shape == .pane ? 0 : DashboardLayout.pullRequestPadding }
+    private var trailingPadding: CGFloat { shape == .pane ? WatcherMetrics.rowInset : DashboardLayout.pullRequestPadding }
 
     private var projectColor: NSColor {
         AppPalette.displayColor(row.projectColor).map(TrackerNameplateColor.barLightness) ?? AppPalette.textMeta
@@ -531,7 +543,7 @@ struct DashboardArtifactRow: View {
 
     var body: some View {
         let look = RowLook.cursor(highlighted: false, areaFocused: true)
-        HStack(alignment: .center, spacing: DashboardLayout.artifactTextGap) {
+        HStack(alignment: .center, spacing: textGap) {
             icon(look)
             HStack(alignment: .center, spacing: Space.item) {
                 text(row.artifact.label, color: AppPalette.textBody)
@@ -542,8 +554,9 @@ struct DashboardArtifactRow: View {
                     .fixedSize()
             }
         }
-        .padding(.trailing, WatcherMetrics.rowInset)
-        .frame(height: DashboardLayout.artifactRowHeight)
+        .padding(.leading, leadingPadding)
+        .padding(.trailing, trailingPadding)
+        .frame(height: height)
         .stateRow(look, cornerRadius: WatcherMetrics.cornerRadius)
         .onTapGesture { onOpen(row.id) }
         .help(row.artifact.path)
@@ -560,7 +573,7 @@ struct DashboardArtifactRow: View {
                 Color.clear
             }
         }
-        .frame(width: DashboardLayout.artifactIconColumn)
+        .frame(width: iconColumn)
     }
 
     private func text(_ value: String, color: NSColor) -> some View {
