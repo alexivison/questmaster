@@ -6,6 +6,8 @@ public struct WorkerChatSegment: Equatable {
         case name
         case normal
         case muted
+        /// A worker's thinking: the meta grey like `muted`, and italic.
+        case thinking
         case working
         case done
         case blocked
@@ -200,7 +202,7 @@ struct WorkerChatRecord: Equatable {
         case action(tool: String)
         case say
         case message
-        /// A completed thinking block (Claude, Pi or Codex): speech like a say, drawn muted.
+        /// A completed thinking block (Claude, Pi or Codex): speech like a say, drawn dim and italic.
         case thinking
         case report
         case instructions
@@ -468,8 +470,8 @@ public enum WorkerChatLineBuilder {
         case .say, .message, .action:
             return [WorkerChatSegment(" " + text, .normal)]
         case .thinking:
-            // Speech, so no verb or tag; muted, so it reads behind what the worker says.
-            return [WorkerChatSegment(" " + text, .muted)]
+            // Speech, so no verb or tag; dim and italic, so it reads behind what the worker says.
+            return [WorkerChatSegment(" " + text, .thinking)]
         }
     }
 

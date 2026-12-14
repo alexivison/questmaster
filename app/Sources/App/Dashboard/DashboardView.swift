@@ -180,12 +180,12 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// The title in the design's grey, the model and effort dimmer, a small diamond before each.
+    /// The title in the body grey, the model and effort dimmer, a small diamond before each.
     @ViewBuilder
     private func workerFacts(_ variant: DashboardHeaderFacts) -> some View {
         Text(title)
             .font(AppFonts.trackerTitle.swiftUI)
-            .foregroundStyle(AppPalette.text.swiftUI)
+            .foregroundStyle(AppPalette.muted.swiftUI)
             .lineLimit(1)
             .truncationMode(.tail)
         if variant.runtimeParts > 0 {
@@ -224,12 +224,12 @@ struct DashboardRowView: View, Equatable {
         )
     }
 
-    /// A master's latest message beside its portrait, cut at `masterLineLimit` lines: upright in the body grey when it is the turn-end
+    /// A master's latest message beside its portrait, cut at `masterLineLimit` lines: upright in the selected text grey when it is the turn-end
     /// reply, italic and dimmer when it is a mid-turn message or the narration.
     private var messageColumn: some View {
         Text(row.message)
             .font((row.messageIsFinal ? AppFonts.dashboardChat : AppFonts.dashboardMessage).swiftUI)
-            .foregroundStyle((row.messageIsFinal ? AppPalette.muted : AppPalette.dim).swiftUI)
+            .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
             .lineLimit(DashboardModel.masterLineLimit)
             .truncationMode(.tail)
             .lineSpacing(WorkerChatLineStyle.dashboard.lineSlack)
@@ -671,6 +671,7 @@ struct DashboardListView: View {
                         onOpenPullRequest: onOpenPullRequest
                     )
                     .equatable()
+                    .padding(.top, entry.isFirstInGroup && entry.id != entries.first?.id ? DashboardLayout.groupGap : 0)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)

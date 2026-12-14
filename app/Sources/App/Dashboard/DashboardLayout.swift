@@ -12,8 +12,11 @@ enum DashboardLayout {
     static let inset = Space.section
     static let columnGap = Space.section
 
-    /// A group's panel padding, which is also the gap between the rows of a group (the groups themselves stand edge to edge).
+    /// A group's panel padding, which is also the gap between the rows of a group.
     static let rowPadding = Space.item
+    /// The empty gap between one group and the next, outside the lit group's panel: between the first row of a group and the group above it
+    /// (so a lit panel stands `groupGap` clear of its neighbours, and the text of two unlit groups is `groupGap` + 2 x `rowPadding` apart).
+    static let groupGap = Space.item
     /// The group panel's corner radius, 10 as the design draws it (`rx` 9.5 on a 1 border); `Token.Radius` has no step that large.
     static let groupRadius: CGFloat = 10
     static let rowRadius = Token.Radius.control

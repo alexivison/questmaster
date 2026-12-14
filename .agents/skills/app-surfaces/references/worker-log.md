@@ -90,7 +90,7 @@
   run, and on the All tab it cuts another worker's run as their lines do (`WorkerChatLineBuilder.build`). Its place in
   time stays true: Cast [Bash], Blocked by [Guard], Cast [Bash], not one run with the block after both.
 - A worker's thinking is a feed entry of kind `thinking` (Claude's thinking blocks, Pi's thinking, Codex's reasoning
-  summaries), drawn as speech: the name, then the text muted (`WorkerChatSegment.Style.muted`) with line breaks kept, and no
+  summaries), drawn as speech: the name, then the text dim and italic (`WorkerChatSegment.Style.thinking`: `AppPalette.dim`, the chat font's italic face; `WorkerChatMetrics.font(for:chat:name:)`) with line breaks kept, and no
   verb or tag. It has its own Action box, Thinking (`WorkerChatRecord.Kind.logAction`), last in the alphabetical list, apart
   from Message: that tick shows only thinking lines, any other tick hides them, and like every box it narrows nothing while
   unticked, so with nothing ticked the log shows thinking with everything else. The worker tab narrows them like every
@@ -130,7 +130,7 @@
 - Each line opens with its HH:MM time in `AppPalette.chatTime` (a step dimmer than `controlBorder`, 2026-12-07), on the text's own baseline (the
   half-point lift the design gave it over the bold name is gone, so the time lines up with a worker tab's nameless text).
 - Every line but speech follows one formula: a muted past-tense verb, one bracketed tag (a Cast line's may hold several), then
-  optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message, plain; thinking, muted) have no
+  optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message, plain in the body grey `AppPalette.muted`, a step under the bold name's `text`; thinking, dim and italic) have no
   verb or tag. The lines as drawn: "Started [Working]", "Became [Done]" and "Became [Blocked]" (the tag in the status's
   colour: `working`, `done`, `blocked`), "Received [Scroll of Orders]", "Used [Debriefing Stone]: text", "Cast [Bash] [Read](x3)",
   "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)", "Blocked by [Guard]: pkill node (process-kill)". A new

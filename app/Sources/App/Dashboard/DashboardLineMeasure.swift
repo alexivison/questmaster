@@ -26,7 +26,7 @@ enum DashboardLineMeasure {
             return 1
         }
         let key = Key(
-            parts: line.segments.map { Key.Part(text: $0.text, font: $0.style == .name ? style.nameFont : style.chatFont) },
+            parts: line.segments.map { Key.Part(text: $0.text, font: WorkerChatMetrics.font(for: $0.style, chat: style.chatFont, name: style.nameFont)) },
             width: width
         )
         return cache.value(for: key) { layoutCount(of: line, width: width, style: style) }
@@ -35,7 +35,7 @@ enum DashboardLineMeasure {
     private static func layoutCount(of line: WorkerChatLine, width: CGFloat, style: WorkerChatLineStyle) -> Int {
         let text = NSMutableAttributedString()
         for segment in line.segments {
-            let font = segment.style == .name ? style.nameFont : style.chatFont
+            let font = WorkerChatMetrics.font(for: segment.style, chat: style.chatFont, name: style.nameFont)
             text.append(NSAttributedString(string: segment.text, attributes: [.font: font]))
         }
         let storage = NSTextStorage(attributedString: text)

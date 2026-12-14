@@ -85,9 +85,6 @@ enum AppPalette {
     /// lines and the TUI badge on the worker tag. Nothing else is teal, and it is not the teal display colour, so renaming
     /// a display colour leaves it alone.
     static let chatPossession = NSColor(hex: 0x2bb8a3)
-    /// Worker free text in the chat feed (say and message lines): a pale khaki. The nearest existing token
-    /// (`text`) is about 43 RGB units away, so it gets its own token.
-    static let chatSpeech = NSColor(hex: 0xd9dbb8)
     /// The Worker Log's HH:MM times: a step dimmer than `controlBorder` (`#768390`, which they used until 2026-12-07), between it and
     /// `line`, so the time recedes behind the line's text.
     static let chatTime = NSColor(hex: 0x6a7682)

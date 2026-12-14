@@ -35,12 +35,13 @@ enum WorkerChatMetrics {
     }
 
     /// Design `#D8DEE9` and `#9DA7B1` land on the nearest palette tokens by RGB; `#768390` is exact, and
-    /// `#E8B34A` has its own `chatWorking` token. Worker free text is `#D9DBB8`, which has its own `chatSpeech` token. Tags are
+    /// `#E8B34A` has its own `chatWorking` token. Worker free text (say, message and report text) is the body grey, `muted`, a step under
+    /// the bold name's `text`, and a worker's thinking is the meta grey, `dim`, in italics (`WorkerChatSegment.Style.thinking`). Tags are
     /// named by RPG rarity: common (white) for tool calls and summoned or dismissed familiars, rare and epic for item tags.
     /// Status tags keep their status colours, and the mode lines' "Summoner's Will" tag is the Possession teal.
     enum Color {
         static let text = AppPalette.text
-        static let speech = AppPalette.chatSpeech
+        static let speech = AppPalette.muted
         static let muted = AppPalette.dim
         static let time = AppPalette.chatTime
         static let common = AppPalette.text
@@ -54,11 +55,22 @@ enum WorkerChatMetrics {
         static let logoTint = AppPalette.muted
     }
 
+    /// The font a segment is set in: the name's bold, a thinking line's italic (the chat font's size), the chat font otherwise.
+    static func font(for style: WorkerChatSegment.Style, chat: NSFont, name: NSFont) -> NSFont {
+        switch style {
+        case .name: name
+        case .thinking: italicFonts.value(for: chat.pointSize) { AppFonts.monospaced(size: chat.pointSize, italic: true) }
+        default: chat
+        }
+    }
+
+    private static let italicFonts = BoundedCache<CGFloat, NSFont>(limit: 8)
+
     static func color(for style: WorkerChatSegment.Style) -> NSColor {
         switch style {
         case .name: Color.text
         case .normal: Color.speech
-        case .muted: Color.muted
+        case .muted, .thinking: Color.muted
         case .working: Color.working
         case .done: Color.done
         case .blocked: Color.blocked
@@ -761,7 +773,7 @@ struct WorkerChatLineView: View, Equatable {
     }
 
     private func font(for style: WorkerChatSegment.Style) -> NSFont {
-        style == .name ? nameFont : chatFont
+        WorkerChatMetrics.font(for: style, chat: chatFont, name: nameFont)
     }
 
     @ViewBuilder
