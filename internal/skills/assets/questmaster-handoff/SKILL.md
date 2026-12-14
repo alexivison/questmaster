@@ -20,12 +20,30 @@ step 3.
    reports. Resolve missing context and open questions before queuing.
 2. Write a JSON object mapping Questmaster session IDs to plain-text startup
    notes. Include the master and every live worker (for a worker-only handoff,
-   only the workers to hand off, never the master). The master note should
-   capture the user goal, decisions, assignments, and pending PR or review
-   work. Each worker note should carry its own assignment, checkpoint, and
-   next safe action. Include a stopped worker when you have enough context
-   to seed its next Continue. Keep the bundle in a private temporary file
-   outside the worktree or pass it on stdin.
+   only the workers to hand off, never the master). A note carries only the
+   state of the session it hands off, in these fields:
+
+   Master note:
+   - `Goal:` the user's goal in one or two lines.
+   - `Decisions:` choices settled with the user this session, not rules from
+     instructions.
+   - `Workers:` per worker: id, one-line assignment, state, PR, anything the
+     master owes it.
+   - `Waiting on user:` open questions, or "none".
+   - `Next action:` the first thing to do.
+
+   Worker note:
+   - `Assignment:` one line.
+   - `Status`, `Head`, `Checks`, `Not verified`: as in the worker report
+     shape, at handoff time.
+   - `Next action:` the next safe step.
+   - `Gotchas:` non-obvious facts learned this session (a flaky test, a
+     misleading command).
+
+   Leave out voice, instructions, repository rules and Questmaster mechanics:
+   the fresh session loads them itself. Include a stopped worker when you have
+   enough context to seed its next Continue. Keep the bundle in a private
+   temporary file outside the worktree or pass it on stdin.
 3. Run `questmaster handoff --notes-file <file>` as your last action. Use
    `--notes-file -` for stdin. On `queued`, tell the user the handoff has been
    queued and finish your turn so the daemon can start. Use

@@ -466,3 +466,26 @@ func TestInstallRemovesAnOwnedRetiredSkill(t *testing.T) {
 	}
 	assertFile(t, edited, "mine\n")
 }
+
+func TestHandoffSkillNamesNoteFieldsAndExclusions(t *testing.T) {
+	t.Parallel()
+	var body string
+	for _, asset := range Bundled() {
+		if asset.Name == "questmaster-handoff" {
+			body = string(asset.Body)
+		}
+	}
+	if body == "" {
+		t.Fatal("questmaster-handoff asset missing")
+	}
+	for _, want := range []string{
+		"`Goal:`", "`Decisions:`", "`Workers:`", "`Waiting on user:`", "`Next action:`",
+		"`Assignment:`", "`Status`, `Head`, `Checks`, `Not verified`", "`Gotchas:`",
+		"Leave out voice, instructions, repository rules and Questmaster mechanics",
+		"questmaster handoff --workers --notes-file",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("handoff skill lacks %q", want)
+		}
+	}
+}
