@@ -378,6 +378,7 @@ enum LogicSelfTests {
         ("testWorkerChatTextLadder", testWorkerChatTextLadder),
         ("testDashboardOutlineStaysInItsOwnFrame", testDashboardOutlineStaysInItsOwnFrame),
         ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
+        ("testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused", testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
         ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
@@ -12906,6 +12907,45 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
         try clickAndExpectRowHears(x: 300, top: DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight / 2, "header line")
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
+    }
+
+    /// A click into the Artifacts viewer's web view makes it the first responder. The page still takes the plain keys: Esc steps the column back
+    /// from the viewer to the list, as the dock's pane does for its own viewer, and the keys with ⌘ or ⌃ stay the menu's.
+    @MainActor
+    private static func testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused() throws {
+        let store = DashboardStore()
+        let hosting = DashboardHostingView(rootView: DashboardRootView(
+            navigation: NavigationStore(), store: store, onJump: { _ in }, onOpenPullRequest: { _ in }, onFocusPage: {}
+        ))
+        let size = CGSize(width: 800, height: 500)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let webView = WKWebView(frame: NSRect(x: 400, y: 0, width: 400, height: 500))
+        hosting.addSubview(webView)
+        let window = HeadlessWindow(size: size)
+        window.contentView = hosting
+        window.show(key: true)
+        defer { window.close() }
+        var pressesHeard = 0
+        hosting.onPress = { _ in pressesHeard += 1 }
+        var viewerPresses = 0
+        hosting.onViewerPress = { press in
+            viewerPresses += 1
+            store.navigator.focus(.detail)
+            _ = store.handle(press)
+        }
+        store.navigator.toggleArtifacts()
+        store.navigator.openArtifact("art-1")
+        try expect(store.column.viewerArtifactID == "art-1", "the premise: the column shows the viewer")
+        try expect(window.makeFirstResponder(webView) && window.firstResponder === webView, "the web view should take the keys, as a click into it does")
+        let withCommand = try keyEvent("\u{1b}", keyCode: 53, modifierFlags: [.command])
+        // The web view may take the chord itself; the page must not.
+        _ = window.performKeyEquivalent(with: withCommand)
+        try expect(viewerPresses == 0 && store.column.viewerArtifactID == "art-1", "a ⌘ chord is the menu's, not the page's")
+        let escape = try keyEvent("\u{1b}", keyCode: 53)
+        try expect(window.performKeyEquivalent(with: escape), "the page should take Esc while the web view has the keys")
+        try expect(store.column.viewerArtifactID == nil && store.column.showsArtifacts, "Esc should step the column back from the viewer to the list, got \(store.column)")
+        try expect(window.makeFirstResponder(hosting), "the page takes the keys itself")
+        try expect(!window.performKeyEquivalent(with: escape) && pressesHeard == 0, "with the page itself focused, keyDown takes the press, not the key equivalent")
     }
 
     /// The Battle Report page takes each row's state and its group's colour from the row (`DashboardRow.status`, `groupColor`), not from a render

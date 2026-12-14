@@ -327,6 +327,19 @@ enum RenderPreview {
                 to: "\(outputDir)/action-bar-switch-\(name).png"
             )
         }
+        // The page's right column closed, and showing Artifacts: the toggle and the Artifacts button raised in turn.
+        tallyStore.navigator.toggleColumn()
+        renderView(
+            actionBarHeaderView(dashboardOpen: true, dashboard: tallyStore),
+            size: CGSize(width: 1000, height: ActionBarMetrics.height),
+            to: "\(outputDir)/action-bar-switch-battle-report-column-closed.png"
+        )
+        tallyStore.navigator.toggleArtifacts()
+        renderView(
+            actionBarHeaderView(dashboardOpen: true, dashboard: tallyStore),
+            size: CGSize(width: 1000, height: ActionBarMetrics.height),
+            to: "\(outputDir)/action-bar-switch-battle-report-artifacts.png"
+        )
         render(actionBarButtonStatesView(), size: CGSize(width: actionBarButtonStatesWidth, height: ActionBarMetrics.height), to: "\(outputDir)/action-bar-states.png")
         // The Watcher panel as the Session Detail Dock draws it, and a row of it as the Pull Request Item draws it.
         renderView(watcherPanelView(), size: CGSize(width: 482, height: 305), to: "\(outputDir)/watcher-panel.png")

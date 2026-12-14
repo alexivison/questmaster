@@ -141,6 +141,7 @@ final class ShellWindowController {
             onSessionAction: dashboard.onSessionAction,
             onOpenPullRequest: dashboard.onOpenPullRequest,
             onOpenArtifact: dashboard.onOpenArtifact,
+            onArtifactAction: dashboard.onArtifactAction,
             onFocusPage: dashboard.onFocusPage,
             page: pages.dashboard,
             flight: flightState,

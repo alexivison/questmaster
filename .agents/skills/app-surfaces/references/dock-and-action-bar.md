@@ -30,7 +30,12 @@
   and animates it with the panes. Its buttons sit centred (`ActionBarMetrics.buttonSize`, `buttonInset`) and `endInset` in from
   its ends: the tracker toggle and the page switch at the leading end; New Session, Quest Log, New Quest (opens the same modal as ⌘T)
   and Settings, then Artifacts, Worker Log and Watcher at the trailing end, `buttonSeam` apart in a group and `groupGap`
-  between the groups; caffeinate `toggleGap` past them. Its glyphs are `AppIcon`s, 25pt (`ActionBarMetrics.iconSide`). A raised button (its look is active or
+  between the groups; caffeinate `toggleGap` past them. **The buttons depend on the page** (decided 2026-12-14; Core `HeaderButtons.on`, tested): while the Battle Report shows the header carries only
+  what works on it: the page switch, the tally, New Session, Quest Log, New Quest, Settings, Artifacts, the right column's toggle (`AppIcon.rightPanel`, ⇧⌘I) and caffeinate. The tracker toggle (leading end),
+  Worker Log and Watcher are gone and come back in the terminal view. Artifacts there is the column's Artifacts panel (raised while the column shows it), not the dock's. A button that leaves or arrives
+  fades over `standard`, and what stays and moves over (the page switch to the leading end, the groups) travels on the flight easing over the same step, as the page switch's pill does; Reduce Motion
+  skips both. The labelled form's room (`ActionBarMetrics.contentBesideSwitch(on:)`) is per page: the page has no tracker toggle and a shorter trailing group. A button and its chord never disagree: a
+  chord of a covered surface (⇧⌘W, ⇧⌘R, ⇧⌘[, ⇧⌘], ⌘\, the dock width chords) does nothing on the page and its menu item is disabled (`PageChordPolicy`). Its glyphs are `AppIcon`s, 25pt (`ActionBarMetrics.iconSide`). A raised button (its look is active or
   on: the tracker shown, a dock panel shown, caffeinate on) is an `item` tile with a `line` border and draws the filled drawing;
   a recessed one is a `well` tile with a `lineSoftSubtle` border and the line drawing. The caffeinate toggle's icon is the one
   gold (`accent`) while it is on, and it takes the on look (`OnLook`: the brass glow inside its border, with the working spinner turning round it). Under the pointer the border steps up one rung, and a recessed button's icon lights to
@@ -44,8 +49,8 @@
   changes width as it slides; the selected name is `textSelected` and bold, the other `textMeta`, lit to `textSelected` under the pointer. The pill slides
   once on selection, over `standard` on the flight easing (`Motion.flightAnimation`; nothing under Reduce Motion). A click on the page already showing
   does nothing, a click on the other is the ⇧⌘B toggle, which runs the page transition (`dashboard.md`: plates fly into rows; the pill slide rides the same 180 ms). **The width threshold comes from the content, not a guess:** the App measures the two names in the font in use
-  and Core takes the labelled form when the header is at least `ActionBarMetrics.contentBesideSwitch` (the end insets, the tracker toggle, the trailing buttons
-  and the gaps: 385) plus the labelled switch wide, else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
+  and Core takes the labelled form when the header is at least `ActionBarMetrics.contentBesideSwitch(on:)` (the end insets, the page's leading toggle and trailing buttons
+  and the gaps; the Terminal's is 385) plus the labelled switch wide, else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
   `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the
   header is 1003 wide and labelled; at 1440, 638 (labelled); at the 1050 minimum, 340, icons. The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
 - **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the switch and the trailing buttons carries the

@@ -2,8 +2,9 @@ import Foundation
 import Observation
 
 /// The page's keyboard areas, left to right: the sidebar (projects and Attention), the sessions list and, in the column at the right, the
-/// panels stacked top to bottom (today the detail pane alone). The message field at the pane's foot is entered by `i` and left by Esc,
-/// back to the area it came from, so it is not a stop of the chain and not one of the column's panels.
+/// panel that shows (the detail pane or the Artifacts panel, `DashboardColumn`; none while the column is closed). The message field at the
+/// pane's foot is entered by `i` and left by Esc, back to the area it came from, so it is not a stop of the chain and not one of the
+/// column's panels.
 public enum DashboardArea: Equatable, Sendable {
     case sidebar
     case sessions
@@ -11,7 +12,7 @@ public enum DashboardArea: Equatable, Sendable {
     /// The message field has the keys: the text takes them, and only Return and Esc are the page's (`composeKey`).
     case compose
 
-    /// The right column's panels, top first (today the detail pane alone).
+    /// The right column's area: its panel, whichever shows.
     public static let column: [DashboardArea] = [.detail]
 }
 
@@ -69,6 +70,17 @@ public enum DashboardKeyAction: Equatable, Sendable {
     /// `e`, `E`, `d` or `y` on the cursor's row: the tracker's session action on that session (`WorkerLogSessionAction`). The App runs it, as it
     /// runs the Worker Log's, so the sheets, the delete confirmation and its recovery are the tracker's own.
     case sessionAction(WorkerLogSessionAction, String)
+    /// `o`, `y`, `Y` or `r` on the Artifacts panel's cursor row or its viewer: open the artifact in its external app, copy its ID or its path, or load
+    /// it again. The App does it.
+    case artifactAction(DashboardArtifactAction, String)
+}
+
+/// What the Artifacts panel's keys ask of the App for an artifact (the dock's `o`, `y`, `Y` and `r`).
+public enum DashboardArtifactAction: Equatable, Sendable {
+    case openExternal
+    case copyID
+    case copyPath
+    case refresh
 }
 
 /// How the page looks at its cursor, from one place: the row under it, and the panel its group stands on. The cursor is a pure cursor
@@ -131,6 +143,14 @@ public final class DashboardNavigator {
     public private(set) var openCount = 0
     /// The last scroll the pane's keys asked for.
     public private(set) var paneScroll: DashboardPaneScroll?
+    /// The last scroll the Artifacts viewer's keys asked for.
+    public private(set) var viewerScroll: DashboardPaneScroll?
+    /// The right column: open or closed, and which panel shows. Kept across page opens, as the dock keeps its panels.
+    public private(set) var column = DashboardColumn()
+    /// The row of the Artifacts panel's list the cursor is on, nil while the list is empty.
+    public private(set) var artifactCursor: String?
+    /// Counts the viewer's reloads (`r`, the title bar's refresh): the viewer loads the artifact again when it changes.
+    public private(set) var viewerReloadNonce = 0
     /// The sidebar's stop the cursor is on, nil while it has no stops. It is kept while the keys are elsewhere, so h returns to it; it
     /// shows only while the sidebar has the keys.
     public private(set) var sidebarCursor: DashboardSidebarStop?
@@ -146,6 +166,7 @@ public final class DashboardNavigator {
     /// True while the page's own rebuild moves the cursor (landing, a pending selection arriving), as opposed to the user.
     @ObservationIgnored private var movesFromRebuild = false
     @ObservationIgnored private var sidebarStops: [DashboardSidebarStop] = []
+    @ObservationIgnored private var artifactIDs: [String] = []
     /// The column's panel that had the keys last, which ⇧⌘L returns to.
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
     /// The area that had the keys when the message field took them, which Esc returns them to. The cursor stays where it was meanwhile.
@@ -158,6 +179,10 @@ public final class DashboardNavigator {
     static let sessionKeys: ListCapabilities = [.opensOnReturn, .edit, .editRepo, .delete, .copyID]
     /// The detail pane scrolls under the shared moves and takes nothing else.
     static let paneKeys: ListCapabilities = []
+    /// The Artifacts panel's list: the shared moves, Return, and the dock's `o`, `y`, `Y` and `r` for the row.
+    static let artifactListKeys: ListCapabilities = [.opensOnReturn, .externalOpen, .copyID, .copyPath, .refresh]
+    /// The viewer scrolls under the shared moves and takes the same four.
+    static let artifactViewerKeys: ListCapabilities = [.externalOpen, .copyID, .copyPath, .refresh]
     /// The sidebar's keys: the shared moves and Return, which opens a project or jumps to an Attention row's master.
     static let sidebarKeys: ListCapabilities = [.opensOnReturn]
 
@@ -295,6 +320,9 @@ public final class DashboardNavigator {
         if next == .sidebar, sidebarStops.isEmpty {
             return
         }
+        if DashboardArea.column.contains(next), !column.isOpen {
+            return
+        }
         keys.reset()
         area = next
         if DashboardArea.column.contains(next) {
@@ -380,7 +408,7 @@ public final class DashboardNavigator {
     /// `i`, a click in the field: the message field takes the keys, if a session is selected for it to send to. The area it left is kept.
     @discardableResult
     public func enterCompose() -> Bool {
-        guard cursorID != nil else {
+        guard cursorID != nil, column.showsDetail else {
             return false
         }
         if area != .compose {
@@ -417,6 +445,10 @@ public final class DashboardNavigator {
         }
         if Keymap.matches(press, .cancel) {
             keys.reset()
+            // In the Artifacts panel Esc steps back (the viewer to the list, the list to the detail pane); only then does it leave the page.
+            if area == .detail, column.stepBack() {
+                return .none
+            }
             return .leave
         }
         switch area {
@@ -554,6 +586,9 @@ public final class DashboardNavigator {
     // MARK: - The detail pane
 
     private func handlePane(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if column.showsArtifacts {
+            return handleArtifacts(press)
+        }
         if Keymap.matches(press, .composeMessage) {
             return composeAction()
         }
@@ -571,6 +606,131 @@ public final class DashboardNavigator {
         default: break
         }
         return .none
+    }
+
+    // MARK: - The right column
+
+    /// The column's own button: closes an open column, opens a closed one on the panel it had. Closing it takes the keys back to the sessions list
+    /// when the column had them.
+    public func toggleColumn() {
+        column.toggleOpen()
+        if !column.isOpen {
+            leaveColumn()
+        }
+    }
+
+    /// The Artifacts button and ⇧⌘A: see `DashboardColumn.toggleArtifacts`. The message field is not in the Artifacts panel, so it gives the keys back.
+    public func toggleArtifacts() {
+        column.toggleArtifacts()
+        if !column.showsDetail {
+            leaveCompose()
+        }
+    }
+
+    /// A click on a row of the pane's Artifacts section, or on one of the panel's list: its viewer shows in the column, which has the keys.
+    public func openArtifact(_ id: String) {
+        leaveCompose()
+        column.openViewer(id)
+        artifactCursor = id
+        keys.reset()
+        area = .detail
+        columnPanel = .detail
+    }
+
+    /// The Artifacts panel's rows changed (the cursor moved to another session, an artifact came or went): the cursor stays on its row while it is
+    /// listed, else lands on the first.
+    public func update(artifacts ids: [String]) {
+        artifactIDs = ids
+        if let artifactCursor, ids.contains(artifactCursor) {
+            return
+        }
+        artifactCursor = ids.first
+    }
+
+    /// Esc, `h` and the title bar's back arrow: see `DashboardColumn.stepBack`.
+    @discardableResult
+    public func stepBackColumn() -> Bool {
+        column.stepBack()
+    }
+
+    /// `r` and the title bar's refresh: the viewer loads its artifact again.
+    public func reloadViewer() {
+        viewerReloadNonce &+= 1
+    }
+
+    /// The artifact the viewer showed is gone from every session.
+    public func viewerGone() {
+        column.viewerGone()
+    }
+
+    /// The column closed under the keys: they go back to the sessions list.
+    private func leaveColumn() {
+        guard area == .detail || area == .compose else {
+            return
+        }
+        keys.reset()
+        area = .sessions
+        revealCursorGroup()
+    }
+
+    private func handleArtifacts(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if case .viewer(let id) = column.route {
+            return handleViewer(press, artifactID: id)
+        }
+        switch keys.command(for: press, in: Self.artifactListKeys) {
+        case .move(let delta)?:
+            moveArtifactCursor(by: delta)
+        case .jumpToTop?:
+            artifactCursor = artifactIDs.first ?? artifactCursor
+        case .jumpToBottom?:
+            artifactCursor = artifactIDs.last ?? artifactCursor
+        case .open?:
+            if let id = artifactCursor {
+                openArtifact(id)
+            }
+        case .openExternal?: return artifactCursor.map { .artifactAction(.openExternal, $0) } ?? .none
+        case .copyID?: return artifactCursor.map { .artifactAction(.copyID, $0) } ?? .none
+        case .copyPath?: return artifactCursor.map { .artifactAction(.copyPath, $0) } ?? .none
+        default:
+            break
+        }
+        return .none
+    }
+
+    private func handleViewer(_ press: Keymap.KeyPress, artifactID: String) -> DashboardKeyAction {
+        if Keymap.matches(press, .back) {
+            keys.reset()
+            column.stepBack()
+            return .none
+        }
+        switch keys.command(for: press, in: Self.artifactViewerKeys) {
+        case .move(let delta)?: scrollViewer(.lines(delta))
+        case .page(let delta)?: scrollViewer(.pages(Double(delta)))
+        case .halfPage(let delta)?: scrollViewer(.pages(Double(delta) / 2))
+        case .jumpToTop?: scrollViewer(.top)
+        case .jumpToBottom?: scrollViewer(.bottom)
+        case .openExternal?: return .artifactAction(.openExternal, artifactID)
+        case .copyID?: return .artifactAction(.copyID, artifactID)
+        case .copyPath?: return .artifactAction(.copyPath, artifactID)
+        case .refresh?: return .artifactAction(.refresh, artifactID)
+        default: break
+        }
+        return .none
+    }
+
+    /// Wraps at both ends, as the dock's list does.
+    private func moveArtifactCursor(by delta: Int) {
+        guard !artifactIDs.isEmpty else {
+            return
+        }
+        let current = artifactCursor.flatMap(artifactIDs.firstIndex(of:)) ?? 0
+        let count = artifactIDs.count
+        artifactCursor = artifactIDs[((current + delta) % count + count) % count]
+    }
+
+    private func scrollViewer(_ step: DashboardPaneScroll.Step) {
+        scrollSerial &+= 1
+        viewerScroll = DashboardPaneScroll(step: step, serial: scrollSerial)
     }
 
     private func composeAction() -> DashboardKeyAction {

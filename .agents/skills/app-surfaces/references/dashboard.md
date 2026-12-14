@@ -65,8 +65,10 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     `testPageFlight…` run a real shell on a headless window.
   - *Not measured headless:* the Ghostty terminal's first frame on close (the terminal pane fades in under the flight; it must have drawn before) and the window server's cost.
 
-- **Leaving.** Only the user leaves: Esc, the toggle, Focus Terminal, a dock command (which also shows that dock), the tracker
-  toggle (which only leaves; the tracker stays as it was), or a session switch (`attachSession`, so a row's jump and the session chords).
+- **Leaving.** Only the user leaves: Esc (in the Artifacts panel Esc steps back first, below), the toggle, Focus Terminal, or a session switch (`attachSession`, so a row's jump and the
+  session chords). The dock and tracker commands no longer leave (decided 2026-12-14): the header shows only what works on the page, and ⇧⌘W, ⇧⌘R, ⇧⌘[ and ⇧⌘] (the
+  Worker Log and the Watcher), the tracker toggle (⌘\) and the dock width chords do nothing while the page shows, and their View menu items are disabled
+  (`PageChordPolicy`, Core, tested). ⇧⌘A is the right column's Artifacts panel there (below), not the dock's.
   `NavigationStore.focus` does not leave: the terminal asks for focus by itself after a session attaches, and that must not close the
   page. Its click monitor ignores a hidden ancestor, so clicks on the page never reach it.
   *A session started from the page* (⌘N or a quest's start, both through `AppDelegate.presentNewSession`; decided 2026-12-14) does not leave either:
@@ -107,8 +109,17 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | h, l | nothing (⇧⌘H goes back to the row) |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
   | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor to the next / previous master's row (`moveMaster`; wraps; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
-  | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), pane (`moveArea`; no wrap, the sidebar skipped while it has no stops), as the terminal view's region chords step regions |
+  | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the right column (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list while the column is closed), as the terminal view's region chords step regions |
+  | | ⇧⌘A | the right column's Artifacts panel: open on it (a closed column opens), or back to the detail pane (`DashboardColumn.toggleArtifacts`) |
+  | | ⇧⌘I | open or close the right column (`DashboardColumn.toggleOpen`; the page only, the terminal view ignores it) |
   | | Esc | leave the page (an open filter menu closes first) |
+  | Artifacts panel, list | j / k, `gg`, `G` | move the cursor over the cursor's group's artifacts, wrapping |
+  | | Return | open the artifact in the viewer |
+  | | `o` / `y` / `Y` | open it in its external app / copy its ID / copy its path (the dock's keys) |
+  | | Esc | back to the detail pane (not the page) |
+  | Artifacts panel, viewer | j / k, Ctrl-F/B, Ctrl-D/U, `gg`, `G` | scroll the viewer |
+  | | `o` / `y` / `Y` / `r` | external app / copy ID / copy path / load again |
+  | | Esc, `h` | back to the list |
 
   h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows are the same. *Between the three areas the keys move only with ⇧⌘H / ⇧⌘L*
   (`moveArea`, decided 2026-12-10, as in the terminal view): h, l and the arrows never cross an area, and where they used to (l on a worker or a master with no workers, h on a master, h in the pane,
@@ -149,7 +160,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   the test hosts one row, not the page. The pane has no Workers section any more (v10): the list's worker rows are the way to a worker.
 - **Actions.** Two: the jump, and the message field below. The jump is a double click on a row, or Return: `attachSession`, which leaves the page and
   attaches that session. A headless worker takes the same path as a click on its Worker Log tag or the tracker's circle, so it switches to its TUI
-  under the same rules. A click on a PR line (a row's or the pane's) opens it in the browser. Everything else is watching. The page was watch-only until 2026-12-08, when the
+  under the same rules. A click on a PR line (a row's or the pane's) opens it in the browser. Everything else is watching. (The Artifacts panel's viewer is a read surface.) The page was watch-only until 2026-12-08, when the
   user reversed it (qst-1796712073): the field sends one message at a time, it is not a chat, and replies show in the pane as they arrive.
 - **Message field** (`DashboardComposeView` in `DashboardPieces.swift` over the shared `FormTextArea`; Core `DashboardCompose`, `DashboardStore.compose`).
   At the foot of the detail pane, for a master and a worker alike: a multi-line box across the pane's whole content width, one height for every selection (`DashboardFigureLibrary.fieldHeight`, Core `DashboardComposeField.height`: the tallest idle slot over every class and familiar and `composeFigurePadding` above and below it, rounded up to 5, never under `DashboardLayout.composeHeight`, 90, which holds while no art is measured; decided 2026-12-11 so the field never jumps with the selection; 210 today, paladin's 180 and 30), the placeholder
@@ -267,8 +278,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   **Artifacts** (v6 design, 2026-12-11; Core `DashboardPaneArtifacts`, tested; `DashboardArtifactRow`): the artifacts registered to the sessions the pane speaks for
   (`TrackerSession.artifacts`, which the snapshot already carries per session: a master's pane the master's and its workers', a worker's its own; one registered to two of them counts once), newest first by `addedAt`
   (an unreadable time last), at most `DashboardPaneArtifacts.rowLimit` (5) rows; the header's count is the total, and with none the section is left out. A row is one line, `artifactRowHeight` (30) high, 10 under the header (`artifactHeaderGap`; decided 2026-12-14, v6): the kind icon
-  (`ArtifactReference.kindIcon`, the dock's own) centred in a 30 column with no inset at the left, the title in `textBody` 5 after the column, then the project's name (the listed project's, else the group's) in the project's colour (`DashboardPaneArtifact.projectColor`, from the listed project, else the repo; `barLightness` as the list's pill; `textMeta` when none) and the day it was added (`ArtifactReference.addedDay`, the dock's date) in `textMeta`, 10 apart, the date 5 from the right edge; a long title cuts at its tail. It takes no cursor; the pointer's hover look shows and a click opens the artifact in the app's viewer by the dock's path (`AppDelegate.openArtifactFromDock`: the viewer opens
-  and the page leaves, as any dock command leaves it; the viewer keeps an artifact the attached session does not list). Artifacts are cheap, so they do not wait for the pane to settle.
+  (`ArtifactReference.kindIcon`, the dock's own) centred in a 30 column with no inset at the left, the title in `textBody` 5 after the column, then the project's name (the listed project's, else the group's) in the project's colour (`DashboardPaneArtifact.projectColor`, from the listed project, else the repo; `barLightness` as the list's pill; `textMeta` when none) and the day it was added (`ArtifactReference.addedDay`, the dock's date) in `textMeta`, 10 apart, the date 5 from the right edge; a long title cuts at its tail. It takes no cursor; the pointer's hover look shows and a click opens the artifact in the right column's Artifacts panel (`DashboardNavigator.openArtifact`; the page stays, and the
+  panel takes the keys). Artifacts are cheap, so they do not wait for the pane to settle.
   **The pane settles** (decided 2026-12-10, after a held j/k through the list ran slow: a move to another master built all 20 Markdown entries of the Log, about 870 of its 1,284 Mi). The cursor and the row's highlight always
   move at once, and so do the pane's cheap parts: the plate, the state line, the message field and its figure. The pull requests were measured at about a third of a key move (134 of 414 Mi for six rows), so they wait too, as ghost rows of the same height (`DashboardPullRequestSkeleton`, one pulse for the column). The Log is a skeleton
   (`DashboardLogSkeleton`, ghost `SkeletonBar`s in the Log's own shapes, breathing in `SkeletonPulse`) until the cursor has rested for `DashboardPaneSettle.delay`
@@ -311,6 +322,22 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   nothing is thinking there.
   A section with nothing to show is left out. PR titles end in an ellipsis. `DashboardStore.pane` is a stored value, made again when the page is rebuilt, the cursor moves, a conversation or whole message
   lands or fails, or the chat's pending sends change, and assigned only when it differs.
+- **The right column** (decided 2026-12-14; Core `DashboardColumn`, `DashboardNavigator.column`, tested; `DashboardRootView`). The column at the page's right is a stack of panels of
+  which one shows: the detail pane (below) or the Artifacts panel. It can be closed. The header's two buttons (`dock-and-action-bar.md`) and their chords drive it:
+  - *Open or closed.* The column button (`AppIcon.rightPanel`, raised while the column is open) and ⇧⌘I (`Keymap.Command.toggleRightColumn`, View menu "Toggle Right Column") toggle it;
+    closed, the list takes its room (`DashboardPageGeometry.listWidth(pageWidth:sidebarShown:columnShown:)`: the column's 640 and its gap) and the sidebar shows from a narrower page
+    (`DashboardSidebarVisibility.shows(pageWidth:columnShown:)`, 1080 narrower: the threshold leaves the list its `minListWidth`). The narrow-list rules are the list's own width's, so they hold
+    unchanged: the pull request column shows from `pullRequestColumnMinListWidth` and every row's text keeps its floors. A closed column has no keys: ⇧⌘L stops at the list, `i` does nothing,
+    and closing it under the keys hands them to the list. The filter dropdown's column drops its pane-wide stand-in.
+  - *The Artifacts panel* (`DashboardArtifactsPanel`): the header's Artifacts button and ⇧⌘A switch the column between the detail pane and the panel, which opens a closed column; the button
+    is raised while the column shows Artifacts. The panel is the detail pane's frame, full height and width, and the message field is not in it. **It is the dock's own list and viewer, not a copy**:
+    `ArtifactDockView` (with `showsScope` false: the dock's Session/All tabs and filter are the dock's own scope choice, and the panel's scope is fixed) over the dock's title bar `DockTopBar`
+    (back arrow, copy path, refresh in the viewer; its X returns to the detail pane). It lists what the cursor's session group registered, the pane's Artifacts section whole (`DashboardPaneArtifacts.listed`:
+    a master's group, a worker's own, newest first, not capped at five), and follows the cursor to another session. A click on a row, or Return, opens the viewer in the panel; a click on a row of the
+    pane's Artifacts section does the same and gives the panel the keys. The viewer keeps its artifact when the cursor moves to another session (as the dock's does) and falls back to the list when the artifact is gone from every session.
+    Esc in the panel steps back: viewer, then list, then the detail pane (`DashboardColumn.stepBack`); from the detail pane, or with the keys elsewhere, Esc leaves the page. ⇧⌘L / ⇧⌘H move into and out of
+    the panel as they do for the pane (the area is `.detail` whichever panel shows; its frame lifts while it has the keys). The viewer's scroll keys reach its web view or scroll view through `DashboardViewerScroller`.
+  - *Kept like the dock's state*: whether the column is open, which panel shows and the viewer's artifact stay across page opens (in memory only, app-wide, as `DockState` is): the navigator outlives each opening and `open` resets the area, not the column.
 - **Pull request rows** (the pane's section) use `WatcherRowStyle.dashboard`, the v8 design at scale 1: rows 37 apart (no gap), 11pt
   regular text on a 16 line pitch, the `#number title` one text in `textBody` while the row rests (the look's colour under a cursor or hover), the git and
   review icons at 10 (two thirds of the 15 box the Watcher draws), 5 between the icon, the `CI` label, the divider and the counters, the author at the

@@ -26,6 +26,7 @@ final class ActionBarShellView: NSView {
     var onOpenNewQuest: (() -> Void)?
     var onOpenWorkerChat: (() -> Void)?
     var onOpenWatcher: (() -> Void)?
+    var onToggleRightColumn: (() -> Void)?
     var onToggleCaffeine: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     /// The Battle Report's store, whose session tally the header shows while the page does.
@@ -37,7 +38,7 @@ final class ActionBarShellView: NSView {
         hostingView = ActionBarHostingView(rootView: ActionBarView(
             model: model,
             onNewSession: {}, onShowTracker: {}, onHideTracker: {}, onToggleDashboard: {}, onOpenArtifacts: {}, onOpenQuests: {}, onOpenNewQuest: {},
-            onOpenWorkerChat: {}, onOpenWatcher: {}, onToggleCaffeine: {}, onOpenSettings: {}
+            onOpenWorkerChat: {}, onOpenWatcher: {}, onToggleRightColumn: {}, onToggleCaffeine: {}, onOpenSettings: {}
         ))
         super.init(frame: .zero)
 
@@ -52,6 +53,7 @@ final class ActionBarShellView: NSView {
             onOpenNewQuest: { [weak self] in self?.onOpenNewQuest?() },
             onOpenWorkerChat: { [weak self] in self?.onOpenWorkerChat?() },
             onOpenWatcher: { [weak self] in self?.onOpenWatcher?() },
+            onToggleRightColumn: { [weak self] in self?.onToggleRightColumn?() },
             onToggleCaffeine: { [weak self] in self?.onToggleCaffeine?() },
             onOpenSettings: { [weak self] in self?.onOpenSettings?() }
         )

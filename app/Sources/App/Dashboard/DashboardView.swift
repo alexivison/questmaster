@@ -1,6 +1,7 @@
 import AppKit
 import QuestmasterCore
 import SwiftUI
+import WebKit
 
 /// One session's row, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). A master's header
 /// runs `Title`, its model pill and `[people] n`, a rule, then the Item Section (`DashboardItemSection`: the project, the age and the health bar). A
@@ -310,7 +311,7 @@ struct DashboardPaneView: View {
     /// The message field at the pane's foot.
     let compose: DashboardComposeBinding
     let onOpenPullRequest: (URL) -> Void
-    /// A click on an artifact of the Artifacts section: the app's viewer opens it (the Artifacts dock's own path).
+    /// A click on an artifact of the Artifacts section: the right column's Artifacts panel opens it in its viewer.
     var onOpenArtifact: (String) -> Void = { _ in }
     @Environment(\.displayScale) private var displayScale
 
@@ -504,8 +505,10 @@ struct DashboardRootView: View {
     /// A session action on a row (`WorkerLogSessionAction`), run as the tracker's own: the Edit Session sheet from a row's context menu.
     var onSessionAction: (WorkerLogSessionAction, String) -> Bool = { _, _ in false }
     let onOpenPullRequest: (URL) -> Void
-    /// A click on an artifact in the pane: the app's artifact viewer opens it, and the page leaves (a dock command does).
+    /// A click on an artifact in the pane: the right column's Artifacts panel opens it.
     var onOpenArtifact: (String) -> Void = { _ in }
+    /// An artifact action of the Artifacts panel's title bar (copy the path, load it again); its keys come through the page's own.
+    var onArtifactAction: (DashboardArtifactAction, String) -> Void = { _, _ in }
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
     /// The Battle Report's own page: its live times stop while the terminal page shows.
@@ -517,14 +520,19 @@ struct DashboardRootView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: proxy.size.width)
-            page(sidebarShown: sidebarShown, listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown))
+            // A closed right column leaves its room to the list, so the sidebar shows from a narrower page.
+            let columnShown = store.column.isOpen
+            let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: proxy.size.width, columnShown: columnShown)
+            page(
+                sidebarShown: sidebarShown, columnShown: columnShown,
+                listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown, columnShown: columnShown)
+            )
         }
         .environment(\.pageVisibility, self.page)
         .environment(\.dashboardFlight, flight)
     }
 
-    private func page(sidebarShown: Bool, listWidth: CGFloat) -> some View {
+    private func page(sidebarShown: Bool, columnShown: Bool, listWidth: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
                 if sidebarShown {
@@ -536,19 +544,29 @@ struct DashboardRootView: View {
                     DashboardSummaryBar(store: store)
                     list(listWidth: listWidth)
                 }
-                DashboardPaneView(
-                    pane: store.pane,
-                    store: store,
-                    hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
-                    scroll: store.navigator.paneScroll,
-                    compose: composeBinding,
-                    onOpenPullRequest: onOpenPullRequest,
-                    onOpenArtifact: onOpenArtifact
-                )
-                .dashboardEntrance(from: .trailing)
+                if store.column.showsDetail {
+                    DashboardPaneView(
+                        pane: store.pane,
+                        store: store,
+                        hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
+                        scroll: store.navigator.paneScroll,
+                        compose: composeBinding,
+                        onOpenPullRequest: onOpenPullRequest,
+                        onOpenArtifact: onOpenArtifact
+                    )
+                    .dashboardEntrance(from: .trailing)
+                } else if store.column.showsArtifacts {
+                    DashboardArtifactsPanel(
+                        store: store,
+                        hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
+                        onAction: onArtifactAction,
+                        onOpenURL: { NSWorkspace.shared.open($0) }
+                    )
+                    .dashboardEntrance(from: .trailing)
+                }
             }
             .padding(DashboardLayout.inset)
-            filterMenu(sidebarShown: sidebarShown)
+            filterMenu(sidebarShown: sidebarShown, columnShown: columnShown)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppPalette.window.swiftUI)
@@ -582,7 +600,7 @@ struct DashboardRootView: View {
     /// The Action dropdown under the funnel, at the list column's right end, and a click anywhere else closes it. The column beside it
     /// stands in for the pane, so the dropdown's column is as wide as the list's.
     @ViewBuilder
-    private func filterMenu(sidebarShown: Bool) -> some View {
+    private func filterMenu(sidebarShown: Bool, columnShown: Bool) -> some View {
         if store.filterMenu.isOpen {
             ZStack(alignment: .topLeading) {
                 Color.clear
@@ -600,7 +618,9 @@ struct DashboardRootView: View {
                     .padding(.top, DashboardLayout.summaryBarHeight + DashboardLayout.summaryBarGap)
                     .padding(.trailing, DashboardLayout.rowPadding)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
-                    Color.clear.frame(width: DashboardLayout.paneWidth)
+                    if columnShown {
+                        Color.clear.frame(width: DashboardLayout.paneWidth)
+                    }
                 }
                 .padding(DashboardLayout.inset)
             }
@@ -729,6 +749,7 @@ struct DashboardWiring {
     let onSessionAction: (WorkerLogSessionAction, String) -> Bool
     let onOpenPullRequest: (URL) -> Void
     let onOpenArtifact: (String) -> Void
+    let onArtifactAction: (DashboardArtifactAction, String) -> Void
     let onFocusPage: () -> Void
 }
 
@@ -741,8 +762,33 @@ final class DashboardHostingView: NSHostingView<DashboardRootView> {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// A plain press made while a web view in the page (the Artifacts viewer) has the keys, which `performKeyEquivalent` takes before the
+    /// web view's own `keyDown`, as the dock's pane does for its viewer. It reaches the page's keys through `onViewerPress`, which first
+    /// gives the column the keys.
+    var onViewerPress: ((Keymap.KeyPress) -> Void)?
+
     override func keyDown(with event: NSEvent) {
         onPress?(event.keymapPress)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard Self.viewerOwnsKeyFocus(in: self), event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+            return super.performKeyEquivalent(with: event)
+        }
+        onViewerPress?(event.keymapPress)
+        return true
+    }
+
+    /// Whether the first responder is a web view in `view`, or a view inside one.
+    static func viewerOwnsKeyFocus(in view: NSView) -> Bool {
+        var responder = view.window?.firstResponder as? NSView
+        while let current = responder, current !== view {
+            if current is WKWebView {
+                return current.isDescendant(of: view)
+            }
+            responder = current.superview
+        }
+        return false
     }
 
     func focus(in window: NSWindow?) {
