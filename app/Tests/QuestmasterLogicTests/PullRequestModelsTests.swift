@@ -192,7 +192,7 @@ struct PullRequestModelsTests {
         TrackerSession(id: id, title: title, repoName: "repo", agent: agent, role: role, parentID: parent)
     }
 
-    private static func display(_ row: PullRequestRow) -> PullRequestDisplayRow {
+    static func display(_ row: PullRequestRow) -> PullRequestDisplayRow {
         PullRequestDisplayRow.make(from: [row], selectedSessionID: nil, sessions: [])[0]
     }
 

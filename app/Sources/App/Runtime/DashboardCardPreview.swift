@@ -60,10 +60,10 @@ extension RenderPreview {
     /// The card of a group with `workers` workers, `pulls` pull requests and `artifacts` artifacts (the artifact cap's renders).
     @MainActor
     static func dashboardCardView(
-        workers: Int, pulls: Int, artifacts: Int, listWidth: CGFloat = 1122, hoveredMore: Bool = false
+        workers: Int, pulls: Int, artifacts: Int, listWidth: CGFloat = 1122, hoveredMore: Bool = false, pullRequests: [PullRequestDisplayRow]? = nil
     ) -> some View {
         dashboardCardView(
-            group: dashboardCardGroup(workers: workers, pulls: pulls, artifacts: artifacts), listWidth: listWidth, lit: true, cursor: nil, hovered: nil,
+            group: dashboardCardGroup(workers: workers, pulls: pulls, artifacts: artifacts, pullRequests: pullRequests), listWidth: listWidth, lit: true, cursor: nil, hovered: nil,
             shown: nil, hoveredMore: hoveredMore
         )
     }
@@ -93,7 +93,9 @@ extension RenderPreview {
     }
 
     @MainActor
-    static func dashboardCardGroup(workers workerCount: Int, pulls pullRequestCount: Int, artifacts artifactCount: Int) -> DashboardGroup {
+    static func dashboardCardGroup(
+        workers workerCount: Int, pulls pullRequestCount: Int, artifacts artifactCount: Int, pullRequests override: [PullRequestDisplayRow]? = nil
+    ) -> DashboardGroup {
         let now = Date()
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare sollicitudin. Aenean vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue. Vestibulum luctus orci sit amet arcu blandit, vel consequat libero sollicitudin. Duis ultricies massa quam, vel posuere massa mollis id."
         func pull(_ number: Int) -> PullRequestDisplayRow {
@@ -121,7 +123,7 @@ extension RenderPreview {
             WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
         }
         // The group's pull requests and artifacts stand on its rows as the page builds them: the pull requests on the master and the first worker.
-        let pulls = (0..<pullRequestCount).map { pull(97612 + $0) }
+        let pulls = override ?? (0..<pullRequestCount).map { pull(97612 + $0) }
         let masterPulls = Array(pulls.prefix(workerCount == 0 ? pulls.count : pulls.count - pulls.count / 2))
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, pullRequests: [PullRequestDisplayRow] = [], artifacts: [DashboardPaneArtifact] = []) -> DashboardRow {
             DashboardRow(

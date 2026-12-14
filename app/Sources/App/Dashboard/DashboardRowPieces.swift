@@ -52,46 +52,6 @@ struct DashboardItemSection: View {
     }
 }
 
-extension DashboardPullRequestLine.Kind {
-    /// The Watcher's git state icon and colour.
-    var icon: (icon: PullRequestIcon, color: NSColor) {
-        switch self {
-        case .open: (.gitOpen, AppPalette.gitGreen)
-        case .draft: (.gitDraft, AppPalette.controlBorder)
-        case .conflicting: (.ringChanges, AppPalette.gitRed)
-        case .merged: (.gitMerged, AppPalette.gitMerged)
-        }
-    }
-
-    var noun: String {
-        switch self {
-        case .open: "open"
-        case .draft: "draft"
-        case .conflicting: "has merge conflicts"
-        case .merged: "merged"
-        }
-    }
-}
-
-extension DashboardPullRequestLine.Checks {
-    /// The mark: a passing check, a failing cross, or a running check's empty ring, in the Watcher's CI colours.
-    var icon: (icon: PullRequestIcon, color: NSColor) {
-        switch self {
-        case .passing: (.ringApproved, AppPalette.gitGreen)
-        case .failing: (.ringChanges, AppPalette.gitRed)
-        case .pending: (.ringWaiting, AppPalette.gitAmber)
-        }
-    }
-
-    var noun: String {
-        switch self {
-        case .passing: "CI passing"
-        case .failing: "CI failing"
-        case .pending: "CI running"
-        }
-    }
-}
-
 /// The group's pull requests, one line each, in the group's right column (`DashboardGroupView`). The lines take their own clicks (they open the pull
 /// request in the browser); they are no stops of the cursor and carry no owner mark.
 struct DashboardPullRequestColumnView: View {
@@ -109,19 +69,24 @@ struct DashboardPullRequestColumnView: View {
     }
 }
 
-/// One pull request, as the design `List Item` draws it: its git state icon, the CI mark and `CI`, then `#number title` (cut at its tail). A pull
-/// request with no CI keeps the mark's room, so the titles of a column all start at one x. Hover is the standard look; a click opens the pull request.
-/// It is no stop of the cursor.
+/// One pull request, the compact form of the Watcher's row: its git state icon, the review icon and `CI` in the CI colour, then `#number title` (cut
+/// at its tail). The marks are the Watcher's (`PullRequestDisplayRow`), so the line, the pane's rows and the Watcher show one fact one way; the line
+/// leaves out the diff counter, the author and the watchers for room. Hover is the standard look; a click opens the pull request. It is no stop of
+/// the cursor.
 struct DashboardPullRequestLineView: View {
     let line: DashboardPullRequestLine
     let onOpen: (URL) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            icon(line.kind.icon)
-                .help(line.kind.noun)
-            checks
+            icon(line.git)
+            icon(line.review)
                 .padding(.leading, DashboardLayout.pullRequestChecksGap)
+            Text("CI")
+                .font(AppFonts.dashboardItem.swiftUI)
+                .foregroundStyle(line.ci.color(rowIcon: rowIconColor).swiftUI)
+                .fixedSize()
+                .padding(.leading, DashboardLayout.pullRequestChecksLabelGap)
             Text(line.label)
                 .font(AppFonts.dashboardItem.swiftUI)
                 .foregroundStyle(AppPalette.textBody.swiftUI)
@@ -133,32 +98,26 @@ struct DashboardPullRequestLineView: View {
         .padding(.horizontal, DashboardLayout.pullRequestPadding)
         .frame(height: DashboardLayout.pullRequestLineHeight)
         .stateRow(RowLook.cursor(highlighted: false, areaFocused: false), cornerRadius: DashboardLayout.rowRadius)
+        .help(line.summary)
         .onTapGesture {
             if let url = line.url {
                 onOpen(url)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(line.label), \(line.kind.noun)\(line.checks.map { ", \($0.noun)" } ?? "")")
+        .accessibilityLabel("\(line.label), \(line.summary)")
         .accessibilityHint("Open pull request")
         .accessibilityAddTraits(.isLink)
     }
 
-    private func icon(_ glyph: (icon: PullRequestIcon, color: NSColor)) -> some View {
-        PullRequestIconView(icon: glyph.icon, color: glyph.color, side: DashboardLayout.pullRequestIconSide)
+    /// The colour of a stale row's marks: the resting row look's icon colour, as the Watcher's row draws it.
+    private var rowIconColor: NSColor {
+        RowLook.cursor(highlighted: false, areaFocused: false).dimmed.icon.color
     }
 
-    /// The CI mark and the word, hidden (not removed) when the pull request has none.
-    private var checks: some View {
-        HStack(spacing: DashboardLayout.pullRequestChecksLabelGap) {
-            icon((line.checks ?? .pending).icon)
-            Text("CI")
-                .font(AppFonts.dashboardItem.swiftUI)
-                .foregroundStyle(AppPalette.line.swiftUI)
-                .fixedSize()
-        }
-        .opacity(line.checks == nil ? 0 : 1)
-        .help(line.checks?.noun ?? "")
+    private func icon(_ mark: PullRequestMark) -> some View {
+        let drawn = mark.drawn(rowIcon: rowIconColor)
+        return PullRequestIconView(icon: drawn.icon, color: drawn.color, side: DashboardLayout.pullRequestIconSide)
     }
 }
 

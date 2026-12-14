@@ -44,6 +44,7 @@ timed("ProjectMutationRequestTests") { ProjectMutationRequestTests.run() }
         timed("RuntimeDecoderTests") { RuntimeDecoderTests.run() }
         timed("ContractFixtureTests") { ContractFixtureTests.run() }
         timed("PullRequestModelsTests") { PullRequestModelsTests.run() }
+        timed("PullRequestFaceTests") { PullRequestFaceTests.run() }
         timed("PullRequestStoreTests") { PullRequestStoreTests.run() }
         timed("RuntimeStoreTests") { RuntimeStoreTests.run() }
         timed("NavigationStoreTests") { NavigationStoreTests.run() }

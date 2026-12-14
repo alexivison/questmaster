@@ -93,16 +93,47 @@ struct PullRequestIconView: View {
     }
 }
 
-/// The colours the design gives each state. A row whose data is stale or inaccessible draws them in its look's icon
-/// colour instead: it can't be trusted, so it doesn't show a vivid pass or fail.
-extension PullRequestGitState {
-    var icon: (icon: PullRequestIcon, color: NSColor)? {
+extension PullRequestGlyph {
+    var icon: PullRequestIcon {
         switch self {
-        case .open: (.gitOpen, AppPalette.gitGreen)
-        case .draft: (.gitDraft, AppPalette.controlBorder)
-        case .merged: (.gitMerged, AppPalette.gitMerged)
-        case .closed: (.gitClosed, AppPalette.gitRed)
-        case .unknown: nil
+        case .gitOpen: .gitOpen
+        case .gitDraft: .gitDraft
+        case .gitMerged: .gitMerged
+        case .gitClosed: .gitClosed
+        case .ringApproved: .ringApproved
+        case .ringChanges: .ringChanges
+        case .ringWaiting: .ringWaiting
+        case .comment: .comment
         }
+    }
+}
+
+extension PullRequestTone {
+    /// The colour the design gives the tone. `rowDim` is the colour of the row's look icon (`rowIcon`): a row whose data is stale or inaccessible
+    /// draws its marks in it, since it can't be trusted to show a vivid pass or fail.
+    func color(rowIcon: NSColor) -> NSColor {
+        switch self {
+        case .green: AppPalette.gitGreen
+        case .red: AppPalette.gitRed
+        case .amber: AppPalette.gitAmber
+        case .merged: AppPalette.gitMerged
+        case .outline: AppPalette.controlBorder
+        case .line: AppPalette.line
+        case .rowDim: rowIcon
+        }
+    }
+}
+
+extension PullRequestMark {
+    /// The icon art and its colour, as the Watcher draws the mark.
+    func drawn(rowIcon: NSColor) -> (icon: PullRequestIcon, color: NSColor) {
+        (glyph.icon, tone.color(rowIcon: rowIcon))
+    }
+}
+
+extension PullRequestGitState {
+    /// The design's icon and colour for a state (the tracker's badges draw it).
+    var icon: (icon: PullRequestIcon, color: NSColor)? {
+        mark?.drawn(rowIcon: AppPalette.line)
     }
 }

@@ -96,43 +96,6 @@ struct WatcherList: View {
     }
 }
 
-private extension PullRequestGitLook {
-    /// A conflicting PR takes the changes-requested ring (red X) in the git glyph's place, as GitHub marks merge conflicts,
-    /// so it can't be mistaken for the closed glyph.
-    func icon(for state: PullRequestGitState) -> (icon: PullRequestIcon, color: NSColor)? {
-        guard let glyph = state.icon else { return nil }
-        switch self {
-        case .normal: return glyph
-        case .conflicting: return (.ringChanges, AppPalette.gitRed)
-        }
-    }
-}
-
-private extension ReviewLook {
-    /// No review yet and a review still required both wait: an empty amber ring. A commented review is no verdict, so
-    /// it takes the neutral bubble instead of a ring.
-    var glyph: (icon: PullRequestIcon, color: NSColor) {
-        switch self {
-        case .approved: (.ringApproved, AppPalette.gitGreen)
-        case .changesRequested: (.ringChanges, AppPalette.gitRed)
-        case .commented: (.comment, AppPalette.controlBorder)
-        case .reviewRequired, .none: (.ringWaiting, AppPalette.gitAmber)
-        }
-    }
-}
-
-private extension CILook {
-    /// Anything but a result or a running check (none, unknown) is the dim grey.
-    var color: NSColor {
-        switch self {
-        case .success: AppPalette.gitGreen
-        case .failure: AppPalette.gitRed
-        case .pending: AppPalette.gitAmber
-        case .none: AppPalette.line
-        }
-    }
-}
-
 /// What differs between the Watcher dock's rows and the Battle Report's: the text's size and colour, the rows' height and the
 /// lines' pitch, and the size of the git and review icons. The dock's is the default.
 struct WatcherRowStyle: Equatable {
@@ -235,7 +198,7 @@ struct WatcherRow: View {
     /// The git state, then `#number` and the title, which truncates.
     private var titleLine: some View {
         HStack(alignment: .top, spacing: style.itemGap) {
-            if let git = row.gitLook.icon(for: row.gitState) {
+            if let git = row.gitMark {
                 slot(git)
                     .help(row.gitTooltip ?? row.repoLabel)
             } else {
@@ -261,8 +224,8 @@ struct WatcherRow: View {
                 emptySlot
                 text(inaccessibleLabel, color: look.icon.color)
             } else if let additions = row.additionsLabel, let deletions = row.deletionsLabel {
-                slot(row.reviewLook.glyph)
-                text("CI", color: tint(row.ciLook.color, dim: row.ciLook == .none))
+                slot(row.reviewMark)
+                text("CI", color: row.ciTone.color(rowIcon: look.icon.color))
                     .fixedSize()
                 divider
                 HStack(alignment: .top, spacing: Space.row) {
@@ -368,16 +331,14 @@ struct WatcherRow: View {
             .truncationMode(.tail)
     }
 
-    private func slot(_ glyph: (icon: PullRequestIcon, color: NSColor)) -> some View {
-        onLine(PullRequestIconView(icon: glyph.icon, color: tint(glyph.color), side: style.iconSide))
+    private func slot(_ mark: PullRequestMark) -> some View {
+        let drawn = mark.drawn(rowIcon: look.icon.color)
+        return onLine(PullRequestIconView(icon: drawn.icon, color: drawn.color, side: style.iconSide))
     }
 
-    /// The design's colour while the row's data is current; the look's icon colour once it isn't. `dim` colours are the
-    /// design's own grey, which no state changes.
-    private func tint(_ semantic: NSColor, dim: Bool = false) -> NSColor {
-        guard showsSemanticColors || dim else {
-            return look.icon.color
-        }
-        return semantic
+    /// The design's colour while the row's data is current; the look's icon colour once it isn't (the diff counter's; the marks' are
+    /// `PullRequestDisplayRow`'s).
+    private func tint(_ semantic: NSColor) -> NSColor {
+        showsSemanticColors ? semantic : look.icon.color
     }
 }
