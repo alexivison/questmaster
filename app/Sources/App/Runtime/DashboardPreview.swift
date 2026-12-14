@@ -320,9 +320,9 @@ extension RenderPreview {
                     groupLit: DashboardLook.groupIsLit(containsCursor: entry.groupID == cursorGroupID, modalDrawn: false), areaFocused: !keysInMessageField,
                     listWidth: listWidth,
                     previewHovered: entry.id == hoveredRowID,
+                    topGap: entry.isFirstInGroup && entry.id != page.entries.first?.id ? DashboardLayout.groupGap : 0,
                     onClick: { _, _ in }
                 )
-                .padding(.top, entry.isFirstInGroup && entry.id != page.entries.first?.id ? DashboardLayout.groupGap : 0)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

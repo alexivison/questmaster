@@ -376,6 +376,7 @@ enum LogicSelfTests {
         ("testDockPaneRoutesTheWorkerLogFilterKeys", testDockPaneRoutesTheWorkerLogFilterKeys),
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testWorkerChatTextLadder", testWorkerChatTextLadder),
+        ("testDashboardOutlineStandsAboveTheNextRow", testDashboardOutlineStandsAboveTheNextRow),
         ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
@@ -12768,11 +12769,6 @@ enum LogicSelfTests {
         )
     }
 
-    /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row. Through the real hosting view in a window, with mouse events sent to it as the window server sends
-    /// them, so a front layer that hides the row's click target shows here (it did: the row's look put a hit shape over its content).
-    /// The row stands alone, not in the page's scroll view: a SwiftUI scroll view hands a click to its views only once the window is
-    /// active, which the headless windows never are.
-    @MainActor
     /// The text ladder: a worker's speech and report text are the body grey (a step under the bold name's `text`), its thinking the meta grey in the
     /// chat font's italic face, and the group gap is one `Space.item`.
     private static func testWorkerChatTextLadder() throws {
@@ -12787,6 +12783,57 @@ enum LogicSelfTests {
         try expect(DashboardLayout.groupGap == Space.item, "the gap between groups should be one Space.item")
     }
 
+    /// A hovered row's outline stands `rowOutline` (10) past its content and so over the next row's padding, which in a lit group is that row's
+    /// opaque panel slice, drawn after it. The row is raised above its neighbours while it has the outline, so the outline's bottom edge shows: a column
+    /// through the two rows holds the outline's top and bottom edges, two bands of the `line` colour.
+    @MainActor
+    private static func testDashboardOutlineStandsAboveTheNextRow() throws {
+        func entry(_ id: String, first: Bool, last: Bool) -> DashboardRowEntry {
+            let session = TrackerSession(id: id, title: "T", repoName: "Repo", sessionClass: "barbarian", agent: "claude", role: "master", state: "idle", parentID: "")
+            let row = DashboardRow(session: session, kind: .master, message: "", runtime: [], pullRequests: [])
+            return DashboardRowEntry(row: row, projectName: "Repo", groupID: "g", isFirstInGroup: first, isLastInGroup: last)
+        }
+        let size = CGSize(width: 1000, height: 300)
+        let scale: CGFloat = 2
+        let rows = VStack(alignment: .leading, spacing: 0) {
+            DashboardRowView(entry: entry("qm-a", first: true, last: false), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, previewHovered: true, onClick: { _, _ in })
+            DashboardRowView(entry: entry("qm-b", first: false, last: true), isCursor: false, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in })
+        }
+        let hosting = NSHostingView(rootView: rows.frame(width: size.width, height: size.height, alignment: .top).background(AppPalette.window.swiftUI))
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let container = NSView(frame: hosting.frame)
+        container.addSubview(hosting)
+        let window = HeadlessWindow(size: size, scale: scale)
+        window.contentView = container
+        window.show()
+        defer { window.close() }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let bitmap = try snapshot(hosting, size: size, scale: scale)
+        guard let outline = AppPalette.line.usingColorSpace(.deviceRGB) else {
+            throw TestFailure("no outline colour")
+        }
+        let x = Int(300 * scale)
+        let matching = (0..<bitmap.pixelsHigh).filter { y in
+            guard let pixel = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
+                return false
+            }
+            return abs(pixel.redComponent - outline.redComponent) + abs(pixel.greenComponent - outline.greenComponent) + abs(pixel.blueComponent - outline.blueComponent) < 0.015
+        }
+        let bands = matching.reduce(into: [Int]()) { bands, y in
+            if bands.last.map({ y - $0 > 1 }) ?? true {
+                bands.append(y)
+            } else {
+                bands[bands.count - 1] = y
+            }
+        }
+        try expect(bands.count >= 2, "a hovered row in a lit group should show the outline's top and bottom edges, got edges at \(bands)")
+    }
+
+    /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row. Through the real hosting view in a window, with mouse events sent to it as the window server sends
+    /// them, so a front layer that hides the row's click target shows here (it did: the row's look put a hit shape over its content).
+    /// The row stands alone, not in the page's scroll view: a SwiftUI scroll view hands a click to its views only once the window is
+    /// active, which the headless windows never are.
+    @MainActor
     private static func testDashboardRowTakesClicks() throws {
         let session = TrackerSession(id: "qm-a", title: "First", repoName: "Repo", repoColor: "indigo", sessionClass: "barbarian", agent: "claude", role: "master", state: "idle", parentID: "")
         let row = DashboardRow(
