@@ -261,7 +261,9 @@ struct DashboardSidebarView: View, Equatable {
                         .equatable()
                         .id(DashboardSidebarStop.project(row.id))
                     }
-                    DashboardSectionHeader(title: "Status", titleColor: AppPalette.textBody)
+                    if sidebar.showsStatuses {
+                        DashboardSectionHeader(title: "Status", titleColor: AppPalette.textBody)
+                    }
                     ForEach(sidebar.statuses) { row in
                         DashboardStatusRowView(
                             row: row, isActive: statusFilter.contains(row.bucket), isCursor: cursor == .status(row.bucket), areaFocused: focused,

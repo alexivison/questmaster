@@ -91,10 +91,10 @@ public enum DashboardSidebarStop: Hashable, Sendable {
 }
 
 /// The Battle Report's left sidebar, as the user sees it: the projects in the order Settings keeps them that have a live master, each with its count, the
-/// four statuses with theirs, and the Attention list (`NeedsYou`) and the unrated quests. Pure data, derived on every runtime update and assigned only when it changed.
+/// statuses that have a session with theirs, and the Attention list (`NeedsYou`) and the unrated quests. Pure data, derived on every runtime update and assigned only when it changed.
 public struct DashboardSidebar: Equatable {
     public var projects: [DashboardProjectRow]
-    /// The four Status rows with their counts (always all four).
+    /// The Status rows with their counts: only the statuses that have a session.
     public var statuses: [DashboardStatusRow]
     public var attention: [DashboardAttentionRow]
     /// The oldest unrated quests, at most `unratedLimit`.
@@ -106,7 +106,7 @@ public struct DashboardSidebar: Equatable {
     public static let unratedLimit = 10
 
     public init(
-        projects: [DashboardProjectRow] = [], statuses: [DashboardStatusRow] = DashboardStatusRow.rows(counts: [:]),
+        projects: [DashboardProjectRow] = [], statuses: [DashboardStatusRow] = [],
         attention: [DashboardAttentionRow] = [], unrated: [DashboardQuestRow] = [], unratedTotal: Int? = nil
     ) {
         self.projects = projects
@@ -119,13 +119,16 @@ public struct DashboardSidebar: Equatable {
     /// Whether the Projects section draws at all: with no project holding a session the header and the section are left out (decided 2026-12-14).
     public var showsProjects: Bool { !projects.isEmpty }
 
+    /// Whether the Status section draws at all: with no session in any status the header and the section are left out.
+    public var showsStatuses: Bool { !statuses.isEmpty }
+
     /// Whether the Attention section draws at all: with nothing in it the header and the section are left out (decided 2026-12-11).
     public var showsAttention: Bool { !attention.isEmpty }
 
     /// Whether the Unrated Quests section draws at all: with no unrated quest the header and the section are left out (decided 2026-12-11).
     public var showsUnrated: Bool { !unrated.isEmpty }
 
-    /// The stops the keys walk, top to bottom: every project, the four statuses, every Attention row, then every Unrated Quests row.
+    /// The stops the keys walk, top to bottom: every project, the statuses that have a session, every Attention row, then every Unrated Quests row.
     public var stops: [DashboardSidebarStop] {
         projects.map { .project($0.id) } + statuses.map { .status($0.bucket) } + attention.map { .attention($0.id) } + unrated.map { .quest($0.id) }
     }
