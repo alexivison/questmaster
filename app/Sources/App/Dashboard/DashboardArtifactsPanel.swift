@@ -22,9 +22,7 @@ struct DashboardArtifactsPanel: View {
         let model = Self.model(pane: store.pane, store: store, cursor: navigator.artifactCursor, route: column.route, reloadNonce: navigator.viewerReloadNonce)
         VStack(spacing: 0) {
             DockTopBar(
-                model: DockChromeModel(topBar: DockTopBarModel.make(
-                    mode: .artifacts, artifactRoute: model.route, artifactTitle: Self.viewerTitle(model), logAttached: false
-                )),
+                model: DockChromeModel(topBar: Self.topBar(model)),
                 onBack: { _ in _ = navigator.stepBackColumn() },
                 onCopyArtifactPath: { column.viewerArtifactID.map { onAction(.copyPath, $0) } },
                 onRefreshArtifact: { column.viewerArtifactID.map { onAction(.refresh, $0) } },
@@ -78,6 +76,12 @@ struct DashboardArtifactsPanel: View {
             model.displayState = store.viewerState(for: id)
         }
         return model
+    }
+
+    /// The dock's top bar without its back arrow: the list it led to is the panel's own, reached with Esc, and the X is the one way out.
+    static func topBar(_ model: ArtifactDockModel) -> DockTopBarModel {
+        let dock = DockTopBarModel.make(mode: .artifacts, artifactRoute: model.route, artifactTitle: viewerTitle(model), logAttached: false)
+        return DockTopBarModel(back: nil, title: dock.title, showArtifactActions: dock.showArtifactActions, showsLogFilter: dock.showsLogFilter)
     }
 
     private static func viewerTitle(_ model: ArtifactDockModel) -> String? {
