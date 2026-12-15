@@ -68,13 +68,15 @@ enum DashboardLayout {
     static let gridRuleGap = CGFloat(DashboardGrid.ruleGap)
     static var sectionWidth: CGFloat { CGFloat(DashboardGrid.sectionWidth) }
 
-    /// The group's right column (`DashboardGroupColumns`): its lines' boxes are `groupColumnWidth` wide with `groupColumnGap` between the workers' frames
+    /// The group's right column (`DashboardGroupColumns`): its lines' boxes are `groupColumnWidth` wide (the Item Section's width) with `groupColumnGap` between the workers' frames
     /// and the box, `rowPadding` from the card's edge, with `groupColumnSectionGap` between the pull requests and the artifacts under them. A
     /// pull request line is `pullRequestLineHeight` tall with `pullRequestPadding` inside its hover box on every side, then the git state icon, the review icon
     /// and `CI` (the Watcher's second line), 5 apart, `pullRequestTitleGap` before `#number title`; the icons' side is `pullRequestIconSide`.
-    static let groupColumnWidth = CGFloat(DashboardPageGeometry.groupColumnWidth)
+    static var groupColumnWidth: CGFloat { CGFloat(DashboardPageGeometry.groupColumnWidth) }
     static let groupColumnGap = CGFloat(DashboardPageGeometry.groupColumnGap)
     static let groupColumnSectionGap = Space.item
+    /// The rule a worker's header draws past its health bar when its group has no right column, so the bar stays where the column's room puts it.
+    static var workerHeaderTrailRule: CGFloat { CGFloat(DashboardPageGeometry.workerHeaderTrailRule) }
     static let pullRequestLineHeight: CGFloat = 25
     static let pullRequestPadding = Space.row
     static let pullRequestIconSide = Space.item
