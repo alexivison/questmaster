@@ -142,6 +142,7 @@ public final class DashboardStore {
         }
         // The Artifacts panel lists what the shown session's group registered, and follows the shown session with it.
         navigator.update(artifacts: next?.artifacts.listed.map(\.id) ?? [])
+        navigator.update(paneStops: next.map(DashboardPaneStops.make(pane:)) ?? .none, for: next?.entry.id)
         if let id = navigator.column.viewerArtifactID, artifact(id: id) == nil {
             navigator.viewerGone()
         }

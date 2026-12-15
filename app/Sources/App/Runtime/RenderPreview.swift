@@ -89,6 +89,27 @@ enum RenderPreview {
             }
             return true
         }
+        // The pane's keyboard cursor on a pull request, the +N, an artifact, the Log and the message field; and the page with an artifact open (the wide column) beside
+        // the same page with none. RENDER_ONLY=dashboard-dock-keys, RENDER_SCALE=2.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-dock-keys") == true {
+            let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
+            let stops: [(String, DashboardPaneStop)] = [
+                ("pull-request", .pullRequest("example.com/owner/repo#97621")), ("more", .moreArtifacts), ("artifact", .artifact("/tmp/Pane layout comparison.html")),
+                ("log", .log), ("field", .compose),
+            ]
+            for (name, stop) in stops {
+                render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneCursor: stop, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-dock-keys-pane-\(name).png")
+            }
+            for width in [1962.0, 2560] {
+                for open in [false, true] {
+                    render(
+                        dashboardPreviewView(pageWidth: CGFloat(width), pageHeight: 1075, cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, viewerOpen: open),
+                        size: CGSize(width: CGFloat(width), height: 1075), to: "\(outputDir)/dashboard-dock-keys-page-\(Int(width))-\(open ? "artifact" : "pane").png"
+                    )
+                }
+            }
+            return true
+        }
         // The two marks on the list: the pane's session (lit group panel, `item` fill) and the keyboard cursor (the `line` outline).
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(where: { $0.hasPrefix("dashboard-marks") }) == true {
             let size = CGSize(width: 1547, height: 1500)

@@ -42,6 +42,12 @@ public struct DashboardPaneScroll: Equatable, Sendable {
     public let serial: Int
 }
 
+/// A request to bring one stop of the detail pane into view with the least scroll (its cursor moved onto it). `serial` makes two equal requests two.
+public struct DashboardPaneReveal: Equatable, Sendable {
+    public let stop: DashboardPaneStop
+    public let serial: Int
+}
+
 /// What a press or a click on the page asks the App to do. Everything else it changes (the cursor, the area with the keys) the navigator
 /// has already done.
 public enum DashboardKeyAction: Equatable, Sendable {
@@ -68,6 +74,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     /// `o`, `y`, `Y` or `r` on the Artifacts panel's cursor row or its viewer: open the artifact in its external app, copy its ID or its path, or load
     /// it again. The App does it.
     case artifactAction(DashboardArtifactAction, String)
+    /// Return on a pull request row of the pane: open its page in the browser, as a click on it does. The App does it.
+    case openPullRequest(URL)
 }
 
 /// What the Artifacts panel's keys ask of the App for an artifact (the dock's `o`, `y`, `Y` and `r`).
@@ -103,6 +111,12 @@ public enum DashboardLook {
         }
     }
 
+    /// An item of the detail pane (a pull request, an artifact, the `+N`, the Log, the message field): the pane's cursor is the list's cursor outline
+    /// (`hovered`, the 1pt `line` outline and no fill) while the pane has the keys, and the item rests otherwise. The pointer's hover is its own look.
+    public static func paneItem(isCursor: Bool, areaFocused: Bool) -> RowLook {
+        PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused) ? .hovered : .rest
+    }
+
     /// Whether a group takes the panel surface: the session the pane shows is in it, whichever area of the page has the keys. A modal over
     /// the page takes the keys from every area, and the panel goes with them.
     public static func groupIsLit(containsShown: Bool, modalDrawn: Bool) -> Bool {
@@ -120,7 +134,7 @@ public enum DashboardLook {
 /// step over the masters from anywhere. Between the three areas the keys move only with ⇧⌘H and ⇧⌘L (`moveArea`), as in the terminal view
 /// (decided 2026-12-10); h and l (and the arrows) never cross an area. In the list they are the tree's own moves, and where they would have
 /// crossed (l on a worker or a master with no workers, h on a master) they do nothing; in the sidebar and the pane they do nothing. In the
-/// pane j/k, the page keys and `gg`/`G` scroll it.
+/// pane j/k and `gg`/`G` move the cursor over the pane's items (`DashboardPaneStops`, wrapping as the list does), Return acts on one, and the page keys scroll.
 ///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
@@ -152,8 +166,15 @@ public final class DashboardNavigator {
     public private(set) var openCount = 0
     /// The last scroll the pane's keys asked for.
     public private(set) var paneScroll: DashboardPaneScroll?
+    /// The last stop the pane's cursor moved onto, which the pane scrolls into view.
+    public private(set) var paneReveal: DashboardPaneReveal?
+    /// The last scroll the Log's keys asked for (Ctrl-F/B and Ctrl-D/U while the pane's cursor is on the Log).
+    public private(set) var logScroll: DashboardPaneScroll?
     /// The last scroll the Artifacts viewer's keys asked for.
     public private(set) var viewerScroll: DashboardPaneScroll?
+    /// The pane's cursor: the stop of the detail pane j and k are on (`DashboardPaneStops`), nil while the pane lists none. It shows only while the pane has
+    /// the keys and goes to the first stop when the pane shows another session.
+    public private(set) var paneCursor: DashboardPaneStop?
     /// The right column: open or closed, and which panel shows. Kept across page opens, as the dock keeps its panels.
     public private(set) var column = DashboardColumn()
     /// The row of the Artifacts panel's list the cursor is on, nil while the list is empty.
@@ -176,6 +197,12 @@ public final class DashboardNavigator {
     @ObservationIgnored private var movesFromRebuild = false
     @ObservationIgnored private var sidebarStops: [DashboardSidebarStop] = []
     @ObservationIgnored private var artifactIDs: [String] = []
+    /// The pane's stops, in order, and the session they belong to: a pane for another session puts the cursor on its first.
+    @ObservationIgnored private var paneStops = DashboardPaneStops.none
+    @ObservationIgnored private var paneStopsSession: String?
+    /// Whether a key moved the pane's cursor since the pane last showed another session: until then it stays on the first stop as the pane fills in
+    /// (the pull requests arrive after the pane is first built).
+    @ObservationIgnored private var paneCursorMoved = false
     /// The column's panel that had the keys last, which ⇧⌘L returns to.
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
     /// The area that had the keys when the message field took them, which Esc returns them to. The cursor stays where it was meanwhile.
@@ -186,8 +213,8 @@ public final class DashboardNavigator {
     /// The sessions list's keys: the shared moves (j, k and the arrows, `gg`, `G`), Return, and the tracker's session keys (`e`, `E`, `d`, `y`),
     /// which act on the row the cursor is on. Not ⌃j and ⌃k: the page's own chords move the cursor.
     static let sessionKeys: ListCapabilities = [.opensOnReturn, .mark, .edit, .editRepo, .delete, .copyID]
-    /// The detail pane scrolls under the shared moves and takes nothing else.
-    static let paneKeys: ListCapabilities = []
+    /// The detail pane's cursor takes the shared moves (j, k, `gg`, `G`) and Return; the page keys scroll the pane or the Log.
+    static let paneKeys: ListCapabilities = [.opensOnReturn]
     /// The Artifacts panel's list: the shared moves, Return, and the dock's `o`, `y`, `Y` and `r` for the row.
     static let artifactListKeys: ListCapabilities = [.opensOnReturn, .externalOpen, .copyID, .copyPath, .refresh]
     /// The viewer scrolls under the shared moves and takes the same four.
@@ -450,6 +477,11 @@ public final class DashboardNavigator {
         }
         if area != .compose {
             composeReturn = area
+            if area == .detail {
+                // Esc returns the keys to the pane, with its cursor on the field they were in.
+                paneCursor = .compose
+                paneCursorMoved = true
+            }
             keys.reset()
             area = .compose
         }
@@ -639,12 +671,96 @@ public final class DashboardNavigator {
             return .none
         }
         switch keys.command(for: press, in: Self.paneKeys) {
-        case .move(let delta)?: scroll(.lines(delta))
-        case .page(let delta)?: scroll(.pages(Double(delta)))
-        case .halfPage(let delta)?: scroll(.pages(Double(delta) / 2))
-        case .jumpToTop?: scroll(.top)
-        case .jumpToBottom?: scroll(.bottom)
+        case .move(let delta)?: movePaneCursor(by: delta)
+        case .jumpToTop?: setPaneCursor(paneStops.stops.first)
+        case .jumpToBottom?: setPaneCursor(paneStops.stops.last)
+        case .page(let delta)?: scrollPane(.pages(Double(delta)))
+        case .halfPage(let delta)?: scrollPane(.pages(Double(delta) / 2))
+        case .open?: return openPaneStop()
         default: break
+        }
+        return .none
+    }
+
+    // MARK: - The pane's cursor
+
+    /// The pane was built for `sessionID` (`nil` for none) with these stops. The cursor goes to the first stop for a session the pane did not show
+    /// before; for the same one it stays on its stop while that is listed, else it keeps its place in the walk (the nearest stop at or before it).
+    public func update(paneStops next: DashboardPaneStops, for sessionID: String?) {
+        let previous = paneStops
+        paneStops = next
+        defer { paneStopsSession = sessionID }
+        guard sessionID == paneStopsSession, paneCursorMoved, let current = paneCursor else {
+            if sessionID != paneStopsSession {
+                paneCursorMoved = false
+            }
+            paneCursor = next.stops.first
+            return
+        }
+        if next.stops.contains(current) {
+            return
+        }
+        let index = previous.stops.firstIndex(of: current) ?? 0
+        paneCursor = next.stops.isEmpty ? nil : next.stops[min(index, next.stops.count - 1)]
+    }
+
+    /// Whether the pane's cursor is on `stop` (the view shows it while the pane has the keys).
+    public func isPaneCursor(_ stop: DashboardPaneStop) -> Bool {
+        stop == paneCursor
+    }
+
+    /// j and k: the next or previous stop, wrapping at the ends as the sessions list does.
+    private func movePaneCursor(by delta: Int) {
+        let stops = paneStops.stops
+        guard !stops.isEmpty else {
+            return
+        }
+        let current = paneCursor.flatMap(stops.firstIndex(of:)) ?? 0
+        setPaneCursor(stops[((current + delta) % stops.count + stops.count) % stops.count])
+    }
+
+    /// Puts the cursor on `stop` and asks the pane to bring it into view: the first stop shows the top, so its section header does too.
+    private func setPaneCursor(_ stop: DashboardPaneStop?) {
+        guard let stop else {
+            return
+        }
+        paneCursor = stop
+        paneCursorMoved = true
+        if stop == paneStops.stops.first {
+            scroll(.top)
+        } else if stop != .compose {
+            // The message field stands under the scroll area and is always in view.
+            scrollSerial &+= 1
+            paneReveal = DashboardPaneReveal(stop: stop, serial: scrollSerial)
+        }
+    }
+
+    /// Ctrl-F/B and Ctrl-D/U: the Log's own scroll view while the cursor is on the Log, the pane's elsewhere.
+    private func scrollPane(_ step: DashboardPaneScroll.Step) {
+        if paneCursor == .log {
+            scrollSerial &+= 1
+            logScroll = DashboardPaneScroll(step: step, serial: scrollSerial)
+        } else {
+            scroll(step)
+        }
+    }
+
+    /// Return on the cursor's stop: a pull request opens in the browser, an artifact in the Artifacts panel's viewer, the `+N` the panel's list, the
+    /// message field takes the keys. The Log does nothing.
+    private func openPaneStop() -> DashboardKeyAction {
+        switch paneCursor {
+        case .pullRequest(let key)?:
+            return paneStops.urls[key].map { .openPullRequest($0) } ?? .none
+        case .artifact(let id)?:
+            openArtifact(id)
+        case .moreArtifacts?:
+            if let shownID {
+                showArtifacts(of: shownID)
+            }
+        case .compose?:
+            return composeAction()
+        case .log?, nil:
+            break
         }
         return .none
     }

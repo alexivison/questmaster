@@ -10,6 +10,9 @@ public enum DashboardPageGeometry {
     public static let columnGap = 20.0
     public static let sidebarWidth = 240.0
     public static let paneWidth = 640.0
+    /// An open artifact (the Artifacts panel's viewer) widens the right column to this share of the page's width (decided 2026-12-15; the terminal view's viewer
+    /// dock takes 30% of the window, which is under the pane's 640 on every window narrower than 2133, so it would narrow the column), never under `paneWidth`.
+    public static let viewerColumnFraction = 0.45
 
     /// What every row pads on all four sides (the row owns it; rows stack with no gap and the group's panel has none of its own).
     static let rowPadding = 10.0
@@ -123,10 +126,23 @@ public enum DashboardPageGeometry {
         )
     }
 
-    /// The list's width on a page `pageWidth` wide: the page's insets, the sidebar (when shown) and the right column (when open), with a gap between
-    /// each. A closed column leaves its room to the list.
-    public static func listWidth(pageWidth: Double, sidebarShown: Bool, columnShown: Bool = true) -> Double {
-        pageWidth - 2 * inset - (columnShown ? paneWidth + columnGap : 0) - (sidebarShown ? sidebarWidth + columnGap : 0)
+    /// The right column's width on a page `pageWidth` wide: `paneWidth`, or with an artifact open (`viewerOpen`) `viewerColumnFraction` of the page, whole points,
+    /// never under `paneWidth` and never so wide that the list falls under its minimum (`minListWidth`) beside the sidebar. Whether the sidebar shows is
+    /// decided by the narrow column (`minPageWidthWithSidebar`), so opening an artifact never hides it, and with it the filters it carries. A window
+    /// too narrow for the sidebar and the minimum list keeps `paneWidth`.
+    public static func columnWidth(viewerOpen: Bool, pageWidth: Double) -> Double {
+        guard viewerOpen else {
+            return paneWidth
+        }
+        let sidebarShown = pageWidth >= minPageWidthWithSidebar
+        let room = pageWidth - 2 * inset - columnGap - minListWidth - (sidebarShown ? sidebarWidth + columnGap : 0)
+        return max(paneWidth, min((pageWidth * viewerColumnFraction).rounded(), room.rounded(.down)))
+    }
+
+    /// The list's width on a page `pageWidth` wide: the page's insets, the sidebar (when shown) and the right column (when open, `columnWidth` wide), with a gap
+    /// between each. A closed column leaves its room to the list.
+    public static func listWidth(pageWidth: Double, sidebarShown: Bool, columnShown: Bool = true, columnWidth: Double = paneWidth) -> Double {
+        pageWidth - 2 * inset - (columnShown ? columnWidth + columnGap : 0) - (sidebarShown ? sidebarWidth + columnGap : 0)
     }
 
     /// The page width from which the sidebar shows: the one that leaves the list its minimum beside the sidebar and the right column, if it is open.

@@ -221,7 +221,11 @@ public struct PullRequestDisplayRow: Equatable {
     /// The row's look: the cursor's while the panel has the keys, else the resting look, dimmed while stale and warned when
     /// inaccessible. The cursor hides with the keys (`RowLook.cursor`); the list remembers where it was.
     public func look(isCursor: Bool, areaFocused: Bool) -> RowLook {
-        let base = RowLook.cursor(highlighted: isCursor, areaFocused: areaFocused)
+        look(base: RowLook.cursor(highlighted: isCursor, areaFocused: areaFocused))
+    }
+
+    /// The row's look over `base`, the look its state gives it (a surface with a cursor look of its own, as the Battle Report's pane, passes that).
+    public func look(base: RowLook) -> RowLook {
         switch rowLook {
         case .normal: return base
         case .stale: return base.dimmed

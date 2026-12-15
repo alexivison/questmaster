@@ -29,13 +29,15 @@ enum DashboardLogContent {
 /// another view (`DashboardPaneView` keys the Log by session), so a step still to come for a session the cursor has left is dropped with it.
 struct DashboardPaneLog: View {
     let content: DashboardLogContent
+    /// The scroll the pane's keys last asked of the Log (`DashboardNavigator.logScroll`).
+    var scroll: DashboardPaneScroll?
     /// Runs the second step: the next run-loop turn; a self-test holds it to look at the first.
     var scheduleSecondStep: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     @State private var showsAll = false
 
     var body: some View {
         let stepped = content.isChat && showsAll
-        DashboardLogArea(revision: stepped ? 1 : 0, trimCount: stepped ? 1 : 0) { room in
+        DashboardLogArea(revision: stepped ? 1 : 0, trimCount: stepped ? 1 : 0, scroll: scroll) { room in
             entries(room: room)
         }
         .onChange(of: content.isChat) { _, _ in showsAll = false }

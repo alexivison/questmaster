@@ -1,3 +1,4 @@
+import QuestmasterCore
 import SwiftUI
 
 /// What a child of `DashboardPaneColumn` is: a section at its natural height (Pull Requests, Artifacts), the Log's
@@ -107,12 +108,15 @@ struct DashboardLogArea<Content: View>: View {
     /// content grew or shrank above the bottom, which the follower pins to without a glide. A Log that never changes that way passes none.
     var revision = 0
     var trimCount = 0
+    /// The scroll the Log's keys ask for (Ctrl-F/B, Ctrl-D/U while the pane's cursor is on the Log).
+    var scroll: DashboardPaneScroll?
     /// The entries, given the Log's room (its viewport's height) so a Log that fills in steps can size the first.
     @ViewBuilder let content: (CGFloat) -> Content
 
-    init(revision: Int = 0, trimCount: Int = 0, @ViewBuilder content: @escaping (CGFloat) -> Content) {
+    init(revision: Int = 0, trimCount: Int = 0, scroll: DashboardPaneScroll? = nil, @ViewBuilder content: @escaping (CGFloat) -> Content) {
         self.revision = revision
         self.trimCount = trimCount
+        self.scroll = scroll
         self.content = content
     }
 
@@ -126,6 +130,7 @@ struct DashboardLogArea<Content: View>: View {
                 content(viewport.size.height)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(WorkerChatBottomFollower(revision: revision, trimCount: trimCount))
+                    .background(DashboardPaneScroller(request: scroll))
                     .frame(minHeight: viewport.size.height, alignment: .bottom)
             }
         }
