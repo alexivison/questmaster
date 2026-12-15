@@ -533,34 +533,62 @@ extension DashboardSectionHeader where Accessory == EmptyView {
     }
 }
 
-/// The `+N` of a card's artifacts and of the pane's Artifacts section: how many artifacts there are beyond the ones listed. Meta text in a small box with the
-/// standard hover (the outline), 5 of padding on each side; a click shows all of them (the right column's Artifacts panel, `DashboardNavigator.showArtifacts`).
-/// It is a stop of the pane's cursor (`isCursor`), but the card's has none. `previewHovered` draws the pointer's outline for the renders.
+/// The `+N`: how many artifacts there are beyond the ones listed. Meta text with the standard hover (the outline); a click shows all of them (the right
+/// column's Artifacts panel, `DashboardNavigator.showArtifacts`). It is a stop of the pane's cursor (`isCursor`), but the card's has none. `previewHovered`
+/// draws the pointer's outline for the renders.
+/// One component in two shapes: the `chip` beside the pane's Artifacts header count (a small box, 5 of padding each side), and the `line` of a card, the
+/// last cell of its artifact grid or the last line of its column, which takes an artifact line's box (`DashboardArtifactRow(shape: .group)`: its height and
+/// padding) with the text where an artifact's title starts.
 struct DashboardMoreArtifacts: View {
+    enum Shape {
+        case chip, line
+    }
+
     let hidden: Int
     let onShow: () -> Void
+    var shape: Shape = .chip
     var previewHovered = false
     /// The pane's cursor is on it (`DashboardPaneStop.moreArtifacts`): the cursor outline.
     var isCursor = false
-    /// The pointer entered or left it, for a card that keeps its master's outline off while the pointer is over it.
-    var onHover: (Bool) -> Void = { _ in }
 
     var body: some View {
         let look = DashboardLook.paneItem(isCursor: isCursor, areaFocused: true).underPointer(previewHovered)
+        Group {
+            switch shape {
+            case .chip:
+                label
+                    .padding(.horizontal, DashboardLayout.moreInset)
+                    .frame(height: DashboardLayout.moreHeight)
+            case .line:
+                // Drawn as an artifact's title is (a line in an HStack), so its baseline stands on the neighbours'.
+                HStack(alignment: .center, spacing: 0) {
+                    BaselineText(
+                        DashboardGroupColumns.moreLabel(hidden: hidden), font: WatcherRowStyle.dashboard.font, color: AppPalette.textMeta,
+                        baseline: WatcherRowStyle.dashboard.lineBaseline
+                    )
+                    .lineLimit(1)
+                    .frame(height: WatcherRowStyle.dashboard.lineHeight, alignment: .top)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.leading, DashboardLayout.pullRequestPadding + DashboardLayout.groupArtifactIconColumn + DashboardLayout.groupArtifactTextGap)
+                .padding(.trailing, DashboardLayout.pullRequestPadding)
+                .frame(height: DashboardLayout.groupArtifactRowHeight)
+            }
+        }
+        .stateRow(look, cornerRadius: WatcherMetrics.cornerRadius)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onShow)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(hidden) more artifacts")
+        .accessibilityHint("Show all artifacts")
+    }
+
+    private var label: some View {
         Text(DashboardGroupColumns.moreLabel(hidden: hidden))
             .font(AppFonts.dashboardItem.swiftUI)
             .foregroundStyle(AppPalette.textMeta.swiftUI)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, DashboardLayout.moreInset)
-            .frame(height: DashboardLayout.moreHeight)
-            .stateRow(look, cornerRadius: WatcherMetrics.cornerRadius)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onShow)
-            .onHover(perform: onHover)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(hidden) more artifacts")
-            .accessibilityHint("Show all artifacts")
     }
 }
 
