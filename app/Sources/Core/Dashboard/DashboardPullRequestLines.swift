@@ -11,16 +11,19 @@ public struct DashboardPullRequestLine: Equatable, Identifiable, Sendable {
     public let ci: PullRequestTone
     /// `#number`, then the title (the key while the status has none).
     public let label: String
+    /// The label drops to the dimmed grey, as the marks do (`PullRequestDisplayRow.dimsTitle`).
+    public let dimsLabel: Bool
     /// The state in words (`open, approved, CI passing`), for the tooltip and the accessibility label.
     public let summary: String
     public let url: URL?
 
-    public init(id: String, git: PullRequestMark, review: PullRequestMark, ci: PullRequestTone, label: String, summary: String = "", url: URL?) {
+    public init(id: String, git: PullRequestMark, review: PullRequestMark, ci: PullRequestTone, label: String, dimsLabel: Bool = false, summary: String = "", url: URL?) {
         self.id = id
         self.git = git
         self.review = review
         self.ci = ci
         self.label = label
+        self.dimsLabel = dimsLabel
         self.summary = summary
         self.url = url
     }
@@ -37,6 +40,7 @@ public struct DashboardPullRequestLine: Equatable, Identifiable, Sendable {
         ci = row.ciTone
         id = row.pullRequest.key
         label = "\(row.numberLabel) \(row.title)"
+        dimsLabel = row.dimsTitle
         summary = row.stateSummary
         url = row.url
     }

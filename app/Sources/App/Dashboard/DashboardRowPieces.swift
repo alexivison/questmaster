@@ -89,7 +89,7 @@ struct DashboardPullRequestLineView: View {
                 .padding(.leading, DashboardLayout.pullRequestChecksLabelGap)
             Text(line.label)
                 .font(AppFonts.dashboardItem.swiftUI)
-                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .foregroundStyle((line.dimsLabel ? rowIconColor : AppPalette.textBody).swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)

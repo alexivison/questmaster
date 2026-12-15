@@ -139,8 +139,8 @@ struct WatcherRow: View {
     private typealias Metrics = WatcherMetrics
 
     private var showsSemanticColors: Bool { row.rowLook == .normal }
-    /// `#number title`'s colour: the look's, or the style's own while the row rests.
-    private var titleColor: NSColor { look.fill == nil ? (style.restingTitleColor ?? look.text.color) : look.text.color }
+    /// `#number title`'s colour: the look's, or the style's own while the row rests and is current (a stale or inaccessible row's is the look's dimmed one).
+    private var titleColor: NSColor { look.fill == nil && !row.dimsTitle ? (style.restingTitleColor ?? look.text.color) : look.text.color }
 
     var body: some View {
         VStack(spacing: 0) {

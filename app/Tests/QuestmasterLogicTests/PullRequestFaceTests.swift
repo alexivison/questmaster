@@ -64,6 +64,9 @@ struct PullRequestFaceTests {
         expect(stale.gitMark?.tone == .rowDim && stale.reviewMark.tone == .rowDim && stale.ciTone == .rowDim, "a stale row is dimmed throughout")
         expect(stale.gitMark?.glyph == .gitMerged && stale.reviewMark.glyph == .ringApproved, "dimming keeps the glyphs")
         expect(display(PullRequestModelsTests.status(ci: "none", stale: true)).ciTone == .line, "a stale row with no CI keeps the dim grey")
+        expect(stale.dimsTitle && DashboardPullRequestLine(row: stale)?.dimsLabel == true, "a stale row's title is dimmed with its marks, in the list line too")
+        expect(!display(PullRequestModelsTests.status(review: "approved", ci: "success")).dimsTitle, "a current row's title is not dimmed")
+        expect(display(PullRequestModelsTests.status(reason: "saml")).dimsTitle, "an inaccessible row's title is dimmed")
         let inaccessible = display(PullRequestModelsTests.status(review: "approved", ci: "failure", reason: "saml"))
         expect(inaccessible.reviewMark.tone == .rowDim && inaccessible.ciTone == .rowDim, "an inaccessible row is dimmed")
     }
