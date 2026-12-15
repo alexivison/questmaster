@@ -816,7 +816,7 @@ struct DashboardListView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .dashboardHeightMotion(page.heightSignature)
+            .dashboardHeightMotion(page.heightSignature, scroller: scroller)
         }
         .onAppear {
             navigator.onScrollAnchor = { [scroller] intent in scroller.apply(intent) }

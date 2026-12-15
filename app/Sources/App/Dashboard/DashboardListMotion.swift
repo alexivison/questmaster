@@ -7,6 +7,8 @@ import SwiftUI
 /// value), and text (it never interpolates). Reduce Motion lands the change at once.
 private struct DashboardListHeightMotion: ViewModifier {
     let signature: [DashboardHeightKey]
+    /// Told when the rows start to move, so its last settle waits for them to come to rest.
+    let scroller: DashboardListScroller
     /// The signature the list last settled on: the one before the change that is being laid out now.
     @State private var previous: [DashboardHeightKey]?
 
@@ -14,13 +16,18 @@ private struct DashboardListHeightMotion: ViewModifier {
         let animates = DashboardHeightMotion.animates(from: previous, to: signature)
         content
             .animation(animates ? Motion.snappyAnimation(.standard) : nil, value: signature)
-            .onChange(of: signature, initial: true) { _, new in previous = new }
+            .onChange(of: signature, initial: true) { _, new in
+                if DashboardHeightMotion.animates(from: previous, to: new) {
+                    scroller.motionStarted()
+                }
+                previous = new
+            }
     }
 }
 
 extension View {
     /// Moves what stands in this view to its new place when `signature` changes (`DashboardPage.heightSignature`).
-    func dashboardHeightMotion(_ signature: [DashboardHeightKey]) -> some View {
-        modifier(DashboardListHeightMotion(signature: signature))
+    func dashboardHeightMotion(_ signature: [DashboardHeightKey], scroller: DashboardListScroller) -> some View {
+        modifier(DashboardListHeightMotion(signature: signature, scroller: scroller))
     }
 }
