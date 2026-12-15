@@ -44,13 +44,15 @@ struct DashboardSidebarTests {
     }
 
     private static let statusStops: [DashboardSidebarStop] = DashboardStatusBucket.allCases.map { .status($0) }
+    /// A session in every status, so the Status section lists all four rows (a status with none has no row).
+    private static let statusCounts: [DashboardStatusBucket: Int] = Dictionary(uniqueKeysWithValues: DashboardStatusBucket.allCases.map { ($0, 1) })
 
     private static func project(_ id: String, color: String = "green") -> TrackerProject {
         TrackerProject(id: id, name: id.uppercased(), path: "/p/\(id)", color: color)
     }
 
     private static func make(_ projects: [TrackerProject], _ sessions: [TrackerSession]) -> DashboardSidebar {
-        DashboardSidebar.make(projects: projects, sessions: sessions, needsYou: NeedsYou.items(sessions: sessions))
+        DashboardSidebar.make(projects: projects, sessions: sessions, needsYou: NeedsYou.items(sessions: sessions), statusCounts: statusCounts)
     }
 
     private static func key(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
@@ -121,7 +123,7 @@ struct DashboardSidebarTests {
     }()
 
     private static func unratedQuests(_ quests: [QuestItem], projects: [TrackerProject] = [project("a", color: "orange")], filter: Set<String> = []) -> DashboardSidebar {
-        DashboardSidebar.make(projects: projects, sessions: [], needsYou: [], quests: quests, projectFilter: filter, now: now)
+        DashboardSidebar.make(projects: projects, sessions: [], needsYou: [], quests: quests, projectFilter: filter, statusCounts: statusCounts, now: now)
     }
 
     private static func unratedQuestsAreTheOldestWithNeitherSizeNorTypeUpToTen() {

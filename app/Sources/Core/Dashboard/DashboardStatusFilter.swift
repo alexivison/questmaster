@@ -54,9 +54,12 @@ public struct DashboardStatusRow: Equatable, Identifiable {
         self.count = count
     }
 
-    /// All four rows, in the fixed order of `DashboardStatusBucket.allCases`, one per bucket whatever its count.
+    /// The rows of the statuses that have a session, in the fixed order of `DashboardStatusBucket.allCases`: a status with none is left out, as a
+    /// project with no live master is (decided 2026-12-15).
     public static func rows(counts: [DashboardStatusBucket: Int]) -> [DashboardStatusRow] {
-        DashboardStatusBucket.allCases.map { DashboardStatusRow(bucket: $0, count: counts[$0] ?? 0) }
+        DashboardStatusBucket.allCases.compactMap { bucket in
+            counts[bucket].flatMap { $0 > 0 ? DashboardStatusRow(bucket: bucket, count: $0) : nil }
+        }
     }
 }
 

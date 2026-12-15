@@ -347,6 +347,11 @@ public final class DashboardStore {
         if next != sidebar {
             sidebar = next
         }
+        // A status with no session left drops out of the filter, as a project that left the list does; an emptied filter shows every status.
+        let present = Set(next.statuses.map(\.bucket))
+        if !statusFilter.isSubset(of: present) {
+            statusFilter.formIntersection(present)
+        }
         navigator.update(sidebar: sidebarShown ? next.stops : [])
     }
 
@@ -355,7 +360,7 @@ public final class DashboardStore {
     public func toggleStatusFilter(_ bucket: DashboardStatusBucket) {
         if statusFilter.contains(bucket) {
             statusFilter.remove(bucket)
-        } else if sidebarShown {
+        } else if sidebarShown, sidebar.statuses.contains(where: { $0.bucket == bucket }) {
             statusFilter.insert(bucket)
         } else {
             return

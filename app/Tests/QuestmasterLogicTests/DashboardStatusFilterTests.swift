@@ -8,7 +8,8 @@ struct DashboardStatusFilterTests {
     static func run() {
         theFourBucketsFoldTheTrackersStatuses()
         compactingCountsAsWorkingAndStoppedHasNoBucket()
-        theSidebarAlwaysHasTheFourRowsInOrder()
+        theSidebarListsOnlyTheStatusesThatHaveASession()
+        aStatusThatLosesItsSessionsDropsOutOfTheFilter()
         countsAreSessionsAndFollowTheProjectFilterOnly()
         aGroupStaysForItsMasterOrAnyWorkerAndShowsOnlyMatchingWorkers()
         theStatusFilterCombinesWithTheProjectFilter()
@@ -73,9 +74,10 @@ struct DashboardStatusFilterTests {
         expect(DashboardStatusBucket.bucket(of: session("i", state: "unknown")) == .idle, "an unknown state is Idle, as the tracker classifies it")
     }
 
-    private static func theSidebarAlwaysHasTheFourRowsInOrder() {
+    private static func theSidebarListsOnlyTheStatusesThatHaveASession() {
         let empty = DashboardSidebar.make(projects: [], sessions: [], needsYou: [])
-        expect(empty.statuses.map(\.bucket) == DashboardStatusBucket.allCases && empty.statuses.allSatisfy { $0.count == 0 }, "all four rows draw at count 0")
+        expect(empty.statuses.isEmpty && !empty.showsStatuses, "with no session in any status the section is left out")
+        expect(DashboardStatusRow.rows(counts: [.idle: 2, .blocked: 0, .done: 1]).map(\.bucket) == [.done, .idle], "rows follow the fixed order and leave out a status at count 0")
         let full = store()
         expect(full.sidebar.stops == [.project("a"), .project("b"), .status(.blocked), .status(.working), .status(.done), .status(.idle), .attention("m3")],
                "the Status rows sit between the projects and Attention in the keys' walk, got \(full.sidebar.stops)")
@@ -89,9 +91,22 @@ struct DashboardStatusFilterTests {
         let store = store()
         expect(counts(store) == [.blocked: 3, .working: 1, .done: 2, .idle: 1], "masters and workers are counted, Needs input and Error in Blocked, got \(counts(store))")
         store.toggleProjectFilter("b")
-        expect(counts(store) == [.blocked: 2, .working: 0, .done: 1, .idle: 0], "the project filter narrows them, got \(counts(store))")
+        expect(counts(store) == [.blocked: 2, .done: 1], "the project filter narrows them, and a status left with none has no row, got \(counts(store))")
         store.toggleStatusFilter(.done)
-        expect(counts(store) == [.blocked: 2, .working: 0, .done: 1, .idle: 0], "the status filter does not narrow its own counts, got \(counts(store))")
+        expect(counts(store) == [.blocked: 2, .done: 1], "the status filter does not narrow its own counts, got \(counts(store))")
+    }
+
+    private static func aStatusThatLosesItsSessionsDropsOutOfTheFilter() {
+        let store = store()
+        store.toggleProjectFilter("b")
+        store.toggleStatusFilter(.idle)
+        expect(store.statusFilter.isEmpty, "a status with no row cannot be ticked")
+        store.toggleProjectFilter("b")
+        store.toggleStatusFilter(.working)
+        expect(store.statusFilter == [.working], "Working has m1 in project a")
+        store.toggleProjectFilter("b")
+        expect(store.statusFilter.isEmpty, "project b has no Working session: its tick drops out, as a project's does when it leaves the list")
+        expect(store.page.rowIDs == ["m2", "w4", "m3"], "and the emptied filter shows every status, got \(store.page.rowIDs)")
     }
 
     private static func aGroupStaysForItsMasterOrAnyWorkerAndShowsOnlyMatchingWorkers() {
