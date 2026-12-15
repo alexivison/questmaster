@@ -172,7 +172,8 @@ struct DashboardListLayoutTests {
         expect(DashboardHeightMotion.animates(from: base, to: page(states: ["done", "working", "idle"]).heightSignature), "a worker leaving animates")
         expect(!DashboardHeightMotion.animates(from: base, to: base), "no change, no animation")
         expect(!DashboardHeightMotion.animates(from: nil, to: base), "the first layout does not animate")
-        expect(!DashboardHeightMotion.animates(from: base, to: base + base), "a group joining the page lands at once")
+        expect(DashboardHeightMotion.animates(from: base, to: base + base), "a group joining the page animates (a filter removed)")
+        expect(DashboardHeightMotion.animates(from: base + base, to: base), "a group leaving the page animates (a filter added)")
     }
 
     private static func artifact(_ name: String, at: String, project: String = "p1", session: String = "m1") -> ArtifactReference {

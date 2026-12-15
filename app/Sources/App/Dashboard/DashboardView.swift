@@ -342,7 +342,8 @@ struct DashboardPaneView: View {
                 EmptyState()
             }
         }
-        .frame(width: DashboardLayout.paneWidth)
+        // The pane follows the column's drawn width, so closing the viewer narrows it over the step instead of snapping to 640.
+        .modifier(DashboardColumnWidth(fallback: DashboardLayout.paneWidth))
         .frame(maxHeight: .infinity, alignment: .top)
         .scoopedPanel(border: OutlineLook.frame(focused: hasKeys).border.color)
     }
@@ -815,7 +816,7 @@ struct DashboardListView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .dashboardHeightMotion(page.heightSignature)
+            .dashboardHeightMotion(page.heightSignature, scroller: scroller)
         }
         .onAppear {
             navigator.onScrollAnchor = { [scroller] intent in scroller.apply(intent) }

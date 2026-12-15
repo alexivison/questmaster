@@ -279,12 +279,11 @@ public struct DashboardPage: Equatable {
     }
 }
 
-/// When the list animates a change of heights: the same groups stand in the same order and something inside them differs (a worker joins, a pull request or
-/// artifact arrives, a message grows). A change of the groups themselves (a project filter, a master starting or ending) lands at once: the list is
-/// scrolling to the cursor's group then, and the scroll reads the rows' final places.
+/// When the list animates a change: something differs from the last settled layout (a worker joins, a pull request or artifact arrives, a message
+/// grows, a group comes or goes with a filter or a master starting or ending). Only the first layout, which has nothing earlier, lands at once.
 public enum DashboardHeightMotion {
     public static func animates(from old: [DashboardHeightKey]?, to new: [DashboardHeightKey]) -> Bool {
-        guard let old, old.map(\.id) == new.map(\.id) else {
+        guard let old else {
             return false
         }
         return old != new

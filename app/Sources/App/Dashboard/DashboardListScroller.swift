@@ -43,6 +43,21 @@ final class DashboardListScroller {
     /// Whether every scroll this list has scheduled has run: a self-test waits for it instead of for a fixed time.
     var isSettled: Bool { !settleScheduled && !growthCheckScheduled }
 
+    /// When the list's own move of its rows ends (`motionStarted`). The rows' places are read from layout, so a settle reads them only once it is over;
+    /// the real time is used, never `clock`, which a self-test holds still.
+    private var motionEnd = Date.distantPast
+    /// How long past the motion's end the last settle waits, for the layout pass that lands the final frame.
+    private static let motionSlack: TimeInterval = 0.02
+
+    /// The list starts moving its rows over `standard` (a filter, a worker joining): the last settle waits for the move to end, so it reads the
+    /// rows where they come to rest and not where they pass.
+    func motionStarted() {
+        guard !Motion.reducesMotion() else {
+            return
+        }
+        motionEnd = Date().addingTimeInterval(Motion.duration(.standard) + Self.motionSlack)
+    }
+
     /// How far a row stays from the viewport's ends when the cursor is brought into view: the list's fade.
     private let fade = Space.item
 
@@ -216,10 +231,23 @@ final class DashboardListScroller {
         DispatchQueue.main.async { [weak self] in
             self?.settle(keepsReveal: true)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.settle(keepsReveal: false)
-                self?.settleScheduled = false
+                self?.finishSettle()
             }
         }
+    }
+
+    /// The last settle of a move: it keeps the reveal and waits while the rows are still moving, then reads them at rest.
+    private func finishSettle() {
+        let remaining = motionEnd.timeIntervalSinceNow
+        if remaining > 0 {
+            settle(keepsReveal: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
+                self?.finishSettle()
+            }
+            return
+        }
+        settle(keepsReveal: false)
+        settleScheduled = false
     }
 
     private func settle(keepsReveal: Bool) {
