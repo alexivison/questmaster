@@ -953,26 +953,17 @@ struct DashboardTests {
     }
 
     private static func paneKeysScrollAndHDoesNothing() {
+        // The pane's j and k move its cursor over its stops (`DashboardPaneCursorTests`); with none listed they do nothing, and the page keys scroll.
         let nav = navigator(["m1"])
         expect(nav.paneScroll == nil, "nothing has scrolled")
         nav.moveArea(.right)
         _ = nav.handle(key("j"))
-        expect(nav.paneScroll?.step == .lines(1) && nav.cursorID == "m1" && nav.area == .detail, "j in the pane scrolls it a line and moves nothing else")
-        let first = nav.paneScroll?.serial
-        _ = nav.handle(key("j"))
-        expect(nav.paneScroll?.step == .lines(1) && nav.paneScroll?.serial != first, "a second j is a second request")
-        _ = nav.handle(key("k"))
-        expect(nav.paneScroll?.step == .lines(-1), "k scrolls up")
+        expect(nav.paneScroll == nil && nav.cursorID == "m1" && nav.area == .detail, "j in a pane with no stops scrolls nothing and moves nothing else")
         _ = nav.handle(key("f", [.control]))
         expect(nav.paneScroll?.step == .pages(1), "the page keys scroll a page")
         _ = nav.handle(key("d", [.control]))
         expect(nav.paneScroll?.step == .pages(0.5), "and half a page")
-        _ = nav.handle(key("G"))
-        expect(nav.paneScroll?.step == .bottom, "G scrolls to the bottom")
-        _ = nav.handle(key("g"))
-        _ = nav.handle(key("g"))
-        expect(nav.paneScroll?.step == .top, "gg to the top")
-        expect(nav.handle(key(nil, keyCode: 36)) == .none && nav.handle(key("o")) == .none && nav.handle(key("f")) == .none, "Return, o and f are not the pane's")
+        expect(nav.handle(key(nil, keyCode: 36)) == .none && nav.handle(key("o")) == .none && nav.handle(key("f")) == .none, "Return, o and f do nothing on a pane with no stops")
         expect(nav.handle(key("l")) == .none && nav.area == .detail, "l has nowhere further to go")
         expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves from the pane too")
         expect(nav.handle(key("h")) == .none && nav.area == .detail, "h does nothing in the pane: ⇧⌘H goes back to the row")

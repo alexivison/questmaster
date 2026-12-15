@@ -11,6 +11,8 @@ struct DashboardArtifactsPanel: View {
     let store: DashboardStore
     /// The column has the keys: its frame lifts one step.
     let hasKeys: Bool
+    /// The width the column has when it stands still (`DashboardPageGeometry.columnWidth`); it moves to it when an artifact opens or closes.
+    var width = DashboardLayout.paneWidth
     let onAction: (DashboardArtifactAction, String) -> Void
     let onOpenURL: (URL) -> Void
 
@@ -47,7 +49,7 @@ struct DashboardArtifactsPanel: View {
             )
             .background(DashboardViewerScroller(request: navigator.viewerScroll))
         }
-        .frame(width: DashboardLayout.paneWidth)
+        .modifier(DashboardColumnWidth(fallback: width))
         .frame(maxHeight: .infinity, alignment: .top)
         .background(AppPalette.panel.swiftUI)
         .scoopedPanel(border: OutlineLook.frame(focused: hasKeys).border.color)

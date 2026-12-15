@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, moreHovered: Bool = false, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, moreHovered: Bool = false, paneCursor: DashboardPaneStop? = nil, viewerOpen: Bool = false, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -327,12 +327,14 @@ extension RenderPreview {
             isVisible: true
         )
         let paneView = DashboardPaneView(
-            pane: pane, store: figureStore, hasKeys: false, compose: composeBinding,
+            pane: pane, store: figureStore, hasKeys: paneCursor != nil, cursor: paneCursor, compose: composeBinding,
             onOpenPullRequest: { _ in }, previewHoveredMore: moreHovered
         )
         // The list's width on a page of `pageWidth`, as the real page's layout makes it (the `.rows` part stands alone at 1547 wide).
         let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: Double(pageWidth))
-        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown)
+        // An open artifact widens the right column (`DashboardPageGeometry.columnWidth`); the list takes what is left.
+        let columnWidth = DashboardLayout.columnWidth(viewerOpen: viewerOpen, pageWidth: pageWidth)
+        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown, columnWidth: columnWidth)
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
             ForEach(page.groups) { group in
@@ -378,7 +380,11 @@ extension RenderPreview {
                     }
                     .frame(width: listWidth, alignment: .topLeading)
                     .clipped()
-                    paneView
+                    if viewerOpen {
+                        DashboardArtifactsPanel(store: dashboardViewerPreviewStore(calendar: calendar), hasKeys: true, width: columnWidth, onAction: { _, _ in }, onOpenURL: { _ in })
+                    } else {
+                        paneView
+                    }
                 }
                 .padding(DashboardLayout.inset)
                 .frame(width: pageWidth, height: pageHeight, alignment: .topLeading)
@@ -398,4 +404,20 @@ enum DashboardPreviewTurn {
 enum DashboardPreviewPart {
     case page, pane, rows, plates
 }
+
+/// A store whose Artifacts panel shows one artifact's viewer, for the render of the wide column: one master with one artifact, the viewer open on it.
+@MainActor
+private func dashboardViewerPreviewStore(calendar: Calendar) -> DashboardStore {
+    let directory = NSTemporaryDirectory() + "dashboard-viewer-preview"
+    try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+    let path = directory + "/report.md"
+    try? "# Pane layout comparison\n\nThe artifact's viewer, in the right column.\n".write(toFile: path, atomically: true, encoding: .utf8)
+    let artifact = ArtifactReference(kind: "markdown", path: path, label: "Pane layout comparison", sessionID: "m", projectID: "p", addedAt: "2026-12-14T09:00:00Z", id: "viewer-preview", sessionIDs: ["m"])
+    let store = DashboardStore(calendar: calendar)
+    let master = TrackerSession(id: "m", title: "m", repoIdentity: "/p", repoName: "Dotfiles", agent: "claude", role: "master", state: "idle", artifacts: [artifact])
+    _ = store.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: [master])], isVisible: true)
+    store.navigator.openArtifact(artifact.id)
+    return store
+}
+
 #endif

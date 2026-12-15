@@ -86,8 +86,15 @@ enum DashboardLayout {
     static let pullRequestTitleGap = Space.item
 
     /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the right column (when open), with a column gap between each.
-    static func listWidth(pageWidth: CGFloat, sidebarShown: Bool, columnShown: Bool = true) -> CGFloat {
-        CGFloat(DashboardPageGeometry.listWidth(pageWidth: Double(pageWidth), sidebarShown: sidebarShown, columnShown: columnShown))
+    static func listWidth(pageWidth: CGFloat, sidebarShown: Bool, columnShown: Bool = true, columnWidth: CGFloat = paneWidth) -> CGFloat {
+        CGFloat(DashboardPageGeometry.listWidth(
+            pageWidth: Double(pageWidth), sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: Double(columnWidth)
+        ))
+    }
+
+    /// The right column's width: the pane's, or wider with an artifact open (`DashboardPageGeometry.columnWidth`).
+    static func columnWidth(viewerOpen: Bool, pageWidth: CGFloat) -> CGFloat {
+        CGFloat(DashboardPageGeometry.columnWidth(viewerOpen: viewerOpen, pageWidth: Double(pageWidth)))
     }
 
     /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, its frame's inset on both sides and the portrait, the gap before the
@@ -103,6 +110,8 @@ enum DashboardLayout {
     static let paneWidth = CGFloat(DashboardPageGeometry.paneWidth)
     static let paneInset = PanelMetrics.contentInset
     static let paneSpacing = Space.item
+    /// What the pane leaves above or below a stop its cursor moved onto when it scrolls to it: the column's edges fade over this much.
+    static let paneRevealMargin = Space.item
     static var paneContentWidth: CGFloat { paneWidth - 2 * paneInset }
 
     /// The message field at the pane's foot: its height (the design frame's), the gap above it, the quill's inset from the field's bottom

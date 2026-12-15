@@ -535,16 +535,18 @@ extension DashboardSectionHeader where Accessory == EmptyView {
 
 /// The `+N` of a card's artifacts and of the pane's Artifacts section: how many artifacts there are beyond the ones listed. Meta text in a small box with the
 /// standard hover (the outline), 5 of padding on each side; a click shows all of them (the right column's Artifacts panel, `DashboardNavigator.showArtifacts`).
-/// It is no stop of the cursor. `previewHovered` draws the pointer's outline for the renders.
+/// It is a stop of the pane's cursor (`isCursor`), but the card's has none. `previewHovered` draws the pointer's outline for the renders.
 struct DashboardMoreArtifacts: View {
     let hidden: Int
     let onShow: () -> Void
     var previewHovered = false
+    /// The pane's cursor is on it (`DashboardPaneStop.moreArtifacts`): the cursor outline.
+    var isCursor = false
     /// The pointer entered or left it, for a card that keeps its master's outline off while the pointer is over it.
     var onHover: (Bool) -> Void = { _ in }
 
     var body: some View {
-        let look = RowLook.cursor(highlighted: false, areaFocused: true).underPointer(previewHovered)
+        let look = DashboardLook.paneItem(isCursor: isCursor, areaFocused: true).underPointer(previewHovered)
         Text(DashboardGroupColumns.moreLabel(hidden: hidden))
             .font(AppFonts.dashboardItem.swiftUI)
             .foregroundStyle(AppPalette.textMeta.swiftUI)
@@ -564,7 +566,7 @@ struct DashboardMoreArtifacts: View {
 
 /// A row of the pane's Artifacts section (the v6 design): one line, 30 high, with the kind icon centred in a column at the left, the title, the
 /// project's name in its colour and the day it was added at the right end, 10 apart. A click opens the artifact in the app's viewer. The row has
-/// the standard hover and no cursor: the page's keys do not reach it. The group's right column draws the same row in the `group` shape (25 high, the
+/// the standard hover, and the pane's cursor outline while the cursor is on it (`isCursor`). The group's right column draws the same row in the `group` shape (25 high, the
 /// pull request line's padding at the left and right, the icon in a column of its own side).
 struct DashboardArtifactRow: View {
     enum Shape {
@@ -576,6 +578,8 @@ struct DashboardArtifactRow: View {
     var shape: Shape = .pane
     /// Whether the project and the date show after the title; a grid cell too narrow for them drops both (`DashboardArtifactGrid.showsMeta`).
     var showsMeta = true
+    /// The pane's cursor is on it (`DashboardPaneStop.artifact`): the cursor outline.
+    var isCursor = false
     private let style = WatcherRowStyle.dashboard
 
     private var height: CGFloat { shape == .pane ? DashboardLayout.artifactRowHeight : DashboardLayout.groupArtifactRowHeight }
@@ -589,7 +593,7 @@ struct DashboardArtifactRow: View {
     }
 
     var body: some View {
-        let look = RowLook.cursor(highlighted: false, areaFocused: true)
+        let look = DashboardLook.paneItem(isCursor: isCursor, areaFocused: true)
         HStack(alignment: .center, spacing: textGap) {
             icon(look)
             HStack(alignment: .center, spacing: Space.item) {
@@ -634,25 +638,30 @@ struct DashboardArtifactRow: View {
 }
 
 /// Scrolls the pane's `ListScrollView` when the pane's keys ask: put in the scroll content's background, it finds its own scroll view. A
-/// request that was already there when the view appeared is not replayed.
+/// request that was already there when the view appeared is not replayed. `reveal` brings a stop of the pane's cursor into view (the pane's own
+/// scroll view only; `frames` says where the stops stand), and the Log puts one in its own content with a `request` for its keys.
 struct DashboardPaneScroller: NSViewRepresentable {
     let request: DashboardPaneScroll?
+    var reveal: DashboardPaneReveal?
+    var frames: DashboardPaneStopFrames?
 
     func makeNSView(context: Context) -> DashboardPaneScrollerView {
         DashboardPaneScrollerView()
     }
 
     func updateNSView(_ view: DashboardPaneScrollerView, context: Context) {
-        view.apply(request)
+        view.apply(request, reveal: reveal, frames: frames)
     }
 }
 
 final class DashboardPaneScrollerView: NSView {
     private var appliedSerial: Int?
+    private var appliedRevealSerial: Int?
     private var seen = false
 
-    func apply(_ request: DashboardPaneScroll?) {
+    func apply(_ request: DashboardPaneScroll?, reveal: DashboardPaneReveal? = nil, frames: DashboardPaneStopFrames? = nil) {
         defer { seen = true }
+        applyReveal(reveal, frames: frames)
         guard seen, let request, request.serial != appliedSerial else {
             appliedSerial = request?.serial ?? appliedSerial
             return
@@ -670,6 +679,33 @@ final class DashboardPaneScrollerView: NSView {
         case .pages(let count): offset = clip.bounds.origin.y + CGFloat(count) * viewport
         case .top: offset = 0
         case .bottom: offset = farthest
+        }
+        WorkerChatMotion.scroll(scrollView, toOffset: min(max(0, offset), farthest), glides: true)
+    }
+
+    /// The least scroll that shows the stop with `DashboardLayout.paneRevealMargin` to spare (the column's edges fade). A stop taller than the viewport
+    /// shows its top.
+    private func applyReveal(_ reveal: DashboardPaneReveal?, frames: DashboardPaneStopFrames?) {
+        guard seen, let reveal, reveal.serial != appliedRevealSerial else {
+            appliedRevealSerial = reveal?.serial ?? appliedRevealSerial
+            return
+        }
+        appliedRevealSerial = reveal.serial
+        guard let frame = frames?.frames[reveal.stop], let scrollView = enclosingScrollView, let documentView = scrollView.documentView else {
+            return
+        }
+        let clip = scrollView.contentView
+        let viewport = clip.bounds.height
+        let top = clip.bounds.origin.y
+        let margin = DashboardLayout.paneRevealMargin
+        let farthest = max(0, documentView.bounds.height - viewport)
+        let offset: CGFloat
+        if frame.minY - margin < top || frame.height + 2 * margin > viewport {
+            offset = frame.minY - margin
+        } else if frame.maxY + margin > top + viewport {
+            offset = frame.maxY + margin - viewport
+        } else {
+            return
         }
         WorkerChatMotion.scroll(scrollView, toOffset: min(max(0, offset), farthest), glides: true)
     }
@@ -710,6 +746,8 @@ struct DashboardComposeView: View {
     var figure: DashboardComposeFigure?
     /// The field's height: `DashboardLayout.composeHeight`, or what the tallest figure needs (`DashboardFigureLibrary.fieldHeight`).
     var fieldHeight = DashboardLayout.composeHeight
+    /// The pane's cursor is on the field (not typing in it): its border takes the focused field's colour.
+    var isCursor = false
 
     var body: some View {
         let compose = binding.compose
@@ -775,6 +813,13 @@ struct DashboardComposeView: View {
                 .padding(.vertical, DashboardLayout.composeSendVerticalInset)
             }
             .frame(height: fieldHeight)
+            .overlay {
+                if isCursor {
+                    RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius)
+                        .strokeBorder(OutlineLook.fieldFocused.border.color.swiftUI, lineWidth: Token.Size.divider)
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .padding(.bottom, DashboardLayout.composeBottomInset)
     }

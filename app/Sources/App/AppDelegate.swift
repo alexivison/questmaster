@@ -615,6 +615,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             editQuest(id: questID)
         case .artifactAction(let action, let artifactID):
             runArtifactAction(action, artifactID: artifactID)
+        case .openPullRequest(let url):
+            NSWorkspace.shared.open(url)
         }
     }
 

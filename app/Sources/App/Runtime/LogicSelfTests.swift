@@ -393,6 +393,7 @@ enum LogicSelfTests {
         ("testPageSwitchSkipsUnderReduceMotion", testPageSwitchSkipsUnderReduceMotion),
         ("testDashboardColumnMovesAloneAndLeavesNothingOnTheLayers", testDashboardColumnMovesAloneAndLeavesNothingOnTheLayers),
         ("testDashboardColumnPanelSwapIsInstant", testDashboardColumnPanelSwapIsInstant),
+        ("testDashboardColumnWidthMovesWithAnOpenArtifact", testDashboardColumnWidthMovesWithAnOpenArtifact),
         ("testPageSwitchRisesTheListOnItsOwnLayer", testPageSwitchRisesTheListOnItsOwnLayer),
         ("testPageSwitchRunsNoRowOrPlateBodyDuringTheSwitch", testPageSwitchRunsNoRowOrPlateBodyDuringTheSwitch),
         ("testPageSwitchFadesLeaveNothingOnTheLayersOnceLanded", testPageSwitchFadesLeaveNothingOnTheLayersOnceLanded),
@@ -13391,6 +13392,31 @@ enum LogicSelfTests {
         rig.store.navigator.toggleArtifacts()
         rig.pump(seconds: 0.03)
         try expect(column.presence == 1 && column.layoutOpen && !column.isRunning, "nor does the swap back")
+    }
+
+    /// An artifact opening in the right column widens it: the drawn width moves to the new one, the list takes the larger room at once (under the growing column) and
+    /// gives it back only when a narrowing has run, and a resize or Reduce Motion snaps both.
+    @MainActor
+    private static func testDashboardColumnWidthMovesWithAnOpenArtifact() throws {
+        let state = DashboardColumnState()
+        try expect(state.width == nil && state.layoutWidth == nil, "the state has no width until the page asks")
+        state.request(width: 640, animated: false)
+        try expect(state.width == 640 && state.layoutWidth == 640, "the first request places the width")
+        state.request(width: 862, animated: true)
+        try expect(state.layoutWidth == 862, "widening: the list takes the room at the start, \(String(describing: state.layoutWidth))")
+        RunLoop.current.run(until: Date().addingTimeInterval(Motion.duration(.standard) + 0.15))
+        try expect(state.width == 862 && state.layoutWidth == 862, "widening lands: the column is 862 wide and the list stays narrower")
+        state.request(width: 640, animated: true)
+        try expect(state.layoutWidth == 862, "narrowing: the list keeps its width while the column narrows, \(String(describing: state.layoutWidth))")
+        RunLoop.current.run(until: Date().addingTimeInterval(Motion.duration(.standard) + 0.15))
+        try expect(state.width == 640 && state.layoutWidth == 640, "narrowing lands: the list gets the room back")
+        state.request(width: 700, animated: false)
+        try expect(state.width == 700 && state.layoutWidth == 700, "a resize snaps the column and the list together")
+        let saved = Motion.reducesMotion
+        Motion.reducesMotion = { true }
+        defer { Motion.reducesMotion = saved }
+        state.request(width: 900, animated: true)
+        try expect(state.width == 900 && state.layoutWidth == 900, "Reduce Motion snaps")
     }
 
     /// Under Reduce Motion a switch is an instant swap: the final state at once, the hooks in the order they always had.

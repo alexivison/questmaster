@@ -19,6 +19,13 @@ final class DashboardColumnState {
     @ObservationIgnored private var token = 0
     /// A step is running.
     var isRunning: Bool { motion.isRunning }
+    /// How wide the column is drawn, which moves over `standard` on the Snappy easing when an artifact opens or closes in it; nil until the page has asked
+    /// once, so the first frame uses the width the page computes (`DashboardPageGeometry.columnWidth`).
+    private(set) var width: Double?
+    /// The width the list leaves for the column: the larger of the old and the new while the column's width moves (`DashboardColumnWidthMotion`).
+    private(set) var layoutWidth: Double?
+    @ObservationIgnored private var widthMotion: DashboardColumnWidthMotion?
+    @ObservationIgnored private var widthToken = 0
 
     init(open: Bool = true) {
         motion = DashboardColumnMotion(open: open)
@@ -48,6 +55,53 @@ final class DashboardColumnState {
                 self.motion.finished()
                 self.apply(layoutOpen: self.motion.layoutOpen)
             }
+        }
+    }
+
+    /// The column should now be `width` wide. `animated` is true only for an artifact opening or closing in an open column on a page that shows.
+    func request(width target: Double, animated: Bool) {
+        guard var motion = widthMotion else {
+            widthMotion = DashboardColumnWidthMotion(width: target)
+            placeWidth(target, layout: target)
+            return
+        }
+        let step = motion.request(width: target, animated: animated, reduceMotion: Motion.reducesMotion())
+        widthMotion = motion
+        switch step {
+        case .unchanged:
+            return
+        case .snap:
+            widthToken += 1
+            placeWidth(target, layout: motion.layoutWidth)
+        case .animate:
+            widthToken += 1
+            let token = widthToken
+            placeLayoutWidth(motion.layoutWidth)
+            withAnimation(Motion.snappyAnimation(.standard)) { width = target }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.duration(.standard)) { [weak self] in
+                guard let self, self.widthToken == token, var motion = self.widthMotion else {
+                    return
+                }
+                motion.finished()
+                self.widthMotion = motion
+                self.placeWidth(target, layout: motion.layoutWidth)
+            }
+        }
+    }
+
+    /// Only the list's room, so a width already moving is not cut short.
+    private func placeLayoutWidth(_ layout: Double) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { layoutWidth = layout }
+    }
+
+    private func placeWidth(_ value: Double, layout: Double) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            width = value
+            layoutWidth = layout
         }
     }
 
@@ -83,7 +137,7 @@ private struct DashboardColumnSlot: ViewModifier {
     func body(content: Content) -> some View {
         let presence = column?.presence ?? 1
         content
-            .offset(x: DashboardColumnMotion.offset(presence: presence, columnWidth: DashboardLayout.paneWidth))
+            .offset(x: DashboardColumnMotion.offset(presence: presence, columnWidth: column?.width ?? Double(DashboardLayout.paneWidth)))
             .opacity(presence)
     }
 }
@@ -103,5 +157,16 @@ extension View {
                 .padding(.leading, -Elevation.modal.bleed)
                 .padding(.trailing, -DashboardLayout.inset)
         }
+    }
+}
+
+/// The panel's frame width: the column's drawn width while it moves, read here so only this leaf runs a body for each frame of it. Until the page has asked
+/// once (`fallback`) it is the width the page computed.
+struct DashboardColumnWidth: ViewModifier {
+    let fallback: CGFloat
+    @Environment(\.dashboardColumn) private var column
+
+    func body(content: Content) -> some View {
+        content.frame(width: column?.width.map { CGFloat($0) } ?? fallback)
     }
 }

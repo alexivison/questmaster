@@ -285,8 +285,13 @@ struct DashboardPaneView: View {
     let store: DashboardStore
     /// The pane has the keys: its frame lifts one step, as a focused dock panel's does.
     let hasKeys: Bool
-    /// The scroll the pane's keys last asked for (`DashboardNavigator.paneScroll`).
+    /// The scroll the pane's keys last asked for (`DashboardNavigator.paneScroll`), the Log's own (`logScroll`), and the stop the cursor last moved onto
+    /// (`paneReveal`).
     var scroll: DashboardPaneScroll?
+    var logScroll: DashboardPaneScroll?
+    var reveal: DashboardPaneReveal?
+    /// The pane's cursor (`DashboardNavigator.paneCursor`), drawn while the pane has the keys (`hasKeys`).
+    var cursor: DashboardPaneStop?
     /// The message field at the pane's foot.
     let compose: DashboardComposeBinding
     let onOpenPullRequest: (URL) -> Void
@@ -297,6 +302,13 @@ struct DashboardPaneView: View {
     /// The `+N` drawn with the pointer over it, for the renders.
     var previewHoveredMore = false
     @Environment(\.displayScale) private var displayScale
+    /// Where the stops stand in the scrolling column, for bringing the cursor's into view.
+    @State private var stopFrames = DashboardPaneStopFrames()
+
+    /// The cursor is on `stop` and the pane has the keys.
+    private func isCursor(_ stop: DashboardPaneStop) -> Bool {
+        hasKeys && cursor == stop
+    }
 
     var body: some View {
         Group {
@@ -309,7 +321,8 @@ struct DashboardPaneView: View {
                         ListScrollView(fadesTopWhileScrolled: true) {
                             column(pane, viewportHeight: proxy.size.height)
                                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                                .background(DashboardPaneScroller(request: scroll))
+                                .paneStopSpace(stopFrames)
+                                .background(DashboardPaneScroller(request: scroll, reveal: reveal, frames: stopFrames))
                         }
                     }
                     // Another selection starts at the top.
@@ -320,7 +333,8 @@ struct DashboardPaneView: View {
                             store: store,
                             slot: DashboardFigureLibrary.slot(for: TrackerAvatarLibrary.catalog.art(for: pane.row.drawn.portrait), displayScale: displayScale)
                         ),
-                        fieldHeight: DashboardFigureLibrary.fieldHeight(displayScale: displayScale)
+                        fieldHeight: DashboardFigureLibrary.fieldHeight(displayScale: displayScale),
+                        isCursor: isCursor(.compose)
                     )
                 }
                 .padding(DashboardLayout.paneInset)
@@ -379,7 +393,9 @@ struct DashboardPaneView: View {
             pullRequestSection(pane)
             artifactSection(pane)
             logHeader(pane)
-            DashboardPaneLog(content: logContent(pane))
+            DashboardPaneLog(content: logContent(pane), scroll: logScroll)
+                .paneCursorOutline(isCursor(.log))
+                .paneStop(.log)
                 .columnRole(.logBody)
         }
     }
@@ -410,12 +426,17 @@ struct DashboardPaneView: View {
             VStack(alignment: .leading, spacing: DashboardLayout.artifactHeaderGap) {
                 DashboardSectionHeader(title: "Artifacts", trailing: "\(pane.artifacts.total)") {
                     if pane.artifacts.hidden > 0 {
-                        DashboardMoreArtifacts(hidden: pane.artifacts.hidden, onShow: { onShowArtifacts(pane.entry.id) }, previewHovered: previewHoveredMore)
+                        DashboardMoreArtifacts(
+                            hidden: pane.artifacts.hidden, onShow: { onShowArtifacts(pane.entry.id) }, previewHovered: previewHoveredMore,
+                            isCursor: isCursor(.moreArtifacts)
+                        )
+                        .paneStop(.moreArtifacts)
                     }
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(pane.artifacts.rows) { row in
-                        DashboardArtifactRow(row: row, onOpen: onOpenArtifact)
+                        DashboardArtifactRow(row: row, onOpen: onOpenArtifact, isCursor: isCursor(.artifact(row.id)))
+                            .paneStop(.artifact(row.id))
                     }
                 }
             }
@@ -431,7 +452,7 @@ struct DashboardPaneView: View {
                     ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
                         WatcherRow(
                             row: pull,
-                            look: pull.look(isCursor: false, areaFocused: true),
+                            look: pull.look(base: DashboardLook.paneItem(isCursor: isCursor(.pullRequest(pull.pullRequest.key)), areaFocused: true)),
                             horizontalInset: 0,
                             style: .dashboard,
                             action: {
@@ -440,6 +461,7 @@ struct DashboardPaneView: View {
                                 }
                             }
                         )
+                        .paneStop(.pullRequest(pull.pullRequest.key))
                     }
                 }
             }
@@ -513,6 +535,13 @@ struct DashboardFilterChipView: View {
     }
 }
 
+/// What moves the right column's width: the width the page computes, whether an artifact is open and whether the column is.
+private struct DashboardColumnWidthKey: Equatable {
+    let width: CGFloat
+    let viewerOpen: Bool
+    let columnOpen: Bool
+}
+
 /// The Battle Report page (the Dashboard): the sidebar (projects and Attention) at the left, a summary bar over every master's group in the
 /// tracker's order, scrolling, and the detail pane at the right. The sidebar hides when the page is too narrow (`DashboardSidebarVisibility`).
 struct DashboardRootView: View {
@@ -549,10 +578,22 @@ struct DashboardRootView: View {
             // A closed right column leaves its room to the list, so the sidebar shows from a narrower page. The room is the column's until it is gone.
             let columnShown = columnState.layoutOpen || store.column.isOpen
             let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: proxy.size.width, columnShown: columnShown)
+            // An open artifact widens the column (`DashboardPageGeometry.columnWidth`). The list stands in the room the column has at its widest while the
+            // width moves (`layoutWidth`); the column's drawn width is read by the panel's own leaf modifier, so no page body runs for a frame of it.
+            let viewerOpen = store.column.viewerArtifactID != nil
+            let columnWidth = DashboardLayout.columnWidth(viewerOpen: viewerOpen, pageWidth: proxy.size.width)
+            let layoutWidth = columnState.layoutWidth.map { CGFloat($0) } ?? columnWidth
             page(
-                sidebarShown: sidebarShown, columnShown: columnShown,
-                listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown, columnShown: columnShown)
+                sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: columnWidth, layoutWidth: layoutWidth,
+                listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: layoutWidth)
             )
+            .onChange(of: DashboardColumnWidthKey(width: columnWidth, viewerOpen: viewerOpen, columnOpen: store.column.isOpen), initial: true) { old, new in
+                // Only an artifact opening or closing in a column that stays open, on a page that shows, moves the width; a resize or an opening column snaps.
+                columnState.request(
+                    width: Double(new.width),
+                    animated: self.page.isShowing && old.viewerOpen != new.viewerOpen && old.columnOpen == new.columnOpen && new.columnOpen
+                )
+            }
         }
         .environment(\.pageVisibility, self.page)
         .environment(\.dashboardSlide, slide)
@@ -562,7 +603,7 @@ struct DashboardRootView: View {
         }
     }
 
-    private func page(sidebarShown: Bool, columnShown: Bool, listWidth: CGFloat) -> some View {
+    private func page(sidebarShown: Bool, columnShown: Bool, columnWidth: CGFloat, layoutWidth: CGFloat, listWidth: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
                 if sidebarShown {
@@ -580,6 +621,9 @@ struct DashboardRootView: View {
                         store: store,
                         hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
                         scroll: store.navigator.paneScroll,
+                        logScroll: store.navigator.logScroll,
+                        reveal: store.navigator.paneReveal,
+                        cursor: store.navigator.paneCursor,
                         compose: composeBinding,
                         onOpenPullRequest: onOpenPullRequest,
                         onOpenArtifact: onOpenArtifact,
@@ -591,6 +635,7 @@ struct DashboardRootView: View {
                     DashboardArtifactsPanel(
                         store: store,
                         hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
+                        width: columnWidth,
                         onAction: onArtifactAction,
                         onOpenURL: { NSWorkspace.shared.open($0) }
                     )
@@ -599,7 +644,7 @@ struct DashboardRootView: View {
                 }
             }
             .padding(DashboardLayout.inset)
-            filterMenu(sidebarShown: sidebarShown, columnShown: columnShown)
+            filterMenu(sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: layoutWidth)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppPalette.window.swiftUI)
@@ -633,7 +678,7 @@ struct DashboardRootView: View {
     /// The Action dropdown under the funnel, at the list column's right end, and a click anywhere else closes it. The column beside it
     /// stands in for the pane, so the dropdown's column is as wide as the list's.
     @ViewBuilder
-    private func filterMenu(sidebarShown: Bool, columnShown: Bool) -> some View {
+    private func filterMenu(sidebarShown: Bool, columnShown: Bool, columnWidth: CGFloat) -> some View {
         if store.filterMenu.isOpen {
             ZStack(alignment: .topLeading) {
                 Color.clear
@@ -652,7 +697,7 @@ struct DashboardRootView: View {
                     .padding(.trailing, DashboardLayout.rowPadding)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
                     if columnShown {
-                        Color.clear.frame(width: DashboardLayout.paneWidth)
+                        Color.clear.frame(width: columnWidth)
                     }
                 }
                 .padding(DashboardLayout.inset)
