@@ -12939,9 +12939,9 @@ enum LogicSelfTests {
         window.show(key: true)
         defer { window.close() }
         try pumpOneMainRunLoopTurn()
-        // Eleven artifacts take the grid's eight cells (seven and the `+N`): the `+N` is the last of the second row, beside the pull requests.
+        // Beside the pull requests the grid is two cells wide: eleven artifacts take its four cells (three and the `+N`), the `+N` the last of the second row.
         let area = DashboardPageGeometry.artifactGridWidth(listWidth: Double(size.width), hasRightColumn: true)
-        let cell = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: DashboardArtifactGrid.artifactColumns))
+        let cell = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: DashboardArtifactGrid.besidePullRequestsColumns))
         func centre(ofColumn column: Int) -> CGFloat {
             DashboardLayout.rowPadding + CGFloat(column) * (cell + DashboardLayout.groupArtifactCellGap) + cell / 2
         }
@@ -12974,13 +12974,13 @@ enum LogicSelfTests {
             }
             return (hits, artifactHits)
         }
-        // The fourth column: an artifact in the first row, the `+N` in the second.
-        let (more, aboveMore) = try clickRuns(x: centre(ofColumn: 3))
+        // The second column: an artifact in the first row, the `+N` in the second.
+        let (more, aboveMore) = try clickRuns(x: centre(ofColumn: 1))
         try expect(aboveMore.count == Int(DashboardLayout.groupArtifactRowHeight) && aboveMore.max()! < more.min()!, "the cell above the +N is an artifact, which opens")
         try expect(more.count == Int(DashboardLayout.groupArtifactRowHeight), "the +N's cell (\(DashboardLayout.groupArtifactRowHeight) tall) should take the clicks over its height, got \(more.count) rows of pixels")
         try expect(zip(more, more.dropFirst()).allSatisfy { $1 - $0 == 1 }, "and in one run of rows, got \(more)")
-        let beside = try clickRuns(x: centre(ofColumn: 2))
-        try expect(beside.more.isEmpty && beside.artifacts.count == Int(DashboardLayout.groupArtifactRowHeight) * 2, "the cells of column three are artifacts: they open, over both rows, got \(beside.artifacts.count)")
+        let beside = try clickRuns(x: centre(ofColumn: 0))
+        try expect(beside.more.isEmpty && beside.artifacts.count == Int(DashboardLayout.groupArtifactRowHeight) * 2, "the cells of the first column are artifacts: they open, over both rows, got \(beside.artifacts.count)")
     }
 
     /// A click into the Artifacts viewer's web view makes it the first responder. The page still takes the plain keys: Esc steps the column back

@@ -265,7 +265,7 @@ public struct DashboardPage: Equatable {
     }
 
     /// What decides the height of the list's groups and rows: which groups and rows stand on the page, how many lines each draws, how many
-    /// pull requests a group lists, how many cells its artifacts take (up to the capacity, the `+N` one of them: a ninth artifact in the grid, a fifth in the column, changes no cell), and the master's message. The list animates a move of its rows when this changes; text
+    /// pull requests a group lists, how many cells its artifacts take (up to the capacity, the `+N` one of them: a ninth artifact in the four-wide grid, a fifth in the two-wide grid or the column, changes no cell), and the master's message. The list animates a move of its rows when this changes; text
     /// inside a row never animates, so a changed message only counts for the height it may add.
     public var heightSignature: [DashboardHeightKey] {
         groups.map { group in

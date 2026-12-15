@@ -186,7 +186,7 @@ struct DashboardGroupView: View, Equatable {
     }
 
     /// The card's artifacts, the newest `shownArtifacts`, then the `+N` as the last cell or line when there are more (`DashboardGroupColumns`): a grid of
-    /// four columns filled row by row when there are no workers, the single column beside them.
+    /// two rows (four columns, or two beside the pull requests) filled row by row when there are no workers, the single column beside them.
     private func artifactLines(_ columns: DashboardGroupColumns) -> some View {
         let shown = Array(group.artifacts.prefix(columns.shownArtifacts))
         return Group {
@@ -213,14 +213,14 @@ struct DashboardGroupView: View, Equatable {
         }
     }
 
-    /// Four cells to a row, the `+N` the last. Every artifact cell of the card shows its project and date, or none does: whether the widest pair fits a cell
+    /// Four cells to a row (two beside the pull request column), the `+N` the last. Every artifact cell of the card shows its project and date, or none does: whether the widest pair fits a cell
     /// beside the title's floor.
     private func artifactGrid(_ shown: [DashboardPaneArtifact], columns: DashboardGroupColumns) -> some View {
         let area = DashboardPageGeometry.artifactGridWidth(listWidth: Double(listWidth), hasRightColumn: columns.hasRight)
-        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: DashboardArtifactGrid.artifactColumns))
+        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: columns.artifactGridColumns))
         let showsMeta = DashboardArtifactGrid.showsMeta(cellWidth: Double(cellWidth), metaWidth: Double(Self.metaWidth(of: shown)))
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(DashboardArtifactGrid.rows(count: columns.artifactCells, columns: DashboardArtifactGrid.artifactColumns), id: \.self) { indexes in
+            ForEach(DashboardArtifactGrid.rows(count: columns.artifactCells, columns: columns.artifactGridColumns), id: \.self) { indexes in
                 HStack(alignment: .top, spacing: DashboardLayout.groupArtifactCellGap) {
                     ForEach(indexes, id: \.self) { index in
                         Group {

@@ -1,12 +1,14 @@
 import Foundation
 import QuestmasterCore
 
-/// With no workers a card's artifacts stand in a grid of two rows of four cells filled row by row (eight at most, the ninth artifact turns the eighth cell
-/// into a `+N`); beside workers they are four lines in the right column (a fifth turns the fourth into the `+N`). A cell drops its project and date when
+/// With no workers a card's artifacts stand in a grid of two rows filled row by row: four cells wide when no pull request column stands beside it (eight
+/// cells; a ninth artifact turns the eighth into a `+N`), two wide when one does (four cells; a fifth turns the fourth into the `+N`). Beside workers
+/// they are four lines in the right column (a fifth turns the fourth into the `+N`). A cell drops its project and date when
 /// they leave the title too little room. A click on the `+N` opens the Artifacts panel on the list.
 struct DashboardArtifactCapTests {
     static func run() {
-        aGridHoldsEightCellsAndTheNinthArtifactMakesTheLastOneAPlusN()
+        aFullWidthGridHoldsEightCellsAndTheNinthArtifactMakesTheLastOneAPlusN()
+        aGridBesideThePullRequestsHoldsFourCellsAndTheFifthArtifactMakesTheLastOneAPlusN()
         aColumnHoldsFourLinesAndTheFifthArtifactMakesTheLastOneAPlusN()
         aCardThatListsNoArtifactsHasNoPlusN()
         theArtifactsStandInAGridWithNoWorkersAndInTheColumnBesideThem()
@@ -23,16 +25,28 @@ struct DashboardArtifactCapTests {
         DashboardGroupColumns(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: shown)
     }
 
-    private static func aGridHoldsEightCellsAndTheNinthArtifactMakesTheLastOneAPlusN() {
-        let eight = columns(0, 3, 8)
-        expect(eight.shownArtifacts == 8 && eight.hiddenArtifacts == 0 && eight.artifactCells == 8, "no workers, 8 artifacts: all eight, no +N")
-        let nine = columns(0, 3, 9)
-        expect(nine.shownArtifacts == 7 && nine.hiddenArtifacts == 2 && nine.artifactCells == 8, "no workers, 9 artifacts: seven and a +2 in the eighth cell, got \(nine.shownArtifacts) and \(nine.hiddenArtifacts)")
+    private static func aFullWidthGridHoldsEightCellsAndTheNinthArtifactMakesTheLastOneAPlusN() {
+        let eight = columns(0, 0, 8)
+        expect(eight.artifactGridColumns == 4 && eight.shownArtifacts == 8 && eight.hiddenArtifacts == 0 && eight.artifactCells == 8, "no workers, no pull requests, 8 artifacts: a grid four wide, all eight, no +N")
+        let nine = columns(0, 0, 9)
+        expect(nine.shownArtifacts == 7 && nine.hiddenArtifacts == 2 && nine.artifactCells == 8, "9 artifacts: seven and a +2 in the eighth cell, got \(nine.shownArtifacts) and \(nine.hiddenArtifacts)")
         let eleven = columns(0, 0, 11)
-        expect(eleven.shownArtifacts == 7 && eleven.hiddenArtifacts == 4 && eleven.artifactCells == 8, "no workers, 11 artifacts: seven and a +4 (the total less seven)")
+        expect(eleven.shownArtifacts == 7 && eleven.hiddenArtifacts == 4 && eleven.artifactCells == 8, "11 artifacts: seven and a +4 (the total less seven)")
+        let three = columns(0, 0, 3)
+        expect(three.shownArtifacts == 3 && three.hiddenArtifacts == 0 && three.artifactCells == 3, "3 artifacts: three cells")
+    }
+
+    private static func aGridBesideThePullRequestsHoldsFourCellsAndTheFifthArtifactMakesTheLastOneAPlusN() {
+        let four = columns(0, 3, 4)
+        expect(four.artifactGridColumns == 2 && four.shownArtifacts == 4 && four.hiddenArtifacts == 0 && four.artifactCells == 4, "no workers, pull requests, 4 artifacts: a grid two wide, all four, no +N")
+        let five = columns(0, 3, 5)
+        expect(five.shownArtifacts == 3 && five.hiddenArtifacts == 2 && five.artifactCells == 4, "5 artifacts: three and a +2 in the fourth cell, got \(five.shownArtifacts) and \(five.hiddenArtifacts)")
+        let eleven = columns(0, 3, 11)
+        expect(eleven.shownArtifacts == 3 && eleven.hiddenArtifacts == 8 && eleven.artifactCells == 4, "11 artifacts: three and a +8 (the total less three)")
         let three = columns(0, 3, 3)
-        expect(three.shownArtifacts == 3 && three.hiddenArtifacts == 0 && three.artifactCells == 3, "no workers, 3 artifacts: three cells")
-        expect(DashboardGroupColumns.gridCapacity == 8, "two rows of four")
+        expect(three.shownArtifacts == 3 && three.hiddenArtifacts == 0, "3 artifacts: three cells")
+        expect(columns(0, 0, 9).artifactGridColumns == 4 && columns(0, 3, 9).artifactGridColumns == 2, "the pull request column decides the width")
+        expect(columns(0, 3, 9, shown: false).artifactGridColumns == 0, "no grid when the list is narrow")
     }
 
     private static func aColumnHoldsFourLinesAndTheFifthArtifactMakesTheLastOneAPlusN() {
@@ -64,14 +78,14 @@ struct DashboardArtifactCapTests {
 
     private static func theGridFillsRowByRow() {
         typealias G = DashboardArtifactGrid
-        let four = G.artifactColumns
-        expect(four == 4 && G.artifactRows == 2 && G.pullRequestColumns == 2, "artifacts in four columns, two rows; pull requests in two columns")
+        let four = G.fullWidthColumns
+        expect(four == 4 && G.besidePullRequestsColumns == 2 && G.artifactRows == 2 && G.pullRequestColumns == 2, "four columns across the card, two beside the pull requests, always two rows")
         expect(G.rows(count: 8, columns: four) == [[0, 1, 2, 3], [4, 5, 6, 7]], "eight cells: two rows of four, 0 1 2 3 / 4 5 6 7, got \(G.rows(count: 8, columns: four))")
         expect(G.rows(count: 3, columns: four) == [[0, 1, 2]], "three cells: one row, the rest empty")
         expect(G.rows(count: 5, columns: four) == [[0, 1, 2, 3], [4]], "five cells: the fifth starts the second row")
         expect(G.rows(count: 0, columns: four).isEmpty, "none")
-        expect(G.rows(count: 4, columns: G.pullRequestColumns) == [[0, 1], [2, 3]], "the pull requests' grid keeps two columns: 0 1 / 2 3")
-        expect(G.rows(count: 3, columns: G.pullRequestColumns) == [[0, 1], [2]], "three pull requests: the third starts the second row")
+        expect(G.rows(count: 4, columns: G.besidePullRequestsColumns) == [[0, 1], [2, 3]], "beside the pull requests: 0 1 / 2 3")
+        expect(G.rows(count: 3, columns: G.besidePullRequestsColumns) == [[0, 1], [2]], "three cells: the third starts the second row")
     }
 
     private static func aCellKeepsItsProjectAndDateOnlyWhileTheTitleKeepsItsFloor() {
@@ -81,18 +95,18 @@ struct DashboardArtifactCapTests {
         let enough = G.titleFloor + DashboardPageGeometry.groupLineFixed + DashboardPageGeometry.groupLineItemGap + meta
         expect(G.showsMeta(cellWidth: enough, metaWidth: meta), "a cell with the title's floor to spare shows them")
         expect(!G.showsMeta(cellWidth: enough - 1, metaWidth: meta), "a cell a point short drops both")
-        // Four columns: the cells of the usual lists are all too narrow for the pair, so they show the icon and the title alone.
-        let four = G.artifactColumns
         func cell(_ listWidth: Double, rightColumn: Bool) -> Double {
-            G.cellWidth(areaWidth: DashboardPageGeometry.artifactGridWidth(listWidth: listWidth, hasRightColumn: rightColumn), columns: four)
+            let columns = rightColumn ? G.besidePullRequestsColumns : G.fullWidthColumns
+            return G.cellWidth(areaWidth: DashboardPageGeometry.artifactGridWidth(listWidth: listWidth, hasRightColumn: rightColumn), columns: columns)
         }
-        expect(cell(1122, rightColumn: true) == 148 && !G.showsMeta(cellWidth: 148, metaWidth: 100), "a 1122 list beside the pull requests: cell 148, no project or date")
-        expect(cell(1002, rightColumn: true) == 118 && !G.showsMeta(cellWidth: 118, metaWidth: 100), "a 1002 list beside the pull requests: cell 118, none")
+        // Beside the pull requests (two columns): the cells are about 300 wide at a 1122 list.
+        expect(cell(1122, rightColumn: true) == 306 && G.showsMeta(cellWidth: 306, metaWidth: 140) && !G.showsMeta(cellWidth: 306, metaWidth: 142), "a 1122 list beside the pull requests: cell 306, a pair up to 141 wide shows")
+        expect(cell(1002, rightColumn: true) == 246 && !G.showsMeta(cellWidth: 246, metaWidth: 100), "a 1002 list beside the pull requests: cell 246, none")
+        expect(!G.showsMeta(cellWidth: cell(805, rightColumn: true), metaWidth: 100), "the narrowest list that keeps the column drops them")
+        // With no pull requests (four columns) the cells are too narrow for the pair at the usual lists.
         expect(cell(1002, rightColumn: false) == 238 && !G.showsMeta(cellWidth: 238, metaWidth: 141), "a 1002 list with no pull requests: cell 238, none")
         expect(cell(1122, rightColumn: false) == 268 && !G.showsMeta(cellWidth: 268, metaWidth: 141), "a 1122 list with no pull requests: cell 268, none")
-        expect(!G.showsMeta(cellWidth: cell(805, rightColumn: true), metaWidth: 100), "the narrowest list that keeps the column drops them")
-        // They come back once a cell has the room: with no pull requests from a 1354 list (cell 326, for a pair 141 wide).
-        expect(G.showsMeta(cellWidth: cell(1400, rightColumn: false), metaWidth: 141), "a 1400 list with no pull requests shows them")
+        expect(G.showsMeta(cellWidth: cell(1400, rightColumn: false), metaWidth: 141), "a 1400 list with no pull requests shows them (cell 343)")
     }
 
     private static func theGridsAreaFollowsTheListAndTheRightColumn() {
@@ -100,8 +114,8 @@ struct DashboardArtifactCapTests {
         typealias G = DashboardArtifactGrid
         expect(P.artifactGridWidth(listWidth: 1002, hasRightColumn: false) == 982, "no right column: the list less the card's padding on both sides")
         expect(P.artifactGridWidth(listWidth: 1002, hasRightColumn: true) == 502, "beside the pull requests: less the gap, the 470 column and its margin as well")
-        expect(G.cellWidth(areaWidth: 502, columns: 4) == 118, "four cells and three gaps of 10 share it")
-        expect(G.cellWidth(areaWidth: 982, columns: 4) == 238, "and 982 gives 238")
+        expect(G.cellWidth(areaWidth: 502, columns: 2) == 246, "two cells and a gap of 10 share it")
+        expect(G.cellWidth(areaWidth: 982, columns: 4) == 238, "four cells and three gaps of 10 share 982")
         expect(G.cellWidth(areaWidth: 982, columns: G.pullRequestColumns) == 486, "the pull requests' two columns keep their 486")
     }
 
@@ -114,7 +128,7 @@ struct DashboardArtifactCapTests {
             let rows = [master] + (0..<workers).map { TrackerSession(id: "w\($0)", title: "w\($0)", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1") }
             return DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: rows)], pullRequests: [], workerLines: [:]).heightSignature
         }
-        // No workers: the grid takes eight cells.
+        // No workers (and no pull requests here): the grid takes eight cells.
         expect(signature(workers: 0, artifacts: 7) != signature(workers: 0, artifacts: 8), "an eighth artifact adds a cell")
         expect(signature(workers: 0, artifacts: 8) == signature(workers: 0, artifacts: 9) && signature(workers: 0, artifacts: 9) == signature(workers: 0, artifacts: 20), "a ninth or a twentieth makes the eighth cell a +N and adds none")
         expect(!DashboardHeightMotion.animates(from: signature(workers: 0, artifacts: 9), to: signature(workers: 0, artifacts: 20)), "and the list does not animate it")

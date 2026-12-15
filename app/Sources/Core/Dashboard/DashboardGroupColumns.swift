@@ -8,9 +8,10 @@ import Foundation
 ///   user's reference frame); no right column stands then.
 /// - A column with nothing to draw is not there: what is left takes the card's whole width, so a group with no pull requests and no artifacts keeps
 ///   its workers full width.
-/// - A card holds at most `capacity` cells of artifacts, newest first: a grid of two rows of four with no workers (`gridCapacity`, filled row by row),
-///   or four lines in the right column's single column beside workers (`columnCapacity`). With more artifacts than that the last cell (or line) is the
-///   `+N` (`hiddenArtifacts`) and the cells before it hold the newest (`shownArtifacts`), so 9 artifacts in the grid are 7 and a `+2`.
+/// - A card holds at most `capacity` cells of artifacts, newest first: with no workers a grid of two rows filled row by row, four cells wide when no
+///   pull request column stands beside it (8 cells) and two wide when one does (4 cells; decided 2026-12-15), or four lines in the right column's single
+///   column beside workers (`columnCapacity`). With more artifacts than that the last cell (or line) is the `+N` (`hiddenArtifacts`) and the cells
+///   before it hold the newest (`shownArtifacts`), so 9 artifacts in the wide grid are 7 and a `+2`, 5 in the narrow one are 3 and a `+2`.
 /// - A narrow list (`DashboardPageGeometry.groupColumnShown` false) has no right column: its pull requests are chips in the rows' headers and its
 ///   artifacts are not listed (the pane has them). The workers stay. With no workers the artifacts do not show either.
 public struct DashboardGroupColumns: Equatable, Sendable {
@@ -24,9 +25,8 @@ public struct DashboardGroupColumns: Equatable, Sendable {
         case grid, column
     }
 
-    /// The most cells a card's artifacts take, the `+N` included: two rows of `DashboardArtifactGrid.artifactColumns` with no workers, four lines beside
-    /// them. A group with more artifacts gives the last cell to a `+N`; the Artifacts panel lists them all.
-    public static let gridCapacity = DashboardArtifactGrid.artifactColumns * DashboardArtifactGrid.artifactRows
+    /// The most cells a card's artifacts take, the `+N` included: two rows of the grid's columns with no workers, four lines beside them. A group with more
+    /// artifacts gives the last cell to a `+N`; the Artifacts panel lists them all.
     public static let columnCapacity = 4
 
     public let left: Left
@@ -37,6 +37,8 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     /// less the listed ones. Both zero when the card lists none; `hiddenArtifacts` is zero when the artifacts fit.
     public let shownArtifacts: Int
     public let hiddenArtifacts: Int
+    /// The columns of the artifacts' grid: four across the card's width, two when the pull request column stands beside it (0 when there is no grid).
+    public let artifactGridColumns: Int
 
     public init(workerCount: Int, pullRequestCount: Int, artifactCount: Int, columnShown: Bool) {
         if workerCount > 0 {
@@ -50,7 +52,9 @@ public struct DashboardGroupColumns: Equatable, Sendable {
         }
         rightPullRequests = columnShown && pullRequestCount > 0 && left != .pullRequests
         rightArtifacts = columnShown && workerCount > 0 && artifactCount > 0
-        let capacity = left == .artifacts ? Self.gridCapacity : (rightArtifacts ? Self.columnCapacity : 0)
+        artifactGridColumns = left == .artifacts
+            ? (rightPullRequests ? DashboardArtifactGrid.besidePullRequestsColumns : DashboardArtifactGrid.fullWidthColumns) : 0
+        let capacity = left == .artifacts ? artifactGridColumns * DashboardArtifactGrid.artifactRows : (rightArtifacts ? Self.columnCapacity : 0)
         let overflows = capacity > 0 && artifactCount > capacity
         shownArtifacts = capacity == 0 ? 0 : (overflows ? capacity - 1 : artifactCount)
         hiddenArtifacts = overflows ? artifactCount - shownArtifacts : 0
@@ -81,12 +85,13 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     public var hasLower: Bool { left != .nothing || hasRight }
 }
 
-/// The artifacts of a card that has no workers: a grid of two rows of four cells, filled row by row, in the left column (and the pull requests of a card
-/// that has no artifacts either: two columns, `pullRequestColumns`). What an artifact cell shows follows its width: the icon and the title (cut at its tail)
+/// The artifacts of a card that has no workers: a grid of two rows filled row by row, in the left column, four cells wide with the card's width to itself
+/// and two wide beside the pull request column (and the pull requests of a card that has no artifacts either: two columns, `pullRequestColumns`). What an artifact cell shows follows its width: the icon and the title (cut at its tail)
 /// always, the artifact's project and the day it was added only while the title keeps `titleFloor` beside them. All the cells of a card decide together
 /// (`showsMeta` is asked once, with the widest pair), so no cell of a grid shows less than its neighbour.
 public enum DashboardArtifactGrid {
-    public static let artifactColumns = 4
+    public static let fullWidthColumns = 4
+    public static let besidePullRequestsColumns = 2
     public static let artifactRows = 2
     public static let pullRequestColumns = 2
     /// Between two cells of a row.
