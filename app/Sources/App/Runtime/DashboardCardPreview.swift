@@ -225,12 +225,17 @@ extension RenderPreview {
     }
 
     private static func previewArtifacts(_ count: Int) -> [DashboardPaneArtifact] {
-        (0..<count).map { index in
+        let labels = [
+            "Tracker rearrangement renders and SVG diffs", "Worker Log filter review", "Watcher dock pull request rows", "Quest backlog, ranked",
+            "Battle Report card spacing audit", "Sprite review: Sorcerer idle loop", "Instructions editor mock", "Settings sidebar groups",
+            "Spawn focus trace", "Perf fixes plan", "Header buttons, before and after",
+        ]
+        return (0..<count).map { index in
             let project = index < 2 ? "Dotfiles" : "Questmaster"
             let day = String(format: "2026-04-%02d", 15 - index)
             return DashboardPaneArtifact(
                 artifact: ArtifactReference(
-                    kind: "image", path: "/tmp/artifact-\(index).png", label: "Tracker rearrangement renders and SVG diffs", addedAt: "\(day)T09:00:00Z"
+                    kind: "image", path: "/tmp/artifact-\(index).png", label: labels[index % labels.count], addedAt: "\(day)T09:00:00Z"
                 ),
                 date: day, projectName: project, projectColor: index < 2 ? "green" : "orange"
             )

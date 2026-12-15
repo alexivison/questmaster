@@ -171,11 +171,9 @@ enum DashboardLayout {
     static let groupArtifactRowHeight: CGFloat = 25
     static let groupArtifactIconColumn = artifactIconSide
     static let groupArtifactTextGap = Space.item
-    /// The `+N` (`DashboardMoreArtifacts`): a box `moreHeight` tall that stands over the artifacts' top edge, `moreRise` of it above that edge (in the strip the
-    /// master's row or the section gap leaves, `Space.item`) and the rest, its padding, over the first line's own top padding. Beside the cells of a grid the
-    /// gap between two is `groupArtifactCellGap`.
+    /// The `+N` beside the pane's Artifacts header count (`DashboardMoreArtifacts.Shape.chip`): a box `moreHeight` tall, `moreInset` of padding each side.
+    /// On a card it is an artifact line instead (`groupArtifactRowHeight`), and the gap between two cells of the grid is `groupArtifactCellGap`.
     static let moreHeight = ControlHeight.chip
-    static let moreRise = Space.item
     static let moreInset = Space.row
     static let groupArtifactCellGap = CGFloat(DashboardArtifactGrid.columnGap)
 

@@ -34,21 +34,20 @@ struct DashboardGroupView: View, Equatable {
     var onOpenPullRequest: (URL) -> Void = { _ in }
     /// A click on an artifact line: the right column's Artifacts panel opens it, as for the pane's lines.
     var onOpenArtifact: (String) -> Void = { _ in }
-    /// A click on the card's `+N`, with the card's master: the right column's Artifacts panel opens on the group's artifacts, the master shown.
+    /// A click on the card's `+N` (its last cell or line), with the card's master: the right column's Artifacts panel opens on the group's artifacts, the master shown.
     var onShowArtifacts: (String) -> Void = { _ in }
     /// The `+N` drawn with the pointer over it, for the renders.
     var hoveredMore = false
 
-    /// The pointer is over the card, over the workers' frames, or over the right column's lines; the master's outline lights over the card alone.
+    /// The pointer is over the card, over the workers' frames (or the artifacts' grid), or over the right column's lines; the master's outline lights over the card alone.
     @State private var overCard = false
     @State private var overWorkers = false
     @State private var overColumn = false
-    @State private var overMore = false
 
     /// The master's look: the fill belongs to its row, the outline (the cursor's, or the pointer's over the card's own part) to the card.
     private var masterLook: RowLook {
         DashboardLook.row(isCursor: cursorRow == group.id, isShown: shownRow == group.id, areaFocused: areaFocused)
-            .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn && !overMore))
+            .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn))
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -154,10 +153,10 @@ struct DashboardGroupView: View, Equatable {
     /// The pull requests of a card with no workers and no artifacts: two equal columns across the card's width, filled row by row (the artifacts' grid).
     private var pullRequestGrid: some View {
         let area = DashboardPageGeometry.pullRequestGridWidth(listWidth: Double(listWidth))
-        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area))
+        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: DashboardArtifactGrid.pullRequestColumns))
         let lines = group.pullRequestColumn.lines
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(DashboardArtifactGrid.rows(count: lines.count), id: \.self) { indexes in
+            ForEach(DashboardArtifactGrid.rows(count: lines.count, columns: DashboardArtifactGrid.pullRequestColumns), id: \.self) { indexes in
                 HStack(alignment: .top, spacing: DashboardLayout.groupArtifactCellGap) {
                     ForEach(indexes, id: \.self) { index in
                         DashboardPullRequestLineView(line: lines[index], onOpen: onOpenPullRequest)
@@ -186,9 +185,8 @@ struct DashboardGroupView: View, Equatable {
         .padding(.bottom, DashboardLayout.rowPadding)
     }
 
-    /// The card's artifacts, the first `DashboardGroupColumns.artifactCap`: a grid of two columns filled row by row when there are no workers, the single
-    /// column beside them. The `+N` of the rest stands at the right end of the artifacts' top edge, on the strip above the first line (the master's row's
-    /// padding, or the gap under the pull requests), so it adds no height.
+    /// The card's artifacts, the newest `shownArtifacts`, then the `+N` as the last cell or line when there are more (`DashboardGroupColumns`): a grid of
+    /// four columns filled row by row when there are no workers, the single column beside them.
     private func artifactLines(_ columns: DashboardGroupColumns) -> some View {
         let shown = Array(group.artifacts.prefix(columns.shownArtifacts))
         return Group {
@@ -200,31 +198,42 @@ struct DashboardGroupView: View, Equatable {
                         DashboardArtifactRow(row: artifact, onOpen: onOpenArtifact, shape: .group)
                             .transition(.opacity)
                     }
+                    moreCell(columns)
                 }
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if columns.hiddenArtifacts > 0 {
-                DashboardMoreArtifacts(
-                    hidden: columns.hiddenArtifacts, onShow: { onShowArtifacts(group.id) }, previewHovered: hoveredMore, onHover: { overMore = $0 }
-                )
-                .offset(y: -DashboardLayout.moreRise)
             }
         }
     }
 
-    /// Two cells to a row. Every cell of the card shows its project and date, or none does: whether the widest pair fits a cell beside the title's floor.
+    /// The `+N`, with the look of an artifact cell or line, when the group has more artifacts than the card holds.
+    @ViewBuilder
+    private func moreCell(_ columns: DashboardGroupColumns) -> some View {
+        if columns.hiddenArtifacts > 0 {
+            DashboardMoreArtifacts(hidden: columns.hiddenArtifacts, onShow: { onShowArtifacts(group.id) }, shape: .line, previewHovered: hoveredMore)
+                .transition(.opacity)
+        }
+    }
+
+    /// Four cells to a row, the `+N` the last. Every artifact cell of the card shows its project and date, or none does: whether the widest pair fits a cell
+    /// beside the title's floor.
     private func artifactGrid(_ shown: [DashboardPaneArtifact], columns: DashboardGroupColumns) -> some View {
         let area = DashboardPageGeometry.artifactGridWidth(listWidth: Double(listWidth), hasRightColumn: columns.hasRight)
-        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area))
+        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: DashboardArtifactGrid.artifactColumns))
         let showsMeta = DashboardArtifactGrid.showsMeta(cellWidth: Double(cellWidth), metaWidth: Double(Self.metaWidth(of: shown)))
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(DashboardArtifactGrid.rows(count: shown.count), id: \.self) { indexes in
+            ForEach(DashboardArtifactGrid.rows(count: columns.artifactCells, columns: DashboardArtifactGrid.artifactColumns), id: \.self) { indexes in
                 HStack(alignment: .top, spacing: DashboardLayout.groupArtifactCellGap) {
                     ForEach(indexes, id: \.self) { index in
-                        DashboardArtifactRow(row: shown[index], onOpen: onOpenArtifact, shape: .group, showsMeta: showsMeta)
-                            .frame(width: cellWidth)
-                            .transition(.opacity)
+                        Group {
+                            if index < shown.count {
+                                DashboardArtifactRow(row: shown[index], onOpen: onOpenArtifact, shape: .group, showsMeta: showsMeta)
+                            } else {
+                                moreCell(columns)
+                            }
+                        }
+                        .frame(width: cellWidth)
+                        // `BaselineText` moves its view's `.top` guide to the text's baseline; the row aligns its cells by their real tops.
+                        .alignmentGuide(.top) { _ in 0 }
+                        .transition(.opacity)
                     }
                 }
             }
