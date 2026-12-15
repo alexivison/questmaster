@@ -29,6 +29,15 @@ enum RenderPreview {
             return true
         }
 
+        // RENDER_ONLY=pr-parity-card,pr-parity-pane,pr-parity-watcher (each file stem), RENDER_SCALE=2: the same pull requests as the Battle Report's list card, its pane and the Watcher.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("pr-parity") == true {
+            let rows = pullRequestParityRows()
+            render(pullRequestParityCard(rows), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-card.png")
+            render(pullRequestParityPane(rows), size: CGSize(width: DashboardLayout.paneWidth, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-pane.png")
+            render(pullRequestParityWatcher(rows), size: CGSize(width: 480, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-watcher.png")
+            return true
+        }
+
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
         // RENDER_ONLY=dashboard-card-nothing,... (each file stem), RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-card") == true {

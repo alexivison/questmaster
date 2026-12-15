@@ -111,20 +111,20 @@ struct DashboardListLayoutTests {
         expect(moves == [.revealGroup(first: "m2", last: "m2"), .revealGroup(first: "m1", last: "m1-d")], "a group's reveal runs to its last worker, got \(moves)")
     }
 
-    private static func pull(_ number: Int, watcher: String, state: String = "open", draft: Bool = false, conflicts: Bool = false, ci: String = "success", title: String = "PR") -> PullRequestRow {
+    private static func pull(_ number: Int, watcher: String, state: String = "open", draft: Bool = false, conflicts: Bool = false, ci: String = "success", review: String = "none", stale: Bool = false, title: String = "PR") -> PullRequestRow {
         let object: [String: Any] = [
             "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
             "watchers": [["session_id": watcher, "added_at": "2026-12-01T10:00:00Z"]],
             "status": [
-                "state": state, "draft": draft, "conflicts": conflicts, "additions": 1, "deletions": 2, "stale": false, "title": title,
-                "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": ci,
+                "state": state, "draft": draft, "conflicts": conflicts, "additions": 1, "deletions": 2, "stale": stale, "title": title,
+                "updated_at": "2026-12-01T00:00:00Z", "review": review, "ci": ci,
             ] as [String: Any],
         ]
         return try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
     /// A group draws a line for each pull request its rows watch (a pull request shows once, on its watcher's row), in the Watcher's order, with the
-    /// Watcher's git state (a conflicting open or draft one is `conflicting` alone) and its CI as a mark, none for a pull request with no CI; closed
+    /// Watcher's marks (git state, review, CI colour); closed
     /// ones and ones with no status yet are not drawn. The lines carry no owner: the master's and the workers' stand in one list.
     private static func aGroupDrawsALineForEachPullRequestOfItsRows() {
         let master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")
@@ -136,8 +136,9 @@ struct DashboardListLayoutTests {
         let page = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: rows, workerLines: [:])
         let lines = page.groups[0].pullRequestColumn.lines
         expect(lines.map(\.label) == ["#1 PR", "#2 PR", "#4 PR", "#5 PR", "#3 PR"], "the group's lines are its rows' together in the Watcher's order, the closed one left out, got \(lines.map(\.label))")
-        expect(lines.map(\.kind) == [.open, .open, .conflicting, .draft, .merged], "each line has the Watcher's git state, the conflicting draft one under conflicting alone, got \(lines.map(\.kind))")
-        expect(lines.map(\.checks) == [.passing, .failing, .pending, .passing, nil], "each line carries its CI: passing, failing, running, passing, and none for a pull request with no CI")
+        expect(lines.map(\.git.glyph) == [.gitOpen, .gitOpen, .ringChanges, .gitDraft, .gitMerged], "each line has the Watcher's git icon, the conflicting draft one the red X ring alone, got \(lines.map(\.git.glyph))")
+        expect(lines.map(\.ci) == [.green, .red, .amber, .green, .line], "each line carries the Watcher's CI colour: passing, failing, running, passing, and the dim grey for no CI, got \(lines.map(\.ci))")
+        expect(lines.allSatisfy { $0.review == PullRequestMark(glyph: .ringWaiting, tone: .amber) }, "a pull request with no review yet draws the Watcher's waiting ring")
         expect(lines[1].url?.absoluteString == "https://github.com/owner/repo/pull/2", "a line opens the pull request's page, got \(String(describing: lines[1].url))")
         expect(DashboardPullRequestColumn().isEmpty && !page.groups[0].pullRequestColumn.isEmpty, "a group with none has no column")
         let noStatus = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: [
@@ -289,6 +290,14 @@ struct DashboardListLayoutTests {
         let plain = group([pull(1, watcher: "m1-a")])
         expect(!group([pull(1, watcher: "m1-a", title: "A new title")]).drawsSameAs(plain), "the group draws a pull request's new title")
         expect(group([pull(1, watcher: "m1-a")]).drawsSameAs(plain), "and the same pull requests draw the same")
+        // Every fact a line draws redraws the group: its CI alone, its review alone, its state, and a row going stale. A card that kept an old green
+        // while the pane (which compares `==`) showed the new CI would disagree with it.
+        let running = group([pull(1, watcher: "m1-a", ci: "pending")])
+        expect(!running.drawsSameAs(group([pull(1, watcher: "m1-a", ci: "success")])), "a CI that went from running to passing redraws the group")
+        expect(running.pullRequestColumn != group([pull(1, watcher: "m1-a", ci: "success")]).pullRequestColumn, "and changes the column")
+        expect(!plain.drawsSameAs(group([pull(1, watcher: "m1-a", review: "approved")])), "a review alone redraws the group")
+        expect(!plain.drawsSameAs(group([pull(1, watcher: "m1-a", state: "merged")])), "a merge redraws the group")
+        expect(!plain.drawsSameAs(group([pull(1, watcher: "m1-a", stale: true)])), "a row going stale redraws the group")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

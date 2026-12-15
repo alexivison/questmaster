@@ -1,50 +1,47 @@
 import Foundation
 
-/// One pull request as a Battle Report group draws it: the git state icon, the CI mark when the pull request has checks, then `#number title`.
-/// The git state is the Watcher's (open, draft, conflicting, merged); closed, inaccessible and not yet polled pull requests are not drawn.
+/// One pull request as a Battle Report group draws it: the compact form of the Watcher's row. The git state icon, the review icon and `CI` in the CI
+/// colour (the Watcher's second line, less the diff counter, author and watchers), then `#number title`. Every mark is the Watcher's
+/// (`PullRequestDisplayRow.gitMark`, `reviewMark`, `ciTone`); the line decides none of them. Closed, inaccessible and not yet polled pull requests are
+/// not drawn.
 public struct DashboardPullRequestLine: Equatable, Identifiable, Sendable {
-    /// The git state icon: a conflicting open or draft pull request is `conflicting` and nothing else (the Watcher's rule).
-    public enum Kind: Equatable, Sendable {
-        case open, draft, conflicting, merged
-    }
-
-    /// The pull request's CI as a mark: passing, failing or still running. A pull request with no CI has no mark (`checks` is nil).
-    public enum Checks: Equatable, Sendable {
-        case passing, failing, pending
-    }
-
     public let id: String
-    public let kind: Kind
-    public let checks: Checks?
+    public let git: PullRequestMark
+    public let review: PullRequestMark
+    public let ci: PullRequestTone
     /// `#number`, then the title (the key while the status has none).
     public let label: String
+    /// The label drops to the dimmed grey, as the marks do (`PullRequestDisplayRow.dimsTitle`).
+    public let dimsLabel: Bool
+    /// The state in words (`open, approved, CI passing`), for the tooltip and the accessibility label.
+    public let summary: String
     public let url: URL?
 
-    public init(id: String, kind: Kind, checks: Checks?, label: String, url: URL?) {
+    public init(id: String, git: PullRequestMark, review: PullRequestMark, ci: PullRequestTone, label: String, dimsLabel: Bool = false, summary: String = "", url: URL?) {
         self.id = id
-        self.kind = kind
-        self.checks = checks
+        self.git = git
+        self.review = review
+        self.ci = ci
         self.label = label
+        self.dimsLabel = dimsLabel
+        self.summary = summary
         self.url = url
     }
 
     /// The line for `row`, nil when the row is not drawn (closed, inaccessible, not polled yet).
     public init?(row: PullRequestDisplayRow) {
-        switch (row.gitState, row.gitLook) {
-        case (.open, .conflicting), (.draft, .conflicting): kind = .conflicting
-        case (.open, _): kind = .open
-        case (.draft, _): kind = .draft
-        case (.merged, _): kind = .merged
-        case (.closed, _), (.unknown, _): return nil
+        switch row.gitState {
+        case .open, .draft, .merged: break
+        case .closed, .unknown: return nil
         }
-        switch row.ciLook {
-        case .success: checks = .passing
-        case .failure: checks = .failing
-        case .pending: checks = .pending
-        case .none: checks = nil
-        }
+        guard let git = row.gitMark else { return nil }
+        self.git = git
+        review = row.reviewMark
+        ci = row.ciTone
         id = row.pullRequest.key
         label = "\(row.numberLabel) \(row.title)"
+        dimsLabel = row.dimsTitle
+        summary = row.stateSummary
         url = row.url
     }
 }

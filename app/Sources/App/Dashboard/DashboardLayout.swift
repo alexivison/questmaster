@@ -70,8 +70,8 @@ enum DashboardLayout {
 
     /// The group's right column (`DashboardGroupColumns`): its lines' boxes are `groupColumnWidth` wide with `groupColumnGap` between the workers' frames
     /// and the box, `rowPadding` from the card's edge, with `groupColumnSectionGap` between the pull requests and the artifacts under them. A
-    /// pull request line is `pullRequestLineHeight` tall with `pullRequestPadding` inside its hover box on every side, then the git state icon, the CI
-    /// mark and `CI`, 5 apart, `pullRequestTitleGap` before `#number title`; the icons' side is `pullRequestIconSide`.
+    /// pull request line is `pullRequestLineHeight` tall with `pullRequestPadding` inside its hover box on every side, then the git state icon, the review icon
+    /// and `CI` (the Watcher's second line), 5 apart, `pullRequestTitleGap` before `#number title`; the icons' side is `pullRequestIconSide`.
     static let groupColumnWidth = CGFloat(DashboardPageGeometry.groupColumnWidth)
     static let groupColumnGap = CGFloat(DashboardPageGeometry.groupColumnGap)
     static let groupColumnSectionGap = Space.item
