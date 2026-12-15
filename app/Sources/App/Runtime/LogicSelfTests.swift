@@ -12728,16 +12728,16 @@ enum LogicSelfTests {
         try expect(chat.filter.workerID == "w1", "] is the tabs' only on the worker log")
     }
 
-    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1002, which leaves the text 507 wide with the time column.
+    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1002, which leaves the text 437 wide with the time column.
     private static func testDashboardWorkerLogWrapsAtItsColumn() throws {
         let style = WorkerChatLineStyle.dashboard
         let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
         try expect(listWidth == 1002, "a 1962 page gives the list 1002, got \(listWidth)")
         try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
-        // 507 beside the group's right column: the list less the row's padding and its frame's inset on both sides, the 40 portrait and its gap, and
-        // the column with its gap and margin; 5 + 420 + 20 + 40 + 10 come off the list's 1002 (the log's 40 time column is in the 507).
+        // 437 beside the group's right column: the list less the row's padding and its frame's inset on both sides, the 40 portrait and its gap, and
+        // the column (as wide as the 470 Item Section) with its gap and margin; 30 + 40 + 10 + 485 come off the list's 1002 (the log's 40 time column is in the 437).
         let column = DashboardLayout.workerTextWidth(listWidth: listWidth, columnPresent: true)
-        try expect(column == 507, "the log column is 507 wide beside the group's right column, got \(column)")
+        try expect(column == 437, "the log column is 437 wide beside the group's right column, got \(column)")
         let full = DashboardLayout.workerTextWidth(listWidth: listWidth, columnPresent: false)
         try expect(full == 1002 - 2 * (10 + 5) - 40 - 10, "with no right column the workers take the card's width, got \(full)")
         // The wrap samples below are measured at a 512 column, whatever the pane's width.

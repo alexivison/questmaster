@@ -123,7 +123,8 @@ struct DashboardRowView: View, Equatable {
 
     /// The header line: the session's facts, a rule out to the right, the pull request chips when the list is too narrow for the group's column (at their
     /// own width, the rule running up to them), then a master's Item Section, or a worker's health bar, at the line's end. The facts take the room first
-    /// (`layoutPriority`) and the rule the rest.
+    /// (`layoutPriority`) and the rule the rest. A worker's health bar stays where it stands beside the group's right column: with the column's room free (the
+    /// list wide enough, the group with no column) a rule carries on past the bar to the frame's edge (`DashboardPageGeometry.workerHeaderTrails`).
     private var header: some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
             facts
@@ -137,6 +138,10 @@ struct DashboardRowView: View, Equatable {
             } else {
                 DashboardHeaderHealthBar(score: drawn.healthScore)
                     .equatable()
+                if DashboardPageGeometry.workerHeaderTrails(listWidth: Double(listWidth), columnPresent: columnPresent) {
+                    DashboardHeaderRule()
+                        .frame(width: DashboardLayout.workerHeaderTrailRule)
+                }
             }
         }
         .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.svgWorkerHeaderHeight)

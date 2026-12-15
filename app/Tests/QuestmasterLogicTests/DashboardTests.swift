@@ -35,6 +35,7 @@ struct DashboardTests {
         movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing()
         aJumpBringsTheWholeGroupIntoView()
         theRowColumnsShareTheListWidthDownToTheirFloors()
+        theRightColumnStandsUnderTheMastersSectionAndTheWorkersBarStaysPut()
         theGridTakesItsWidthsFromTheMeasuredFont()
         theListScrollsTheLeastToShowASpan()
         theListScrollsTheLeastToShowASpan()
@@ -742,8 +743,8 @@ struct DashboardTests {
         expect(intents.last == firstGroup && intents.count == 8, "and reveals it")
     }
 
-    /// The Item Section is three 150 cells 10 apart (470) and nothing drops. A group's right column (the design `List Item`) is 400 wide at the card's right
-    /// edge with 10 between it and the workers' frames; it narrows a worker's log beside it until the log would fall under its floor: then the column
+    /// The Item Section is three 150 cells 10 apart (470) and nothing drops. A group's right column (the design `List Item`) is as wide as the section, at the
+    /// card's right edge (so it stands under the master's section) with 10 between it and the workers' frames; it narrows a worker's log beside it until the log would fall under its floor: then the column
     /// drops from every group at once (the pull requests show as chips in the header). A master's message runs the card's whole width and has no such
     /// switch. The sidebar's threshold is the page that leaves the list the width where every row keeps its floors without the column.
     private static func theRowColumnsShareTheListWidthDownToTheirFloors() {
@@ -753,22 +754,22 @@ struct DashboardTests {
         expect(Grid.Cell.allCases == [.project, .age, .health], "the section's cells are the project, the age and the health bar, in that order")
         expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150] && Grid.gap == 10, "each cell is 150 wide, 10 apart")
         expect(Grid.sectionWidth == 470, "the section is 470 across")
-        expect(G.groupColumnWidth == 400 && G.groupColumnGap == 10, "the right column is 400 wide, 10 from the workers' frames")
+        expect(G.groupColumnWidth == Grid.sectionWidth && G.groupColumnWidth == 470 && G.groupColumnGap == 10, "the right column is as wide as the Item Section (470), 10 from the workers' frames")
         expect(G.masterMessageWidth(listWidth: 1002) == 1002 - (20 + 50 + 10), "a master's message has what the row's padding and the portrait leave: no column stands beside it")
-        let beside: Double = 30 + 40 + 10 + 415
+        let beside: Double = 30 + 40 + 10 + 485
         let alone: Double = 30 + 40 + 10
         expect(
             G.workerLogWidth(listWidth: 1002, columnPresent: true) == 1002 - beside - 40,
-            "a worker's log has what the padding, the inset of its frame on both sides, the portrait and the column with its gap and margin (10 + 400 + 10 - 5) leave, less its time column"
+            "a worker's log has what the padding, the inset of its frame on both sides, the portrait and the column with its gap and margin (10 + 470 + 10 - 5) leave, less its time column"
         )
         expect(G.workerLogWidth(listWidth: 1002, columnPresent: false) == 1002 - alone - 40, "with no column in its group the workers take the card's width")
         expect(G.workerInset == 5, "a worker's frame stands 5 in from a master's on each side")
         // The switch: the column stays while a worker's log keeps its floor beside it.
         let switchWidth = G.groupColumnMinListWidth
-        expect(switchWidth == beside + 40 + 200, "the column stays down to the list where the worker's log keeps its floor beside it, got \(switchWidth)")
+        expect(switchWidth == 805 && switchWidth == beside + 40 + 200, "the column stays down to the list where the worker's log keeps its floor beside it, got \(switchWidth)")
         expect(G.groupColumnShown(listWidth: switchWidth) && !G.groupColumnShown(listWidth: switchWidth - 1), "the column drops one point below it")
         expect(G.workerLogWidth(listWidth: switchWidth, columnPresent: true) == G.workerLogFloor, "a list at the switch leaves the worker's log its floor")
-        expect(G.workerLogWidth(listWidth: switchWidth - 1, columnPresent: false) == G.workerLogFloor - 1 + 415, "and one point under, the log takes the column's room, 415 more")
+        expect(G.workerLogWidth(listWidth: switchWidth - 1, columnPresent: false) == G.workerLogFloor - 1 + 485, "and one point under, the log takes the column's room, 485 more")
         let step: Double = 10
         for width in stride(from: 800.0, through: 1400.0, by: step) {
             expect(G.masterMessageWidth(listWidth: width) >= G.masterMessageFloor, "a master's message keeps its floor at \(width)")
@@ -784,12 +785,40 @@ struct DashboardTests {
         expect(G.listWidth(pageWidth: threshold, sidebarShown: true) == floorList, "the threshold leaves the list its minimum")
         expect(G.listWidth(pageWidth: threshold - 1, sidebarShown: true) < floorList, "one point under leaves it less")
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
-        // The default 1962 page keeps the column; the list is narrow only without the sidebar, on a page narrower than 1435.
+        // The default 1962 page keeps the column; the list is narrow only without the sidebar, on a page narrower than 1505.
         expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1962, sidebarShown: true)), "the default page shows the column")
-        expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: threshold, sidebarShown: true)), "a sidebar page always has the room for it")
-        let edge = G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1435, sidebarShown: false))
-        let under = G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1434, sidebarShown: false))
-        expect(edge && !under, "without the sidebar, under a 1435 page")
+        // The column is as wide as the section now, so its minimum (805) is 25 over the sidebar's own (780): a sidebar page between 1740 and 1764 is narrow but whole, with chips.
+        expect(!G.groupColumnShown(listWidth: G.listWidth(pageWidth: threshold, sidebarShown: true)), "a sidebar page at its threshold has the chips, not the column")
+        expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1765, sidebarShown: true)) && !G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1764, sidebarShown: true)), "and the column shows from a 1765 page with the sidebar")
+        let edge = G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1505, sidebarShown: false))
+        let under = G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1504, sidebarShown: false))
+        expect(edge && !under, "without the sidebar, under a 1505 page")
+    }
+
+    /// The right column's left edge is the master's Item Section's (both end `rowPadding` from the card's edge and are as wide as the section), and a worker's
+    /// health bar ends where a worker's content ends beside the column whether or not its group has one: with none, the header's rule carries on past the bar
+    /// to where the frame ends, by the room the column would take less the gap after the bar.
+    private static func theRightColumnStandsUnderTheMastersSectionAndTheWorkersBarStaysPut() {
+        typealias G = DashboardPageGeometry
+        defer { DashboardGrid.fit(measured: [:]) }
+        for age in [0.0, 156.0] {
+            DashboardGrid.fit(measured: [.age: age])
+            let card = 1000.0
+            let pad = 10.0
+            let sectionLeft = card - pad - DashboardGrid.sectionWidth
+            let columnLeft = card - pad - G.groupColumnWidth
+            expect(columnLeft == sectionLeft, "the column's left edge is the section's (\(columnLeft) vs \(sectionLeft)) with the age cell at \(DashboardGrid.width(of: .age))")
+            // A worker's content ends its frame's padding in from the frame: the frame ends `groupColumnGap` before the column with one, `workerInset` before the card's edge without.
+            let barEndWithColumn = columnLeft - G.groupColumnGap - pad
+            let contentEndWithout = card - G.workerInset - pad
+            let barEndWithout = contentEndWithout - G.workerHeaderTrailRule - G.headerItemGap
+            expect(barEndWithout == barEndWithColumn, "the bar ends at one x with and without the column: \(barEndWithout) vs \(barEndWithColumn)")
+        }
+        let wide = 1002.0
+        expect(G.workerHeaderTrails(listWidth: wide, columnPresent: false), "a wide list whose group has no right column draws the rule past the bar")
+        expect(!G.workerHeaderTrails(listWidth: wide, columnPresent: true), "a group with a right column draws none")
+        expect(!G.workerHeaderTrails(listWidth: G.groupColumnMinListWidth - 1, columnPresent: false), "a narrow list keeps the bar at the line's end with the chips, no rule past it")
+        expect(G.workerHeaderTrails(listWidth: G.groupColumnMinListWidth, columnPresent: false), "the list at the column's minimum still has the room, so the bar holds its place")
     }
 
     /// The grid's age cell follows the font the app measured: its widest pill plus the rule's 5 rounded up to the 5 rhythm, never under the designed
@@ -801,7 +830,8 @@ struct DashboardTests {
         expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150], "JetBrains Mono's measures keep the designed widths, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
         Grid.fit(measured: [.project: 400, .age: 156, .health: 400])
         expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 165, 150], "a wider font widens the age cell it overflows (its pill and the 5 to the rule) and never the project cell or the bar, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
-        expect(Grid.sectionWidth == 485, "the section follows it, and the group's right column keeps its 400")
+        expect(Grid.sectionWidth == 485, "the section follows it, and the group's right column follows the section (485)")
+        expect(DashboardPageGeometry.groupColumnWidth == 485, "the column is as wide as the widened section, got \(DashboardPageGeometry.groupColumnWidth)")
         Grid.fit(measured: [:])
         expect(Grid.width(of: .age) == 150 && Grid.sectionWidth == 470, "with nothing measured the cells are the designed ones")
     }

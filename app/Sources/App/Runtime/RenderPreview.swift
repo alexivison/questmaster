@@ -53,6 +53,24 @@ enum RenderPreview {
             render(dashboardCardView(.twoWorkers, cursor: "qm-12345678-w2", shown: "qm-12345678-w1"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-worker-cursor.png")
             return true
         }
+        // The right column's alignment with the master's Item Section, and the worker's health bar across a card with and without a right column.
+        // RENDER_ONLY=dashboard-colalign, RENDER_SCALE=2.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-colalign") == true {
+            // (stem, workers, pull requests, artifacts, list width)
+            for (name, workers, pulls, artifacts, width) in [
+                ("w1-nocol", 1, 0, 0, 1122), ("w1-col", 1, 3, 0, 1122), ("w1-nocol-w1002", 1, 0, 0, 1002), ("w1-col-w1002", 1, 3, 0, 1002),
+                ("w2-both", 2, 3, 7, 1122), ("none-both", 0, 3, 7, 1122),
+                ("w2-both-w1002", 2, 3, 7, 1002), ("none-both-w1002", 0, 3, 7, 1002),
+                ("w2-both-w800", 2, 3, 7, 800), ("none-both-w800", 0, 3, 7, 800), ("w1-nocol-w800", 1, 0, 0, 800),
+                ("none-prs", 0, 5, 0, 1122), ("none-prs-w1002", 0, 5, 0, 1002), ("none-prs-w800", 0, 5, 0, 800),
+            ] {
+                render(
+                    dashboardCardView(workers: workers, pulls: pulls, artifacts: artifacts, listWidth: CGFloat(width)), size: CGSize(width: width, height: 1),
+                    autoHeight: true, to: "\(outputDir)/dashboard-colalign-\(name).png"
+                )
+            }
+            return true
+        }
         // The artifact cap: a card with no workers and 2, 4 and 7 artifacts (and pull requests), and with workers and 7. RENDER_ONLY=dashboard-artcap, RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-artcap") == true {
             for (name, workers, pulls, artifacts) in [

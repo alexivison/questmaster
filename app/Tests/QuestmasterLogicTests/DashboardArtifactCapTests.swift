@@ -62,16 +62,17 @@ struct DashboardArtifactCapTests {
         expect(G.showsMeta(cellWidth: enough, metaWidth: meta), "a cell with the title's floor to spare shows them")
         expect(!G.showsMeta(cellWidth: enough - 1, metaWidth: meta), "a cell a point short drops both")
         expect(G.showsMeta(cellWidth: 486, metaWidth: meta), "the cell of a 1002 list with no pull requests (486) shows them")
-        expect(G.showsMeta(cellWidth: 341, metaWidth: meta), "the cell of a 1122 list beside the pull requests (341) shows them")
-        expect(!G.showsMeta(cellWidth: 281, metaWidth: meta), "the cell of a 1002 list beside the pull requests (281) drops them")
-        expect(!G.showsMeta(cellWidth: 150, metaWidth: meta), "the narrowest list that keeps the column drops them")
+        // The column is as wide as the Item Section (470), so a cell beside it is 35 narrower than it was beside the old 400.
+        expect(G.showsMeta(cellWidth: 306, metaWidth: 140) && !G.showsMeta(cellWidth: 306, metaWidth: 142), "the cell of a 1122 list beside the pull requests (306) shows a pair up to 141 wide")
+        expect(!G.showsMeta(cellWidth: 246, metaWidth: 100), "the cell of a 1002 list beside the pull requests (246) drops them")
+        expect(!G.showsMeta(cellWidth: 147.5, metaWidth: 100), "the narrowest list that keeps the column (805, cell 147.5) drops them")
     }
 
     private static func theGridsAreaFollowsTheListAndTheRightColumn() {
         typealias P = DashboardPageGeometry
         expect(P.artifactGridWidth(listWidth: 1002, hasRightColumn: false) == 982, "no right column: the list less the card's padding on both sides")
-        expect(P.artifactGridWidth(listWidth: 1002, hasRightColumn: true) == 572, "beside the pull requests: less the gap, the column and its margin as well")
-        expect(DashboardArtifactGrid.cellWidth(areaWidth: 572) == 281, "two cells and a gap of 10 share it")
+        expect(P.artifactGridWidth(listWidth: 1002, hasRightColumn: true) == 502, "beside the pull requests: less the gap, the 470 column and its margin as well")
+        expect(DashboardArtifactGrid.cellWidth(areaWidth: 502) == 246, "two cells and a gap of 10 share it")
         expect(DashboardArtifactGrid.cellWidth(areaWidth: 982) == 486, "and 982 gives 486")
     }
 

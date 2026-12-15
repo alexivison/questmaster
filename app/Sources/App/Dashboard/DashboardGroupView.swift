@@ -141,9 +141,33 @@ struct DashboardGroupView: View, Equatable {
                 .padding(.leading, DashboardLayout.rowPadding)
                 .padding(.trailing, columns.hasRight ? 0 : DashboardLayout.rowPadding)
                 .padding(.bottom, DashboardLayout.rowPadding)
+        case .pullRequests:
+            pullRequestGrid
+                .onHover { overWorkers = $0 }
+                .padding(.horizontal, DashboardLayout.rowPadding)
+                .padding(.bottom, DashboardLayout.rowPadding)
         case .nothing:
             Color.clear.frame(height: 0)
         }
+    }
+
+    /// The pull requests of a card with no workers and no artifacts: two equal columns across the card's width, filled row by row (the artifacts' grid).
+    private var pullRequestGrid: some View {
+        let area = DashboardPageGeometry.pullRequestGridWidth(listWidth: Double(listWidth))
+        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area))
+        let lines = group.pullRequestColumn.lines
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(DashboardArtifactGrid.rows(count: lines.count), id: \.self) { indexes in
+                HStack(alignment: .top, spacing: DashboardLayout.groupArtifactCellGap) {
+                    ForEach(indexes, id: \.self) { index in
+                        DashboardPullRequestLineView(line: lines[index], onOpen: onOpenPullRequest)
+                            .frame(width: cellWidth)
+                            .transition(.opacity)
+                    }
+                }
+            }
+        }
+        .frame(width: CGFloat(area), alignment: .topLeading)
     }
 
     /// The pull requests, then the artifacts under them when the workers hold the left column.

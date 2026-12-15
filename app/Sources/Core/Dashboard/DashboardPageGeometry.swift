@@ -25,13 +25,30 @@ public enum DashboardPageGeometry {
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
     public static let logTimeColumn = 40.0
 
-    /// The group's right column (the design `List Item`, 2026-12-14, measured from its PNGs): its lines' boxes are 400 wide and end `rowPadding` from the
-    /// card's edge (a master's content edge), and `groupColumnGap` stands between the workers' frames and the box.
-    public static let groupColumnWidth = 400.0
+    /// The group's right column (the design `List Item`): its lines' boxes are as wide as the master's Item Section (`DashboardGrid.sectionWidth`, the project
+    /// pill, the age and the health bar of a master's header; decided 2026-12-15) and end `rowPadding` from the card's edge, where a master's content ends, so
+    /// the column's left edge is the section's and it stands straight under it. The width is read from the grid, never restated, so a font that widens the
+    /// age cell widens the column with it. `groupColumnGap` stands between the workers' frames and the box.
+    public static var groupColumnWidth: Double { DashboardGrid.sectionWidth }
     public static let groupColumnGap = 10.0
     /// What the right column takes from a worker's frame row on its side: the gap, the column and its margin to the card's edge, less the `workerInset` the
     /// frame keeps from that edge already.
     static var groupColumnRoom: Double { groupColumnGap + groupColumnWidth + rowPadding - workerInset }
+
+    /// The gap between the items of a header line (the title, the rule, the health bar).
+    public static let headerItemGap = 10.0
+    /// A worker's health bar stands in one place whether or not its group has a right column: where the column's room ends the frame when it is shown
+    /// (decided 2026-12-15). A card with no right column (`columnShown` true, the group has none) gives the workers the card's width, so the header's rule
+    /// carries on past the bar by this much, to the frame's edge: the room the column would take (`groupColumnRoom`) less the gap after the bar. Only the
+    /// rule and the log text take the extra width; the bar does not move.
+    public static var workerHeaderTrailRule: Double { groupColumnRoom - headerItemGap }
+
+    /// Whether a worker's header draws the rule past its health bar (`workerHeaderTrailRule`): the list is wide enough for the group's right column
+    /// (`groupColumnShown`) but this group has none (`columnPresent` false). A narrow list drops the column from every card and keeps the bar at the line's
+    /// end, with the chips before it.
+    public static func workerHeaderTrails(listWidth: Double, columnPresent: Bool) -> Bool {
+        groupColumnShown(listWidth: listWidth) && !columnPresent
+    }
 
     /// A line of the group's artifacts (`DashboardArtifactRow(shape: .group)`): its padding on each side, the icon's column, and the gap after the icon and
     /// between the title, the project and the date.
@@ -45,6 +62,11 @@ public enum DashboardPageGeometry {
     /// the right, either the padding (no right column) or the gap, the column and its margin.
     public static func artifactGridWidth(listWidth: Double, hasRightColumn: Bool) -> Double {
         listWidth - rowPadding - (hasRightColumn ? groupColumnGap + groupColumnWidth + rowPadding : rowPadding)
+    }
+
+    /// The width of the pull requests' grid in a card with no workers and no artifacts: the card's width less its padding on both sides.
+    public static func pullRequestGridWidth(listWidth: Double) -> Double {
+        artifactGridWidth(listWidth: listWidth, hasRightColumn: false)
     }
 
     /// The least a master's message and a worker's log text (after its time) keep, so they stay readable, and the least a master's title and

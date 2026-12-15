@@ -3,7 +3,9 @@ import Foundation
 /// What a Battle Report group draws under its master's row (the design `List Item`, 2026-12-14): a left column and a right one.
 ///
 /// - Workers hold the left column; their pull requests and artifacts share the right one, the pull requests first.
-/// - With no workers the artifacts take the left column (where the workers would stand) and the pull requests the right one.
+/// - With no workers the artifacts take the left column (where the workers would stand) and the pull requests the right one. With no workers and no
+///   artifacts the pull requests take the left column alone, in two equal columns across the card's width, filled row by row (decided 2026-12-15, the
+///   user's reference frame); no right column stands then.
 /// - A column with nothing to draw is not there: what is left takes the card's whole width, so a group with no pull requests and no artifacts keeps
 ///   its workers full width.
 /// - A card lists at most `artifactCap` artifacts, newest first, and says how many more there are as a `+N` (`hiddenArtifacts`). With no workers they
@@ -13,7 +15,7 @@ import Foundation
 public struct DashboardGroupColumns: Equatable, Sendable {
     /// What the left column holds.
     public enum Left: Equatable, Sendable {
-        case nothing, workers, artifacts
+        case nothing, workers, artifacts, pullRequests
     }
 
     /// How the artifacts stand: a grid in the left column, or lines in the right one.
@@ -37,10 +39,12 @@ public struct DashboardGroupColumns: Equatable, Sendable {
             left = .workers
         } else if columnShown, artifactCount > 0 {
             left = .artifacts
+        } else if columnShown, pullRequestCount > 0 {
+            left = .pullRequests
         } else {
             left = .nothing
         }
-        rightPullRequests = columnShown && pullRequestCount > 0
+        rightPullRequests = columnShown && pullRequestCount > 0 && left != .pullRequests
         rightArtifacts = columnShown && workerCount > 0 && artifactCount > 0
         let listsArtifacts = left == .artifacts || rightArtifacts
         shownArtifacts = listsArtifacts ? min(artifactCount, Self.artifactCap) : 0
@@ -69,7 +73,7 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     public var hasLower: Bool { left != .nothing || hasRight }
 }
 
-/// The artifacts of a card that has no workers: a grid of two columns, filled row by row, in the left column. What a cell shows follows its width: the
+/// The artifacts of a card that has no workers (and likewise its pull requests when it has no artifacts either): a grid of two columns, filled row by row, in the left column. What a cell shows follows its width: the
 /// icon and the title (cut at its tail) always, the artifact's project and the day it was added only while the title keeps `titleFloor` beside them.
 /// All the cells of a card decide together (`showsMeta` is asked once, with the widest pair), so no cell of a grid shows less than its neighbour.
 public enum DashboardArtifactGrid {
