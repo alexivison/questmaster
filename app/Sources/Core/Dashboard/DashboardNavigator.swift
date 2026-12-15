@@ -128,13 +128,13 @@ public enum DashboardLook {
 /// worker's, in page order. Hover moves nothing here.
 ///
 /// The sessions list is a two-level tree, masters and under each its workers. On a master, j/k (and the arrows) step over the masters only,
-/// wrapping at the ends, and `gg` and `G` go to the first and last master; l goes into the group's first worker (a master with none goes on
+/// stopping at the ends, and `gg` and `G` go to the first and last master; l goes into the group's first worker (a master with none goes on
 /// to the pane). On a worker, j/k step over its group's workers: past the last, j goes to the next master, and before the first, k goes to
 /// the group's own master; h goes back to the master. Return jumps to the row; `f` opens the Action filter. ⇧⌘J and ⇧⌘K (`moveMaster`)
 /// step over the masters from anywhere. Between the three areas the keys move only with ⇧⌘H and ⇧⌘L (`moveArea`), as in the terminal view
 /// (decided 2026-12-10); h and l (and the arrows) never cross an area. In the list they are the tree's own moves, and where they would have
 /// crossed (l on a worker or a master with no workers, h on a master) they do nothing; in the sidebar and the pane they do nothing. In the
-/// pane j/k and `gg`/`G` move the cursor over the pane's items (`DashboardPaneStops`, wrapping as the list does), Return acts on one, and the page keys scroll.
+/// pane j/k and `gg`/`G` move the cursor over the pane's items (`DashboardPaneStops`, wrapping at the ends), Return acts on one, and the page keys scroll.
 ///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
@@ -382,7 +382,7 @@ public final class DashboardNavigator {
         }
     }
 
-    /// ⇧⌘J and ⇧⌘K: the cursor goes to the next or the previous master's row, wrapping at the ends, whichever area has the keys and
+    /// ⇧⌘J and ⇧⌘K: the cursor goes to the next or the previous master's row, stopping at the ends, whichever area has the keys and
     /// wherever the cursor is (a worker's row steps to the master before it). `.up` is the previous master and `.down` the next.
     public func moveMaster(_ direction: NavigationDirection) {
         keys.reset()
@@ -396,9 +396,9 @@ public final class DashboardNavigator {
         let current = cursorID.flatMap(rowIDs.firstIndex(of:)) ?? -1
         let target: Int?
         if direction == .down {
-            target = masters.first { $0 > current } ?? masters.first
+            target = masters.first { $0 > current }
         } else {
-            target = masters.last { $0 < current } ?? masters.last
+            target = masters.last { $0 < current }
         }
         if let target {
             cursorID = rows[target].id
@@ -641,7 +641,7 @@ public final class DashboardNavigator {
         return rows.first { $0.isMaster && $0.groupID == rows[index].groupID }
     }
 
-    /// j and k. On a master they step over the masters, wrapping at the ends (`moveMaster`). On a worker they step within its group: past
+    /// j and k. On a master they step over the masters, stopping at the ends (`moveMaster`). On a worker they step within its group: past
     /// the last worker j goes to the next master, and before the first k goes to its own master (the row above it).
     private func move(by delta: Int) {
         guard let index = cursorIndex, !rows[index].isMaster else {
@@ -709,7 +709,7 @@ public final class DashboardNavigator {
         stop == paneCursor
     }
 
-    /// j and k: the next or previous stop, wrapping at the ends as the sessions list does.
+    /// j and k: the next or previous stop, wrapping at the ends.
     private func movePaneCursor(by delta: Int) {
         let stops = paneStops.stops
         guard !stops.isEmpty else {

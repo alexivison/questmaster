@@ -66,11 +66,11 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | Return (keypad Enter) | a project or a Status row: nothing. An Attention row: jump to its master, as Return on a list row does. An Unrated Quests row: open that quest's edit form (`editQuest`) |
   | | Esc | clears both filters (every project and every status in the sets) if either is set; with none, leaves the page |
   | | l, h | nothing (sideways between areas is ⇧⌘H / ⇧⌘L only; ⇧⌘L from an Attention row selects its master's row first and shows it, so the list and the pane both move to it) |
-  | list, on a master | j / k (and the arrows) | next / previous master, skipping the workers, wrapping at the ends |
+  | list, on a master | j / k (and the arrows) | next / previous master, skipping the workers; **stops at the first and last master, no wrap** (decided 2026-12-15, the user's call) |
   | | `gg`, `G` | first / last master |
   | | l | a master with workers: the cursor goes to the group's first worker. One with none: nothing |
   | | h | nothing |
-  | list, on a worker | j / k (and the arrows) | next / previous worker in the same group, in the tracker's order, whatever its status (decided 2026-12-11: every worker has a full row; the quiet line is gone). Past the last worker j goes to the next master (wrapping from the last group to the first master); before the first, k goes to the group's own master |
+  | list, on a worker | j / k (and the arrows) | next / previous worker in the same group, in the tracker's order, whatever its status (decided 2026-12-11: every worker has a full row; the quiet line is gone). Past the last worker j goes to the next master (none after the last group: the cursor stays); before the first, k goes to the group's own master |
   | | `gg`, `G` | first / last master |
   | | l | nothing |
   | | h | back to the group's master |
@@ -81,14 +81,14 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | `e` / `E` | the Edit Session / Edit Repo sheet for the cursor's session (where the eyes are, not the pane's), a worker's too (the tracker's keys; decided 2026-12-10) |
   | | `d` | delete the cursor's session, after the tracker's confirmation |
   | | `y` | copy the cursor's session ID |
-  | pane | j / k (and the arrows) | next / previous stop of the pane's cursor (`DashboardPaneStops`, below), wrapping at the ends as the list does; the pane scrolls to keep the stop in view |
+  | pane | j / k (and the arrows) | next / previous stop of the pane's cursor (`DashboardPaneStops`, below), wrapping at the ends (the list no longer does); the pane scrolls to keep the stop in view |
   | | `gg`, `G` | first / last stop (the first scrolls the pane to its top) |
   | | Return (keypad Enter) | a pull request: open its page in the browser (as a click). An artifact row: open it in the Artifacts panel's viewer (as a click). The `+N`: open the panel on its list (as a click). The message field: put the keys in it (as `i`). The Log: nothing |
   | | Ctrl-F/B, Ctrl-D/U | a page / half a page: the pane scrolls, but while the cursor is on the Log stop its own scroll view does (`DashboardNavigator.logScroll`) |
   | | `i` | the message field; Esc returns the keys to the pane with its cursor on the field |
   | | h, l | nothing (⇧⌘H goes back to the row) |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
-  | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor (not the pane) to the next / previous master's row (`moveMaster`; wraps; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
+  | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor (not the pane) to the next / previous master's row (`moveMaster`; stops at the ends; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
   | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the right column (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list while the column is closed), as the terminal view's region chords step regions |
   | | ⇧⌘A | the right column's Artifacts panel: open on it (a closed column opens), or back to the detail pane (`DashboardColumn.toggleArtifacts`) |
   | | ⇧⌘I | open or close the right column (`DashboardColumn.toggleOpen`; the page only, the terminal view ignores it) |
@@ -147,7 +147,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   (one stop). `DashboardStore.refreshPane` hands the navigator the stops each time it builds the pane. The cursor goes to the first stop when the pane shows another session, and stays there while the
   pane fills in (the pull requests arrive after it) until a key moves it; after a rebuild of the same session it keeps its stop while that is listed, else its place in the walk. It shows only while the pane has the keys
   (`DashboardLook.paneItem`: the list's cursor outline, `RowLook.hovered`, the 1pt `line` outline with no fill; on the message field, whose resting border is `line` already, the focused field's `controlBorder`
-  instead); hover stays its own look and moves nothing. j/k and the arrows wrap, as the list's masters do. A move asks the pane to bring the stop into view with the least scroll
+  instead); hover stays its own look and moves nothing. j/k and the arrows wrap. A move asks the pane to bring the stop into view with the least scroll
   (`DashboardPaneReveal`, applied by `DashboardPaneScroller` from the stops' frames, `DashboardPaneStopFrames`, which each stop reports in the column's coordinates; `paneRevealMargin` spare, a stop taller than the
   viewport shows its top); the first stop scrolls to the top so its section header shows, and the message field, which stands under the scroll area, asks for none. The Log is its own scroll view, so Ctrl-F/B and Ctrl-D/U
   scroll it while the cursor is on it (`logScroll`, applied by a `DashboardPaneScroller` in its content) and the pane elsewhere. A click moves no pane cursor.
