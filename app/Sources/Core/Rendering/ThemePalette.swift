@@ -35,6 +35,12 @@ public enum StateColor: UInt32, CaseIterable, Sendable {
     case lineSoftSubtle = 0x3a414a
     /// Outlines at rest, every divider inside a row, and a raised action-bar button's border.
     case line = 0x474f59
+    /// A surface-ladder grey between `line` and `controlBorder`, for a dot on the Battle Report's lit card. Not a resting colour: `SurfaceLevel` picks it.
+    case lineStrong = 0x4f5863
+    /// A surface-ladder grey above `lineStrong`, for a hairline or rule on the Battle Report's highlighted row. Not a resting colour: `SurfaceLevel` picks it.
+    case lineStronger = 0x58616c
+    /// The surface-ladder grey just under `controlBorder`, for a dot on the Battle Report's highlighted row. Not a resting colour: `SurfaceLevel` picks it.
+    case lineStrongest = 0x646f7b
     /// A highlighted or selected row's fill, and a raised action-bar button's fill (active or on).
     case item = 0x30363e
     /// An inactive action-bar button's recessed fill, and the slits between health pips: the window colour, a step darker than the bar.

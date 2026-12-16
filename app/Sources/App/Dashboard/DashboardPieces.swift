@@ -9,7 +9,7 @@ struct DashboardPill<Glyph: View, Content: View>: View {
     var font = AppFonts.dashboardChat
     @ViewBuilder let glyph: Glyph
     @ViewBuilder let content: Content
-    /// The fill and the hairlines step up with the surface the pill is on, so a pill on a lit card stays raised off it.
+    /// The fill and the hairlines take the surface the pill is on into account, so a pill on a lit card keeps its step above it.
     @Environment(\.surfaceLevel) private var surface
 
     var body: some View {
@@ -46,6 +46,7 @@ struct DashboardPillIcon: View {
 /// master's header, after its title, and at the right of the pane's state line. The same text as the Worker Log's worker tag.
 struct DashboardModelPill: View {
     let parts: [String]
+    @Environment(\.surfaceLevel) private var surface
     var font = AppFonts.dashboardChat
 
     private var label: String { parts.joined(separator: " \u{00B7} ") }

@@ -349,15 +349,13 @@ extension StateColor {
     var color: NSColor { NSColor(hex: rawValue) }
 }
 
-/// The ladder colours of a surface raised `level` rungs above the window (`SurfaceLevel`): what content drawn in `AppPalette.panel`, `.lineSoftSubtle` and the like at
-/// the window takes on that surface, so a pill, a portrait's border or a rule keeps its contrast against a raised background. On the window these are `AppPalette`'s own.
+/// The ladder greys of a surface (`SurfaceLevel.rung`): what a piece drawn in `AppPalette.window` or `.panel` (a fill) or `.lineSoftSubtle` or `.line` (a line) on the window
+/// takes on that surface, so it keeps its step above the surface's background and its place among the pieces. On the window these are `AppPalette`'s own.
 extension SurfaceLevel {
-    var window: NSColor { NSColor(hex: lifting(.window).hex) }
-    var panel: NSColor { NSColor(hex: lifting(.panel).hex) }
-    var item: NSColor { NSColor(hex: lifting(.item).hex) }
-    var lineSoftSubtle: NSColor { NSColor(hex: lifting(.lineSoftSubtle).hex) }
-    var line: NSColor { NSColor(hex: lifting(.line).hex) }
-    var controlBorder: NSColor { NSColor(hex: lifting(.controlBorder).hex) }
+    var window: NSColor { NSColor(hex: rung(.window).hex) }
+    var panel: NSColor { NSColor(hex: rung(.panel).hex) }
+    var lineSoftSubtle: NSColor { NSColor(hex: rung(.lineSoftSubtle).hex) }
+    var line: NSColor { NSColor(hex: rung(.line).hex) }
 }
 
 private struct SurfaceLevelKey: EnvironmentKey {
@@ -365,8 +363,8 @@ private struct SurfaceLevelKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The surface the view's content sits on. A container that draws a raised background (the Battle Report's lit group card, a row's `item` fill) sets it, and
-    /// the pieces that read `AppPalette`'s ladder greys take them from it (`SurfaceLevel`). The window by default.
+    /// The surface the view's content sits on. A container that draws a raised background (the Battle Report's lit group card, a highlighted row's fill) sets it, and
+    /// the pieces that draw `AppPalette`'s ladder greys take them from it (`SurfaceLevel`). The window by default.
     var surfaceLevel: SurfaceLevel {
         get { self[SurfaceLevelKey.self] }
         set { self[SurfaceLevelKey.self] = newValue }

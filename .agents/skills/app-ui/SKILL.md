@@ -28,7 +28,7 @@ The scans read lines. A value passed through a helper's parameter is not seen, s
 - Nothing to list is one `EmptyState` icon with no text; a list still loading is a skeleton. `references/empty-loading-states.md`.
 - Every in-window modal takes its keys the same way. `references/modal-keys.md`.
 - A domain decision belongs in Core, not in a view callback (see the root `AGENTS.md`).
-- A container that draws a raised background (the Battle Report's lit card, a row's `item` fill) sets `\.surfaceLevel` (Core `SurfaceLevel`); the content inside draws its ladder greys from it (`surface.panel`, `surface.lineSoftSubtle`, …) so they keep their contrast against the raised background, and `stateRow` lifts a look's outlines by it. Content on the window needs nothing.
+- A container that draws a raised background (the Battle Report's lit card, a highlighted row's fill) sets `\.surfaceLevel` (Core `SurfaceLevel`); the content inside draws its ladder greys from it (`surface.panel`, `surface.lineSoftSubtle`, …) so every piece keeps its step above the raised background and its place among the pieces, fills and lines alike (`SurfaceLevel.rung`: the nearest ladder rungs, in order, each on its own rung while the ladder has them; the user, 2026-12-16, quest qst-1797393295: "I see you turned the lines and borders brighter, when I meant the backgrounds", then "retain the color hierarchy, just a couple step brighter"). An outline is not content: `stateRow` draws the shared `RowLook` outline on every surface, never lifted. Content on the window needs nothing.
 
 ## Where each token lives
 
