@@ -3,10 +3,10 @@ import MarkdownUI
 import QuestmasterCore
 import SwiftUI
 
-/// One entry of a master's chat in the pane's Log (the v6 update of the design): the user's words are a bubble across the content width, one step darker than the pane (`well`), and under it, right-aligned,
+/// One entry of a master's chat in the pane's Log (the v6 update of the design): the user's words are a bubble as wide as its text (to the content width less the margin), at the right, one step darker than the pane (`well`), and under it, right-aligned,
 /// the time, behind the receipt mark when there is one (sending, sent, queued; a taken message has none: `DashboardReceipt.showsMark`; a refused send's bubble and mark take the Blocked
-/// colour), then the Questmaster Q avatar; the agent's reply is a bubble across the content width too, one step lighter than the pane (`item`), and under it, left-aligned, the master's
-/// class portrait then the time. Each bubble's corner nearest its avatar is square (`DashboardChatDesign.bubbleShape`). The master's mid-turn message, the one live entry, is italic dimmer text with no bubble.
+/// colour), then the Questmaster Q avatar; the agent's reply is a bubble as wide as its text at the left, one step lighter than the pane (`item`), and under it, left-aligned, the master's
+/// class portrait then the time. Each bubble stands `chatBubbleMargin` in from its own side, so its outer edge is level with the avatar's centre. Each bubble's corner nearest its avatar is square (`DashboardChatDesign.bubbleShape`). The master's mid-turn message, the one live entry, is italic dimmer text with no bubble.
 /// In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
 /// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardPaneColumn`, `DashboardLogArea`).
 struct DashboardChatEntryView: View, Equatable {
@@ -26,6 +26,7 @@ struct DashboardChatEntryView: View, Equatable {
                 .chatBubble(role: .user, outline: item.receipt?.statusKind.map { TrackerRenderer.color(for: $0).swiftUI })
             userLine
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private var agentEntry: some View {
@@ -36,6 +37,7 @@ struct DashboardChatEntryView: View, Equatable {
                 time
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// A reply is a bubble; the mid-turn message is plain italic text, inset as the bubble's text is so both start at one x.
@@ -44,7 +46,8 @@ struct DashboardChatEntryView: View, Equatable {
         let markdown = DashboardChatMarkdown(text: item.text, role: .agent, thinking: item.isThinking)
         if item.isThinking {
             markdown
-                .padding(.horizontal, DashboardLayout.chatTextInset)
+                .padding(.leading, DashboardLayout.chatBubbleMargin + DashboardLayout.chatTextInset)
+                .padding(.trailing, DashboardLayout.chatTextInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             markdown.chatBubble(role: .agent)
@@ -67,7 +70,7 @@ struct DashboardChatEntryView: View, Equatable {
             if let receipt = item.receipt, receipt.showsMark {
                 Text(receipt.text)
                     .font(AppFonts.chatTime.swiftUI)
-                    .foregroundStyle(receipt.statusKind.map { TrackerRenderer.color(for: $0).swiftUI } ?? AppPalette.line.swiftUI)
+                    .foregroundStyle(receipt.statusKind.map { TrackerRenderer.color(for: $0).swiftUI } ?? AppPalette.dim.swiftUI)
                     .lineLimit(DashboardLayout.chatReceiptLines)
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -90,23 +93,24 @@ struct DashboardChatEntryView: View, Equatable {
     private var timeText: some View {
         Text(item.time)
             .font(AppFonts.chatTime.swiftUI)
-            .foregroundStyle(AppPalette.line.swiftUI)
+            .foregroundStyle(AppPalette.dim.swiftUI)
             .lineLimit(1)
     }
 }
 
 extension View {
-    /// The chat's bubble around a view: the bubble's padding, the full content width, the role's fill and shape (`DashboardChatDesign`), and an
-    /// outline in `outline` along the same shape (the user's receipt colour) when one is given.
+    /// The chat's bubble around a view: the bubble's padding, the role's fill and shape (`DashboardChatDesign`), and an outline in `outline` along
+    /// the same shape (the user's receipt colour) when one is given. It is as wide as its content; the entry puts it at its side, and
+    /// `chatBubbleMargin` stands between its outer edge and that side of the content (the user's right, the agent's left).
     func chatBubble(role: ConversationRole, outline: Color? = nil) -> some View {
         padding(DashboardLayout.chatBubblePadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .background(DashboardChatDesign.bubbleShape(for: role).fill(DashboardChatDesign.bubbleFill(for: role)))
             .overlay {
                 if let outline {
                     DashboardChatDesign.bubbleShape(for: role).strokeBorder(outline, lineWidth: Token.Size.divider)
                 }
             }
+            .padding(role == .user ? .trailing : .leading, DashboardLayout.chatBubbleMargin)
     }
 }
 
@@ -266,7 +270,6 @@ enum DashboardChatDesign {
                         FontStyle(.normal)
                     }
                     .padding(codePadding)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(codeFill, in: RoundedRectangle(cornerRadius: codeRadius, style: .continuous))
                     .markdownMargin(top: .zero, bottom: blockGap)
             }
@@ -329,6 +332,7 @@ struct DashboardLogSkeleton: View {
                 .chatBubble(role: .agent)
             timeLine
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var userEntry: some View {
@@ -340,6 +344,7 @@ struct DashboardLogSkeleton: View {
                 avatar
             }
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private var chatGhost: some View {
@@ -363,7 +368,7 @@ struct DashboardLogSkeleton: View {
 }
 
 /// The line under the live entry: "Pondering" and its three dots, which come on one at a time and clear while the line shows
-/// (`DashboardThinkingDots`). It draws as the time does (`chatTime`, `line`). It animates only while the Battle Report shows.
+/// (`DashboardThinkingDots`). It draws as the time does (`chatTime`, `dim`). It animates only while the Battle Report shows.
 struct DashboardThinkingLine: View {
     @Environment(\.pageVisibility) private var page
 
@@ -420,7 +425,7 @@ final class DashboardThinkingLineView: NSView {
     private static func label(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
         field.font = AppFonts.chatTime
-        field.textColor = AppPalette.line
+        field.textColor = AppPalette.dim
         field.isSelectable = false
         field.wantsLayer = true
         return field

@@ -17,6 +17,24 @@ struct DashboardChatTests {
         thinkingIsTheMidTurnMessageWhileTheTurnRuns()
         thinkingEntryIsLastAndReplacedInPlace()
         rowSnippetKnowsATurnEndReplyFromAMidTurnMessage()
+        bubblesStandInByTheAvatarsRadiusAndGrowToTheContent()
+    }
+
+    /// Decided 2026-12-16: a bubble's outer edge is level with the centre of the avatar under it, 10 in from its own side, and a bubble grows no
+    /// wider than the content less that margin.
+    private static func bubblesStandInByTheAvatarsRadiusAndGrowToTheContent() {
+        let width = 640.0
+        expect(DashboardChatGeometry.bubbleMargin == 10, "the margin is 10, the avatar's radius of a 20 disc")
+        for isUser in [false, true] {
+            expect(
+                DashboardChatGeometry.bubbleOuterEdge(isUser: isUser, contentWidth: width) == DashboardChatGeometry.avatarCentre(isUser: isUser, contentWidth: width),
+                "a \(isUser ? "user" : "agent") bubble's outer edge is the avatar's centre"
+            )
+        }
+        expect(DashboardChatGeometry.avatarCentre(isUser: true, contentWidth: width) == 630, "the user's avatar centre is 10 from the right")
+        expect(DashboardChatGeometry.avatarCentre(isUser: false, contentWidth: width) == 10, "the agent's avatar centre is 10 from the left")
+        expect(DashboardChatGeometry.bubbleMaxWidth(contentWidth: width) == 630, "a bubble grows to the content less its margin")
+        expect(DashboardChatGeometry.bubbleMaxWidth(contentWidth: 5) == 0, "never negative")
     }
 
     private static let tokyo: Calendar = {
