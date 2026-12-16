@@ -16,6 +16,15 @@ public enum SurfaceRung: Int, CaseIterable, Sendable {
         }
     }
 
+    /// How light the rung is: the mean of its channels, 0 to 255. The steps between rungs are measured in it (they are not equal: window to panel is 9, panel to
+    /// item 12, item to `lineSoftSubtle` 11, then 14 and 51).
+    public var lightness: Double {
+        let red = Double((hex >> 16) & 0xff)
+        let green = Double((hex >> 8) & 0xff)
+        let blue = Double(hex & 0xff)
+        return (red + green + blue) / 3
+    }
+
     init?(_ color: StateColor) {
         switch color {
         case .well: self = .window
@@ -28,17 +37,21 @@ public enum SurfaceRung: Int, CaseIterable, Sendable {
     }
 }
 
-/// Which surface a piece of content sits on: how many rungs of the ladder it stands above the window (the page's background). The Battle Report's
-/// group card is on the window, raised to the panel while the pane shows one of its sessions, and a row the pane shows is filled `item`, one more.
+/// Which surface a piece of content sits on: the ladder rung of the background it is drawn over, `rungs` above the window (the page's background). The
+/// Battle Report's group card is on the window, raised to the panel while the pane shows one of its sessions, and a row wearing the highlight fill
+/// (`DashboardLook.highlightFill`) is on that fill's rung.
 ///
-/// Content draws its ladder colours (a pill's fill, a portrait's border, a rule, an outline) one rung higher for each level the surface is raised, so its
-/// contrast against the surface and the hierarchy between its parts are what they are on the window. A colour off the ladder (text, a status or git
-/// colour) is not a surface and is not moved; the top rung (`controlBorder`) holds.
+/// A piece of content is designed on the window. On a raised surface it keeps the step above its background it has there, measured in `SurfaceRung.lightness`
+/// (decided 2026-12-16, the user: "I see you turned the lines and borders brighter, when I meant the backgrounds", then "the items retain the color
+/// hierarchy, just a couple step brighter. The line for example looks a bit too bright"). A *fill* (`fillRung`) takes the rung whose step above the surface is
+/// nearest its step on the window. A *line* (`lineRung`: a hairline, a rule, a dot, a ring) takes the highest rung whose step does not pass its step on the
+/// window, so a line is never further above its background than on the window. Both are what they are on the window when the surface is the window. A
+/// colour off the ladder (text, a status or git colour) is not a surface and is not moved.
 public struct SurfaceLevel: Equatable, Comparable, Sendable {
     public let rungs: Int
 
     public init(rungs: Int) {
-        self.rungs = max(rungs, 0)
+        self.rungs = min(max(rungs, 0), SurfaceRung.controlBorder.rawValue)
     }
 
     public static let onWindow = SurfaceLevel(rungs: 0)
@@ -49,36 +62,32 @@ public struct SurfaceLevel: Equatable, Comparable, Sendable {
         lhs.rungs < rhs.rungs
     }
 
-    /// The rung content that is `rung` on the window takes on this surface.
-    public func lifting(_ rung: SurfaceRung) -> SurfaceRung {
-        SurfaceRung(rawValue: min(rung.rawValue + rungs, SurfaceRung.controlBorder.rawValue)) ?? rung
+    /// The rung of the surface's own background.
+    public var background: SurfaceRung { SurfaceRung(rawValue: rungs) ?? .window }
+
+    /// The step above the window a rung has, which content keeps above its own background.
+    private static func step(_ rung: SurfaceRung) -> Double {
+        rung.lightness - SurfaceRung.window.lightness
     }
 
-    /// The interaction colour for an outline on this surface, `line` becoming `controlBorder` on any raised one. One that is not on the ladder, or whose
-    /// lifted rung is not a `StateColor` (the panel), stays as it is.
-    public func lifting(outline color: StateColor) -> StateColor {
-        guard let rung = SurfaceRung(color), let lifted = StateColor(rawValue: lifting(rung).hex) else {
-            return color
-        }
-        return lifted
+    /// The rung for a fill that is `rung` on the window: the one whose step above this surface is nearest, the lower on a tie.
+    public func fillRung(_ rung: SurfaceRung) -> SurfaceRung {
+        let target = Self.step(rung)
+        let base = background.lightness
+        return SurfaceRung.allCases.min { abs($0.lightness - base - target) < abs($1.lightness - base - target) } ?? rung
     }
 
-    /// The surface a fill puts its content on: a fill on this surface is at least as high as its own rung, so an `item` fill over the panel is the item level
+    /// The rung for a line that is `rung` on the window: the highest one that stands no further above this surface than `rung` does above the window.
+    public func lineRung(_ rung: SurfaceRung) -> SurfaceRung {
+        let limit = Self.step(rung) + 0.001
+        let base = background.lightness
+        return SurfaceRung.allCases.last { $0.lightness - base <= limit && $0.rawValue >= background.rawValue } ?? background
+    }
+
+    /// The surface a fill puts its content on: a fill on this surface is at least as high as its own rung, so a `lineSoftSubtle` fill over the panel is its rung
     /// and no fill leaves the surface as it is.
     public func under(fill: StateColor?) -> SurfaceLevel {
         guard let fill, let rung = SurfaceRung(fill) else { return self }
         return max(self, SurfaceLevel(rungs: rung.rawValue))
-    }
-}
-
-extension RowLook {
-    /// The same look on a raised surface: its outlines (the cursor's and the hover's) step up with the surface so they stay visible against it, the
-    /// `line` outline of the window becoming `controlBorder` (as `raisedRest`'s hover outline already is). Fill and text are the look's own marks.
-    public func onSurface(_ level: SurfaceLevel) -> RowLook {
-        guard level > .onWindow else { return self }
-        return RowLook(
-            fill: fill, outline: outline.map { level.lifting(outline: $0) }, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold,
-            hoverOutline: level.lifting(outline: hoverOutline)
-        )
     }
 }

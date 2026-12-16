@@ -42,7 +42,7 @@ again where it was when the keys come back.
 | | highlighted, area unfocused (`RowLook.highlightedUnfocused`) | `item` fill, `textBody` text and icon, icon tile border `controlBorder`, meta `textMeta` #8D9AA8 |
 | | missing file (`RowLook.missingFile`) | the row's look with a `warn` icon |
 | | marked for deletion (`MarkLook`) | `accent` diamond in the row's left gutter |
-| Plain row | under the pointer (`RowLook.hovered`) | 1pt `line` outline, no fill; text, icon and meta as at rest |
+| Plain row | under the pointer (`RowLook.hovered`) | 1pt `line` outline, no fill; text, icon and meta as at rest. The Battle Report's session rows add the one highlight fill to it (`RowLook.hoverFill`, `DashboardLook.highlightFill`; `app-surfaces` `references/dashboard.md`); the outline is the same shared one |
 | Scooped list card (artifacts, quests, projects and unlisted folders, via `RowLook.listItem`) | rest | `item` fill, 1pt `line` border, resting text and icon |
 | | under the pointer | `controlBorder` border; fill, text, icon and weight unchanged; no cursor or selection change |
 | | highlighted or selected | `controlBorder` border and the underlying look's brighter text and icon; unfocused artifact highlights keep the dimmer text step; only a lasting selection is bold |

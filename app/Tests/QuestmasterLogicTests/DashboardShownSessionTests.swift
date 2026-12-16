@@ -214,13 +214,14 @@ struct DashboardShownSessionTests {
         func look(cursor: Bool, shown: Bool, focused: Bool = true) -> RowLook {
             DashboardLook.row(isCursor: cursor, isShown: shown, areaFocused: focused)
         }
-        expect(look(cursor: false, shown: false) == .rest, "an ordinary row is at rest")
-        expect(look(cursor: false, shown: true) == .highlighted, "the shown row takes the fill")
-        expect(look(cursor: true, shown: false) == .hovered && look(cursor: true, shown: false).outline == .line && look(cursor: true, shown: false).fill == nil, "the cursor is the hover outline, no fill")
-        expect(look(cursor: true, shown: true) == .shownCursor && look(cursor: true, shown: true).fill == .item && look(cursor: true, shown: true).outline == .line, "a row that is both wears both")
-        expect(look(cursor: true, shown: false, focused: false) == .rest, "the cursor hides while the list does not have the keys")
-        expect(look(cursor: true, shown: true, focused: false) == .highlighted, "the shown fill stays when it does")
-        expect(look(cursor: false, shown: true, focused: false) == .highlighted, "even with the cursor elsewhere")
+        let fill = DashboardLook.highlightFill
+        expect(look(cursor: false, shown: false).fill == nil && look(cursor: false, shown: false).outline == nil, "an ordinary row is at rest")
+        expect(look(cursor: false, shown: true) == RowLook.highlighted.filled(fill), "the shown row takes the highlight fill")
+        expect(look(cursor: true, shown: false).outline == .line && look(cursor: true, shown: false).fill == fill, "the cursor is the shared hover outline over the same fill")
+        expect(look(cursor: true, shown: true) == RowLook.shownCursor.filled(fill) && look(cursor: true, shown: true).outline == .line, "a row that is both wears both")
+        expect(look(cursor: true, shown: false, focused: false).fill == nil && look(cursor: true, shown: false, focused: false).outline == nil, "the cursor hides while the list does not have the keys")
+        expect(look(cursor: true, shown: true, focused: false) == RowLook.highlighted.filled(fill), "the shown fill stays when it does")
+        expect(look(cursor: false, shown: true, focused: false) == RowLook.highlighted.filled(fill), "even with the cursor elsewhere")
         expect(DashboardLook.groupIsLit(containsShown: true, modalDrawn: false), "the shown session's group is lit")
         expect(!DashboardLook.groupIsLit(containsShown: true, modalDrawn: true), "and not while a modal is drawn")
         expect(!DashboardLook.groupIsLit(containsShown: false, modalDrawn: false), "the cursor's group is not lit for the cursor's sake")

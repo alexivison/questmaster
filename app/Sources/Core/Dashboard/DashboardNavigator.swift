@@ -102,16 +102,28 @@ public enum DashboardLook {
         ShellRowStyle.look(viewed: isActive, cursor: PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused))
     }
 
-    /// The row's look. Two roles, two marks: the row the pane shows takes the `item` fill (the lasting selection, kept while the keys are
-    /// elsewhere), and the cursor, while the sessions list has the keys, takes the 1pt `line` outline (the hover look's). A row in both wears both.
+    /// The fill of a highlighted list row, one colour on every card (decided 2026-12-16, the user: "the hover/selection [the] same brighter color even on items
+    /// that are not selected"): the shown row, the cursor's row and the row under the pointer wear it, on the window and on a lit card alike. It is the `item`
+    /// fill one step up (`SurfaceLevel.onPanel.fillRung(.item)`, what a lit card's `item` fill would be), so it stands off the lit panel as `item` stands off the window.
+    public static let highlightFill = StateColor.lineSoftSubtle
+
+    /// The row's look. Two roles, two marks, and one fill: the row the pane shows takes the highlight fill (the lasting selection, kept while the keys are
+    /// elsewhere), and the cursor, while the sessions list has the keys, takes the same fill with the standard 1pt `line` outline (`RowLook.hovered`'s). A row in
+    /// both wears both. A resting row takes the fill and the outline under the pointer (`hoverFill`), so the pointer shows the same highlight.
     public static func row(isCursor: Bool, isShown: Bool, areaFocused: Bool) -> RowLook {
         let cursor = PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused)
         switch (isShown, cursor) {
-        case (true, true): return .shownCursor
-        case (true, false): return .highlighted
-        case (false, true): return .hovered
-        case (false, false): return .rest
+        case (true, true): return RowLook.shownCursor.filled(highlightFill)
+        case (true, false): return RowLook.highlighted.filled(highlightFill)
+        case (false, true): return RowLook.hovered.filled(highlightFill)
+        case (false, false): return RowLook.rest.hoverFilled(highlightFill)
         }
+    }
+
+    /// A master's row frame: it draws only the fill, whenever its card is highlighted (shown, the cursor on it, or the pointer over the card's own part); the
+    /// outline wraps the whole card.
+    public static func masterRow(highlighted: Bool) -> RowLook {
+        highlighted ? RowLook.highlighted.filled(highlightFill) : .rest
     }
 
     /// An item of the detail pane (a pull request, an artifact, the `+N`, the Log, the message field): the pane's cursor is the list's cursor outline
@@ -126,13 +138,13 @@ public enum DashboardLook {
         containsShown && !modalDrawn
     }
 
-    /// The surface a group's card draws its content on: the window, or the panel while the group is lit. Its elements (pills, portraits, rules, health
-    /// bars) and its outlines step up with it, so they keep their contrast against the raised background (decided 2026-12-16).
+    /// The surface a group's card draws its content on: the window, or the panel while the group is lit. Its elements' fills (pills, portrait discs and badges,
+    /// health bar wells) step up with it, so each stands the same step above the raised background (decided 2026-12-16; the lines and borders do not step).
     public static func groupSurface(isLit: Bool) -> SurfaceLevel {
         isLit ? .onPanel : .onWindow
     }
 
-    /// The surface a row's content is on: the card's, or the `item` level while the row wears the shown row's `item` fill.
+    /// The surface a row's content is on: the card's, or the highlight fill's level while the row wears it.
     public static func rowSurface(group: SurfaceLevel, look: RowLook) -> SurfaceLevel {
         group.under(fill: look.fill)
     }

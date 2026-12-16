@@ -1198,7 +1198,7 @@ struct TrackerPortraitDisc: View, Equatable {
 private struct TrackerPortraitOutline: View, Equatable {
     let artwork: TrackerPlateArtwork
     let barColor: NSColor
-    /// The border and the cut-outs step up with a raised surface, so the portrait keeps its contrast against it (an input, as the disc's).
+    /// The border and the cut-outs take the raised surface into account, so the portrait keeps its place against it (an input, as the disc's).
     var surface = SurfaceLevel.onWindow
 
     var body: some View {
