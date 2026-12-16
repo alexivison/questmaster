@@ -13,6 +13,7 @@ struct DashboardArtifactCapTests {
         aCardThatListsNoArtifactsHasNoPlusN()
         theArtifactsStandInAGridWithNoWorkersAndInTheColumnBesideThem()
         theGridFillsRowByRow()
+        aGridUsesOnlyAsManyColumnsAsItHasCells()
         aCellKeepsItsProjectAndDateOnlyWhileTheTitleKeepsItsFloor()
         theGridsAreaFollowsTheListAndTheRightColumn()
         theSignatureCountsCellsPastWhichThePlusNAddsNone()
@@ -86,6 +87,31 @@ struct DashboardArtifactCapTests {
         expect(G.rows(count: 0, columns: four).isEmpty, "none")
         expect(G.rows(count: 4, columns: G.besidePullRequestsColumns) == [[0, 1], [2, 3]], "beside the pull requests: 0 1 / 2 3")
         expect(G.rows(count: 3, columns: G.besidePullRequestsColumns) == [[0, 1], [2]], "three cells: the third starts the second row")
+    }
+
+    /// Decided 2026-12-16: a grid draws one column per cell up to its widest layout, so a lone artifact or pull request spans the area; the capacity
+    /// and the `+N` still follow the widest layout, and the single column beside workers is untouched.
+    private static func aGridUsesOnlyAsManyColumnsAsItHasCells() {
+        typealias G = DashboardArtifactGrid
+        expect([0, 1, 2, 3, 4, 5, 8].map { G.columns(count: $0, maxColumns: 4) } == [1, 1, 2, 3, 4, 4, 4], "four at most, one per cell, never under one")
+        expect([1, 2, 3].map { G.columns(count: $0, maxColumns: 2) } == [1, 2, 2], "two at most: the pull requests' grid, and the artifacts beside them")
+        expect(G.rows(count: 2, columns: 0) == [[0], [1]], "a zero column count cannot make a zero stride")
+        // No pull request column (up to four wide): 1, 2, 3 and 4 artifacts take 1, 2, 3 and 4 columns; 5 and a +N fill four; 9 fill eight cells in four.
+        expect((1...4).map { columns(0, 0, $0).artifactGridColumns } == [1, 2, 3, 4], "no pull requests: one column per artifact up to four")
+        expect(columns(0, 0, 5).artifactGridColumns == 4 && columns(0, 0, 8).artifactGridColumns == 4 && columns(0, 0, 9).artifactGridColumns == 4, "five or more: four, as before")
+        // Beside the pull requests (up to two wide): capacity stays four cells with the `+N`.
+        expect((1...3).map { columns(0, 3, $0).artifactGridColumns } == [1, 2, 2], "beside the pull requests: one, then two")
+        let five = columns(0, 3, 5)
+        expect(five.artifactGridColumns == 2 && five.artifactCells == 4 && five.hiddenArtifacts == 2, "five artifacts beside the pull requests: two columns, three and a +2")
+        // The cells share the whole area: one spans it, two take half each, three a third.
+        let area = 982.0
+        expect(G.cellWidth(areaWidth: area, columns: 1) == area, "one artifact spans the area")
+        expect(G.cellWidth(areaWidth: area, columns: 2) == 486 && abs(G.cellWidth(areaWidth: area, columns: 3) - 320.67) < 0.01, "two take half each (less the gap), three a third")
+        // The wider cell shows the project and the date where the title keeps its floor.
+        expect(!G.showsMeta(cellWidth: G.cellWidth(areaWidth: area, columns: 4), metaWidth: 141) && G.showsMeta(cellWidth: G.cellWidth(areaWidth: area, columns: 1), metaWidth: 141), "a lone artifact shows its meta where a quarter did not")
+        // The cell count, and so the height signature, does not depend on the columns drawn.
+        expect(columns(0, 0, 1).artifactCells == 1 && columns(0, 0, 3).artifactCells == 3 && columns(0, 0, 9).artifactCells == 8, "cells are the artifacts up to the capacity")
+        expect(columns(0, 0, 0).artifactGridColumns == 0 && columns(1, 3, 3).artifactGridColumns == 0, "no grid with no artifacts or beside workers")
     }
 
     private static func aCellKeepsItsProjectAndDateOnlyWhileTheTitleKeepsItsFloor() {

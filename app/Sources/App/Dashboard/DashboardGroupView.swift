@@ -159,13 +159,14 @@ struct DashboardGroupView: View, Equatable {
         }
     }
 
-    /// The pull requests of a card with no workers and no artifacts: two equal columns across the card's width, filled row by row (the artifacts' grid).
+    /// The pull requests of a card with no workers and no artifacts: up to two equal columns across the card's width (one per line, so a single one spans it), filled row by row (the artifacts' grid).
     private var pullRequestGrid: some View {
         let area = DashboardPageGeometry.pullRequestGridWidth(listWidth: Double(listWidth))
-        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: DashboardArtifactGrid.pullRequestColumns))
         let lines = group.pullRequestColumn.lines
+        let gridColumns = DashboardArtifactGrid.columns(count: lines.count, maxColumns: DashboardArtifactGrid.pullRequestColumns)
+        let cellWidth = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: gridColumns))
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(DashboardArtifactGrid.rows(count: lines.count, columns: DashboardArtifactGrid.pullRequestColumns), id: \.self) { indexes in
+            ForEach(DashboardArtifactGrid.rows(count: lines.count, columns: gridColumns), id: \.self) { indexes in
                 HStack(alignment: .top, spacing: DashboardLayout.groupArtifactCellGap) {
                     ForEach(indexes, id: \.self) { index in
                         DashboardPullRequestLineView(line: lines[index], onOpen: onOpenPullRequest)
@@ -222,7 +223,7 @@ struct DashboardGroupView: View, Equatable {
         }
     }
 
-    /// Four cells to a row (two beside the pull request column), the `+N` the last. Every artifact cell of the card shows its project and date, or none does: whether the widest pair fits a cell
+    /// Up to four cells to a row (two beside the pull request column; one per cell when there are fewer), the `+N` the last. Every artifact cell of the card shows its project and date, or none does: whether the widest pair fits a cell
     /// beside the title's floor.
     private func artifactGrid(_ shown: [DashboardPaneArtifact], columns: DashboardGroupColumns) -> some View {
         let area = DashboardPageGeometry.artifactGridWidth(listWidth: Double(listWidth), hasRightColumn: columns.hasRight)

@@ -37,7 +37,8 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     /// less the listed ones. Both zero when the card lists none; `hiddenArtifacts` is zero when the artifacts fit.
     public let shownArtifacts: Int
     public let hiddenArtifacts: Int
-    /// The columns of the artifacts' grid: four across the card's width, two when the pull request column stands beside it (0 when there is no grid).
+    /// The columns the artifacts' grid draws: as many as it has cells, up to four across the card's width or two when the pull request column stands beside
+    /// it (`DashboardArtifactGrid.columns`; decided 2026-12-16, so one artifact spans the area). 0 when there is no grid.
     public let artifactGridColumns: Int
     /// Whether the card keeps the right column's room empty beside its workers: a wide list (`columnShown`) and a group with workers but nothing for the column
     /// (decided 2026-12-16: its worker rows stop where they stop beside a column, at the health bar's end, instead of running across the card).
@@ -56,12 +57,14 @@ public struct DashboardGroupColumns: Equatable, Sendable {
         rightPullRequests = columnShown && pullRequestCount > 0 && left != .pullRequests
         rightArtifacts = columnShown && workerCount > 0 && artifactCount > 0
         reservesColumnRoom = columnShown && workerCount > 0 && !(rightPullRequests || rightArtifacts)
-        artifactGridColumns = left == .artifacts
-            ? (rightPullRequests ? DashboardArtifactGrid.besidePullRequestsColumns : DashboardArtifactGrid.fullWidthColumns) : 0
-        let capacity = left == .artifacts ? artifactGridColumns * DashboardArtifactGrid.artifactRows : (rightArtifacts ? Self.columnCapacity : 0)
+        // The capacity counts the cells of the widest layout; the columns drawn are as many as the cells, up to that width.
+        let maxColumns = rightPullRequests ? DashboardArtifactGrid.besidePullRequestsColumns : DashboardArtifactGrid.fullWidthColumns
+        let capacity = left == .artifacts ? maxColumns * DashboardArtifactGrid.artifactRows : (rightArtifacts ? Self.columnCapacity : 0)
         let overflows = capacity > 0 && artifactCount > capacity
         shownArtifacts = capacity == 0 ? 0 : (overflows ? capacity - 1 : artifactCount)
         hiddenArtifacts = overflows ? artifactCount - shownArtifacts : 0
+        artifactGridColumns = left == .artifacts
+            ? DashboardArtifactGrid.columns(count: shownArtifacts + (overflows ? 1 : 0), maxColumns: maxColumns) : 0
     }
 
     /// The cells the card's artifacts take, the `+N` included: what the layout draws, and what decides the card's height.
@@ -93,8 +96,10 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     public var hasLower: Bool { left != .nothing || hasRight }
 }
 
-/// The artifacts of a card that has no workers: a grid of two rows filled row by row, in the left column, four cells wide with the card's width to itself
-/// and two wide beside the pull request column (and the pull requests of a card that has no artifacts either: two columns, `pullRequestColumns`). What an artifact cell shows follows its width: the icon and the title (cut at its tail)
+/// The artifacts of a card that has no workers: a grid of two rows filled row by row, in the left column, at most four cells wide with the card's width to itself
+/// and two wide beside the pull request column (and the pull requests of a card that has no artifacts either: at most two columns, `pullRequestColumns`).
+/// **A grid uses only as many columns as it has cells** (`columns(count:maxColumns:)`, decided 2026-12-16, the user: one artifact's title was cut though the
+/// card had room), and its cells share the area's whole width equally. What an artifact cell shows follows its width: the icon and the title (cut at its tail)
 /// always, the artifact's project and the day it was added only while the title keeps `titleFloor` beside them. All the cells of a card decide together
 /// (`showsMeta` is asked once, with the widest pair), so no cell of a grid shows less than its neighbour.
 public enum DashboardArtifactGrid {
@@ -107,9 +112,15 @@ public enum DashboardArtifactGrid {
     /// The title's least width for the project and the date to show beside it (about 17 characters at 12pt).
     public static let titleFloor = 120.0
 
+    /// The columns a grid of `count` cells draws: one per cell, up to `maxColumns` (never under 1, so a row's stride is never zero).
+    public static func columns(count: Int, maxColumns: Int) -> Int {
+        max(1, min(count, maxColumns))
+    }
+
     /// The cells of `count` items as rows of indexes, filled row by row: with two columns 0 1 / 2 3, with four 0 1 2 3 / 4 5 6 7.
     public static func rows(count: Int, columns: Int) -> [[Int]] {
-        stride(from: 0, to: max(0, count), by: columns).map { start in Array(start..<min(start + columns, count)) }
+        let width = max(1, columns)
+        return stride(from: 0, to: max(0, count), by: width).map { start in Array(start..<min(start + width, count)) }
     }
 
     /// A cell's width in an area `areaWidth` wide with `columns` cells to a row.
