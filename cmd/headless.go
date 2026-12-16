@@ -16,7 +16,7 @@ func newHeadlessCmd(store *state.Store, client *tmux.Client, repoRoot string, ro
 		Use:   "headless <worker-id>",
 		Short: "Return a TUI worker to headless mode",
 		Long: `Stop a worker's interactive TUI and resume the same conversation under its
-headless launcher in the same pane: the reverse of questmaster tui. The model and
+headless launcher in the same pane: the reverse of "worker tui". The model and
 reasoning effort the TUI last ran with (a /model typed there) carry over. The daemon
 does the same for a TUI worker that has been left idle with nobody attached.
 

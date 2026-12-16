@@ -50,7 +50,7 @@ const (
 )
 
 // Source names where the bulk of a suggestion list came from, for diagnostics
-// in `questmaster models` and the app.
+// in `questmaster agent models` and the app.
 const (
 	SourceHarness = "harness"
 	SourceCatalog = "catalog"
@@ -66,7 +66,7 @@ type Model struct {
 }
 
 // Suggestions is the model data served to native clients and to
-// `questmaster models`.
+// `questmaster agent models`.
 //
 // Default and DefaultReasoningEffort are the persisted role-defaults
 // override's model and reasoning effort, or "" when nothing is configured for
@@ -241,7 +241,7 @@ func Query(ctx context.Context, opts Options) Suggestions {
 }
 
 // RoleName renders a session role as the wire string used by the models topic
-// and `questmaster models --role`.
+// and `questmaster agent models --role`.
 func RoleName(role agent.SessionRole) string {
 	switch role {
 	case agent.RoleMaster:

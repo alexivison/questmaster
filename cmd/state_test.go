@@ -26,7 +26,7 @@ func TestStateLogReadsStateJSONL(t *testing.T) {
 		t.Fatalf("write state.jsonl: %v", err)
 	}
 
-	out := runCmd(t, store, sessionsRunner(), "state", "log", "state-log")
+	out := runCmd(t, store, sessionsRunner(), "session", "events", "state-log")
 	if out != logBody {
 		t.Fatalf("state log output = %q, want %q", out, logBody)
 	}
@@ -58,7 +58,7 @@ func TestStateLogMissingFileErrorsNicely(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-no-log", "no log", "/tmp", "")
 
-	_, err := runCmdErr(t, store, sessionsRunner(), "state", "log", "no-log")
+	_, err := runCmdErr(t, store, sessionsRunner(), "session", "events", "no-log")
 	if err == nil {
 		t.Fatal("expected missing log error")
 	}

@@ -47,20 +47,14 @@ func TestPruneRejectsRouterConstructionErrorWithoutChanges(t *testing.T) {
 	}
 }
 
-func TestListAndSessionsRejectRouterConstructionError(t *testing.T) {
+func TestSessionLsRejectsRouterConstructionError(t *testing.T) {
 	store := state.OpenStore(t.TempDir())
 	client := tmux.NewClient(viewRunner(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
 	routeErr := errors.New("invalid QUESTMASTER_TMUX_LABEL")
-	for _, cmd := range []struct {
-		name string
-		run  func() error
-	}{
-		{"list", func() error { c := newListCmd(store, client, nil, routeErr); c.SetArgs(nil); return c.Execute() }},
-		{"sessions", func() error { c := newSessionsCmd(store, client, nil, routeErr); c.SetArgs(nil); return c.Execute() }},
-	} {
-		if err := cmd.run(); err == nil || !strings.Contains(err.Error(), routeErr.Error()) {
-			t.Fatalf("%s error = %v", cmd.name, err)
-		}
+	c := newSessionLsCmd(store, client, nil, routeErr)
+	c.SetArgs(nil)
+	if err := c.Execute(); err == nil || !strings.Contains(err.Error(), routeErr.Error()) {
+		t.Fatalf("session ls error = %v", err)
 	}
 }
 
@@ -68,7 +62,7 @@ func TestRootReadersRejectInvalidNamedLabel(t *testing.T) {
 	t.Setenv("QUESTMASTER_TMUX_LABEL", "bad label")
 	store := state.OpenStore(t.TempDir())
 	client := tmux.NewClient(viewRunner(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
-	for _, args := range [][]string{{"prune", "--days", "7"}, {"list"}, {"sessions"}, {"status", "qm-named"}} {
+	for _, args := range [][]string{{"session", "prune", "--days", "7"}, {"session", "ls"}, {"session", "status", "qm-named"}} {
 		cmd := NewRootCmd(WithDeps(store, client))
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
@@ -86,7 +80,7 @@ func TestRootDefaultClientRejectsInvalidNamedLabel(t *testing.T) {
 	cmd := NewRootCmd()
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{"list"})
+	cmd.SetArgs([]string{"session", "ls"})
 	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "QUESTMASTER_TMUX_LABEL") {
 		t.Fatalf("invalid override error = %v", err)
 	}

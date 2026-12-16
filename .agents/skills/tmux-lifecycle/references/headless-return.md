@@ -1,7 +1,7 @@
 # Return to headless (a TUI worker)
 
 A worker that jumped to its TUI (`references/headless-claude-jump.md`) goes back to its headless
-launcher by `questmaster headless <id>` (the `headless` serve mutation, both
+launcher by `questmaster worker headless <id>` (the `headless` serve mutation, both
 `session.SwitchToHeadless`) or by the daemon's `tui-idle-return` job
 (`session.IdleReturnJob`). Both are `Service.returnToHeadless`. Claude, Pi and Codex share it; the
 harness-specific parts are the screen layout (`internal/tuiscreen/screen.go`) and the
@@ -77,17 +77,17 @@ nobody chose to make headless, and the job (`returnCandidate`) leaves it alone: 
 daemon does not relaunch every idle old worker as a burst of conversation resumes. A relaunch of the
 worker, a Continue or the restart of an exited agent, starts it as a TUI as before and now records
 `mode: tui` (`buildSavedLaunch`; only a worker of a harness with a headless mode), which makes it a
-worker the job may return. `questmaster headless <id>` still works on one: the user asked for it, and the
+worker the job may return. `questmaster worker headless <id>` still works on one: the user asked for it, and the
 same checks apply (quiet state, an empty input box).
 
 ## Mode entries
 
 `workerfeed.KindMode` (`"mode"`): text `tui` or `headless`, an optional `reason`:
 `jump` (`SwitchToTUI`, also a stopped headless worker continued straight into a TUI), `manual`
-(`questmaster headless`) or `idle` (the daemon). It is written once per switch, after the mode has
+(`questmaster worker headless`) or `idle` (the daemon). It is written once per switch, after the mode has
 changed, to the session's state log like any chat entry (`workerfeed.RecordModeEntryAt`; the hook
-event field is `chat_reason`). `qm chat --text` and `qm read` print "[Mode] Switched to TUI (jump)" and
-"[Mode] Returned to headless (idle)"; a Pi worker's `qm read` returns Pi's own recent lines, which carry
+event field is `chat_reason`). `qm worker log --text` and `qm session read` print "[Mode] Switched to TUI (jump)" and
+"[Mode] Returned to headless (idle)"; a Pi worker's `qm session read` returns Pi's own recent lines, which carry
 no switches, so the newest five mode entries follow them (`message.recentSideEntries`, which adds thinking entries). It is additive: no protocol bump, and a decoder that does not
 know the kind drops it.
 

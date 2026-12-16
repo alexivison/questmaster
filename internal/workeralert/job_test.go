@@ -160,7 +160,7 @@ func TestHeadlessBlockedAlertHasNoDialogOrPane(t *testing.T) {
 		t.Fatalf("sends = %v", runner.sends)
 	}
 	text := runner.sends[0]
-	for _, want := range []string{"[WORKER BLOCKED:qm-worker]", "Error: Invalid API key (HTTP 401)", "questmaster read qm-worker"} {
+	for _, want := range []string{"[WORKER BLOCKED:qm-worker]", "Error: Invalid API key (HTTP 401)", "questmaster session read qm-worker"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("alert missing %q: %s", want, text)
 		}
@@ -306,7 +306,7 @@ func TestInactivityAlertUsesLatestWorkAndOnlySendsOnce(t *testing.T) {
 	if len(runner.sends) != 1 || !loadPane(t, root, "qm-worker").InactivityAlerted {
 		t.Fatalf("expected one acknowledged inactivity alert, got %v", runner.sends)
 	}
-	for _, want := range []string{"[WORKER INACTIVE:qm-worker]", "Parser fix", "30 minutes", "questmaster read qm-worker"} {
+	for _, want := range []string{"[WORKER INACTIVE:qm-worker]", "Parser fix", "30 minutes", "questmaster session read qm-worker"} {
 		if !strings.Contains(runner.sends[0], want) {
 			t.Errorf("alert missing %q: %s", want, runner.sends[0])
 		}

@@ -482,7 +482,7 @@ func TestHandoffSkillNamesNoteFieldsAndExclusions(t *testing.T) {
 		"`Goal:`", "`Decisions:`", "`Workers:`", "`Waiting on user:`", "`Next action:`",
 		"`Assignment:`", "`Status`, `Head`, `Checks`, `Not verified`", "`Gotchas:`",
 		"Leave out voice, instructions, repository rules and Questmaster mechanics",
-		"questmaster handoff --workers --notes-file",
+		"questmaster session handoff --workers --notes-file",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("handoff skill lacks %q", want)

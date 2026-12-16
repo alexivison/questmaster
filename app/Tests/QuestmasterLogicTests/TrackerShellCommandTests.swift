@@ -45,11 +45,11 @@ struct TrackerShellCommandTests {
         }
     }
 
-    /// A spawn summons, whether it is `questmaster` or `qm`, and whatever lead-ins, env assignments, rtk or pipe come with it.
+    /// A worker spawn summons, whether it is `questmaster` or `qm`, and whatever lead-ins, env assignments, rtk or pipe come with it.
     private static func spawnsSummon() {
         for command in [
-            "questmaster spawn --title x", "qm spawn --title x", "qm spawn", "cd /repo && questmaster spawn --title x",
-            "cd a && cd b && qm spawn x", "rtk questmaster spawn x", "FOO=1 questmaster spawn x", "questmaster spawn x | tee out",
+            "questmaster worker spawn --title x", "qm worker spawn --title x", "qm worker spawn", "cd /repo && questmaster worker spawn --title x",
+            "cd a && cd b && qm worker spawn x", "rtk questmaster worker spawn x", "FOO=1 questmaster worker spawn x", "questmaster worker spawn x | tee out",
         ] {
             expect(TrackerShellCommand.pose(for: command) == .summoning, "\(command) should summon, got \(TrackerShellCommand.pose(for: command))")
         }
@@ -57,7 +57,7 @@ struct TrackerShellCommandTests {
 
     /// Only the spawn summons: the other questmaster commands, and a word that only begins with spawn, channel as before.
     private static func otherQuestmasterCommandsStillChannel() {
-        for command in ["questmaster send master hi", "questmaster list", "qm list", "qm send qm-1 hi", "questmaster", "questmaster spawnx x"] {
+        for command in ["questmaster send master hi", "questmaster session ls", "qm session ls", "qm send qm-1 hi", "questmaster", "questmaster worker spawnx x", "questmaster spawn x"] {
             expect(TrackerShellCommand.pose(for: command) == .channelling, "\(command) should channel, got \(TrackerShellCommand.pose(for: command))")
         }
     }

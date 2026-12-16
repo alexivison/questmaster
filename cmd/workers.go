@@ -13,25 +13,24 @@ type workersJSONOutput struct {
 	Workers  []message.WorkerInfo `json:"workers"`
 }
 
-func newWorkersCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
-	return &cobra.Command{
-		Use:   "workers [master-id]",
-		Short: "List workers of a master session with status",
-		Long: `List workers of a master session with their status.
+func newWorkerLsCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+	var masterFlag string
+	cmd := &cobra.Command{
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   "List a master's workers with their status",
+		Long: `List a master's workers with their status.
 
-If master-id is omitted, discovers the current tmux session and validates
-it is a master session.`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+--master defaults to the current session, which must be a master.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
 			router, err := commandRouter(store, client, routes)
 			if err != nil {
 				return err
 			}
-			var masterID string
-			if len(args) > 0 {
-				masterID = args[0]
-			} else {
+			masterID := masterFlag
+			if masterID == "" {
 				id, err := discoverMasterSessionRouted(ctx, store, router)
 				if err != nil {
 					return err
@@ -51,4 +50,6 @@ it is a master session.`,
 			})
 		},
 	}
+	cmd.Flags().StringVar(&masterFlag, "master", "", "master session ID (default: the current session)")
+	return cmd
 }

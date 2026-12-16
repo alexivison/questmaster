@@ -56,12 +56,14 @@ func TestGatedCommandStartsDaemonForPendingHandoff(t *testing.T) {
 		args   func(master, worker string) []string
 		runner func(worker string) tmux.Runner
 	}{
-		{name: "continue", args: func(_, w string) []string { return []string{"continue", w} }},
+		{name: "continue", args: func(_, w string) []string { return []string{"session", "continue", w} }},
 		{name: "send", args: func(_, w string) []string { return []string{"send", w, "hello"} }, runner: func(w string) tmux.Runner { return newSendCaptureRunner(w) }},
-		{name: "delete", args: func(m, _ string) []string { return []string{"delete", m} }},
-		{name: "tui", args: func(_, w string) []string { return []string{"tui", w} }},
-		{name: "headless", args: func(_, w string) []string { return []string{"headless", w} }},
-		{name: "spawn", args: func(m, _ string) []string { return []string{"spawn", m, "late", "--prompt", "go"} }},
+		{name: "delete", args: func(m, _ string) []string { return []string{"session", "delete", m} }},
+		{name: "tui", args: func(_, w string) []string { return []string{"worker", "tui", w} }},
+		{name: "headless", args: func(_, w string) []string { return []string{"worker", "headless", w} }},
+		{name: "spawn", args: func(m, _ string) []string {
+			return []string{"worker", "spawn", "--master", m, "late", "--prompt", "go"}
+		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			store := setupStore(t)
@@ -78,8 +80,8 @@ func TestGatedCommandStartsDaemonForPendingHandoff(t *testing.T) {
 			if !errors.Is(err, state.ErrHandoffInProgress) {
 				t.Fatalf("error = %v, want a handoff refusal", err)
 			}
-			if !strings.Contains(err.Error(), "qm handoff --status") {
-				t.Fatalf("error = %q, want it to name qm handoff --status", err)
+			if !strings.Contains(err.Error(), "qm session handoff --status") {
+				t.Fatalf("error = %q, want it to name qm session handoff --status", err)
 			}
 			if *calls != 1 {
 				t.Fatalf("ensure called %d times, want 1", *calls)
@@ -94,10 +96,10 @@ func TestGatedCommandWithoutPendingHandoffLeavesDaemonAlone(t *testing.T) {
 	calls := stubHandoffEnsure(t)
 	createManifest(t, store, "qm-free", "free", t.TempDir(), "master")
 
-	if _, err := runCmdErr(t, store, allPassRunner(), "continue", "qm-missing"); err == nil || errors.Is(err, state.ErrHandoffInProgress) {
+	if _, err := runCmdErr(t, store, allPassRunner(), "session", "continue", "qm-missing"); err == nil || errors.Is(err, state.ErrHandoffInProgress) {
 		t.Fatalf("continue missing session = %v, want a plain error", err)
 	}
-	if _, err := runCmdErr(t, store, allPassRunner(), "delete", "qm-free"); err != nil {
+	if _, err := runCmdErr(t, store, allPassRunner(), "session", "delete", "qm-free"); err != nil {
 		t.Fatalf("delete free session: %v", err)
 	}
 	if *calls != 0 {

@@ -250,11 +250,11 @@ func TestSessionsJSON_GracefullyHandlesNoStateJSON(t *testing.T) {
 	}
 }
 
-func runSessionsJSON(t *testing.T, store *state.Store, runner tmux.Runner) []sessionsJSONRow {
+func runSessionsJSON(t *testing.T, store *state.Store, runner tmux.Runner) []sessionLsRow {
 	t.Helper()
 
-	out := runCmd(t, store, runner, "sessions")
-	var rows []sessionsJSONRow
+	out := runCmd(t, store, runner, "session", "ls", "--live")
+	var rows []sessionLsRow
 	if err := json.Unmarshal([]byte(out), &rows); err != nil {
 		t.Fatalf("unmarshal sessions json: %v\noutput: %s", err, out)
 	}

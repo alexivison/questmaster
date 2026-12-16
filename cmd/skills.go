@@ -11,7 +11,7 @@ import (
 func newSkillsCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "skills",
-		Short: "Manage bundled Questmaster agent skills",
+		Short: "Skills are agent skill files Questmaster bundles: install, status, uninstall",
 	}
 	root.AddCommand(newSkillsInstallCmd(), newSkillsStatusCmd(), newSkillsUninstallCmd())
 	return root

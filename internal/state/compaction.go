@@ -22,7 +22,7 @@ func CompactTrigger(reason string) string {
 }
 
 // Compacting says an agent is compacting its context now: the overlay a tracker
-// row, `questmaster status` and `questmaster workers` carry beside the pane's
+// row, `questmaster session status` and `questmaster worker ls` carry beside the pane's
 // State, which a compaction leaves alone. It is omitted when the agent is not
 // compacting.
 type Compacting struct {

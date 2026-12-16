@@ -14,7 +14,7 @@ type sessionAgentFlags struct {
 }
 
 func (f *sessionAgentFlags) AddFlags(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&f.Agent, "agent", "", "agent harness to use (run `qm agent query names` to see enabled agents)")
+	cmd.Flags().StringVar(&f.Agent, "agent", "", "agent harness to use (questmaster agent ls lists the enabled ones)")
 	cmd.Flags().StringVar(&f.ResumeAgent, "resume-agent", "", "resume the session agent from this ID")
 }
 
@@ -22,9 +22,9 @@ func validateShellSessionFlags(cmd *cobra.Command, enabled bool) error {
 	if !enabled {
 		return nil
 	}
-	for _, name := range []string{"master-id", "prompt", "prompt-file", "agent", "resume-agent", "model", "reasoning-effort", "class"} {
+	for _, name := range []string{"prompt", "prompt-file", "agent", "resume-agent", "model", "reasoning-effort", "class"} {
 		if cmd.Flags().Changed(name) {
-			return fmt.Errorf("start --shell: shell sessions cannot take a master/worker role, prompt, agent flag, or class")
+			return fmt.Errorf("session new --shell: shell sessions cannot take a prompt, agent flag, model, or class")
 		}
 	}
 	return nil

@@ -47,4 +47,4 @@ before changing a read cursor or drawing conclusions from an alert.
 3. If no relevant event is recorded, run
    `questmaster pr refresh <ref> --session <session-id>` and inspect its host result.
    If the watch is absent, verify the session with
-   `questmaster status <session-id>` before assuming the PR has no activity.
+   `questmaster session status <session-id>` before assuming the PR has no activity.

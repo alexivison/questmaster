@@ -3,7 +3,6 @@ package cmd
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -49,14 +48,11 @@ func TestUnlabelledManifestDoesNotBreakAggregates(t *testing.T) {
 				var out bytes.Buffer
 				cmd := NewRootCmd(WithDeps(store, client), WithTmuxRouter(router))
 				cmd.SetOut(&out)
-				cmd.SetArgs([]string{"list"})
+				cmd.SetArgs([]string{"session", "ls"})
 				if err := cmd.Execute(); err != nil {
 					t.Fatal(err)
 				}
-				var got listJSONOutput
-				if err := json.Unmarshal(out.Bytes(), &got); err != nil {
-					t.Fatal(err)
-				}
+				got := decodeListOutput(t, out.String())
 				if len(got.Active) != 1 || got.Active[0].SessionID != "qm-labelled" || len(got.Resumable) != 1 || got.Resumable[0].SessionID != "qm-unlabelled" || got.Resumable[0].Live {
 					t.Fatalf("list=%+v", got)
 				}
@@ -119,7 +115,7 @@ func TestUnlabelledActionsRequireBackfill(t *testing.T) {
 				client := tmux.NewClient(auditRunner(func(context.Context, ...string) (string, error) { return "", nil }))
 				router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": client}, func() string { return "questmaster" }, nil)
 				cmd := NewRootCmd(WithDeps(store, client), WithTmuxRouter(router))
-				cmd.SetArgs([]string{action, "qm-old"})
+				cmd.SetArgs([]string{"session", action, "qm-old"})
 				if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "qm tmux audit --backfill") {
 					t.Fatalf("%s error=%v", action, err)
 				}

@@ -252,7 +252,7 @@ func (j *IdleReturnJob) forgetOthers(live map[string]bool) {
 // Only a recorded mode counts: a worker launched before modes existed records none,
 // so it is a TUI nobody chose to make headless, and the job leaves it alone until a
 // Continue or restart records its mode (buildSavedLaunch). A manual
-// `questmaster headless` still works on one, since the user asked for it.
+// `questmaster worker headless` still works on one, since the user asked for it.
 func returnCandidate(m state.Manifest) bool {
 	return m.RecordedAgentMode() == state.ModeTUI && m.AgentSessionType() == "worker" &&
 		agent.IsBuiltin(m.AgentName()) && agent.SpecOf(m.AgentName()).Runtime.Headless

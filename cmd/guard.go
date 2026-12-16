@@ -71,7 +71,7 @@ func runGuardCheck(agent, session string, in io.Reader, out, stderr io.Writer) {
 func newGuardCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "guard",
-		Short: "Review and decide a worker's blocked actions",
+		Short: "The guard blocks risky worker actions until the master approves: list, approve, deny",
 		Long: `The worker guard blocks a few actions that destroy work or leak secrets:
 force pushes, hard resets, branch deletes, history rewrites on the default
 branch, deletes outside the worker's worktree, process kills by name, and
@@ -93,9 +93,10 @@ it is not a security boundary.`,
 func newGuardCheckCmd() *cobra.Command {
 	var agent, session string
 	cmd := &cobra.Command{
-		Use:   "check --agent claude|codex|pi",
-		Short: "Check one tool call from a harness hook (reads the hook JSON on stdin)",
-		Args:  cobra.NoArgs,
+		Use:    "check --agent claude|codex|pi",
+		Hidden: true,
+		Short:  "Check one tool call from a harness hook (reads the hook JSON on stdin)",
+		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			switch agent {
 			case guard.HarnessClaude, guard.HarnessCodex, guard.HarnessPi:
@@ -152,9 +153,10 @@ func guardWorker(store *state.Store, id string) (state.Manifest, error) {
 
 func newGuardListCmd(store *state.Store) *cobra.Command {
 	return &cobra.Command{
-		Use:   "list <worker-id>",
-		Short: "Show a worker's pending and approved guard requests",
-		Args:  cobra.ExactArgs(1),
+		Use:     "list <worker-id>",
+		Aliases: []string{"ls"},
+		Short:   "Show a worker's pending and approved guard requests",
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if _, err := guardWorker(store, args[0]); err != nil {
 				return err

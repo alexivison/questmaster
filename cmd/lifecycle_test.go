@@ -111,7 +111,7 @@ func TestStartCmd_RejectsLegacyPrimaryFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = runCmdErr(t, store, allPassRunner(), "start", "--primary", "codex")
+	_, err = runCmdErr(t, store, allPassRunner(), "session", "new", "--primary", "codex")
 	if err == nil || !strings.Contains(err.Error(), "unknown flag: --primary") {
 		t.Fatalf("start --agent error = %v, want unknown flag", err)
 	}
@@ -123,7 +123,7 @@ func TestStartCmd_Basic(t *testing.T) {
 	writeAgentConfig(t, cwd)
 	prependStubQuestmasterToPath(t)
 
-	out := runCmd(t, store, allPassRunner(), "start", "--cwd", cwd, "test-title")
+	out := runCmd(t, store, allPassRunner(), "session", "new", "--cwd", cwd, "test-title")
 	var got struct {
 		SessionID string `json:"session_id"`
 		Cwd       string `json:"cwd"`
@@ -147,7 +147,7 @@ func TestStartCmd_JSONAndPromptFile(t *testing.T) {
 		t.Fatalf("write prompt file: %v", err)
 	}
 
-	out := runCmd(t, store, allPassRunner(), "start", "--cwd", cwd, "--prompt-file", promptPath, "json-title")
+	out := runCmd(t, store, allPassRunner(), "session", "new", "--cwd", cwd, "--prompt-file", promptPath, "json-title")
 
 	var got struct {
 		SessionID  string `json:"session_id"`
@@ -180,7 +180,7 @@ func TestStartCmd_RejectsPromptAndPromptFile(t *testing.T) {
 		t.Fatalf("write prompt file: %v", err)
 	}
 
-	_, err := runCmdErr(t, store, allPassRunner(), "start", "--cwd", cwd, "--prompt", "inline", "--prompt-file", promptPath)
+	_, err := runCmdErr(t, store, allPassRunner(), "session", "new", "--cwd", cwd, "--prompt", "inline", "--prompt-file", promptPath)
 	if err == nil || !strings.Contains(err.Error(), "only one of --prompt or --prompt-file") {
 		t.Fatalf("start with duplicate prompt sources error = %v", err)
 	}
@@ -191,7 +191,7 @@ func TestStartCmd_RejectsMissingCwd(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	writeAgentConfig(t, missing)
 
-	_, err := runCmdErr(t, store, allPassRunner(), "start", "--cwd", missing)
+	_, err := runCmdErr(t, store, allPassRunner(), "session", "new", "--cwd", missing)
 	if err == nil || !strings.Contains(err.Error(), "working directory does not exist") {
 		t.Fatalf("start with missing cwd error = %v", err)
 	}
@@ -203,7 +203,7 @@ func TestStartCmd_RejectsRemovedNoCompanionFlag(t *testing.T) {
 	writeAgentConfig(t, cwd)
 
 	_, err := runCmdErr(t, store, allPassRunner(),
-		"start", "--cwd", cwd, "--agent", "codex", "--no-companion", "solo",
+		"session", "new", "--cwd", cwd, "--agent", "codex", "--no-companion", "solo",
 	)
 	if err == nil {
 		t.Fatal("expected error for removed --no-companion flag")
@@ -219,7 +219,7 @@ func TestStartCmd_ShellFlagCreatesAgentlessSession(t *testing.T) {
 	store := setupStore(t)
 	cwd := t.TempDir()
 
-	out := runCmd(t, store, allPassRunner(), "start", "--cwd", cwd, "--shell", "plain")
+	out := runCmd(t, store, allPassRunner(), "session", "new", "--cwd", cwd, "--shell", "plain")
 	var got struct {
 		SessionID string `json:"session_id"`
 		Cwd       string `json:"cwd"`
@@ -244,20 +244,19 @@ func TestStartCmd_RejectsShellConflicts(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string][]string{
-		"worker":           {"start", "--shell", "--master-id", "qm-master"},
-		"prompt":           {"start", "--shell", "--prompt", "hello"},
-		"prompt-file":      {"start", "--shell", "--prompt-file", "-"},
-		"agent":            {"start", "--shell", "--agent", "codex"},
-		"resume-agent":     {"start", "--shell", "--resume-agent", "abc"},
-		"model":            {"start", "--shell", "--model", "gpt-5.6-sol"},
-		"reasoning-effort": {"start", "--shell", "--reasoning-effort", "ultra"},
+		"prompt":           {"session", "new", "--shell", "--prompt", "hello"},
+		"prompt-file":      {"session", "new", "--shell", "--prompt-file", "-"},
+		"agent":            {"session", "new", "--shell", "--agent", "codex"},
+		"resume-agent":     {"session", "new", "--shell", "--resume-agent", "abc"},
+		"model":            {"session", "new", "--shell", "--model", "gpt-5.6-sol"},
+		"reasoning-effort": {"session", "new", "--shell", "--reasoning-effort", "ultra"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			_, err := runCmdInputErr(t, setupStore(t), allPassRunner(), strings.NewReader("prompt"), args...)
-			if err == nil || !strings.Contains(err.Error(), "start --shell") {
-				t.Fatalf("start shell conflict error = %v, want start --shell guard", err)
+			if err == nil || !strings.Contains(err.Error(), "session new --shell") {
+				t.Fatalf("start shell conflict error = %v, want session new --shell guard", err)
 			}
 		})
 	}
@@ -285,7 +284,7 @@ func TestStartCmd_ModelAndReasoningEffortReachAgent(t *testing.T) {
 		}
 		return "", nil
 	}}
-	runCmd(t, store, runner, "start", "--cwd", cwd, "--agent", "codex", "--model", "gpt-6-luna", "--reasoning-effort", "max")
+	runCmd(t, store, runner, "session", "new", "--cwd", cwd, "--agent", "codex", "--model", "gpt-6-luna", "--reasoning-effort", "max")
 
 	launch := strings.Join(calls, "\n")
 	// tmux receives a short command that runs the staged launch script; the
@@ -303,7 +302,7 @@ func TestStartCmd_ModelAndReasoningEffortReachAgent(t *testing.T) {
 			t.Fatalf("start launch missing %q in:\n%s", want, launch)
 		}
 	}
-	if _, err := runCmdErr(t, store, runner, "start", "--cwd", cwd, "--agent", "codex", "--model", "gpt-6-luna", "--reasoning-effort", "minimal"); err == nil || !strings.Contains(err.Error(), "supported: low, medium, high, xhigh, max") {
+	if _, err := runCmdErr(t, store, runner, "session", "new", "--cwd", cwd, "--agent", "codex", "--model", "gpt-6-luna", "--reasoning-effort", "minimal"); err == nil || !strings.Contains(err.Error(), "supported: low, medium, high, xhigh, max") {
 		t.Fatalf("unsupported Codex effort = %v, want the cache-reported levels", err)
 	}
 }
@@ -311,7 +310,7 @@ func TestStartCmd_ModelAndReasoningEffortReachAgent(t *testing.T) {
 func TestStartCmdDoesNotExposeMasterFlag(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	for _, args := range [][]string{{"start", "--master"}, {"session", "new", "--master"}} {
+	for _, args := range [][]string{{"session", "new", "--master"}, {"session", "new", "--master-id", "qm-master"}} {
 		if _, err := runCmdErr(t, store, allPassRunner(), args...); err == nil || !strings.Contains(err.Error(), "unknown flag") {
 			t.Fatalf("command %v master flag error = %v, want unknown flag", args, err)
 		}
@@ -324,8 +323,9 @@ func TestSessionCommandsDoNotExposeCompanionFlag(t *testing.T) {
 	root := NewRootCmd(
 		WithDeps(setupStore(t), tmux.NewClient(allPassRunner())),
 	)
-	for _, name := range []string{"start", "spawn", "continue"} {
-		cmd, _, err := root.Find([]string{name})
+	for _, path := range [][]string{{"session", "new"}, {"worker", "spawn"}, {"session", "continue"}} {
+		name := strings.Join(path, " ")
+		cmd, _, err := root.Find(path)
 		if err != nil {
 			t.Fatalf("find %s: %v", name, err)
 		}
@@ -341,7 +341,7 @@ func TestStartCmd_MasterUsesAgentOnly(t *testing.T) {
 	writeAgentConfig(t, cwd)
 	prependStubQuestmasterToPath(t)
 
-	runCmd(t, store, allPassRunner(), "start", "--cwd", cwd, "--agent", "codex", "orchestrator")
+	runCmd(t, store, allPassRunner(), "session", "new", "--cwd", cwd, "--agent", "codex", "orchestrator")
 
 	m := readOnlyNewManifest(t, store)
 	if len(m.Agents) != 1 {
@@ -363,7 +363,7 @@ func TestStartCmd_ColorFlagPersistsMetadata(t *testing.T) {
 	prependStubQuestmasterToPath(t)
 
 	out := runCmd(t, store, allPassRunner(),
-		"start",
+		"session", "new",
 		"--cwd", cwd,
 		"--color", "violet",
 		"native modal",
@@ -400,7 +400,7 @@ func TestContinueCmd_AlreadyRunning(t *testing.T) {
 	writeAgentConfig(t, cwd)
 	createManifest(t, store, "qm-alive", "alive", cwd, "regular")
 
-	out := runCmd(t, store, hasSessionRunner("qm-alive"), "continue", "qm-alive")
+	out := runCmd(t, store, hasSessionRunner("qm-alive"), "session", "continue", "qm-alive")
 	var got struct {
 		SessionID string `json:"session_id"`
 		Reattach  bool   `json:"reattach"`
@@ -419,7 +419,7 @@ func TestContinueCmd_JSON(t *testing.T) {
 	writeAgentConfig(t, cwd)
 	createManifest(t, store, "qm-alive", "alive", cwd, "regular")
 
-	out := runCmd(t, store, hasSessionRunner("qm-alive"), "continue", "qm-alive")
+	out := runCmd(t, store, hasSessionRunner("qm-alive"), "session", "continue", "qm-alive")
 
 	var got struct {
 		SessionID string `json:"session_id"`
@@ -438,7 +438,7 @@ func TestContinueCmd_MissingManifest(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
 
-	_, err := runCmdErr(t, store, allPassRunner(), "continue", "qm-ghost")
+	_, err := runCmdErr(t, store, allPassRunner(), "session", "continue", "qm-ghost")
 	if err == nil {
 		t.Fatal("expected error for missing manifest")
 	}
@@ -453,7 +453,7 @@ func TestDeleteCmd_Basic(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-del", "deleteme", t.TempDir(), "regular")
 
-	out := runCmd(t, store, hasSessionRunner("qm-del"), "delete", "qm-del")
+	out := runCmd(t, store, hasSessionRunner("qm-del"), "session", "delete", "qm-del")
 	var got struct {
 		SessionID string `json:"session_id"`
 		Deleted   bool   `json:"deleted"`
@@ -475,7 +475,7 @@ func TestDeleteCmd_JSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := runCmd(t, store, hasSessionRunner("qm-del"), "delete", "qm-del")
+	out := runCmd(t, store, hasSessionRunner("qm-del"), "session", "delete", "qm-del")
 
 	var got struct {
 		SessionID      string `json:"session_id"`
@@ -493,7 +493,7 @@ func TestDeleteCmd_JSON(t *testing.T) {
 func TestDeleteCmd_NoArgs(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	_, err := runCmdErr(t, store, allPassRunner(), "delete")
+	_, err := runCmdErr(t, store, allPassRunner(), "session", "delete")
 	if err == nil {
 		t.Fatal("expected error with no args")
 	}
@@ -523,7 +523,7 @@ func TestSpawnCmd_Basic(t *testing.T) {
 	prependStubQuestmasterToPath(t)
 	createManifest(t, store, "qm-master", "orch", cwd, "master")
 
-	out := runCmd(t, store, allPassRunner(), "spawn", "qm-master", "worker-title")
+	out := runCmd(t, store, allPassRunner(), "worker", "spawn", "--master", "qm-master", "worker-title")
 	var got struct {
 		SessionID string `json:"session_id"`
 		MasterID  string `json:"master_id"`
@@ -541,7 +541,7 @@ func TestSpawnCmd_RejectsWorkerTitleOverRuneLimit(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
 	createManifest(t, store, "qm-master", "orch", t.TempDir(), "master")
-	_, err := runCmdErr(t, store, allPassRunner(), "spawn", "qm-master", strings.Repeat("界", 17))
+	_, err := runCmdErr(t, store, allPassRunner(), "worker", "spawn", "--master", "qm-master", strings.Repeat("界", 17))
 	if err == nil || !strings.Contains(err.Error(), "worker title") {
 		t.Fatalf("spawn error = %v, want worker title validation", err)
 	}
@@ -551,7 +551,7 @@ func TestSpawnCmd_RequiresWorkerTitle(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
 	createManifest(t, store, "qm-master", "orch", t.TempDir(), "master")
-	_, err := runCmdErr(t, store, allPassRunner(), "spawn", "qm-master", "")
+	_, err := runCmdErr(t, store, allPassRunner(), "worker", "spawn", "--master", "qm-master", "")
 	if err == nil || !strings.Contains(err.Error(), "worker title is required") {
 		t.Fatalf("spawn error = %v, want explicit worker title validation", err)
 	}
@@ -564,7 +564,7 @@ func TestSpawnCmd_JSONAndPromptFileStdin(t *testing.T) {
 	prependStubQuestmasterToPath(t)
 	createManifest(t, store, "qm-master", "orch", cwd, "master")
 
-	out := runCmdInput(t, store, allPassRunner(), strings.NewReader("from stdin prompt"), "spawn", "qm-master", "worker-title", "--prompt-file", "-")
+	out := runCmdInput(t, store, allPassRunner(), strings.NewReader("from stdin prompt"), "worker", "spawn", "--master", "qm-master", "worker-title", "--prompt-file", "-")
 
 	var got struct {
 		SessionID  string `json:"session_id"`
@@ -596,7 +596,7 @@ func TestSpawnCmd_PromptSetsInitialPrompt(t *testing.T) {
 	createManifest(t, store, "qm-master", "orch", cwd, "master")
 
 	task := "inspect the worker startup flow"
-	out := runCmd(t, store, allPassRunner(), "spawn", "--prompt", task, "qm-master", "worker-title")
+	out := runCmd(t, store, allPassRunner(), "worker", "spawn", "--prompt", task, "--master", "qm-master", "worker-title")
 
 	m := readOnlyNewManifest(t, store, "qm-master")
 	if got := m.ExtraString("initial_prompt"); got != task {
@@ -622,11 +622,11 @@ func TestSpawnCmd_ResumeAgentUsesResolvedRole(t *testing.T) {
 	createManifest(t, store, "qm-master", "orch", cwd, "master")
 
 	runCmd(t, store, allPassRunner(),
-		"spawn",
+		"worker", "spawn",
 		"--cwd", cwd,
 		"--agent", "codex",
 		"--resume-agent", "codex-thread",
-		"qm-master",
+		"--master", "qm-master",
 		"worker-title",
 	)
 
@@ -655,8 +655,8 @@ func TestSpawnCmd_Chrome(t *testing.T) {
 			prependStubQuestmasterToPath(t)
 			createManifest(t, store, "qm-master", "orch", cwd, "master")
 
-			args := append([]string{"spawn", "--cwd", cwd}, tc.args...)
-			args = append(args, "qm-master", "worker-title")
+			args := append([]string{"worker", "spawn", "--cwd", cwd}, tc.args...)
+			args = append(args, "--master", "qm-master", "worker-title")
 			if tc.wantErr != "" {
 				if _, err := runCmdErr(t, store, allPassRunner(), args...); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("spawn %v err = %v, want %q", tc.args, err, tc.wantErr)
@@ -677,11 +677,13 @@ func TestSpawnCmd_Chrome(t *testing.T) {
 func TestSpawnCmd_NonMaster(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createManifest(t, store, "qm-regular", "regular", t.TempDir(), "regular")
+	if err := store.Create(state.Manifest{SessionID: "qm-regular", TmuxServer: "dev_previous", Cwd: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
 
-	_, err := runCmdErr(t, store, allPassRunner(), "spawn", "qm-regular")
-	if err == nil {
-		t.Fatal("expected error spawning from non-master")
+	_, err := runCmdErr(t, store, allPassRunner(), "worker", "spawn", "--master", "qm-regular", "title")
+	if err == nil || !strings.Contains(err.Error(), "is not a master") {
+		t.Fatalf("spawn from a shell session error = %v, want a not-a-master refusal", err)
 	}
 }
 
@@ -691,7 +693,7 @@ func TestResumeAgentFlag_RejectsRoleSyntax(t *testing.T) {
 	cwd := t.TempDir()
 	writeAgentConfig(t, cwd)
 	createManifest(t, store, "qm-master", "orch", cwd, "master")
-	_, err := runCmdErr(t, store, allPassRunner(), "spawn", "--resume-agent", "agent=abc123", "qm-master", "worker-title")
+	_, err := runCmdErr(t, store, allPassRunner(), "worker", "spawn", "--resume-agent", "agent=abc123", "--master", "qm-master", "worker-title")
 	if err == nil || !strings.Contains(err.Error(), "pass an ID without a role") {
 		t.Fatalf("role syntax error = %v, want an ID-only error", err)
 	}
@@ -702,7 +704,7 @@ func TestResumeAgentFlag_RejectsBlankID(t *testing.T) {
 	cwd := t.TempDir()
 	writeAgentConfig(t, cwd)
 	createManifest(t, store, "qm-master", "orch", cwd, "master")
-	_, err := runCmdErr(t, store, allPassRunner(), "spawn", "--resume-agent", "", "qm-master", "worker-title")
+	_, err := runCmdErr(t, store, allPassRunner(), "worker", "spawn", "--resume-agent", "", "--master", "qm-master", "worker-title")
 	if err == nil || !strings.Contains(err.Error(), "missing resume ID") {
 		t.Fatalf("blank resume ID error = %v, want missing ID", err)
 	}

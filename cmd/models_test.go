@@ -43,7 +43,7 @@ func TestModelsCmdJSONReportsRoleDefault(t *testing.T) {
 		t.Fatalf("seed role default: %v", err)
 	}
 
-	out := runCmd(t, store, runner, "models", "claude", "--role", "master")
+	out := runCmd(t, store, runner, "agent", "models", "claude", "--role", "master")
 
 	var got modelsuggest.Suggestions
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
@@ -82,7 +82,7 @@ func TestModelsCmdTextAndRecents(t *testing.T) {
 		t.Fatalf("seed role default: %v", err)
 	}
 
-	out := runCmd(t, store, runner, "models", "codex", "--text")
+	out := runCmd(t, store, runner, "agent", "models", "codex", "--text")
 	if !strings.Contains(out, "codex (master)") {
 		t.Errorf("text output missing the header:\n%s", out)
 	}
@@ -99,7 +99,7 @@ func TestModelsCmdRequiresAnAgent(t *testing.T) {
 	store := setupStore(t)
 	runner := idleRunner()
 
-	if _, err := runCmdErr(t, store, runner, "models"); err == nil {
+	if _, err := runCmdErr(t, store, runner, "agent", "models"); err == nil {
 		t.Fatal("expected an error naming the available agents")
 	}
 }
@@ -109,7 +109,7 @@ func TestModelsCmdHintListsOnlyEnabledAgents(t *testing.T) {
 	if err := state.NewAgentAvailabilityStore(store.Root()).Set("codex", false); err != nil {
 		t.Fatalf("disable codex: %v", err)
 	}
-	_, err := runCmdErr(t, store, idleRunner(), "models")
+	_, err := runCmdErr(t, store, idleRunner(), "agent", "models")
 	if err == nil || !strings.Contains(err.Error(), "claude, pi") || strings.Contains(err.Error(), "codex") {
 		t.Fatalf("models hint error = %v, want enabled agents only", err)
 	}
@@ -123,7 +123,7 @@ func TestModelsCmdWithAllAgentsDisabledExplainsRecovery(t *testing.T) {
 			t.Fatalf("disable %s: %v", name, err)
 		}
 	}
-	_, err := runCmdErr(t, store, idleRunner(), "models")
+	_, err := runCmdErr(t, store, idleRunner(), "agent", "models")
 	if err == nil || !strings.Contains(err.Error(), "no agents are enabled") || !strings.Contains(err.Error(), "Settings") {
 		t.Fatalf("bare models with all agents disabled = %v, want recovery guidance", err)
 	}
@@ -134,7 +134,7 @@ func TestModelsCmdRejectsDisabledAgentBeforeSuggestions(t *testing.T) {
 	if err := state.NewAgentAvailabilityStore(store.Root()).Set("codex", false); err != nil {
 		t.Fatalf("disable codex: %v", err)
 	}
-	_, err := runCmdErr(t, store, idleRunner(), "models", "codex")
+	_, err := runCmdErr(t, store, idleRunner(), "agent", "models", "codex")
 	if err == nil || !strings.Contains(err.Error(), `agent "codex" is disabled`) {
 		t.Fatalf("models for disabled codex = %v, want disabled error", err)
 	}
@@ -152,7 +152,7 @@ func TestModelsCmdRejectsUnsupportedAgentWithSavedDefaults(t *testing.T) {
 		if err := availability.Set(name, enabled); err != nil {
 			t.Fatal(err)
 		}
-		_, err := runCmdErr(t, store, idleRunner(), "models", name, "--role", "worker")
+		_, err := runCmdErr(t, store, idleRunner(), "agent", "models", name, "--role", "worker")
 		if err == nil || !strings.Contains(err.Error(), "unknown agent") {
 			t.Fatalf("models for unsupported agent with enabled=%t: %v, want unknown agent", enabled, err)
 		}
@@ -172,7 +172,7 @@ func TestModelsCmdDoesNotProbeDisabledHarness(t *testing.T) {
 		t.Fatalf("write Pi fixture: %v", err)
 	}
 	t.Setenv("PI_BIN", binary)
-	_, err := runCmdErr(t, store, idleRunner(), "models", "pi")
+	_, err := runCmdErr(t, store, idleRunner(), "agent", "models", "pi")
 	if err == nil || !strings.Contains(err.Error(), "disabled") {
 		t.Fatalf("models for disabled Pi = %v, want disabled error", err)
 	}
@@ -187,7 +187,7 @@ func TestModelsCmdRejectsInvalidRole(t *testing.T) {
 	runner := idleRunner()
 
 	for _, role := range []string{"wrker", "standalone", "agent"} {
-		if _, err := runCmdErr(t, store, runner, "models", "claude", "--role", role); err == nil {
+		if _, err := runCmdErr(t, store, runner, "agent", "models", "claude", "--role", role); err == nil {
 			t.Fatalf("expected an error for invalid --role %q", role)
 		}
 	}
@@ -214,7 +214,7 @@ MODELS
 	}
 	t.Cleanup(func() { modelsCatalogFetch = nil })
 	for _, role := range []string{"master", "worker"} {
-		out := runCmd(t, store, idleRunner(), "models", "pi", "--role", role, "--query", "claude", "--refresh")
+		out := runCmd(t, store, idleRunner(), "agent", "models", "pi", "--role", role, "--query", "claude", "--refresh")
 		var got modelsuggest.Suggestions
 		if err := json.Unmarshal([]byte(out), &got); err != nil {
 			t.Fatal(err)
@@ -262,17 +262,17 @@ func TestModelsCmdRefreshForcesRefetchPastFreshCache(t *testing.T) {
 	}
 	t.Cleanup(func() { modelsCatalogFetch = nil })
 
-	runCmd(t, store, runner, "models", "claude")
+	runCmd(t, store, runner, "agent", "models", "claude")
 	if calls != 1 {
 		t.Fatalf("fetch calls after first run = %d, want 1", calls)
 	}
 
-	runCmd(t, store, runner, "models", "claude")
+	runCmd(t, store, runner, "agent", "models", "claude")
 	if calls != 1 {
 		t.Fatalf("fetch calls after a second run with no --refresh = %d, want 1 (cache still fresh)", calls)
 	}
 
-	runCmd(t, store, runner, "models", "claude", "--refresh")
+	runCmd(t, store, runner, "agent", "models", "claude", "--refresh")
 	if calls != 2 {
 		t.Fatalf("fetch calls after --refresh = %d, want 2 (refresh bypasses the fresh cache)", calls)
 	}

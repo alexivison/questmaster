@@ -14,21 +14,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newStateCmd(store *state.Store) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "state",
-		Short: "Inspect hook state files",
-	}
-	cmd.AddCommand(newStateLogCmd(store))
-	return cmd
-}
-
-func newStateLogCmd(store *state.Store) *cobra.Command {
+func newSessionEventsCmd(store *state.Store) *cobra.Command {
 	var follow bool
 
 	cmd := &cobra.Command{
-		Use:   "log <session-id>",
-		Short: "Print a session's hook state event log",
+		Use:   "events <session-id>",
+		Short: "Print a session's hook state event log (-f to follow)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runStateLog(cmd.Context(), cmd.OutOrStdout(), store, args[0], follow)

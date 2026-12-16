@@ -41,7 +41,7 @@ own identity, socket and shims; it does not replace the installed build. The
 label override is validated at daemon start, carried into the daemon's
 environment and identity, and passed to managed dev panes so CLI spawns stay
 on the same label. A build that
-predates two-server routing must not run `prune` while named sessions exist.
+predates two-server routing must not run `session prune` while named sessions exist.
 Commands run for or by a dev session must use `$QUESTMASTER_BIN` (or the dev shim directory first on
 `PATH`), never the installed `questmaster`/`qm`: an installed build that predates routing looks only on the
 default server and reports a dev session's master as not running. A shell that carries the real

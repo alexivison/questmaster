@@ -1,6 +1,6 @@
 # Worker-only handoff
 
-`questmaster handoff --workers --notes-file` hands off only the workers its notes name
+`questmaster session handoff --workers --notes-file` hands off only the workers its notes name
 (`Handoff.WorkersOnly`; `workers_only` in the record and in `--status`: additive, no
 `ServeProtocolVersion` bump). Each named worker keeps its session ID, cwd and PR watches
 and starts a fresh conversation from its note at an idle turn boundary, as in a full
@@ -39,13 +39,13 @@ not the master; `readHandoff` checks the record shape both ways.
 members (from the moment it is queued until it finishes). `Store.RequireNoHandoffFor(masterID,
 sessionID)` is the per-session gate, used for message delivery to a member, a member's own
 `send`/`report`/broadcast (`message.requireSenderFree`, since the recipient check does not
-see it), Continue, delete of a worker, `tui`, `headless`, and `Start` of a worker under the
+see it), Continue, delete of a worker, `worker tui`, `worker headless`, and `Start` of a worker under the
 master (held only by a full handoff). `Store.RequireNoHandoff(masterID)` stays the any-pending
 gate: queueing, and deleting a master, which cascades over its members.
 
 Only a running daemon's handoff job resolves a record, and after a reboot or `qm daemon stop`
-none may be running. So a refusal (`ErrHandoffInProgress`, whose text names `qm handoff --status`)
-that reaches `continue`, `delete`, `send`, `tui`, `headless` or `spawn` also calls the handoff
+none may be running. So a refusal (`ErrHandoffInProgress`, whose text names `qm session handoff --status`)
+that reaches `session continue`, `session delete`, `send`, `worker tui`, `worker headless` or `worker spawn` also calls the handoff
 daemon ensure (`ensureDaemonOnHandoffGate`, wrapped in `NewRootCmd`), best effort: the refusal
 is still returned, and a daemon that will not start is only noted on stderr. There is no cancel
 command; a record that does not decode stays until the job can read it.

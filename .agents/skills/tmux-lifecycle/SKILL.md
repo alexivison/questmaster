@@ -78,7 +78,7 @@ The always-needed tmux rules (name the server and the exact session on every cal
   `message.Service.Workers` prunes entries with neither a manifest nor a live
   session. Cascade reads only the master's list, so workers deregistered by
   older close hooks need one manual Continue each to restore membership.
-  What one `qm prune` run removes, and the daemon's automatic `session-prune` job: `references/prune.md`.
+  What one `qm session prune` run removes, and the daemon's automatic `session-prune` job: `references/prune.md`.
   The close handler rewrites its own manifest through `Store.Update` to signal
   the daemon's liveness watcher; runtime-directory removal alone is not watched.
   It removes the runtime directory only when no launcher holds its lock
@@ -135,9 +135,17 @@ The always-needed tmux rules (name the server and the exact session on every cal
   updated/live/already-set/failed counts,
   and keep it idempotent.
 
+## CLI command names
+
+The CLI tree is `send` plus the nouns `session`, `worker`, `quest`, `artifact`, `pr`, `guard`, `instructions`, `agent`,
+`project`, `hooks`, `skills`, `daemon`, `tmux` and `version`: every list verb is `ls` (alias `list`) and every master
+selector is `--master <id>`. Installed hook scripts, launchers, tmux hooks and the app call hidden commands by name, so
+those names are frozen: `hook`, `guard check`, `agent claude|codex|pi`, `tmux session-closed`, `daemon run|check-upgrade`
+and the `daemon` subcommands the app runs. A renamed command is a plain unknown-command error: no aliases, no pointers.
+
 ## Session handoff
 
-`questmaster handoff --notes-file` stages a master and its live workers under their existing session IDs. A daemon job waits for idle turn boundaries and rechecks membership and exact panes before replacing the master, then each worker. It keeps the old native resume IDs for recovery. A staged note for a stopped worker is used by the next Continue that launches that worker. Either Continue path (slow path or a dead-pane respawn, `qm tui` included) records the relaunch as any Continue does (mode, agent path, `last_resumed_at`, agent exit) but keeps the resume IDs `markHandoffLaunch` cleared. The note counts as submitted only once the pane was launched with it: `recordResume` writes the manifest extra `handoff_note_submitted` (the note's launch ID), and `continueHandoffNote` tests that, not `agent_launch_id`, so a Continue that failed after marking the launch ID leaves the note for the next one. `--workers` hands off only the named workers and leaves the master and the others running: `references/handoff-workers.md`.
+`questmaster session handoff --notes-file` stages a master and its live workers under their existing session IDs. A daemon job waits for idle turn boundaries and rechecks membership and exact panes before replacing the master, then each worker. It keeps the old native resume IDs for recovery. A staged note for a stopped worker is used by the next Continue that launches that worker. Either Continue path (slow path or a dead-pane respawn, `qm worker tui` included) records the relaunch as any Continue does (mode, agent path, `last_resumed_at`, agent exit) but keeps the resume IDs `markHandoffLaunch` cleared. The note counts as submitted only once the pane was launched with it: `recordResume` writes the manifest extra `handoff_note_submitted` (the note's launch ID), and `continueHandoffNote` tests that, not `agent_launch_id`, so a Continue that failed after marking the launch ID leaves the note for the next one. `--workers` hands off only the named workers and leaves the master and the others running: `references/handoff-workers.md`.
 
 The durable record under `handoffs/` holds sends while pending, for the whole group or only a worker-only handoff's members. The group handoff lock excludes a cutover from hook writes and message submission. Lifecycle operations take the master and then the worker lock before the handoff lock. A distinct launch ID in the manifest and in the pane environment rejects hooks from the previous process. The daemon waits for the outgoing pane process to exit before starting the replacement, then checks the first-turn hook and the new native ID. The session manifest, worker registry, PR watches, artifact links and Worker Log retain their Questmaster IDs across the pane process replacement.
 
@@ -180,7 +188,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   again to the TUI a jump execs, so every launch kind (spawn, Continue, restart, handoff,
   the jump of a stopped worker) reads the instructions exactly as a TUI worker
   does. Storage, prompt order and the wire: `references/instructions.md`. Masters, and so the class voice, are never headless.
-- **Claude in Chrome.** `questmaster spawn --chrome` (`SpawnOpts.Chrome`) records `agents[].chrome` and
+- **Claude in Chrome.** `questmaster worker spawn --chrome` (`SpawnOpts.Chrome`) records `agents[].chrome` and
   adds `--chrome` to Claude's session flags, so the headless `claude -p` (which ignores
   `claudeInChromeDefaultEnabled`) lists the `mcp__claude-in-chrome__*` tools and the TUI a jump execs
   keeps them. Continue, restart, handoff and both mode switches rebuild from the manifest (`buildSavedLaunch`),
@@ -192,7 +200,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   Continue, restart and handoff keep it: headless resumes with `-p --resume`, a TUI
   as a TUI; a worker with no mode restarts as a TUI and the relaunch records `tui`
   (the idle-return job skips it until then). A jump changes it to `tui`, and a TUI worker returns to `headless` by hand
-  (`qm headless`) or when the daemon finds it idle (see "Return to headless"). Each
+  (`qm worker headless`) or when the daemon finds it idle (see "Return to headless"). Each
   switch is a `mode` feed entry. `actual_model` and `actual_reasoning_effort` are the launcher's
   record from `system/init` (the model Claude reports; init reports no effort, so
   the `--effort` flag it was started with stands in). Every relaunch (Continue,
@@ -201,8 +209,8 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   worker that has taken no turn would otherwise read as having none; a TUI worker's
   row still shows what its headless run reported. The row carries `mode`, `model`,
   `reasoning_effort`, `requested_model` and `requested_reasoning_effort` (additive,
-  no protocol bump), and so do `questmaster status <id>` (top level) and each entry
-  of `questmaster workers` (`state.AgentRuntime`, from `Manifest.AgentRuntime`; each
+  no protocol bump), and so do `questmaster session status <id>` (top level) and each entry
+  of `questmaster worker ls` (`state.AgentRuntime`, from `Manifest.AgentRuntime`; each
   key is omitted when unknown).
 - **Control socket** `ctl.sock` in the runtime dir (0600, path at most 103 bytes):
   one newline-terminated JSON request per connection (up to 256 KiB, 5 s to send).
@@ -274,7 +282,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   lifecycle lock. `message` takes it around every send and re-reads the manifest
   once it holds it, so a message that waited out a switch sees the mode the switch
   left. Keystroke sends to a Claude TUI: `references/keystroke-send.md`.
-- **Jump to the TUI** (`qm tui <id>`, serve mutation `tui`, both `session.SwitchToTUI`)
+- **Jump to the TUI** (`qm worker tui <id>`, serve mutation `tui`, both `session.SwitchToTUI`)
   holds the lifecycle lock and the delivery lock for the whole switch: the launcher
   interrupts the turn in flight and the turns queued behind it, stops Claude, records
   `mode: tui`, seeds the row `starting` (a switching flag in the manifest keeps Claude's
@@ -290,7 +298,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   directly as a TUI, with no interrupt and no carry-on. The rules, the transcript check
   and the locks are in `references/headless-claude-jump.md`: read it before changing
   `SwitchToTUI`, `tuiArgs` or `waitForTUIInbox`.
-- **Return to headless** (`qm headless <id>`, serve mutation `headless`, both
+- **Return to headless** (`qm worker headless <id>`, serve mutation `headless`, both
   `session.SwitchToHeadless`; and the daemon's `tui-idle-return` job). The TUI worker is
   stopped and the same conversation resumes under the headless launcher in its pane, with
   the model and effort the TUI last ran with, under the lifecycle and then the delivery lock
@@ -319,7 +327,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   failed start) leaves the row `stopped` with the error and the same feed entry. A
   launcher whose launch the manifest no longer names writes nothing, and a newer hook
   event is not overwritten. The blocked alert for a headless worker names no dialog
-  and no pane, only `qm read`. Pi's own extension already records its failed turns.
+  and no pane, only `qm session read`. Pi's own extension already records its failed turns.
   A launcher stopped by a signal while a turn runs (its pane was closed) adds
   "Stopped: the worker's pane closed mid-turn" to the feed
   (`recordClosedMidTurn`, `Options.ClosedMidTurn` of all three launchers; Claude's
@@ -331,7 +339,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   starts nothing; `reattach` calls `clearHeadlessFailure`, which resets a `blocked`
   headless row to a fresh `starting` (`state.ResetBlockedAgent`; it folds to idle).
   A question the launcher holds (`launcher.QuestionHeld`) and a TUI row are left.
-- **`qm read`** never captures an agent session's pane: it renders the worker feed,
+- **`qm session read`** never captures an agent session's pane: it renders the worker feed,
   then Pi's recent lines or the latest activity (thinking included unless `--no-thinking`),
   and a stopped worker reads too (the feed is on disk). Plain terminals still capture, and
   need to be running.
@@ -341,7 +349,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
 ## Headless Pi workers
 
 A Pi worker's pane runs `qm agent pi` (hidden; `internal/piheadless`), which
-supervises `pi --mode rpc` with the TUI's flags. Mode, `ctl.sock`, `qm tui`, the
+supervises `pi --mode rpc` with the TUI's flags. Mode, `ctl.sock`, `qm worker tui`, the
 answer path and the empty pane are the Claude workers' (above). What differs (the
 conversation id, messaging through the extension's `pi.sock`, dialogs as questions,
 the jump's `clear_queue` and `abort`, the queued text and the extension's `pi-queued.json` card list it carries to the TUI, hooks
@@ -453,7 +461,7 @@ go; a TUI worker's supervisor keeps the immediate refusal. Logs go to
   sets the plate (`state.NoteThinking`). A master's is not recorded, and raw reasoning content
   never is. The setting, delta opt-in and writer are in `references/headless-codex-thinking.md`.
   Fixture-tested only; Codex cannot run live here until about 2027-01-01.
-- **Jump to the TUI** (`qm tui <id>`, the `tui` mutation, `session.SwitchToTUI`):
+- **Jump to the TUI** (`qm worker tui <id>`, the `tui` mutation, `session.SwitchToTUI`):
   a jump during startup stops it before its next step (a call already sent
   finishes, so what Codex accepted is known); one that finds startup failed is
   refused, since the launcher is exiting and no TUI would follow. The launcher then `turn/interrupt`s the

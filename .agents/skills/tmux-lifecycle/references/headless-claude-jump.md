@@ -1,6 +1,6 @@
 # Jump to the TUI (headless Claude)
 
-`qm tui <id>` and the serve mutation `tui` are both `session.SwitchToTUI`. It holds
+`qm worker tui <id>` and the serve mutation `tui` are both `session.SwitchToTUI`. It holds
 the lifecycle lock and the delivery lock for the whole switch. The launcher forgets
 its child's pid and stops Claude (an interrupt ends a turn in flight; a message queued
 behind it would start its own turn, so the launcher interrupts again for each one until

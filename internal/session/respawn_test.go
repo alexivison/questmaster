@@ -275,7 +275,7 @@ func TestContinueRefusesToRespawnADeadAgentWithoutAResumeID(t *testing.T) {
 	if err == nil {
 		t.Fatal("Continue succeeded for a dead agent with no resume ID; want the gated error")
 	}
-	for _, want := range []string{"exit 17", "no saved Claude resume ID", "questmaster delete " + result.SessionID} {
+	for _, want := range []string{"exit 17", "no saved Claude resume ID", "questmaster session delete " + result.SessionID} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("Continue error %q does not mention %q", err, want)
 		}
@@ -321,7 +321,7 @@ func TestContinueStoppedSessionWithAMissingCwdErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("Continue relaunched a session whose working directory is gone")
 	}
-	for _, want := range []string{gone, "mkdir -p", "questmaster delete " + id} {
+	for _, want := range []string{gone, "mkdir -p", "questmaster session delete " + id} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("Continue error %q does not mention %q", err, want)
 		}

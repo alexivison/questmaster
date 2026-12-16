@@ -20,7 +20,7 @@ func TestMasterPromptKeepsRoleFramingWithoutHarnessAdvice(t *testing.T) {
 func TestMasterPromptDescribesSpawnCWD(t *testing.T) {
 	got := masterPrompt
 	for _, want := range []string{
-		"questmaster spawn --cwd <worktree> <title>",
+		"questmaster worker spawn --cwd <worktree> <title>",
 		"16 Unicode characters (runes)",
 		"fixes the worker cwd at launch",
 		"Without --cwd",
@@ -66,7 +66,7 @@ func TestMasterSafetyRulesAreMechanicsNotInstructions(t *testing.T) {
 	for _, want := range []string{
 		"Do not have concurrent editing sessions share a worktree",
 		"do not edit a worker worktree while it runs",
-		"Do not pass `--model` or `--reasoning-effort` to spawn on your own judgment",
+		"Do not pass `--model` or `--reasoning-effort` to worker spawn on your own judgment",
 		"A user who names the model or effort themselves has already confirmed it",
 		"You own integration: check each worker result against its assignment before reporting it as complete",
 	} {
@@ -84,7 +84,7 @@ func TestMasterPromptWaitsForWorkerReportsWithoutPolling(t *testing.T) {
 		"Worker reports arrive as [WORKER:<worker-id>] messages",
 		"end your turn or do other independent work",
 		"Codex's sleep tool",
-		"repeated questmaster read",
+		"repeated questmaster session read",
 	} {
 		if !strings.Contains(masterPrompt, want) {
 			t.Fatalf("master prompt missing worker wait rule %q:\n%s", want, masterPrompt)
@@ -362,7 +362,7 @@ func TestSessionPromptsDescribeCommonGuide(t *testing.T) {
 			}
 		})
 	}
-	if strings.Contains(workerPrompt, "questmaster spawn") {
+	if strings.Contains(workerPrompt, "questmaster worker spawn") {
 		t.Fatal("worker prompt must not give nested worker-spawn instructions")
 	}
 }
@@ -405,7 +405,7 @@ func TestSessionPromptsDescribeArtifactRegistration(t *testing.T) {
 				"questmaster artifact add <artifact-id-or-path> --session qm-...",
 				"Questmaster artifact view",
 				"Artifacts are for the user",
-				"the spawn `--prompt-file`",
+				"`worker spawn --prompt-file`",
 				"questmaster send --message-file",
 				"refuse any other file type",
 				"Prefer an HTML page that shows an image",

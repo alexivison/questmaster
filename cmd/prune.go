@@ -24,7 +24,7 @@ func newPruneCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Rout
 
 	cmd := &cobra.Command{
 		Use:   "prune",
-		Short: "Remove stale session manifests and orphaned state and runtime directories",
+		Short: "Remove stale session manifests and orphaned state and runtime directories (\"prune auto\" sets the daemon's own)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if routerErr != nil {
 				return fmt.Errorf("tmux router: %w", routerErr)

@@ -15,7 +15,7 @@ import (
 )
 
 func newTmuxCmd(store *state.Store, router *tmuxroute.Router, routerErr error) *cobra.Command {
-	tmuxCmd := &cobra.Command{Use: "tmux", Short: "Inspect Questmaster tmux configuration"}
+	tmuxCmd := &cobra.Command{Use: "tmux", Short: "Questmaster runs on its own tmux server: audit, config, restart, routes"}
 	namedClient := func() (*tmux.Client, error) {
 		if routerErr != nil {
 			return nil, routerErr

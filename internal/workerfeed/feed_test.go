@@ -1041,7 +1041,7 @@ func TestModeEntries(t *testing.T) {
 		}
 	})
 
-	t.Run("it renders as a mode line for qm chat and qm read", func(t *testing.T) {
+	t.Run("it renders as a mode line for qm worker log and qm session read", func(t *testing.T) {
 		t.Parallel()
 		entries := []Entry{
 			{Timestamp: at, WorkerID: "qm-w1", WorkerTitle: "Worker", Kind: KindMode, Text: state.ModeTUI, Reason: ReasonJump},

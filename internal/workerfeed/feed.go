@@ -26,7 +26,7 @@ import (
 // never in state.jsonl, so a worker that thinks a lot cannot take bytes from the
 // first-load tail or the on-disk history of the entries around it. ReadSince and
 // ReadSinceWithVisibleWorkers do not read that file; ReadSinceWithThinking, which
-// the app opts into, and ReadHistory (so qm chat and qm read) do, and merge by
+// the app opts into, and ReadHistory (so qm worker log and qm session read) do, and merge by
 // time. A thinking block also makes the pane's latest line and moves its chat
 // timestamp, as a Claude thinking block does, in the same state write, so the app
 // pulls the feed when it lands. The caller redacts credentials first: the block is
@@ -53,7 +53,7 @@ const KindCompact = "compact"
 
 // Why a worker changed mode.
 const (
-	// ReasonJump is a switch to the TUI: qm tui, the tui mutation or the app.
+	// ReasonJump is a switch to the TUI: qm worker tui, the tui mutation or the app.
 	ReasonJump = "jump"
 	// ReasonManual is a switch back to headless that somebody asked for.
 	ReasonManual = "manual"

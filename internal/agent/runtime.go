@@ -295,7 +295,7 @@ func (r Runtime) waitForHeadlessInbox(ctx context.Context, msg InboxMessage) err
 func workerNotRunning(msg InboxMessage, reason string) error {
 	err := fmt.Errorf("%w: %s", ErrWorkerNotRunning, reason)
 	if id := msg.Manifest.SessionID; id != "" {
-		err = fmt.Errorf("%w; questmaster continue %s restarts it", err, id)
+		err = fmt.Errorf("%w; questmaster session continue %s restarts it", err, id)
 	}
 	return err
 }

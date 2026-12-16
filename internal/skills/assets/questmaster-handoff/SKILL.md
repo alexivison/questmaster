@@ -13,7 +13,7 @@ To refresh only some workers (a long-running one with a heavy context, say) and
 keep the master and the other workers running, use the worker-only form in
 step 3.
 
-1. Run `questmaster workers` to get the registered workers and their states.
+1. Run `questmaster worker ls` to get the registered workers and their states.
    Ask each live worker for its task, working directory, branch or changes,
    checks, and next step. Ask them to finish their current turn and pause
    after reporting. Use the Worker Log and worktrees to verify gaps in the
@@ -44,15 +44,15 @@ step 3.
    the fresh session loads them itself. Include a stopped worker when you have
    enough context to seed its next Continue. Keep the bundle in a private
    temporary file outside the worktree or pass it on stdin.
-3. Run `questmaster handoff --notes-file <file>` as your last action. Use
+3. Run `questmaster session handoff --notes-file <file>` as your last action. Use
    `--notes-file -` for stdin. On `queued`, tell the user the handoff has been
    queued and finish your turn so the daemon can start. Use
-   `questmaster handoff --status` to inspect a pending or completed handoff.
+   `questmaster session handoff --status` to inspect a pending or completed handoff.
    For a failed request, check the per-session errors before preparing a new
    bundle.
 
    To hand off only some workers, run
-   `questmaster handoff --workers --notes-file <file>` with notes for those
+   `questmaster session handoff --workers --notes-file <file>` with notes for those
    workers alone. A note for the master is refused, and workers left out are
    untouched. Each named worker keeps its session ID, working directory and PR
    watches. Only the named workers are held while the handoff is pending: you

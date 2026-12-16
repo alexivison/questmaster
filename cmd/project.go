@@ -7,19 +7,19 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newRepoCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
+func newProjectCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "repo",
-		Short: "Manage repository display metadata",
+		Use:   "project",
+		Short: "A project groups sessions, quests and artifacts: color",
 	}
-	cmd.AddCommand(newRepoColorCmd(store, router))
+	cmd.AddCommand(newProjectColorCmd(store, router))
 	return cmd
 }
 
-func newRepoColorCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
+func newProjectColorCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	return &cobra.Command{
 		Use:   "color <repo-identity> <color>",
-		Short: "Set or clear a repository display color",
+		Short: "Set or clear a project's display color",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			color, err := cleanDisplayColorArg(args[1])

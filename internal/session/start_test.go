@@ -475,8 +475,7 @@ func TestStart_ResolvesAgentFromInteractiveLoginShellPath(t *testing.T) {
 	}
 
 	result, err := svc.Start(t.Context(), StartOpts{
-		Cwd:     t.TempDir(),
-		FromApp: true,
+		Cwd: t.TempDir(),
 	})
 	if err != nil {
 		t.Fatalf("Start: %v", err)

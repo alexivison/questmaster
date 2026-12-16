@@ -37,7 +37,6 @@ type StartOpts struct {
 	Prompt      string
 	SystemBrief string
 	Detached    bool
-	FromApp     bool
 	// Model overrides the agent's model. Empty leaves the role
 	// default in place.
 	Model string
