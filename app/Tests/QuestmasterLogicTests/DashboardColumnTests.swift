@@ -12,7 +12,7 @@ struct DashboardColumnTests {
         escStepsBackFromTheViewerToTheListToThePaneThenLeaves()
         aVanishedArtifactSendsTheViewerBackToTheList()
         theStateIsKeptAcrossPageOpens()
-        shiftCommandLStopsAtTheListWhileTheColumnIsClosed()
+        shiftCommandLStopsAtTheListUnlessAnArtifactsPanelShows()
         closingTheColumnUnderTheKeysReturnsThemToTheList()
         theMessageFieldIsOnlyInTheDetailPane()
         theArtifactsListKeysMoveOpenAndAskForActions()
@@ -89,8 +89,8 @@ struct DashboardColumnTests {
         expect(nav.area == .detail && nav.column.viewerArtifactID == "a2", "an opened artifact gives the keys to the column")
         expect(nav.handle(esc) == .none && nav.column.route == .list, "Esc in the viewer steps back and does not leave")
         expect(nav.handle(esc) == .none && nav.column.showsDetail, "Esc in the list goes to the pane")
-        expect(nav.handle(esc) == .leave, "Esc in the pane leaves the page")
-        nav.focus(.sessions)
+        expect(nav.handle(esc) == .none && nav.area == .sessions, "Esc in the pane returns the keys to the list")
+        expect(nav.handle(esc) == .leave, "and Esc on the list leaves the page")
         nav.toggleArtifacts()
         expect(nav.handle(esc) == .leave, "Esc from the sessions list leaves the page even while the panel shows")
     }
@@ -115,11 +115,16 @@ struct DashboardColumnTests {
         expect(!nav.column.isOpen, "and a closed column stays closed")
     }
 
-    private static func shiftCommandLStopsAtTheListWhileTheColumnIsClosed() {
+    private static func shiftCommandLStopsAtTheListUnlessAnArtifactsPanelShows() {
         let nav = navigator()
         nav.moveArea(.right)
-        expect(nav.area == .detail, "with the column open ⇧⌘L moves into it")
+        expect(nav.area == .sessions, "with the detail pane showing ⇧⌘L does not move into it (decided 2026-12-16)")
+        nav.toggleArtifacts()
+        nav.moveArea(.right)
+        expect(nav.area == .detail && nav.column.showsArtifacts, "the Artifacts panel is still one stop right of the list")
         nav.moveArea(.left)
+        expect(nav.area == .sessions, "⇧⌘H goes back")
+        nav.toggleArtifacts()
         nav.toggleColumn()
         nav.moveArea(.right)
         expect(nav.area == .sessions, "closed, ⇧⌘L stops at the list")
@@ -128,18 +133,17 @@ struct DashboardColumnTests {
         nav.moveArea(.left)
         expect(nav.area != .detail, "⇧⌘H still goes left")
         nav.toggleColumn()
-        nav.moveArea(.right)
-        nav.moveArea(.right)
+        nav.focus(.detail)
         expect(nav.area == .detail, "reopened, it takes the keys again")
     }
 
     private static func closingTheColumnUnderTheKeysReturnsThemToTheList() {
         let nav = navigator()
-        nav.moveArea(.right)
+        nav.focus(.detail)
         nav.toggleColumn()
         expect(nav.area == .sessions && !nav.column.isOpen, "closing it with the keys in it hands them to the list")
         nav.toggleColumn()
-        nav.moveArea(.right)
+        nav.focus(.detail)
         nav.toggleArtifacts()
         expect(nav.area == .detail && nav.column.showsArtifacts, "switching its panel keeps the keys in it")
     }

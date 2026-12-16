@@ -338,7 +338,8 @@ public final class DashboardNavigator {
     }
 
     /// The terminal view's chords: ⇧⌘H and ⇧⌘L step the keys one area left or right (the sidebar, the sessions list, the right column's
-    /// panel that had them last), from anywhere on the page, and stay at the ends. They are the only way between areas. ⇧⌘K and ⇧⌘J are
+    /// Artifacts panel while it shows), from anywhere on the page, and stay at the ends. ⇧⌘L from the list does not enter the detail pane: that
+    /// takes `i`, `a` or `p` (decided 2026-12-16). They are the only way between areas. ⇧⌘K and ⇧⌘J are
     /// `moveMaster`'s. The sidebar is skipped while it has no stops. From an Attention row, going right selects that row's master first, so the
     /// list and the pane show it. Keys that come back to the list bring the cursor's group into view, so a cursor scrolled away meanwhile shows
     /// where they landed.
@@ -358,6 +359,11 @@ public final class DashboardNavigator {
                 land(on: id)
             }
             focus(.sessions)
+        case (.right, .sessions):
+            // The detail pane takes the keys only through `i`, `a` or `p` (decided 2026-12-16); an open Artifacts panel is still one stop right.
+            if column.showsArtifacts {
+                focus(columnPanel)
+            }
         case (.right, _): focus(columnPanel)
         case (.up, _), (.down, _): break
         }
@@ -514,8 +520,12 @@ public final class DashboardNavigator {
         }
         if Keymap.matches(press, .cancel) {
             keys.reset()
-            // In the Artifacts panel Esc steps back (the viewer to the list, the list to the detail pane); only then does it leave the page.
-            if area == .detail, column.stepBack() {
+            // In the Artifacts panel Esc steps back (the viewer to the list, the list to the detail pane); from the detail pane it
+            // returns the keys to the sessions list (decided 2026-12-16); only on the list does it leave the page.
+            if area == .detail {
+                if !column.stepBack() {
+                    leaveColumn()
+                }
                 return .none
             }
             return .leave
@@ -581,6 +591,14 @@ public final class DashboardNavigator {
         if Keymap.matches(press, .composeMessage) {
             return composeAction()
         }
+        if Keymap.matches(press, .focusArtifacts) {
+            focusPaneSection(artifacts: true)
+            return .none
+        }
+        if Keymap.matches(press, .focusPullRequests) {
+            focusPaneSection(artifacts: false)
+            return .none
+        }
         if Keymap.matches(press, .toggleFilterMenu) {
             keys.reset()
             return .toggleFilter
@@ -610,6 +628,11 @@ public final class DashboardNavigator {
             return cursorID.map(DashboardKeyAction.jump) ?? .none
         case .toggleMark?:
             showCursor()
+        case .page(let delta)?:
+            // The pane's Log scrolls from the list too (decided 2026-12-16).
+            scrollPane(.pages(Double(delta)))
+        case .halfPage(let delta)?:
+            scrollPane(.pages(Double(delta) / 2))
         case let command?:
             if let action = WorkerLogSessionAction(command), let id = cursorID {
                 return .sessionAction(action, id)
@@ -665,8 +688,16 @@ public final class DashboardNavigator {
         if Keymap.matches(press, .composeMessage) {
             return composeAction()
         }
+        if Keymap.matches(press, .focusArtifacts) {
+            focusPaneSection(artifacts: true)
+            return .none
+        }
+        if Keymap.matches(press, .focusPullRequests) {
+            focusPaneSection(artifacts: false)
+            return .none
+        }
         if Keymap.matches(press, .cycleLeft) || Keymap.matches(press, .cycleRight) {
-            // Back to the row is ⇧⌘H (`moveArea`).
+            // Back to the row is ⇧⌘H (`moveArea`) or Esc.
             keys.reset()
             return .none
         }
@@ -733,6 +764,27 @@ public final class DashboardNavigator {
             scrollSerial &+= 1
             paneReveal = DashboardPaneReveal(stop: stop, serial: scrollSerial)
         }
+    }
+
+    /// `a` and `p`, from the list or the pane: the keys go to the detail pane of the *shown* session (as `i` acts on it), with its cursor on the first stop of
+    /// the Artifacts section (its `+N` when it has one, else its first row) or of the Pull Requests section. Nothing happens when the section has no
+    /// stops, when the column does not show the pane, or when the pane is not yet built for the shown session.
+    private func focusPaneSection(artifacts: Bool) {
+        guard let shownID, column.showsDetail, paneStopsSession == shownID else {
+            return
+        }
+        let stop = paneStops.stops.first { stop in
+            switch stop {
+            case .pullRequest: return !artifacts
+            case .moreArtifacts, .artifact: return artifacts
+            case .compose: return false
+            }
+        }
+        guard let stop else {
+            return
+        }
+        focus(.detail)
+        setPaneCursor(stop)
     }
 
     /// Ctrl-F/B and Ctrl-D/U: the Log's own scroll view, whichever stop the cursor is on (the Log is no stop).

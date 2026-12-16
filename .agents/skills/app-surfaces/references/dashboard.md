@@ -78,6 +78,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | Return (keypad Enter) | jump to the cursor's row, as a double click does (`attachSession`); the pane need not show it |
   | | `f` | open or close the Action filter menu |
   | | `i` | put the keys in the message field of the *shown* session (also from the pane) |
+  | | `a` / `p` | put the keys in the pane, its cursor on the first stop of the *shown* session's Artifacts section (its `+N` when it has one, else its first row) / of its Pull Requests section (`focusPaneSection`; decided 2026-12-16, qst-1797393295). Nothing happens when that section has no stops, or the column shows the Artifacts panel or is closed. Also from the pane: jump the cursor to that section |
+  | | Ctrl-F/B, Ctrl-D/U | a page / half a page: the pane's Log scrolls, as in the pane (`logScroll`; decided 2026-12-16). Not in the sidebar. `d` alone is still delete |
   | | `e` / `E` | the Edit Session / Edit Repo sheet for the cursor's session (where the eyes are, not the pane's), a worker's too (the tracker's keys; decided 2026-12-10) |
   | | `d` | delete the cursor's session, after the tracker's confirmation |
   | | `y` | copy the cursor's session ID |
@@ -86,13 +88,15 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | Return (keypad Enter) | a pull request: open its page in the browser (as a click). An artifact row: open it in the Artifacts panel's viewer (as a click). The `+N`: open the panel on its list (as a click). The message field: put the keys in it (as `i`). The Log: nothing |
   | | Ctrl-F/B, Ctrl-D/U | a page / half a page: the pane's Log scrolls, whatever stop the cursor is on (`DashboardNavigator.logScroll`; decided 2026-12-16, qst-1797393295) |
   | | `i` | the message field; Esc returns the keys to the pane with its cursor on the field |
-  | | h, l | nothing (⇧⌘H goes back to the row) |
+  | | `a` / `p` | the cursor to the first stop of the Artifacts / Pull Requests section; nothing when it has none |
+  | | Esc | the keys back to the sessions list, the cursor where it was (not the page; decided 2026-12-16). Esc on the list leaves the page |
+  | | h, l | nothing (⇧⌘H, or Esc, goes back to the row) |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
   | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor (not the pane) to the next / previous master's row (`moveMaster`; stops at the ends; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
-  | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the right column (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list while the column is closed), as the terminal view's region chords step regions |
+  | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the right column's Artifacts panel (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list while the column is closed or shows the detail pane: **the pane takes the keys only through `i`, `a` or `p`**, decided 2026-12-16), as the terminal view's region chords step regions. ⇧⌘H from the pane still returns to the list |
   | | ⇧⌘A | the right column's Artifacts panel: open on it (a closed column opens), or back to the detail pane (`DashboardColumn.toggleArtifacts`) |
   | | ⇧⌘I | open or close the right column (`DashboardColumn.toggleOpen`; the page only, the terminal view ignores it) |
-  | | Esc | leave the page (an open filter menu closes first) |
+  | | Esc | on the list or the sidebar: leave the page (an open filter menu closes first; the sidebar clears its filters first). In the pane: back to the list |
   | Artifacts panel, list | j / k, `gg`, `G` | move the Artifacts cursor over the shown session's group's artifacts, wrapping |
   | | Return | open the artifact in the viewer |
   | | `o` / `y` / `Y` | open it in its external app / copy its ID / copy its path (the dock's keys) |
@@ -101,11 +105,11 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | `o` / `y` / `Y` / `r` | external app / copy ID / copy path / load again |
   | | Esc, `h` | back to the list |
 
-  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows are the same. *Between the three areas the keys move only with ⇧⌘H / ⇧⌘L*
+  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows are the same. *Between the three areas the keys move only with ⇧⌘H / ⇧⌘L (and into the detail pane by `i`, `a` and `p`, out of it by Esc)*
   (`moveArea`, decided 2026-12-10, as in the terminal view): h, l and the arrows never cross an area, and where they used to (l on a worker or a master with no workers, h on a master, h in the pane,
   l in the sidebar) they do nothing. *The list is a two-level tree* (decided
   2026-12-10): masters, and under each its workers. j/k walk the level the cursor is on; l steps into a group's workers, h steps back out to the master
-  (`DashboardNavigator.handleRows`, `move(by:)`); a click on a worker selects it and j/k then walk its group. Moving to the pane is only by ⇧⌘L: j and k never leave the list for it. A focused pane
+  (`DashboardNavigator.handleRows`, `move(by:)`); a click on a worker selects it and j/k then walk its group. The pane takes the keys only through `i`, `a` or `p` (decided 2026-12-16, the user's call: not ⇧⌘L); j and k never leave the list for it. A focused pane
   lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (`DashboardListView`, *Scrolling* below: the rows are a plain
   `VStack`'s own children, never a `LazyVStack`, whose estimate, place and item-phase cycle hung the main thread for minutes in a scroll on
   2026-12-08; `testDashboardListScrollsWithoutDrawingRowsAgain` keeps it so); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
@@ -319,7 +323,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   - *Open or closed.* The column button (`AppIcon.rightPanel`, raised while the column is open) and ⇧⌘I (`Keymap.Command.toggleRightColumn`, View menu "Toggle Right Column") toggle it;
     closed, the list takes its room (`DashboardPageGeometry.listWidth(pageWidth:sidebarShown:columnShown:)`: the column's 640 and its gap) and the sidebar shows from a narrower page
     (`DashboardSidebarVisibility.shows(pageWidth:columnShown:)`, 1080 narrower: the threshold leaves the list its `minListWidth`). The narrow-list rules are the list's own width's, so they hold
-    unchanged: the group's right column shows from `groupColumnMinListWidth` and every row's text keeps its floors. A closed column has no keys: ⇧⌘L stops at the list, `i` does nothing,
+    unchanged: the group's right column shows from `groupColumnMinListWidth` and every row's text keeps its floors. A closed column has no keys: ⇧⌘L stops at the list, `i`, `a` and `p` do nothing,
     and closing it under the keys hands them to the list. The filter dropdown's column drops its pane-wide stand-in.
   - *Motion* (decided 2026-12-14: the user asked for the terminal view's animations; Core `DashboardColumnMotion`, tested; App `DashboardColumnState`, `dashboardColumnMotion()`).
     The column comes and goes as the dock does when it shows and hides: it fades in (alpha 0 to 1) and slides in from the page's right edge over `standard` on the ease-out,
@@ -340,8 +344,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     (copy path and refresh in the viewer, **no back arrow** (decided 2026-12-15: the list it led to showed nothing); its X returns to the detail pane). It lists what the shown session's group registered, the pane's Artifacts section whole (`DashboardPaneArtifacts.listed`:
     a master's group, a worker's own, newest first, not capped at five), and follows the shown session to another one. A `+N` opens it on this list (below). A click on a row, or Return, opens the viewer in the panel; a click on a row of the
     pane's Artifacts section does the same and gives the panel the keys. The viewer keeps its artifact when the pane shows another session (as the dock's does) and falls back to the list when the artifact is gone from every session.
-    Esc in the panel steps back: viewer, then list, then the detail pane (`DashboardColumn.stepBack`); from the detail pane, or with the keys elsewhere, Esc leaves the page. ⇧⌘L / ⇧⌘H move into and out of
-    the panel as they do for the pane (the area is `.detail` whichever panel shows; its frame lifts while it has the keys). The viewer's scroll keys reach its web view or scroll view through `DashboardViewerScroller`.
+    Esc in the panel steps back: viewer, then list, then the detail pane (`DashboardColumn.stepBack`); from the detail pane Esc returns the keys to the list (decided 2026-12-16), and only on the list does it leave the page. ⇧⌘L / ⇧⌘H move into and out of
+    the open panel (⇧⌘L does not enter the detail pane, only an open Artifacts panel) (the area is `.detail` whichever panel shows; its frame lifts while it has the keys). The viewer's scroll keys reach its web view or scroll view through `DashboardViewerScroller`.
   - *Width* (decided 2026-12-15, the user's call). With the Artifacts panel's viewer showing an artifact (`DashboardColumn.viewerArtifactID`) the column is `DashboardPageGeometry.viewerColumnFraction` (45%) of the page wide, in
     whole points, never under the pane's 640 and back to 640 when the artifact closes (Esc, `h`, the panel switching away) (`DashboardPageGeometry.columnWidth(viewerOpen:pageWidth:)`, tested). The terminal
     view's artifact-viewer dock takes 30% of the window (`DockWidthPreference.viewerFraction`, the user's resize overriding it), which is under 640 on every window narrower than 2133, so it was not the rule. The width is also

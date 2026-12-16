@@ -204,8 +204,8 @@ struct DashboardShownSessionTests {
     private static func movingIntoThePaneChangesNothing() {
         let fixture = Fixture()
         fixture.press("j")
-        fixture.store.navigator.moveArea(.right)
-        expect(fixture.store.navigator.area == .detail && fixture.shown == "m1" && fixture.cursor == "m2", "⇧⌘L from the list into the pane changes neither the cursor nor what the pane shows")
+        fixture.store.navigator.focus(.detail)
+        expect(fixture.store.navigator.area == .detail && fixture.shown == "m1" && fixture.cursor == "m2", "entering the pane changes neither the cursor nor what the pane shows")
         fixture.store.navigator.moveArea(.left)
         expect(fixture.store.navigator.area == .sessions && fixture.cursor == "m2" && fixture.shown == "m1", "and back to the list leaves the cursor where it was")
     }

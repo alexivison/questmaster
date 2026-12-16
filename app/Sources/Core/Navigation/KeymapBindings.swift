@@ -44,6 +44,9 @@ extension Keymap {
         case toggleFilterMenu
         /// The Battle Report's message field: `i` puts the keys in it, as vim's insert does.
         case composeMessage
+        /// The Battle Report's detail pane: `a` puts the keys on its Artifacts section, `p` on its Pull Requests (decided 2026-12-16).
+        case focusArtifacts
+        case focusPullRequests
         /// The Worker Log's Full transcript switch: every line in full, or cut to its kind's compact limit.
         case toggleTranscript
 
@@ -125,6 +128,8 @@ extension Keymap {
         case .startQuest: return [.character("s")]
         case .toggleFilterMenu: return [.character("f")]
         case .composeMessage: return [.character("i")]
+        case .focusArtifacts: return [.character("a")]
+        case .focusPullRequests: return [.character("p")]
         case .toggleTranscript: return [.character("t")]
 
         case .focusLeft: return [.character("H", [.command])]
