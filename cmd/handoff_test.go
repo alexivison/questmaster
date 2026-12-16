@@ -84,7 +84,7 @@ func TestHandoffStatusRefusesQueueingFlags(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd := newHandoffCmd(store, nil, "", nil)
-			cmd.SetArgs(append([]string{"qm-master"}, flags...))
+			cmd.SetArgs(append([]string{"--master", "qm-master"}, flags...))
 			cmd.SetOut(&bytes.Buffer{})
 			cmd.SetErr(&bytes.Buffer{})
 			if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), "--status cannot be used with") {

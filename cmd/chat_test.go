@@ -42,7 +42,7 @@ func TestChatCommandHistoryAndRendering(t *testing.T) {
 
 	t.Run("JSON worker filter and pagination", func(t *testing.T) {
 		t.Parallel()
-		out := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--worker", "qm-w1", "--limit", "2")
+		out := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--worker", "qm-w1", "--limit", "2")
 		var page workerfeed.HistoryPage
 		if err := json.Unmarshal([]byte(out), &page); err != nil {
 			t.Fatal(err)
@@ -57,7 +57,7 @@ func TestChatCommandHistoryAndRendering(t *testing.T) {
 
 	t.Run("expanded text includes summaries", func(t *testing.T) {
 		t.Parallel()
-		out := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--worker", "qm-w1", "--expand")
+		out := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--worker", "qm-w1", "--expand")
 		if strings.Contains(out, "x2") || !strings.Contains(out, "Bash: go test ./...") {
 			t.Fatalf("expanded output = %q", out)
 		}
@@ -65,7 +65,7 @@ func TestChatCommandHistoryAndRendering(t *testing.T) {
 
 	t.Run("text keeps the full worker title", func(t *testing.T) {
 		t.Parallel()
-		out := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--worker", "qm-w1", "--text")
+		out := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--worker", "qm-w1", "--text")
 		if !strings.Contains(out, "chat-feed-backend: one") || strings.Contains(out, "chat-feed-backen:") {
 			t.Fatalf("text output truncated worker title: %q", out)
 		}
@@ -89,11 +89,11 @@ func TestChatTextAndBeforeKeepLateNarrationChronological(t *testing.T) {
 	appendChatEvent("action", "Read", base.Add(time.Second), time.Time{})
 	appendChatEvent("say", "Reading the README.", base.Add(2*time.Second), base)
 
-	all := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	all := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text")
 	if !strings.Contains(all, "Worker qm-w1: Reading the README.\n") || !strings.HasSuffix(all, "Worker qm-w1: Cast [Read]\n") {
 		t.Fatalf("chat --text output = %q", all)
 	}
-	first := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--limit", "1")
+	first := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--limit", "1")
 	var page workerfeed.HistoryPage
 	if err := json.Unmarshal([]byte(first), &page); err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestChatTextAndBeforeKeepLateNarrationChronological(t *testing.T) {
 	if len(page.Entries) != 1 || page.Entries[0].Kind != "action" || page.NextBefore == "" {
 		t.Fatalf("latest page = %#v", page)
 	}
-	older := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--before", page.NextBefore, "--text")
+	older := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--before", page.NextBefore, "--text")
 	if !strings.Contains(older, "Worker qm-w1: Reading the README.") || strings.Contains(older, "Cast [Read]") {
 		t.Fatalf("chat --before output = %q", older)
 	}
@@ -133,7 +133,7 @@ func TestChatBeforePagesLateEntriesByTimestamp(t *testing.T) {
 	var collected []workerfeed.Entry
 	before := ""
 	for pages := 0; pages < 8; pages++ {
-		args := []string{"chat", "qm-master", "--limit", "1"}
+		args := []string{"worker", "log", "--master", "qm-master", "--limit", "1"}
 		if before != "" {
 			args = append(args, "--before", before)
 		}
@@ -164,7 +164,7 @@ func TestChatBeforePagesLateEntriesByTimestamp(t *testing.T) {
 			t.Fatalf("chronological entry %d = %s %q, want %s %q; pages = %#v", i, got.Kind, got.Text, want[i].kind, want[i].text, collected)
 		}
 	}
-	text := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	text := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text")
 	wantOrder := []string{
 		"Worker qm-w1: Cast [Read]",
 		"Worker qm-w1: first",
@@ -196,7 +196,7 @@ func TestChatCommandReportsPartialWorkerFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	jsonOut := runCmd(t, store, &mockRunner{}, "chat", "qm-master")
+	jsonOut := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master")
 	var page workerfeed.HistoryPage
 	if err := json.Unmarshal([]byte(jsonOut), &page); err != nil {
 		t.Fatal(err)
@@ -205,11 +205,11 @@ func TestChatCommandReportsPartialWorkerFailure(t *testing.T) {
 		t.Fatalf("partial JSON page = %#v", page)
 	}
 
-	textOut := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	textOut := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text")
 	if !strings.Contains(textOut, "Worker qm-w2: [Error]") {
 		t.Fatalf("text output missing worker error: %q", textOut)
 	}
-	if _, err := runCmdErr(t, store, &mockRunner{}, "chat", "qm-master", "--worker", "qm-w2"); err == nil {
+	if _, err := runCmdErr(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--worker", "qm-w2"); err == nil {
 		t.Fatal("single-worker command succeeded despite unreadable log")
 	}
 }
@@ -225,7 +225,7 @@ func TestChatCommandUsesDiscoveredLegacyMaster(t *testing.T) {
 	if err != nil || id != "qm-master" {
 		t.Fatalf("discovered master = %q, %v", id, err)
 	}
-	out := runCmd(t, store, runner, "chat", id)
+	out := runCmd(t, store, runner, "worker", "log", "--master", id)
 	var page workerfeed.HistoryPage
 	if err := json.Unmarshal([]byte(out), &page); err != nil {
 		t.Fatal(err)
@@ -265,24 +265,24 @@ func TestChatCommandShowsThinkingUnlessAskedNotTo(t *testing.T) {
 		}
 	}
 
-	shown := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	shown := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text")
 	if !strings.Contains(shown, "[Thinking] the config may be stale") || !strings.Contains(shown, "Reading the config.") || !strings.Contains(shown, "Done.") {
 		t.Fatalf("default output = %q, want every entry, thinking included", shown)
 	}
 	var page workerfeed.HistoryPage
-	if err := json.Unmarshal([]byte(runCmd(t, store, &mockRunner{}, "chat", "qm-master")), &page); err != nil {
+	if err := json.Unmarshal([]byte(runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master")), &page); err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Entries) != 3 || page.Entries[1].Kind != workerfeed.KindThinking {
 		t.Fatalf("default JSON entries = %#v, want the thinking entry between the say and the message", page.Entries)
 	}
 
-	hidden := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text", "--no-thinking")
+	hidden := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text", "--no-thinking")
 	if strings.Contains(hidden, "stale") || !strings.Contains(hidden, "Reading the config.") || !strings.Contains(hidden, "Done.") {
 		t.Fatalf("--no-thinking output = %q, want the visible entries without the thinking", hidden)
 	}
 	page = workerfeed.HistoryPage{}
-	if err := json.Unmarshal([]byte(runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--no-thinking")), &page); err != nil {
+	if err := json.Unmarshal([]byte(runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--no-thinking")), &page); err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Entries) != 2 {
@@ -290,11 +290,11 @@ func TestChatCommandShowsThinkingUnlessAskedNotTo(t *testing.T) {
 	}
 
 	// The limit counts thinking when it is shown and not when it is hidden.
-	limited := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text", "--limit", "2")
+	limited := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text", "--limit", "2")
 	if strings.Contains(limited, "Reading the config.") || !strings.Contains(limited, "stale") {
 		t.Fatalf("--limit 2 output = %q, want the newest two entries: the thinking and the message", limited)
 	}
-	limitedHidden := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text", "--limit", "2", "--no-thinking")
+	limitedHidden := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text", "--limit", "2", "--no-thinking")
 	if strings.Contains(limitedHidden, "stale") || !strings.Contains(limitedHidden, "Reading the config.") {
 		t.Fatalf("--limit 2 --no-thinking output = %q, want the say and the message", limitedHidden)
 	}

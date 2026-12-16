@@ -26,7 +26,7 @@ var providerDefs = []providerDef{
 
 // specsByName indexes the built-in specs for capability lookups by the agent
 // name recorded in a session manifest. Unknown names resolve to the zero Spec,
-// which has no native messaging, hooks or headless mode (qm read renders an agent
+// which has no native messaging, hooks or headless mode (qm session read renders an agent
 // session's feed whatever its spec; only a plain terminal's pane is captured).
 var specsByName = buildSpecsByName()
 

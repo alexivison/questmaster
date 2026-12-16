@@ -72,5 +72,5 @@ func RequireLaunch(root, name string) error {
 	if allBuiltinsDisabled {
 		return fmt.Errorf("all agents are disabled. Enable at least one in Settings under Models and Reasoning.")
 	}
-	return fmt.Errorf("agent %q is disabled. To launch a session, re-enable it in Settings under Models and Reasoning or use --agent with an enabled agent from `qm agent query names`.", name)
+	return fmt.Errorf("agent %q is disabled. To launch a session, re-enable it in Settings under Models and Reasoning or use --agent with an enabled agent from `qm agent ls`.", name)
 }

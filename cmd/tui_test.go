@@ -18,7 +18,7 @@ func TestTUICmdIsIdempotentForATUIWorker(t *testing.T) {
 		t.Errorf("a TUI worker needs no tmux call, got %v", args)
 		return "", nil
 	}}
-	out := runCmd(t, store, runner, "tui", "qm-tui-worker")
+	out := runCmd(t, store, runner, "worker", "tui", "qm-tui-worker")
 	var result struct {
 		SessionID string `json:"session_id"`
 		Mode      string `json:"mode"`
@@ -41,13 +41,13 @@ func TestTUICmdRefusesPlainTerminalsAndUnknownSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := &mockRunner{fn: func(context.Context, ...string) (string, error) { return "", nil }}
-	if _, err := runCmdErr(t, store, runner, "tui", "qm-plain"); err == nil || !strings.Contains(err.Error(), "no agent") {
+	if _, err := runCmdErr(t, store, runner, "worker", "tui", "qm-plain"); err == nil || !strings.Contains(err.Error(), "no agent") {
 		t.Fatalf("plain terminal: err = %v", err)
 	}
-	if _, err := runCmdErr(t, store, runner, "tui", "qm-missing"); err == nil {
+	if _, err := runCmdErr(t, store, runner, "worker", "tui", "qm-missing"); err == nil {
 		t.Fatal("an unknown session was accepted")
 	}
-	if _, err := runCmdErr(t, store, runner, "tui"); err == nil {
+	if _, err := runCmdErr(t, store, runner, "worker", "tui"); err == nil {
 		t.Fatal("tui without a session was accepted")
 	}
 }
@@ -93,14 +93,14 @@ func TestHeadlessCmdRefusesWhatIsNotATUIWorker(t *testing.T) {
 		{"qm-headless-worker", "already headless"},
 		{"qm-plain", "no agent"},
 	} {
-		if _, err := runCmdErr(t, store, runner, "headless", tc.id); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := runCmdErr(t, store, runner, "worker", "headless", tc.id); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("headless %s: err = %v, want it to say %q", tc.id, err, tc.want)
 		}
 	}
-	if _, err := runCmdErr(t, store, runner, "headless", "qm-missing"); err == nil {
+	if _, err := runCmdErr(t, store, runner, "worker", "headless", "qm-missing"); err == nil {
 		t.Error("an unknown session was accepted")
 	}
-	if _, err := runCmdErr(t, store, runner, "headless"); err == nil {
+	if _, err := runCmdErr(t, store, runner, "worker", "headless"); err == nil {
 		t.Error("headless without a session was accepted")
 	}
 }

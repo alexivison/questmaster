@@ -149,7 +149,7 @@ func instructionsProject(store *state.Store, cmd *cobra.Command, project string)
 func newInstructionsCmd(store *state.Store) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "instructions",
-		Short: "Show, edit or reset the user's instructions for agent sessions",
+		Short: "Instructions are the user's local guidance for agents: show, edit, reset",
 		Long: `Instructions are the user's local guidance for the agents Questmaster launches: how they want work done and facts about the project that the repository does not hold. They are kept on this machine and are not part of the repository. Questmaster's own mechanics (CLI usage, message tags, alerts, the worker guard) stay in code and are not editable.
 
 There are two scopes, four slots in all. General instructions apply in every project (--global) and have three audiences: shared, for every role (--audience shared, the default); master and worker, for that role only. A project has one slot, for both roles, which applies only in that project: the one --project names or the current directory's (--audience master or worker with a project is an error). A fresh master or worker launch carries the general shared slot, the general slot for its role, then the project's slot. Shells carry none.

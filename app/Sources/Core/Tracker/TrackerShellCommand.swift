@@ -2,7 +2,7 @@ import Foundation
 
 /// The pose a shell command strikes. The command's first program decides it, after any leading setup lines (`cd dir`,
 /// `export ...`, a line of bare env assignments, a comment), env assignments and `rtk`: a reading command studies, a writing one inscribes
-/// (git's branch moves too), a network one scries (every `gh` call and questmaster's PR commands), a spawn summons, and anything
+/// (git's branch moves too), a network one scries (every `gh` call and questmaster's PR commands), a worker spawn summons, and anything
 /// else (builds, tests, scripts, other questmaster commands) channels. The table below is the whole rule.
 public enum TrackerShellCommand {
     /// Keys are a program, or a program and its subcommand or flag (`git status`, `questmaster pr`, `sed -n`). The longest key
@@ -23,7 +23,7 @@ public enum TrackerShellCommand {
         "git fetch": .scrying, "git pull": .scrying, "git push": .scrying, "git clone": .scrying,
         "questmaster pr": .scrying, "qm pr": .scrying,
         // Summoning: a worker is spawned while the command runs
-        "questmaster spawn": .summoning, "qm spawn": .summoning,
+        "questmaster worker spawn": .summoning, "qm worker spawn": .summoning,
     ]
 
     /// The pose a shell command strikes; channelling when the command is empty or its program isn't in the table.

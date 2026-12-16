@@ -241,7 +241,7 @@ assert.equal(headless.statuses.length, 0, "no status is set without a UI");
 
 // /workers on a master lists its workers with their states. Titles are printed
 // without control characters, and no model turn starts.
-cli.set(`workers ${masterID}`, { code: 0, stdout: JSON.stringify({ master_id: masterID, workers: [
+cli.set(`worker ls --master ${masterID}`, { code: 0, stdout: JSON.stringify({ master_id: masterID, workers: [
 	{ session_id: "qm-worker-1", status: "working", title: `✅ ${"W".repeat(65)} \x1b[31m👩‍💻` },
 	{ session_id: "qm-worker-2", status: "done", title: "Build" },
 ] }) });
@@ -274,17 +274,17 @@ assert.ok(bare.appended.at(-1).data.rows[0].text.includes("not launched by Quest
 assert.equal(bare.messages.length, 0);
 
 // An empty list and a failed call are rows too.
-cli.set(`workers ${masterID}`, { code: 0, stdout: JSON.stringify({ master_id: masterID, workers: [] }) });
+cli.set(`worker ls --master ${masterID}`, { code: 0, stdout: JSON.stringify({ master_id: masterID, workers: [] }) });
 await master.commands.get("workers").handler("", master.ctx);
 assert.equal(master.appended.at(-1).data.rows[0].text, "No workers.");
-cli.set(`workers ${masterID}`, { code: 1, stdout: "", stderr: "store unavailable\n" });
+cli.set(`worker ls --master ${masterID}`, { code: 1, stdout: "", stderr: "store unavailable\n" });
 await master.commands.get("workers").handler("", master.ctx);
 assert.equal(master.appended.at(-1).data.rows[0].lead, "error");
 assert.ok(master.appended.at(-1).data.rows[0].text.includes("store unavailable"));
 
 // One call lists every worker, and only 25 rows are shown.
 const many = Array.from({ length: 30 }, (_, index) => ({ session_id: `qm-many-${index}`, status: "active", title: `Task ${index}` }));
-cli.set(`workers ${masterID}`, { code: 0, stdout: JSON.stringify({ master_id: masterID, workers: many }) });
+cli.set(`worker ls --master ${masterID}`, { code: 0, stdout: JSON.stringify({ master_id: masterID, workers: many }) });
 const callsBeforeMany = calls.length;
 await master.commands.get("workers").handler("", master.ctx);
 const bounded = master.appended.at(-1).data;

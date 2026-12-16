@@ -25,7 +25,6 @@ type SpawnOpts struct {
 	SystemBrief string
 	Detached    bool
 	Registry    *agent.Registry
-	FromApp     bool
 	// Model overrides the worker agent's model.
 	Model string
 	// ReasoningEffort overrides the worker agent's reasoning effort.
@@ -75,7 +74,6 @@ func (s *Service) Spawn(ctx context.Context, masterID string, opts SpawnOpts) (S
 		Prompt:          opts.Prompt,
 		SystemBrief:     opts.SystemBrief,
 		Detached:        opts.Detached,
-		FromApp:         opts.FromApp,
 		Model:           opts.Model,
 		ReasoningEffort: opts.ReasoningEffort,
 		Chrome:          opts.Chrome,

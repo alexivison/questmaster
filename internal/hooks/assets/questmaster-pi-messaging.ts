@@ -54,7 +54,7 @@ const maxQueuedCardBytes = 1 << 20;
 // The card shows at most this many characters. The model still gets the whole text.
 const cardCharLimit = 4_000;
 // Lists are transcript entries that never reach the model. The worker list comes
-// from one `questmaster workers` call; quests come from one `quest ls` call. Each
+// from one `questmaster worker ls` call; quests come from one `quest ls` call. Each
 // list shows at most its row limit.
 const listEntryType = "questmaster.list";
 const listRowLimit = 50;
@@ -699,7 +699,7 @@ async function workersList(identity: Identity, sessionID: string): Promise<ListE
 	}
 	try {
 		// One call returns every worker with its state, however many there are.
-		const listed = (await questmasterJSON(["workers", sessionID])) as { workers?: unknown };
+		const listed = (await questmasterJSON(["worker", "ls", "--master", sessionID])) as { workers?: unknown };
 		const workers = (Array.isArray(listed.workers) ? listed.workers : []) as WorkerRow[];
 		const shown = workers.slice(0, workerRowLimit);
 		const rows: ListRow[] = shown.map((worker) => {

@@ -40,7 +40,7 @@ type HeadlessResult struct {
 }
 
 // SwitchToHeadless returns a worker that jumped to its TUI to headless mode: the
-// reverse of SwitchToTUI, asked for by hand (`questmaster headless`, the headless
+// reverse of SwitchToTUI, asked for by hand (`questmaster worker headless`, the headless
 // mutation). The TUI is stopped and the same conversation resumes under the
 // harness's headless launcher in the same pane. A master, a worker that is
 // already headless, a stopped worker and a TUI that is working, blocked, still

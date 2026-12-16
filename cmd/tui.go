@@ -14,7 +14,7 @@ func newTUICmd(store *state.Store, client *tmux.Client, repoRoot string, router 
 		Short: "Switch a headless worker to its interactive TUI",
 		Long: `Interrupt a headless worker, stop its headless harness and resume the same
 conversation as an interactive TUI in its pane. The worker stays a TUI, including
-after a restart, until it returns to headless (questmaster headless, or the daemon
+after a restart, until it returns to headless ("worker headless", or the daemon
 once the TUI has been left idle). A Claude worker cut off mid-turn carries on with
 that task in the TUI and answers the messages that arrived meanwhile; an idle one
 waits. A stopped worker has no launcher to ask: it is continued directly as a TUI,

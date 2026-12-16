@@ -19,14 +19,14 @@ func newArtifactCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 	var sessionFlag string
 	cmd := &cobra.Command{
 		Use:   "artifact",
-		Short: "Manage session runtime artifacts",
+		Short: "An artifact is a file shown to the user: create, add, ls, unlink, delete",
 	}
 	cmd.PersistentFlags().StringVar(&sessionFlag, "session", "", "session ID (defaults to current session)")
 	cmd.AddCommand(
 		newArtifactCreateCmd(store, client, &sessionFlag),
 		newArtifactAddCmd(store, client, &sessionFlag),
 		newArtifactListCmd(store, client, &sessionFlag),
-		newArtifactRemoveCmd(store, client, &sessionFlag),
+		newArtifactUnlinkCmd(store, client, &sessionFlag),
 		newArtifactDeleteCmd(store),
 	)
 	return cmd
@@ -127,7 +127,7 @@ func newArtifactListCmd(store *state.Store, client *tmux.Client, sessionFlag *st
 	cmd := &cobra.Command{
 		Use:     "ls",
 		Aliases: []string{"list"},
-		Short:   "List session runtime artifacts",
+		Short:   "List the session's artifacts",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			scope, err := normalizeArtifactScope(scope)
 			if err != nil {
@@ -155,13 +155,12 @@ func newArtifactListCmd(store *state.Store, client *tmux.Client, sessionFlag *st
 	return cmd
 }
 
-func newArtifactRemoveCmd(store *state.Store, client *tmux.Client, sessionFlag *string) *cobra.Command {
+func newArtifactUnlinkCmd(store *state.Store, client *tmux.Client, sessionFlag *string) *cobra.Command {
 	var scope string
 	cmd := &cobra.Command{
-		Use:     "rm <path|index>",
-		Aliases: []string{"remove"},
-		Short:   "Remove a session runtime artifact",
-		Args:    cobra.ExactArgs(1),
+		Use:   "unlink <path|index>",
+		Short: "Unlink an artifact from the session (the file stays; \"artifact delete\" destroys it)",
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			scope, err := normalizeArtifactScope(scope)
 			if err != nil {

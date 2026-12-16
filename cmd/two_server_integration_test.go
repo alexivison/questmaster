@@ -41,8 +41,14 @@ func TestIntegrationMixedInventoryAndPrune(t *testing.T) {
 	if len(inv.Rows) != 2 {
 		t.Fatalf("inventory = %+v", inv)
 	}
-	listed, err := collectList(t.Context(), store, tmux.NewClient(legacy), router)
-	if err != nil || len(listed.active) != 2 || len(listed.stale) != 1 {
+	listed, err := collectSessionRows(store, tmux.NewClient(legacy), router, false)
+	live := 0
+	for _, row := range listed {
+		if row.Live {
+			live++
+		}
+	}
+	if err != nil || len(listed) != 3 || live != 2 {
 		t.Fatalf("list = %+v, %v", listed, err)
 	}
 	for _, dryRun := range []bool{true, false} {

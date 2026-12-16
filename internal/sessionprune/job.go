@@ -37,7 +37,7 @@ type Job struct {
 // NewJob returns the job for the state root of store.
 func NewJob(store *state.Store, router *tmuxroute.Router) *Job {
 	// The job never touches /tmp: old-layout runtime directories there are
-	// left to a manual qm prune.
+	// left to a manual qm session prune.
 	return &Job{store: store, router: router, sleep: sleepContext, logf: logToStderr}
 }
 

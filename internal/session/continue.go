@@ -333,7 +333,7 @@ func (s *Service) prepareRespawn(ctx context.Context, m state.Manifest, pane tmu
 	}
 	if _, ok := launch.agentResume[agent.RoleAgent]; !ok && note.Note == "" {
 		name := agent.SpecOf(launch.agents[agent.RoleAgent].Name()).DisplayName
-		return respawnPlan{}, fmt.Errorf("the agent in session %s exited (%s) and there is no saved %s resume ID, so Continue cannot resume its conversation; delete the session (questmaster delete %s) and start a new one", m.SessionID, pane.Exit, name, m.SessionID)
+		return respawnPlan{}, fmt.Errorf("the agent in session %s exited (%s) and there is no saved %s resume ID, so Continue cannot resume its conversation; delete the session (questmaster session delete %s) and start a new one", m.SessionID, pane.Exit, name, m.SessionID)
 	}
 	cwd, err := savedCwd(m)
 	if err != nil {
@@ -474,10 +474,10 @@ func (s *Service) prepareContinuedLaunch(ctx context.Context, m state.Manifest, 
 // the directory is back or the session is deleted.
 func savedCwd(m state.Manifest) (string, error) {
 	if m.Cwd == "" {
-		return "", fmt.Errorf("session %s has no saved working directory; delete it (questmaster delete %s) and start a new session", m.SessionID, m.SessionID)
+		return "", fmt.Errorf("session %s has no saved working directory; delete it (questmaster session delete %s) and start a new session", m.SessionID, m.SessionID)
 	}
 	if info, err := os.Stat(m.Cwd); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("session %s's working directory %s is gone; recreate it (mkdir -p %s) or delete the session (questmaster delete %s)", m.SessionID, m.Cwd, config.ShellQuote(m.Cwd), m.SessionID)
+		return "", fmt.Errorf("session %s's working directory %s is gone; recreate it (mkdir -p %s) or delete the session (questmaster session delete %s)", m.SessionID, m.Cwd, config.ShellQuote(m.Cwd), m.SessionID)
 	}
 	return m.Cwd, nil
 }

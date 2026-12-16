@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/modelsuggest"
@@ -13,19 +14,26 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newSessionCmd(store *state.Store, client *tmux.Client, repoRoot string, routers ...*tmuxroute.Router) *cobra.Command {
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
-	}
+func newSessionCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router, routerErr error) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "session",
-		Short: "Create sessions and manage session metadata",
+		Short: "A session is one managed agent or shell: new, ls, status, read, continue, delete, ...",
+		Long: `A session is one managed agent (or plain shell) running in its own tmux
+session, named qm-<id>. A master session plans and spawns workers (see
+"worker"); a worker session does one task for its master.`,
 	}
 	cmd.AddCommand(
 		newSessionNewCmd(store, client, repoRoot, router),
+		newSessionLsCmd(store, client, router, routerErr),
+		newStatusCmd(store, client, router),
+		newReadCmd(store, client, router),
+		newContinueCmd(store, client, repoRoot, router),
+		newDeleteCmd(store, client, repoRoot, router),
+		newHandoffCmd(store, client, repoRoot, router),
+		newPruneCmd(store, client, router, routerErr),
 		newSessionColorCmd(store, router),
 		newSessionReclassCmd(store),
+		newSessionEventsCmd(store),
 	)
 	return cmd
 }
@@ -79,24 +87,34 @@ func newSessionColorCmd(store *state.Store, router *tmuxroute.Router) *cobra.Com
 
 func newSessionNewCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router) *cobra.Command {
 	var opts struct {
-		cwd        string
-		shell      bool
-		masterID   string
-		agentFlags sessionAgentFlags
-		prompt     string
-		promptFile string
-		attach     bool
-		title      string
-		class      string
+		cwd             string
+		shell           bool
+		agentFlags      sessionAgentFlags
+		displayColor    string
+		prompt          string
+		promptFile      string
+		model           string
+		reasoningEffort string
+		class           string
 	}
 
 	cmd := &cobra.Command{
 		Use:   "new [title]",
-		Short: "Start a session",
-		Args:  cobra.MaximumNArgs(1),
+		Short: "Start a new master session (or a plain shell with --shell)",
+		Long: `Start a new master session in a detached tmux session and print its ID.
+Workers are started from a master with "worker spawn", not here.
+
+Example:
+  questmaster session new "Fix login" --cwd ~/code/app --agent claude --prompt-file brief.md
+  questmaster session new --shell --cwd ~/code/app`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var title string
 			if len(args) > 0 {
-				opts.title = args[0]
+				title = args[0]
+			}
+			if err := validateStartCwd(opts.cwd); err != nil {
+				return err
 			}
 			if err := validateShellSessionFlags(cmd, opts.shell); err != nil {
 				return err
@@ -126,59 +144,70 @@ func newSessionNewCmd(store *state.Store, client *tmux.Client, repoRoot string, 
 			}
 			svc.ReasoningEfforts = modelsuggest.ResolveReasoningEfforts
 			result, err := svc.Start(cmd.Context(), session.StartOpts{
-				Title:     opts.title,
-				Cwd:       opts.cwd,
-				Shell:     opts.shell,
-				MasterID:  opts.masterID,
-				Class:     opts.class,
-				ResumeIDs: resumeIDs,
-				Prompt:    userPrompt,
-				Detached:  true,
+				Title:           title,
+				Cwd:             opts.cwd,
+				Shell:           opts.shell,
+				DisplayColor:    opts.displayColor,
+				Class:           opts.class,
+				ResumeIDs:       resumeIDs,
+				Prompt:          userPrompt,
+				Detached:        true,
+				Model:           opts.model,
+				ReasoningEffort: opts.reasoningEffort,
 			})
 			if err != nil {
 				return err
 			}
-
-			w := cmd.OutOrStdout()
-			if opts.attach {
-				fmt.Fprintf(w, "Session '%s' started.\n", result.SessionID)
-				fmt.Fprintf(w, "Runtime dir: %s\n", result.RuntimeDir)
-			} else {
-				if err := writeJSON(w, struct {
-					SessionID  string `json:"session_id"`
-					RuntimeDir string `json:"runtime_dir"`
-					Cwd        string `json:"cwd"`
-					Title      string `json:"title,omitempty"`
-					Master     bool   `json:"master"`
-					MasterID   string `json:"master_id,omitempty"`
-				}{
-					SessionID:  result.SessionID,
-					RuntimeDir: result.RuntimeDir,
-					Cwd:        result.Cwd,
-					Title:      opts.title,
-					Master:     result.Master,
-					MasterID:   opts.masterID,
-				}); err != nil {
-					return err
-				}
-			}
-
-			if opts.attach {
-				return attachSession(cmd.Context(), store, router, result.SessionID)
-			}
-			return nil
+			return writeJSON(cmd.OutOrStdout(), struct {
+				SessionID  string `json:"session_id"`
+				RuntimeDir string `json:"runtime_dir"`
+				Cwd        string `json:"cwd"`
+				Title      string `json:"title,omitempty"`
+				Master     bool   `json:"master"`
+			}{
+				SessionID:  result.SessionID,
+				RuntimeDir: result.RuntimeDir,
+				Cwd:        result.Cwd,
+				Title:      title,
+				Master:     result.Master,
+			})
 		},
 	}
 
 	cmd.Flags().StringVar(&opts.cwd, "cwd", "", "working directory (default: current)")
 	cmd.Flags().BoolVar(&opts.shell, "shell", false, "start a plain terminal session")
-	cmd.Flags().StringVar(&opts.masterID, "master-id", "", "parent master session ID (for worker spawn)")
-	cmd.Flags().StringVar(&opts.class, "class", "", "master session display class")
 	opts.agentFlags.AddFlags(cmd)
+	cmd.Flags().StringVar(&opts.displayColor, "color", "", "session display color")
+	cmd.Flags().StringVar(&opts.class, "class", "", "master session display class")
 	cmd.Flags().StringVar(&opts.prompt, "prompt", "", "initial prompt for the agent")
 	cmd.Flags().StringVar(&opts.promptFile, "prompt-file", "", "read initial prompt from a file, or '-' for stdin")
-	cmd.Flags().BoolVar(&opts.attach, "attach", false, "attach to session after creation")
-	addDeprecatedLayoutFlag(cmd)
+	cmd.Flags().StringVar(&opts.model, "model", "", "override the agent model")
+	cmd.Flags().StringVar(&opts.reasoningEffort, "reasoning-effort", "", "override agent reasoning effort (valid levels depend on the agent harness)")
 
 	return cmd
+}
+
+func validateStartCwd(cwd string) error {
+	if cwd == "" {
+		return nil
+	}
+	info, err := os.Stat(cwd)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("working directory does not exist: %s", cwd)
+		}
+		return fmt.Errorf("stat working directory %s: %w", cwd, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("working directory is not a directory: %s", cwd)
+	}
+	return nil
+}
+
+func loadSessionRegistryWithOverrides(overrides *agent.ConfigOverrides) (*agent.Registry, error) {
+	cfg, err := agent.LoadConfig(overrides)
+	if err != nil {
+		return nil, err
+	}
+	return agent.NewRegistry(cfg)
 }

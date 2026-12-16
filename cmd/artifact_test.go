@@ -82,7 +82,7 @@ func TestArtifactAddListRemove(t *testing.T) {
 		t.Fatalf("existing artifact line = %q", lines[1])
 	}
 
-	runCmd(t, store, sessionsRunner(), "artifact", "rm", "1", "--session", "qm-artifacts")
+	runCmd(t, store, sessionsRunner(), "artifact", "unlink", "1", "--session", "qm-artifacts")
 	afterIndexRemove, err := state.LoadArtifacts("qm-artifacts")
 	if err != nil {
 		t.Fatalf("load artifacts after index remove: %v", err)
@@ -91,7 +91,7 @@ func TestArtifactAddListRemove(t *testing.T) {
 		t.Fatalf("artifacts after index remove = %#v, want only plan", afterIndexRemove)
 	}
 
-	runCmd(t, store, sessionsRunner(), "artifact", "rm", "docs/plan.html", "--session", "qm-artifacts")
+	runCmd(t, store, sessionsRunner(), "artifact", "unlink", "docs/plan.html", "--session", "qm-artifacts")
 	afterPathRemove, err := state.LoadArtifacts("qm-artifacts")
 	if err != nil {
 		t.Fatalf("load artifacts after path remove: %v", err)
@@ -136,7 +136,7 @@ func TestArtifactRemoveUsesRequestedSessionForSharedArtifact(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runCmd(t, store, sessionsRunner(), "artifact", "rm", path, "--session", "qm-b")
+	runCmd(t, store, sessionsRunner(), "artifact", "unlink", path, "--session", "qm-b")
 	artifacts, err := state.LoadArtifactsGlobal(store.Root())
 	if err != nil || len(artifacts) != 1 {
 		t.Fatalf("registry = %#v, %v", artifacts, err)
@@ -329,7 +329,7 @@ func TestArtifactProjectScopeListAndRemoveSyncsOwningSidecar(t *testing.T) {
 		t.Fatalf("project ls output = %q, want current and peer only", out)
 	}
 
-	runCmd(t, store, sessionsRunner(), "artifact", "rm", "1", "--scope", "project")
+	runCmd(t, store, sessionsRunner(), "artifact", "unlink", "1", "--scope", "project")
 	artifacts, err := state.LoadArtifactsGlobal(root)
 	if err != nil {
 		t.Fatalf("load global artifacts: %v", err)
@@ -373,7 +373,7 @@ func TestArtifactAllScopeRemoveDoesNotRecreateDeletedOwnerDir(t *testing.T) {
 		t.Fatalf("remove owner state dir: %v", err)
 	}
 
-	runCmd(t, store, sessionsRunner(), "artifact", "rm", "1", "--scope", "all")
+	runCmd(t, store, sessionsRunner(), "artifact", "unlink", "1", "--scope", "all")
 
 	artifacts, err := state.LoadArtifactsGlobal(root)
 	if err != nil {

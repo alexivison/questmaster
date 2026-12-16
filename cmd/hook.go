@@ -416,8 +416,9 @@ type hookOptions struct {
 func newHookCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
 	var sessionFlag string
 	cmd := &cobra.Command{
-		Use:   "hook <agent> <action>",
-		Short: "Internal: process an agent hook event (called by installed shell scripts)",
+		Use:    "hook <agent> <action>",
+		Hidden: true,
+		Short:  "Internal: process an agent hook event (called by installed shell scripts)",
 		Long: "questmaster hook is the entry point for agent-native hooks. It is\n" +
 			"invoked by the small shell scripts written by `questmaster hooks install`\n" +
 			"and writes the per-session state.json / state.jsonl.\n\n" +

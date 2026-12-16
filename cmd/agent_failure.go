@@ -12,7 +12,7 @@ import (
 )
 
 // recordWorkerFailure tells the feed and the tracker row what the pane of a
-// headless worker cannot: the pane is empty and qm read renders the feed, so a
+// headless worker cannot: the pane is empty and qm session read renders the feed, so a
 // turn that failed (an expired login, a usage limit) or a launcher that ended would
 // otherwise leave a worker that is silently stuck on "working". text is the bare
 // message. A failed turn leaves the row blocked with the error as its activity, as

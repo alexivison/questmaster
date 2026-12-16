@@ -104,6 +104,7 @@ func NewRootCmd(opts ...Option) *cobra.Command {
 		Use:   "questmaster",
 		Short: "CLI for questmaster sessions",
 		Long: `questmaster (also called qm inside managed sessions) manages coding-agent sessions.
+Run "questmaster <command> --help" for one command's flags and an example.
 
 To open the native macOS app, open Questmaster from Applications or Spotlight.
 When invoked with no subcommand, this CLI shows help.`,
@@ -113,6 +114,7 @@ When invoked with no subcommand, this CLI shows help.`,
 			return cmd.Help()
 		},
 	}
+	root.CompletionOptions.DisableDefaultCmd = true
 	skillsCmd := newSkillsCmd()
 	if routerErr != nil {
 		root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
@@ -126,47 +128,64 @@ When invoked with no subcommand, this CLI shows help.`,
 		}
 	}
 
-	root.AddCommand(newVersionCmd())
-	root.AddCommand(newListCmd(o.store, o.client, router, routerErr))
-	root.AddCommand(newSessionsCmd(o.store, o.client, router, routerErr))
-	root.AddCommand(newStatusCmd(o.store, o.client, router))
-	root.AddCommand(newPruneCmd(o.store, o.client, router, routerErr))
-	root.AddCommand(newStartCmd(o.store, o.client, o.repoRoot, router))
-	continueCmd := newContinueCmd(o.store, o.client, o.repoRoot, router)
-	tuiCmd := newTUICmd(o.store, o.client, o.repoRoot, router)
-	headlessCmd := newHeadlessCmd(o.store, o.client, o.repoRoot, router)
-	deleteCmd := newDeleteCmd(o.store, o.client, o.repoRoot, router)
-	spawnCmd := newSpawnCmd(o.store, o.client, o.repoRoot, router)
+	sessionCmd := newSessionCmd(o.store, o.client, o.repoRoot, router, routerErr)
+	workerCmd := newWorkerCmd(o.store, o.client, o.repoRoot, router)
 	sendCmd := newSendCmd(o.store, o.client, router)
-	ensureDaemonOnHandoffGate(o.store, continueCmd, tuiCmd, headlessCmd, deleteCmd, spawnCmd, sendCmd)
-	root.AddCommand(continueCmd)
-	root.AddCommand(tuiCmd)
-	root.AddCommand(headlessCmd)
-	root.AddCommand(newHandoffCmd(o.store, o.client, o.repoRoot, router))
-	root.AddCommand(deleteCmd)
-	root.AddCommand(spawnCmd)
-	root.AddCommand(newAttachCmd(o.store, router, routerErr))
+	ensureDaemonOnHandoffGate(o.store, subcommand(sessionCmd, "continue"), subcommand(sessionCmd, "delete"),
+		subcommand(workerCmd, "spawn"), subcommand(workerCmd, "tui"), subcommand(workerCmd, "headless"), sendCmd)
+
 	root.AddCommand(sendCmd)
-	root.AddCommand(newReadCmd(o.store, o.client, router))
-	root.AddCommand(newChatCmd(o.store, o.client))
-	root.AddCommand(newWorkersCmd(o.store, o.client, router))
-	root.AddCommand(newAgentCmd(o.store, o.client, router))
-	root.AddCommand(newModelsCmd(o.store))
-	root.AddCommand(newHookCmd(o.store, o.client, router))
-	root.AddCommand(newHooksCmd())
-	root.AddCommand(newGuardCmd(o.store, o.client, router))
-	root.AddCommand(newStateCmd(o.store))
+	root.AddCommand(sessionCmd)
+	root.AddCommand(workerCmd)
+	root.AddCommand(newQuestCmd(o.store, o.client, o.repoRoot, router))
 	root.AddCommand(newArtifactCmd(o.store, o.client))
 	root.AddCommand(newPRCmd(o.store, o.client))
-	root.AddCommand(newQuestCmd(o.store, o.client, o.repoRoot, router))
+	root.AddCommand(newGuardCmd(o.store, o.client, router))
 	root.AddCommand(newInstructionsCmd(o.store))
+	root.AddCommand(newAgentCmd(o.store, o.client, router))
+	root.AddCommand(newProjectCmd(o.store, router))
+	root.AddCommand(newHooksCmd())
 	root.AddCommand(skillsCmd)
-	root.AddCommand(newSessionCmd(o.store, o.client, o.repoRoot, router))
-	root.AddCommand(newRepoCmd(o.store, router))
-	root.AddCommand(newDaemonCmd(o.store, router, routerErr))
 	root.AddCommand(newTmuxCmd(o.store, router, routerErr))
+	root.AddCommand(newDaemonCmd(o.store, router, routerErr))
+	root.AddCommand(newVersionCmd())
+	root.AddCommand(newHookCmd(o.store, o.client, router))
+
+	rejectUnknownSubcommands(root)
 
 	return root
+}
+
+// rejectUnknownSubcommands makes every command group fail on a word it does
+// not know. Cobra prints help and exits 0 for "questmaster agent query", which
+// hides a stale command name from an agent that read it in an old prompt.
+func rejectUnknownSubcommands(parent *cobra.Command) {
+	for _, c := range parent.Commands() {
+		if len(c.Commands()) == 0 {
+			continue
+		}
+		if c.RunE == nil && c.Run == nil {
+			c.Args = cobra.ArbitraryArgs
+			c.RunE = func(cmd *cobra.Command, args []string) error {
+				if len(args) > 0 {
+					return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+				}
+				return cmd.Help()
+			}
+		}
+		rejectUnknownSubcommands(c)
+	}
+}
+
+// subcommand returns the direct child of parent named name. The names are fixed
+// in code, so a miss is a programming error.
+func subcommand(parent *cobra.Command, name string) *cobra.Command {
+	for _, c := range parent.Commands() {
+		if c.Name() == name {
+			return c
+		}
+	}
+	panic("cmd: no subcommand " + name + " under " + parent.Name())
 }
 
 func commandWithin(cmd, ancestor *cobra.Command) bool {

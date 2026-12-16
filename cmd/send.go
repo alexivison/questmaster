@@ -24,7 +24,12 @@ func newSendCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Ro
   questmaster send master "message"        Worker report to its parent
   questmaster send all "message"           Master broadcast to its workers
 
-Use --message-file <path> or --message-file - for file or stdin input.`,
+Use --message-file <path> or --message-file - for file or stdin input.
+
+Example:
+  questmaster send qm-1234567890 "rebase onto main, then rerun the tests"
+  questmaster send master --message-file report.md
+  questmaster send all "wrap up and report your status"`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			text, err := messageFromArgsAndFile(cmd, args[1:], messageFile)

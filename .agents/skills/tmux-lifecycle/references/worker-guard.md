@@ -126,8 +126,8 @@ turn off.
   block still shows. A repeat of the same call adds its own entry under the same grant.
   Approvals, denials and uses are not shown; they stay in the event log and `guard list`.
   The app draws the entry as a Status line (`app-surfaces` `references/worker-log.md`),
-  and `qm read` and `qm chat` show it as `Blocked by [Guard]: <command> (<rule>) — grant <id>`.
-  A Pi worker's `qm read` returns Pi's own recent lines, which show the call only as failed,
+  and `qm session read` and `qm worker log` show it as `Blocked by [Guard]: <command> (<rule>) — grant <id>`.
+  A Pi worker's `qm session read` returns Pi's own recent lines, which show the call only as failed,
   so it appends the worker's newest five guard entries after them, as it does mode switches.
 
 ## Changing it

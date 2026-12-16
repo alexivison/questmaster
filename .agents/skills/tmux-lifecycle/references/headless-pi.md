@@ -3,7 +3,7 @@
 A Pi worker's pane runs `qm agent pi` (hidden; `internal/piheadless`), which
 supervises `pi --mode rpc` (JSON lines on stdin and stdout) with the TUI's flags: the
 Questmaster extension (`-e`), name, system prompt, model and `--thinking`. Mode,
-`ctl.sock`, `qm tui`, the answer path and the empty pane are the Claude workers'
+`ctl.sock`, `qm worker tui`, the answer path and the empty pane are the Claude workers'
 (above); this section is what differs. Pi exits when its stdin closes; stderr goes
 to a 1 MiB `pi-headless.log` in the runtime dir.
 
@@ -47,7 +47,7 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   and are ignored. A dialog that arrives while the run is stopping is cancelled,
   not reported. An answer's write to Pi gives up after `answerGrace` (5 s) with an
   error and the question stays open, so a Pi that stopped reading cannot hold the control
-  goroutine, which also serves `qm tui`. Only the worker's master or the user answers, as for Claude, and
+  goroutine, which also serves `qm worker tui`. Only the worker's master or the user answers, as for Claude, and
   `worker-attention` is quiet only while the held-question marker exists. Pi's
   `waiting_for_user` pane event is not used: it also fires for an `ask_user` tool
   that never raises a dialog, which must still alert.
@@ -92,8 +92,8 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   256 KiB cap, one rolled file; deleted with the session's state dir), never in
   `state.jsonl`. Claude's thinking text (read from the transcript by the hook) and
   Codex's reasoning summaries are recorded the same way, so all three harnesses reach
-  the app by one path. `qm chat` and `qm read` show it as `[Thinking]` lines, counted
-  by their limits; `--no-thinking` leaves it out. A Pi worker's `qm read` returns Pi's own
+  the app by one path. `qm worker log` and `qm session read` show it as `[Thinking]` lines, counted
+  by their limits; `--no-thinking` leaves it out. A Pi worker's `qm session read` returns Pi's own
   recent lines, which carry none, so the newest five thinking entries follow them
   (`message.recentSideEntries`, with the mode entries). The app's `worker_feed` request
   sets `include_thinking` to get it, with a `thinking_cursors` map beside `cursors` (`workerfeed.ReadSinceWithThinking`): each

@@ -173,15 +173,15 @@ func TestReadCmd_Success(t *testing.T) {
 	store := setupStore(t)
 	createTerminalManifest(t, store, "qm-w1")
 
-	out := runCmd(t, store, messagingRunner("qm-w1"), "read", "qm-w1")
+	out := runCmd(t, store, messagingRunner("qm-w1"), "session", "read", "qm-w1")
 	var got struct {
-		WorkerID string `json:"worker_id"`
-		Output   string `json:"output"`
+		SessionID string `json:"session_id"`
+		Output    string `json:"output"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("read output is not JSON: %v\n%s", err, out)
 	}
-	if got.WorkerID != "qm-w1" || !strings.Contains(got.Output, "captured output") {
+	if got.SessionID != "qm-w1" || !strings.Contains(got.Output, "captured output") {
 		t.Fatalf("read JSON mismatch: %#v", got)
 	}
 }
@@ -191,7 +191,7 @@ func TestReadCmd_WithLinesFlag(t *testing.T) {
 	store := setupStore(t)
 	createTerminalManifest(t, store, "qm-w1")
 
-	out := runCmd(t, store, messagingRunner("qm-w1"), "read", "qm-w1", "--lines", "200")
+	out := runCmd(t, store, messagingRunner("qm-w1"), "session", "read", "qm-w1", "--limit", "200")
 	var got struct {
 		Output string `json:"output"`
 	}
@@ -209,7 +209,7 @@ func TestReadCmd_AgentSessionReadsRecordedActivity(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-w1", "worker1", "/tmp", "")
 
-	out := runCmd(t, store, messagingRunner("qm-w1"), "read", "qm-w1")
+	out := runCmd(t, store, messagingRunner("qm-w1"), "session", "read", "qm-w1")
 	var got struct {
 		Output string `json:"output"`
 	}
@@ -245,7 +245,7 @@ func TestReadCmd_ShowsThinkingUnlessAskedNotTo(t *testing.T) {
 		var got struct {
 			Output string `json:"output"`
 		}
-		out := runCmd(t, store, messagingRunner("qm-w1"), append([]string{"read", "qm-w1"}, args...)...)
+		out := runCmd(t, store, messagingRunner("qm-w1"), append([]string{"session", "read", "qm-w1"}, args...)...)
 		if err := json.Unmarshal([]byte(out), &got); err != nil {
 			t.Fatalf("read output is not JSON: %v\n%s", err, out)
 		}
@@ -262,7 +262,7 @@ func TestReadCmd_ShowsThinkingUnlessAskedNotTo(t *testing.T) {
 func TestReadCmd_MissingArgs(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	_, err := runCmdErr(t, store, messagingRunner(), "read")
+	_, err := runCmdErr(t, store, messagingRunner(), "session", "read")
 	if err == nil {
 		t.Fatal("expected error for missing args")
 	}
@@ -279,7 +279,7 @@ func TestWorkersCmd_OutputFormat(t *testing.T) {
 	createWorkerManifest(t, store, "qm-w1", "qm-master")
 	createWorkerManifest(t, store, "qm-w2", "qm-master")
 
-	out := runCmd(t, store, messagingRunner("qm-w1"), "workers", "qm-master")
+	out := runCmd(t, store, messagingRunner("qm-w1"), "worker", "ls", "--master", "qm-master")
 	var got workersJSONOutput
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("workers output is not JSON: %v\n%s", err, out)
@@ -301,7 +301,7 @@ func TestWorkersCmd_JSON(t *testing.T) {
 	createManifest(t, store, "qm-master", "master", "/tmp", "master")
 	createWorkerManifest(t, store, "qm-w1", "qm-master")
 
-	out := runCmd(t, store, messagingRunner("qm-w1"), "workers", "qm-master")
+	out := runCmd(t, store, messagingRunner("qm-w1"), "worker", "ls", "--master", "qm-master")
 
 	var got struct {
 		MasterID string `json:"master_id"`
@@ -327,7 +327,7 @@ func TestWorkersCmd_NoWorkers(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-master", "master", "/tmp", "master")
 
-	out := runCmd(t, store, messagingRunner(), "workers", "qm-master")
+	out := runCmd(t, store, messagingRunner(), "worker", "ls", "--master", "qm-master")
 	var got workersJSONOutput
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("workers output is not JSON: %v\n%s", err, out)
@@ -340,7 +340,7 @@ func TestWorkersCmd_NoWorkers(t *testing.T) {
 func TestWorkersCmd_MissingArgs(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	_, err := runCmdErr(t, store, messagingRunner(), "workers")
+	_, err := runCmdErr(t, store, messagingRunner(), "worker", "ls")
 	if err == nil {
 		t.Fatal("expected error for missing args")
 	}

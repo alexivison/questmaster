@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +16,6 @@ import (
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 )
 
 func TestRootNoArgs_ShowsHelp(t *testing.T) {
@@ -224,60 +225,40 @@ func TestVersionReportsLinkTimeStamp(t *testing.T) {
 	}
 }
 
-func TestDeprecatedLayoutFlagAccepted(t *testing.T) {
-	t.Parallel()
-
-	startCmd := newStartCmd(nil, nil, "")
-	spawnCmd := newSpawnCmd(nil, nil, "")
-
-	for _, cmd := range []struct {
-		name    string
-		command interface{ Flags() *pflag.FlagSet }
-	}{
-		{"start", startCmd},
-		{"spawn", spawnCmd},
-	} {
-		flag := cmd.command.Flags().Lookup("layout")
-		if flag == nil {
-			t.Errorf("%s: --layout flag should remain registered as deprecated", cmd.name)
-			continue
-		}
-		if !flag.Hidden {
-			t.Errorf("%s: --layout should be hidden", cmd.name)
-		}
-		if flag.Deprecated == "" {
-			t.Errorf("%s: --layout should carry a deprecation message", cmd.name)
-		}
-	}
-}
-
 func TestSpawnReasoningEffortFlag(t *testing.T) {
 	t.Parallel()
 
-	flag := newSpawnCmd(nil, nil, "").Flags().Lookup("reasoning-effort")
+	flag := newWorkerSpawnCmd(nil, nil, "").Flags().Lookup("reasoning-effort")
 	if flag == nil {
-		t.Fatal("spawn --reasoning-effort flag is not registered")
+		t.Fatal("worker spawn --reasoning-effort flag is not registered")
 	}
 	if !strings.Contains(flag.Usage, "agent harness") {
-		t.Fatalf("spawn --reasoning-effort help should describe harness-specific levels: %q", flag.Usage)
+		t.Fatalf("worker spawn --reasoning-effort help should describe harness-specific levels: %q", flag.Usage)
 	}
 }
 
-func TestStartModelAndReasoningEffortFlags(t *testing.T) {
+func TestSessionNewModelAndReasoningEffortFlags(t *testing.T) {
 	t.Parallel()
 
-	flags := newStartCmd(nil, nil, "").Flags()
+	flags := newSessionNewCmd(nil, nil, "", nil).Flags()
 
-	if flags.Lookup("model") == nil {
-		t.Fatal("start --model flag is not registered")
+	for _, name := range []string{"model", "color", "class", "shell", "cwd", "prompt", "prompt-file", "agent", "resume-agent"} {
+		if flags.Lookup(name) == nil {
+			t.Fatalf("session new --%s flag is not registered", name)
+		}
 	}
 
 	flag := flags.Lookup("reasoning-effort")
 	if flag == nil {
-		t.Fatal("start --reasoning-effort flag is not registered")
+		t.Fatal("session new --reasoning-effort flag is not registered")
 	}
 	if !strings.Contains(flag.Usage, "agent harness") {
-		t.Fatalf("start --reasoning-effort help should describe harness-specific levels: %q", flag.Usage)
+		t.Fatalf("session new --reasoning-effort help should describe harness-specific levels: %q", flag.Usage)
+	}
+	for _, name := range []string{"attach", "layout", "from-app", "master-id"} {
+		if flags.Lookup(name) != nil {
+			t.Fatalf("session new still has the removed --%s flag", name)
+		}
 	}
 }
 
@@ -316,5 +297,118 @@ func TestSendTimeoutIsLongerForTheCLIThanForTheDaemon(t *testing.T) {
 	}
 	if cliSendTimeout <= tmux.DefaultSendTimeout {
 		t.Errorf("cliSendTimeout %s is not longer than the default %s", cliSendTimeout, tmux.DefaultSendTimeout)
+	}
+}
+
+// The old command names are gone, with no alias or pointer: cobra's own
+// unknown-command error is all an agent that still has one in a prompt sees.
+func TestOldCommandNamesAreUnknown(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{
+		{"spawn", "x"}, {"start"}, {"list"}, {"sessions"}, {"status", "qm-x"}, {"read", "qm-x"}, {"chat"},
+		{"workers"}, {"continue", "qm-x"}, {"delete", "qm-x"}, {"handoff"}, {"prune"}, {"tui", "qm-x"},
+		{"headless", "qm-x"}, {"state", "log", "qm-x"}, {"repo", "color", "x", "red"}, {"models", "claude"},
+		{"attach", "qm-x"}, {"completion", "zsh"},
+		{"agent", "query", "names"}, {"session", "prune", "bogus", "--dry-run"}, {"session", "spawn", "x"}, {"worker", "start"}, {"artifact", "rm", "1"},
+	} {
+		root := NewRootCmd(WithDeps(setupStore(t), tmux.NewClient(allPassRunner())))
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(&bytes.Buffer{})
+		root.SetArgs(args)
+		err := root.Execute()
+		if err == nil || !strings.Contains(err.Error(), "unknown command") {
+			t.Errorf("%v error = %v, want an unknown command error", args, err)
+		}
+	}
+}
+
+// Every visible command is one of the fifteen nouns and verbs the help lists;
+// plumbing that installed scripts and launchers call stays hidden.
+func TestRootTreeShape(t *testing.T) {
+	t.Parallel()
+	root := NewRootCmd(WithDeps(setupStore(t), tmux.NewClient(allPassRunner())))
+	var visible []string
+	hidden := map[string]bool{}
+	for _, c := range root.Commands() {
+		if c.Hidden {
+			hidden[c.Name()] = true
+			continue
+		}
+		visible = append(visible, c.Name())
+	}
+	want := []string{"agent", "artifact", "daemon", "guard", "hooks", "instructions", "pr", "project", "quest", "send", "session", "skills", "tmux", "version", "worker"}
+	sort.Strings(visible)
+	if !reflect.DeepEqual(visible, want) {
+		t.Fatalf("top-level commands = %v, want %v", visible, want)
+	}
+	if !hidden["hook"] {
+		t.Fatalf("hook should be hidden, hidden = %v", hidden)
+	}
+	for _, path := range [][]string{{"guard", "check"}, {"agent", "claude"}, {"agent", "codex"}, {"agent", "pi"}, {"tmux", "session-closed"}, {"daemon", "run"}, {"daemon", "check-upgrade"}} {
+		c, _, err := root.Find(path)
+		if err != nil || !c.Hidden || c.Name() != path[len(path)-1] {
+			t.Fatalf("%v should be a hidden command, got %v, %v", path, c, err)
+		}
+	}
+	for _, path := range [][]string{{"daemon", "start"}, {"daemon", "stop"}, {"daemon", "status"}} {
+		c, _, err := root.Find(path)
+		if err != nil || c.Hidden || c.Name() != path[len(path)-1] {
+			t.Fatalf("%v should be visible, got %v, %v", path, c, err)
+		}
+	}
+}
+
+// Every command group, and every command that has children, rejects a stray
+// word. A command with its own RunE and children (session prune) needs Args.
+func TestCommandsWithChildrenRejectStrayArguments(t *testing.T) {
+	t.Parallel()
+	root := NewRootCmd(WithDeps(setupStore(t), tmux.NewClient(allPassRunner())))
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		if len(c.Commands()) > 0 && c.Parent() != nil && c.Args == nil {
+			t.Errorf("%s has subcommands and no Args, so a stray word is accepted", c.CommandPath())
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(root)
+}
+
+// The argv that internal/serve/mutations.go and the Pi extension build must
+// resolve to a command and parse its flags and arguments, so renaming a command
+// or flag here fails a test instead of only the hand-written argv strings there.
+func TestCallerArgvParses(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{
+		{"worker", "spawn", "--cwd", "/tmp/w", "--agent", "codex", "--model", "m", "--reasoning-effort", "high", "--prompt-file", "-", "--master", "qm-master", "--", "worker title"},
+		{"worker", "spawn", "--master", "qm-master"},
+		{"session", "new", "--cwd", "/tmp/p", "--agent", "codex", "--model", "m", "--reasoning-effort", "high", "--color", "violet", "--class", "wizard", "--prompt-file", "-", "--", "session title"},
+		{"session", "new", "--cwd", "/tmp/p", "--shell", "--", "plain terminal"},
+		{"session", "continue", "qm-stopped"},
+		{"session", "delete", "qm-old"},
+		{"worker", "tui", "qm-w"},
+		{"worker", "headless", "qm-w"},
+		{"worker", "ls", "--master", "qm-master"},
+		{"quest", "ls", "--project", "/workspace"},
+		{"guard", "check", "--agent", "pi", "--session", "qm-w"},
+		{"hook", "pi", "working"},
+	} {
+		root := NewRootCmd(WithDeps(setupStore(t), tmux.NewClient(allPassRunner())))
+		c, rest, err := root.Find(args)
+		if err != nil {
+			t.Errorf("%v: find: %v", args, err)
+			continue
+		}
+		if err := c.ParseFlags(rest); err != nil {
+			t.Errorf("%v: flags: %v", args, err)
+			continue
+		}
+		if err := c.ValidateArgs(c.Flags().Args()); err != nil {
+			t.Errorf("%v: args: %v", args, err)
+		}
+		if c.RunE == nil && c.Run == nil {
+			t.Errorf("%v resolved to %s, which is not runnable", args, c.CommandPath())
+		}
 	}
 }

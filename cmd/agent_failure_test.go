@@ -35,7 +35,7 @@ func newFailureStore(t *testing.T, id string) *state.Store {
 	return store
 }
 
-// feedTexts is what qm read and the Worker Log show for the worker.
+// feedTexts is what qm session read and the Worker Log show for the worker.
 func feedTexts(t *testing.T, store *state.Store, id string) []string {
 	t.Helper()
 	page, err := workerfeed.ReadHistory(store.Root(), failureMaster, id, "", 20)
@@ -59,7 +59,7 @@ func loadAgentPane(t *testing.T, store *state.Store, id string) state.PaneState 
 }
 
 // A turn the API refused leaves a blocked row that says why and an error message in
-// the feed, credentials masked, so the master is alerted and qm read shows it.
+// the feed, credentials masked, so the master is alerted and qm session read shows it.
 func TestRecordWorkerFailureTurnBlocksTheRow(t *testing.T) {
 	const id = "qm-1700000021"
 	store := newFailureStore(t, id)

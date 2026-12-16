@@ -265,7 +265,7 @@ func TestIntegrationDevPaneCLISpawnKeepsOverride(t *testing.T) {
 	cmd := NewRootCmd(WithDeps(f.store, f.old), WithTmuxRouter(f.router))
 	var output bytes.Buffer
 	cmd.SetOut(&output)
-	cmd.SetArgs([]string{"spawn", "Worker"})
+	cmd.SetArgs([]string{"worker", "spawn", "Worker"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -325,10 +325,6 @@ func TestIntegrationFlipBackKeepsNamedReachable(t *testing.T) {
 		t.Fatal(err)
 	}
 	flipBack = true
-	attach, handle, switchClient, err := attachPlan(t.Context(), f.store, f.router, named.SessionID)
-	if err != nil || switchClient || handle.Label() != "test_named" || len(attach.Args) < 3 || attach.Args[1] != "-L" || attach.Args[2] != "test_named" {
-		t.Fatalf("named attach after flip-back = %v, %+v, %v, %v", attach, handle, switchClient, err)
-	}
 	if got, err := f.svc.Continue(t.Context(), named.SessionID); err != nil || !got.Reattach {
 		t.Fatalf("reattach named session = %+v, %v", got, err)
 	}

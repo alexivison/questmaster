@@ -16,7 +16,7 @@ still resolve: `Relay` reaches `Runtime.Send`, the inbox is never ready, and wit
 polls the full 5 s and then fails. `send all` is sequential, so each dead worker added 5 s.
 
 `waitForHeadlessInbox` checks the pane's process before it starts and on every poll, and ends at once
-with `agent.ErrWorkerNotRunning` ("headless worker is not running: ...; questmaster continue <id>
+with `agent.ErrWorkerNotRunning` ("headless worker is not running: ...; questmaster session continue <id>
 restarts it"). It does not wrap `ErrInboxUnavailable`, which would let `deliverToPane` type into the
 dead pane. Two signs of a dead launcher:
 

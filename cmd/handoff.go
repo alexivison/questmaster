@@ -18,10 +18,10 @@ import (
 )
 
 func newHandoffCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router) *cobra.Command {
-	var notesFile string
+	var notesFile, masterID string
 	var status, workersOnly bool
 	cmd := &cobra.Command{
-		Use:   "handoff [master-id] [--workers] --notes-file <file>",
+		Use:   "handoff [--master <id>] [--workers] --notes-file <file>",
 		Short: "Start fresh conversations for a master and its workers, or for some workers",
 		Long: `Queue a handoff for a master and its live workers. Notes are a JSON object
 mapping each session ID to a non-blank startup prompt. Include the master and
@@ -38,14 +38,11 @@ pending handoff.
 The command returns after queuing. The daemon waits for idle turn boundaries and
 replaces the agent processes in their recorded panes. Use --status to inspect
 the pending or latest handoff (a worker-only one shows "workers_only": true).
-Omit master-id when running from the master.`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+--master defaults to the current session, which must be a master.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			var masterID string
-			if len(args) > 0 {
-				masterID = args[0]
-			} else {
+			if masterID == "" {
 				var err error
 				masterID, err = discoverMasterSessionRouted(ctx, store, router)
 				if err != nil {
@@ -81,6 +78,7 @@ Omit master-id when running from the master.`,
 			return writeJSON(cmd.OutOrStdout(), h)
 		},
 	}
+	cmd.Flags().StringVar(&masterID, "master", "", "master session ID (default: the current session)")
 	cmd.Flags().StringVar(&notesFile, "notes-file", "", "JSON map of session IDs to notes, or '-' for stdin")
 	cmd.Flags().BoolVar(&workersOnly, "workers", false, "hand off only the workers named in the notes; the master and other workers keep running")
 	cmd.Flags().BoolVar(&status, "status", false, "show the pending or latest handoff")

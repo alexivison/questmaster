@@ -64,7 +64,7 @@ sessions remain shells. `Questmaster.app` is the **native macOS client** over it
 (AppKit shell, SwiftUI surfaces, an embedded libghostty terminal attached to the
 selected `qm-*` session); it connects to `qm daemon` and sends mutations over the
 same socket. The CLI is **agent-first**: most success output is JSON; use `--text`
-(e.g. `read --text`) only when you want terminal text.
+(`session read --text`) only when you want terminal text.
 
 ## Layout
 
@@ -134,17 +134,17 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the `model` and `reasoning_effort` it
   reported at start, plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever
   the mode; each omitted at its default). The Worker Log's worker tag shows the reported value, else
-  the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `questmaster status <id>`
-  and each `questmaster workers` entry carry the same five keys.
+  the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `qm session status <id>`
+  and each `qm worker ls` entry carry the same five keys.
   Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, only in active work (additive).
   Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest `say`/`message`;
   request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).
   Master rows carry `conversation_at`; request `conversation` `{session_id, limit?}` returns the user's words and the
   agent's final replies, with `queued`/`taken_at` receipts (additive; `tmux-lifecycle` `references/conversation.md`).
-  Tracker rows, `qm status` and `qm workers` entries may carry `compacting` `{since, trigger: manual|auto}` while an
+  Tracker rows and `qm session status`/`qm worker ls` entries may carry `compacting` `{since, trigger: manual|auto}` while an
   agent compacts (`state` is kept); the feed has kind `compact` (additive; `tmux-lifecycle` `references/compaction.md`).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never `state.jsonl` (storage
-  and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm chat` and `qm read` show it (`--no-thinking` hides it).
+  and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm worker log` and `qm session read` show it (`--no-thinking` hides it).
   `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old
   app never asks (additive).
   A blocked call is its own feed kind, `guard`, not a `status` entry (the app reads `blocked` as Blocked): `text` the
@@ -158,7 +158,7 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
   `session.send` `{session_id, text}`: the user's words, untagged; reply `{session_id, delivery, reason?}`. A Claude TUI
   is pasted into as the user; other sends try the native socket first. Typing reads the screen first; a held
   send says why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
-  Managed rows and `qm status` expose optional `health`: a budget of `health_budget_contexts` full contexts of
+  Managed rows and `qm session status` expose optional `health`: a budget of `health_budget_contexts` full contexts of
   `health_limit_tokens` (both set by `health.settings`), spent by compactions and the current context; additive, see
   [session health](docs/session-health-research.md).
 - **No model or reasoning-effort list is hardcoded.** Each harness declares its
@@ -174,17 +174,17 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
   Claude runs `claude -p` (stream-json) under the hidden `qm agent claude` launcher,
   Pi `pi --mode rpc` under `qm agent pi`. Codex runs under `qm agent codex --headless`,
   which supervises the session-owned app-server and drives the thread as its client
-  (`internal/codexnative`), with a TUI only after a jump. `qm tui <id>` (and the `tui`
+  (`internal/codexnative`), with a TUI only after a jump. `qm worker tui` (and the `tui`
   serve mutation) jump a worker to its TUI; a Claude worker cut off mid-turn
   carries on there (the TUI gets a first prompt saying so), an idle one waits.
-  A TUI worker returns to headless: `qm headless <id>` (and the `headless` mutation) by
+  A TUI worker returns to headless: `qm worker headless` (and the `headless` mutation) by
   hand, and the daemon's `tui-idle-return` job once no client has been attached and the
   worker idle or done for 3 minutes (`session.IdleReturnGrace`), never with a dialog or
   typed text on its screen, and skips a worker with no recorded mode (an older build)
   until a Continue records one. Every switch, either way, is a `mode` feed entry (text `tui` or
   `headless`, reason `jump`, `manual` or `idle`). `internal/launcher` is the
   harness-neutral half; mode, control socket and restart rules live in
-  `tmux-lifecycle`. `qm read` reads the worker feed, not the pane, for agents. A
+  `tmux-lifecycle`. `qm session read` reads the feed, not the pane, for agents. A
   headless Claude worker is not offered `AskUserQuestion` (`--disallowedTools`), and a
   headless Codex worker's app-server hides `request_user_input`, since workers ask
   through `send master`. A question that still reaches a launcher (Codex user input or

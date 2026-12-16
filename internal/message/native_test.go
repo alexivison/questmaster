@@ -693,7 +693,7 @@ func TestClaudeHeadlessSendToAnExitedLauncherFailsAtOnce(t *testing.T) {
 			if err == nil {
 				t.Fatalf("delivery = %q with no error; a dead launcher takes nothing", delivery)
 			}
-			if !errors.Is(err, agent.ErrWorkerNotRunning) || !strings.Contains(err.Error(), "questmaster continue qm-claude-exited") {
+			if !errors.Is(err, agent.ErrWorkerNotRunning) || !strings.Contains(err.Error(), "questmaster session continue qm-claude-exited") {
 				t.Errorf("err = %v, want a not-running error that says how to restart the worker", err)
 			}
 			if elapsed := time.Since(started); elapsed > time.Second {

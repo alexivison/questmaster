@@ -1112,15 +1112,14 @@ func TestStart_DoesNotLaunchTrackerPane(t *testing.T) {
 	assertAgentOnlyLayout(t, runner, result.SessionID)
 }
 
-func TestStart_FromAppFlagUsesAgentOnlyLayout(t *testing.T) {
+func TestStart_UsesAgentOnlyLayout(t *testing.T) {
 	t.Parallel()
 	svc, runner := setupService(t)
 	svc.Now = func() int64 { return 4343 }
 
 	result, err := svc.Start(t.Context(), StartOpts{
-		Title:   "app-session",
-		Cwd:     t.TempDir(),
-		FromApp: true,
+		Title: "app-session",
+		Cwd:   t.TempDir(),
 	})
 	if err != nil {
 		t.Fatalf("start from app: %v", err)
@@ -1145,9 +1144,8 @@ func TestStart_TitledSessionDoesNotSetTmuxWindowName(t *testing.T) {
 	svc.Now = func() int64 { return 4545 }
 
 	result, err := svc.Start(t.Context(), StartOpts{
-		Title:   "Add GLM 5.2",
-		Cwd:     t.TempDir(),
-		FromApp: true,
+		Title: "Add GLM 5.2",
+		Cwd:   t.TempDir(),
 	})
 	if err != nil {
 		t.Fatalf("start: %v", err)
@@ -1184,7 +1182,7 @@ func TestStart_TitledSessionDoesNotSetTmuxWindowName(t *testing.T) {
 	t.Fatalf("new-session call not found: %+v", runner.calls)
 }
 
-func TestSpawn_FromAppFlagUsesAgentOnlyLayout(t *testing.T) {
+func TestSpawn_UsesAgentOnlyLayout(t *testing.T) {
 	t.Parallel()
 	svc, runner := setupService(t)
 	svc.Now = func() int64 { return 4444 }
@@ -1192,7 +1190,6 @@ func TestSpawn_FromAppFlagUsesAgentOnlyLayout(t *testing.T) {
 
 	result, err := svc.Spawn(t.Context(), "qm-master", SpawnOpts{
 		Title:    "app-worker",
-		FromApp:  true,
 		Registry: svc.Registry,
 	})
 	if err != nil {

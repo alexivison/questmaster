@@ -594,7 +594,7 @@ func TestHookClaudeNarrationPrecedesActionsInTrace(t *testing.T) {
 		want = append(want, "Worker qm-w1: "+event.narration, "Worker qm-w1: Cast ["+event.tool+"]")
 	}
 
-	got := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	got := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text")
 	var chatLines []string
 	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
 		if strings.HasPrefix(line, "Worker qm-w1: ") {
@@ -628,7 +628,7 @@ func TestHookClaudeParallelNarrationPrecedesEarliestOpenAction(t *testing.T) {
 		"delta": "Checking both files.",
 	})
 
-	got := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	got := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text")
 	lines := []string{"Worker qm-w1: Checking both files.", "Worker qm-w1: Cast [Read] [Grep]"}
 	last := -1
 	for _, line := range lines {
@@ -695,7 +695,7 @@ func TestHookClaudeStreamedNarrationKeepsBatchZeroTime(t *testing.T) {
 		"message_id": "stream", "prompt_id": "stream-turn", "index": 1, "final": true,
 	})
 
-	got := runCmd(t, store, &mockRunner{}, "chat", "qm-master", "--text")
+	got := runCmd(t, store, &mockRunner{}, "worker", "log", "--master", "qm-master", "--text")
 	want := []string{"Worker qm-w1: Reading both files.", "Worker qm-w1: Cast [Read] [Grep]"}
 	last := -1
 	for _, line := range want {

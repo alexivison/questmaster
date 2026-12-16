@@ -13,7 +13,7 @@ import (
 func newHooksCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "hooks",
-		Short: "Manage per-agent state hooks (install, status, uninstall)",
+		Short: "Hooks feed each agent's state to Questmaster: install, status, uninstall",
 		Long: `Manage the agent-native hooks that drive questmaster's state tracker and
 the worker guard (see "questmaster guard --help").
 

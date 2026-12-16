@@ -230,7 +230,7 @@ struct TrackerAvatarDirectorTests {
     /// A spawn while the summoning is on screen doesn't cut it: the release plays once the summoning's finish has played.
     private static func aSpawnWaitsForTheSummoningOnScreen() {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(tool: "Bash", activity: "Bash: questmaster spawn --title x"), at: 0)
+        director.observe(bard(tool: "Bash", activity: "Bash: questmaster worker spawn --title x"), at: 0)
         expect(director.frame(at: 0).pose == .summoning, "a spawn command should show the summoning at once")
         director.answer(.spawned(worker: "qm-2"), at: 1)
         let running = director.frame(at: 2)

@@ -73,13 +73,13 @@ A compaction leaves the score where it was: `context` moves into `summarised`, a
 
 ## Backend contract
 
-The optional `health` object is available in `qm status <session-id>` and in the daemon's tracker rows. Each row carries its own measurements, including stopped sessions. Status and age are independent. Use the timestamps to calculate wall-clock age.
+The optional `health` object is available in `qm session status <session-id>` and in the daemon's tracker rows. Each row carries its own measurements, including stopped sessions. Status and age are independent. Use the timestamps to calculate wall-clock age.
 
 - `created_at` is the Questmaster manifest's creation time.
 - `conversation.observed_since` marks when Questmaster began observing the current native conversation. `last_started_at` is the latest start or resume observed for it, when available.
 - `compactions` and `automatic_compactions` are counts for that conversation. `last_compaction_at` and `last_automatic_compaction_at` are present once the corresponding event has been observed.
 - `context_usage` is an optional Pi sample with `tokens`, `context_window`, and `observed_at`. `summarised_tokens` and `sized_compactions` are the size of the context the compactions summarised and how many of the `compactions` that total covers (see Health score); both are omitted at zero.
-- `score`, `score_reason`, `budget_tokens` (the whole budget, K × the limit used), `spent_tokens` (what the conversation has spent of it) and `cache_cold` sit beside `conversation`, not inside it. They are optional, computed at read time from the measurements (see Health score), and carry no thresholds or states. `qm status` carries the same object.
+- `score`, `score_reason`, `budget_tokens` (the whole budget, K × the limit used), `spent_tokens` (what the conversation has spent of it) and `cache_cold` sit beside `conversation`, not inside it. They are optional, computed at read time from the measurements (see Health score), and carry no thresholds or states. `qm session status` carries the same object.
 - `size` is the optional transcript-based measurement for Claude Code and Codex: `requests`, `context_tokens`, `context_window`, `totals` (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`; input excludes cached tokens) and `observed_at`, the time of the latest request. `context_tokens` and `context_window` are omitted when unknown. Totals count tokens, not money, and carry no thresholds.
 
 A native resume keeps its conversation ID and observations. A fresh conversation has a new native ID, so the next observed start or first turn of a handoff starts new measurements under the same Questmaster ID. Clearing or switching the conversation in the harness can also change that identity. [Claude Code session starts](https://code.claude.com/docs/en/hooks#sessionstart) · [Codex session starts](https://learn.chatgpt.com/docs/hooks#sessionstart) · [Pi session starts](https://github.com/earendil-works/pi/blob/v1.6.1/packages/coding-agent/docs/extensions.md#session_start)

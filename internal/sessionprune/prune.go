@@ -1,7 +1,7 @@
 //go:build linux || darwin
 
 // Package sessionprune removes stale session manifests and the state and runtime
-// directories they leave behind. "qm prune" and the daemon's session-prune job
+// directories they leave behind. "qm session prune" and the daemon's session-prune job
 // share it.
 package sessionprune
 

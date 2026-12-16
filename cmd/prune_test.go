@@ -599,7 +599,7 @@ func TestPrune_JSONDryRun(t *testing.T) {
 	createManifest(t, store, "qm-stale", "old", "/tmp/old", "regular")
 	ageManifest(t, store, "qm-stale", 8)
 
-	out := runCmd(t, store, sessionsRunner(), "prune", "--dry-run")
+	out := runCmd(t, store, sessionsRunner(), "session", "prune", "--dry-run")
 
 	var got struct {
 		Days   int      `json:"days"`

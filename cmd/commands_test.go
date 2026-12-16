@@ -185,11 +185,25 @@ func writeAgentConfig(t *testing.T, _ string) {
 	t.Setenv("PI_BIN", "/bin/sh")
 }
 
-func decodeListOutput(t *testing.T, out string) listJSONOutput {
+// listRows is `session ls` output split into live and stopped rows.
+type listRows struct {
+	Active    []sessionLsRow
+	Resumable []sessionLsRow
+}
+
+func decodeListOutput(t *testing.T, out string) listRows {
 	t.Helper()
-	var got listJSONOutput
-	if err := json.Unmarshal([]byte(out), &got); err != nil {
-		t.Fatalf("list output is not JSON: %v\n%s", err, out)
+	var rows []sessionLsRow
+	if err := json.Unmarshal([]byte(out), &rows); err != nil {
+		t.Fatalf("session ls output is not a JSON array: %v\n%s", err, out)
+	}
+	var got listRows
+	for _, row := range rows {
+		if row.Live {
+			got.Active = append(got.Active, row)
+		} else {
+			got.Resumable = append(got.Resumable, row)
+		}
 	}
 	return got
 }
@@ -210,7 +224,7 @@ func decodeStatusOutput(t *testing.T, out string) statusJSONOutput {
 func TestList_NoSessions(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	out := runCmd(t, store, sessionsRunner(), "list")
+	out := runCmd(t, store, sessionsRunner(), "session", "ls")
 	got := decodeListOutput(t, out)
 	if len(got.Active) != 0 || len(got.Resumable) != 0 {
 		t.Fatalf("expected no sessions, got: %#v", got)
@@ -243,7 +257,7 @@ func TestColorCommands_UpdateSessionAndRepo(t *testing.T) {
 	}
 
 	repoIdentity := "/repo/.git"
-	repoOut := runCmd(t, store, sessionsRunner(), "repo", "color", repoIdentity, "pink")
+	repoOut := runCmd(t, store, sessionsRunner(), "project", "color", repoIdentity, "pink")
 	var repoResp struct {
 		RepoIdentity string `json:"repo_identity"`
 		Color        string `json:"color"`
@@ -263,7 +277,7 @@ func TestColorCommands_UpdateSessionAndRepo(t *testing.T) {
 		t.Fatalf("repo color = %#v ok=%v, want pink", rc, ok)
 	}
 
-	runCmd(t, store, sessionsRunner(), "repo", "color", repoIdentity, "")
+	runCmd(t, store, sessionsRunner(), "project", "color", repoIdentity, "")
 	if _, ok, err := state.NewRepoColorStore(store.Root()).Get(repoIdentity); err != nil || ok {
 		t.Fatalf("repo color after clear ok=%v err=%v, want cleared", ok, err)
 	}
@@ -305,16 +319,20 @@ func TestList_ActiveSessions(t *testing.T) {
 	createManifest(t, store, "qm-abc", "my-project", "/home/user/code", "regular")
 	createManifest(t, store, "qm-def", "other-work", "/home/user/other", "master")
 
-	out := runCmd(t, store, sessionsRunner("qm-abc", "qm-def"), "list")
+	out := runCmd(t, store, sessionsRunner("qm-abc", "qm-def"), "session", "ls")
 	got := decodeListOutput(t, out)
 	if len(got.Active) != 2 {
 		t.Fatalf("active sessions = %#v, want 2", got.Active)
 	}
-	if got.Active[0].SessionID != "qm-abc" || got.Active[0].Title != "my-project" {
-		t.Fatalf("first active session mismatch: %#v", got.Active[0])
+	byID := map[string]sessionLsRow{}
+	for _, row := range got.Active {
+		byID[row.SessionID] = row
 	}
-	if got.Active[1].SessionID != "qm-def" || got.Active[1].SessionType != "master" {
-		t.Fatalf("second active session mismatch: %#v", got.Active[1])
+	if byID["qm-abc"].Title != "my-project" {
+		t.Fatalf("qm-abc row mismatch: %#v", byID["qm-abc"])
+	}
+	if byID["qm-def"].Title != "other-work" || byID["qm-def"].SessionType != "master" {
+		t.Fatalf("qm-def row mismatch: %#v", byID["qm-def"])
 	}
 }
 
@@ -325,12 +343,12 @@ func TestListAndStatus_ReportShellSessionType(t *testing.T) {
 		t.Fatalf("create shell manifest: %v", err)
 	}
 
-	list := decodeListOutput(t, runCmd(t, store, sessionsRunner("qm-shell"), "list"))
+	list := decodeListOutput(t, runCmd(t, store, sessionsRunner("qm-shell"), "session", "ls"))
 	if got := list.Active[0].SessionType; got != "shell" {
 		t.Fatalf("list session_type = %q, want shell", got)
 	}
 
-	status := decodeStatusOutput(t, runCmd(t, store, sessionsRunner("qm-shell"), "status", "qm-shell"))
+	status := decodeStatusOutput(t, runCmd(t, store, sessionsRunner("qm-shell"), "session", "status", "qm-shell"))
 	if got := status.Manifest.SessionType; got != "shell" {
 		t.Fatalf("status session_type = %q, want shell", got)
 	}
@@ -342,29 +360,31 @@ func TestList_JSON(t *testing.T) {
 	createManifest(t, store, "qm-live", "active", "/tmp/a", "regular")
 	createManifest(t, store, "qm-stale", "stopped", "/tmp/b", "")
 
-	out := runCmd(t, store, sessionsRunner("qm-live"), "list")
+	out := runCmd(t, store, sessionsRunner("qm-live"), "session", "ls")
 
-	var got struct {
-		Active []struct {
-			SessionID string `json:"session_id"`
-			Title     string `json:"title"`
-			Cwd       string `json:"cwd"`
-			Live      bool   `json:"live"`
-		} `json:"active"`
-		Resumable []struct {
-			SessionID   string `json:"session_id"`
-			SessionType string `json:"session_type"`
-			Live        bool   `json:"live"`
-		} `json:"resumable"`
-	}
-	if err := json.Unmarshal([]byte(out), &got); err != nil {
-		t.Fatalf("list output is not JSON: %v\n%s", err, out)
-	}
+	got := decodeListOutput(t, out)
 	if len(got.Active) != 1 || got.Active[0].SessionID != "qm-live" || !got.Active[0].Live || got.Active[0].Title != "active" {
 		t.Fatalf("active JSON mismatch: %#v", got.Active)
 	}
 	if len(got.Resumable) != 1 || got.Resumable[0].SessionID != "qm-stale" || got.Resumable[0].Live || got.Resumable[0].SessionType != "master" {
 		t.Fatalf("resumable JSON mismatch: %#v", got.Resumable)
+	}
+	// Live rows come first, in one array.
+	var rows []sessionLsRow
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 2 || !rows[0].Live || rows[1].Live {
+		t.Fatalf("rows = %#v, %v; want the live row first", rows, err)
+	}
+}
+
+func TestList_LiveFlagLeavesStoppedSessionsOut(t *testing.T) {
+	t.Parallel()
+	store := setupStore(t)
+	createManifest(t, store, "qm-live", "active", "/tmp/a", "regular")
+	createManifest(t, store, "qm-stale", "stopped", "/tmp/b", "regular")
+
+	got := decodeListOutput(t, runCmd(t, store, sessionsRunner("qm-live"), "session", "ls", "--live"))
+	if len(got.Active) != 1 || got.Active[0].SessionID != "qm-live" || len(got.Resumable) != 0 {
+		t.Fatalf("--live rows = %#v", got)
 	}
 }
 
@@ -374,7 +394,7 @@ func TestList_StaleAndActive(t *testing.T) {
 	createManifest(t, store, "qm-live", "active", "/tmp/a", "regular")
 	createManifest(t, store, "qm-stale", "stopped", "/tmp/b", "regular")
 
-	out := runCmd(t, store, sessionsRunner("qm-live"), "list")
+	out := runCmd(t, store, sessionsRunner("qm-live"), "session", "ls")
 	got := decodeListOutput(t, out)
 	if len(got.Active) != 1 || got.Active[0].SessionID != "qm-live" {
 		t.Fatalf("active sessions mismatch: %#v", got.Active)
@@ -389,30 +409,27 @@ func TestList_StaleOnly(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-old", "old-work", "/tmp/old", "regular")
 
-	out := runCmd(t, store, sessionsRunner(), "list")
+	out := runCmd(t, store, sessionsRunner(), "session", "ls")
 	got := decodeListOutput(t, out)
 	if len(got.Active) != 0 || len(got.Resumable) != 1 || got.Resumable[0].SessionID != "qm-old" {
 		t.Fatalf("stale-only list mismatch: %#v", got)
 	}
 }
 
-func TestList_ActivePreservesTmuxOrder(t *testing.T) {
+func TestList_LiveSessionsComeBeforeStoppedOnes(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
 	createManifest(t, store, "qm-z", "zulu", "/tmp/z", "regular")
 	createManifest(t, store, "qm-a", "alpha", "/tmp/a", "regular")
 	createManifest(t, store, "qm-m", "mike", "/tmp/m", "regular")
 
-	// Tmux reports in z, a, m order
-	out := runCmd(t, store, sessionsRunner("qm-z", "qm-a", "qm-m"), "list")
-	got := decodeListOutput(t, out)
-	if len(got.Active) != 3 {
-		t.Fatalf("active sessions = %#v, want 3", got.Active)
+	var rows []sessionLsRow
+	out := runCmd(t, store, sessionsRunner("qm-z", "qm-m"), "session", "ls")
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 3 {
+		t.Fatalf("rows = %#v, %v", rows, err)
 	}
-	for i, want := range []string{"qm-z", "qm-a", "qm-m"} {
-		if got.Active[i].SessionID != want {
-			t.Fatalf("active[%d] = %q, want %q (all: %#v)", i, got.Active[i].SessionID, want, got.Active)
-		}
+	if !rows[0].Live || !rows[1].Live || rows[2].Live || rows[2].SessionID != "qm-a" {
+		t.Fatalf("live rows should come first, stopped qm-a last: %#v", rows)
 	}
 }
 
@@ -425,7 +442,7 @@ func TestStatus_ActiveSession(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-abc", "my-project", "/home/user/code", "regular")
 
-	out := runCmd(t, store, sessionsRunner("qm-abc"), "status", "qm-abc")
+	out := runCmd(t, store, sessionsRunner("qm-abc"), "session", "status", "qm-abc")
 	got := decodeStatusOutput(t, out)
 	if got.SessionID != "qm-abc" || got.Status != "active" {
 		t.Fatalf("status mismatch: %#v", got)
@@ -443,7 +460,7 @@ func TestStatus_JSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := runCmd(t, store, sessionsRunner("qm-abc"), "status", "qm-abc")
+	out := runCmd(t, store, sessionsRunner("qm-abc"), "session", "status", "qm-abc")
 
 	var got struct {
 		SessionID string `json:"session_id"`
@@ -475,7 +492,7 @@ func TestStatus_AcceptsQMIDs(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-abc", "my-project", "/home/user/code", "regular")
 
-	out := runCmd(t, store, sessionsRunner("qm-abc"), "status", "qm-abc")
+	out := runCmd(t, store, sessionsRunner("qm-abc"), "session", "status", "qm-abc")
 	got := decodeStatusOutput(t, out)
 	if got.SessionID != "qm-abc" || got.Status != "active" {
 		t.Fatalf("status mismatch: %#v", got)
@@ -487,7 +504,7 @@ func TestStatus_StaleSession(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-old", "stale-project", "/tmp/old", "regular")
 
-	out := runCmd(t, store, sessionsRunner(), "status", "qm-old")
+	out := runCmd(t, store, sessionsRunner(), "session", "status", "qm-old")
 	got := decodeStatusOutput(t, out)
 	if got.SessionID != "qm-old" || got.Status != "stopped" {
 		t.Fatalf("status mismatch: %#v", got)
@@ -544,7 +561,7 @@ func TestStatus_UsesHookDerivedPaneState(t *testing.T) {
 			if tc.live {
 				live = append(live, tc.sessionID)
 			}
-			out := runCmd(t, store, sessionsRunner(live...), "status", tc.sessionID)
+			out := runCmd(t, store, sessionsRunner(live...), "session", "status", tc.sessionID)
 			got := decodeStatusOutput(t, out)
 			if got.Status != tc.want {
 				t.Fatalf("status = %q, want %q (output: %s)", got.Status, tc.want, out)
@@ -557,7 +574,7 @@ func TestStatus_MissingManifest(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
 
-	_, err := runCmdErr(t, store, sessionsRunner(), "status", "qm-ghost")
+	_, err := runCmdErr(t, store, sessionsRunner(), "session", "status", "qm-ghost")
 	if err == nil {
 		t.Fatal("expected error for missing manifest")
 	}
@@ -574,7 +591,7 @@ func TestStatus_MasterWithWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := runCmd(t, store, sessionsRunner("qm-master"), "status", "qm-master")
+	out := runCmd(t, store, sessionsRunner("qm-master"), "session", "status", "qm-master")
 	got := decodeStatusOutput(t, out)
 	if got.Manifest.SessionType != "master" {
 		t.Fatalf("session type = %q, want master", got.Manifest.SessionType)
@@ -587,7 +604,7 @@ func TestStatus_MasterWithWorkers(t *testing.T) {
 func TestStatus_NoArgs(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	_, err := runCmdErr(t, store, sessionsRunner(), "status")
+	_, err := runCmdErr(t, store, sessionsRunner(), "session", "status")
 	if err == nil {
 		t.Fatal("expected error when no session ID given")
 	}
@@ -603,7 +620,7 @@ func TestPrune_RemovesStaleManifests(t *testing.T) {
 	createManifest(t, store, "qm-stale", "old", "/tmp/old", "regular")
 	ageManifest(t, store, "qm-stale", 8)
 
-	out := runCmd(t, store, sessionsRunner(), "prune")
+	out := runCmd(t, store, sessionsRunner(), "session", "prune")
 	var pruned pruneResult
 	if err := json.Unmarshal([]byte(out), &pruned); err != nil {
 		t.Fatalf("prune output is not JSON: %v\n%s", err, out)
@@ -622,7 +639,7 @@ func TestPrune_SkipsLiveSessions(t *testing.T) {
 	createManifest(t, store, "qm-live", "active", "/tmp/a", "regular")
 	ageManifest(t, store, "qm-live", 8)
 
-	out := runCmd(t, store, sessionsRunner("qm-live"), "prune")
+	out := runCmd(t, store, sessionsRunner("qm-live"), "session", "prune")
 	if strings.Contains(out, "Pruned") {
 		t.Fatalf("should not prune live session, got: %s", out)
 	}
@@ -641,7 +658,7 @@ func TestPrune_SkipsMasterWithWorkers(t *testing.T) {
 	}
 	ageManifest(t, store, "qm-master", 8)
 
-	out := runCmd(t, store, sessionsRunner(), "prune")
+	out := runCmd(t, store, sessionsRunner(), "session", "prune")
 	var pruned pruneResult
 	if err := json.Unmarshal([]byte(out), &pruned); err != nil {
 		t.Fatalf("prune output is not JSON: %v\n%s", err, out)
@@ -659,7 +676,7 @@ func TestPrune_KeepsRecentManifests(t *testing.T) {
 	store := setupStore(t)
 	createManifest(t, store, "qm-recent", "new", "/tmp/new", "regular")
 
-	out := runCmd(t, store, sessionsRunner(), "prune")
+	out := runCmd(t, store, sessionsRunner(), "session", "prune")
 	var pruned pruneResult
 	if err := json.Unmarshal([]byte(out), &pruned); err != nil {
 		t.Fatalf("prune output is not JSON: %v\n%s", err, out)
@@ -679,7 +696,7 @@ func TestPrune_MixedStaleAndRecent(t *testing.T) {
 	createManifest(t, store, "qm-new", "new", "/tmp/new", "regular")
 	ageManifest(t, store, "qm-old", 8)
 
-	out := runCmd(t, store, sessionsRunner(), "prune")
+	out := runCmd(t, store, sessionsRunner(), "session", "prune")
 	var pruned pruneResult
 	if err := json.Unmarshal([]byte(out), &pruned); err != nil {
 		t.Fatalf("prune output is not JSON: %v\n%s", err, out)
@@ -702,7 +719,7 @@ func TestPrune_MixedStaleAndRecent(t *testing.T) {
 func TestStatus_LiveSessionNoManifest(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	out := runCmd(t, store, sessionsRunner("qm-live"), "status", "qm-live")
+	out := runCmd(t, store, sessionsRunner("qm-live"), "session", "status", "qm-live")
 	got := decodeStatusOutput(t, out)
 	if got.SessionID != "qm-live" || got.Status != "active" {
 		t.Fatalf("status mismatch: %#v", got)
@@ -721,7 +738,7 @@ func TestStatus_LiveSessionCorruptManifest(t *testing.T) {
 		t.Fatalf("write corrupt: %v", err)
 	}
 
-	out := runCmd(t, store, sessionsRunner("qm-bad"), "status", "qm-bad")
+	out := runCmd(t, store, sessionsRunner("qm-bad"), "session", "status", "qm-bad")
 	got := decodeStatusOutput(t, out)
 	if got.Status != "active" {
 		t.Fatalf("status = %q, want active", got.Status)
@@ -754,7 +771,7 @@ func TestList_StaleSortedByMtime(t *testing.T) {
 		}
 	}
 
-	out := runCmd(t, store, sessionsRunner(), "list")
+	out := runCmd(t, store, sessionsRunner(), "session", "ls")
 	got := decodeListOutput(t, out)
 	if len(got.Resumable) != 12 {
 		t.Fatalf("resumable sessions = %d, want 12", len(got.Resumable))
@@ -787,7 +804,7 @@ func TestPruneRemovesStaleCorruptManifest(t *testing.T) {
 		t.Fatalf("age corrupt: %v", err)
 	}
 
-	out := runCmd(t, store, sessionsRunner(), "prune")
+	out := runCmd(t, store, sessionsRunner(), "session", "prune")
 	var pruned pruneResult
 	if err := json.Unmarshal([]byte(out), &pruned); err != nil {
 		t.Fatalf("prune output is not JSON: %v\n%s", err, out)
@@ -809,7 +826,7 @@ func TestList_NonexistentStateDir_NoCreate(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "does-not-exist")
 	store := state.OpenStore(dir)
 
-	out := runCmd(t, store, sessionsRunner(), "list")
+	out := runCmd(t, store, sessionsRunner(), "session", "ls")
 	got := decodeListOutput(t, out)
 	if len(got.Active) != 0 || len(got.Resumable) != 0 {
 		t.Fatalf("expected empty list, got: %#v", got)
@@ -827,7 +844,7 @@ func TestStatus_NonQuestmasterSession_Rejected(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
 
-	_, err := runCmdErr(t, store, sessionsRunner("dev"), "status", "dev")
+	_, err := runCmdErr(t, store, sessionsRunner("dev"), "session", "status", "dev")
 	if err == nil {
 		t.Fatal("expected error for non-questmaster session ID")
 	}
@@ -859,7 +876,7 @@ func TestStatus_ReportsModeModelAndEffort(t *testing.T) {
 	if err := store.Create(m); err != nil {
 		t.Fatal(err)
 	}
-	out := runCmd(t, store, sessionsRunner("qm-hl"), "status", "qm-hl")
+	out := runCmd(t, store, sessionsRunner("qm-hl"), "session", "status", "qm-hl")
 	var got map[string]any
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("status output is not JSON: %v\n%s", err, out)
@@ -876,7 +893,7 @@ func TestStatus_ReportsModeModelAndEffort(t *testing.T) {
 	// A session that took the defaults reports no model keys: the fields only add.
 	createManifest(t, store, "qm-plain", "plain", "/home/user/code", "regular")
 	var plain map[string]any
-	if err := json.Unmarshal([]byte(runCmd(t, store, sessionsRunner("qm-plain"), "status", "qm-plain")), &plain); err != nil {
+	if err := json.Unmarshal([]byte(runCmd(t, store, sessionsRunner("qm-plain"), "session", "status", "qm-plain")), &plain); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"model", "reasoning_effort", "requested_model", "requested_reasoning_effort"} {

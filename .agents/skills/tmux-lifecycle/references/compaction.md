@@ -37,7 +37,7 @@ launcher's `recordWorkerFailure`, so the rule is in one place (`compactionOutcom
 
 ## Wire
 
-Tracker row, `qm status` and `qm workers` entry: `"compacting": {"since": RFC3339, "trigger": "manual"|"auto"}`, omitted when
+Tracker row, `qm session status` and `qm worker ls` entry: `"compacting": {"since": RFC3339, "trigger": "manual"|"auto"}`, omitted when
 not compacting and for a stopped session (`sessionactivity.Result.Compacting`). Additive, no `ServeProtocolVersion` bump.
 
 Feed kind `compact` (`workerfeed.KindCompact`), two entries per compaction, `reason` the trigger:
@@ -47,7 +47,7 @@ Feed kind `compact` (`workerfeed.KindCompact`), two entries per compaction, `rea
   showed it was over and nothing said how it went: no success claimed) at the end. `duration_ms` is set on `compacted` and
   `failed` only: on `ended` the later event may come long after the compaction.
 
-`qm read` and `qm chat` render `[Compact] Compacted (auto, 12.3s)`.
+`qm session read` and `qm worker log` render `[Compact] Compacted (auto, 12.3s)`.
 
 ## Installs
 

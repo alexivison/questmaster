@@ -10,19 +10,19 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newChatCmd(store *state.Store, client *tmux.Client) *cobra.Command {
-	var workerID, beforeText string
+func newWorkerLogCmd(store *state.Store, client *tmux.Client) *cobra.Command {
+	var workerID, masterFlag, beforeText string
 	var limit int
 	var textOutput, expand, noThinking bool
 	cmd := &cobra.Command{
-		Use:   "chat [master-id]",
-		Short: "Read a master's worker chat feed",
-		Args:  cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			masterID := ""
-			if len(args) == 1 {
-				masterID = args[0]
-			} else {
+		Use:   "log",
+		Short: "Read a master's Worker Log: what its workers said and did",
+		Long: `Read a master's Worker Log, the feed of what its workers said and did, newest
+page last. --master defaults to the current session, which must be a master.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			masterID := masterFlag
+			if masterID == "" {
 				id, err := discoverMasterSession(cmd.Context(), store, client)
 				if err != nil {
 					return err
@@ -59,6 +59,7 @@ func newChatCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 			return writeJSON(cmd.OutOrStdout(), page)
 		},
 	}
+	cmd.Flags().StringVar(&masterFlag, "master", "", "master session ID (default: the current session)")
 	cmd.Flags().StringVar(&workerID, "worker", "", "show one worker's feed")
 	cmd.Flags().IntVar(&limit, "limit", workerfeed.DefaultLimit, "maximum entries to return")
 	cmd.Flags().StringVar(&beforeText, "before", "", "return entries before an RFC3339 timestamp or page cursor")

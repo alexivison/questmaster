@@ -75,7 +75,9 @@ func handle(ctx context.Context, root, method string) error {
 type mutationRunner struct{ root string }
 
 func (r mutationRunner) RunMutationCommand(ctx context.Context, args []string, _ []byte) ([]byte, error) {
-	if len(args) == 0 || args[0] != "start" && args[0] != "spawn" || len(args) < 2 {
+	isNew := len(args) > 1 && args[0] == "session" && args[1] == "new"
+	isSpawn := len(args) > 1 && args[0] == "worker" && args[1] == "spawn"
+	if !isNew && !isSpawn || len(args) < 3 {
 		return nil, fmt.Errorf("unsupported test mutation %v", args)
 	}
 	if args[len(args)-1] == "environment" {

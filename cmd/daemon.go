@@ -35,7 +35,7 @@ func newDaemonTmuxClient(root string) *tmux.Client {
 }
 
 func newDaemonCmd(store *state.Store, router *tmuxroute.Router, routerErr error) *cobra.Command {
-	parent := &cobra.Command{Use: "daemon", Short: "Manage the on-demand backend", Args: cobra.NoArgs}
+	parent := &cobra.Command{Use: "daemon", Short: "The daemon is the on-demand backend: start, stop, status", Args: cobra.NoArgs}
 	var buildFrom string
 	config := func() (daemon.Config, error) {
 		if routerErr != nil {
@@ -72,7 +72,7 @@ func newDaemonCmd(store *state.Store, router *tmuxroute.Router, routerErr error)
 	var jobs bool
 	var idleGrace time.Duration
 	var clockInterval time.Duration
-	run := &cobra.Command{Use: "run", Short: "Run the daemon in the foreground", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	run := &cobra.Command{Use: "run", Hidden: true, Short: "Run the daemon in the foreground", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		ctx, cancel := daemon.SignalContext(cmd.Context())
 		defer cancel()
 		c, err := config()
@@ -163,7 +163,7 @@ func newDaemonCmd(store *state.Store, router *tmuxroute.Router, routerErr error)
 		record, err := daemon.Stop(cmd.Context(), c)
 		return report(cmd, record, err)
 	}})
-	parent.AddCommand(&cobra.Command{Use: "check-upgrade", Short: "Probe and start a verified replacement binary", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	parent.AddCommand(&cobra.Command{Use: "check-upgrade", Hidden: true, Short: "Probe and start a verified replacement binary", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		c, err := config()
 		if err != nil {
 			return err

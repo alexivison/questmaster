@@ -1091,7 +1091,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 				"method": "delete",
 				"data":   map[string]any{"session_id": "qm-old"},
 			},
-			wantArgs: []string{"delete", "qm-old"},
+			wantArgs: []string{"session", "delete", "qm-old"},
 		},
 		{
 			name: "continue",
@@ -1100,7 +1100,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 				"method": "continue",
 				"data":   map[string]any{"session_id": "qm-stopped"},
 			},
-			wantArgs: []string{"continue", "qm-stopped"},
+			wantArgs: []string{"session", "continue", "qm-stopped"},
 		},
 		{
 			name: "tui",
@@ -1109,7 +1109,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 				"method": "tui",
 				"data":   map[string]any{"session_id": "qm-headless"},
 			},
-			wantArgs: []string{"tui", "qm-headless"},
+			wantArgs: []string{"worker", "tui", "qm-headless"},
 		},
 		{
 			name: "headless",
@@ -1118,7 +1118,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 				"method": "headless",
 				"data":   map[string]any{"session_id": "qm-tui-worker"},
 			},
-			wantArgs: []string{"headless", "qm-tui-worker"},
+			wantArgs: []string{"worker", "headless", "qm-tui-worker"},
 		},
 		{
 			name: "spawn",
@@ -1133,7 +1133,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"prompt":    "work this",
 				},
 			},
-			wantArgs:  []string{"spawn", "--from-app", "--cwd", "/tmp/worker", "--agent", "codex", "--prompt-file", "-", "--", "qm-master", "worker title"},
+			wantArgs:  []string{"worker", "spawn", "--cwd", "/tmp/worker", "--agent", "codex", "--prompt-file", "-", "--master", "qm-master", "--", "worker title"},
 			wantStdin: "work this",
 		},
 		{
@@ -1150,7 +1150,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"prompt": "start this",
 				},
 			},
-			wantArgs:  []string{"start", "--from-app", "--cwd", "/tmp/project", "--agent", "codex", "--color", "violet", "--class", "wizard", "--prompt-file", "-", "--", "session title"},
+			wantArgs:  []string{"session", "new", "--cwd", "/tmp/project", "--agent", "codex", "--color", "violet", "--class", "wizard", "--prompt-file", "-", "--", "session title"},
 			wantStdin: "start this",
 		},
 		{
@@ -1164,7 +1164,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"shell": "true",
 				},
 			},
-			wantArgs: []string{"start", "--from-app", "--cwd", "/tmp/project", "--shell", "--", "plain terminal"},
+			wantArgs: []string{"session", "new", "--cwd", "/tmp/project", "--shell", "--", "plain terminal"},
 		},
 		{
 			// An unrecognized model is forwarded verbatim: the harness, not
@@ -1179,7 +1179,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"model": "claude-opus-9-unreleased",
 				},
 			},
-			wantArgs: []string{"start", "--from-app", "--cwd", "/tmp/project", "--agent", "claude", "--model", "claude-opus-9-unreleased"},
+			wantArgs: []string{"session", "new", "--cwd", "/tmp/project", "--agent", "claude", "--model", "claude-opus-9-unreleased"},
 		},
 		{
 			name: "start shell ignores a model",
@@ -1192,7 +1192,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"model": "claude-opus-5",
 				},
 			},
-			wantArgs: []string{"start", "--from-app", "--cwd", "/tmp/project", "--shell"},
+			wantArgs: []string{"session", "new", "--cwd", "/tmp/project", "--shell"},
 		},
 		{
 			name: "spawn with model override",
@@ -1206,7 +1206,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"model":     "gpt-5.6-sol",
 				},
 			},
-			wantArgs: []string{"spawn", "--from-app", "--cwd", "/tmp/worker", "--agent", "codex", "--model", "gpt-5.6-sol", "--", "qm-master"},
+			wantArgs: []string{"worker", "spawn", "--cwd", "/tmp/worker", "--agent", "codex", "--model", "gpt-5.6-sol", "--master", "qm-master"},
 		},
 		{
 			name: "start with reasoning effort override",
@@ -1219,7 +1219,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"reasoning_effort": "max",
 				},
 			},
-			wantArgs: []string{"start", "--from-app", "--cwd", "/tmp/project", "--agent", "claude", "--reasoning-effort", "max"},
+			wantArgs: []string{"session", "new", "--cwd", "/tmp/project", "--agent", "claude", "--reasoning-effort", "max"},
 		},
 		{
 			name: "start shell ignores a reasoning effort",
@@ -1232,7 +1232,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"reasoning_effort": "max",
 				},
 			},
-			wantArgs: []string{"start", "--from-app", "--cwd", "/tmp/project", "--shell"},
+			wantArgs: []string{"session", "new", "--cwd", "/tmp/project", "--shell"},
 		},
 		{
 			name: "spawn with reasoning effort override",
@@ -1246,7 +1246,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 					"reasoning_effort": "high",
 				},
 			},
-			wantArgs: []string{"spawn", "--from-app", "--cwd", "/tmp/worker", "--agent", "codex", "--reasoning-effort", "high", "--", "qm-master"},
+			wantArgs: []string{"worker", "spawn", "--cwd", "/tmp/worker", "--agent", "codex", "--reasoning-effort", "high", "--master", "qm-master"},
 		},
 	}
 	for _, tc := range tests {

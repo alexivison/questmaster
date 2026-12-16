@@ -71,7 +71,7 @@ func prDaemonConfig(root string) daemon.Config {
 
 func newPRCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 	var sessionFlag string
-	cmd := &cobra.Command{Use: "pr", Short: "Manage watched pull requests"}
+	cmd := &cobra.Command{Use: "pr", Short: "A watched PR alerts its session to comments, reviews, CI and conflicts: watch, unwatch, ls, events, refresh"}
 	cmd.PersistentFlags().StringVar(&sessionFlag, "session", "", "session ID (defaults to current session)")
 	resolve := func(ctx context.Context) (string, error) {
 		id, err := resolveArtifactSession(ctx, client, sessionFlag)
@@ -187,7 +187,7 @@ func newPRCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 	})
 	var all bool
 	ls := &cobra.Command{
-		Use: "ls", Short: "List watched pull requests", Long: "List this session's watches. Use --all to see all sessions' watches, or --session <id> for one session.", Args: cobra.NoArgs,
+		Use: "ls", Aliases: []string{"list"}, Short: "List watched pull requests", Long: "List this session's watches. Use --all to see all sessions' watches, or --session <id> for one session.", Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			var scope map[string]bool
 			if !all || sessionFlag != "" {

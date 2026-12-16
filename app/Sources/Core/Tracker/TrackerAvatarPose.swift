@@ -12,7 +12,7 @@ public enum TrackerAvatarPose: CaseIterable, Hashable, Sendable {
     case scrying
     case spellsong
     case callingOut
-    /// A master summoning: a steady cast while a `questmaster spawn` runs, and the cue that casts it before a spawn's release.
+    /// A master summoning: a steady cast while a `questmaster worker spawn` runs, and the cue that casts it before a spawn's release.
     case summoning
     /// The one-shots: a release, a catch, and a bow.
     case release

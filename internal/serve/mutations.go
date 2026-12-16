@@ -67,7 +67,7 @@ func (selfMutationCommandRunner) RunMutationCommand(ctx context.Context, args []
 		}
 		if detail != "" {
 			// Continue's diagnostic is shown in the app's short error banner.
-			if len(args) > 0 && args[0] == "continue" {
+			if len(args) > 1 && args[0] == "session" && args[1] == "continue" {
 				return nil, errors.New(strings.TrimPrefix(detail, "Error: "))
 			}
 			return nil, fmt.Errorf("qm %s: %w: %s", strings.Join(args, " "), err, detail)
@@ -273,7 +273,7 @@ func mutateDelete(s *Server, ctx context.Context, _ Request, payload mutationPay
 	if err != nil {
 		return nil, err
 	}
-	return s.runCommandJSON(ctx, []string{"delete", sessionID}, nil)
+	return s.runCommandJSON(ctx, []string{"session", "delete", sessionID}, nil)
 }
 
 func mutateContinue(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
@@ -281,32 +281,32 @@ func mutateContinue(s *Server, ctx context.Context, _ Request, payload mutationP
 	if err != nil {
 		return nil, err
 	}
-	return s.runCommandJSON(ctx, []string{"continue", sessionID}, nil)
+	return s.runCommandJSON(ctx, []string{"session", "continue", sessionID}, nil)
 }
 
 // mutateTUI jumps a headless worker to its terminal UI, through the same
-// command a person runs: questmaster tui. A stopped worker is continued as one.
+// command an agent runs: questmaster worker tui. A stopped worker is continued as one.
 func mutateTUI(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
 	if err != nil {
 		return nil, err
 	}
-	return s.runCommandJSON(ctx, []string{"tui", sessionID}, nil)
+	return s.runCommandJSON(ctx, []string{"worker", "tui", sessionID}, nil)
 }
 
-// mutateHeadless returns a TUI worker to headless mode, through the command a
-// person runs: questmaster headless. Its refusals (working, a dialog, typed text)
+// mutateHeadless returns a TUI worker to headless mode, through the command an
+// agent runs: questmaster worker headless. Its refusals (working, a dialog, typed text)
 // come back as the mutation's error.
 func mutateHeadless(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
 	if err != nil {
 		return nil, err
 	}
-	return s.runCommandJSON(ctx, []string{"headless", sessionID}, nil)
+	return s.runCommandJSON(ctx, []string{"worker", "headless", sessionID}, nil)
 }
 
 func (s *Server) mutateSpawn(ctx context.Context, req Request, payload mutationPayload) (any, error) {
-	args := []string{"spawn", "--from-app"}
+	args := []string{"worker", "spawn"}
 	if cwd := strings.TrimSpace(payload.Cwd); cwd != "" {
 		args = append(args, "--cwd", cwd)
 	}
@@ -327,22 +327,17 @@ func (s *Server) mutateSpawn(ctx context.Context, req Request, payload mutationP
 		args = append(args, "--prompt-file", "-")
 		stdin = []byte(payload.Prompt)
 	}
-	positionals := make([]string, 0, 2)
 	if masterID := strings.TrimSpace(payload.MasterID); masterID != "" {
-		positionals = append(positionals, masterID)
+		args = append(args, "--master", masterID)
 	}
 	if title := strings.TrimSpace(firstNonEmpty(payload.Title, payload.Name)); title != "" {
-		positionals = append(positionals, title)
-	}
-	if len(positionals) > 0 {
-		args = append(args, "--")
-		args = append(args, positionals...)
+		args = append(args, "--", title)
 	}
 	return s.runCommandJSON(ctx, args, stdin)
 }
 
 func (s *Server) mutateStart(ctx context.Context, req Request, payload mutationPayload) (any, error) {
-	args := []string{"start", "--from-app"}
+	args := []string{"session", "new"}
 	if cwd := strings.TrimSpace(payload.Cwd); cwd != "" {
 		args = append(args, "--cwd", cwd)
 	}

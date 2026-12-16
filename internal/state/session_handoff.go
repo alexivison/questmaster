@@ -130,7 +130,7 @@ var ErrHandoffInProgress = errors.New("handoff in progress")
 // handoffHeld is the refusal for a session a pending handoff holds. It names the
 // command that shows the record, since only a running daemon resolves it.
 func handoffHeld(masterID string) error {
-	return fmt.Errorf("%w for %s (qm handoff --status shows it; a running daemon resolves it)", ErrHandoffInProgress, masterID)
+	return fmt.Errorf("%w for %s (qm session handoff --status shows it; a running daemon resolves it)", ErrHandoffInProgress, masterID)
 }
 
 // RequireNoHandoff refuses while any handoff is pending for the master's group.

@@ -113,7 +113,7 @@ func TestSkillsTreeBypassesRouterConstructionFailureOnly(t *testing.T) {
 		t.Fatalf("skills status output = %q", out.String())
 	}
 
-	for _, args := range [][]string{{"list"}, {"sessions"}} {
+	for _, args := range [][]string{{"session", "ls"}} {
 		root, _, _ := newSkillsTestRoot()
 		root.SetArgs(args)
 		if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "QUESTMASTER_TMUX_LABEL") {

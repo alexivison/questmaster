@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newSpawnCmd(store *state.Store, client *tmux.Client, repoRoot string, routers ...*tmuxroute.Router) *cobra.Command {
+func newWorkerSpawnCmd(store *state.Store, client *tmux.Client, repoRoot string, routers ...*tmuxroute.Router) *cobra.Command {
 	var router *tmuxroute.Router
 	if len(routers) > 0 {
 		router = routers[0]
@@ -21,34 +21,33 @@ func newSpawnCmd(store *state.Store, client *tmux.Client, repoRoot string, route
 		agentFlags      sessionAgentFlags
 		prompt          string
 		promptFile      string
-		fromApp         bool
 		model           string
 		chrome          bool
 		reasoningEffort string
+		masterID        string
 	}
 
 	cmd := &cobra.Command{
-		Use:   "spawn [master-id] [title]",
+		Use:   "spawn <title>",
 		Short: "Spawn a worker session from a master",
-		Long: `Spawn a worker session from a master.
+		Long: `Spawn a worker session from a master and print its ID.
 
-If master-id is omitted, discovers the current tmux session and validates
-it is a master session. A worker title is required and may contain at most
-16 Unicode characters (runes). It must be unique among the master's workers,
-running or stopped, ignoring case and surrounding spaces; a clash is refused
-and names the existing worker.`,
-		Args: cobra.MaximumNArgs(2),
+--master defaults to the current session, which must be a master. A worker
+title is required and may contain at most 16 Unicode characters (runes). It
+must be unique among the master's workers, running or stopped, ignoring case
+and surrounding spaces; a clash is refused and names the existing worker.
+
+Example:
+  questmaster worker spawn "Fix login" --prompt-file brief.md
+  questmaster worker spawn Review --agent codex --prompt "Review PR 42"`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			var masterID, title string
-			switch len(args) {
-			case 2:
-				masterID, title = args[0], args[1]
-			case 1:
-				// Single arg is always treated as title. Master is auto-discovered.
-				// Use the two-arg form to specify master-id explicitly.
+			var title string
+			if len(args) > 0 {
 				title = args[0]
 			}
+			masterID := opts.masterID
 			if masterID == "" {
 				id, err := discoverMasterSession(ctx, store, client)
 				if err != nil {
@@ -86,7 +85,6 @@ and names the existing worker.`,
 				Prompt:          userPrompt,
 				Detached:        true, // shell wrappers handle attach
 				Registry:        registry,
-				FromApp:         opts.fromApp,
 				Model:           opts.model,
 				ReasoningEffort: opts.reasoningEffort,
 				Chrome:          opts.chrome,
@@ -114,13 +112,12 @@ and names the existing worker.`,
 
 	cmd.Flags().StringVar(&opts.cwd, "cwd", "", "working directory (default: master's cwd)")
 	opts.agentFlags.AddFlags(cmd)
-	addDeprecatedLayoutFlag(cmd)
 	cmd.Flags().StringVar(&opts.prompt, "prompt", "", "initial prompt for the worker's agent")
 	cmd.Flags().StringVar(&opts.promptFile, "prompt-file", "", "read initial prompt from a file, or '-' for stdin")
 	cmd.Flags().StringVar(&opts.model, "model", "", "override the worker model")
 	cmd.Flags().StringVar(&opts.reasoningEffort, "reasoning-effort", "", "override worker reasoning effort (valid levels depend on the agent harness)")
 	cmd.Flags().BoolVar(&opts.chrome, "chrome", false, "start the worker with Claude in Chrome (claude --chrome; Claude workers only)")
-	cmd.Flags().BoolVar(&opts.fromApp, "from-app", false, "deprecated compatibility no-op")
+	cmd.Flags().StringVar(&opts.masterID, "master", "", "master session ID (default: the current session)")
 
 	return cmd
 }

@@ -19,29 +19,29 @@ type modelsOptions struct {
 	text    bool
 }
 
-// modelsCatalogFetch overrides the catalog fetcher `questmaster models` uses.
+// modelsCatalogFetch overrides the catalog fetcher `questmaster agent models` uses.
 // Nil (the default) leaves modelsuggest to use its own HTTPFetcher. Tests set
 // this so --refresh's cache-bypass behavior can be proven at the CLI layer
 // without ever reaching the network.
 var modelsCatalogFetch modelsuggest.Fetcher
 
-// newModelsCmd lists the models an agent can be launched with, resolved at
+// newAgentModelsCmd lists the models an agent can be launched with, resolved at
 // runtime from the harness itself, the models.dev catalog, and models this
 // agent has run here before. It is what a master reads before passing
-// `spawn --model <id>`, and what the native app's picker shows.
-func newModelsCmd(store *state.Store) *cobra.Command {
+// `worker spawn --model <id>`, and what the native app's picker shows.
+func newAgentModelsCmd(store *state.Store) *cobra.Command {
 	var opts modelsOptions
 
 	cmd := &cobra.Command{
-		Use:   "models [agent]",
+		Use:   "models <agent>",
 		Short: "List the models an agent can be launched with",
 		Long: `List the models an agent can be launched with.
 
 The list is resolved at runtime — from the harness itself where it can
 enumerate its models, from the models.dev catalog (cached under the state
 root), and from models this agent has already run here — so a newly released
-model appears without a questmaster update. It is advisory: start --model and
-spawn --model accept any id the harness understands, listed or not.`,
+model appears without a questmaster update. It is advisory: session new --model
+and worker spawn --model accept any id the harness understands, listed or not.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			agentName := ""

@@ -22,7 +22,7 @@ func newQuestCmd(store *state.Store, client *tmux.Client, repoRoot string, route
 	var sessionFlag string
 	cmd := &cobra.Command{
 		Use:   "quest",
-		Short: "Manage project quests",
+		Short: "A quest is a task in a project's backlog: add, edit, ls, rm, start",
 	}
 	cmd.PersistentFlags().StringVar(&sessionFlag, "session", "", "session ID for provenance/default project")
 	cmd.AddCommand(
@@ -44,7 +44,13 @@ func newQuestAddCmd(store *state.Store, client *tmux.Client, sessionFlag *string
 	cmd := &cobra.Command{
 		Use:   "add [content]",
 		Short: "Add a quest",
-		Args:  cobra.MaximumNArgs(1),
+		Long: `Add a quest to a project's backlog. Content comes from the argument or
+--file (- for stdin); --project defaults to the current session's project.
+
+Example:
+  questmaster quest add "Make the sidebar keyboard-navigable" --type improvement --size S
+  questmaster quest add --file quest.txt --attach mockup.png`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			content, err := questContent(cmd, args, file)
 			if err != nil {

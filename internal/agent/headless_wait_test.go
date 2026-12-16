@@ -117,7 +117,7 @@ func TestHeadlessSendToAnExitedLauncherFailsAtOnce(t *testing.T) {
 		dead := exitedPID(t)
 		msg, _, _ := headlessPiMessage(t, func(context.Context) (int, string, error) { return dead, "qm-wait-worker:@1.%1", nil })
 		err := piSpec.Runtime.Send(t.Context(), msg)
-		if err == nil || !containsAll(err.Error(), "not running", "questmaster continue "+msg.Manifest.SessionID) {
+		if err == nil || !containsAll(err.Error(), "not running", "questmaster session continue "+msg.Manifest.SessionID) {
 			t.Fatalf("err = %v", err)
 		}
 	})
