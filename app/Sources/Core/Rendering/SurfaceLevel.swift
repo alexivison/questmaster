@@ -43,10 +43,10 @@ public enum SurfaceRung: Int, CaseIterable, Sendable {
 ///
 /// A piece of content is designed on the window. On a raised surface it keeps the step above its background it has there, measured in `SurfaceRung.lightness`
 /// (decided 2026-12-16, the user: "I see you turned the lines and borders brighter, when I meant the backgrounds", then "the items retain the color
-/// hierarchy, just a couple step brighter. The line for example looks a bit too bright"). A *fill* (`fillRung`) takes the rung whose step above the surface is
-/// nearest its step on the window. A *line* (`lineRung`: a hairline, a rule, a dot, a ring) takes the highest rung whose step does not pass its step on the
-/// window, so a line is never further above its background than on the window. Both are what they are on the window when the surface is the window. A
-/// colour off the ladder (text, a status or git colour) is not a surface and is not moved.
+/// hierarchy, just a couple step brighter. The line for example looks a bit too bright"). `rung(_:)` moves the pieces' greys together: the background itself
+/// (a disc, a well) stays the surface's colour, and the pill's fill (`panel`), the hairlines and rules (`lineSoftSubtle`) and the dots (`line`) each take the
+/// ladder rung nearest their step above the surface, kept in that order and each on a rung of its own while the ladder has the rungs for it. The window
+/// moves nothing. A colour off the ladder (text, a status or git colour) is not a surface and is not moved.
 public struct SurfaceLevel: Equatable, Comparable, Sendable {
     public let rungs: Int
 
@@ -70,18 +70,38 @@ public struct SurfaceLevel: Equatable, Comparable, Sendable {
         rung.lightness - SurfaceRung.window.lightness
     }
 
-    /// The rung for a fill that is `rung` on the window: the one whose step above this surface is nearest, the lower on a tie.
-    public func fillRung(_ rung: SurfaceRung) -> SurfaceRung {
-        let target = Self.step(rung)
-        let base = background.lightness
-        return SurfaceRung.allCases.min { abs($0.lightness - base - target) < abs($1.lightness - base - target) } ?? rung
+    /// The pieces' greys in the order they stand above the background on the window.
+    private static let pieces: [SurfaceRung] = [.panel, .lineSoftSubtle, .line]
+
+    /// The rung the grey that is `rung` on the window takes on this surface. The surface's own colour for the window; for the three piece greys the
+    /// increasing choice of rungs above the surface with the least total distance from their steps on the window, each on a rung of its own when the ladder
+    /// has enough (a tie costs more than any distance, so one is taken only when the ladder is short: above `lineSoftSubtle` stand only two rungs), the lower
+    /// choice on a tie. Any other rung (`item`, `controlBorder`) is not a piece and stays as it is.
+    public func rung(_ rung: SurfaceRung) -> SurfaceRung {
+        if rung == .window { return background }
+        guard let index = Self.pieces.firstIndex(of: rung) else { return rung }
+        return choice()[index]
     }
 
-    /// The rung for a line that is `rung` on the window: the highest one that stands no further above this surface than `rung` does above the window.
-    public func lineRung(_ rung: SurfaceRung) -> SurfaceRung {
-        let limit = Self.step(rung) + 0.001
+    /// The chosen rungs of `pieces` on this surface.
+    private func choice() -> [SurfaceRung] {
+        let candidates = SurfaceRung.allCases.filter { $0.rawValue > background.rawValue }
+        let steps = Self.pieces.map(Self.step)
         let base = background.lightness
-        return SurfaceRung.allCases.last { $0.lightness - base <= limit && $0.rawValue >= background.rawValue } ?? background
+        var best: (cost: Double, rungs: [SurfaceRung])?
+        func search(_ chosen: [SurfaceRung], _ cost: Double) {
+            if chosen.count == Self.pieces.count {
+                if best == nil || cost < best!.cost { best = (cost, chosen) }
+                return
+            }
+            for candidate in candidates {
+                if let last = chosen.last, candidate.rawValue < last.rawValue { continue }
+                let tie = chosen.last == candidate ? 1000.0 : 0
+                search(chosen + [candidate], cost + tie + abs(candidate.lightness - base - steps[chosen.count]))
+            }
+        }
+        search([], 0)
+        return best?.rungs ?? Self.pieces
     }
 
     /// The surface a fill puts its content on: a fill on this surface is at least as high as its own rung, so a `lineSoftSubtle` fill over the panel is its rung

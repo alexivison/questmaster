@@ -22,31 +22,28 @@ struct SurfaceLevelTests {
     }
 
     private static func contentStepsUpWithItsSurface() {
-        let all = SurfaceRung.allCases
-        for rung in all {
-            expect(SurfaceLevel.onWindow.fillRung(rung) == rung && SurfaceLevel.onWindow.lineRung(rung) == rung, "the window moves nothing (\(rung))")
-        }
-        // Fills keep the nearest step above the surface.
-        expect(SurfaceLevel.onPanel.fillRung(.window) == .panel, "a recessed well on the panel is the panel rung")
-        expect(SurfaceLevel.onPanel.fillRung(.panel) == .item, "a pill's fill on the panel is the item rung")
-        expect(SurfaceLevel.onItem.fillRung(.panel) == .lineSoftSubtle, "a pill's fill on an item fill is the next rung up")
-        // Lines are never further above the surface than on the window, and keep the highest rung that fits.
-        expect(SurfaceLevel.onPanel.lineRung(.lineSoftSubtle) == .lineSoftSubtle, "a hairline on the panel stays: the next rung would stand further above it than on the window")
-        expect(SurfaceLevel.onPanel.lineRung(.line) == .line, "a dot on the panel stays")
         let highlight = SurfaceLevel(rungs: SurfaceRung.lineSoftSubtle.rawValue)
-        expect(highlight.lineRung(.lineSoftSubtle) == .line, "a hairline on the highlight fill is the line rung, not the control border's far brighter one")
-        expect(highlight.lineRung(.line) == .line, "a dot on the highlight fill is the line rung")
-        expect(highlight.fillRung(.panel) == .line && highlight.fillRung(.window) == .lineSoftSubtle, "a pill's fill stands off the highlight and a disc is the highlight's own colour")
-        for level in [SurfaceLevel.onWindow, .onPanel, .onItem, highlight] {
-            for rung in all {
-                let lineStep = level.lineRung(rung).lightness - level.background.lightness
-                let windowStep = rung.lightness - SurfaceRung.window.lightness
-                expect(lineStep <= windowStep + 0.001 && lineStep >= 0, "a line is never further above its surface than on the window (\(rung) on rung \(level.rungs))")
-            }
-            // A piece never reads as the surface it sits on, bar the recessed one (a well and a disc are the surface's own colour by design).
-            expect(level.fillRung(.panel).rawValue > level.rungs, "a raised pill's fill stands above the surface it is on (rung \(level.rungs))")
-            expect(level.fillRung(.window) == level.background, "a well is the surface's own colour")
+        let pieces: [SurfaceRung] = [.panel, .lineSoftSubtle, .line]
+        for rung in SurfaceRung.allCases {
+            expect(SurfaceLevel.onWindow.rung(rung) == rung, "the window moves nothing (\(rung))")
         }
+        for level in [SurfaceLevel.onWindow, .onPanel, .onItem, highlight] {
+            expect(level.rung(.window) == level.background, "a well or a disc is the surface's own colour (rung \(level.rungs))")
+            let chosen = pieces.map { level.rung($0) }
+            expect(chosen.allSatisfy { $0.rawValue > level.rungs }, "every piece stands above the surface (rung \(level.rungs))")
+            expect(chosen == chosen.sorted { $0.rawValue < $1.rawValue }, "the pieces keep their order: pill fill, hairline and rule, dot (rung \(level.rungs))")
+        }
+        // Where the ladder has the rungs, each piece has a rung of its own.
+        for level in [SurfaceLevel.onWindow, .onPanel, .onItem] {
+            expect(Set(pieces.map { level.rung($0) }).count == pieces.count, "the three pieces keep distinct rungs (rung \(level.rungs))")
+        }
+        // The chosen rungs are the nearest the ladder allows to the window's steps: on the lit card a pill is an item fill, the hairline and the rule `lineSoftSubtle`, the dot `line`.
+        expect(SurfaceLevel.onPanel.rung(.panel) == .item && SurfaceLevel.onPanel.rung(.lineSoftSubtle) == .lineSoftSubtle && SurfaceLevel.onPanel.rung(.line) == .line, "the lit card's pieces")
+        // A line is never as far above its surface as #847's control border on the highlight (+65 against the window's +32).
+        expect(highlight.rung(.lineSoftSubtle) != .controlBorder, "a rule on the highlight fill is not the control border")
+        expect(Set(pieces.map { highlight.rung($0) }).count == 2, "above `lineSoftSubtle` the ladder has two rungs for three pieces, so two share one")
+        expect(highlight.rung(.panel) == .line && highlight.rung(.line) == .controlBorder, "the pill's fill is the line rung there and the dot the control border")
+        expect(SurfaceLevel.onPanel.rung(.item) == .item && SurfaceLevel.onPanel.rung(.controlBorder) == .controlBorder, "a rung that is not a piece stays")
     }
 
     private static func aFillRaisesTheSurfaceItIsDrawnOn() {
@@ -58,8 +55,8 @@ struct SurfaceLevelTests {
 
     private static func theHighlightIsOneFillOnEveryCardAndNoOutlineLifts() {
         let fill = DashboardLook.highlightFill
-        // The highlight is a fill, one colour on the window and on a lit card: the lit card's `item` fill (one step up from it on the window), not stepped again.
-        expect(StateColor(rawValue: SurfaceLevel.onPanel.fillRung(.item).hex) == fill, "the highlight is an `item` fill raised to the lit card")
+        // The highlight is a fill, one colour on the window and on a lit card, not stepped by the surface.
+        expect(fill.rawValue == SurfaceRung.lineSoftSubtle.hex, "the highlight is the rung above `item`")
         for lit in [false, true] {
             let level = DashboardLook.groupSurface(isLit: lit)
             expect(DashboardLook.row(isCursor: false, isShown: true, areaFocused: true).fill == fill, "the shown row wears the one fill (lit: \(lit), level \(level.rungs))")

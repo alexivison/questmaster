@@ -349,13 +349,13 @@ extension StateColor {
     var color: NSColor { NSColor(hex: rawValue) }
 }
 
-/// The ladder greys of a surface (`SurfaceLevel`): what a piece drawn in `AppPalette.window` or `.panel` (a fill) or `.lineSoftSubtle` or `.line` (a line) on the window
-/// takes on that surface, so it keeps its step above the surface's background. On the window these are `AppPalette`'s own.
+/// The ladder greys of a surface (`SurfaceLevel.rung`): what a piece drawn in `AppPalette.window` or `.panel` (a fill) or `.lineSoftSubtle` or `.line` (a line) on the window
+/// takes on that surface, so it keeps its step above the surface's background and its place among the pieces. On the window these are `AppPalette`'s own.
 extension SurfaceLevel {
-    var window: NSColor { NSColor(hex: fillRung(.window).hex) }
-    var panel: NSColor { NSColor(hex: fillRung(.panel).hex) }
-    var lineSoftSubtle: NSColor { NSColor(hex: lineRung(.lineSoftSubtle).hex) }
-    var line: NSColor { NSColor(hex: lineRung(.line).hex) }
+    var window: NSColor { NSColor(hex: rung(.window).hex) }
+    var panel: NSColor { NSColor(hex: rung(.panel).hex) }
+    var lineSoftSubtle: NSColor { NSColor(hex: rung(.lineSoftSubtle).hex) }
+    var line: NSColor { NSColor(hex: rung(.line).hex) }
 }
 
 private struct SurfaceLevelKey: EnvironmentKey {

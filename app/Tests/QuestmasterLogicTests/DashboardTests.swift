@@ -1159,8 +1159,8 @@ struct DashboardTests {
         expect(DashboardLook.row(isCursor: true, isShown: true, areaFocused: true).underPointer(true) == RowLook.shownCursor.filled(fill), "a hovered row that is both keeps its look")
         expect(DashboardLook.masterRow(highlighted: true).fill == fill && DashboardLook.masterRow(highlighted: true).outline == nil, "a master's frame wears only the highlight fill; its outline wraps the card")
         expect(DashboardLook.masterRow(highlighted: false) == .rest, "an unhighlighted master's frame draws nothing")
-        // The highlight is one colour on every card: it is the lit card's `item` fill, one rung above the panel's `item` rung step, and it is not stepped by the surface.
-        expect(StateColor(rawValue: SurfaceLevel.onPanel.fillRung(.item).hex) == fill, "the highlight fill is what an `item` fill is on the lit card")
+        // The highlight is one colour on every card, the rung above `item`, and it is not stepped by the surface.
+        expect(fill.rawValue == SurfaceRung.lineSoftSubtle.hex, "the highlight fill is the rung above `item`")
         expect(fill.luminance > StateColor.item.luminance, "it is brighter than the `item` fill the shown row wore before")
     }
 

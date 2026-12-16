@@ -104,7 +104,7 @@ public enum DashboardLook {
 
     /// The fill of a highlighted list row, one colour on every card (decided 2026-12-16, the user: "the hover/selection [the] same brighter color even on items
     /// that are not selected"): the shown row, the cursor's row and the row under the pointer wear it, on the window and on a lit card alike. It is the `item`
-    /// fill one step up (`SurfaceLevel.onPanel.fillRung(.item)`, what a lit card's `item` fill would be), so it stands off the lit panel as `item` stands off the window.
+    /// fill one rung up, so it stands off the lit panel by the step `item` stands off the window by.
     public static let highlightFill = StateColor.lineSoftSubtle
 
     /// The row's look. Two roles, two marks, and one fill: the row the pane shows takes the highlight fill (the lasting selection, kept while the keys are
