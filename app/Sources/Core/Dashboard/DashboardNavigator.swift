@@ -102,9 +102,9 @@ public enum DashboardLook {
         ShellRowStyle.look(viewed: isActive, cursor: PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused))
     }
 
-    /// The fill of the row the pane shows, on every card, lit or not (decided 2026-12-16, the user: the shown row "brighter ... even on items that are not selected").
-    /// It is the `item` fill one rung up, so it stands off the lit panel by the step `item` stands off the window by. The cursor and the pointer wear no fill: they are
-    /// the app's hover outline (decided 2026-12-17, the user: "the hover and selection also change the background color").
+    /// The fill of the row the pane shows, on every card, lit or not (decided 2026-12-16, the user: "Make the hover/keyboard selection of the dashboard be brighter so it
+    /// shows on focused items as well"). It is the `item` fill one rung up, so it stands off the lit panel by the step `item` stands off the window by. Narrowed
+    /// 2026-12-17, the user: "But now the hover and selection also change the background color...": the cursor and the pointer wear no fill, only the app's hover outline.
     public static let highlightFill = StateColor.lineSoftSubtle
 
     /// The row's look. Two roles, two marks: the row the pane shows takes the highlight fill (the lasting selection, kept while the keys are elsewhere), and the
