@@ -13,8 +13,8 @@ func newWorkerCmd(store *state.Store, client *tmux.Client, repoRoot string, rout
 		Short: "A worker is a session a master spawned for one task: spawn, ls, log, tui, headless",
 		Long: `A worker is a session a master spawned to do one task. It reports back to its
 master with "send master". Workers run headless (no terminal UI) unless one is
-switched to its TUI. Every command here defaults --master to the current
-session, which must be a master.`,
+switched to its TUI. spawn, ls and log take --master (default: the current
+session, which must be a master); tui and headless take a worker ID.`,
 	}
 	cmd.AddCommand(
 		newWorkerSpawnCmd(store, client, repoRoot, router),
