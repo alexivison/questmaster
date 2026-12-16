@@ -617,6 +617,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             runArtifactAction(action, artifactID: artifactID)
         case .openPullRequest(let url):
             NSWorkspace.shared.open(url)
+        case .copyPullRequest(let text):
+            // The Watcher's own copy and its confirmation ("Copied <text>").
+            runPullRequestEffect(.copy(text))
         }
     }
 
