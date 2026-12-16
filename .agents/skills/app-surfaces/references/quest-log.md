@@ -33,6 +33,8 @@
   while the body and tiles scroll above them; the project's name remains on the quest card. The Quest Log is
   900 × 780. Removing an attachment or deleting its quest removes the copy, leaving the original alone.
 
+- **Opening focus.** New Quest opens on the project field (the user, 2026-12-16, quest qst-1797393295), whether or not the current session's repo prefilled it
+  (`NewQuestFormModel.focusedField`); Tab then walks to the attachments and the body as below. Edit Quest opens on the body.
 - **Attachment keys.** The New/Edit form's attachment area is a field between size (or project on New Quest) and
   the body. Tab/⇧Tab and ⌃J/⌃K reach it; h/l and ←/→ cycle Choose a File and the chips. Return chooses or opens
   the focused file; d or Delete removes that chip from the draft. ⌘Return still saves from the area. A received

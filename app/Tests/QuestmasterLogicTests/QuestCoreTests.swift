@@ -457,7 +457,11 @@ struct QuestCoreTests {
 
     private static func newQuestFormBuildsPayload() {
         var model = NewQuestFormModel(content: "  Ship quests  ", initialProject: projects[0], projects: projects, home: home)
-        expect(model.focusedField == .content, "a prefilled project should open on the content")
+        expect(model.focusedField == .project, "a new quest should open on the project field, prefilled or not")
+        expect(
+            NewQuestFormModel(initialProject: projects[0], isEditing: true, projects: projects, home: home).focusedField == .content,
+            "an edit should open on the body"
+        )
         expect(model.projectText == "questmaster", "the prefill should show the project's name")
         guard let payload = model.submitPayload() else {
             fail("new quest payload was nil")
