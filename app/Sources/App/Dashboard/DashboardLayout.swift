@@ -127,7 +127,10 @@ enum DashboardLayout {
     /// last line holds the 20pt round avatar and the time under it (the user's right-aligned, time then avatar; the agent's left-aligned,
     /// avatar then time), the two centred on each other. The bubble's padding and radius, the agent's text standing in by the bubble's
     /// horizontal padding so both texts start at one x, the gaps between the parts, and the emblem's margin inside the user's avatar.
-    static let chatAvatarDiameter: CGFloat = 20
+    static let chatAvatarDiameter = CGFloat(DashboardChatGeometry.avatarDiameter)
+    /// A bubble stands this far in from its own side of the content (the user's from the right, the agent's from the left): the avatar's radius, so
+    /// its outer edge is level with the avatar's centre (decided 2026-12-16; Core `DashboardChatGeometry`). Bubbles are as wide as their text.
+    static let chatBubbleMargin = CGFloat(DashboardChatGeometry.bubbleMargin)
     static let chatBubblePadding = EdgeInsets(top: Space.row, leading: Space.item, bottom: Space.row, trailing: Space.item)
     /// The bubble's corner radius, 10 as the design draws it; `Token.Radius` has no step that large.
     static let chatBubbleRadius: CGFloat = 10
