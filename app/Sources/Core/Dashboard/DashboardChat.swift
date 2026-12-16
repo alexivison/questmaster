@@ -8,22 +8,36 @@ public struct DashboardChatItem: Equatable, Identifiable {
     public let text: String
     public let time: String
     public let receipt: DashboardReceipt?
-    /// The master's mid-turn message, the chat's one live entry (`DashboardChat.thinking`): italic and dimmer, its line below reading "Pondering..." (the dots animate: `DashboardThinkingDots`) in
-    /// place of a time, and replaced in place by the next message.
+    /// The chat's one live entry, which stands while the master's turn runs (`DashboardChat.live`): the master's mid-turn message in italic and
+    /// dimmer text (none when it has said nothing yet this turn, so only the line below), and under it its activity word with the dots (the
+    /// animation: `DashboardThinkingDots`) in place of a time. The next message replaces it in place.
     public let isThinking: Bool
+    /// The live entry's activity word, the master's pose in words (`DashboardThinkingDots.word(for:)`); empty for any other entry.
+    public let word: String
 
-    /// The id the thinking entry always has, so each later message replaces it in place.
+    /// The id the live entry always has, so each later message replaces it in place.
     public static let thinkingID = "thinking"
-    /// What stands where the time does under the thinking entry: it has no time of its own while the turn runs (the v9 design).
-    public static let thinkingLabel = DashboardThinkingDots.label
 
-    public init(id: String, role: ConversationRole, text: String, time: String, receipt: DashboardReceipt? = nil, isThinking: Bool = false) {
+    /// `time` is the live entry's line (word and dots, `DashboardThinkingDots.label(word:)`): it has no time of its own while the turn runs (the v9 design).
+    public init(id: String, role: ConversationRole, text: String, time: String, receipt: DashboardReceipt? = nil, isThinking: Bool = false, word: String = "") {
         self.id = id
         self.role = role
         self.text = text
         self.time = time
         self.receipt = receipt
         self.isThinking = isThinking
+        self.word = word
+    }
+}
+
+/// What the chat's live entry holds while the master's turn runs: its mid-turn message (empty when it has said none this turn) and its activity word.
+public struct DashboardLiveEntry: Equatable {
+    public let text: String
+    public let word: String
+
+    public init(text: String, word: String) {
+        self.text = text
+        self.word = word
     }
 }
 
@@ -66,11 +80,23 @@ public enum DashboardChat {
         return TrackerMessage(text: full?.text ?? latest.text, at: latest.at)
     }
 
+    /// The live entry while the master's turn runs (decided 2026-12-16): its mid-turn message when it has said one (`thinking(of:full:)`, which
+    /// also holds while it waits on the user), and otherwise nothing but the line, while the session is working. Its word follows the master's
+    /// class-avatar pose, the same derivation the sprite uses (`TrackerAvatarPose.masterPose(of:)`), a master whose class has no art included.
+    public static func live(of session: TrackerSession, full: TrackerMessage? = nil) -> DashboardLiveEntry? {
+        let message = thinking(of: session, full: full)
+        guard message != nil || TrackerStatusClassifier.classify(session).kind == .working else {
+            return nil
+        }
+        return DashboardLiveEntry(text: message?.text ?? "", word: DashboardThinkingDots.word(for: TrackerAvatarPose.masterPose(of: session)))
+    }
+
+    /// A live entry with no text and nothing before it is no chat: the pane shows the message fallback instead, as it did before a turn ran.
     public static func make(
-        entries: [ConversationEntry], pending: [DashboardPendingSend] = [], thinking: TrackerMessage? = nil, calendar: Calendar
+        entries: [ConversationEntry], pending: [DashboardPendingSend] = [], live: DashboardLiveEntry? = nil, calendar: Calendar
     ) -> DashboardPaneChat? {
         let shown = unmatched(pending, entries: entries)
-        guard !entries.isEmpty || !shown.isEmpty || thinking != nil else {
+        guard !entries.isEmpty || !shown.isEmpty || live.map({ !$0.text.isEmpty }) == true else {
             return nil
         }
         var rows: [(at: Date, item: DashboardChatItem)] = entries.suffix(maxItems).enumerated().map { offset, entry in
@@ -89,11 +115,11 @@ public enum DashboardChat {
         }
         // Stable: entries and sends at one instant keep their order.
         var items = rows.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element.item)
-        // The thinking entry is the live one: always last, under whatever the user sent, one entry the next message replaces.
-        if let thinking {
+        // The live entry is always last, under whatever the user sent, one entry the next message replaces.
+        if let live {
             items.append(DashboardChatItem(
-                id: DashboardChatItem.thinkingID, role: .agent, text: thinking.text,
-                time: DashboardChatItem.thinkingLabel, isThinking: true
+                id: DashboardChatItem.thinkingID, role: .agent, text: live.text,
+                time: DashboardThinkingDots.label(word: live.word), isThinking: true, word: live.word
             ))
         }
         return DashboardPaneChat(items: Array(items.suffix(maxItems)))

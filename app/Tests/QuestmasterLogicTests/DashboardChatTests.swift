@@ -16,6 +16,7 @@ struct DashboardChatTests {
         storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt()
         thinkingIsTheMidTurnMessageWhileTheTurnRuns()
         thinkingEntryIsLastAndReplacedInPlace()
+        liveEntryStandsWhileTheTurnRunsAndNamesThePose()
         rowSnippetKnowsATurnEndReplyFromAMidTurnMessage()
         bubblesStandInByTheAvatarsRadiusAndGrowToTheContent()
     }
@@ -376,16 +377,16 @@ struct DashboardChatTests {
         let entries = [entry(.user, "go", 0), entry(.agent, "first reply", 1)]
         let pending = [DashboardPendingSend(id: 0, text: "and more", at: t0.addingTimeInterval(600), state: .sending)]
         func chat(_ text: String) -> [DashboardChatItem] {
-            DashboardChat.make(entries: entries, pending: pending, thinking: TrackerMessage(text: text, at: t0.addingTimeInterval(120)), calendar: tokyo)?.items ?? []
+            DashboardChat.make(entries: entries, pending: pending, live: DashboardLiveEntry(text: text, word: "Scrying"), calendar: tokyo)?.items ?? []
         }
         let first = chat("one"), second = chat("two")
         expect(first.map(\.text) == ["go", "first reply", "and more", "one"], "the thinking entry is last, under the user's pending send, got \(first.map(\.text))")
         expect(first.last?.isThinking == true && first.last?.role == .agent && first.dropLast().allSatisfy { !$0.isThinking }, "only the last entry is the thinking one")
-        expect(first.last?.time == "Pondering...", "the thinking entry's line reads Pondering... where a time would be")
+        expect(first.last?.time == "Scrying..." && first.last?.word == "Scrying", "the thinking entry's line reads its word and the dots where a time would be")
         expect(first.last?.id == second.last?.id && second.last?.text == "two", "the next message replaces the thinking entry under the same id")
         expect(Array(first.dropLast()) == Array(second.dropLast()), "the other entries are equal across a replacement, so they are not redrawn")
-        expect(DashboardChat.make(entries: [], thinking: TrackerMessage(text: "first words", at: t0), calendar: tokyo)?.items.count == 1, "a turn with only a thinking entry is a chat")
-        let ended = DashboardChat.make(entries: entries + [entry(.agent, "the reply", 3)], thinking: nil, calendar: tokyo)?.items ?? []
+        expect(DashboardChat.make(entries: [], live: DashboardLiveEntry(text: "first words", word: "Pondering"), calendar: tokyo)?.items.count == 1, "a turn with only a thinking entry is a chat")
+        let ended = DashboardChat.make(entries: entries + [entry(.agent, "the reply", 3)], live: nil, calendar: tokyo)?.items ?? []
         expect(ended.last?.text == "the reply" && ended.allSatisfy { !$0.isThinking }, "after the turn the reply is a normal entry and the thinking one is gone")
         guard let master = page([running(message: TrackerMessage(text: "mid", at: t0))]).entries.first else {
             expect(false, "the page lists the master")
@@ -397,6 +398,42 @@ struct DashboardChatTests {
         } else {
             expect(false, "the pane shows the conversation")
         }
+    }
+
+    /// The user's decision of 2026-12-16: the live entry stands whenever the master's turn runs, with or without a mid-turn message, and its word
+    /// is the sprite's pose in words.
+    private static func liveEntryStandsWhileTheTurnRunsAndNamesThePose() {
+        func master(state: String = "working", tool: String? = nil, activity: String? = nil, subagents: Int = 0, sessionClass: String? = "bard", message: Bool = false) -> TrackerSession {
+            AvatarSessionFixture.session(
+                sessionClass: sessionClass, state: state, tool: tool, activeSubagents: subagents, activity: activity,
+                lastMessage: message ? (text: "Checking the links.", at: "2026-10-28T09:00:00Z", final: false) : nil
+            )
+        }
+        let mid = true
+        let silent = DashboardChat.live(of: master())
+        expect(silent == DashboardLiveEntry(text: "", word: "Pondering"), "a working master that has said nothing has the line alone, pondering, got \(String(describing: silent))")
+        expect(DashboardChat.live(of: master(message: mid)) == DashboardLiveEntry(text: "Checking the links.", word: "Pondering"), "with a message: its text and the word")
+        let table: [(String?, String)] = [("Read", "Studying"), ("Edit", "Inscribing"), ("Bash", "Channelling"), ("WebFetch", "Scrying"), ("Task", "Invoking")]
+        for (tool, word) in table {
+            expect(DashboardChat.live(of: master(tool: tool))?.word == word, "\(tool ?? "") reads \(word), got \(String(describing: DashboardChat.live(of: master(tool: tool))?.word))")
+        }
+        expect(DashboardChat.live(of: master(tool: "Bash", activity: "Bash: questmaster worker spawn x"))?.word == "Summoning", "a worker spawn summons")
+        expect(DashboardChat.live(of: master(subagents: 2))?.word == "Invoking", "sub-agents running is spellsong")
+        expect(DashboardChat.live(of: master(tool: "Read", sessionClass: nil))?.word == "Studying", "a master with no class art still names its activity")
+        // The word is the sprite's pose, from the one derivation.
+        let session = master(tool: "Edit")
+        expect(TrackerAvatarPose.masterPose(of: session) == .inscribing, "the shared derivation")
+        expect(TrackerAvatarPose.pose(for: session, catalog: AvatarAnimationFixture.catalog()) == TrackerAvatarPose.masterPose(of: session), "the sprite shows that pose")
+        // Blocked: a message keeps its entry, calling out; with none the chat shows nothing more than it does for an idle master.
+        expect(DashboardChat.live(of: master(state: "blocked", message: mid))?.word == "Calling out", "a blocked master with a message calls out")
+        expect(DashboardChat.live(of: master(state: "blocked")) == nil, "a blocked master with no message has no live entry")
+        for state in ["done", "idle", "stopped", "error"] {
+            expect(DashboardChat.live(of: master(state: state)) == nil, "no live entry once the turn is \(state)")
+        }
+        // The line alone with nothing else is not a chat: the pane keeps its message fallback.
+        expect(DashboardChat.make(entries: [], live: DashboardLiveEntry(text: "", word: "Pondering"), calendar: tokyo) == nil, "an empty live entry alone is no chat")
+        let items = DashboardChat.make(entries: [entry(.user, "go", 0)], live: DashboardLiveEntry(text: "", word: "Studying"), calendar: tokyo)?.items ?? []
+        expect(items.count == 2 && items.last?.isThinking == true && items.last?.text == "" && items.last?.time == "Studying...", "after a message the line stands alone under it, got \(items)")
     }
 
     private static func rowSnippetKnowsATurnEndReplyFromAMidTurnMessage() {

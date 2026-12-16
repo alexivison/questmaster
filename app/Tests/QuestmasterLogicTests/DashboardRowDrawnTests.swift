@@ -292,7 +292,7 @@ struct DashboardRowDrawnTests {
         store.compose.setDraft("next", for: "m")
         store.send()
         expect(notified.pane, "a send's pending bubble makes it again")
-        expect(store.pane?.body.chatItemCount == 2, "with the bubble in the chat")
+        expect(store.pane?.body.chatItemCount == 3, "with the bubble and the working master's live line in the chat")
     }
 
     private static func theSummaryCountsTheRowsStatuses() {

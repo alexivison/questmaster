@@ -87,8 +87,8 @@ public struct DashboardPane: Equatable {
         switch entry.row.kind {
         case .master:
             let pullRequests = group?.allPullRequests ?? entry.row.pullRequests
-            let thinking = DashboardChat.thinking(of: entry.row.session, full: fullMessage)
-            if let chat = DashboardChat.make(entries: conversation, pending: pending, thinking: thinking, calendar: calendar) {
+            let live = DashboardChat.live(of: entry.row.session, full: fullMessage)
+            if let chat = DashboardChat.make(entries: conversation, pending: pending, live: live, calendar: calendar) {
                 return DashboardPane(entry: entry, body: .conversation(chat), pullRequests: pullRequests, artifacts: artifacts)
             }
             return DashboardPane(

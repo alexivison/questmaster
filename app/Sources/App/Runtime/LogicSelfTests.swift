@@ -365,6 +365,7 @@ enum LogicSelfTests {
         ("testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom", testDashboardChatLogFillsInTwoStepsWithoutMovingTheBottom),
         ("testDashboardLogSkeletonBreathes", testDashboardLogSkeletonBreathes),
         ("testDashboardThinkingDotsStepWhileTheLineShows", testDashboardThinkingDotsStepWhileTheLineShows),
+        ("testDashboardThinkingLineKeepsItsWidthForEveryWord", testDashboardThinkingLineKeepsItsWidthForEveryWord),
         ("testDashboardThinkingEntryKeepsItsPortraitBesideTheWord", testDashboardThinkingEntryKeepsItsPortraitBesideTheWord),
         ("testWorkerChatHostedArrivalGlidesAndFades", testWorkerChatHostedArrivalGlidesAndFades),
         ("testWorkerChatShortFeedArrivalFadesAndLifts", testWorkerChatShortFeedArrivalFadesAndLifts),
@@ -14946,12 +14947,29 @@ enum LogicSelfTests {
         try expect(line.intrinsicContentSize.width == width, "the line's width does not change")
     }
 
+    /// The line holds the longest word's width, so the word changing with the master's pose moves nothing around it, and the dots follow the word.
+    private static func testDashboardThinkingLineKeepsItsWidthForEveryWord() throws {
+        let line = DashboardThinkingLineView()
+        let width = line.contentSize.width
+        var dotsX: [CGFloat] = []
+        for word in DashboardThinkingDots.words {
+            line.configure(word: word, isAnimating: false, reduceMotion: true)
+            line.frame = NSRect(origin: .zero, size: line.contentSize)
+            line.layoutSubtreeIfNeeded()
+            try expect(line.contentSize.width == width, "the line is \(width) wide with \(word), got \(line.contentSize.width)")
+            let labels = line.subviews.compactMap { $0 as? NSTextField }
+            try expect(labels.first?.stringValue == word, "the word label reads \(word)")
+            dotsX.append(labels[1].frame.minX)
+        }
+        try expect(Set(dotsX).count > 1, "the dots follow the word's end, so they sit at different x for different words")
+    }
+
     /// The live entry's last line is the portrait and "Pondering...", centred on each other. The word is an AppKit view, and SwiftUI offers one the
     /// whole room it is given: in the Log that is its viewport's height, which made the line, and so the portrait centred on it, hundreds of points
     /// tall, the disc at the Log's foot and the word at its top. The line is its labels' own size however tall the room is, and its labels hold
     /// their text whole.
     private static func testDashboardThinkingEntryKeepsItsPortraitBesideTheWord() throws {
-        let item = DashboardChatItem(id: DashboardChatItem.thinkingID, role: .agent, text: "Checking `bin/` once more.", time: "", isThinking: true)
+        let item = DashboardChatItem(id: DashboardChatItem.thinkingID, role: .agent, text: "Checking `bin/` once more.", time: "Pondering...", isThinking: true, word: "Pondering")
         let root = DashboardChatEntryView(item: item, portrait: nil).frame(width: 400, height: 600, alignment: .top)
         let hosting = NSHostingView(rootView: root)
         let window = HeadlessWindow(size: CGSize(width: 400, height: 600))
