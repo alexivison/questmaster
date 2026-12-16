@@ -84,7 +84,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | pane | j / k (and the arrows) | next / previous stop of the pane's cursor (`DashboardPaneStops`, below), wrapping at the ends (the list no longer does); the pane scrolls to keep the stop in view |
   | | `gg`, `G` | first / last stop (the first scrolls the pane to its top) |
   | | Return (keypad Enter) | a pull request: open its page in the browser (as a click). An artifact row: open it in the Artifacts panel's viewer (as a click). The `+N`: open the panel on its list (as a click). The message field: put the keys in it (as `i`). The Log: nothing |
-  | | Ctrl-F/B, Ctrl-D/U | a page / half a page: the pane scrolls, but while the cursor is on the Log stop its own scroll view does (`DashboardNavigator.logScroll`) |
+  | | Ctrl-F/B, Ctrl-D/U | a page / half a page: the pane's Log scrolls, whatever stop the cursor is on (`DashboardNavigator.logScroll`; decided 2026-12-16, qst-1797393295) |
   | | `i` | the message field; Esc returns the keys to the pane with its cursor on the field |
   | | h, l | nothing (⇧⌘H goes back to the row) |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
@@ -143,14 +143,14 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   under the same rules. A click on a PR line (a row's or the pane's) opens it in the browser. Everything else is watching. (The Artifacts panel's viewer is a read surface.) The page was watch-only until 2026-12-08, when the
   user reversed it (qst-1796712073): the field sends one message at a time, it is not a chat, and replies show in the pane as they arrive.
 - **The pane's cursor** (decided 2026-12-15, the user's call: with the keys in the pane, j/k move between its items; Core `DashboardPaneStops`, `DashboardNavigator.paneCursor`, tested). The stops run top to bottom as
-  the pane draws them: each Pull Requests row, the Artifacts header's `+N` (when shown; it stands above the rows) and each Artifacts row (at most five), the Log (one stop, whatever it holds) and the message field
-  (one stop). `DashboardStore.refreshPane` hands the navigator the stops each time it builds the pane. The cursor goes to the first stop when the pane shows another session, and stays there while the
+  the pane draws them: each Pull Requests row, the Artifacts header's `+N` (when shown; it stands above the rows) and each Artifacts row (at most five) and the message field
+  (one stop). The Log is not a stop (decided 2026-12-16, qst-1797393295: the chat is unfocusable). `DashboardStore.refreshPane` hands the navigator the stops each time it builds the pane. The cursor goes to the first stop when the pane shows another session, and stays there while the
   pane fills in (the pull requests arrive after it) until a key moves it; after a rebuild of the same session it keeps its stop while that is listed, else its place in the walk. It shows only while the pane has the keys
   (`DashboardLook.paneItem`: the list's cursor outline, `RowLook.hovered`, the 1pt `line` outline with no fill; on the message field, whose resting border is `line` already, the focused field's `controlBorder`
   instead); hover stays its own look and moves nothing. j/k and the arrows wrap. A move asks the pane to bring the stop into view with the least scroll
   (`DashboardPaneReveal`, applied by `DashboardPaneScroller` from the stops' frames, `DashboardPaneStopFrames`, which each stop reports in the column's coordinates; `paneRevealMargin` spare, a stop taller than the
   viewport shows its top); the first stop scrolls to the top so its section header shows, and the message field, which stands under the scroll area, asks for none. The Log is its own scroll view, so Ctrl-F/B and Ctrl-D/U
-  scroll it while the cursor is on it (`logScroll`, applied by a `DashboardPaneScroller` in its content) and the pane elsewhere. A click moves no pane cursor.
+  scroll it wherever the cursor is (`logScroll`, applied by a `DashboardPaneScroller` in its content; decided 2026-12-16, qst-1797393295). A click moves no pane cursor.
 - **Message field** (`DashboardComposeView` in `DashboardPieces.swift` over the shared `FormTextArea`; Core `DashboardCompose`, `DashboardStore.compose`).
   At the foot of the detail pane, for a master and a worker alike: a multi-line box across the pane's whole content width, one height for every selection (`DashboardFigureLibrary.fieldHeight`, Core `DashboardComposeField.height`: the tallest idle slot over every class and familiar and `composeFigurePadding` above and below it, rounded up to 5, never under `DashboardLayout.composeHeight`, 90, which holds while no art is measured; decided 2026-12-11 so the field never jumps with the selection; 210 today, paladin's 180 and 30), the placeholder
   `Send a message to the session...`, the quill (`castEditQuill`, a `ChromeIconButton`) at the right end of a transparent strip along the field's
@@ -262,8 +262,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   `TrackerHealthPips.flushFrames` pips in the health colour (no well pips with no score). The disc and ornaments are `TrackerPortraitOnly` at 70, whose
   artwork (`TrackerPlateDesign.panelPortrait`) has its disc at 70 so the ornaments draw at scale 1, as the list's master row draws them. The tab's
   project name is in the project's colour (the portrait's bar colour, `barColor`, as the list's project pill; decided 2026-12-14), the `qm` id `textMeta`. The plate carries no turn time: it stands under the portrait in the list (and in the state line). A worker's plate (`DashboardWorkerPlate`, `DashboardWorkerPlateDesign`: 45 disc, 35 high body, 19 strip, 10 bar, no id in the pane's own; the agent badge on the disc and the `TUI` badge, a terminal glyph, before the title
-  while the worker is in its TUI and nothing for headless). Then a line (`pillHeight`, 20) with the age clock, `[State](turn time)` and the
-  model pill (`DashboardModelPill`, the same component as a master's header). Below, scrolling together, sections with a title, a rule and a count at the right (`DashboardSectionHeader`),
+  while the worker is in its TUI and nothing for headless). Then a line (`pillHeight`, 20) with the age pill (`DashboardAgePill`, the list's), `[State](turn time)` and the
+  model pill (`DashboardModelPill`, the same component as a master's header), all at 12pt (`AppFonts.dashboardItem`; the pills take a `font`, 11pt in the list; decided 2026-12-16, qst-1797393295). Below, scrolling together, sections with a title, a rule and a count at the right (`DashboardSectionHeader`),
   each 5 under its header, in the design's order, laid out by `DashboardPaneColumn` (a `Layout`): the sections at their natural height, then the
   Log, whose body fills what is left down to the message field (at least `logMinHeight`, 100; shorter room makes the column scroll as the pane
   always has). The Log is a scroll view of its own (below), inside the pane's:
@@ -290,7 +290,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   live one is replaced (`WorkerChatBottomFollower`, the Worker Log's; no lazy stack, so wrapped heights are exact). Once the user scrolls up it holds that place
   and scrolling back to the bottom pins again. The top edge fades over `logFadeHeight` (30) while entries lie above it, the bottom over the list fade while some lie below.
   *No figure in the Log* (decided 2026-12-11: the figure stands in the message field, above; the Log's text wrapped round it for a day, #792 and #800, and that was taken out whole). The entries run the pane's full content width: a chat's are a plain stack, `chatEntrySpacing` apart, one view per entry (`DashboardChatEntryView`), a worker's `WorkerChatRows`, the latest message its paragraphs, `paneSpacing` apart, and the skeleton's bars as they were.
-  Another session opens at its bottom (the pane's `.id`). Pointer and trackpad, and Ctrl-F/B and Ctrl-D/U while the pane's cursor is on the Log (the other pane keys move the outer column; the pane's cursor, above). It scrolls only
+  Another session opens at its bottom (the pane's `.id`). Pointer and trackpad, and Ctrl-F/B and Ctrl-F/B and Ctrl-D/U wherever the pane's cursor is (the Log is no cursor stop; the other pane keys move the cursor, above). It scrolls only
   through the entries held (the conversation read's `limit`, `DashboardChat.maxItems`, 20, and the worker's `workerLineLimit`); there is no paging. The Dashboard sets
   its list rows and worker Log in 11pt (pitch 15) through `WorkerChatLineStyle`; a master row's message and the master's chat Log are 12pt, one step up (`AppFonts.dashboardLog`, the Worker Log dock's size; decided 2026-12-14, the user reads it most), whose Dashboard style also hangs wrapped lines under the text (after the time, not back under it) and draws the time in `line`; the Worker Log dock and the Watcher stay at 12 and wrap under the time.
   The master's message is the row's 1000-rune preview until the daemon's whole one arrives (next to *Data*).
@@ -353,13 +353,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     so only the panel's frame animates. Only an artifact opening or closing in a column that stays open, on a page that shows, animates; a resize, a column that opens or closes, Reduce Motion and a hidden page snap. The panel
     lays its content out at each frame's width, the viewer's web view included: not measured headless.
   - *Kept like the dock's state*: whether the column is open, which panel shows and the viewer's artifact stay across page opens (in memory only, app-wide, as `DockState` is): the navigator outlives each opening and `open` resets the area, not the column.
-- **Pull request rows** (the pane's section) use `WatcherRowStyle.dashboard`, the v8 design at scale 1: rows 37 apart (no gap), 12pt (`AppFonts.dashboardItem`; 11 until 2026-12-15, the line 16 high, the baseline 12.3 where a 12pt line is centred in it)
-  regular text on a 16 line pitch, the `#number title` one text in `textBody` while the row rests (the look's colour under a cursor or hover), the git and
-  review icons at 10 (two thirds of the 15 box the Watcher draws), 5 between the icon, the `CI` label, the divider and the counters, the author at the
-  right edge in `textMeta`. The Watcher dock keeps `WatcherRowStyle.dock` (12pt, 45 high rows). The Dashboard style's first line box stands `svgTopInset` (3) under the
-  row's top, so its baseline is 15 down and the section's header is 28 above the first row's ink, as the design draws it. The git and review icons and
-  the divider are centred on their text line (`WatcherRow.onLine`; the design's icon centre and cap-height centre are one, 10.5 and 26.5 down the row; the divider is the
-  icon's 10 tall), not hung from its top. The dock's icons are as tall as its line (15), so they stand where they did.
+- **Pull request rows** (the pane's section) are the Watcher dock's own rows (`WatcherRow`, `WatcherRowStyle.dock`; decided 2026-12-16, qst-1797393295: they were a smaller 37-high 12pt style of their own). The pane draws them with no horizontal inset, the look being `DashboardLook.paneItem` over the row's own, and a master's pane keeps each row's session-name tag at the right (`watcherLayout`). `WatcherRowStyle.dashboard` stays for the artifact lines only (12pt, line 16 high, baseline 12.3).
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one
   watcher on the page it goes to the newest `added_at` (ties to the first listed). A row draws its PRs as lines (above); the pane lists the whole group's. The author shows only
   when it is not the viewer: the backend omits the viewer's own, so a missing viewer login means no authors at all.

@@ -96,8 +96,8 @@ struct WatcherList: View {
     }
 }
 
-/// What differs between the Watcher dock's rows and the Battle Report's: the text's size and colour, the rows' height and the
-/// lines' pitch, and the size of the git and review icons. The dock's is the default.
+/// The Watcher row's text and line metrics: the text's size, the lines' pitch and the rows' height. The dock's is the default, and the detail pane's
+/// Pull Requests are those rows. `dashboard` is the Battle Report's 12pt line, which its artifact lines (`DashboardArtifactRow`, `DashboardGroupColumns`) draw by.
 struct WatcherRowStyle: Equatable {
     var font = AppFonts.artifactTitle
     var lineHeight = WatcherMetrics.lineHeight
@@ -110,20 +110,10 @@ struct WatcherRowStyle: Equatable {
     var itemGap = Space.item
     var iconSide = PullRequestIcon.side
     var dividerHeight = WatcherMetrics.lineHeight
-    /// A resting row's `#number title` colour; nil keeps the look's own.
-    var restingTitleColor: NSColor?
-    /// The number and the title are one text, a space apart, instead of two columns `itemGap` apart.
-    var joinsNumber = false
 
     static let dock = WatcherRowStyle()
-    /// The Battle Report's rows (the v8 design, scale 1; the text 12pt since 2026-12-15, the baseline 12.3 where a 12pt line is centred in its 16): regular text on a 16 pitch in rows 37 apart, the icons at two thirds of the
-    /// Watcher's 15, the title in the body grey. The first line's box starts 3 down, so its baseline is 15 down and a 10 icon centred on the line
-    /// stands 6 down, as the design draws both (the line's cap height centre, 10.5, is the icon's too).
-    private static let svgTopInset: CGFloat = 3
-    static let dashboard = WatcherRowStyle(
-        font: AppFonts.dashboardItem, lineHeight: 16, lineBaseline: 12.3, lineGap: 0, rowHeight: 37, topInset: svgTopInset, itemGap: Space.row, iconSide: 10,
-        dividerHeight: 10, restingTitleColor: AppPalette.textBody, joinsNumber: true
-    )
+    /// The Battle Report's artifact lines (the v8 design, scale 1; the text 12pt since 2026-12-15, the baseline 12.3 where a 12pt line is centred in its 16).
+    static let dashboard = WatcherRowStyle(font: AppFonts.dashboardItem, lineHeight: 16, lineBaseline: 12.3)
 }
 
 /// `#number title` over the git state, the review ring, the `CI` label, the diff counter and, for a master, the worker's
@@ -133,14 +123,12 @@ struct WatcherRow: View {
     let look: RowLook
     /// The row's margin to the edges of the space it is given: the dock's own inset, or none where the caller insets it (the Dashboard).
     var horizontalInset = WatcherMetrics.inset
-    var style = WatcherRowStyle.dock
     let action: () -> Void
 
     private typealias Metrics = WatcherMetrics
+    private let style = WatcherRowStyle.dock
 
     private var showsSemanticColors: Bool { row.rowLook == .normal }
-    /// `#number title`'s colour: the look's, or the style's own while the row rests and is current (a stale or inaccessible row's is the look's dimmed one).
-    private var titleColor: NSColor { look.fill == nil && !row.dimsTitle ? (style.restingTitleColor ?? look.text.color) : look.text.color }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -204,13 +192,9 @@ struct WatcherRow: View {
             } else {
                 emptySlot
             }
-            if style.joinsNumber {
-                text("\(row.numberLabel) \(row.title)", color: titleColor)
-            } else {
-                text(row.numberLabel, color: titleColor)
-                    .fixedSize()
-                text(row.title, color: titleColor)
-            }
+            text(row.numberLabel, color: look.text.color)
+                .fixedSize()
+            text(row.title, color: look.text.color)
         }
         .frame(height: style.lineHeight, alignment: .top)
     }

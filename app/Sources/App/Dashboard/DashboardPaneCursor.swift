@@ -35,15 +35,4 @@ extension View {
         coordinateSpace(name: DashboardPaneSpace.column)
             .onPreferenceChange(DashboardPaneStopFramesKey.self) { store.frames = $0 }
     }
-
-    /// The pane's cursor outline on a stop that has no row look of its own (the Log): the list's cursor outline, over the view's frame.
-    func paneCursorOutline(_ isCursor: Bool, cornerRadius: CGFloat = WatcherMetrics.cornerRadius) -> some View {
-        overlay {
-            if let outline = DashboardLook.paneItem(isCursor: isCursor, areaFocused: true).outline {
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .strokeBorder(outline.color.swiftUI, lineWidth: Token.Size.divider)
-                    .allowsHitTesting(false)
-            }
-        }
-    }
 }

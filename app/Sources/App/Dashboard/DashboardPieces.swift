@@ -5,6 +5,8 @@ import SwiftUI
 /// The capsule the v6 design draws round a header fact: a 20 circle at its leading end holding a glyph, then the content, 10 of room after it, on
 /// the `panel` fill with a hairline border (`Dashboard Master Item.svg`). The model pill, the project pill and the age pill are this.
 struct DashboardPill<Glyph: View, Content: View>: View {
+    /// The content's text size: the list's 11pt, or the detail pane's state line's 12pt.
+    var font = AppFonts.dashboardChat
     @ViewBuilder let glyph: Glyph
     @ViewBuilder let content: Content
 
@@ -14,7 +16,7 @@ struct DashboardPill<Glyph: View, Content: View>: View {
                 .frame(width: DashboardLayout.pillHeight, height: DashboardLayout.pillHeight)
                 .overlay(Circle().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
             content
-                .font(AppFonts.dashboardChat.swiftUI)
+                .font(font.swiftUI)
                 .lineLimit(1)
                 .layoutPriority(1)
         }
@@ -42,11 +44,12 @@ struct DashboardPillIcon: View {
 /// master's header, after its title, and at the right of the pane's state line. The same text as the Worker Log's worker tag.
 struct DashboardModelPill: View {
     let parts: [String]
+    var font = AppFonts.dashboardChat
 
     private var label: String { parts.joined(separator: " \u{00B7} ") }
 
     var body: some View {
-        DashboardPill {
+        DashboardPill(font: font) {
             DashboardPillIcon(icon: .settingsModelsBrain, side: DashboardLayout.pillBrainGlyph, tint: AppPalette.textBody)
         } content: {
             DashboardRuntimeText(parts: parts)
@@ -101,9 +104,10 @@ struct DashboardProjectPill: View {
 /// A session's age in its Item Section cell: the clock, then the age from when it was created, `2d 3h 40m`. It moves by the minute.
 struct DashboardAgePill: View {
     let createdAt: Date
+    var font = AppFonts.dashboardChat
 
     var body: some View {
-        DashboardPill {
+        DashboardPill(font: font) {
             DashboardClockGlyph(color: AppPalette.textMeta)
         } content: {
             TimelineView(.everyMinute) { context in
@@ -452,37 +456,18 @@ struct DashboardStateTag: View {
     let clock: TurnClock?
     let status: TrackerStatusStyle
     var timeColor = AppPalette.textMeta
+    var font = AppFonts.dashboardChat
 
     var body: some View {
         HStack(spacing: 0) {
-            DashboardBracketTag(label: status.classification.label.prefix(1).uppercased() + status.classification.label.dropFirst(), color: status.color, font: AppFonts.dashboardChat)
+            DashboardBracketTag(label: status.classification.label.prefix(1).uppercased() + status.classification.label.dropFirst(), color: status.color, font: font)
             TrackerElapsedTime(clock: clock) { time in
                 if !time.isEmpty {
                     Text("(\(time))")
-                        .font(AppFonts.dashboardChat.swiftUI)
+                        .font(font.swiftUI)
                         .foregroundStyle(timeColor.swiftUI)
                         .fixedSize()
                 }
-            }
-        }
-    }
-}
-
-/// The clock and the session's age, from when it was created: `2d 3h 40m`. Nothing for a row that reports no creation time.
-struct DashboardAgeClock: View {
-    let createdAt: Date?
-
-    var body: some View {
-        if let created = createdAt {
-            HStack(spacing: Space.row) {
-                DashboardClockGlyph()
-                // The age moves by the minute.
-                TimelineView(.everyMinute) { context in
-                    Text(DashboardAge.label(since: created, now: context.date))
-                        .font(AppFonts.dashboardChat.swiftUI)
-                        .foregroundStyle(AppPalette.muted.swiftUI)
-                }
-                .fixedSize()
             }
         }
     }

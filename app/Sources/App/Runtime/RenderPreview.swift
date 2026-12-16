@@ -93,13 +93,13 @@ enum RenderPreview {
             }
             return true
         }
-        // The pane's keyboard cursor on a pull request, the +N, an artifact, the Log and the message field; and the page with an artifact open (the wide column) beside
+        // The pane's keyboard cursor on a pull request, the +N, an artifact and the message field; and the page with an artifact open (the wide column) beside
         // the same page with none. RENDER_ONLY=dashboard-dock-keys, RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-dock-keys") == true {
             let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
             let stops: [(String, DashboardPaneStop)] = [
                 ("pull-request", .pullRequest("example.com/owner/repo#97621")), ("more", .moreArtifacts), ("artifact", .artifact("/tmp/Pane layout comparison.html")),
-                ("log", .log), ("field", .compose),
+                ("field", .compose),
             ]
             for (name, stop) in stops {
                 render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneCursor: stop, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-dock-keys-pane-\(name).png")

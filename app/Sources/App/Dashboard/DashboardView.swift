@@ -364,9 +364,11 @@ struct DashboardPaneView: View {
     /// not fit beside the clock and state the pill drops to its own line under them, right-aligned; only there may the model's middle be cut.
     private func stateLine(_ pane: DashboardPane) -> some View {
         let clockAndState = HStack(spacing: Space.item) {
-            DashboardAgeClock(createdAt: pane.row.drawn.createdAt)
+            if let created = pane.row.drawn.createdAt {
+                DashboardAgePill(createdAt: created, font: AppFonts.dashboardItem)
+            }
             if !pane.isMaster {
-                DashboardStateTag(clock: pane.row.drawn.clock, status: pane.row.drawn.statusStyle, timeColor: AppPalette.muted)
+                DashboardStateTag(clock: pane.row.drawn.clock, status: pane.row.drawn.statusStyle, timeColor: AppPalette.muted, font: AppFonts.dashboardItem)
             }
         }
         return ViewThatFits(in: .horizontal) {
@@ -374,13 +376,13 @@ struct DashboardPaneView: View {
                 clockAndState
                 Spacer(minLength: 0)
                 if !pane.row.runtimeLabel.isEmpty {
-                    DashboardModelPill(parts: pane.row.runtime).fixedSize()
+                    DashboardModelPill(parts: pane.row.runtime, font: AppFonts.dashboardItem).fixedSize()
                 }
             }
             .frame(height: DashboardLayout.pillHeight)
             VStack(alignment: .leading, spacing: DashboardLayout.partSpacing) {
                 clockAndState.frame(height: DashboardLayout.pillHeight)
-                DashboardModelPill(parts: pane.row.runtime)
+                DashboardModelPill(parts: pane.row.runtime, font: AppFonts.dashboardItem)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -395,8 +397,6 @@ struct DashboardPaneView: View {
             artifactSection(pane)
             logHeader(pane)
             DashboardPaneLog(content: logContent(pane), scroll: logScroll)
-                .paneCursorOutline(isCursor(.log))
-                .paneStop(.log)
                 .columnRole(.logBody)
         }
     }
@@ -455,7 +455,6 @@ struct DashboardPaneView: View {
                             row: pull,
                             look: pull.look(base: DashboardLook.paneItem(isCursor: isCursor(.pullRequest(pull.pullRequest.key)), areaFocused: true)),
                             horizontalInset: 0,
-                            style: .dashboard,
                             action: {
                                 if let url = pull.url {
                                     onOpenPullRequest(url)

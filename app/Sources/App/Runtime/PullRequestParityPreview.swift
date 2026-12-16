@@ -45,7 +45,7 @@ extension RenderPreview {
     static func pullRequestParityPane(_ rows: [PullRequestDisplayRow]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(rows, id: \.pullRequest.key) { row in
-                WatcherRow(row: row, look: row.look(isCursor: false, areaFocused: true), horizontalInset: 0, style: .dashboard, action: {})
+                WatcherRow(row: row, look: row.look(isCursor: false, areaFocused: true), horizontalInset: 0, action: {})
             }
         }
         .padding(DashboardLayout.paneInset)
