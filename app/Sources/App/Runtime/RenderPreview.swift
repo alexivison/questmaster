@@ -74,7 +74,7 @@ enum RenderPreview {
             }
             return true
         }
-        // The artifact grid and its cap: no workers with 3, 8 and 11 artifacts (with pull requests and without), workers with 4 and 7, a hovered `+N`, and the
+        // The artifact grid and its cap: no workers with 1, 2, 3, 5, 8 and 11 artifacts (with pull requests and without), workers with 4 and 7, a hovered `+N`, and the
         // 1122 and 1002 lists. RENDER_ONLY=dashboard-artcap, RENDER_SCALE=2. Each stem is `<workers>-<artifacts>[-nopr][-more]-w<list width>`.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-artcap") == true {
             // (name, workers, pull requests, artifacts, hovered +N, list width)
@@ -87,6 +87,11 @@ enum RenderPreview {
                 ("none-11-nopr-w1002", 0, 0, 11, false, 1002), ("none-11-w800", 0, 3, 11, false, 800),
                 ("workers-4", 2, 3, 4, false, 1122), ("workers-7", 2, 3, 7, false, 1122), ("workers-7-more", 2, 3, 7, true, 1122),
                 ("workers-7-nopr", 2, 0, 7, false, 1122), ("workers-7-w1002", 2, 3, 7, false, 1002),
+                // Decided 2026-12-16: a grid draws only as many columns as it has cells (a lone artifact or pull request spans the area).
+                ("none-1-nopr", 0, 0, 1, false, 1122), ("none-2-nopr", 0, 0, 2, false, 1122), ("none-5-nopr", 0, 0, 5, false, 1122),
+                ("none-1", 0, 3, 1, false, 1122), ("none-2", 0, 3, 2, false, 1122), ("none-5", 0, 3, 5, false, 1122),
+                ("none-1-nopr-w1002", 0, 0, 1, false, 1002), ("none-3-nopr-w1002", 0, 0, 3, false, 1002),
+                ("pr-1", 0, 1, 0, false, 1122), ("pr-3", 0, 3, 0, false, 1122),
             ]
             for (name, workers, pulls, artifacts, more, width) in cases {
                 render(
