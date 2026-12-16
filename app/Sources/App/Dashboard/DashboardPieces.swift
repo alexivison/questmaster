@@ -9,12 +9,14 @@ struct DashboardPill<Glyph: View, Content: View>: View {
     var font = AppFonts.dashboardChat
     @ViewBuilder let glyph: Glyph
     @ViewBuilder let content: Content
+    /// The fill and the hairlines step up with the surface the pill is on, so a pill on a lit card stays raised off it.
+    @Environment(\.surfaceLevel) private var surface
 
     var body: some View {
         HStack(spacing: DashboardLayout.pillGap) {
             glyph
                 .frame(width: DashboardLayout.pillHeight, height: DashboardLayout.pillHeight)
-                .overlay(Circle().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
+                .overlay(Circle().strokeBorder(surface.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
             content
                 .font(font.swiftUI)
                 .lineLimit(1)
@@ -22,8 +24,8 @@ struct DashboardPill<Glyph: View, Content: View>: View {
         }
         .padding(.trailing, DashboardLayout.pillPadding)
         .frame(height: DashboardLayout.pillHeight)
-        .background(Capsule().fill(AppPalette.panel.swiftUI))
-        .overlay(Capsule().strokeBorder(AppPalette.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
+        .background(Capsule().fill(surface.panel.swiftUI))
+        .overlay(Capsule().strokeBorder(surface.lineSoftSubtle.swiftUI, lineWidth: Token.Size.divider))
     }
 }
 
@@ -63,6 +65,7 @@ struct DashboardModelPill: View {
 /// effort after it is never cut.
 struct DashboardRuntimeText: View {
     let parts: [String]
+    @Environment(\.surfaceLevel) private var surface
 
     var body: some View {
         HStack(spacing: DashboardLayout.pillGap) {
@@ -73,7 +76,7 @@ struct DashboardRuntimeText: View {
                     .truncationMode(.middle)
             }
             ForEach(Array(parts.dropFirst().enumerated()), id: \.offset) { _, part in
-                DashboardHeaderDot(color: AppPalette.line)
+                DashboardHeaderDot(color: surface.line)
                 Text(part)
                     .foregroundStyle(AppPalette.textBody.swiftUI)
                     .lineLimit(1)
@@ -354,8 +357,9 @@ private struct DashboardWorkerPlateShape: View, Equatable {
 }
 
 /// A health bar in the grid's health cell: a well with ten pips, an empty well while the session reports no health. The cell's width is `DashboardGrid`'s.
-struct DashboardHeaderHealthBar: View, Equatable {
+struct DashboardHeaderHealthBar: View {
     let score: Double?
+    @Environment(\.surfaceLevel) private var surface
 
     var body: some View {
         let height = DashboardLayout.headerHealthHeight
@@ -363,10 +367,13 @@ struct DashboardHeaderHealthBar: View, Equatable {
             let bar = CGRect(x: 0, y: 0, width: size.width, height: height)
             context.drawLayer { layer in
                 layer.clip(to: Path(roundedRect: bar, cornerRadius: DashboardLayout.headerHealthRadius))
-                layer.fill(Path(bar), with: .color(AppPalette.well.swiftUI))
+                layer.fill(Path(bar), with: .color(surface.window.swiftUI))
                 if let score {
                     let frames = TrackerHealthPips.flushFrames(start: bar.minX, end: bar.maxX, minGap: TrackerHealthPipsMetrics.gap)
-                    layer.drawHealthPips(frames, filled: TrackerHealthPips.filled(score: score), color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height)
+                    layer.drawHealthPips(
+                        frames, filled: TrackerHealthPips.filled(score: score), color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height,
+                        slit: surface.window.swiftUI, empty: surface.panel.swiftUI
+                    )
                 }
             }
         }
@@ -419,7 +426,8 @@ struct DashboardPeopleGlyph: View {
 
 /// A small diamond between the header line's items, as the design draws them (2.8 across), in the `line` colour.
 struct DashboardHeaderDot: View {
-    var color = AppPalette.line
+    var color: NSColor?
+    @Environment(\.surfaceLevel) private var surface
 
     var body: some View {
         let side = DashboardLayout.svgHeaderDotSide
@@ -430,7 +438,7 @@ struct DashboardHeaderDot: View {
             path.addLine(to: CGPoint(x: 0, y: side / 2))
             path.closeSubpath()
         }
-        .fill(color.swiftUI)
+        .fill((color ?? surface.line).swiftUI)
         .frame(width: side, height: side)
         .accessibilityHidden(true)
     }

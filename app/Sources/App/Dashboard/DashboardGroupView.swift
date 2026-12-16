@@ -44,9 +44,14 @@ struct DashboardGroupView: View, Equatable {
     @State private var overWorkers = false
     @State private var overColumn = false
 
+    /// The surface the card draws on: the panel while it is lit, the window otherwise. Its content (the rows' pills, portraits and rules, the right column's lines) and
+    /// the master's outline take their greys from it, so they keep their contrast on the raised background.
+    private var surface: SurfaceLevel { DashboardLook.groupSurface(isLit: groupLit) }
+
     /// The master's look: the fill belongs to its row, the outline (the cursor's, or the pointer's over the card's own part) to the card.
     private var masterLook: RowLook {
         DashboardLook.row(isCursor: cursorRow == group.id, isShown: shownRow == group.id, areaFocused: areaFocused)
+            .onSurface(surface)
             .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn))
     }
 
@@ -70,6 +75,7 @@ struct DashboardGroupView: View, Equatable {
                 lower(columns, entries: entries)
             }
         }
+        .environment(\.surfaceLevel, surface)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .onHover { overCard = $0 }
@@ -96,8 +102,9 @@ struct DashboardGroupView: View, Equatable {
             isShown: entry.id == shownRow,
             areaFocused: areaFocused,
             listWidth: listWidth,
-            columnPresent: columns.hasRight,
+            columnPresent: columns.hasColumnRoom,
             flushBottom: flushBottom,
+            surface: surface,
             previewHovered: entry.id == hoveredRow,
             scroller: scroller,
             onClick: onClick,
@@ -113,9 +120,12 @@ struct DashboardGroupView: View, Equatable {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             if columns.hasRight {
                 right(columns)
+            } else if columns.reservesColumnRoom {
+                // Nothing to list, but the workers' rows still stop where they do beside a column: the room stays empty.
+                Color.clear.frame(width: DashboardLayout.groupColumnWidth, height: 0)
             }
         }
-        .padding(.trailing, columns.hasRight ? DashboardLayout.rowPadding : 0)
+        .padding(.trailing, columns.hasColumnRoom ? DashboardLayout.rowPadding : 0)
     }
 
     /// The workers' frames, `workerInset` in from the card's edge (and the room under the last), or the artifacts when there are no workers. The side that
@@ -132,8 +142,8 @@ struct DashboardGroupView: View, Equatable {
             }
             .onHover { overWorkers = $0 }
             .padding(.leading, DashboardLayout.workerInset)
-            .padding(.trailing, columns.hasRight ? 0 : DashboardLayout.workerInset)
-            .padding(.bottom, DashboardLayout.workerBottomGap)
+            .padding(.trailing, columns.hasColumnRoom ? 0 : DashboardLayout.workerInset)
+            .padding(.bottom, DashboardLayout.workerInset)
         case .artifacts:
             artifactLines(columns)
                 .onHover { overWorkers = $0 }

@@ -23,8 +23,6 @@ enum DashboardLayout {
     /// How far a worker's frame stands in from the group panel's edge on the left and on the right, and the room the panel leaves under its last
     /// worker (a master's frame fills the panel's width and starts at its top). A worker's content is so `workerInset` further in than a master's.
     static var workerInset: CGFloat { CGFloat(DashboardPageGeometry.workerInset) }
-    /// The room under a card's last worker's frame: 10 (`DashboardPageGeometry.workerBottomGap`).
-    static var workerBottomGap: CGFloat { CGFloat(DashboardPageGeometry.workerBottomGap) }
     /// The empty gap between one group and the next, outside the lit group's panel: between the first row of a group and the group above it
     /// (so a lit panel stands `groupGap` clear of its neighbours, and the text of two unlit groups is `groupGap` + 2 x `rowPadding` apart).
     static let groupGap = Space.item
@@ -75,8 +73,6 @@ enum DashboardLayout {
     static var groupColumnWidth: CGFloat { CGFloat(DashboardPageGeometry.groupColumnWidth) }
     static let groupColumnGap = CGFloat(DashboardPageGeometry.groupColumnGap)
     static let groupColumnSectionGap = Space.item
-    /// The rule a worker's header draws past its health bar when its group has no right column, so the bar stays where the column's room puts it.
-    static var workerHeaderTrailRule: CGFloat { CGFloat(DashboardPageGeometry.workerHeaderTrailRule) }
     static let pullRequestLineHeight: CGFloat = 25
     static let pullRequestPadding = Space.row
     static let pullRequestIconSide = Space.item

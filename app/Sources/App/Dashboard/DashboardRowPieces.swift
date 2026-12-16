@@ -4,9 +4,11 @@ import SwiftUI
 
 /// A hairline that fills the room a header line or a cell leaves, in the border grey.
 struct DashboardHeaderRule: View {
+    @Environment(\.surfaceLevel) private var surface
+
     var body: some View {
         Rectangle()
-            .fill(AppPalette.lineSoftSubtle.swiftUI)
+            .fill(surface.lineSoftSubtle.swiftUI)
             .frame(height: Token.Size.divider)
             .accessibilityHidden(true)
     }
@@ -35,7 +37,6 @@ struct DashboardItemSection: View {
                 }
             }
             DashboardHeaderHealthBar(score: drawn.healthScore)
-                .equatable()
         }
         .fixedSize()
     }

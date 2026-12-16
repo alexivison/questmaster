@@ -6,8 +6,8 @@ import Foundation
 /// - With no workers the artifacts take the left column (where the workers would stand) and the pull requests the right one. With no workers and no
 ///   artifacts the pull requests take the left column alone, in two equal columns across the card's width, filled row by row (decided 2026-12-15, the
 ///   user's reference frame); no right column stands then.
-/// - A column with nothing to draw is not there: what is left takes the card's whole width, so a group with no pull requests and no artifacts keeps
-///   its workers full width.
+/// - A column with nothing to draw is not there: what is left takes the card's whole width. The workers are the exception in a wide list: a group with
+///   workers and nothing for the column keeps its room empty (`reservesColumnRoom`), so its worker rows end at the health bar's end as beside a column.
 /// - A card holds at most `capacity` cells of artifacts, newest first: with no workers a grid of two rows filled row by row, four cells wide when no
 ///   pull request column stands beside it (8 cells) and two wide when one does (4 cells; decided 2026-12-15), or four lines in the right column's single
 ///   column beside workers (`columnCapacity`). With more artifacts than that the last cell (or line) is the `+N` (`hiddenArtifacts`) and the cells
@@ -39,6 +39,9 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     public let hiddenArtifacts: Int
     /// The columns of the artifacts' grid: four across the card's width, two when the pull request column stands beside it (0 when there is no grid).
     public let artifactGridColumns: Int
+    /// Whether the card keeps the right column's room empty beside its workers: a wide list (`columnShown`) and a group with workers but nothing for the column
+    /// (decided 2026-12-16: its worker rows stop where they stop beside a column, at the health bar's end, instead of running across the card).
+    public let reservesColumnRoom: Bool
 
     public init(workerCount: Int, pullRequestCount: Int, artifactCount: Int, columnShown: Bool) {
         if workerCount > 0 {
@@ -52,6 +55,7 @@ public struct DashboardGroupColumns: Equatable, Sendable {
         }
         rightPullRequests = columnShown && pullRequestCount > 0 && left != .pullRequests
         rightArtifacts = columnShown && workerCount > 0 && artifactCount > 0
+        reservesColumnRoom = columnShown && workerCount > 0 && !(rightPullRequests || rightArtifacts)
         artifactGridColumns = left == .artifacts
             ? (rightPullRequests ? DashboardArtifactGrid.besidePullRequestsColumns : DashboardArtifactGrid.fullWidthColumns) : 0
         let capacity = left == .artifacts ? artifactGridColumns * DashboardArtifactGrid.artifactRows : (rightArtifacts ? Self.columnCapacity : 0)
@@ -80,6 +84,10 @@ public struct DashboardGroupColumns: Equatable, Sendable {
 
     /// Whether the right column is drawn at all.
     public var hasRight: Bool { rightPullRequests || rightArtifacts }
+
+    /// Whether the workers' rows stand beside the column's room, drawn or reserved: their frames end the column's room before the card's edge. A narrow list
+    /// has none (the workers take the card's width, and the chips take the header's).
+    public var hasColumnRoom: Bool { hasRight || reservesColumnRoom }
 
     /// Whether anything stands under the master's row; the master's row is the whole card when nothing does.
     public var hasLower: Bool { left != .nothing || hasRight }

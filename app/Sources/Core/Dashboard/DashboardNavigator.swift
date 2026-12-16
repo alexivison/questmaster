@@ -122,6 +122,17 @@ public enum DashboardLook {
     public static func groupIsLit(containsShown: Bool, modalDrawn: Bool) -> Bool {
         containsShown && !modalDrawn
     }
+
+    /// The surface a group's card draws its content on: the window, or the panel while the group is lit. Its elements (pills, portraits, rules, health
+    /// bars) and its outlines step up with it, so they keep their contrast against the raised background (decided 2026-12-16).
+    public static func groupSurface(isLit: Bool) -> SurfaceLevel {
+        isLit ? .onPanel : .onWindow
+    }
+
+    /// The surface a row's content is on: the card's, or the `item` level while the row wears the shown row's `item` fill.
+    public static func rowSurface(group: SurfaceLevel, look: RowLook) -> SurfaceLevel {
+        group.under(fill: look.fill)
+    }
 }
 
 /// The page's keyboard state: which area has the keys and where the cursor is. The cursor is one row among every master's and every

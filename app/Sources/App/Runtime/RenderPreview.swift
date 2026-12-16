@@ -51,6 +51,9 @@ enum RenderPreview {
             render(dashboardCardView(.twoWorkers, cursor: "qm-12345678", shown: "qm-12345678"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-master-shown-cursor.png")
             render(dashboardCardView(.twoWorkers, hovered: "qm-12345678-w1"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-worker-hovered.png")
             render(dashboardCardView(.twoWorkers, cursor: "qm-12345678-w2", shown: "qm-12345678-w1"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-worker-cursor.png")
+            // The last worker's frame outlined (the cursor), on the lit card and the unlit one: the room under it against the room at its sides.
+            render(dashboardCardView(.fourWorkers, cursor: "qm-12345678-w4", shown: "qm-12345678-w1"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-last-worker-cursor.png")
+            render(dashboardCardView(.fourWorkers, lit: false, cursor: "qm-12345678-w4"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-last-worker-cursor-unlit.png")
             return true
         }
         // The right column's alignment with the master's Item Section, and the worker's health bar across a card with and without a right column.

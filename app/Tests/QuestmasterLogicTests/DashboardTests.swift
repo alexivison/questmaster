@@ -768,7 +768,7 @@ struct DashboardTests {
             G.workerLogWidth(listWidth: 1002, columnPresent: true) == 1002 - beside - 40,
             "a worker's log has what the padding, the inset of its frame on both sides, the portrait and the column with its gap and margin (10 + 470 + 10 - 5) leave, less its time column"
         )
-        expect(G.workerLogWidth(listWidth: 1002, columnPresent: false) == 1002 - alone - 40, "with no column in its group the workers take the card's width")
+        expect(G.workerLogWidth(listWidth: 1002, columnPresent: false) == 1002 - alone - 40, "with no column room at all (a narrow list) the workers take the card's width")
         expect(G.workerInset == 5, "a worker's frame stands 5 in from a master's on each side")
         // The switch: the column stays while a worker's log keeps its floor beside it.
         let switchWidth = G.groupColumnMinListWidth
@@ -801,9 +801,8 @@ struct DashboardTests {
         expect(edge && !under, "without the sidebar, under a 1505 page")
     }
 
-    /// The right column's left edge is the master's Item Section's (both end `rowPadding` from the card's edge and are as wide as the section), and a worker's
-    /// health bar ends where a worker's content ends beside the column whether or not its group has one: with none, the header's rule carries on past the bar
-    /// to where the frame ends, by the room the column would take less the gap after the bar.
+    /// The right column's left edge is the master's Item Section's (both end `rowPadding` from the card's edge and are as wide as the section). A card of a
+    /// wide list has no rule past its workers' health bars: its worker rows end at the bar whether or not the group has a column (its room stays empty).
     private static func theRightColumnStandsUnderTheMastersSectionAndTheWorkersBarStaysPut() {
         typealias G = DashboardPageGeometry
         defer { DashboardGrid.fit(measured: [:]) }
@@ -814,17 +813,7 @@ struct DashboardTests {
             let sectionLeft = card - pad - DashboardGrid.sectionWidth
             let columnLeft = card - pad - G.groupColumnWidth
             expect(columnLeft == sectionLeft, "the column's left edge is the section's (\(columnLeft) vs \(sectionLeft)) with the age cell at \(DashboardGrid.width(of: .age))")
-            // A worker's content ends its frame's padding in from the frame: the frame ends `groupColumnGap` before the column with one, `workerInset` before the card's edge without.
-            let barEndWithColumn = columnLeft - G.groupColumnGap - pad
-            let contentEndWithout = card - G.workerInset - pad
-            let barEndWithout = contentEndWithout - G.workerHeaderTrailRule - G.headerItemGap
-            expect(barEndWithout == barEndWithColumn, "the bar ends at one x with and without the column: \(barEndWithout) vs \(barEndWithColumn)")
         }
-        let wide = 1002.0
-        expect(G.workerHeaderTrails(listWidth: wide, columnPresent: false), "a wide list whose group has no right column draws the rule past the bar")
-        expect(!G.workerHeaderTrails(listWidth: wide, columnPresent: true), "a group with a right column draws none")
-        expect(!G.workerHeaderTrails(listWidth: G.groupColumnMinListWidth - 1, columnPresent: false), "a narrow list keeps the bar at the line's end with the chips, no rule past it")
-        expect(G.workerHeaderTrails(listWidth: G.groupColumnMinListWidth, columnPresent: false), "the list at the column's minimum still has the room, so the bar holds its place")
     }
 
     /// The grid's age cell follows the font the app measured: its widest pill plus the rule's 5 rounded up to the 5 rhythm, never under the designed

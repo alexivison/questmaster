@@ -69,6 +69,8 @@ private struct StateRowModifier: ViewModifier {
     let scoopRadius: CGFloat?
     var showsHover = true
     @State private var pointerOver = false
+    /// On a raised surface (`SurfaceLevel`) the look's outlines step up with it, so a cursor or hover stays visible against the surface.
+    @Environment(\.surfaceLevel) private var surface
 
     func body(content: Content) -> some View {
         content
@@ -85,7 +87,7 @@ private struct StateRowModifier: ViewModifier {
                             .clipShape(shape)
                     }
                 } else {
-                    let shown = look.underPointer(pointerOver && showsHover)
+                    let shown = look.onSurface(surface).underPointer(pointerOver && showsHover)
                     if let cornerRadii {
                         let shape = UnevenRoundedRectangle(cornerRadii: cornerRadii)
                         if let fill = shown.fill {
