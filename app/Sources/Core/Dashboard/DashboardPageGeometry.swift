@@ -40,19 +40,6 @@ public enum DashboardPageGeometry {
 
     /// The gap between the items of a header line (the title, the rule, the health bar).
     public static let headerItemGap = 10.0
-    /// A worker's health bar stands in one place whether or not its group has a right column: where the column's room ends the frame when it is shown
-    /// (decided 2026-12-15). A card with no right column (`columnShown` true, the group has none) gives the workers the card's width, so the header's rule
-    /// carries on past the bar by this much, to the frame's edge: the room the column would take (`groupColumnRoom`) less the gap after the bar. Only the
-    /// rule and the log text take the extra width; the bar does not move.
-    public static var workerHeaderTrailRule: Double { groupColumnRoom - headerItemGap }
-
-    /// Whether a worker's header draws the rule past its health bar (`workerHeaderTrailRule`): the list is wide enough for the group's right column
-    /// (`groupColumnShown`) but this group has none (`columnPresent` false). A narrow list drops the column from every card and keeps the bar at the line's
-    /// end, with the chips before it.
-    public static func workerHeaderTrails(listWidth: Double, columnPresent: Bool) -> Bool {
-        groupColumnShown(listWidth: listWidth) && !columnPresent
-    }
-
     /// A line of the group's artifacts (`DashboardArtifactRow(shape: .group)`): its padding on each side, the icon's column, and the gap after the icon and
     /// between the title, the project and the date.
     public static let groupLinePadding = 5.0
@@ -105,8 +92,8 @@ public enum DashboardPageGeometry {
         listWidth - masterFixed
     }
 
-    /// The width of a worker's log text (after its time column) in a list `listWidth` wide, when its group has a right column beside it (`columnPresent`) or
-    /// not (the workers then take the card's whole width).
+    /// The width of a worker's log text (after its time column) in a list `listWidth` wide, when the column's room stands beside it (`columnPresent`: the column
+    /// drawn, or its room kept empty, in a wide list) or not (a narrow list: the workers then take the card's whole width).
     public static func workerLogWidth(listWidth: Double, columnPresent: Bool) -> Double {
         listWidth - workerFixed(columnShown: columnPresent) - logTimeColumn
     }

@@ -102,7 +102,7 @@ struct DashboardGroupView: View, Equatable {
             isShown: entry.id == shownRow,
             areaFocused: areaFocused,
             listWidth: listWidth,
-            columnPresent: columns.hasRight,
+            columnPresent: columns.hasColumnRoom,
             flushBottom: flushBottom,
             surface: surface,
             previewHovered: entry.id == hoveredRow,
@@ -120,9 +120,12 @@ struct DashboardGroupView: View, Equatable {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             if columns.hasRight {
                 right(columns)
+            } else if columns.reservesColumnRoom {
+                // Nothing to list, but the workers' rows still stop where they do beside a column: the room stays empty.
+                Color.clear.frame(width: DashboardLayout.groupColumnWidth, height: 0)
             }
         }
-        .padding(.trailing, columns.hasRight ? DashboardLayout.rowPadding : 0)
+        .padding(.trailing, columns.hasColumnRoom ? DashboardLayout.rowPadding : 0)
     }
 
     /// The workers' frames, `workerInset` in from the card's edge (and the room under the last), or the artifacts when there are no workers. The side that
@@ -139,7 +142,7 @@ struct DashboardGroupView: View, Equatable {
             }
             .onHover { overWorkers = $0 }
             .padding(.leading, DashboardLayout.workerInset)
-            .padding(.trailing, columns.hasRight ? 0 : DashboardLayout.workerInset)
+            .padding(.trailing, columns.hasColumnRoom ? 0 : DashboardLayout.workerInset)
             .padding(.bottom, DashboardLayout.workerInset)
         case .artifacts:
             artifactLines(columns)

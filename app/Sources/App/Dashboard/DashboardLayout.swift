@@ -73,8 +73,6 @@ enum DashboardLayout {
     static var groupColumnWidth: CGFloat { CGFloat(DashboardPageGeometry.groupColumnWidth) }
     static let groupColumnGap = CGFloat(DashboardPageGeometry.groupColumnGap)
     static let groupColumnSectionGap = Space.item
-    /// The rule a worker's header draws past its health bar when its group has no right column, so the bar stays where the column's room puts it.
-    static var workerHeaderTrailRule: CGFloat { CGFloat(DashboardPageGeometry.workerHeaderTrailRule) }
     static let pullRequestLineHeight: CGFloat = 25
     static let pullRequestPadding = Space.row
     static let pullRequestIconSide = Space.item

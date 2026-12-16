@@ -12864,10 +12864,10 @@ enum LogicSelfTests {
         let leftGap = CGFloat(firstColumn) / scale
         let rightGap = size.width - CGFloat(lastColumn + 1) / scale
         let bottomGap = cardHeight - frameBottom
-        try expect(
-            abs(leftGap - rightGap) < 0.5 && abs(bottomGap - leftGap) < 0.5,
-            "the room under the last worker (\(bottomGap)) should equal the room at its sides (\(leftGap), \(rightGap))"
-        )
+        try expect(abs(bottomGap - leftGap) < 0.5, "the room under the last worker (\(bottomGap)) should equal the room at its left (\(leftGap))")
+        // Nothing stands in the group's right column, but its room stays empty: the frame stops where it stops beside a column (decided 2026-12-16).
+        let columnRoom = DashboardLayout.rowPadding + DashboardLayout.groupColumnWidth + DashboardLayout.groupColumnGap
+        try expect(abs(rightGap - columnRoom) < 0.5, "the frame should end the column's room (\(columnRoom)) before the card's edge, got \(rightGap)")
     }
 
     /// A card that lights while it is on screen (the pane's session moves into it) redraws its pills, portraits, rules and health bars one rung up: the

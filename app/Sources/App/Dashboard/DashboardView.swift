@@ -22,7 +22,7 @@ struct DashboardRowView: View, Equatable {
     let areaFocused: Bool
     /// The sessions list's width: a worker's log column wraps and cuts at the width the row leaves (`DashboardLayout.workerTextWidth`).
     let listWidth: CGFloat
-    /// Whether the row's group has a right column beside its workers, which narrows their log.
+    /// Whether the column's room stands beside the row's workers (the group's right column, or its room kept empty in a wide list), which narrows their log.
     let columnPresent: Bool
     /// A lone master has nothing under it, so its frame's bottom corners are the card's.
     let flushBottom: Bool
@@ -136,8 +136,8 @@ struct DashboardRowView: View, Equatable {
 
     /// The header line: the session's facts, a rule out to the right, the pull request chips when the list is too narrow for the group's column (at their
     /// own width, the rule running up to them), then a master's Item Section, or a worker's health bar, at the line's end. The facts take the room first
-    /// (`layoutPriority`) and the rule the rest. A worker's health bar stays where it stands beside the group's right column: with the column's room free (the
-    /// list wide enough, the group with no column) a rule carries on past the bar to the frame's edge (`DashboardPageGeometry.workerHeaderTrails`).
+    /// (`layoutPriority`) and the rule the rest. A worker's health bar ends its frame's content: the frame stops where the group's right column starts (its room is kept
+    /// empty when the group has none, `DashboardGroupColumns.reservesColumnRoom`), so the bar stands in one place on every card of a wide list.
     private var header: some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
             facts
@@ -150,10 +150,6 @@ struct DashboardRowView: View, Equatable {
                 DashboardItemSection(drawn: drawn, projectName: entry.projectName, projectColor: projectColor)
             } else {
                 DashboardHeaderHealthBar(score: drawn.healthScore)
-                if DashboardPageGeometry.workerHeaderTrails(listWidth: Double(listWidth), columnPresent: columnPresent) {
-                    DashboardHeaderRule()
-                        .frame(width: DashboardLayout.workerHeaderTrailRule)
-                }
             }
         }
         .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.svgWorkerHeaderHeight)
