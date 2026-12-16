@@ -6,7 +6,7 @@ import SwiftUI
 /// One entry of a master's chat in the pane's Log (the v6 update of the design): the user's words are a bubble as wide as its text (to the content width less the margin), at the right, one step darker than the pane (`well`), and under it, right-aligned,
 /// the time, behind the receipt mark when there is one (sending, sent, queued; a taken message has none: `DashboardReceipt.showsMark`; a refused send's bubble and mark take the Blocked
 /// colour), then the Questmaster Q avatar; the agent's reply is a bubble as wide as its text at the left, one step lighter than the pane (`item`), and under it, left-aligned, the master's
-/// class portrait then the time. Each bubble stands `chatBubbleMargin` in from its own side, so its outer edge is level with the avatar's centre. Each bubble's corner nearest its avatar is square (`DashboardChatDesign.bubbleShape`). The master's mid-turn message, the one live entry, is italic dimmer text with no bubble.
+/// class portrait then the time. Each bubble stands `chatBubbleMargin` in from its own side, so its outer edge is level with the avatar's centre. Each bubble's corner nearest its avatar is square (`DashboardChatDesign.bubbleShape`). The master's mid-turn message, the one live entry, is italic dimmer text with no bubble, and none at all while the master has said nothing this turn (the portrait and the activity word alone).
 /// In both the time is centred on the avatar. Each entry's text is Markdown, parsed once per text
 /// (`DashboardChatMarkdown`). The pane lays the entries out (`DashboardPaneColumn`, `DashboardLogArea`).
 struct DashboardChatEntryView: View, Equatable {
@@ -43,14 +43,15 @@ struct DashboardChatEntryView: View, Equatable {
     /// A reply is a bubble; the mid-turn message is plain italic text, inset as the bubble's text is so both start at one x.
     @ViewBuilder
     private var agentText: some View {
-        let markdown = DashboardChatMarkdown(text: item.text, role: .agent, thinking: item.isThinking)
         if item.isThinking {
-            markdown
-                .padding(.leading, DashboardLayout.chatBubbleMargin + DashboardLayout.chatTextInset)
-                .padding(.trailing, DashboardLayout.chatTextInset)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if !item.text.isEmpty {
+                DashboardChatMarkdown(text: item.text, role: .agent, thinking: true)
+                    .padding(.leading, DashboardLayout.chatBubbleMargin + DashboardLayout.chatTextInset)
+                    .padding(.trailing, DashboardLayout.chatTextInset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         } else {
-            markdown.chatBubble(role: .agent)
+            DashboardChatMarkdown(text: item.text, role: .agent).chatBubble(role: .agent)
         }
     }
 
@@ -84,7 +85,7 @@ struct DashboardChatEntryView: View, Equatable {
     @ViewBuilder
     private var time: some View {
         if item.isThinking {
-            DashboardThinkingLine()
+            DashboardThinkingLine(word: item.word)
         } else {
             timeText
         }
@@ -367,19 +368,22 @@ struct DashboardLogSkeleton: View {
     }
 }
 
-/// The line under the live entry: "Pondering" and its three dots, which come on one at a time and clear while the line shows
-/// (`DashboardThinkingDots`). It draws as the time does (`chatTime`, `AppPalette.chatTime`). It animates only while the Battle Report shows.
+/// The line under the live entry: the activity word (the master's pose in words, `DashboardThinkingDots.word(for:)`) and its three dots, which come
+/// on one at a time and clear while the line shows (`DashboardThinkingDots`). It draws as the time does (`chatTime`, `AppPalette.chatTime`). It
+/// animates only while the Battle Report shows.
 struct DashboardThinkingLine: View {
+    var word = DashboardThinkingDots.fallbackWord
     @Environment(\.pageVisibility) private var page
 
     var body: some View {
-        DashboardThinkingLineRepresentable(isAnimating: page.isShowing)
+        DashboardThinkingLineRepresentable(word: word, isAnimating: page.isShowing)
             .accessibilityElement()
-            .accessibilityLabel(DashboardThinkingDots.label)
+            .accessibilityLabel(DashboardThinkingDots.label(word: word))
     }
 }
 
 private struct DashboardThinkingLineRepresentable: NSViewRepresentable {
+    let word: String
     let isAnimating: Bool
 
     func makeNSView(context: Context) -> DashboardThinkingLineView {
@@ -387,7 +391,7 @@ private struct DashboardThinkingLineRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ view: DashboardThinkingLineView, context: Context) {
-        view.configure(isAnimating: isAnimating, reduceMotion: Motion.reducesMotion())
+        view.configure(word: word, isAnimating: isAnimating, reduceMotion: Motion.reducesMotion())
     }
 
     /// The line is exactly its labels' size, whatever room it is offered. Left to its own devices SwiftUI offers an AppKit view the whole Log's
@@ -397,15 +401,17 @@ private struct DashboardThinkingLineRepresentable: NSViewRepresentable {
     }
 }
 
-/// The word is one label and each dot a label of its own, laid out once at their final places, so the line's width is the whole label's from the
-/// first draw and never changes; a dot's opacity steps through a lap in Core Animation (`Motion.cycle`), which the render server runs, so SwiftUI
+/// The word is one label and each dot a label of its own, the dots following the word's end. The line's width is the longest word's and the three
+/// dots' (`DashboardThinkingDots.words`), from the first draw, so it never changes with the word; a dot's opacity steps through a lap in Core Animation (`Motion.cycle`), which the render server runs, so SwiftUI
 /// draws nothing while it does. The animation runs only while the line is in a window, the page shows and Reduce Motion is off; otherwise the
 /// dots rest on, as the label reads. It takes no clicks.
 final class DashboardThinkingLineView: NSView {
     static let animationKey = "thinking-dots"
     /// What a label's cell leaves free at each end of its text.
     private static let glyphCellInset: CGFloat = 2
-    private let word = DashboardThinkingLineView.label(DashboardThinkingDots.word)
+    /// The widest word the line can show, so the line is as wide for "Pondering" as for "Channelling".
+    private static let widestWord: CGFloat = DashboardThinkingDots.words.map { label($0).intrinsicContentSize.width }.max() ?? 0
+    private let word = DashboardThinkingLineView.label(DashboardThinkingDots.fallbackWord)
     private let dots = (0..<DashboardThinkingDots.dotCount).map { _ in DashboardThinkingLineView.label(".") }
     private var isAnimating = false
     private var reduceMotion = false
@@ -445,7 +451,9 @@ final class DashboardThinkingLineView: NSView {
     /// The word and the dots side by side, each label at its own whole size (rounded up, so no glyph is cut at an edge).
     var contentSize: NSSize {
         let sizes = ([word] + dots).map { $0.intrinsicContentSize }
-        return NSSize(width: ceil(sizes.reduce(0) { $0 + $1.width }), height: ceil(sizes.map(\.height).max() ?? 0))
+        return NSSize(
+            width: ceil(Self.widestWord + dots.reduce(0) { $0 + $1.intrinsicContentSize.width }), height: ceil(sizes.map(\.height).max() ?? 0)
+        )
     }
 
     override var intrinsicContentSize: NSSize { contentSize }
@@ -462,7 +470,11 @@ final class DashboardThinkingLineView: NSView {
         }
     }
 
-    func configure(isAnimating: Bool, reduceMotion: Bool) {
+    func configure(word text: String, isAnimating: Bool, reduceMotion: Bool) {
+        if word.stringValue != text {
+            word.stringValue = text
+            needsLayout = true
+        }
         guard self.isAnimating != isAnimating || self.reduceMotion != reduceMotion else {
             return
         }

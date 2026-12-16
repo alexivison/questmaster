@@ -49,12 +49,11 @@ public enum TrackerAvatarPose: CaseIterable, Hashable, Sendable {
         guard let session, let art = catalog.art(for: session) else {
             return nil
         }
-        let status = TrackerStatusClassifier.classify(session).kind
         switch art.kind {
         case .master:
-            return masterPose(status: status, cast: session.cast, activity: session.snippet, subagents: session.activeSubagents)
+            return masterPose(of: session)
         case .familiar:
-            return familiarPose(status: status, cast: session.cast, subagents: session.activeSubagents, turnUsedTool: turnUsedTool)
+            return familiarPose(status: TrackerStatusClassifier.classify(session).kind, cast: session.cast, subagents: session.activeSubagents, turnUsedTool: turnUsedTool)
         }
     }
 
@@ -77,8 +76,15 @@ public enum TrackerAvatarPose: CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// A master's pose: calling out (blocked or needing input); a running tool's pose while working; spellsong while sub-agents run
-    /// (working, idle or done); pondering while working with no cast; idle.
+    /// A master's steady pose, whether or not its class has art: calling out (blocked or needing input); a running tool's pose while
+    /// working; spellsong while sub-agents run (working, idle or done); pondering while working with no cast; idle. The one derivation the
+    /// sprite and the Battle Report's live chat entry (`DashboardThinkingDots.word(for:)`) share.
+    public static func masterPose(of session: TrackerSession) -> TrackerAvatarPose {
+        masterPose(
+            status: TrackerStatusClassifier.classify(session).kind, cast: session.cast, activity: session.snippet, subagents: session.activeSubagents
+        )
+    }
+
     private static func masterPose(status: TrackerStatusKind, cast: TrackerCast?, activity: String, subagents: Int) -> TrackerAvatarPose {
         switch status {
         case .blocked, .needsInput:
