@@ -102,7 +102,6 @@ struct DashboardGroupView: View, Equatable {
             isShown: entry.id == shownRow,
             areaFocused: areaFocused,
             listWidth: listWidth,
-            columnPresent: columns.hasColumnRoom,
             flushBottom: flushBottom,
             surface: surface,
             previewHovered: entry.id == hoveredRow,

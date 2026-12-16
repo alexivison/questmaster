@@ -98,24 +98,24 @@ struct DashboardRebuildTests {
         expect(store.lineBuildCount == beforeGone + 1, "a master that left while the page was hidden and came back is built afresh, got \(store.lineBuildCount - beforeGone)")
     }
 
-    /// A worker reads its three newest entries whatever pull requests it owns (the row draws lines, not logs), so a pull request change builds no lines;
+    /// A worker reads its four newest entries whatever pull requests it owns (the row draws lines, not logs), so a pull request change builds no lines;
     /// a worker reads them whatever its status (a done one has its full row too).
     private static func everyWorkerReadsItsNewestLinesAndPullRequestsRebuildNone() {
         let rig = Rig(masters: ["m1"])
         let store = rig.store!
         rig.receive((0..<30).map { entry(TimeInterval($0), "m1-w0", "say", "line \($0)") } + (0..<30).map { entry(TimeInterval($0), "m1-w1", "say", "other \($0)") }, master: "m1")
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "a working worker reads three entries, got \(store.page.groups[0].workers.map(\.lines.count))")
+        expect(store.page.groups[0].workers.map(\.lines.count) == [4, 4], "a working worker reads four entries, got \(store.page.groups[0].workers.map(\.lines.count))")
         let built = store.lineBuildCount
         _ = store.apply((1...5).map { row($0, watcher: "m1-w0") }, for: rig.pullRequest("m1"))
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "five pull requests change no log's size")
+        expect(store.page.groups[0].workers.map(\.lines.count) == [4, 4], "five pull requests change no log's size")
         expect(store.lineBuildCount == built, "and rebuild no lines, got \(store.lineBuildCount - built)")
         expect(store.page.groups[0].pullRequestColumn.lines.count == 5, "they show as five lines of the group's column")
         rig.sessions[2].state = "done"
         rig.sync()
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [3, 3], "a worker that is done keeps its row and its lines, got \(store.page.groups[0].workers.map(\.lines.count))")
+        expect(store.page.groups[0].workers.map(\.lines.count) == [4, 4], "a worker that is done keeps its row and its lines, got \(store.page.groups[0].workers.map(\.lines.count))")
         expect(store.page.groups[0].rows.map(\.id) == ["m1", "m1-w0", "m1-w1"], "and its place in the group")
     }
 

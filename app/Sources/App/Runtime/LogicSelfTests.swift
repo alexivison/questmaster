@@ -387,7 +387,7 @@ enum LogicSelfTests {
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
         ("testDashboardGrowingCursorGroupIsShownAgain", testDashboardGrowingCursorGroupIsShownAgain),
         ("testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected", testDashboardRowsDrawTheSameWhetherOrNotTheirGroupIsSelected),
-        ("testDashboardWorkerLogWrapsAtItsColumn", testDashboardWorkerLogWrapsAtItsColumn),
+        ("testWorkerPlateArtworkIsHeldByWidth", testWorkerPlateArtworkIsHeldByWidth),
         ("testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame", testPageSwitchHidesTheTerminalPaneAndKeepsItsFrame),
         ("testPageSwitchFadesAndLandsInTheFinalState", testPageSwitchFadesAndLandsInTheFinalState),
         ("testPageSwitchCutShortLandsAtOnceAndASecondToggleReverses", testPageSwitchCutShortLandsAtOnceAndASecondToggleReverses),
@@ -12730,47 +12730,8 @@ enum LogicSelfTests {
         try expect(chat.filter.workerID == "w1", "] is the tabs' only on the worker log")
     }
 
-    /// A worker's log entry wraps at the column the row gives it: a 1962 page gives the list 1002, which leaves the text 437 wide with the time column.
-    private static func testDashboardWorkerLogWrapsAtItsColumn() throws {
-        let style = WorkerChatLineStyle.dashboard
-        let listWidth = DashboardLayout.listWidth(pageWidth: 1962, sidebarShown: true)
-        try expect(listWidth == 1002, "a 1962 page gives the list 1002, got \(listWidth)")
-        try expect(style.timeColumnWidth <= CGFloat(DashboardPageGeometry.logTimeColumn), "the geometry's log time column covers the style's, got \(style.timeColumnWidth)")
-        // 437 beside the group's right column: the list less the row's padding and its frame's inset on both sides, the 40 portrait and its gap, and
-        // the column (as wide as the 470 Item Section) with its gap and margin; 30 + 40 + 10 + 485 come off the list's 1002 (the log's 40 time column is in the 437).
-        let column = DashboardLayout.workerTextWidth(listWidth: listWidth, columnPresent: true)
-        try expect(column == 437, "the log column is 437 wide beside the group's right column, got \(column)")
-        let full = DashboardLayout.workerTextWidth(listWidth: listWidth, columnPresent: false)
-        try expect(full == 1002 - 2 * (10 + 5) - 40 - 10, "with no right column the workers take the card's width, got \(full)")
-        // The wrap samples below are measured at a 512 column, whatever the pane's width.
-        let width: CGFloat = 512 - style.timeColumnWidth
-        let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id."
-        func entry(_ segments: [WorkerChatSegment]) -> WorkerChatLine {
-            WorkerChatLine(id: "e", time: "08:20", agent: "claude", segments: segments, showsName: false)
-        }
-        try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment("Received status [Working]", .normal)]), width: width) == 1, "a short entry is one line")
-        let long = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
-        try expect(long == 3, "the sample wraps onto three lines in the 512 column, got \(long)")
-        try expect(DashboardLineMeasure.lineCount(of: entry([]), width: width) == 1, "an empty entry is a line")
-        try expect(DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: 0) == 1, "no width measures one line")
-        let again = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width)
-        try expect(again == long, "a held count is the one measured, got \(again) after \(long)")
-        try expect(
-            DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width / 2) > long,
-            "a narrower width is its own count, not the held one"
-        )
-        let named = entry([WorkerChatSegment("name", .name), WorkerChatSegment(" " + lorem, .normal)])
-        let plain = entry([WorkerChatSegment("name", .normal), WorkerChatSegment(" " + lorem, .normal)])
-        let namedFirst = DashboardLineMeasure.lineCount(of: named, width: width)
-        try expect(
-            DashboardLineMeasure.lineCount(of: plain, width: width) == DashboardLineMeasure.lineCount(of: plain, width: width, style: .dashboard)
-                && DashboardLineMeasure.lineCount(of: named, width: width) == namedFirst,
-            "a name part and a normal part are held apart"
-        )
-        var bigFont = WorkerChatLineStyle.dashboard
-        bigFont.chatFont = NSFont.monospacedSystemFont(ofSize: 30, weight: .regular)
-        let bigCount = DashboardLineMeasure.lineCount(of: entry([WorkerChatSegment(lorem, .normal)]), width: width, style: bigFont)
-        try expect(bigCount > long, "a larger font is its own count, not the held one, got \(bigCount) against \(long)")
+    /// A worker plate's artwork is held by its width.
+    private static func testWorkerPlateArtworkIsHeldByWidth() throws {
         try expect(WorkerPlateDesign.artwork(plateWidth: 233) == WorkerPlateDesign.artwork(plateWidth: 233), "a plate width's artwork is the same each time")
         try expect(
             WorkerPlateDesign.artwork(plateWidth: 233).size != WorkerPlateDesign.artwork(plateWidth: 200).size,
@@ -12831,7 +12792,7 @@ enum LogicSelfTests {
         let hovered = try render(hovered: true)
         // The master's frame is as tall as the master alone: its padding, header, gap and body.
         let masterView = DashboardRowView(
-            entry: group.entries[0], isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, columnPresent: false, flushBottom: false, surface: .onWindow,
+            entry: group.entries[0], isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, flushBottom: false, surface: .onWindow,
             onClick: { _, _ in }
         )
         let masterHeight = NSHostingView(rootView: masterView.frame(width: size.width)).fittingSize.height
@@ -12936,7 +12897,7 @@ enum LogicSelfTests {
         var clicks: [Int] = []
         let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
-            entry: entry, isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, columnPresent: false, flushBottom: true, surface: .onWindow,
+            entry: entry, isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, flushBottom: true, surface: .onWindow,
             onClick: { _, count in clicks.append(count) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {

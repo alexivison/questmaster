@@ -1,19 +1,5 @@
 import Foundation
 
-/// One timestamped text block of a Dashboard row: a line as the Worker Log draws it (`WorkerChatLine`: its time column, then
-/// its runs), and the most text lines it may take.
-public struct DashboardTextLine: Equatable, Identifiable {
-    public let line: WorkerChatLine
-    public let lineLimit: Int
-
-    public var id: String { line.id }
-
-    public init(line: WorkerChatLine, lineLimit: Int) {
-        self.line = line
-        self.lineLimit = lineLimit
-    }
-}
-
 public enum DashboardRowKind: Equatable {
     case master
     case worker
@@ -35,7 +21,7 @@ public struct DashboardRow: Equatable, Identifiable {
     public let groupColor: DashboardGroupColor
     public let kind: DashboardRowKind
     /// A worker's newest feed entries (at most `DashboardModel.workerEntryLimit`), oldest first, as the Worker Log draws them; empty for a master.
-    /// The row decides how many lines each takes once it knows its width (`DashboardModel.workerTextLines(from:naturalLines:)`).
+    /// The row draws each on one line, cut at its tail.
     public let lines: [WorkerChatLine]
     /// A master's latest message (else its narration) as plain text, whole; the row clamps it to `DashboardModel.masterLineLimit` lines.
     /// Empty for a worker and for a master that has said nothing.
@@ -313,14 +299,10 @@ public struct DashboardHeightKey: Equatable {
 /// What the Dashboard lists, decided from the tracker and the reads: one group per master in the tracker's order, its
 /// workers under it, each row with its text and the pull requests it owns. The App draws it and jumps to a clicked row.
 public enum DashboardModel {
-    /// A worker's row text takes at most this many lines in all, over its newest feed entries.
-    public static let textLineBudget = 4
-    /// One entry of a worker's row wraps onto at most this many lines, then ends in an ellipsis.
-    public static let workerEntryLineLimit = 2
     /// A master's message takes at most this many lines in its row (the pane shows all of it).
     public static let masterLineLimit = 4
-    /// A worker's row shows this many of its newest feed entries at most.
-    public static let workerEntryLimit = 3
+    /// A worker's row shows this many of its newest feed entries at most, one line each (cut at the tail), so its height depends on their count alone.
+    public static let workerEntryLimit = 4
 
     /// The log actions a worker's lines leave out, from the app-wide Action ticks, exactly as the Worker Log has them: with none ticked
     /// everything shows, thinking included, and ticks narrow the lines to the actions they name.
@@ -493,27 +475,10 @@ public enum DashboardModel {
         (master.lastMessage?.at ?? master.lastChatAt).map { timeLabel($0, calendar: calendar) } ?? ""
     }
 
-    /// One text line's pitch and the gap between entries in a worker's log, as `WorkerChatLineStyle.dashboard` sets them (an entry of `n` lines is
-    /// `n * linePitch` tall, entries `entryGap` apart). The App's styles take their numbers from here.
+    /// One text line's pitch and the gap between entries in a worker's log, as `WorkerChatLineStyle.dashboard` sets them (an entry is one
+    /// `linePitch` tall, entries `entryGap` apart). The App's styles take their numbers from here.
     public static let linePitch = 15.0
     public static let entryGap = 5.0
-
-    /// A worker's text: its newest `workerEntryLimit` entries sharing `textLineBudget` lines. Each entry takes the lines it needs
-    /// (`naturalLines`, at the row's width) up to `workerEntryLineLimit`. The budget goes newest first: an entry that would pass it is
-    /// cut to the lines left (one at least), and the older entries after it are dropped. The result is oldest first, as the row draws it.
-    public static func workerTextLines(from lines: [WorkerChatLine], naturalLines: (WorkerChatLine) -> Int) -> [DashboardTextLine] {
-        var left = textLineBudget
-        var shown: [DashboardTextLine] = []
-        for line in lines.suffix(workerEntryLimit).reversed() {
-            guard left > 0 else {
-                break
-            }
-            let limit = min(max(naturalLines(line), 1), workerEntryLineLimit, left)
-            shown.append(DashboardTextLine(line: line, lineLimit: limit))
-            left -= limit
-        }
-        return shown.reversed()
-    }
 
     static func timeLabel(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)

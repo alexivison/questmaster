@@ -93,12 +93,6 @@ enum DashboardLayout {
         CGFloat(DashboardPageGeometry.columnWidth(viewerOpen: viewerOpen, pageWidth: Double(pageWidth)))
     }
 
-    /// The width of a worker's log column in a list `listWidth` wide: the row less its padding, its frame's inset on both sides and the portrait, the gap before the
-    /// column and, while its group has a right column, that column and its gap. The entries wrap and cut at it (`DashboardModel.workerTextLines`), after their time.
-    static func workerTextWidth(listWidth: CGFloat, columnPresent: Bool) -> CGFloat {
-        CGFloat(DashboardPageGeometry.workerLogWidth(listWidth: Double(listWidth), columnPresent: columnPresent)) + CGFloat(DashboardPageGeometry.logTimeColumn)
-    }
-
     /// The header's pull request chips: an icon's side, in the gap between a chip's icon and its count (`Space.row`) and between chips (`Space.item`).
     static let chipIconSide = Space.item
 
