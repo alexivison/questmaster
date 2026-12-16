@@ -9,6 +9,7 @@ struct DashboardRowDrawnTests {
     static func run() {
         everyFieldOfASessionIsListedAsDrawnOrNot()
         aDrawnFieldChangesTheRowAndAnUndrawnOneDoesNot()
+        aMastersMessageTimeIsDrawn()
         theTurnsTimeIsDrawnFromTheSourceTheClockReads()
         everyFieldOfARowIsComparedOrIsTheSession()
         aPushThatChangesNothingDrawnLeavesThePageAndThePaneAlone()
@@ -79,7 +80,7 @@ struct DashboardRowDrawnTests {
         // The activity the tracker's own plate shows; the page draws none of it.
         "cast": Field { $0.cast = TrackerCast(tool: "Bash", startedAt: epoch, typicalMS: 1000) },
         "lastExchange": Field { $0.lastExchange = TrackerExchange(kind: "report", at: epoch) },
-        // The store reads the latest of these (`DashboardStore.session(for:)`); the pane compares its own body, which holds the message's time.
+        // The store reads the latest of these (`DashboardStore.session(for:)`); the pane compares its own body, which holds the message's time. A master's row draws that time beside its text (`messageTime`; `aMastersMessageTimeIsDrawn`).
         "lastChatAt": Field { $0.lastChatAt = epoch.addingTimeInterval(30) },
         "conversationAt": Field { $0.conversationAt = epoch.addingTimeInterval(30) },
         "activeSubagents": Field { $0.activeSubagents = 2 },
@@ -101,6 +102,23 @@ struct DashboardRowDrawnTests {
         expect(fields.subtracting(listed).isEmpty, "a field of a tracker row is not listed as drawn or not: \(fields.subtracting(listed).sorted()). Decide whether a view of the page reads it, and list it here and in DashboardRow.Drawn.")
         expect(listed.subtracting(fields).isEmpty, "a listed field is not a field of a tracker row: \(listed.subtracting(fields).sorted())")
         expect(Set(drawn.keys).isDisjoint(with: undrawn.keys), "a field is listed as both drawn and not")
+    }
+
+    /// A master's time stands at the left of its text: the message's own, else the narration's last chat time. It is drawn only with text beside it.
+    private static func aMastersMessageTimeIsDrawn() {
+        var said = master()
+        said.lastMessage = TrackerMessage(text: "Said it.", at: epoch)
+        var later = said
+        later.lastMessage = TrackerMessage(text: "Said it.", at: epoch.addingTimeInterval(120))
+        expect(page(later, worker()) != page(said, worker()), "a message's own time is drawn beside it")
+        var narrating = master()
+        narrating.narration = "Reading."
+        var narratedLater = narrating
+        narratedLater.lastChatAt = epoch.addingTimeInterval(120)
+        expect(page(narratedLater, worker()) != page(narrating, worker()), "with no message the narration's time, the last chat time, is drawn beside it")
+        var quiet = master()
+        quiet.lastChatAt = epoch
+        expect(page(quiet, worker()) == page(master(), worker()), "a master with no text draws no time, so its chat time moves nothing")
     }
 
     private static func aDrawnFieldChangesTheRowAndAnUndrawnOneDoesNot() {
@@ -157,13 +175,14 @@ struct DashboardRowDrawnTests {
         let source = master()
         let row = page(source, worker()).groups[0].master
         let fields = Set(Mirror(reflecting: row).children.compactMap(\.label))
-        let compared: Set<String> = ["kind", "lines", "message", "messageIsFinal", "runtime", "pullRequests", "status", "isCompacting", "groupColor", "artifacts"]
+        let compared: Set<String> = ["kind", "lines", "message", "messageIsFinal", "messageTime", "runtime", "pullRequests", "status", "isCompacting", "groupColor", "artifacts"]
         expect(fields.subtracting(compared).subtracting(["session"]).isEmpty, "a field of DashboardRow is neither compared nor the session: \(fields.subtracting(compared).subtracting(["session"]).sorted()). Compare it in DashboardRow.==.")
         let base = row
         func changed(_ build: (DashboardRow) -> DashboardRow) -> Bool { build(base) != base }
         expect(changed { DashboardRow(session: source, kind: .worker, lines: $0.lines, message: $0.message, messageIsFinal: $0.messageIsFinal, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the kind is compared")
         expect(changed { DashboardRow(session: source, kind: $0.kind, message: "x", runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the message is compared")
         expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, messageIsFinal: true, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "its style is compared")
+        expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, messageTime: "10:02", runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "its time is compared")
         expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, runtime: ["m"], pullRequests: $0.pullRequests, groupColor: $0.groupColor) }, "the runtime is compared")
         expect(changed { DashboardRow(session: source, kind: $0.kind, message: $0.message, runtime: $0.runtime, pullRequests: $0.pullRequests, groupColor: DashboardGroupColor(sessionColor: "green")) }, "the group colour is compared")
     }

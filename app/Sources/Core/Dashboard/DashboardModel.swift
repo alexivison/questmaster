@@ -42,6 +42,10 @@ public struct DashboardRow: Equatable, Identifiable {
     public let message: String
     /// Whether `message` is the master's turn-end reply (drawn upright, in the body grey) and not a mid-turn message or the narration (italic and dimmer).
     public let messageIsFinal: Bool
+    /// The time (`HH:MM`) of the text in `message`: the latest message's own (`last_message.at`), else, for the narration fallback, the session's
+    /// last chat time (`TrackerSession.lastChatAt`), in the build's calendar. The row draws it at the left of the message, as a worker's lines
+    /// draw theirs. Empty for a worker, for a master with no text, and when no time is known (the message then draws as it did without one).
+    public let messageTime: String
     /// The model and then the effort the Worker Log's worker tag names (`WorkerTag.runtime`): what the harness reported,
     /// else what the launch asked for. Empty when neither is known.
     public let runtime: [String]
@@ -60,7 +64,7 @@ public struct DashboardRow: Equatable, Identifiable {
     }
 
     public init(
-        session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false,
+        session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false, messageTime: String = "",
         runtime: [String], pullRequests: [PullRequestDisplayRow], artifacts: [DashboardPaneArtifact] = [],
         groupColor: DashboardGroupColor = DashboardGroupColor()
     ) {
@@ -72,6 +76,7 @@ public struct DashboardRow: Equatable, Identifiable {
         self.lines = lines
         self.message = message
         self.messageIsFinal = messageIsFinal
+        self.messageTime = messageTime
         self.runtime = runtime
         self.pullRequests = pullRequests
         self.artifacts = artifacts
@@ -83,7 +88,7 @@ public struct DashboardRow: Equatable, Identifiable {
     /// The same row for the tracker's newer `session`, which the page has not drawn differently.
     public func replacing(session next: TrackerSession) -> DashboardRow {
         DashboardRow(
-            session: next, kind: kind, lines: lines, message: message, messageIsFinal: messageIsFinal,
+            session: next, kind: kind, lines: lines, message: message, messageIsFinal: messageIsFinal, messageTime: messageTime,
             runtime: runtime, pullRequests: pullRequests, artifacts: artifacts, groupColor: groupColor
         )
     }
@@ -97,6 +102,7 @@ public struct DashboardRow: Equatable, Identifiable {
             && lines == other.lines
             && message == other.message
             && messageIsFinal == other.messageIsFinal
+            && messageTime == other.messageTime
             && runtime == other.runtime
     }
 
@@ -106,6 +112,7 @@ public struct DashboardRow: Equatable, Identifiable {
             && lhs.lines == rhs.lines
             && lhs.message == rhs.message
             && lhs.messageIsFinal == rhs.messageIsFinal
+            && lhs.messageTime == rhs.messageTime
             && lhs.runtime == rhs.runtime
             && lhs.pullRequests == rhs.pullRequests
             && lhs.artifacts == rhs.artifacts
@@ -360,13 +367,15 @@ public enum DashboardModel {
                 )
             }
             let masterPulls = pullRows(for: master)
+            let message = plainMessage(master.id, masterSource(of: master))
             return DashboardGroup(
                 projectName: projectName,
                 master: DashboardRow(
                     session: master,
                     kind: .master,
-                    message: plainMessage(master.id, masterSource(of: master)),
+                    message: message,
                     messageIsFinal: master.lastMessage?.isFinal ?? false,
+                    messageTime: message.isEmpty ? "" : masterTime(of: master, calendar: calendar),
                     runtime: runtime(of: master),
                     pullRequests: masterPulls,
                     artifacts: artifactRows(of: master, fallback: projectName),
@@ -479,7 +488,8 @@ public enum DashboardModel {
         master.lastMessage?.text ?? master.narration
     }
 
-    private static func masterTime(of master: TrackerSession, calendar: Calendar) -> String {
+    /// The time of the text a master's row shows (`masterSource`): the message's own, else the narration's, the session's last chat time. Empty when unknown.
+    public static func masterTime(of master: TrackerSession, calendar: Calendar) -> String {
         (master.lastMessage?.at ?? master.lastChatAt).map { timeLabel($0, calendar: calendar) } ?? ""
     }
 

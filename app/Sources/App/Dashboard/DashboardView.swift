@@ -254,15 +254,28 @@ struct DashboardRowView: View, Equatable {
     }
 
     /// A master's latest message beside its portrait, cut at `masterLineLimit` lines, in the Log's 12pt (decided 2026-12-14): upright in the selected
-    /// text grey when it is the turn-end reply, italic and dimmer when it is a mid-turn message or the narration.
+    /// text grey when it is the turn-end reply, italic and dimmer when it is a mid-turn message or the narration. Its time stands at the left, in the
+    /// style and the column of a worker's lines (decided 2026-12-16), and wrapped lines hang after it; with no known time the text runs from the left edge.
     private var messageColumn: some View {
-        Text(row.message)
-            .font((row.messageIsFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
-            .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
-            .lineLimit(DashboardModel.masterLineLimit)
-            .truncationMode(.tail)
-            .lineSpacing(WorkerChatLineStyle.dashboard.lineSlack)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+        let style = WorkerChatLineStyle.dashboard
+        return HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if !row.messageTime.isEmpty {
+                Text(row.messageTime)
+                    .font(style.chatFont.swiftUI)
+                    .foregroundStyle(style.timeColor.swiftUI)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(width: style.timeColumnWidth, alignment: .leading)
+            }
+            Text(row.message)
+                .font((row.messageIsFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
+                .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
+                .lineLimit(DashboardModel.masterLineLimit)
+                .truncationMode(.tail)
+                .lineSpacing(style.lineSlack)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     /// A worker's newest feed lines beside its portrait.

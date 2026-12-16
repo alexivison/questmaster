@@ -243,7 +243,7 @@ struct DashboardColumnTests {
         // The narrow-list rules hold for the wider list: the group's right column shows from its own minimum, whatever the page's other parts.
         let minimum = G.groupColumnMinListWidth
         expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1050, sidebarShown: false, columnShown: false)) == (1050 - 40 >= minimum), "the column's rule reads the list's width")
-        expect(G.workerLogWidth(listWidth: closed, columnPresent: true) >= G.workerLogFloor && G.masterMessageWidth(listWidth: closed) >= G.masterMessageFloor, "the text columns keep their floors in the wider list")
+        expect(G.workerLogWidth(listWidth: closed, columnPresent: true) >= G.workerLogFloor && G.masterMessageWidth(listWidth: closed, timeShown: true) >= G.masterMessageFloor, "the text columns keep their floors in the wider list")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
