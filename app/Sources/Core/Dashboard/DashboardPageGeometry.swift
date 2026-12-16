@@ -65,7 +65,7 @@ public enum DashboardPageGeometry {
     public static let workerLogFloor = 200.0
     public static let masterTitleFloor = 150.0
 
-    /// What a master's row has besides its message: its padding, the portrait and the gap after it. The message runs the card's whole width, with no
+    /// What a master's row has besides its message and its time column: its padding, the portrait and the gap after it. The message runs the card's whole width, with no
     /// column beside it. A worker's row has, besides its log (with its time column): its padding, the inset of its frame on both sides, the portrait, the
     /// gap and, while its group has a right column, that column's room.
     public static var masterFixed: Double {
@@ -87,9 +87,10 @@ public enum DashboardPageGeometry {
         listWidth >= groupColumnMinListWidth
     }
 
-    /// The width of a master's message in a list `listWidth` wide.
-    public static func masterMessageWidth(listWidth: Double) -> Double {
-        listWidth - masterFixed
+    /// The width of a master's message text in a list `listWidth` wide: what the row's padding and the portrait leave, less the time column in front of
+    /// the text while the message has a time (`timeShown`; the Log's, `logTimeColumn`, as a worker's lines have).
+    public static func masterMessageWidth(listWidth: Double, timeShown: Bool) -> Double {
+        listWidth - masterFixed - (timeShown ? logTimeColumn : 0)
     }
 
     /// The width of a worker's log text (after its time column) in a list `listWidth` wide, when the column's room stands beside it (`columnPresent`: the column
@@ -107,7 +108,7 @@ public enum DashboardPageGeometry {
     /// narrow but whole; the sidebar hides below this.
     public static var minListWidth: Double {
         max(
-            masterFixed + masterMessageFloor,
+            masterFixed + logTimeColumn + masterMessageFloor,
             2 * rowPadding + masterTitleFloor + chipsRoom + DashboardGrid.sectionWidth,
             workerFixed(columnShown: false) + logTimeColumn + workerLogFloor
         )

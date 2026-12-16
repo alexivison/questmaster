@@ -198,6 +198,12 @@ struct DashboardTests {
         expect(message(of: master("m", narration: "Working on `foo`", lastChatAt: chat)) == "Working on foo", "with no message the narration shows, stripped")
         expect(DashboardModel.masterMessage(of: master("m", narration: "x", lastChatAt: chat), calendar: tokyo)?.time == "09:02", "the narration's time is the row's last chat time")
         expect(DashboardModel.masterMessage(of: master("m", narration: "x"), calendar: tokyo)?.time == "", "no time known shows none")
+        func row(of session: TrackerSession) -> DashboardRow {
+            DashboardModel.build(repos: [TrackerRepo(id: "a", name: "A", sessions: [session])], pullRequests: [], workerLines: [:], calendar: tokyo).groups[0].master
+        }
+        expect(row(of: said).messageTime == "10:02", "the row's time is the message's own (last_message.at), in the calendar's zone, not the chat time")
+        expect(row(of: master("m", narration: "x", lastChatAt: chat)).messageTime == "09:02", "the narration fallback takes the session's last chat time")
+        expect(row(of: master("m", narration: "x")).messageTime == "", "no known time leaves the row's time empty: the text draws as before")
         expect(message(of: master("m")).isEmpty && DashboardModel.masterMessage(of: master("m"), calendar: tokyo) == nil, "no message and no narration shows no text")
         var blank = master("m")
         blank.lastMessage = TrackerMessage(text: " \n ", at: at)
@@ -761,7 +767,8 @@ struct DashboardTests {
         expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150] && Grid.gap == 10, "each cell is 150 wide, 10 apart")
         expect(Grid.sectionWidth == 470, "the section is 470 across")
         expect(G.groupColumnWidth == Grid.sectionWidth && G.groupColumnWidth == 470 && G.groupColumnGap == 10, "the right column is as wide as the Item Section (470), 10 from the workers' frames")
-        expect(G.masterMessageWidth(listWidth: 1002) == 1002 - (20 + 50 + 10), "a master's message has what the row's padding and the portrait leave: no column stands beside it")
+        expect(G.masterMessageWidth(listWidth: 1002, timeShown: false) == 1002 - (20 + 50 + 10), "a master's message with no time has what the row's padding and the portrait leave: no column stands beside it")
+        expect(G.masterMessageWidth(listWidth: 1002, timeShown: true) == 1002 - (20 + 50 + 10) - 40, "with a time the message also gives up the Log's 40 time column, as a worker's log does")
         let beside: Double = 30 + 40 + 10 + 485
         let alone: Double = 30 + 40 + 10
         expect(
@@ -778,7 +785,7 @@ struct DashboardTests {
         expect(G.workerLogWidth(listWidth: switchWidth - 1, columnPresent: false) == G.workerLogFloor - 1 + 485, "and one point under, the log takes the column's room, 485 more")
         let step: Double = 10
         for width in stride(from: 800.0, through: 1400.0, by: step) {
-            expect(G.masterMessageWidth(listWidth: width) >= G.masterMessageFloor, "a master's message keeps its floor at \(width)")
+            expect(G.masterMessageWidth(listWidth: width, timeShown: true) >= G.masterMessageFloor, "a master's message keeps its floor after its time at \(width)")
             let shown = G.groupColumnShown(listWidth: width)
             expect(G.workerLogWidth(listWidth: width, columnPresent: shown) >= G.workerLogFloor, "the worker's log keeps its floor at \(width) with or without the column")
         }

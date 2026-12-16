@@ -132,7 +132,7 @@ extension RenderPreview {
                     line("\(session.id)-1", session.id, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Working]", .working)]),
                     line("\(session.id)-2", session.id, .speech, [WorkerChatSegment(String(lorem.prefix(150)), .normal)]),
                 ],
-                message: kind == .master ? lorem : "", messageIsFinal: true,
+                message: kind == .master ? lorem : "", messageIsFinal: true, messageTime: kind == .master ? "10:02" : "",
                 runtime: [session.model, session.reasoningEffort], pullRequests: pullRequests, artifacts: artifacts,
                 groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
