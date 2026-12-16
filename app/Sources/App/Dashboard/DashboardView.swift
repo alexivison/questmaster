@@ -20,10 +20,8 @@ struct DashboardRowView: View, Equatable {
     /// The pane shows this row's session: its `item` fill stays while the keys are elsewhere.
     let isShown: Bool
     let areaFocused: Bool
-    /// The sessions list's width: a worker's log column wraps and cuts at the width the row leaves (`DashboardLayout.workerTextWidth`).
+    /// The sessions list's width, which decides whether the group's right column stands (else the header draws the pull request chips).
     let listWidth: CGFloat
-    /// Whether the column's room stands beside the row's workers (the group's right column, or its room kept empty in a wide list), which narrows their log.
-    let columnPresent: Bool
     /// A lone master has nothing under it, so its frame's bottom corners are the card's.
     let flushBottom: Bool
     /// The surface the row's card draws on (`DashboardLook.groupSurface`): the pieces of the row take their greys from it, so they keep their contrast on the lit card's
@@ -44,7 +42,6 @@ struct DashboardRowView: View, Equatable {
             && lhs.isShown == rhs.isShown
             && lhs.areaFocused == rhs.areaFocused
             && lhs.listWidth == rhs.listWidth
-            && lhs.columnPresent == rhs.columnPresent
             && lhs.flushBottom == rhs.flushBottom
             && lhs.surface == rhs.surface
             && lhs.previewHovered == rhs.previewHovered
@@ -278,22 +275,17 @@ struct DashboardRowView: View, Equatable {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    /// A worker's newest feed lines beside its portrait.
+    /// A worker's newest feed entries beside its portrait, one line each, cut at the tail (decided 2026-12-16): the column's height is the entries' count
+    /// alone, never a measure of their text.
     private var textColumn: some View {
         VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
-            ForEach(textLines) { entry in
+            ForEach(row.lines) { line in
                 // A line has a click of its own (it opens a cut line in the Worker Log); here the row's click is the one.
-                WorkerChatLineView(line: entry.line, style: .dashboard, lineLimit: entry.lineLimit)
+                WorkerChatLineView(line: line, style: .dashboard, lineLimit: 1)
                     .allowsHitTesting(false)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    /// The entries that fit the row, each with the lines it takes at the column's width.
-    private var textLines: [DashboardTextLine] {
-        let textWidth = DashboardLayout.workerTextWidth(listWidth: listWidth, columnPresent: columnPresent) - WorkerChatLineStyle.dashboard.timeColumnWidth
-        return DashboardModel.workerTextLines(from: row.lines) { DashboardLineMeasure.lineCount(of: $0, width: textWidth) }
     }
 }
 
@@ -764,7 +756,7 @@ struct DashboardListView: View {
     let areaFocused: Bool
     /// A modal is drawn over the page: it takes the keys from every area, and no group is lit.
     let modalDrawn: Bool
-    /// The list's width, from which a worker's log column takes its own (`DashboardLayout.workerTextWidth`).
+    /// The list's width, which each row reads for whether the group's right column stands.
     let listWidth: CGFloat
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
