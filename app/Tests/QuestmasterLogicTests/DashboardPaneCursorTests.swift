@@ -12,6 +12,10 @@ struct DashboardPaneCursorTests {
         theCursorAsksThePaneToScrollItsStopIntoView()
         returnActsOnEachKindOfStop()
         theLogTakesThePageKeysWhereverTheCursorIs()
+        theListScrollsTheLogWithThePageKeys()
+        aAndPPutTheKeysOnTheShownSessionsSections()
+        aAndPDoNothingWithoutStopsOrAPane()
+        escReturnsTheKeysFromThePaneToTheListAndShiftCommandLDoesNotEnterIt()
         theCursorGoesToTheFirstStopForAnotherSession()
         theCursorKeepsItsStopOrItsPlaceThroughARebuild()
         theFieldIsTheCursorWhenTheKeysCameFromThePane()
@@ -65,7 +69,7 @@ struct DashboardPaneCursorTests {
     }
 
     private static func toPane(_ store: DashboardStore) {
-        store.navigator.moveArea(.right)
+        store.navigator.focus(.detail)
     }
 
     private static func theStopsRunTopToBottomAsThePaneDrawsThem() {
@@ -188,6 +192,102 @@ struct DashboardPaneCursorTests {
         expect(onRow.paneCursor == .compose && onRow.logScroll?.step == .pages(-1), "and from the message field")
     }
 
+    /// Decided 2026-12-16 (qst-1797393295): Ctrl-D/U and Ctrl-F/B scroll the pane's Log while the list has the keys; `d` alone stays delete.
+    private static func theListScrollsTheLogWithThePageKeys() {
+        let s = store(artifacts: 2)
+        let nav = s.navigator
+        expect(nav.area == .sessions, "the list has the keys")
+        let moved = nav.paneCursor
+        expect(nav.handle(key("d", [.control])) == .none && nav.logScroll?.step == .pages(0.5) && nav.area == .sessions, "Ctrl-D scrolls the Log half a page down from the list")
+        _ = nav.handle(key("u", [.control]))
+        expect(nav.logScroll?.step == .pages(-0.5), "Ctrl-U half a page up")
+        _ = nav.handle(key("f", [.control]))
+        expect(nav.logScroll?.step == .pages(1), "Ctrl-F a page down")
+        _ = nav.handle(key("b", [.control]))
+        expect(nav.logScroll?.step == .pages(-1), "Ctrl-B a page up")
+        expect(nav.paneScroll == nil && nav.paneCursor == moved && nav.cursorID == "m" && nav.area == .sessions, "the list's cursor, the pane's cursor and the pane's own scroll are untouched")
+        expect(nav.handle(key("d")) == .sessionAction(.delete, "m"), "`d` alone still deletes")
+        let before = nav.logScroll
+        nav.focus(.sidebar)
+        _ = nav.handle(key("d", [.control]))
+        expect(nav.logScroll == before, "the sidebar is not asked: the list's keys only")
+    }
+
+    /// Decided 2026-12-16: `a` and `p` put the keys in the pane on the first stop of the shown session's Artifacts or Pull Requests section.
+    private static func aAndPPutTheKeysOnTheShownSessionsSections() {
+        let s = store(artifacts: 7)
+        let nav = s.navigator
+        expect(nav.area == .sessions && nav.shownID == "m", "the list has the keys, the pane shows the master")
+        expect(nav.handle(key("a")) == .none && nav.area == .detail && nav.paneCursor == .moreArtifacts, "`a` from the list: the keys in the pane, on the Artifacts section's first stop (the +N when it has one)")
+        expect(nav.paneReveal?.stop == .moreArtifacts, "and the pane scrolls it into view")
+        _ = nav.handle(key("j"))
+        expect(nav.paneCursor == .artifact("a6"), "j walks on from there")
+        expect(nav.handle(key("p")) == .none && nav.area == .detail && nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "`p` in the pane jumps to the first Pull Requests row")
+        expect(nav.handle(key("a")) == .none && nav.paneCursor == .moreArtifacts && nav.area == .detail, "and `a` in the pane back to the Artifacts section")
+        nav.moveArea(.left)
+        nav.moveMaster(.down)
+        nav.select("w1")
+        nav.moveMaster(.up)
+        expect(nav.cursorID == "m" && nav.shownID == "w1", "the premise: the cursor is on the master, the pane shows the worker")
+        expect(nav.handle(key("p")) == .none && nav.area == .detail && nav.paneCursor == .pullRequest("github.com/owner/repo#2") && nav.cursorID == "m" && nav.shownID == "w1", "`p` acts on the shown session (the worker's pull request), not the cursor's")
+        nav.moveArea(.left)
+        let five = store(artifacts: 5).navigator
+        expect(five.handle(key("a")) == .none && five.paneCursor == .artifact("a4"), "with no +N the first stop is the first artifact row")
+        // Letters with a modifier are not the page's keys.
+        let modified = store(artifacts: 2).navigator
+        _ = modified.handle(key("a", [.control]))
+        _ = modified.handle(key("p", [.command]))
+        expect(modified.area == .sessions, "⌃a and ⌘p do not move the keys")
+        // Keys sit in the pane, so Return acts on the stop it landed on.
+        let open = store(artifacts: 2)
+        _ = open.navigator.handle(key("a"))
+        expect(open.navigator.handle(enter) == .none && open.navigator.column.viewerArtifactID == "a1", "Return on the landed stop acts as on any stop")
+    }
+
+    private static func aAndPDoNothingWithoutStopsOrAPane() {
+        let noArtifacts = store(artifacts: 0)
+        let nav = noArtifacts.navigator
+        expect(nav.handle(key("a")) == .none && nav.area == .sessions, "`a` with no artifacts does nothing: the keys stay on the list")
+        expect(nav.handle(key("p")) == .none && nav.area == .detail && nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "`p` with pull requests puts them in the pane")
+        let before = nav.paneCursor
+        _ = nav.handle(key("a"))
+        expect(nav.paneCursor == before && nav.area == .detail, "in the pane `a` with no artifacts moves nothing")
+        let noPulls = store(artifacts: 2, pulls: false)
+        expect(noPulls.navigator.handle(key("p")) == .none && noPulls.navigator.area == .sessions, "`p` with no pull requests does nothing")
+        expect(noPulls.navigator.handle(key("a")) == .none && noPulls.navigator.area == .detail, "and `a` still works there")
+        let artifactsPanel = store(artifacts: 2)
+        artifactsPanel.navigator.toggleArtifacts()
+        expect(artifactsPanel.navigator.handle(key("a")) == .none && artifactsPanel.navigator.area == .sessions, "the pane is not showing: `a` does nothing")
+        artifactsPanel.navigator.toggleColumn()
+        artifactsPanel.navigator.toggleColumn()
+        artifactsPanel.navigator.toggleArtifacts()
+        artifactsPanel.navigator.toggleColumn()
+        expect(artifactsPanel.navigator.handle(key("p")) == .none && artifactsPanel.navigator.area == .sessions, "nor with the column closed")
+        let empty = DashboardNavigator()
+        expect(empty.handle(key("a")) == .none && empty.handle(key("p")) == .none && empty.area == .sessions, "a page with no rows has no pane")
+    }
+
+    /// Decided 2026-12-16: the pane takes the keys through `i`, `a` or `p` only; Esc in it goes back to the list, and the list's Esc leaves the page.
+    private static func escReturnsTheKeysFromThePaneToTheListAndShiftCommandLDoesNotEnterIt() {
+        let s = store(artifacts: 2)
+        let nav = s.navigator
+        nav.moveArea(.right)
+        expect(nav.area == .sessions, "⇧⌘L from the list does not enter the pane")
+        _ = nav.handle(key("p"))
+        expect(nav.area == .detail, "`p` does")
+        nav.moveArea(.right)
+        expect(nav.area == .detail, "⇧⌘L from the pane stays")
+        let esc = key(nil, keyCode: 53)
+        expect(nav.handle(esc) == .none && nav.area == .sessions && nav.cursorID == "m", "Esc in the pane returns the keys to the list, not out of the page")
+        expect(nav.handle(esc) == .leave, "Esc on the list leaves the page")
+        _ = nav.handle(key("a"))
+        nav.moveArea(.left)
+        expect(nav.area == .sessions, "⇧⌘H from the pane still returns to the list")
+        _ = nav.handle(key("i"))
+        expect(nav.area == .compose, "`i` is the third way in")
+        expect(nav.composeKey(esc) == .leave && nav.area == .sessions, "and Esc in the field goes back to where it came from")
+    }
+
     private static func theCursorGoesToTheFirstStopForAnotherSession() {
         let s = store(artifacts: 2)
         let nav = s.navigator
@@ -207,7 +307,7 @@ struct DashboardPaneCursorTests {
         nav.update(rows: [DashboardNavRow(id: "m", isMaster: true, groupID: "m")], attachedSessionID: nil)
         nav.open(attachedSessionID: nil)
         nav.update(paneStops: stops([.artifact("a"), .artifact("b"), .artifact("c"), .compose]), for: "m")
-        nav.moveArea(.right)
+        nav.focus(.detail)
         _ = nav.handle(key("j"))
         _ = nav.handle(key("j"))
         expect(nav.paneCursor == .artifact("c"), "on the third")

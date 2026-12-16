@@ -606,11 +606,11 @@ struct DashboardTests {
         nav.focus(.sessions)
         nav.select("w1")
         nav.moveArea(.right)
-        expect(nav.area == .detail, "⇧⌘L from a worker goes to the pane")
+        expect(nav.area == .sessions, "⇧⌘L from a worker no longer enters the pane (decided 2026-12-16): it takes `i`, `a` or `p`")
         nav.focus(.sessions)
         nav.select("m1")
         nav.moveArea(.right)
-        expect(nav.area == .detail && nav.cursorID == "m1", "⇧⌘L from a master with workers still goes straight to the pane")
+        expect(nav.area == .sessions && nav.cursorID == "m1", "nor from a master with workers")
     }
 
     /// A click on a worker selects it, and j and k then walk its group; Return and a double click still jump.
@@ -636,7 +636,8 @@ struct DashboardTests {
         expect(nav.hasKeys(.sessions, modalDrawn: false) && !nav.hasKeys(.detail, modalDrawn: false), "the list has the keys at first")
         expect(!nav.hasKeys(.sessions, modalDrawn: true), "a modal over the page takes them")
         nav.moveArea(.right)
-        expect(nav.area == .detail, "⇧⌘L jumps the keys to the pane")
+        expect(nav.area == .sessions, "⇧⌘L from the list does not jump the keys to the pane")
+        nav.focus(.detail)
         nav.moveArea(.left)
         expect(nav.area == .sessions, "⇧⌘H jumps them back to the list")
         nav.moveArea(.up)
@@ -658,7 +659,7 @@ struct DashboardTests {
         nav.select("w2")
         nav.moveMaster(.down)
         expect(nav.cursorID == "m2", "and ⇧⌘J to the next master after it")
-        nav.moveArea(.right)
+        nav.focus(.detail)
         nav.moveMaster(.down)
         expect(nav.cursorID == "m3" && nav.area == .detail, "from the pane they step the selection and the pane keeps the keys")
         nav.moveMaster(.left)
@@ -681,7 +682,8 @@ struct DashboardTests {
 
         let direct = navigator(["m1", "m2"])
         direct.moveArea(.right)
-        expect(direct.area == .detail, "⇧⌘L is a direct jump to the pane from a row")
+        expect(direct.area == .sessions, "⇧⌘L is no jump to the pane from a row")
+        direct.focus(.detail)
         expect(direct.handle(key("l")) == .none && direct.area == .detail, "l in the pane does nothing")
         expect(direct.handle(key("h")) == .none && direct.area == .detail, "h in the pane does nothing: it no longer goes back to the row")
         expect(direct.handle(key("j")) == .none && direct.area == .detail, "j still scrolls it")
@@ -691,7 +693,7 @@ struct DashboardTests {
         let arrows = navigator(["m1"])
         _ = arrows.handle(key(nil, keyCode: 124))
         expect(arrows.area == .sessions, "the right arrow is l: it does not cross either")
-        arrows.moveArea(.right)
+        arrows.focus(.detail)
         _ = arrows.handle(key(nil, keyCode: 123))
         expect(arrows.area == .detail, "nor does the left arrow leave the pane")
     }
@@ -872,7 +874,7 @@ struct DashboardTests {
         back.focus(.detail)
         back.moveArea(.left)
         expect(back.area == .sessions && returned == [.revealGroup(first: "m2", last: "w2")], "⇧⌘H back to the list reveals the cursor's group, got \(returned)")
-        back.moveArea(.right)
+        back.focus(.detail)
         expect(returned.count == 1, "leaving the list reveals nothing, got \(returned)")
     }
 
@@ -960,7 +962,7 @@ struct DashboardTests {
         // The pane's j and k move its cursor over its stops (`DashboardPaneCursorTests`); with none listed they do nothing, and the page keys scroll.
         let nav = navigator(["m1"])
         expect(nav.paneScroll == nil, "nothing has scrolled")
-        nav.moveArea(.right)
+        nav.focus(.detail)
         _ = nav.handle(key("j"))
         expect(nav.paneScroll == nil && nav.cursorID == "m1" && nav.area == .detail, "j in a pane with no stops scrolls nothing and moves nothing else")
         _ = nav.handle(key("f", [.control]))
@@ -969,7 +971,8 @@ struct DashboardTests {
         expect(nav.logScroll?.step == .pages(0.5), "and half a page")
         expect(nav.handle(key(nil, keyCode: 36)) == .none && nav.handle(key("o")) == .none && nav.handle(key("f")) == .none, "Return, o and f do nothing on a pane with no stops")
         expect(nav.handle(key("l")) == .none && nav.area == .detail, "l has nowhere further to go")
-        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves from the pane too")
+        expect(nav.handle(key(nil, keyCode: 53)) == .none && nav.area == .sessions, "Esc in the pane returns the keys to the list (decided 2026-12-16)")
+        nav.focus(.detail)
         expect(nav.handle(key("h")) == .none && nav.area == .detail, "h does nothing in the pane: ⇧⌘H goes back to the row")
         nav.moveArea(.left)
         _ = nav.handle(key("j"))
@@ -1108,7 +1111,7 @@ struct DashboardTests {
         nav.focus(.detail)
         expect(nav.click("m1", count: 1) == .none && nav.area == .sessions && nav.cursorID == "m1", "a click gives the sessions list the keys when it had not")
         expect(nav.click("gone", count: 2) == .none && nav.cursorID == "m1", "a click on a row the page does not list does nothing")
-        nav.moveArea(.right)
+        nav.focus(.detail)
         _ = nav.click("m2", count: 2)
         expect(nav.area == .sessions, "a jumping double click takes the keys too")
     }
