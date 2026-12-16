@@ -45,12 +45,12 @@ public enum DashboardReceipt: Equatable, Sendable {
         }
     }
 
-    /// Whether the bubble's text is dimmer, as Claude Code's TUI dims a message it has not taken: the send is still out (`sending`) or
-    /// did not go (`held`, `failed`). Once the daemon delivered it (`sent`, `queued`, `taken`) the text is full.
+    /// Whether the bubble's text is dimmer, as Claude Code's TUI dims a message it has not taken: the send is still out (`sending`), waits
+    /// for the agent to take it (`queued`) or did not go (`held`, `failed`). A delivered or taken message (`sent`, `taken`) is full.
     public var dimsText: Bool {
         switch self {
-        case .sending, .held, .failed: true
-        case .sent, .queued, .taken: false
+        case .sending, .queued, .held, .failed: true
+        case .sent, .taken: false
         }
     }
 
