@@ -145,9 +145,16 @@ struct DashboardListLayoutTests {
             "key": "github.com/owner/repo#9", "host": "github.com", "owner": "owner", "repo": "repo", "number": 9, "watchers": [],
         ] as [String: Any]))
         expect(DashboardPullRequestColumn(rows: PullRequestDisplayRow.make(from: [noStatus], selectedSessionID: nil, sessions: [])).lines.count == 1, "a pull request not polled yet is drawn, as the Watcher lists it")
-        // A status filter narrows the rows, and the column with them: the master stays, the workers shown keep theirs.
-        let filtered = page.filtered(toStatuses: [.done])
-        expect(filtered.groups.isEmpty || filtered.groups[0].pullRequestColumn.lines.count <= lines.count, "a filter never adds lines")
+        // A status filter hides rows only (decided 2026-12-16): the master stays with the one worker's rows gone, and the column still has every line.
+        let idleWorker = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "idle", parentID: "m1")
+        let unfiltered = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, idleWorker])], pullRequests: rows, workerLines: [:])
+        let filtered = unfiltered.filtered(toStatuses: [.working])
+        expect(filtered.groups.count == 1 && filtered.groups[0].workers.isEmpty, "the idle worker's row is hidden, got \(filtered.groups.map(\.workers.count))")
+        expect(filtered.groups[0].pullRequestColumn == unfiltered.groups[0].pullRequestColumn && filtered.groups[0].pullRequestColumn.lines.count == lines.count, "a hidden worker's pull requests stay in the column")
+        expect(filtered.groups[0].allPullRequests.count == unfiltered.groups[0].allPullRequests.count, "and in the pane's list")
+        expect(filtered.groups[0].rows.allSatisfy { $0.pullRequests.count == unfiltered.groups[0].rows[0].pullRequests.count }, "a row keeps only its own pull requests (the narrow list's chips)")
+        expect(filtered.groups[0].entries.allSatisfy { $0.workerCount == 0 }, "the header counts the rows shown")
+        expect(DashboardGroupColumns(group: filtered.groups[0], columnShown: true).left == .pullRequests, "a card with every worker filtered out lays out as a card with no workers: the pull requests take the left column")
     }
 
     /// There is no cap on the group's column: a tall card is rare, and every pull request has its line.
@@ -203,12 +210,13 @@ struct DashboardListLayoutTests {
             pullRequests: [], workerLines: [:]
         )
         expect(big.groups[0].artifacts.count == 9, "none is cut")
-        // A status filter narrows the rows, and a hidden worker's artifacts go with it.
+        // A status filter hides rows only (decided 2026-12-16): a hidden worker's artifacts stay in the list.
         let idle = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "idle", artifacts: [artifact("mine", at: "2026-12-10T09:00:00Z")])
         let done = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1", artifacts: [artifact("theirs", at: "2026-12-11T09:00:00Z", session: "m1-a")])
         let both = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [idle, done])], pullRequests: [], workerLines: [:])
         expect(both.groups[0].artifacts.count == 2, "both rows' artifacts show")
-        expect(both.filtered(toStatuses: [.idle]).groups[0].artifacts.map(\.artifact.label) == ["mine"], "a worker the status filter hides takes its artifacts along")
+        let hiding = both.filtered(toStatuses: [.idle]).groups[0]
+        expect(hiding.workers.isEmpty && hiding.artifacts == both.groups[0].artifacts, "a worker the status filter hides keeps its artifacts in the list")
     }
 
     /// What the card holds in each of the design's states: workers hold the left column and their pull requests and artifacts share the right; with

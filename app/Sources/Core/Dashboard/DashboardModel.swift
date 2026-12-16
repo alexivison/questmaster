@@ -150,22 +150,28 @@ public struct DashboardGroup: Equatable, Identifiable {
     public let projectName: String
     public let master: DashboardRow
     public let workers: [DashboardRow]
-    /// A line for each pull request the group's rows watch (the master's and the workers shown, so a status filter narrows it as it narrows the
-    /// rows), in the Watcher's order, none cut. They carry no owner mark.
+    /// The workers a status filter hides. They draw no row, but their pull requests and artifacts stay in the group's lists (a status filter hides
+    /// rows only; decided 2026-12-16).
+    public let hiddenWorkers: [DashboardRow]
+    /// A line for each pull request the master and all its workers watch, shown or not, in the Watcher's order, none cut. They carry no owner mark.
     public let pullRequestColumn: DashboardPullRequestColumn
-    /// The artifacts registered to the group's rows, newest first, none cut: the list the detail pane shows for the master.
+    /// The artifacts registered to the master and all its workers, newest first, none cut: the list the detail pane shows for the master.
     public let artifacts: [DashboardPaneArtifact]
 
     public var id: String { master.id }
 
-    public init(projectName: String, master: DashboardRow, workers: [DashboardRow]) {
+    public init(projectName: String, master: DashboardRow, workers: [DashboardRow], hiddenWorkers: [DashboardRow] = []) {
         self.projectName = projectName
         self.master = master
         self.workers = workers
-        let rows = [master] + workers
+        self.hiddenWorkers = hiddenWorkers
+        let rows = [master] + workers + hiddenWorkers
         pullRequestColumn = DashboardPullRequestColumn(rows: PullRequestDisplayRow.sorted(rows.flatMap(\.pullRequests)))
         artifacts = DashboardPaneArtifacts.combine(rows.map(\.artifacts))
     }
+
+    /// The rows whose pull requests and artifacts the group lists: the master, the workers shown and the workers hidden.
+    private var listedRows: [DashboardRow] { [master] + workers + hiddenWorkers }
 
     /// Every row in the order the list stands and the cursor walks: the master, then each of its workers (whatever its status) in the tracker's order.
     public var rows: [DashboardRow] { [master] + workers }
@@ -189,10 +195,10 @@ public struct DashboardGroup: Equatable, Identifiable {
             && artifacts == other.artifacts
     }
 
-    /// Every pull request of the group, the master's and its workers', in the Watcher's sort order, each tagged with the session whose it is
+    /// Every pull request of the group, the master's and all its workers' (hidden ones too), in the Watcher's sort order, each tagged with the session whose it is
     /// (its title and agent, as the Watcher tags a master's rows with the worker that watches them). The pane lists these.
     public var allPullRequests: [PullRequestDisplayRow] {
-        PullRequestDisplayRow.sorted(rows.flatMap { row in
+        PullRequestDisplayRow.sorted(listedRows.flatMap { row in
             let tag = PullRequestWatcherTag(
                 title: row.session.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? row.id : row.session.title,
                 agent: row.session.agent
