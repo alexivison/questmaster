@@ -11,8 +11,8 @@ import WebKit
 /// each row's header draws its own pull requests as count chips (`DashboardPullRequestChipsView`) before the Item Section or the bar. A row is a frame, its
 /// content and its padding, and draws nothing outside it: the group places it (a worker's frame stands `workerInset` in from the card's edges) and draws the
 /// panel under it. The row draws the same whether or not its group is selected. A click selects the row at once and a double click jumps to the
-/// session. The row is one stop of the cursor: a worker's row is outlined (the standard `line` outline) and filled with the highlight fill when it has the cursor, only while the
-/// list has the keys, and the shown row keeps the fill. The pointer shows the same outline and fill on the row under it and moves no cursor. A master's row has no outline:
+/// session. The row is one stop of the cursor: a worker's row is outlined (the standard `line` outline, no fill) when it has the cursor, only while the
+/// list has the keys, and the shown row wears the highlight fill, which stays while the keys are elsewhere. The pointer shows the outline alone on the row under it and moves no cursor. A master's row has no outline:
 /// it wraps its whole card.
 struct DashboardRowView: View, Equatable {
     let entry: DashboardRowEntry
@@ -20,8 +20,7 @@ struct DashboardRowView: View, Equatable {
     let isCursor: Bool
     /// The pane shows this row's session: its `item` fill stays while the keys are elsewhere.
     let isShown: Bool
-    /// For a master's row: its card is highlighted (shown, the cursor on it, or the pointer over the card's own part), so its frame wears the highlight fill. The group
-    /// decides, as the outline is the card's.
+    /// For a master's row: it is the session the pane shows, so its frame wears the highlight fill. The group decides, as the outline is the card's.
     var masterHighlighted = false
     let areaFocused: Bool
     /// The sessions list's width, which decides whether the group's right column stands (else the header draws the pull request chips).
@@ -105,7 +104,7 @@ struct DashboardRowView: View, Equatable {
                 .allowsHitTesting(false)
             bodyLine
         }
-        // The row's content stands on its own fill when it has one (the highlight fill), else on the card's surface.
+        // The row's content stands on its own fill when it has one (the shown row's highlight fill), else on the card's surface: a cursor or pointer outline brings none.
         .environment(\.surfaceLevel, DashboardLook.rowSurface(group: surface, look: look))
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .padding(DashboardLayout.rowPadding)
@@ -122,8 +121,8 @@ struct DashboardRowView: View, Equatable {
     /// The first click selects at once; the second click of a double click jumps. The two gestures run together, so selecting does not wait
     /// out the double-click interval.
     private var clickTarget: some View {
-        // A master's row draws only the highlight fill: its hover and cursor outline wrap the whole card (`DashboardGroupView`). The row has the pointer itself
-        // (`look`), not `stateRow`, so its content can stand on the fill the pointer brings.
+        // A master's row draws only the highlight fill: its hover and cursor outline wrap the whole card (`DashboardGroupView`). The worker's row owns its pointer
+        // (`pointerOver`), as the master's is the card's.
         return Color.clear
             .stateRow(look, cornerRadii: frameRadii, showsHover: false)
             .onHover { if !isMaster { pointerOver = $0 } }

@@ -93,7 +93,7 @@ public enum DashboardArtifactAction: Equatable, Sendable {
 /// (`RowLook.cursor`): it shows while the sessions list has the keys and hides when they leave. The group's panel is the selection
 /// instead: it stays under the session the dock shows while the keys are in the dock (its pane, its pull requests, its message
 /// field) and goes only when a modal takes the page's keys. The pointer is the standard hover
-/// (`RowLook.hovered`, applied by `stateRow`) on the row under it only, and never moves the cursor.
+/// (`RowLook.hovered`, applied by `stateRow`) on the row under it only, with no fill, and never moves the cursor.
 public enum DashboardLook {
     /// A row of the sidebar, as a shell row of the tracker looks (`ShellRowStyle`): the active project filter is the lasting selection
     /// (`RowLook.selected`, the `item` fill and bold); the cursor, only while the sidebar has the keys, is a 1pt `controlBorder` outline with the
@@ -102,26 +102,25 @@ public enum DashboardLook {
         ShellRowStyle.look(viewed: isActive, cursor: PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused))
     }
 
-    /// The fill of a highlighted list row, one colour on every card (decided 2026-12-16, the user: "the hover/selection [the] same brighter color even on items
-    /// that are not selected"): the shown row, the cursor's row and the row under the pointer wear it, on the window and on a lit card alike. It is the `item`
-    /// fill one rung up, so it stands off the lit panel by the step `item` stands off the window by.
+    /// The fill of the row the pane shows, on every card, lit or not (decided 2026-12-16, the user: the shown row "brighter ... even on items that are not selected").
+    /// It is the `item` fill one rung up, so it stands off the lit panel by the step `item` stands off the window by. The cursor and the pointer wear no fill: they are
+    /// the app's hover outline (decided 2026-12-17, the user: "the hover and selection also change the background color").
     public static let highlightFill = StateColor.lineSoftSubtle
 
-    /// The row's look. Two roles, two marks, and one fill: the row the pane shows takes the highlight fill (the lasting selection, kept while the keys are
-    /// elsewhere), and the cursor, while the sessions list has the keys, takes the same fill with the standard 1pt `line` outline (`RowLook.hovered`'s). A row in
-    /// both wears both. A resting row takes the fill and the outline under the pointer (`hoverFill`), so the pointer shows the same highlight.
+    /// The row's look. Two roles, two marks: the row the pane shows takes the highlight fill (the lasting selection, kept while the keys are elsewhere), and the
+    /// cursor, while the sessions list has the keys, takes the standard 1pt `line` outline with no fill (`RowLook.hovered`). A row in both wears both
+    /// (`RowLook.shownCursor`). The pointer's outline is `underPointer`'s, on a row with no mark of its own.
     public static func row(isCursor: Bool, isShown: Bool, areaFocused: Bool) -> RowLook {
         let cursor = PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused)
         switch (isShown, cursor) {
         case (true, true): return RowLook.shownCursor.filled(highlightFill)
         case (true, false): return RowLook.highlighted.filled(highlightFill)
-        case (false, true): return RowLook.hovered.filled(highlightFill)
-        case (false, false): return RowLook.rest.hoverFilled(highlightFill)
+        case (false, true): return RowLook.hovered
+        case (false, false): return RowLook.rest
         }
     }
 
-    /// A master's row frame: it draws only the fill, whenever its card is highlighted (shown, the cursor on it, or the pointer over the card's own part); the
-    /// outline wraps the whole card.
+    /// A master's row frame: it draws only the fill, whenever its card shows in the pane (the row is shown); the outline (cursor or pointer) wraps the whole card.
     public static func masterRow(highlighted: Bool) -> RowLook {
         highlighted ? RowLook.highlighted.filled(highlightFill) : .rest
     }
