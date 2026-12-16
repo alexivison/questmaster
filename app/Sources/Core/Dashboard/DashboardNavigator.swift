@@ -168,7 +168,7 @@ public final class DashboardNavigator {
     public private(set) var paneScroll: DashboardPaneScroll?
     /// The last stop the pane's cursor moved onto, which the pane scrolls into view.
     public private(set) var paneReveal: DashboardPaneReveal?
-    /// The last scroll the Log's keys asked for (Ctrl-F/B and Ctrl-D/U while the pane's cursor is on the Log).
+    /// The last scroll the Log's keys asked for (Ctrl-F/B and Ctrl-D/U, whatever the pane's cursor is on).
     public private(set) var logScroll: DashboardPaneScroll?
     /// The last scroll the Artifacts viewer's keys asked for.
     public private(set) var viewerScroll: DashboardPaneScroll?
@@ -735,14 +735,10 @@ public final class DashboardNavigator {
         }
     }
 
-    /// Ctrl-F/B and Ctrl-D/U: the Log's own scroll view while the cursor is on the Log, the pane's elsewhere.
+    /// Ctrl-F/B and Ctrl-D/U: the Log's own scroll view, whichever stop the cursor is on (the Log is no stop).
     private func scrollPane(_ step: DashboardPaneScroll.Step) {
-        if paneCursor == .log {
-            scrollSerial &+= 1
-            logScroll = DashboardPaneScroll(step: step, serial: scrollSerial)
-        } else {
-            scroll(step)
-        }
+        scrollSerial &+= 1
+        logScroll = DashboardPaneScroll(step: step, serial: scrollSerial)
     }
 
     /// Return on the cursor's stop: a pull request opens in the browser, an artifact in the Artifacts panel's viewer, the `+N` the panel's list, the
@@ -759,7 +755,7 @@ public final class DashboardNavigator {
             }
         case .compose?:
             return composeAction()
-        case .log?, nil:
+        case nil:
             break
         }
         return .none

@@ -2,16 +2,16 @@ import Foundation
 import QuestmasterCore
 
 /// The detail pane's keyboard cursor (`DashboardPaneStops`, `DashboardNavigator.paneCursor`): its stops from a real pane, j/k and `gg`/`G`, Return on each
-/// kind of stop, the Log's own page keys, the reset when the pane shows another session, and the width an open artifact gives the right column.
+/// kind of stop, the Log's page keys from any stop, the reset when the pane shows another session, and the width an open artifact gives the right column.
 struct DashboardPaneCursorTests {
     static func run() {
         theStopsRunTopToBottomAsThePaneDrawsThem()
-        aPaneWithNothingListedHasTheLogAndTheFieldOnly()
+        aPaneWithNothingListedHasTheFieldOnly()
         jAndKWalkTheStopsAndWrapLikeTheList()
         ggAndGJumpToTheFirstAndLastStop()
         theCursorAsksThePaneToScrollItsStopIntoView()
         returnActsOnEachKindOfStop()
-        theLogTakesThePageKeysWhileTheCursorIsOnIt()
+        theLogTakesThePageKeysWhereverTheCursorIs()
         theCursorGoesToTheFirstStopForAnotherSession()
         theCursorKeepsItsStopOrItsPlaceThroughARebuild()
         theFieldIsTheCursorWhenTheKeysCameFromThePane()
@@ -74,18 +74,18 @@ struct DashboardPaneCursorTests {
         // Seven artifacts: the section draws the newest five, with a +N in its header.
         let expected: [DashboardPaneStop] = [
             .pullRequest("github.com/owner/repo#1"), .pullRequest("github.com/owner/repo#2"), .moreArtifacts,
-            .artifact("a6"), .artifact("a5"), .artifact("a4"), .artifact("a3"), .artifact("a2"), .log, .compose,
+            .artifact("a6"), .artifact("a5"), .artifact("a4"), .artifact("a3"), .artifact("a2"), .compose,
         ]
-        expect(stops == expected, "pull requests, the +N, the five artifact rows, the Log, the field: got \(stops)")
+        expect(stops == expected, "pull requests, the +N, the five artifact rows, the field (the Log is no stop): got \(stops)")
         let five = store(artifacts: 5).pane.map(DashboardPaneStops.make(pane:))?.stops ?? []
-        expect(!five.contains(.moreArtifacts) && five.count == 2 + 5 + 2, "five artifacts have no +N, got \(five)")
+        expect(!five.contains(.moreArtifacts) && five.count == 2 + 5 + 1, "five artifacts have no +N, got \(five)")
         expect(ten.pane.map(DashboardPaneStops.make(pane:))?.urls["github.com/owner/repo#1"]?.absoluteString == "https://github.com/owner/repo/pull/1", "a pull request's stop knows its page")
     }
 
-    private static func aPaneWithNothingListedHasTheLogAndTheFieldOnly() {
+    private static func aPaneWithNothingListedHasTheFieldOnly() {
         let bare = store(artifacts: 0, pulls: false)
-        expect(bare.pane.map(DashboardPaneStops.make(pane:))?.stops == [.log, .compose], "no pull requests and no artifacts: the Log and the field")
-        expect(bare.navigator.paneCursor == .log, "the cursor starts on the first stop, the Log")
+        expect(bare.pane.map(DashboardPaneStops.make(pane:))?.stops == [.compose], "no pull requests and no artifacts: the field alone, the Log is no stop")
+        expect(bare.navigator.paneCursor == .compose, "the cursor starts on the first stop, the field")
     }
 
     private static func jAndKWalkTheStopsAndWrapLikeTheList() {
@@ -101,7 +101,7 @@ struct DashboardPaneCursorTests {
         expect(nav.paneCursor == .artifact("a6"), "then the first artifact row")
         _ = nav.handle(key("k"))
         expect(nav.paneCursor == .moreArtifacts, "k steps back")
-        for _ in 0..<7 { _ = nav.handle(key("j")) }
+        for _ in 0..<6 { _ = nav.handle(key("j")) }
         expect(nav.paneCursor == .compose, "the field is the last stop")
         _ = nav.handle(key("j"))
         expect(nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "j wraps from the field to the first stop")
@@ -163,24 +163,29 @@ struct DashboardPaneCursorTests {
         expect(nav.composeKey(key(nil, keyCode: 53)) == .leave && nav.area == .detail && nav.paneCursor == .compose, "Esc returns the keys to the pane, the cursor on the field")
         nav.leaveCompose()
         _ = nav.handle(key("k"))
-        expect(nav.paneCursor == .log && nav.handle(enter) == .none && nav.area == .detail, "Return on the Log does nothing")
+        expect(nav.paneCursor == .artifact("a2"), "k from the field lands on the last artifact: no stop for the Log between them")
     }
 
-    private static func theLogTakesThePageKeysWhileTheCursorIsOnIt() {
+    private static func theLogTakesThePageKeysWhereverTheCursorIs() {
         let s = store(artifacts: 0, pulls: false)
         let nav = s.navigator
         toPane(s)
-        expect(nav.paneCursor == .log, "the Log is the only scrollable stop here")
+        expect(nav.paneCursor == .compose, "the field is the only stop here")
         _ = nav.handle(key("f", [.control]))
         expect(nav.logScroll?.step == .pages(1) && nav.paneScroll == nil, "Ctrl-F pages the Log, not the pane")
         _ = nav.handle(key("u", [.control]))
         expect(nav.logScroll?.step == .pages(-0.5), "Ctrl-U half a page up")
-        _ = nav.handle(key("j"))
-        expect(nav.paneCursor == .compose, "j moves on to the field")
-        _ = nav.handle(key("f", [.control]))
-        expect(nav.paneScroll?.step == .pages(1), "off the Log the page keys scroll the pane")
-        _ = nav.handle(key("b", [.control]))
-        expect(nav.paneScroll?.step == .pages(-1) && nav.logScroll?.step == .pages(-0.5), "and leave the Log's last request alone")
+        _ = nav.handle(key("d", [.control]))
+        expect(nav.logScroll?.step == .pages(0.5), "Ctrl-D half a page down")
+        let withStops = store(artifacts: 2)
+        toPane(withStops)
+        let onRow = withStops.navigator
+        expect(onRow.paneCursor == .pullRequest("github.com/owner/repo#1"), "the cursor is on a pull request")
+        _ = onRow.handle(key("d", [.control]))
+        expect(onRow.logScroll?.step == .pages(0.5) && onRow.paneScroll == nil, "Ctrl-D scrolls the Log from a pull request too")
+        _ = onRow.handle(key("G"))
+        _ = onRow.handle(key("b", [.control]))
+        expect(onRow.paneCursor == .compose && onRow.logScroll?.step == .pages(-1), "and from the message field")
     }
 
     private static func theCursorGoesToTheFirstStopForAnotherSession() {
@@ -189,7 +194,7 @@ struct DashboardPaneCursorTests {
         toPane(s)
         _ = nav.handle(key("G"))
         _ = nav.handle(key("k"))
-        expect(nav.paneCursor == .log, "the cursor is on the Log")
+        expect(nav.paneCursor == .artifact("a0"), "the cursor is on the last artifact")
         nav.select("w1")
         expect(s.pane?.entry.id == "w1" && nav.paneCursor == .pullRequest("github.com/owner/repo#2"), "another session's pane starts on its first stop")
         nav.select("m")
@@ -201,16 +206,16 @@ struct DashboardPaneCursorTests {
         func stops(_ list: [DashboardPaneStop]) -> DashboardPaneStops { DashboardPaneStops(stops: list, urls: [:]) }
         nav.update(rows: [DashboardNavRow(id: "m", isMaster: true, groupID: "m")], attachedSessionID: nil)
         nav.open(attachedSessionID: nil)
-        nav.update(paneStops: stops([.artifact("a"), .artifact("b"), .artifact("c"), .log, .compose]), for: "m")
+        nav.update(paneStops: stops([.artifact("a"), .artifact("b"), .artifact("c"), .compose]), for: "m")
         nav.moveArea(.right)
         _ = nav.handle(key("j"))
         _ = nav.handle(key("j"))
         expect(nav.paneCursor == .artifact("c"), "on the third")
-        nav.update(paneStops: stops([.artifact("x"), .artifact("c"), .log, .compose]), for: "m")
+        nav.update(paneStops: stops([.artifact("x"), .artifact("c"), .compose]), for: "m")
         expect(nav.paneCursor == .artifact("c"), "the same session, the stop still listed: the cursor stays on it")
-        nav.update(paneStops: stops([.artifact("x"), .artifact("y"), .log, .compose]), for: "m")
+        nav.update(paneStops: stops([.artifact("x"), .artifact("y"), .compose]), for: "m")
         expect(nav.paneCursor == .artifact("y"), "the stop left: it keeps its place in the walk, the one now there")
-        nav.update(paneStops: stops([.log, .compose]), for: "m")
+        nav.update(paneStops: stops([.compose]), for: "m")
         expect(nav.paneCursor == .compose, "and the last stop when the list got much shorter")
         nav.update(paneStops: .none, for: nil)
         expect(nav.paneCursor == nil && nav.handle(key("j")) == .none, "a page with no pane has no cursor")

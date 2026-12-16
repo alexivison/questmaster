@@ -1,7 +1,7 @@
 import Foundation
 
 /// One stop of the detail pane's keyboard cursor. The stops run top to bottom as the pane draws them: each pull request, the Artifacts section's
-/// `+N` (in its header) and each of its rows, the Log (one stop, whatever it holds) and the message field (one stop).
+/// `+N` (in its header) and each of its rows and the message field (one stop). The Log is no stop: it never takes the cursor, and its scroll keys work wherever the cursor is.
 public enum DashboardPaneStop: Hashable, Sendable {
     /// A row of the Pull Requests section, by the pull request's key.
     case pullRequest(String)
@@ -9,7 +9,6 @@ public enum DashboardPaneStop: Hashable, Sendable {
     case moreArtifacts
     /// A row of the Artifacts section, by the artifact's ID.
     case artifact(String)
-    case log
     case compose
 }
 
@@ -33,7 +32,7 @@ public struct DashboardPaneStops: Equatable {
             stops.append(.moreArtifacts)
         }
         stops += pane.artifacts.rows.map { .artifact($0.id) }
-        stops += [.log, .compose]
+        stops.append(.compose)
         var urls: [String: URL] = [:]
         for pull in pane.pullRequests {
             urls[pull.pullRequest.key] = pull.url
