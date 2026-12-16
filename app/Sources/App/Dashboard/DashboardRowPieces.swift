@@ -82,9 +82,11 @@ struct DashboardPullRequestLineView: View {
             icon(line.git)
             icon(line.review)
                 .padding(.leading, DashboardLayout.pullRequestChecksGap)
+            // A row with no marks (inaccessible, not polled yet) keeps the slots, so its title stands where the others' do.
             Text("CI")
                 .font(AppFonts.dashboardItem.swiftUI)
-                .foregroundStyle(line.ci.color(rowIcon: rowIconColor).swiftUI)
+                .foregroundStyle((line.ci?.color(rowIcon: rowIconColor) ?? rowIconColor).swiftUI)
+                .opacity(line.ci == nil ? 0 : 1)
                 .fixedSize()
                 .padding(.leading, DashboardLayout.pullRequestChecksLabelGap)
             Text(line.label)
@@ -115,9 +117,14 @@ struct DashboardPullRequestLineView: View {
         RowLook.cursor(highlighted: false, areaFocused: false).dimmed.icon.color
     }
 
-    private func icon(_ mark: PullRequestMark) -> some View {
-        let drawn = mark.drawn(rowIcon: rowIconColor)
-        return PullRequestIconView(icon: drawn.icon, color: drawn.color, side: DashboardLayout.pullRequestIconSide)
+    @ViewBuilder
+    private func icon(_ mark: PullRequestMark?) -> some View {
+        if let mark {
+            let drawn = mark.drawn(rowIcon: rowIconColor)
+            PullRequestIconView(icon: drawn.icon, color: drawn.color, side: DashboardLayout.pullRequestIconSide)
+        } else {
+            Color.clear.frame(width: DashboardLayout.pullRequestIconSide, height: DashboardLayout.pullRequestIconSide)
+        }
     }
 }
 

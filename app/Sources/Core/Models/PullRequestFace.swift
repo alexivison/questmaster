@@ -75,9 +75,9 @@ extension PullRequestDisplayRow {
         }
     }
 
-    /// Whether `#number title` drops to the look's dimmed text colour: the same rule that dims the marks (a stale or inaccessible row can't be trusted).
+    /// Whether `#number title` drops to the look's dimmed text colour: the same rule that dims the marks (a stale or inaccessible row can't be trusted; one not polled yet has nothing to trust).
     /// A current row's title keeps the surface's own resting colour.
-    public var dimsTitle: Bool { rowLook != .normal }
+    public var dimsTitle: Bool { rowLook != .normal || isLoading }
 
     /// What a row says in words, for a tooltip or an accessibility label: `open, approved, CI passing`.
     public var stateSummary: String {
