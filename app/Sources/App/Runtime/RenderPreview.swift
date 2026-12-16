@@ -96,6 +96,14 @@ enum RenderPreview {
             }
             return true
         }
+        // The pane's chat live entry: a thinking text with Pondering..., the same text with Scrying..., and Scrying... alone. RENDER_ONLY=dashboard-live-pondering,dashboard-live-scrying,dashboard-live-scrying-silent (each file stem), RENDER_SCALE=2.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-live") == true {
+            let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1800)
+            for (name, turn) in [("pondering", DashboardPreviewTurn.running), ("scrying", .scrying), ("scrying-silent", .silentScrying)] {
+                render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: turn, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-live-\(name).png")
+            }
+            return true
+        }
         // The pane's keyboard cursor on a pull request, the +N, an artifact and the message field; and the page with an artifact open (the wide column) beside
         // the same page with none. RENDER_ONLY=dashboard-dock-keys, RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-dock-keys") == true {

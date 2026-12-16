@@ -53,6 +53,10 @@ extension RenderPreview {
         case .running?:
             // Mid-turn: the latest message is not the turn's last reply, so the chat's one live entry shows it.
             masterB.lastMessage = TrackerMessage(text: "Found **three** stale links. Checking `bin/` once more before I remove anything, then I will run the tests.", at: now.addingTimeInterval(-30), isFinal: false)
+        case .scrying?, .silentScrying?:
+            // The same mid-turn message (or none) with a web tool in flight: the live line reads Scrying....
+            masterB.lastMessage = turn == .scrying ? TrackerMessage(text: "Found **three** stale links. Checking `bin/` once more before I remove anything, then I will run the tests.", at: now.addingTimeInterval(-30), isFinal: false) : nil
+            masterB.cast = TrackerCast(tool: "WebFetch", startedAt: now.addingTimeInterval(-2), typicalMS: 6000)
         case .ended?:
             masterB.state = "done"
             masterB.elapsedSince = nil
@@ -399,7 +403,7 @@ extension RenderPreview {
 /// Which part of the Dashboard a preview shows: the whole page, the detail pane alone (as the design frames show it), the list's rows alone or the plates alone.
 /// A master's turn in the preview: running (its latest message is a mid-turn one, the chat's live entry) or ended (the latest message is the turn-end reply).
 enum DashboardPreviewTurn {
-    case running, ended
+    case running, ended, scrying, silentScrying
 }
 
 enum DashboardPreviewPart {
