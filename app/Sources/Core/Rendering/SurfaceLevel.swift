@@ -1,9 +1,10 @@
 import Foundation
 
-/// The grey ladder the app's surfaces and borders are drawn from, darkest first: the window, the panel, an item's fill, then the borders.
+/// The grey ladder the app's surfaces and borders are drawn from, darkest first: the window, the panel, an item's fill, then the borders (`lineStrong`,
+/// `lineStronger` and `lineStrongest` are the rungs between `line` and `controlBorder` that a lit card's pieces stand on; the user, 2026-12-16: "Let's add colors to the palette").
 /// A surface's content takes its colours from the rungs above the surface it sits on, so the same hierarchy reads on any of them.
 public enum SurfaceRung: Int, CaseIterable, Sendable {
-    case window, panel, item, lineSoftSubtle, line, controlBorder
+    case window, panel, item, lineSoftSubtle, line, lineStrong, lineStronger, lineStrongest, controlBorder
 
     public var hex: UInt32 {
         switch self {
@@ -12,6 +13,9 @@ public enum SurfaceRung: Int, CaseIterable, Sendable {
         case .item: StateColor.item.rawValue
         case .lineSoftSubtle: StateColor.lineSoftSubtle.rawValue
         case .line: StateColor.line.rawValue
+        case .lineStrong: StateColor.lineStrong.rawValue
+        case .lineStronger: StateColor.lineStronger.rawValue
+        case .lineStrongest: StateColor.lineStrongest.rawValue
         case .controlBorder: StateColor.controlBorder.rawValue
         }
     }
@@ -31,6 +35,9 @@ public enum SurfaceRung: Int, CaseIterable, Sendable {
         case .item: self = .item
         case .lineSoftSubtle: self = .lineSoftSubtle
         case .line: self = .line
+        case .lineStrong: self = .lineStrong
+        case .lineStronger: self = .lineStronger
+        case .lineStrongest: self = .lineStrongest
         case .controlBorder: self = .controlBorder
         default: return nil
         }
@@ -45,7 +52,7 @@ public enum SurfaceRung: Int, CaseIterable, Sendable {
 /// (decided 2026-12-16, the user: "I see you turned the lines and borders brighter, when I meant the backgrounds", then "the items retain the color
 /// hierarchy, just a couple step brighter. The line for example looks a bit too bright"). `rung(_:)` moves the pieces' greys together: the background itself
 /// (a disc, a well) stays the surface's colour, and the pill's fill (`panel`), the hairlines and rules (`lineSoftSubtle`) and the dots (`line`) each take the
-/// ladder rung nearest their step above the surface, kept in that order and each on a rung of its own while the ladder has the rungs for it. The window
+/// ladder rung nearest their step above the surface, kept in that order and each on a rung of its own. The window
 /// moves nothing. A colour off the ladder (text, a status or git colour) is not a surface and is not moved.
 public struct SurfaceLevel: Equatable, Comparable, Sendable {
     public let rungs: Int
@@ -74,9 +81,9 @@ public struct SurfaceLevel: Equatable, Comparable, Sendable {
     private static let pieces: [SurfaceRung] = [.panel, .lineSoftSubtle, .line]
 
     /// The rung the grey that is `rung` on the window takes on this surface. The surface's own colour for the window; for the three piece greys the
-    /// increasing choice of rungs above the surface with the least total distance from their steps on the window, each on a rung of its own when the ladder
-    /// has enough (a tie costs more than any distance, so one is taken only when the ladder is short: above `lineSoftSubtle` stand only two rungs), the lower
-    /// choice on a tie. Any other rung (`item`, `controlBorder`) is not a piece and stays as it is.
+    /// increasing choice of rungs above the surface with the least total distance from their steps on the window, each on a rung of its own (a tie costs more
+    /// than any distance, so one is taken only if the ladder were short), the lower choice on a tie. Any other rung (`item`, `controlBorder`) is not a piece
+    /// and stays as it is.
     public func rung(_ rung: SurfaceRung) -> SurfaceRung {
         if rung == .window { return background }
         guard let index = Self.pieces.firstIndex(of: rung) else { return rung }

@@ -33,16 +33,20 @@ struct SurfaceLevelTests {
             expect(chosen.allSatisfy { $0.rawValue > level.rungs }, "every piece stands above the surface (rung \(level.rungs))")
             expect(chosen == chosen.sorted { $0.rawValue < $1.rawValue }, "the pieces keep their order: pill fill, hairline and rule, dot (rung \(level.rungs))")
         }
-        // Where the ladder has the rungs, each piece has a rung of its own.
-        for level in [SurfaceLevel.onWindow, .onPanel, .onItem] {
+        // Each piece has a rung of its own on every surface (the palette's `lineStrong`, `lineStronger` and `lineStrongest` are the rungs that make room).
+        for level in [SurfaceLevel.onWindow, .onPanel, .onItem, highlight] {
             expect(Set(pieces.map { level.rung($0) }).count == pieces.count, "the three pieces keep distinct rungs (rung \(level.rungs))")
         }
-        // The chosen rungs are the nearest the ladder allows to the window's steps: on the lit card a pill is an item fill, the hairline and the rule `lineSoftSubtle`, the dot `line`.
-        expect(SurfaceLevel.onPanel.rung(.panel) == .item && SurfaceLevel.onPanel.rung(.lineSoftSubtle) == .lineSoftSubtle && SurfaceLevel.onPanel.rung(.line) == .line, "the lit card's pieces")
-        // A line is never as far above its surface as #847's control border on the highlight (+65 against the window's +32).
-        expect(highlight.rung(.lineSoftSubtle) != .controlBorder, "a rule on the highlight fill is not the control border")
-        expect(Set(pieces.map { highlight.rung($0) }).count == 2, "above `lineSoftSubtle` the ladder has two rungs for three pieces, so two share one")
-        expect(highlight.rung(.panel) == .line && highlight.rung(.line) == .controlBorder, "the pill's fill is the line rung there and the dot the control border")
+        // The chosen rungs are the nearest the ladder has to the window's steps (+9, +32, +46 in lightness): each stays within a few units of its step on every surface.
+        let steps = pieces.map { $0.lightness - SurfaceRung.window.lightness }
+        for level in [SurfaceLevel.onPanel, .onItem, highlight] {
+            for (rung, step) in zip(pieces, steps) {
+                let here = level.rung(rung).lightness - level.background.lightness
+                expect(abs(here - step) <= 6, "a piece keeps its step above the surface (\(rung) on rung \(level.rungs): \(here) against \(step))")
+            }
+        }
+        expect(SurfaceLevel.onPanel.rung(.panel) == .item && SurfaceLevel.onPanel.rung(.lineSoftSubtle) == .line && SurfaceLevel.onPanel.rung(.line) == .lineStrong, "the lit card's pieces")
+        expect(highlight.rung(.panel) == .line && highlight.rung(.lineSoftSubtle) == .lineStronger && highlight.rung(.line) == .lineStrongest, "the highlighted row's pieces")
         expect(SurfaceLevel.onPanel.rung(.item) == .item && SurfaceLevel.onPanel.rung(.controlBorder) == .controlBorder, "a rung that is not a piece stays")
     }
 

@@ -19,6 +19,21 @@
       "description": "Outlines at rest, every divider inside a row, and a raised action-bar button's border."
     },
     {
+      "name": "lineStrong",
+      "hex": "#4f5863",
+      "description": "A surface-ladder grey between `line` and `controlBorder`, for a dot on the Battle Report's lit card. Not a resting colour: `SurfaceLevel` picks it."
+    },
+    {
+      "name": "lineStronger",
+      "hex": "#58616c",
+      "description": "A surface-ladder grey above `lineStrong`, for a hairline or rule on the Battle Report's highlighted row. Not a resting colour: `SurfaceLevel` picks it."
+    },
+    {
+      "name": "lineStrongest",
+      "hex": "#646f7b",
+      "description": "The surface-ladder grey just under `controlBorder`, for a dot on the Battle Report's highlighted row. Not a resting colour: `SurfaceLevel` picks it."
+    },
+    {
       "name": "item",
       "hex": "#30363e",
       "description": "A highlighted or selected row's fill, and a raised action-bar button's fill (active or on)."
