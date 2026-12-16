@@ -116,13 +116,19 @@ public struct DashboardFilterChip: Equatable, Identifiable {
 
 extension DashboardGroup {
     /// The group under a status filter, or nil when nothing in it matches. The master stays as the header while any of the group matches
-    /// (itself or a worker); the workers shown are the matching ones.
+    /// (itself or a worker); the workers shown are the matching ones. The pull requests and artifacts it lists stay those of all its workers.
     func filtered(toStatuses statuses: Set<DashboardStatusBucket>) -> DashboardGroup? {
-        let workers = workers.filter { DashboardStatusBucket.bucket(of: $0.session).map(statuses.contains) == true }
+        let (workers, hidden) = workers.reduce(into: (shown: [DashboardRow](), hidden: [DashboardRow]())) { split, worker in
+            if DashboardStatusBucket.bucket(of: worker.session).map(statuses.contains) == true {
+                split.shown.append(worker)
+            } else {
+                split.hidden.append(worker)
+            }
+        }
         guard !workers.isEmpty || DashboardStatusBucket.bucket(of: master.session).map(statuses.contains) == true else {
             return nil
         }
-        return DashboardGroup(projectName: projectName, master: master, workers: workers)
+        return DashboardGroup(projectName: projectName, master: master, workers: workers, hiddenWorkers: hidden)
     }
 }
 
