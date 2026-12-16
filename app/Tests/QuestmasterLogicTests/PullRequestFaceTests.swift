@@ -10,7 +10,7 @@ struct PullRequestFaceTests {
         ciTonesCoverEveryCI()
         staleAndInaccessibleRowsDimTheSemanticColours()
         aListLineIsTheWatchersMarksInOnePlace()
-        aLineDrawsOnlyWhatTheWatcherDrawsAsOpenDraftConflictingOrMerged()
+        aLineIsDrawnForEveryRowTheWatcherLists()
         stateSummaryNamesTheThreeFacts()
         print("PullRequestFaceTests: all tests passed")
     }
@@ -64,7 +64,7 @@ struct PullRequestFaceTests {
         expect(stale.gitMark?.tone == .rowDim && stale.reviewMark.tone == .rowDim && stale.ciTone == .rowDim, "a stale row is dimmed throughout")
         expect(stale.gitMark?.glyph == .gitMerged && stale.reviewMark.glyph == .ringApproved, "dimming keeps the glyphs")
         expect(display(PullRequestModelsTests.status(ci: "none", stale: true)).ciTone == .line, "a stale row with no CI keeps the dim grey")
-        expect(stale.dimsTitle && DashboardPullRequestLine(row: stale)?.dimsLabel == true, "a stale row's title is dimmed with its marks, in the list line too")
+        expect(stale.dimsTitle && DashboardPullRequestLine(row: stale).dimsLabel, "a stale row's title is dimmed with its marks, in the list line too")
         expect(!display(PullRequestModelsTests.status(review: "approved", ci: "success")).dimsTitle, "a current row's title is not dimmed")
         expect(display(PullRequestModelsTests.status(reason: "saml")).dimsTitle, "an inaccessible row's title is dimmed")
         let inaccessible = display(PullRequestModelsTests.status(review: "approved", ci: "failure", reason: "saml"))
@@ -82,22 +82,23 @@ struct PullRequestFaceTests {
             display(PullRequestModelsTests.status(state: "merged", review: "approved", ci: "success", stale: true)),
         ]
         for row in rows {
-            guard let line = DashboardPullRequestLine(row: row) else {
-                expect(false, "an open, draft, conflicting or merged row has a line")
-                continue
-            }
+            let line = DashboardPullRequestLine(row: row)
             expect(line.git == row.gitMark && line.review == row.reviewMark && line.ci == row.ciTone, "the line's marks are the row's, got \(line)")
         }
         let line = DashboardPullRequestLine(row: rows[0])
-        expect(line?.review == PullRequestMark(glyph: .comment, tone: .outline) && line?.ci == .amber, "a commented review with CI running is the grey bubble and an amber CI")
+        expect(line.review == PullRequestMark(glyph: .comment, tone: .outline) && line.ci == .amber, "a commented review with CI running is the grey bubble and an amber CI")
     }
 
-    private static func aLineDrawsOnlyWhatTheWatcherDrawsAsOpenDraftConflictingOrMerged() {
-        for state in ["closed", "future"] {
-            expect(DashboardPullRequestLine(row: display(PullRequestModelsTests.status(state: state))) == nil, "a \(state) row has no line")
-        }
-        expect(DashboardPullRequestLine(row: display(PullRequestModelsTests.status(reason: "forbidden"))) == nil, "an inaccessible row has no line")
-        expect(DashboardPullRequestLine(row: PullRequestModelsTests.display(PullRequestModelsTests.row(1))) == nil, "a row not polled yet has no line")
+    /// Decided 2026-12-16 (the user): the Watcher, the list and the dock show the same pull requests, so every row has a line.
+    private static func aLineIsDrawnForEveryRowTheWatcherLists() {
+        let closed = DashboardPullRequestLine(row: display(PullRequestModelsTests.status(state: "closed")))
+        expect(closed.git == PullRequestMark(glyph: .gitClosed, tone: .red) && closed.ci != nil, "a closed row has the Watcher's closed mark, got \(closed)")
+        let inaccessible = DashboardPullRequestLine(row: display(PullRequestModelsTests.status(reason: "forbidden")))
+        expect(inaccessible.git == nil && inaccessible.review == nil && inaccessible.ci == nil, "an inaccessible row has no marks")
+        expect(inaccessible.dimsLabel && inaccessible.summary == "No access", "and its label is dimmed, got \(inaccessible)")
+        let unpolled = DashboardPullRequestLine(row: PullRequestModelsTests.display(PullRequestModelsTests.row(1)))
+        expect(unpolled.git == nil && unpolled.ci == nil && unpolled.dimsLabel, "a row not polled yet has no marks and a dimmed label")
+        expect(unpolled.label.hasPrefix("#1 ") && unpolled.url != nil, "it still names the pull request and opens it, got \(unpolled)")
     }
 
     private static func stateSummaryNamesTheThreeFacts() {

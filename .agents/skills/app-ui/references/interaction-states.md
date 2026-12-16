@@ -19,6 +19,13 @@ a cursor the pointer moved, and drops a key scroll still queued
 (`PointerCursor`). A resting pill tab is `item`
 filled, so tabs have no hover look.
 
+The "cursor" in these rules is the keyboard cursor, not the mouse pointer, so the rules say nothing against a
+pointing-hand pointer over a text link. The app sets none today (only the split divider's resize pointer,
+`MainSplitView`). Links in rendered Markdown (the artifact viewer, the Dashboard chat: MarkdownUI) are SwiftUI `Text`
+runs with a link attribute: SwiftUI exposes no frame per link, and selectable text (`.textSelection(.enabled)`) takes
+the I-beam, so a pointing hand there needs a custom text view. Left as is (2026-12-16, quest qst-1797393295); a link
+still opens on a click. Quest and Worker Log text is plain, with no links.
+
 A region has the keys while it's focused and no modal is drawn
 (`NavigationStore.hasKeys`); its focus looks follow that. Inside the dock only
 the focused panel has them (`NavigationStore.hasKeys(_: DockPanel)`). When the

@@ -266,7 +266,8 @@ public struct NewQuestFormModel: Equatable {
         let openingSize = QuestSize(rawValue: size)
         self.size = openingSize
         openedSize = openingSize
-        focusedField = opening == nil ? .project : .content
+        // New Quest opens on the project field, prefilled or not; Edit Quest opens on the body.
+        focusedField = isEditing ? .content : .project
         submitting = false
         errorMessage = nil
     }

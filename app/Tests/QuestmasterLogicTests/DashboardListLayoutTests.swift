@@ -135,16 +135,16 @@ struct DashboardListLayoutTests {
         ]
         let page = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: rows, workerLines: [:])
         let lines = page.groups[0].pullRequestColumn.lines
-        expect(lines.map(\.label) == ["#1 PR", "#2 PR", "#4 PR", "#5 PR", "#3 PR"], "the group's lines are its rows' together in the Watcher's order, the closed one left out, got \(lines.map(\.label))")
-        expect(lines.map(\.git.glyph) == [.gitOpen, .gitOpen, .ringChanges, .gitDraft, .gitMerged], "each line has the Watcher's git icon, the conflicting draft one the red X ring alone, got \(lines.map(\.git.glyph))")
-        expect(lines.map(\.ci) == [.green, .red, .amber, .green, .line], "each line carries the Watcher's CI colour: passing, failing, running, passing, and the dim grey for no CI, got \(lines.map(\.ci))")
+        expect(lines.map(\.label) == ["#1 PR", "#2 PR", "#4 PR", "#5 PR", "#6 PR", "#3 PR"], "the group's lines are its rows' together in the Watcher's order, the closed one before the merged, got \(lines.map(\.label))")
+        expect(lines.map { $0.git?.glyph } == [.gitOpen, .gitOpen, .ringChanges, .gitDraft, .gitClosed, .gitMerged], "each line has the Watcher's git icon, the conflicting draft one the red X ring alone, got \(lines.map { $0.git?.glyph })")
+        expect(lines.map(\.ci) == [.green, .red, .amber, .green, .green, .line], "each line carries the Watcher's CI colour: passing, failing, running, passing, and the dim grey for no CI, got \(lines.map(\.ci))")
         expect(lines.allSatisfy { $0.review == PullRequestMark(glyph: .ringWaiting, tone: .amber) }, "a pull request with no review yet draws the Watcher's waiting ring")
         expect(lines[1].url?.absoluteString == "https://github.com/owner/repo/pull/2", "a line opens the pull request's page, got \(String(describing: lines[1].url))")
         expect(DashboardPullRequestColumn().isEmpty && !page.groups[0].pullRequestColumn.isEmpty, "a group with none has no column")
         let noStatus = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: [
             "key": "github.com/owner/repo#9", "host": "github.com", "owner": "owner", "repo": "repo", "number": 9, "watchers": [],
         ] as [String: Any]))
-        expect(DashboardPullRequestColumn(rows: PullRequestDisplayRow.make(from: [noStatus], selectedSessionID: nil, sessions: [])).isEmpty, "a pull request not polled yet is not drawn")
+        expect(DashboardPullRequestColumn(rows: PullRequestDisplayRow.make(from: [noStatus], selectedSessionID: nil, sessions: [])).lines.count == 1, "a pull request not polled yet is drawn, as the Watcher lists it")
         // A status filter narrows the rows, and the column with them: the master stays, the workers shown keep theirs.
         let filtered = page.filtered(toStatuses: [.done])
         expect(filtered.groups.isEmpty || filtered.groups[0].pullRequestColumn.lines.count <= lines.count, "a filter never adds lines")
