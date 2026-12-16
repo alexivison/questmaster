@@ -377,6 +377,7 @@ enum LogicSelfTests {
         ("testWorkerLogFilterKeepsItsDesignedSize", testWorkerLogFilterKeepsItsDesignedSize),
         ("testWorkerChatTextLadder", testWorkerChatTextLadder),
         ("testDashboardOutlineStaysInItsOwnFrame", testDashboardOutlineStaysInItsOwnFrame),
+        ("testALitCardRedrawsItsPiecesWhenItsSurfaceChanges", testALitCardRedrawsItsPiecesWhenItsSurfaceChanges),
         ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
         ("testDashboardCardPlusNTakesTheClickOnItsCell", testDashboardCardPlusNTakesTheClickOnItsCell),
         ("testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused", testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused),
@@ -12797,6 +12798,7 @@ enum LogicSelfTests {
 
     /// A hovered worker's outline is its own frame: pixels change only between the frame's top and bottom edges, never over the master above it (the
     /// frame's top edge is where the master's ends), at both ends of the row and in a lit group, where the card's panel is one shape under every row.
+    /// The room under the card's last worker equals the room at its two sides (decided 2026-12-16), measured on the rendered outline.
     @MainActor
     private static func testDashboardOutlineStaysInItsOwnFrame() throws {
         func row(_ id: String, kind: DashboardRowKind) -> DashboardRow {
@@ -12829,7 +12831,7 @@ enum LogicSelfTests {
         let hovered = try render(hovered: true)
         // The master's frame is as tall as the master alone: its padding, header, gap and body.
         let masterView = DashboardRowView(
-            entry: group.entries[0], isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, columnPresent: false, flushBottom: false,
+            entry: group.entries[0], isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, columnPresent: false, flushBottom: false, surface: .onWindow,
             onClick: { _, _ in }
         )
         let masterHeight = NSHostingView(rootView: masterView.frame(width: size.width)).fittingSize.height
@@ -12854,6 +12856,70 @@ enum LogicSelfTests {
         )
         let frameBottom = CGFloat(lastRow + 1) / scale
         try expect(frameBottom > masterHeight + 2 * DashboardLayout.rowPadding, "the outline should enclose the worker's content and padding")
+        let cardHeight = NSHostingView(
+            rootView: DashboardGroupView(
+                group: group, cursorRow: nil, shownRow: nil, groupLit: true, areaFocused: true, listWidth: size.width, onClick: { _, _ in }
+            ).frame(width: size.width)
+        ).fittingSize.height
+        let leftGap = CGFloat(firstColumn) / scale
+        let rightGap = size.width - CGFloat(lastColumn + 1) / scale
+        let bottomGap = cardHeight - frameBottom
+        try expect(
+            abs(leftGap - rightGap) < 0.5 && abs(bottomGap - leftGap) < 0.5,
+            "the room under the last worker (\(bottomGap)) should equal the room at its sides (\(leftGap), \(rightGap))"
+        )
+    }
+
+    /// A card that lights while it is on screen (the pane's session moves into it) redraws its pills, portraits, rules and health bars one rung up: the
+    /// same pixels as a card drawn lit from the start. The row's portrait and bar are `Equatable` views, so this checks that the surface still reaches them.
+    @MainActor
+    private static func testALitCardRedrawsItsPiecesWhenItsSurfaceChanges() throws {
+        func row(_ id: String, kind: DashboardRowKind) -> DashboardRow {
+            let session = TrackerSession(
+                id: id, title: "T", repoName: "Repo", sessionClass: "barbarian", agent: "claude", role: kind == .master ? "master" : "worker", state: "idle",
+                parentID: kind == .master ? "" : "qm-a", healthScore: 0.5
+            )
+            return DashboardRow(session: session, kind: kind, message: "", runtime: ["model", "high"], pullRequests: [])
+        }
+        let group = DashboardGroup(projectName: "Repo", master: row("qm-a", kind: .master), workers: [row("qm-b", kind: .worker)])
+        let size = CGSize(width: 1000, height: 300)
+        let scale: CGFloat = 2
+        func card(lit: Bool) -> AnyView {
+            AnyView(
+                DashboardGroupView(
+                    group: group, cursorRow: nil, shownRow: nil, groupLit: lit, areaFocused: true, listWidth: size.width, onClick: { _, _ in }
+                )
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .background(AppPalette.window.swiftUI)
+            )
+        }
+        func snapshotOf(_ hosting: NSHostingView<AnyView>, then change: (() -> Void)? = nil) throws -> NSBitmapImageRep {
+            hosting.frame = NSRect(origin: .zero, size: size)
+            let container = NSView(frame: hosting.frame)
+            container.addSubview(hosting)
+            let window = HeadlessWindow(size: size, scale: scale)
+            window.contentView = container
+            window.show()
+            defer { window.close() }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            change?()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            return try snapshot(hosting, size: size, scale: scale)
+        }
+        let hosting = NSHostingView(rootView: card(lit: false))
+        let switched = try snapshotOf(hosting) { hosting.rootView = card(lit: true) }
+        let fresh = try snapshotOf(NSHostingView(rootView: card(lit: true)))
+        var differing: [(x: Int, y: Int)] = []
+        for y in 0..<fresh.pixelsHigh {
+            for x in 0..<fresh.pixelsWide {
+                guard let a = switched.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), let b = fresh.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                if abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent) > 0.015 {
+                    differing.append((x, y))
+                }
+            }
+        }
+        let box = differing.isEmpty ? "" : " in x \(differing.map(\.x).min() ?? 0)-\(differing.map(\.x).max() ?? 0), y \(differing.map(\.y).min() ?? 0)-\(differing.map(\.y).max() ?? 0)"
+        try expect(differing.isEmpty, "a card lit after it was drawn should look as a card drawn lit (\(differing.count) pixels differ\(box))")
     }
 
     /// A Battle Report row takes a real click: the first click calls `onClick` with count 1 anywhere on the row. Through the real hosting view in a window, with mouse events sent to it as the window server sends
@@ -12870,7 +12936,7 @@ enum LogicSelfTests {
         var clicks: [Int] = []
         let size = CGSize(width: 1000, height: 300)
         let view = DashboardRowView(
-            entry: entry, isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, columnPresent: false, flushBottom: true,
+            entry: entry, isCursor: false, isShown: false, areaFocused: true, listWidth: size.width, columnPresent: false, flushBottom: true, surface: .onWindow,
             onClick: { _, count in clicks.append(count) }
         )
         final class FirstMouseHosting: NSHostingView<AnyView> {

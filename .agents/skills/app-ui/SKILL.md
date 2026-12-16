@@ -28,6 +28,7 @@ The scans read lines. A value passed through a helper's parameter is not seen, s
 - Nothing to list is one `EmptyState` icon with no text; a list still loading is a skeleton. `references/empty-loading-states.md`.
 - Every in-window modal takes its keys the same way. `references/modal-keys.md`.
 - A domain decision belongs in Core, not in a view callback (see the root `AGENTS.md`).
+- A container that draws a raised background (the Battle Report's lit card, a row's `item` fill) sets `\.surfaceLevel` (Core `SurfaceLevel`); the content inside draws its ladder greys from it (`surface.panel`, `surface.lineSoftSubtle`, …) so they keep their contrast against the raised background, and `stateRow` lifts a look's outlines by it. Content on the window needs nothing.
 
 ## Where each token lives
 

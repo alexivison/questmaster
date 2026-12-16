@@ -44,9 +44,14 @@ struct DashboardGroupView: View, Equatable {
     @State private var overWorkers = false
     @State private var overColumn = false
 
+    /// The surface the card draws on: the panel while it is lit, the window otherwise. Its content (the rows' pills, portraits and rules, the right column's lines) and
+    /// the master's outline take their greys from it, so they keep their contrast on the raised background.
+    private var surface: SurfaceLevel { DashboardLook.groupSurface(isLit: groupLit) }
+
     /// The master's look: the fill belongs to its row, the outline (the cursor's, or the pointer's over the card's own part) to the card.
     private var masterLook: RowLook {
         DashboardLook.row(isCursor: cursorRow == group.id, isShown: shownRow == group.id, areaFocused: areaFocused)
+            .onSurface(surface)
             .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn))
     }
 
@@ -70,6 +75,7 @@ struct DashboardGroupView: View, Equatable {
                 lower(columns, entries: entries)
             }
         }
+        .environment(\.surfaceLevel, surface)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .onHover { overCard = $0 }
@@ -98,6 +104,7 @@ struct DashboardGroupView: View, Equatable {
             listWidth: listWidth,
             columnPresent: columns.hasRight,
             flushBottom: flushBottom,
+            surface: surface,
             previewHovered: entry.id == hoveredRow,
             scroller: scroller,
             onClick: onClick,
@@ -133,7 +140,7 @@ struct DashboardGroupView: View, Equatable {
             .onHover { overWorkers = $0 }
             .padding(.leading, DashboardLayout.workerInset)
             .padding(.trailing, columns.hasRight ? 0 : DashboardLayout.workerInset)
-            .padding(.bottom, DashboardLayout.workerBottomGap)
+            .padding(.bottom, DashboardLayout.workerInset)
         case .artifacts:
             artifactLines(columns)
                 .onHover { overWorkers = $0 }

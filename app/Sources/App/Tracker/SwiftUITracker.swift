@@ -1147,16 +1147,16 @@ extension GraphicsContext {
     /// `reserve` pip before the run is always filled.
     func drawHealthPips(
         _ frames: [(x: CGFloat, width: CGFloat)], filled: Int, color: Color, rowY: CGFloat, height: CGFloat,
-        reserve: (x: CGFloat, width: CGFloat)? = nil
+        reserve: (x: CGFloat, width: CGFloat)? = nil, slit: Color = AppPalette.well.swiftUI, empty: Color = AppPalette.panel.swiftUI
     ) {
         guard let first = frames.first, let last = frames.last else { return }
         let runStart = reserve?.x ?? first.x
-        fill(Path(CGRect(x: runStart, y: rowY, width: last.x + last.width - runStart, height: height)), with: .color(AppPalette.well.swiftUI))
+        fill(Path(CGRect(x: runStart, y: rowY, width: last.x + last.width - runStart, height: height)), with: .color(slit))
         if let reserve {
             fill(Path(CGRect(x: reserve.x, y: rowY, width: reserve.width, height: height)), with: .color(color))
         }
         for (index, frame) in frames.enumerated() {
-            let fillColor = index < filled ? color : AppPalette.panel.swiftUI
+            let fillColor = index < filled ? color : empty
             fill(Path(CGRect(x: frame.x, y: rowY, width: frame.width, height: height)), with: .color(fillColor))
         }
     }
@@ -1167,20 +1167,24 @@ extension GraphicsContext {
 struct TrackerPortraitDisc: View, Equatable {
     let artwork: TrackerPlateArtwork
     let portrait: SessionPortrait?
+    /// The surface the portrait stands on: its disc steps up with a raised one (the Battle Report's lit card), keeping its place against it. A stored input
+    /// rather than the environment, so this `Equatable` view redraws when it changes (`TrackerPortraitOnly` reads the environment).
+    var surface = SurfaceLevel.onWindow
 
     var body: some View {
+        let fill = surface.window
         Canvas { context, _ in
             context.translateBy(x: TrackerPlateDesign.silhouetteMargin, y: TrackerPlateDesign.silhouetteMargin)
             context.fillDropShadow(artwork.discEdge, .raised)
-            Self.drawDisc(&context, artwork: artwork, portrait: portrait)
+            Self.drawDisc(&context, artwork: artwork, portrait: portrait, fill: fill)
         }
         .silhouetteFrame(artwork.size)
     }
 
     /// The disc itself, in the artwork's coordinates: its fill, the picture washed to the plates' strength, and the inner shadow. The page flight draws
     /// its portraits through this too, so what flies is what the page draws.
-    static func drawDisc(_ context: inout GraphicsContext, artwork: TrackerPlateArtwork, portrait: SessionPortrait?) {
-        context.fill(artwork.discEdge, with: .color(TrackerPlateDesign.discFill.swiftUI))
+    static func drawDisc(_ context: inout GraphicsContext, artwork: TrackerPlateArtwork, portrait: SessionPortrait?, fill: NSColor = TrackerPlateDesign.discFill) {
+        context.fill(artwork.discEdge, with: .color(fill.swiftUI))
         if let portrait {
             context.drawPortrait(portrait, in: artwork.discEdge, strength: TrackerPlateDesign.portraitStrength)
         }
@@ -1194,13 +1198,15 @@ struct TrackerPortraitDisc: View, Equatable {
 private struct TrackerPortraitOutline: View, Equatable {
     let artwork: TrackerPlateArtwork
     let barColor: NSColor
+    /// The border and the cut-outs step up with a raised surface, so the portrait keeps its contrast against it (an input, as the disc's).
+    var surface = SurfaceLevel.onWindow
 
     var body: some View {
         Canvas { context, _ in
             context.translateBy(x: TrackerPlateDesign.silhouetteMargin, y: TrackerPlateDesign.silhouetteMargin)
             context.drawLayer { ring in
                 ring.clip(to: artwork.discRing)
-                ring.stroke(artwork.disc, with: .color(AppPalette.lineSoftSubtle.swiftUI), lineWidth: artwork.discStroke)
+                ring.stroke(artwork.disc, with: .color(surface.lineSoftSubtle.swiftUI), lineWidth: artwork.discStroke)
                 ring.fillInnerShadow(artwork.discEdge, .discInner)
             }
             for ornament in artwork.ornaments {
@@ -1212,8 +1218,8 @@ private struct TrackerPortraitOutline: View, Equatable {
 
     private func color(for role: TrackerPlateShapes.Role) -> Color {
         switch role {
-        case .outline: AppPalette.lineSoftSubtle.swiftUI
-        case .panel: AppPalette.panel.swiftUI
+        case .outline: surface.lineSoftSubtle.swiftUI
+        case .panel: surface.panel.swiftUI
         case .project: barColor.swiftUI
         }
     }
@@ -1286,6 +1292,8 @@ struct TrackerPortraitOnly: View {
     var diameter: CGFloat?
     /// Whether the agent's badge hangs on the disc (a worker's plate in the Battle Report's Workers section has none).
     var showsBadge = true
+    /// The surface the portrait is on, handed to the `Equatable` pieces below so they redraw when it changes.
+    @Environment(\.surfaceLevel) private var surface
 
     /// A master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`); a worker's are its plate's.
     private var artwork: TrackerPlateArtwork {
@@ -1301,10 +1309,10 @@ struct TrackerPortraitOnly: View {
         let scale = side / nativeDiameter
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                TrackerPortraitDisc(artwork: artwork, portrait: portrait)
+                TrackerPortraitDisc(artwork: artwork, portrait: portrait, surface: surface)
                     .equatable()
                 TrackerPortraitStatus(geometry: artwork.statusGeometry, color: status.color, ring: status.ring, finishColor: status.finishColor)
-                TrackerPortraitOutline(artwork: artwork, barColor: barColor)
+                TrackerPortraitOutline(artwork: artwork, barColor: barColor, surface: surface)
                     .equatable()
             }
             .frame(width: artwork.size.width, height: artwork.size.height, alignment: .topLeading)
@@ -1850,7 +1858,9 @@ struct TrackerShortcutNumber: View {
 struct TrackerAgentBadge: View {
     let agent: String
     var diameter = TrackerPlateDesign.badgeDiameter
-    var border = AppPalette.lineSoftSubtle
+    /// The border; nil is the `lineSoftSubtle` of the surface the badge is on.
+    var border: NSColor?
+    @Environment(\.surfaceLevel) private var surface
     /// Pi's side where it differs: its mark is a solid block inset in its box, so at `logoShare` of the disc it reads far smaller than the
     /// line-drawn marks.
     var piLogoSide: CGFloat?
@@ -1863,9 +1873,9 @@ struct TrackerAgentBadge: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(TrackerPlateDesign.discFill.swiftUI)
+                .fill(surface.window.swiftUI)
             Circle()
-                .strokeBorder(border.swiftUI, lineWidth: Token.Size.divider)
+                .strokeBorder((border ?? surface.lineSoftSubtle).swiftUI, lineWidth: Token.Size.divider)
             if let image = TrackerAgentMark.image(for: agent, side: logoSide, tint: AppPalette.agentMarkTint) {
                 Image(nsImage: image)
             }

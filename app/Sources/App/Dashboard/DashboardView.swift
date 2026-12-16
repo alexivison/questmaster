@@ -26,6 +26,9 @@ struct DashboardRowView: View, Equatable {
     let columnPresent: Bool
     /// A lone master has nothing under it, so its frame's bottom corners are the card's.
     let flushBottom: Bool
+    /// The surface the row's card draws on (`DashboardLook.groupSurface`): the pieces of the row take their greys from it, so they keep their contrast on the lit card's
+    /// raised background. An input of the row, so a card lighting or unlighting redraws it.
+    let surface: SurfaceLevel
     /// The pointer drawn over the row, for the renders.
     var previewHovered = false
     /// Tells the list where the row stands, so it can bring the cursor's into view or show a group; nil in a render.
@@ -43,6 +46,7 @@ struct DashboardRowView: View, Equatable {
             && lhs.listWidth == rhs.listWidth
             && lhs.columnPresent == rhs.columnPresent
             && lhs.flushBottom == rhs.flushBottom
+            && lhs.surface == rhs.surface
             && lhs.previewHovered == rhs.previewHovered
     }
 
@@ -83,12 +87,21 @@ struct DashboardRowView: View, Equatable {
             }
     }
 
+    /// The look the row's frame draws before the pointer: a master's row only the shown fill (its outlines wrap its card), a worker's its cursor and shown marks.
+    private var look: RowLook {
+        isMaster
+            ? (isShown ? RowLook.highlighted : RowLook.rest)
+            : DashboardLook.row(isCursor: isCursor, isShown: isShown, areaFocused: areaFocused)
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: isMaster ? DashboardLayout.masterHeaderToBody : DashboardLayout.workerHeaderToBody) {
             header
                 .allowsHitTesting(false)
             bodyLine
         }
+        // The row's content stands on its own fill when it has one (the shown row's `item`), else on the card's surface.
+        .environment(\.surfaceLevel, DashboardLook.rowSurface(group: surface, look: look))
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .padding(DashboardLayout.rowPadding)
         // The click target is the row's own frame, its content and padding, under its content, and it carries the row's look and hover too: the
@@ -105,11 +118,11 @@ struct DashboardRowView: View, Equatable {
     /// out the double-click interval.
     private var clickTarget: some View {
         // A master's row draws only the shown fill: its hover and cursor outline wrap the whole card (`DashboardGroupView`).
-        let look = isMaster
-            ? (isShown ? RowLook.highlighted : RowLook.rest)
-            : DashboardLook.row(isCursor: isCursor, isShown: isShown, areaFocused: areaFocused).underPointer(previewHovered)
+        let shown = isMaster ? look : look.underPointer(previewHovered)
         return Color.clear
-            .stateRow(look, cornerRadii: frameRadii, showsHover: !isMaster)
+            .stateRow(shown, cornerRadii: frameRadii, showsHover: !isMaster)
+            // The frame's outlines step up with the card's surface (`stateRow` reads it).
+            .environment(\.surfaceLevel, surface)
             .onTapGesture { onClick(row.id, 1) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(row.id, 2) })
             .contextMenu {
@@ -137,7 +150,6 @@ struct DashboardRowView: View, Equatable {
                 DashboardItemSection(drawn: drawn, projectName: entry.projectName, projectColor: projectColor)
             } else {
                 DashboardHeaderHealthBar(score: drawn.healthScore)
-                    .equatable()
                 if DashboardPageGeometry.workerHeaderTrails(listWidth: Double(listWidth), columnPresent: columnPresent) {
                     DashboardHeaderRule()
                         .frame(width: DashboardLayout.workerHeaderTrailRule)

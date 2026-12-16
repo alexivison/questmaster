@@ -1,5 +1,6 @@
 import AppKit
 import QuestmasterCore
+import SwiftUI
 
 enum AppPalette {
     static let window = NSColor(hex: ThemePalette.window)
@@ -346,6 +347,30 @@ enum AppFonts {
 
 extension StateColor {
     var color: NSColor { NSColor(hex: rawValue) }
+}
+
+/// The ladder colours of a surface raised `level` rungs above the window (`SurfaceLevel`): what content drawn in `AppPalette.panel`, `.lineSoftSubtle` and the like at
+/// the window takes on that surface, so a pill, a portrait's border or a rule keeps its contrast against a raised background. On the window these are `AppPalette`'s own.
+extension SurfaceLevel {
+    var window: NSColor { NSColor(hex: lifting(.window).hex) }
+    var panel: NSColor { NSColor(hex: lifting(.panel).hex) }
+    var item: NSColor { NSColor(hex: lifting(.item).hex) }
+    var lineSoftSubtle: NSColor { NSColor(hex: lifting(.lineSoftSubtle).hex) }
+    var line: NSColor { NSColor(hex: lifting(.line).hex) }
+    var controlBorder: NSColor { NSColor(hex: lifting(.controlBorder).hex) }
+}
+
+private struct SurfaceLevelKey: EnvironmentKey {
+    static let defaultValue = SurfaceLevel.onWindow
+}
+
+extension EnvironmentValues {
+    /// The surface the view's content sits on. A container that draws a raised background (the Battle Report's lit group card, a row's `item` fill) sets it, and
+    /// the pieces that read `AppPalette`'s ladder greys take them from it (`SurfaceLevel`). The window by default.
+    var surfaceLevel: SurfaceLevel {
+        get { self[SurfaceLevelKey.self] }
+        set { self[SurfaceLevelKey.self] = newValue }
+    }
 }
 
 extension NSColor {

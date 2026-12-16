@@ -18,7 +18,7 @@ struct DashboardArtifactCapTests {
         theSignatureCountsCellsPastWhichThePlusNAddsNone()
         thePaneCountsWhatItsSectionDoesNotList()
         aClickOnPlusNOpensTheListOnTheSessionsArtifacts()
-        theGapUnderTheLastWorkerIsTen()
+        theWorkersFramesStandFiveInFromTheCardsEdges()
     }
 
     private static func columns(_ workers: Int, _ pulls: Int, _ artifacts: Int, shown: Bool = true) -> DashboardGroupColumns {
@@ -190,9 +190,10 @@ struct DashboardArtifactCapTests {
         expect(nav.column.showsDetail, "⇧⌘A from the list opens the detail pane again")
     }
 
-    private static func theGapUnderTheLastWorkerIsTen() {
-        expect(DashboardPageGeometry.workerBottomGap == 10, "the room under a card's last worker is 10")
-        expect(DashboardPageGeometry.workerInset == 5, "the frames still stand 5 in from the card's edges")
+    /// The one inset is the room at a worker's sides and under the last worker (no separate bottom constant: the rendered gaps are checked by the app's
+    /// `testDashboardOutlineStaysInItsOwnFrame`).
+    private static func theWorkersFramesStandFiveInFromTheCardsEdges() {
+        expect(DashboardPageGeometry.workerInset == 5, "the frames stand 5 in from the card's edges, and the last one stands 5 above its bottom")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

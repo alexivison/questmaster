@@ -21,10 +21,10 @@ public enum DashboardPageGeometry {
     static let workerPortrait = 40.0
     static let portraitToText = 10.0
     /// A worker's row frame stands this far in from the group panel's edge on the left and on the right (the design's `Dashboard View (Master Focus)`:
-    /// a worker's frame is 5 inside a master's, so its content is 5 further in on both sides). The group's panel also has this under its last worker.
+    /// a worker's frame is 5 inside a master's, so its content is 5 further in on both sides). The group's panel also has this under its last worker: one
+    /// number for the three sides, so the room under the last worker can never differ from the room at its sides (decided 2026-12-16; 2026-12-15 had made the
+    /// bottom 10, which measured twice the sides').
     public static let workerInset = 5.0
-    /// The room under a card's last worker's frame (decided 2026-12-15; it was `workerInset`, 5, until then, the design draws 10).
-    public static let workerBottomGap = 10.0
     /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
     public static let logTimeColumn = 40.0
 
