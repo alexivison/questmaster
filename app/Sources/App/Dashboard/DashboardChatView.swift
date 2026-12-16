@@ -70,7 +70,7 @@ struct DashboardChatEntryView: View, Equatable {
             if let receipt = item.receipt, receipt.showsMark {
                 Text(receipt.text)
                     .font(AppFonts.chatTime.swiftUI)
-                    .foregroundStyle(receipt.statusKind.map { TrackerRenderer.color(for: $0).swiftUI } ?? AppPalette.dim.swiftUI)
+                    .foregroundStyle(receipt.statusKind.map { TrackerRenderer.color(for: $0).swiftUI } ?? AppPalette.chatTime.swiftUI)
                     .lineLimit(DashboardLayout.chatReceiptLines)
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -93,7 +93,7 @@ struct DashboardChatEntryView: View, Equatable {
     private var timeText: some View {
         Text(item.time)
             .font(AppFonts.chatTime.swiftUI)
-            .foregroundStyle(AppPalette.dim.swiftUI)
+            .foregroundStyle(AppPalette.chatTime.swiftUI)
             .lineLimit(1)
     }
 }
@@ -368,7 +368,7 @@ struct DashboardLogSkeleton: View {
 }
 
 /// The line under the live entry: "Pondering" and its three dots, which come on one at a time and clear while the line shows
-/// (`DashboardThinkingDots`). It draws as the time does (`chatTime`, `dim`). It animates only while the Battle Report shows.
+/// (`DashboardThinkingDots`). It draws as the time does (`chatTime`, `AppPalette.chatTime`). It animates only while the Battle Report shows.
 struct DashboardThinkingLine: View {
     @Environment(\.pageVisibility) private var page
 
@@ -425,7 +425,7 @@ final class DashboardThinkingLineView: NSView {
     private static func label(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
         field.font = AppFonts.chatTime
-        field.textColor = AppPalette.dim
+        field.textColor = AppPalette.chatTime
         field.isSelectable = false
         field.wantsLayer = true
         return field
