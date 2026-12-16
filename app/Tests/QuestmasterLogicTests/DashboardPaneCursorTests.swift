@@ -11,6 +11,8 @@ struct DashboardPaneCursorTests {
         ggAndGJumpToTheFirstAndLastStop()
         theCursorAsksThePaneToScrollItsStopIntoView()
         returnActsOnEachKindOfStop()
+        oYAndShiftYActOnThePullRequestAndArtifactStops()
+        oYAndShiftYNeedThePaneAndItsCursorOnAnItem()
         theLogTakesThePageKeysWhereverTheCursorIs()
         theListScrollsTheLogWithThePageKeys()
         aAndPPutTheKeysOnTheShownSessionsSections()
@@ -168,6 +170,59 @@ struct DashboardPaneCursorTests {
         nav.leaveCompose()
         _ = nav.handle(key("k"))
         expect(nav.paneCursor == .artifact("a2"), "k from the field lands on the last artifact: no stop for the Log between them")
+    }
+
+    private static func oYAndShiftYActOnThePullRequestAndArtifactStops() {
+        let s = store(artifacts: 7)
+        let nav = s.navigator
+        toPane(s)
+        let page = URL(string: "https://github.com/owner/repo/pull/1")!
+        let y = key("y", keyCode: 16)
+        let shiftY = key("Y", [.shift], keyCode: 16)
+        let o = key("o", keyCode: 31)
+        // A pull request stop: the Watcher's keys. `d` (the Watcher's diff) is no pane key.
+        expect(nav.handle(o) == .openPullRequest(page), "o on a pull request opens its page")
+        expect(nav.handle(y) == .copyPullRequest("github.com/owner/repo#1"), "y copies its ID, host/owner/repo#number")
+        expect(nav.handle(shiftY) == .copyPullRequest(page.absoluteString), "Y copies its URL")
+        expect(nav.handle(key("d", keyCode: 2)) == .none && nav.handle(key("D", [.shift], keyCode: 2)) == .none, "d does nothing on the pane")
+        expect(nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "the keys move no cursor")
+        // The artifact rows: the Artifacts panel list's keys, whose actions the App already runs.
+        _ = nav.handle(key("j"))
+        _ = nav.handle(key("j"))
+        expect(nav.paneCursor == .moreArtifacts, "on the +N")
+        expect(nav.handle(o) == .none && nav.handle(y) == .none && nav.handle(shiftY) == .none, "the +N takes none of the three")
+        _ = nav.handle(key("j"))
+        expect(nav.paneCursor == .artifact("a6"), "on an artifact row")
+        expect(nav.handle(o) == .artifactAction(.openExternal, "a6"), "o opens it in its external app")
+        expect(nav.handle(y) == .artifactAction(.copyID, "a6"), "y copies its ID")
+        expect(nav.handle(shiftY) == .artifactAction(.copyPath, "a6"), "Y copies its path")
+        expect(nav.paneCursor == .artifact("a6") && nav.column.showsDetail, "the pane keeps the keys and its cursor")
+        _ = nav.handle(key("G"))
+        expect(nav.paneCursor == .compose, "G")
+        expect(nav.handle(o) == .none && nav.handle(y) == .none && nav.handle(shiftY) == .none, "the message field takes none of the three")
+    }
+
+    private static func oYAndShiftYNeedThePaneAndItsCursorOnAnItem() {
+        let s = store(artifacts: 2)
+        let nav = s.navigator
+        // On the sessions list y is the session ID and d deletes: the pane's keys are not the list's.
+        expect(nav.area == .sessions, "the list has the keys")
+        expect(nav.handle(key("y", keyCode: 16)) == .sessionAction(.copyID, "m"), "y on the list copies the session's ID")
+        expect(nav.handle(key("d", keyCode: 2)) == .sessionAction(.delete, "m"), "d on the list is still delete")
+        expect(nav.handle(key("o", keyCode: 31)) == .none && nav.handle(key("Y", [.shift], keyCode: 16)) == .none, "o and Y do nothing on the list")
+        // In the Artifacts panel the keys are the panel's (its own cursor), not the pane's stop.
+        toPane(s)
+        nav.toggleArtifacts()
+        expect(nav.column.showsArtifacts, "the panel shows")
+        let acted = nav.handle(key("y", keyCode: 16))
+        if case .artifactAction(.copyID, _) = acted {} else { expect(false, "y in the Artifacts panel stays the panel's artifact action, got \(acted)") }
+        // A pull request with no page copies its ID and opens nothing.
+        let bare = DashboardNavigator()
+        bare.update(paneStops: DashboardPaneStops(stops: [.pullRequest("k#1"), .compose], urls: [:]), for: "m")
+        bare.focus(.detail)
+        expect(bare.paneCursor == .pullRequest("k#1"), "a pull request stop with no page")
+        expect(bare.handle(key("o", keyCode: 31)) == .none && bare.handle(key("Y", [.shift], keyCode: 16)) == .none, "o and Y have nothing to act on")
+        expect(bare.handle(key("y", keyCode: 16)) == .copyPullRequest("k#1"), "y still copies the ID")
     }
 
     private static func theLogTakesThePageKeysWhereverTheCursorIs() {
