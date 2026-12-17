@@ -133,7 +133,7 @@ struct DashboardChatUserAvatar: View {
 struct DashboardChatMarkdown: View {
     let text: String
     let role: ConversationRole
-    /// A user message not yet sent: the meta step of the text greys instead of the body step (`DashboardReceipt.dimsText`).
+    /// A user message not yet sent or still queued: the meta step of the text greys instead of the body step (`DashboardReceipt.dimsText`).
     var dimmed = false
     /// The master's mid-turn message: italic and in the dimmer grey, where a turn-end reply is upright.
     var thinking = false
