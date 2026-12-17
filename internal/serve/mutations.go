@@ -117,6 +117,7 @@ type mutationPayload struct {
 	ProjectChanged  string          `json:"project_changed"`
 	Types           *[]string       `json:"types"`
 	Size            *string         `json:"size"`
+	PullRequests    *[]string       `json:"pull_requests"`
 	Extra           map[string]any  `json:"-"`
 }
 
@@ -582,15 +583,20 @@ func (s *Server) mutateQuestAdd(payload mutationPayload) (any, error) {
 	if payload.Size != nil {
 		size = *payload.Size
 	}
+	var pullRequests []string
+	if payload.PullRequests != nil {
+		pullRequests = *payload.PullRequests
+	}
 	quest, err := state.SaveQuestWithAttachmentsAt(s.mutationStore().Root(), state.Quest{
-		ID:          strings.TrimSpace(firstNonEmpty(payload.QuestID, payload.ID)),
-		Content:     content,
-		ProjectID:   projectID,
-		ProjectPath: projectPath,
-		ProjectName: projectName,
-		SessionID:   strings.TrimSpace(payload.SessionID),
-		Types:       types,
-		Size:        size,
+		ID:           strings.TrimSpace(firstNonEmpty(payload.QuestID, payload.ID)),
+		Content:      content,
+		ProjectID:    projectID,
+		ProjectPath:  projectPath,
+		ProjectName:  projectName,
+		SessionID:    strings.TrimSpace(payload.SessionID),
+		Types:        types,
+		Size:         size,
+		PullRequests: pullRequests,
 	}, payload.AttachPaths, nil)
 	if err != nil {
 		return nil, err
@@ -636,6 +642,9 @@ func (s *Server) mutateQuestEdit(payload mutationPayload) (any, error) {
 	}
 	if payload.Size != nil {
 		quest.Size = *payload.Size
+	}
+	if payload.PullRequests != nil {
+		quest.PullRequests = *payload.PullRequests
 	}
 	saved, err := state.SaveQuestWithAttachmentsAt(s.mutationStore().Root(), quest, payload.AttachPaths, payload.DetachIDs)
 	if err != nil {

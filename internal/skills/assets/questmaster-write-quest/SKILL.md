@@ -29,6 +29,8 @@ Use this skill when the user asks to record or change work in Questmaster's proj
 - Add supporting files or images with repeatable `--attach <path>` on add or edit (up to 20 files per quest, 25 MiB each).
   Files are copied into quest storage; `quest ls` returns their IDs, names and stored paths.
   Remove a copy with `questmaster quest edit <id> --detach <attachment-id>`; omitted attachment flags preserve files.
+- Link pull requests by hand with repeatable `--pr <owner/repo#N or URL>` on add or edit; refs are stored as `pr watch` keys
+  and repeats collapse. On edit, `--pr` replaces the whole list and `--pr ""` clears it; omit it to keep the list.
 - `questmaster quest edit <id> --content ...` replaces the full quest content.
   Preserve relevant existing details when rewriting it, and change content only when
   requested or needed to reflect the user's stated change. Use `--file` when content

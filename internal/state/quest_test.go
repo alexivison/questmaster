@@ -167,3 +167,62 @@ func mustQuestTime(t *testing.T, raw string) time.Time {
 	}
 	return got
 }
+
+func TestNormalizeQuestPullRequests(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		refs []string
+		want []string
+	}{
+		{name: "none"},
+		{name: "short ref lowercases", refs: []string{"Example/Repo#12"}, want: []string{"github.com/example/repo#12"}},
+		{name: "github url", refs: []string{"https://github.com/example/repo/pull/12"}, want: []string{"github.com/example/repo#12"}},
+		{name: "enterprise host url", refs: []string{"https://GHE.example.com/example/app/pull/7/files"}, want: []string{"ghe.example.com/example/app#7"}},
+		{name: "duplicates collapse across forms, first order kept", refs: []string{"example/b#2", "example/a#1", "https://github.com/Example/B/pull/2", "github.com/example/a#1"}, want: []string{"github.com/example/b#2", "github.com/example/a#1"}},
+		{name: "stored keys pass through", refs: []string{"ghe.example.com/example/app#7"}, want: []string{"ghe.example.com/example/app#7"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := NormalizeQuestPullRequests(tc.refs)
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Fatalf("NormalizeQuestPullRequests(%q) = %v, %v; want %v", tc.refs, got, err, tc.want)
+			}
+		})
+	}
+	for _, raw := range []string{"", "example/repo", "example/repo#0", "http://github.com/example/repo/pull/1", "https://github.com/example/repo/issues/1", "not a ref"} {
+		if got, err := NormalizeQuestPullRequests([]string{"example/ok#1", raw}); err == nil || !strings.Contains(err.Error(), "invalid PR ref") {
+			t.Errorf("NormalizeQuestPullRequests(%q) = %v, %v; want invalid PR ref error", raw, got, err)
+		}
+	}
+}
+
+func TestQuestPullRequestsSaveAndRoundTrip(t *testing.T) {
+	root := setStateRoot(t)
+	saved, err := UpsertQuestAt(root, Quest{ID: "qst-prs", Content: "Linked", PullRequests: []string{"Example/Repo#3", "https://github.com/example/repo/pull/3", "example/other#4"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"github.com/example/repo#3", "github.com/example/other#4"}
+	if !slices.Equal(saved.PullRequests, want) {
+		t.Fatalf("saved = %v, want %v", saved.PullRequests, want)
+	}
+	// Saving the loaded quest again keeps the keys as they are.
+	loaded, err := LoadQuestsAt(root)
+	if err != nil || len(loaded) != 1 || !slices.Equal(loaded[0].PullRequests, want) {
+		t.Fatalf("loaded = %#v, %v", loaded, err)
+	}
+	if again, err := UpsertQuestAt(root, loaded[0]); err != nil || !slices.Equal(again.PullRequests, want) {
+		t.Fatalf("resave = %v, %v", again.PullRequests, err)
+	}
+	if _, err := UpsertQuestAt(root, Quest{ID: "qst-prs", Content: "Linked", PullRequests: []string{"nope"}}); err == nil || !strings.Contains(err.Error(), "invalid PR ref") {
+		t.Fatalf("invalid ref error = %v", err)
+	}
+	if loaded, _ := LoadQuestsAt(root); !slices.Equal(loaded[0].PullRequests, want) {
+		t.Fatalf("failed save changed the list: %v", loaded[0].PullRequests)
+	}
+	cleared, err := UpsertQuestAt(root, Quest{ID: "qst-prs", Content: "Linked"})
+	if err != nil || len(cleared.PullRequests) != 0 {
+		t.Fatalf("cleared = %v, %v", cleared.PullRequests, err)
+	}
+}

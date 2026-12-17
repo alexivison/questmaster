@@ -270,6 +270,10 @@
           "research"
         ],
         "size": "M",
+        "pull_requests": [
+          "github.com/example/questmaster#12",
+          "ghe.example.com/example/app#7"
+        ],
         "project_id": "/tmp/questmaster/.git",
         "project_path": "/tmp/questmaster/worktrees/app-contract",
         "project_name": "questmaster",

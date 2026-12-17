@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -19,12 +20,14 @@ type Quest struct {
 	Content     string            `json:"content"`
 	Types       []string          `json:"types,omitempty"`
 	Size        string            `json:"size,omitempty"`
-	ProjectID   string            `json:"project_id,omitempty"`
-	ProjectPath string            `json:"project_path,omitempty"`
-	ProjectName string            `json:"project_name,omitempty"`
-	CreatedAt   string            `json:"created_at,omitempty"`
-	UpdatedAt   string            `json:"updated_at,omitempty"`
-	SessionID   string            `json:"session_id,omitempty"`
+	// PullRequests are the quest's PRs as `pr watch` keys (host/owner/repo#n), set by hand.
+	PullRequests []string `json:"pull_requests,omitempty"`
+	ProjectID    string   `json:"project_id,omitempty"`
+	ProjectPath  string   `json:"project_path,omitempty"`
+	ProjectName  string   `json:"project_name,omitempty"`
+	CreatedAt    string   `json:"created_at,omitempty"`
+	UpdatedAt    string   `json:"updated_at,omitempty"`
+	SessionID    string   `json:"session_id,omitempty"`
 }
 
 var questTypeOrder = []string{"bug", "improvement", "feature", "research", "decision", "cleanup"}
@@ -109,6 +112,32 @@ func NormalizeQuestSize(size string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("invalid quest size %q (valid sizes: %s)", size, strings.Join(questSizeOrder, ", "))
+}
+
+var pullRequestKeyRef = regexp.MustCompile(`^([^/\s]+)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)#([0-9]+)$`)
+
+// NormalizeQuestPullRequests turns PR refs into the key `pr watch` uses (host/owner/repo#n, lowercase),
+// dropping repeats and keeping the order of first appearance. It takes what ParsePullRequestRef takes,
+// or a key it returned earlier, so a stored list passes through unchanged.
+func NormalizeQuestPullRequests(refs []string) ([]string, error) {
+	var keys []string
+	seen := make(map[string]struct{}, len(refs))
+	for _, raw := range refs {
+		raw = strings.TrimSpace(raw)
+		if m := pullRequestKeyRef.FindStringSubmatch(raw); m != nil {
+			raw = fmt.Sprintf("https://%s/%s/%s/pull/%s", m[1], m[2], m[3], m[4])
+		}
+		ref, err := ParsePullRequestRef(raw)
+		if err != nil {
+			return nil, err
+		}
+		if _, dup := seen[ref.Key]; dup {
+			continue
+		}
+		seen[ref.Key] = struct{}{}
+		keys = append(keys, ref.Key)
+	}
+	return keys, nil
 }
 
 // ResolveQuestProject gives a quest's project for a path, the way `quest add --project` does: "~" and a
@@ -209,6 +238,9 @@ func SaveQuestWithAttachmentsAt(root string, quest Quest, paths, detachIDs []str
 		return Quest{}, err
 	}
 	quest.Types, quest.Size = normalizedTypes, normalizedSize
+	if quest.PullRequests, err = NormalizeQuestPullRequests(quest.PullRequests); err != nil {
+		return Quest{}, err
+	}
 	quest = normalizeQuest(quest)
 
 	var saved Quest

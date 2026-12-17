@@ -222,3 +222,59 @@ func TestQuestStartPayloadRequiresSingleProject(t *testing.T) {
 		t.Fatal("questStartPayload mixed projects: got nil error")
 	}
 }
+
+func TestQuestPullRequestFlags(t *testing.T) {
+	store := setupStore(t)
+	t.Setenv(state.StateRootEnv, store.Root())
+	var quest state.Quest
+	decode := func(output string) {
+		t.Helper()
+		quest = state.Quest{}
+		if err := json.Unmarshal([]byte(output), &quest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prs := func() string { return strings.Join(quest.PullRequests, " ") }
+
+	decode(runCmd(t, store, sessionsRunner(), "quest", "add", "Linked quest", "--project", "", "--session", "qm-example",
+		"--pr", "Example/Repo#1", "--pr", "https://ghe.example.com/example/app/pull/7", "--pr", "example/repo#1"))
+	if prs() != "github.com/example/repo#1 ghe.example.com/example/app#7" {
+		t.Fatalf("add prs = %q", prs())
+	}
+	id := quest.ID
+
+	decode(runCmd(t, store, sessionsRunner(), "quest", "edit", id, "--content", "Changed"))
+	if prs() != "github.com/example/repo#1 ghe.example.com/example/app#7" {
+		t.Fatalf("edit without --pr changed prs: %q", prs())
+	}
+	// --pr replaces the list: append and remove both go through it.
+	decode(runCmd(t, store, sessionsRunner(), "quest", "edit", id, "--pr", "github.com/example/repo#1", "--pr", "example/new#2"))
+	if prs() != "github.com/example/repo#1 github.com/example/new#2" {
+		t.Fatalf("append prs = %q", prs())
+	}
+	decode(runCmd(t, store, sessionsRunner(), "quest", "edit", id, "--pr", "example/new#2,example/third#3"))
+	if prs() != "github.com/example/new#2 github.com/example/third#3" {
+		t.Fatalf("replace prs = %q", prs())
+	}
+
+	if _, err := runCmdErr(t, store, sessionsRunner(), "quest", "edit", id, "--pr", "not-a-ref"); err == nil || !strings.Contains(err.Error(), "invalid PR ref") {
+		t.Fatalf("invalid ref error = %v", err)
+	}
+	if _, err := runCmdErr(t, store, sessionsRunner(), "quest", "add", "Bad", "--project", "", "--pr", "example/repo#0"); err == nil || !strings.Contains(err.Error(), "invalid PR ref") {
+		t.Fatalf("invalid add ref error = %v", err)
+	}
+	var listed struct {
+		Quests []state.Quest `json:"quests"`
+	}
+	if err := json.Unmarshal([]byte(runCmd(t, store, sessionsRunner(), "quest", "ls", "--", id)), &listed); err != nil || len(listed.Quests) != 1 || strings.Join(listed.Quests[0].PullRequests, " ") != "github.com/example/new#2 github.com/example/third#3" {
+		t.Fatalf("ls = %#v, %v", listed, err)
+	}
+
+	decode(runCmd(t, store, sessionsRunner(), "quest", "edit", id, "--pr", ""))
+	if len(quest.PullRequests) != 0 {
+		t.Fatalf("cleared prs = %q", prs())
+	}
+	if out := runCmd(t, store, sessionsRunner(), "quest", "ls", "--", id); strings.Contains(out, "pull_requests") {
+		t.Fatalf("empty list is not omitted: %s", out)
+	}
+}

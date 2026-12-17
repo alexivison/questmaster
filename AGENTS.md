@@ -122,25 +122,26 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
   go test -buildvcs=false ./internal/serve -update
   ```
 
-  The tracker row carries an optional `last_exchange` `{"kind": "instructions" | "report", "at": RFC3339}`, set only when a
-  master messages a worker or a worker reports to its master. The class avatar diffs it for its cues
-  (`TrackerAvatarEventDetector`). Additive.
+  The tracker row may carry `last_exchange` `{"kind": "instructions" | "report", "at": RFC3339}`, set when a
+  master messages a worker or a worker reports back. The class avatar diffs it for its cues
+  (`TrackerAvatarEventDetector`; additive).
 
   The row also carries `active_subagents`, the count of running sub-agents (Claude only: `SubagentStart` adds an id,
-  `SubagentStop` removes it, `starting` and `stopped` clear the set). Omitted at zero (additive).
-  Quest rows carry optional `attachments` (id, name, stored path, size in bytes). Files are private copies in
+  `SubagentStop` removes it, `starting` and `stopped` clear the set); omitted at zero (additive).
+  Quest rows may carry `attachments` (id, name, stored path, size in bytes). Files are private copies in
   `quest-files`, capped at 20 per quest, 25 MiB each; add/edit take `attach_paths`, edit takes `detach_ids`.
   Removing either removes the copy (additive).
+  Quest rows may carry `pull_requests` (`pr watch` keys; by hand: `quest add|edit --pr`; additive).
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the `model` and `reasoning_effort` it
-  reported at start, plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (whatever
-  the mode; each omitted at its default). The Worker Log's worker tag shows the reported value, else
+  reported at start, plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (any mode;
+  each omitted by default). The Worker Log's worker tag shows the reported value, else
   the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `qm session status <id>`
   and each `qm worker ls` entry carry the same five keys.
-  Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, only in active work (additive).
+  Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, in active work only (additive).
   Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest `say`/`message`;
   request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).
-  Master rows carry `conversation_at`; request `conversation` `{session_id, limit?}` returns the user's words and the
-  agent's final replies, with `queued`/`taken_at` receipts (additive; `tmux-lifecycle` `references/conversation.md`).
+  Master rows carry `conversation_at`; request `conversation` `{session_id, limit?}` returns the user's words and
+  the agent's final replies, with `queued`/`taken_at` receipts (additive; `tmux-lifecycle` `references/conversation.md`).
   Tracker rows and `qm session status`/`qm worker ls` entries may carry `compacting` `{since, trigger: manual|auto}` while an
   agent compacts (`state` is kept); the feed has kind `compact` (additive; `tmux-lifecycle` `references/compaction.md`).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never `state.jsonl` (storage
@@ -148,9 +149,9 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
   `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old
   app never asks (additive).
   A blocked call is its own feed kind, `guard`, not a `status` entry (the app reads `blocked` as Blocked): `text` the
-  command, `reason` the rule, `grant` the approval ID. Old apps drop the kind (additive).
-  Master rows also carry optional `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
-  totals; a conflicting open or draft PR counts only under `conflicts`), scoped like `pull_requests_rev`. Unknown states are excluded; the object is omitted when all counts are zero. Additive.
+  command, `reason` the rule, `grant` the approval ID. Old apps drop it (additive).
+  Master rows also carry `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
+  totals; a conflicting open or draft PR counts only under `conflicts`), scoped like `pull_requests_rev`. Unknown states are excluded; omitted when all counts are zero. Additive.
   `project.delete` (`{project_id}`, no protocol bump) hides a listed project: it leaves `projects` and `unlisted_folders`,
   its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The
   registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session
@@ -158,7 +159,7 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
   `session.send` `{session_id, text}`: the user's words, untagged; reply `{session_id, delivery, reason?}`. A Claude TUI
   is pasted into as the user; other sends try the native socket first. Typing reads the screen first; a held
   send says why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
-  Managed rows and `qm session status` expose optional `health`: a budget of `health_budget_contexts` full contexts of
+  Managed rows and `qm session status` may carry `health`: a budget of `health_budget_contexts` full contexts of
   `health_limit_tokens` (both set by `health.settings`), spent by compactions and the current context; additive, see
   [session health](docs/session-health-research.md).
 - **No model or reasoning-effort list is hardcoded.** Each harness declares its
@@ -205,8 +206,7 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
   general for its role, then the project's, in one system-prompt block after the mechanics
   (`internal/agent/prompts/instructions.md`); shells get none. General
   `master` and `worker` start from the embedded `prompts/instruction_defaults/` text, which a saved
-  file replaces; every other slot starts empty, and an empty slot is the off switch (there are no
-  switches). No slot outranks another: a clash is settled by what the text says, else by asking the
+  file replaces; every other slot starts empty, and an empty slot is the off switch. No slot outranks another: a clash is settled by what the text says, else by asking the
   user. The framing ranks the cross-source order: the user's messages, repository rules, instructions,
   global instruction files, the agent's own memory, with the global safety rules over instructions.
   Agents change instructions only on the user's ask or yes, via the `questmaster-write-instructions`
