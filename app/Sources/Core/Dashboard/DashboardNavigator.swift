@@ -120,11 +120,6 @@ public enum DashboardLook {
         }
     }
 
-    /// A master's row frame: it draws only the fill, whenever its card shows in the pane (the row is shown); the outline (cursor or pointer) wraps the whole card.
-    public static func masterRow(highlighted: Bool) -> RowLook {
-        highlighted ? RowLook.highlighted.filled(highlightFill) : .rest
-    }
-
     /// An item of the detail pane (a pull request, an artifact, the `+N`, the Log, the message field): the pane's cursor is the list's cursor outline
     /// (`hovered`, the 1pt `line` outline and no fill) while the pane has the keys, and the item rests otherwise. The pointer's hover is its own look.
     public static func paneItem(isCursor: Bool, areaFocused: Bool) -> RowLook {

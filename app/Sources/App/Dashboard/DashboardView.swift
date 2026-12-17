@@ -20,8 +20,6 @@ struct DashboardRowView: View, Equatable {
     let isCursor: Bool
     /// The pane shows this row's session: its `item` fill stays while the keys are elsewhere.
     let isShown: Bool
-    /// For a master's row: it is the session the pane shows, so its frame wears the highlight fill. The group decides, as the outline is the card's.
-    var masterHighlighted = false
     let areaFocused: Bool
     /// The sessions list's width, which decides whether the group's right column stands (else the header draws the pull request chips).
     let listWidth: CGFloat
@@ -43,7 +41,6 @@ struct DashboardRowView: View, Equatable {
         lhs.entry.drawsSameAs(rhs.entry)
             && lhs.isCursor == rhs.isCursor
             && lhs.isShown == rhs.isShown
-            && lhs.masterHighlighted == rhs.masterHighlighted
             && lhs.areaFocused == rhs.areaFocused
             && lhs.listWidth == rhs.listWidth
             && lhs.flushBottom == rhs.flushBottom
@@ -91,10 +88,11 @@ struct DashboardRowView: View, Equatable {
     /// The pointer is over a worker's frame (a master's is the group's: its card's own part). The row owns it so its content takes the highlight's level too.
     @State private var pointerOver = false
 
-    /// The look the row's frame draws: a master's row only the highlight fill (its outlines wrap its card), a worker's its cursor, shown and pointer marks.
+    /// The look the row's frame draws: a master's row none (its outlines wrap its card, and its card's panel is the shown master's mark, with no fill of its own:
+    /// decided 2026-12-17), a worker's its cursor, shown and pointer marks.
     private var look: RowLook {
         isMaster
-            ? DashboardLook.masterRow(highlighted: masterHighlighted)
+            ? .rest
             : DashboardLook.row(isCursor: isCursor, isShown: isShown, areaFocused: areaFocused).underPointer(pointerOver || previewHovered)
     }
 
