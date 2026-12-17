@@ -9,8 +9,8 @@ public enum DashboardChatFill {
     /// counted short.
     static let charactersPerLine = 90
     static let lineHeight = 15.0
-    /// What an entry has besides its text, at least: the 20-point line under it, the 5 between them and the 25 to the next entry.
-    static let entryChrome = 50.0
+    /// What an entry has besides its text, at least: the 20-point line under it, the 5 between them and the 5 to the next entry.
+    static let entryChrome = 30.0
 
     public static func estimatedHeight(of item: DashboardChatItem) -> Double {
         let lines = item.text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { total, line in
