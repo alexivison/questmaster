@@ -99,7 +99,6 @@ struct DashboardGroupView: View, Equatable {
             entry: entry,
             isCursor: entry.id == cursorRow && entry.id != group.id,
             isShown: entry.id == shownRow,
-            masterHighlighted: masterLook.fill != nil,
             areaFocused: areaFocused,
             listWidth: listWidth,
             flushBottom: flushBottom,
