@@ -130,9 +130,9 @@ enum DashboardLayout {
     static let chatBubbleRadius: CGFloat = 10
     static let chatTextInset = Space.item
     static let chatEmblemMargin = Space.row
-    /// The gap between entries: 5 (decided 2026-12-17, the user; it was 20 from 2026-12-14, when the bubbles came, so a bubble and the reply under
-    /// it read as separate turns).
-    static let chatEntrySpacing = Space.row
+    /// The gap between entries: 10 (decided 2026-12-17, the user, after trying 5; it was 20 from 2026-12-14, when the bubbles came, so a bubble
+    /// and the reply under it read as separate turns).
+    static let chatEntrySpacing = Space.item
     /// The text or bubble to the avatar line under it, the user's time to its avatar (and the receipt to the time), the agent's avatar to its time.
     static let chatLineGap = Space.row
     static let chatMetaGap = Space.row
