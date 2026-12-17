@@ -98,6 +98,18 @@ struct DashboardRowView: View, Equatable {
             : DashboardLook.row(isCursor: isCursor, isShown: isShown, areaFocused: areaFocused).underPointer(pointerOver || previewHovered)
     }
 
+    /// The surface the row's content stands on: its own fill when it has one (the shown row's highlight fill), else the card's.
+    private var contentSurface: SurfaceLevel { DashboardLook.rowSurface(group: surface, look: look) }
+
+    /// The Log lines' style, their times in the `line` grey stepped to the surface the row's content stands on, as the card's dots are, so a time keeps its
+    /// step above a lit card or the highlight fill (decided 2026-12-17, the user: "it's also almost impossible to see the time stamps of the master and
+    /// worker log items on the list item, they should have their colors changed accordingly too").
+    private var lineStyle: WorkerChatLineStyle {
+        var style = WorkerChatLineStyle.dashboard
+        style.timeColor = contentSurface.line
+        return style
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: isMaster ? DashboardLayout.masterHeaderToBody : DashboardLayout.workerHeaderToBody) {
             header
@@ -105,7 +117,7 @@ struct DashboardRowView: View, Equatable {
             bodyLine
         }
         // The row's content stands on its own fill when it has one (the shown row's highlight fill), else on the card's surface: a cursor or pointer outline brings none.
-        .environment(\.surfaceLevel, DashboardLook.rowSurface(group: surface, look: look))
+        .environment(\.surfaceLevel, contentSurface)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .padding(DashboardLayout.rowPadding)
         // The click target is the row's own frame, its content and padding, under its content, and it carries the row's look and hover too: the
@@ -260,7 +272,7 @@ struct DashboardRowView: View, Equatable {
     /// text grey when it is the turn-end reply, italic and dimmer when it is a mid-turn message or the narration. Its time stands at the left, in the
     /// style and the column of a worker's lines (decided 2026-12-16), and wrapped lines hang after it; with no known time the text runs from the left edge.
     private var messageColumn: some View {
-        let style = WorkerChatLineStyle.dashboard
+        let style = lineStyle
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             if !row.messageTime.isEmpty {
                 Text(row.messageTime)
@@ -287,7 +299,7 @@ struct DashboardRowView: View, Equatable {
         VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
             ForEach(row.lines) { line in
                 // A line has a click of its own (it opens a cut line in the Worker Log); here the row's click is the one.
-                WorkerChatLineView(line: line, style: .dashboard, lineLimit: 1)
+                WorkerChatLineView(line: line, style: lineStyle, lineLimit: 1)
                     .allowsHitTesting(false)
             }
         }
