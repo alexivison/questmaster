@@ -41,6 +41,7 @@ func newQuestAddCmd(store *state.Store, client *tmux.Client, sessionFlag *string
 	var types []string
 	var size string
 	var attachments []string
+	var pullRequests []string
 	cmd := &cobra.Command{
 		Use:   "add [content]",
 		Short: "Add a quest",
@@ -49,7 +50,8 @@ func newQuestAddCmd(store *state.Store, client *tmux.Client, sessionFlag *string
 
 Example:
   questmaster quest add "Make the sidebar keyboard-navigable" --type improvement --size S
-  questmaster quest add --file quest.txt --attach mockup.png`,
+  questmaster quest add --file quest.txt --attach mockup.png
+  questmaster quest add "Fix the flaky test" --pr owner/repo#12`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			content, err := questContent(cmd, args, file)
@@ -65,13 +67,14 @@ Example:
 				return err
 			}
 			quest, err := state.SaveQuestWithAttachmentsAt(questStateRoot(store), state.Quest{
-				Content:     content,
-				ProjectID:   projectMeta.id,
-				ProjectPath: projectMeta.path,
-				ProjectName: projectMeta.name,
-				SessionID:   sessionID,
-				Types:       questTagFlagValues(types),
-				Size:        size,
+				Content:      content,
+				ProjectID:    projectMeta.id,
+				ProjectPath:  projectMeta.path,
+				ProjectName:  projectMeta.name,
+				SessionID:    sessionID,
+				Types:        questTagFlagValues(types),
+				Size:         size,
+				PullRequests: questTagFlagValues(pullRequests),
 			}, attachments, nil)
 			if err != nil {
 				return err
@@ -84,6 +87,7 @@ Example:
 	cmd.Flags().StringArrayVar(&types, "type", nil, "quest type tags (repeatable or comma-separated)")
 	cmd.Flags().StringVar(&size, "size", "", "quest size: S, M, or L")
 	cmd.Flags().StringArrayVar(&attachments, "attach", nil, "attach a file or image by path (repeatable; at most 20 files, 25 MiB each)")
+	cmd.Flags().StringArrayVar(&pullRequests, "pr", nil, "link a pull request: owner/repo#N or its URL, as pr watch takes (repeatable or comma-separated)")
 	return cmd
 }
 
@@ -144,6 +148,7 @@ func newQuestEditCmd(store *state.Store) *cobra.Command {
 	var types []string
 	var size string
 	var attachments []string
+	var pullRequests []string
 	cmd := &cobra.Command{
 		Use:   "edit <id>",
 		Short: "Edit a quest",
@@ -188,6 +193,9 @@ func newQuestEditCmd(store *state.Store) *cobra.Command {
 			if cmd.Flags().Changed("size") {
 				quest.Size = size
 			}
+			if cmd.Flags().Changed("pr") {
+				quest.PullRequests = questTagFlagValues(pullRequests)
+			}
 			saved, err := state.SaveQuestWithAttachmentsAt(questStateRoot(store), quest, attachments, detachIDs)
 			if err != nil {
 				return err
@@ -202,6 +210,7 @@ func newQuestEditCmd(store *state.Store) *cobra.Command {
 	cmd.Flags().StringVar(&project, "project", "", "replacement project path, or empty to clear")
 	cmd.Flags().StringArrayVar(&types, "type", nil, "replacement type tags (repeatable or comma-separated; empty clears)")
 	cmd.Flags().StringVar(&size, "size", "", "replacement size S, M, or L; empty clears")
+	cmd.Flags().StringArrayVar(&pullRequests, "pr", nil, "replacement pull requests: owner/repo#N or its URL (repeatable or comma-separated; empty clears)")
 	return cmd
 }
 
