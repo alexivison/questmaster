@@ -415,23 +415,8 @@ public struct TrackerRecolorTarget: Equatable {
 public struct TrackerRecolorPickerState: Equatable {
     public static let noneColorName = "none"
 
-    public static let swatches = [
-        noneColorName,
-        "blue",
-        "green",
-        "yellow",
-        "magenta",
-        "cyan",
-        "red",
-        "orange",
-        "gold",
-        "lime",
-        "teal",
-        "sky",
-        "indigo",
-        "violet",
-        "pink",
-    ].map(TrackerColorSwatch.init(name:))
+    public static let swatches = ([noneColorName] + ThemePalette.displayColorOrder)
+        .map(TrackerColorSwatch.init(name:))
 
     public let target: TrackerRecolorTarget
     public private(set) var scope: TrackerRecolorScope

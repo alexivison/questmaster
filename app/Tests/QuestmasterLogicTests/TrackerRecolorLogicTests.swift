@@ -15,23 +15,8 @@ struct TrackerRecolorLogicTests {
 
     private static func swatchesMatchDisplayColors() {
         let names = TrackerRecolorPickerState.swatches.map(\.name)
-        expect(names == [
-            "none",
-            "blue",
-            "green",
-            "yellow",
-            "magenta",
-            "cyan",
-            "red",
-            "orange",
-            "gold",
-            "lime",
-            "teal",
-            "sky",
-            "indigo",
-            "violet",
-            "pink",
-        ], "swatch names mismatch: \(names)")
+        let hues = ["blue", "green", "yellow", "magenta", "cyan", "red", "orange", "gold", "lime", "teal", "sky", "indigo", "violet", "pink"]
+        expect(names == ["none"] + hues + hues.map { "bright-" + $0 } + hues.map { "dark-" + $0 }, "swatch names mismatch: \(names)")
         expect(TrackerRecolorPickerState.swatches.map(\.cssVariable).allSatisfy { $0.hasPrefix("--c-") }, "swatches should expose --c-* names")
     }
 

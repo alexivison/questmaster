@@ -20,9 +20,12 @@ type State struct {
 }
 
 type Palette struct {
-	Colors  map[string]string `json:"colors"`
-	States  []State           `json:"states"`
-	Display map[string]string `json:"display"`
+	Colors map[string]string `json:"colors"`
+	States []State           `json:"states"`
+	// DisplayOrder lists the named display colours in picker order, "none" excluded:
+	// the 14 base hues, then a bright and a dark version of each.
+	DisplayOrder []string          `json:"display_order"`
+	Display      map[string]string `json:"display"`
 }
 
 // Source returns a fresh copy of the canonical palette for code generation.
@@ -55,4 +58,9 @@ func Display(name string) string {
 		return hex
 	}
 	return Colors()["textBody"]
+}
+
+// DisplayOrder returns the named display colours in picker order, without "none".
+func DisplayOrder() []string {
+	return append([]string(nil), builtin.DisplayOrder...)
 }

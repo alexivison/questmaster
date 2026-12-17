@@ -3,7 +3,7 @@
 `internal/palette/palette.json` is the app/tmux colour source. Run
 `go generate ./internal/palette` to emit Core's `Rendering/ThemePalette.swift`.
 The generated `<state root>/tmux/theme.conf` uses `@questmaster_textBody`,
-`@questmaster_line`, `@questmaster_color_blue` and the other semantic/named
+`@questmaster_line`, `@questmaster_color_blue` (also `@questmaster_color_bright-blue` and `_dark-`) and the other semantic/named
 colour options from the enforced file. `@questmaster_session_accent` is
 session-local: `internal/sessiontheme` uses tracker colour precedence and worker
 inheritance, sets it at launch, and refreshes live sessions after CLI/app
