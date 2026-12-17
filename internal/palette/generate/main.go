@@ -26,7 +26,11 @@ func render() string {
 	for _, name := range sortedKeys(p.Colors) {
 		fmt.Fprintf(&out, "    public static let %s: UInt32 = 0x%s\n", name, strings.TrimPrefix(p.Colors[name], "#"))
 	}
-	out.WriteString("\n    public static let displayColors: [String: UInt32] = [\n")
+	out.WriteString("\n    /// The display colours in picker order, without \"none\": the base hues, then a bright and a dark version of each.\n    public static let displayColorOrder: [String] = [\n")
+	for _, name := range p.DisplayOrder {
+		fmt.Fprintf(&out, "        %q,\n", name)
+	}
+	out.WriteString("    ]\n\n    public static let displayColors: [String: UInt32] = [\n")
 	for _, name := range sortedKeys(p.Display) {
 		fmt.Fprintf(&out, "        %q: 0x%s,\n", name, strings.TrimPrefix(p.Display[name], "#"))
 	}

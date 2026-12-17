@@ -5,29 +5,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/alexivison/questmaster/internal/palette"
 )
 
 const DefaultDisplayColor = "blue"
 
-var displayColorNames = []string{
-	"blue",
-	"green",
-	"yellow",
-	"magenta",
-	"cyan",
-	"red",
-	"orange",
-	"gold",
-	"lime",
-	"teal",
-	"sky",
-	"indigo",
-	"violet",
-	"pink",
-	// "none" is a real, distinct color meaning "explicitly cleared, render
-	// neutral" — unlike "", which means "never set, inherit/auto-assign".
-	"none",
-}
+// displayColorNames is the picker order from the shared palette (the 14 base hues,
+// then a "bright-" and a "dark-" version of each), then "none", a real, distinct
+// color meaning "explicitly cleared, render neutral": unlike "", which means
+// "never set, inherit/auto-assign".
+var displayColorNames = append(palette.DisplayOrder(), "none")
 
 var displayColorSet = func() map[string]struct{} {
 	set := make(map[string]struct{}, len(displayColorNames))

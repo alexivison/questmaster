@@ -10,23 +10,13 @@ import (
 func TestDisplayColorOptionsIncludeTrackerColors(t *testing.T) {
 	t.Parallel()
 
-	want := []string{
-		"blue",
-		"green",
-		"yellow",
-		"magenta",
-		"cyan",
-		"red",
-		"orange",
-		"gold",
-		"lime",
-		"teal",
-		"sky",
-		"indigo",
-		"violet",
-		"pink",
-		"none",
+	want := []string{"blue", "green", "yellow", "magenta", "cyan", "red", "orange", "gold", "lime", "teal", "sky", "indigo", "violet", "pink"}
+	for _, prefix := range []string{"bright-", "dark-"} {
+		for _, hue := range want[:14] {
+			want = append(want, prefix+hue)
+		}
 	}
+	want = append(want, "none")
 	if got := DisplayColorOptions(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("DisplayColorOptions = %#v, want %#v", got, want)
 	}
@@ -37,6 +27,12 @@ func TestNormalizeDisplayColorAcceptsExtendedTrackerColors(t *testing.T) {
 
 	if got := NormalizeDisplayColor(" Violet "); got != "violet" {
 		t.Fatalf("NormalizeDisplayColor extended color = %q, want violet", got)
+	}
+	if got := NormalizeDisplayColor(" Bright-Teal "); got != "bright-teal" {
+		t.Fatalf("NormalizeDisplayColor bright color = %q, want bright-teal", got)
+	}
+	if !IsDisplayColor("dark-indigo") || IsDisplayColor("bright") || IsDisplayColor("dark-none") {
+		t.Fatal("IsDisplayColor should take a bright- or dark- version of a hue and nothing looser")
 	}
 	if got := NormalizeDisplayColor("brown"); got != DefaultDisplayColor {
 		t.Fatalf("NormalizeDisplayColor unknown = %q, want %q", got, DefaultDisplayColor)

@@ -96,11 +96,7 @@ public struct NewSessionFormModel: Equatable {
     public static let defaultAgents = ["claude", "codex", "pi"]
     public static let noColor = ""
     public static let noColorLabel = "none"
-    public static let defaultColors = [
-        noColor,
-        "blue", "green", "yellow", "magenta", "cyan", "red", "orange",
-        "gold", "lime", "teal", "sky", "indigo", "violet", "pink",
-    ]
+    public static let defaultColors = [noColor] + ThemePalette.displayColorOrder
 
     /// Leaving the model field ends its search, keeping what was typed.
     public var focusedField: NewSessionField {

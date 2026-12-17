@@ -29,6 +29,12 @@ enum RenderPreview {
             return true
         }
 
+        // RENDER_ONLY=display-colors, RENDER_SCALE=2: every display colour (base, bright, dark) on the window background.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("display-colors") == true {
+            render(displayColorSheetView(), size: displayColorSheetSize, to: "\(outputDir)/display-colors.png")
+            return true
+        }
+
         // RENDER_ONLY=pr-parity-card,pr-parity-pane,pr-parity-watcher (each file stem), RENDER_SCALE=2: the same pull requests as the Battle Report's list card, its pane and the Watcher.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("pr-parity") == true {
             let rows = pullRequestParityRows()
@@ -595,7 +601,7 @@ enum RenderPreview {
         render(plateBandsView(), size: CGSize(width: 320, height: 800), to: "\(outputDir)/plate-bands.png")
         render(trackerCursorView(), size: CGSize(width: 320, height: 260), to: "\(outputDir)/tracker-cursor.png")
         render(hoverLooksView(), size: CGSize(width: 420, height: 230), to: "\(outputDir)/hover-looks.png")
-        render(trackerColorGalleryView(), size: CGSize(width: 520, height: 500), to: "\(outputDir)/tracker-color-gallery.png")
+        render(trackerColorGalleryView(), size: CGSize(width: 520, height: 740), to: "\(outputDir)/tracker-color-gallery.png")
         render(dockTopBarView(route: .list), size: CGSize(width: 344, height: 40), to: "\(outputDir)/dock-top-bar-list.png")
         render(dockTopBarView(route: .viewer), size: CGSize(width: 344, height: 40), to: "\(outputDir)/dock-top-bar-viewer.png")
         render(artifactViewerView(lightDocument: false), size: CGSize(width: 344, height: 470), to: "\(outputDir)/artifact-viewer-dark.png")
