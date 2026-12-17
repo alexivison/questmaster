@@ -218,7 +218,7 @@ struct DashboardShownSessionTests {
         expect(look(cursor: false, shown: false).fill == nil && look(cursor: false, shown: false).outline == nil, "an ordinary row is at rest")
         expect(look(cursor: false, shown: true) == RowLook.highlighted.filled(fill), "the shown row takes the highlight fill")
         expect(look(cursor: true, shown: false) == RowLook.hovered, "the cursor is the shared hover outline alone, no fill")
-        expect(look(cursor: true, shown: true) == RowLook.shownCursor.filled(fill) && look(cursor: true, shown: true).outline == .line, "a row that is both wears both")
+        expect(look(cursor: true, shown: true) == RowLook.shownCursor.filled(fill) && look(cursor: true, shown: true).outline == .controlBorder, "a row that is both wears both")
         expect(look(cursor: true, shown: false, focused: false).fill == nil && look(cursor: true, shown: false, focused: false).outline == nil, "the cursor hides while the list does not have the keys")
         expect(look(cursor: true, shown: true, focused: false) == RowLook.highlighted.filled(fill), "the shown fill stays when it does")
         expect(look(cursor: false, shown: true, focused: false) == RowLook.highlighted.filled(fill), "even with the cursor elsewhere")

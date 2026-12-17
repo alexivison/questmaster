@@ -17,8 +17,8 @@ extension StateColor {
 public struct RowLook: Equatable, Sendable {
     /// No fill shows the list's own background.
     public let fill: StateColor?
-    /// A 1pt outline inside the row's shape. The hover look draws one (`line`), and so do a shell row's cursor looks
-    /// (`controlBorder`: `shellCursor`, and `shellSelectedCursor` over its fill); no other look does.
+    /// A 1pt outline inside the row's shape, always `controlBorder`, the app's one highlight border. The hover look draws one, and so do the
+    /// cursor looks that are an outline (`shownCursor`, `shellCursor`, and `shellSelectedCursor` over its fill); no other look does.
     public let outline: StateColor?
     public let text: StateColor
     public let meta: StateColor
@@ -26,8 +26,6 @@ public struct RowLook: Equatable, Sendable {
     public let iconBorder: StateColor
     /// Bold means selected, so only a lasting-selection row is ever bold.
     public let bold: Bool
-    /// The outline a resting row of this look shows under the pointer: `line`, but brighter on a raised surface.
-    public let hoverOutline: StateColor
 
     public init(
         fill: StateColor?,
@@ -36,8 +34,7 @@ public struct RowLook: Equatable, Sendable {
         meta: StateColor,
         icon: StateColor,
         iconBorder: StateColor,
-        bold: Bool,
-        hoverOutline: StateColor = .line
+        bold: Bool
     ) {
         self.fill = fill
         self.outline = outline
@@ -46,7 +43,6 @@ public struct RowLook: Equatable, Sendable {
         self.icon = icon
         self.iconBorder = iconBorder
         self.bold = bold
-        self.hoverOutline = hoverOutline
     }
 
     public static let rest = RowLook(fill: nil, outline: nil, text: .textBody, meta: .textMeta, icon: .textMeta, iconBorder: .line, bold: false)
@@ -57,31 +53,32 @@ public struct RowLook: Equatable, Sendable {
     public static let highlightedUnfocused = RowLook(
         fill: .item, outline: nil, text: .textBody, meta: .textMeta, icon: .textBody, iconBorder: .controlBorder, bold: false
     )
-    /// Under the pointer: a 1pt `line` outline and no fill, text and icon as at rest. Every other lit look is filled, so
-    /// the row the keys picked never reads like the row under the pointer.
-    public static let hovered = RowLook(fill: nil, outline: .line, text: .textBody, meta: .textMeta, icon: .textMeta, iconBorder: .line, bold: false)
+    /// Under the pointer: a 1pt `controlBorder` outline and no fill, text and icon as at rest. The keyboard cursor that is an outline draws the same
+    /// outline (decided 2026-12-17, the user: "the highlight border should be brighter ... Check the app for which color is used for highlight, and we
+    /// shall use the same for ALL"), so hover and cursor read as one highlight.
+    public static let hovered = RowLook(fill: nil, outline: .controlBorder, text: .textBody, meta: .textMeta, icon: .textMeta, iconBorder: .line, bold: false)
     public static let selected = RowLook(
         fill: .item, outline: nil, text: .textSelected, meta: .textMetaHighlighted, icon: .textSelected, iconBorder: .controlBorder, bold: true
     )
 
-    /// The Battle Report's row that is both the cursor and the session the pane shows: the shown row's `item` fill with the cursor's `line`
+    /// The Battle Report's row that is both the cursor and the session the pane shows: the shown row's `item` fill with the cursor's `controlBorder`
     /// outline (`hovered`) on top. The two marks are the two roles, so a row in both wears both.
     public static let shownCursor = RowLook(
-        fill: .item, outline: .line, text: .textSelected, meta: .textMetaHighlighted, icon: .textSelected, iconBorder: .controlBorder, bold: false
+        fill: .item, outline: .controlBorder, text: .textSelected, meta: .textMetaHighlighted, icon: .textSelected, iconBorder: .controlBorder, bold: false
     )
 
     /// A row on a raised surface (the Worker Log filter's dropdown, drawn in `item`): at rest, as `rest`.
     public static let raisedRest = RowLook(
-        fill: nil, outline: nil, text: .textBody, meta: .textMeta, icon: .textMeta, iconBorder: .line, bold: false, hoverOutline: .controlBorder
+        fill: nil, outline: nil, text: .textBody, meta: .textMeta, icon: .textMeta, iconBorder: .line, bold: false
     )
     /// The cursor on a raised surface: `item` would vanish there, so the fill steps up to `line`. Text as in `highlighted`.
     public static let raisedHighlighted = RowLook(
-        fill: .line, outline: nil, text: .textSelected, meta: .textMetaHighlighted, icon: .textSelected, iconBorder: .controlBorder, bold: false, hoverOutline: .controlBorder
+        fill: .line, outline: nil, text: .textSelected, meta: .textMetaHighlighted, icon: .textSelected, iconBorder: .controlBorder, bold: false
     )
 
     /// The same look with its icon warning, in every state.
     public var warned: RowLook {
-        RowLook(fill: fill, outline: outline, text: text, meta: meta, icon: .warn, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline)
+        RowLook(fill: fill, outline: outline, text: text, meta: meta, icon: .warn, iconBorder: iconBorder, bold: bold)
     }
 
     /// The same look for a row whose file is missing: its icon warns in every state.
@@ -89,7 +86,7 @@ public struct RowLook: Equatable, Sendable {
 
     /// The same look for a row whose data is out of date: its text and icon drop to the meta step.
     public var dimmed: RowLook {
-        RowLook(fill: fill, outline: outline, text: meta, meta: meta, icon: meta, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline)
+        RowLook(fill: fill, outline: outline, text: meta, meta: meta, icon: meta, iconBorder: iconBorder, bold: bold)
     }
 
     /// A pick-to-open row (artifacts, dropdowns, filter suggestions): picking it opens it, so it is never selected.
@@ -117,17 +114,17 @@ public struct RowLook: Equatable, Sendable {
 
     /// The same look wearing `fill`, in place of its own.
     public func filled(_ fill: StateColor) -> RowLook {
-        RowLook(fill: fill, outline: outline, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline)
+        RowLook(fill: fill, outline: outline, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold)
     }
 
-    /// This look with the pointer over the row: an unfilled, unoutlined (resting) row gains its hover outline (`line`, or
-    /// `controlBorder` on a raised surface), with no fill, and keeps its own colours, a missing file's warning icon included; a
+    /// This look with the pointer over the row: an unfilled, unoutlined (resting) row gains the hover outline (`controlBorder`), with no fill,
+    /// and keeps its own colours, a missing file's warning icon included; a
     /// highlighted, selected or already outlined one (a shell's cursor) keeps its look.
     public func underPointer(_ pointerOver: Bool) -> RowLook {
         guard pointerOver, fill == nil, outline == nil else {
             return self
         }
-        return RowLook(fill: nil, outline: hoverOutline, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline)
+        return RowLook(fill: nil, outline: .controlBorder, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold)
     }
 
     /// The artifact, quest and project cards keep their fill and border at rest. Hover only lifts the border;
@@ -136,8 +133,7 @@ public struct RowLook: Equatable, Sendable {
         RowLook(
             fill: .item,
             outline: outline != nil || fill != nil || underPointer ? .controlBorder : .line,
-            text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold,
-            hoverOutline: .controlBorder
+            text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold
         )
     }
 }
@@ -249,7 +245,7 @@ public struct ActionBarButtonLook: Equatable, Sendable {
     public static func of(active: Bool, on: Bool, hovered: Bool) -> ActionBarButtonLook {
         guard active || on else {
             return ActionBarButtonLook(
-                fill: .well, border: hovered ? .line : .lineSoftSubtle, icon: hovered ? .textSelected : .textMeta, filled: false, on: .off
+                fill: .well, border: hovered ? .controlBorder : .lineSoftSubtle, icon: hovered ? .textSelected : .textMeta, filled: false, on: .off
             )
         }
         return ActionBarButtonLook(

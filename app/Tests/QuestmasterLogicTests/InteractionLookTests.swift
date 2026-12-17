@@ -58,7 +58,7 @@ struct InteractionLookTests {
         let recessed = button(false, false, false), raised = button(true, false, false), on = button(false, true, false)
         expect(recessed.fill == .well && recessed.border == .lineSoftSubtle && recessed.icon == .textMeta && !recessed.filled, "a resting action-bar button is a recessed well with a soft border and a meta line glyph")
         expect(raised.fill == .item && raised.border == .line && raised.icon == .textSelected && raised.filled, "an active action-bar button (its panel shows) is raised, with the filled glyph in selected text")
-        expect(button(false, false, true).icon == .textSelected && button(false, false, true).border == .line && button(false, false, true).fill == .well, "the pointer lights a recessed button's icon and lifts its border one step")
+        expect(button(false, false, true).icon == .textSelected && button(false, false, true).border == .controlBorder && button(false, false, true).fill == .well, "the pointer lights a recessed button's icon and takes the one hover border")
         expect(button(true, false, true).border == .controlBorder && button(true, false, true).icon == .textSelected && button(true, false, true).fill == .item, "the pointer lifts a raised button's border one step and keeps its fill and icon")
         expect(on.fill == .item && on.border == .line && on.icon == .accent && on.filled, "a toggle that is on is raised, with the one gold icon")
         expect(button(true, true, false).icon == .accent, "an on toggle keeps its gold icon while its panel shows")
@@ -80,14 +80,15 @@ struct InteractionLookTests {
     /// selection; the plate's hover band apart from the cursor's and the recolour hint's.
     private static func hoverNeverEqualsAnotherState() {
         // Not by the icon, which some rows lack: by the outline against rest, and by the fill against every lit look.
-        expect(RowLook.hovered.outline == .line && RowLook.rest.outline == nil, "hover adds an outline to the resting row")
+        expect(RowLook.hovered.outline == .controlBorder && RowLook.rest.outline == nil, "hover adds an outline to the resting row")
         for lit in [RowLook.highlighted, .highlightedUnfocused, .selected] {
             expect(lit.fill == .item && lit.outline == nil, "\(lit) should be filled, without the hover outline")
             expect(RowLook.hovered.fill == nil, "a hovered row should have no fill, unlike \(lit)")
         }
-        // A shell's cursor is an outline too, so it reads apart from the hover's by the outline's colour, a step brighter; the
-        // viewed shell under it is the only look with both.
-        expect(RowLook.shellCursor.outline == .controlBorder && RowLook.shellCursor.outline != RowLook.hovered.outline, "the shell cursor's outline differs from the hover's")
+        // A shell's cursor is an outline too, in the same colour as the hover's (the one highlight border, 2026-12-17); the
+        // viewed shell under it is the only look with both a fill and an outline.
+        expect(RowLook.shellCursor.outline == .controlBorder && RowLook.shellCursor.outline == RowLook.hovered.outline, "the shell cursor's outline is the hover's")
+        expect(RowLook.shownCursor.outline == RowLook.hovered.outline, "the Battle Report's shown cursor wears the hover outline")
         expect(RowLook.shellCursor.fill == nil && RowLook.shellSelectedCursor.fill == .item && RowLook.shellSelectedCursor.outline == .controlBorder, "only the viewed shell under the cursor is filled and outlined")
         let bands = [
             PlateBand.color(showsCursor: true, pointerOver: false, recoloring: false),
@@ -146,7 +147,7 @@ struct InteractionLookTests {
         for look in [RowLook.highlighted, .highlightedUnfocused, .selected, .shellCursor, .shellSelectedCursor] {
             expect(look.underPointer(true) == look, "the pointer should leave \(look) as it is")
         }
-        expect(RowLook.hovered.fill == nil && RowLook.hovered.outline == .line && !RowLook.hovered.bold, "the hover look is a line outline, no fill")
+        expect(RowLook.hovered.fill == nil && RowLook.hovered.outline == .controlBorder && !RowLook.hovered.bold, "the hover look is a controlBorder outline, no fill")
         expect(RowLook.hovered.text == RowLook.rest.text && RowLook.hovered.meta == RowLook.rest.meta && RowLook.hovered.icon == RowLook.rest.icon,
                "the hover look keeps the resting text and icon")
     }
@@ -164,7 +165,7 @@ struct InteractionLookTests {
         expect(RowLook.raisedHighlighted.underPointer(true) == .raisedHighlighted, "the pointer leaves the raised cursor as it is")
         expect(RowLook.raisedRest.text == RowLook.rest.text && RowLook.raisedHighlighted.text == RowLook.highlighted.text, "raised rows keep the text steps")
         expect(!RowLook.raisedRest.bold && !RowLook.raisedHighlighted.bold, "raised rows are never bold")
-        expect(RowLook.rest.hoverOutline == .line && RowLook.hovered.outline == .line, "the other rows keep the line hover outline")
+        expect(RowLook.rest.underPointer(true).outline == RowLook.raisedRest.underPointer(true).outline, "every surface shares the one hover outline")
         expect(RowLook.raisedRest.missingFile.underPointer(true).outline == .controlBorder, "a look's hover outline survives the missing-file variant")
     }
 

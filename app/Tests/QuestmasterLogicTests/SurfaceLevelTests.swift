@@ -72,8 +72,8 @@ struct SurfaceLevelTests {
             }
         }
         // Its outline is the shared one at every level: nothing lifts it.
-        expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true).outline == .line, "the cursor's outline is the shared `line`")
-        expect(DashboardLook.row(isCursor: false, isShown: false, areaFocused: true).underPointer(true).outline == .line, "so is the pointer's")
+        expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true).outline == .controlBorder, "the cursor's outline is the shared `controlBorder`")
+        expect(DashboardLook.row(isCursor: false, isShown: false, areaFocused: true).underPointer(true).outline == .controlBorder, "so is the pointer's")
         expect(DashboardLook.groupSurface(isLit: true) == .onPanel && DashboardLook.groupSurface(isLit: false) == .onWindow, "a card is on the panel while lit, else on the window")
         // Content on a highlighted row stands on the fill's rung, whatever its card.
         for lit in [false, true] {

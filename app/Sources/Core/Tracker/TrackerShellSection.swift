@@ -63,7 +63,7 @@ public enum TrackerShellSection {
 /// How a shell row looks (Shell Session.svg's four states): a simple list row, a step quieter than a plate at rest. The
 /// viewed shell is the row's lasting selection: filled and bold. The tracker's cursor, while the tracker has the keys, is
 /// an outline with no fill, so a cursor row beside a filled row stays apart in a gapless stack; on the viewed shell it adds
-/// the outline to the fill. The pointer adds the thinner hover outline to a resting row only (`RowLook.underPointer`).
+/// the outline to the fill. The pointer adds the same outline to a resting row only (`RowLook.underPointer`).
 public enum ShellRowStyle {
     /// The look of a row from its state: rest; the cursor alone (`shellCursor`, outlined); the viewed shell (`selected`,
     /// filled and bold); the viewed shell under the cursor (`shellSelectedCursor`, both). Only the viewed shell is bold,

@@ -78,7 +78,7 @@ struct TrackerShellSectionTests {
         let cursor = RowLook.shellCursor
         expect(cursor.fill == nil && cursor.outline == .controlBorder && !cursor.bold, "the cursor alone is a controlBorder outline, no fill, regular weight")
         expect(cursor.text == rest.text && cursor.icon == rest.icon && cursor.meta == rest.meta, "its text and glyph are as at rest")
-        expect(cursor.outline != RowLook.hovered.outline, "the cursor's outline is a step above the hover's, so the two never read alike")
+        expect(cursor.outline == RowLook.hovered.outline, "the cursor's outline is the hover's: one highlight border")
         expect(cursor.underPointer(true) == cursor, "the pointer leaves the cursor's outline as it is")
 
         // The viewed shell, alone and under the cursor: filled, bold, textSelected; the cursor adds the outline.

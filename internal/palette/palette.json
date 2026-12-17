@@ -16,7 +16,7 @@
     {
       "name": "line",
       "hex": "#474f59",
-      "description": "Outlines at rest, every divider inside a row, and a raised action-bar button's border."
+      "description": "Outlines at rest, every divider inside a row, and a raised action-bar button's border at rest. Never a hover or cursor mark: that is `controlBorder`."
     },
     {
       "name": "lineStrong",
@@ -46,7 +46,7 @@
     {
       "name": "controlBorder",
       "hex": "#768390",
-      "description": "A highlighted or selected outline, a focused field's border, and a raised action-bar button's border under the pointer."
+      "description": "The one highlight border: every hover and cursor outline, a selected or highlighted outline, a focused field's border, and an action-bar button's border under the pointer."
     },
     {
       "name": "textMeta",
