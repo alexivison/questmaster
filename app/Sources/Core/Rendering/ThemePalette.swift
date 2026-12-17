@@ -107,7 +107,7 @@ public enum ThemePalette {
 public enum StateColor: UInt32, CaseIterable, Sendable {
     /// Panel and dock frames at rest, and an inactive action-bar button's border.
     case lineSoftSubtle = 0x3a414a
-    /// Outlines at rest, every divider inside a row, and a raised action-bar button's border.
+    /// Outlines at rest, every divider inside a row, and a raised action-bar button's border at rest. Never a hover or cursor mark: that is `controlBorder`.
     case line = 0x474f59
     /// A surface-ladder grey between `line` and `controlBorder`, for a dot on the Battle Report's lit card. Not a resting colour: `SurfaceLevel` picks it.
     case lineStrong = 0x4f5863
@@ -119,7 +119,7 @@ public enum StateColor: UInt32, CaseIterable, Sendable {
     case item = 0x30363e
     /// An inactive action-bar button's recessed fill, and the slits between health pips: the window colour, a step darker than the bar.
     case well = 0x1c2128
-    /// A highlighted or selected outline, a focused field's border, and a raised action-bar button's border under the pointer.
+    /// The one highlight border: every hover and cursor outline, a selected or highlighted outline, a focused field's border, and an action-bar button's border under the pointer.
     case controlBorder = 0x768390
     /// Meta text at rest (dates, projects, placeholders, hints). The terminal theme's white (ANSI 7).
     case textMeta = 0x8d9aa8

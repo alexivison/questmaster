@@ -108,7 +108,7 @@ public enum DashboardLook {
     public static let highlightFill = StateColor.lineSoftSubtle
 
     /// The row's look. Two roles, two marks: the row the pane shows takes the highlight fill (the lasting selection, kept while the keys are elsewhere), and the
-    /// cursor, while the sessions list has the keys, takes the standard 1pt `line` outline with no fill (`RowLook.hovered`). A row in both wears both
+    /// cursor, while the sessions list has the keys, takes the standard 1pt `controlBorder` outline with no fill (`RowLook.hovered`). A row in both wears both
     /// (`RowLook.shownCursor`). The pointer's outline is `underPointer`'s, on a row with no mark of its own.
     public static func row(isCursor: Bool, isShown: Bool, areaFocused: Bool) -> RowLook {
         let cursor = PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused)
@@ -121,7 +121,7 @@ public enum DashboardLook {
     }
 
     /// An item of the detail pane (a pull request, an artifact, the `+N`, the Log, the message field): the pane's cursor is the list's cursor outline
-    /// (`hovered`, the 1pt `line` outline and no fill) while the pane has the keys, and the item rests otherwise. The pointer's hover is its own look.
+    /// (`hovered`, the 1pt `controlBorder` outline and no fill) while the pane has the keys, and the item rests otherwise. The pointer's hover is its own look.
     public static func paneItem(isCursor: Bool, areaFocused: Bool) -> RowLook {
         PlateBand.showsCursor(highlighted: isCursor, areaFocused: areaFocused) ? .hovered : .rest
     }

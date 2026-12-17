@@ -11,7 +11,7 @@ import WebKit
 /// each row's header draws its own pull requests as count chips (`DashboardPullRequestChipsView`) before the Item Section or the bar. A row is a frame, its
 /// content and its padding, and draws nothing outside it: the group places it (a worker's frame stands `workerInset` in from the card's edges) and draws the
 /// panel under it. The row draws the same whether or not its group is selected. A click selects the row at once and a double click jumps to the
-/// session. The row is one stop of the cursor: a worker's row is outlined (the standard `line` outline, no fill) when it has the cursor, only while the
+/// session. The row is one stop of the cursor: a worker's row is outlined (the standard `controlBorder` outline, no fill) when it has the cursor, only while the
 /// list has the keys, and the shown row wears the highlight fill, which stays while the keys are elsewhere. The pointer shows the outline alone on the row under it and moves no cursor. A master's row has no outline:
 /// it wraps its whole card.
 struct DashboardRowView: View, Equatable {
