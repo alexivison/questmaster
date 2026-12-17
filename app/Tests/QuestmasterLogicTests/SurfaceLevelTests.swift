@@ -6,7 +6,7 @@ struct SurfaceLevelTests {
         theLadderRisesFromTheWindowToTheTopBorder()
         contentStepsUpWithItsSurface()
         aFillRaisesTheSurfaceItIsDrawnOn()
-        theHighlightIsOneFillOnEveryCardAndNoOutlineLifts()
+        theShownRowWearsTheFillAndHoverAndCursorOnlyTheOutline()
         print("SurfaceLevelTests: all tests passed")
     }
 
@@ -57,15 +57,19 @@ struct SurfaceLevelTests {
         expect(SurfaceLevel(rungs: -3) == .onWindow, "a level is never below the window")
     }
 
-    private static func theHighlightIsOneFillOnEveryCardAndNoOutlineLifts() {
+    private static func theShownRowWearsTheFillAndHoverAndCursorOnlyTheOutline() {
         let fill = DashboardLook.highlightFill
-        // The highlight is a fill, one colour on the window and on a lit card, not stepped by the surface.
+        // The shown row's highlight is a fill, one colour on the window and on a lit card, not stepped by the surface.
         expect(fill.rawValue == SurfaceRung.lineSoftSubtle.hex, "the highlight is the rung above `item`")
         for lit in [false, true] {
             let level = DashboardLook.groupSurface(isLit: lit)
             expect(DashboardLook.row(isCursor: false, isShown: true, areaFocused: true).fill == fill, "the shown row wears the one fill (lit: \(lit), level \(level.rungs))")
-            expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true).fill == fill, "so does the cursor row (lit: \(lit))")
-            expect(DashboardLook.row(isCursor: false, isShown: false, areaFocused: true).underPointer(true).fill == fill, "and the row under the pointer (lit: \(lit))")
+            expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true).fill == nil, "the cursor row wears no fill (lit: \(lit))")
+            expect(DashboardLook.row(isCursor: false, isShown: false, areaFocused: true).underPointer(true).fill == nil, "nor does the row under the pointer (lit: \(lit))")
+            expect(DashboardLook.row(isCursor: true, isShown: true, areaFocused: true).fill == fill, "a shown row under the cursor keeps the fill (lit: \(lit))")
+            for look in [DashboardLook.row(isCursor: true, isShown: false, areaFocused: true), DashboardLook.row(isCursor: false, isShown: false, areaFocused: true).underPointer(true)] {
+                expect(DashboardLook.rowSurface(group: DashboardLook.groupSurface(isLit: lit), look: look) == DashboardLook.groupSurface(isLit: lit), "a cursor or hovered row's content stays on its card's surface (lit: \(lit))")
+            }
         }
         // Its outline is the shared one at every level: nothing lifts it.
         expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true).outline == .line, "the cursor's outline is the shared `line`")

@@ -1145,17 +1145,17 @@ struct DashboardTests {
 
     private static func cursorAndHoverLooks() {
         let fill = DashboardLook.highlightFill
-        expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true) == RowLook.hovered.filled(fill), "the cursor row is the hover outline over the highlight fill while the list has the keys")
-        expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: false) == RowLook.rest.hoverFilled(fill), "it hides when the keys leave, like every pure cursor")
-        expect(DashboardLook.row(isCursor: false, isShown: false, areaFocused: true) == RowLook.rest.hoverFilled(fill), "no other row is lit")
+        expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true) == RowLook.hovered, "the cursor row is the hover outline alone, no fill, while the list has the keys")
+        expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: false) == RowLook.rest, "it hides when the keys leave, like every pure cursor")
+        expect(DashboardLook.row(isCursor: false, isShown: false, areaFocused: true) == RowLook.rest, "no other row is lit")
         expect(DashboardLook.row(isCursor: false, isShown: true, areaFocused: false) == RowLook.highlighted.filled(fill), "the shown row keeps its fill whichever area has the keys")
         expect(DashboardLook.groupIsLit(containsShown: true, modalDrawn: false), "the group of the session the pane shows takes the panel, whichever area has the keys")
         expect(!DashboardLook.groupIsLit(containsShown: false, modalDrawn: false), "and no other group does")
         expect(!DashboardLook.groupIsLit(containsShown: true, modalDrawn: true), "a modal over the page takes the panel with the keys")
         let hovered = DashboardLook.row(isCursor: false, isShown: false, areaFocused: true).underPointer(true)
-        expect(hovered.outline == RowLook.hovered.outline && hovered.fill == fill, "the pointer is the standard hover outline and the one highlight fill on a resting row")
-        expect(hovered.fill == DashboardLook.row(isCursor: true, isShown: false, areaFocused: true).fill, "hover and cursor wear the same fill")
-        expect(hovered.fill == DashboardLook.row(isCursor: false, isShown: true, areaFocused: true).fill, "and the shown row's is that fill too")
+        expect(hovered == RowLook.hovered, "the pointer is the standard hover outline and no fill on a resting row")
+        expect(hovered == DashboardLook.row(isCursor: true, isShown: false, areaFocused: true), "hover and cursor wear the same look: the outline alone")
+        expect(DashboardLook.row(isCursor: false, isShown: true, areaFocused: true).fill == fill, "only the shown row wears the highlight fill")
         expect(DashboardLook.row(isCursor: true, isShown: true, areaFocused: true).underPointer(true) == RowLook.shownCursor.filled(fill), "a hovered row that is both keeps its look")
         expect(DashboardLook.masterRow(highlighted: true).fill == fill && DashboardLook.masterRow(highlighted: true).outline == nil, "a master's frame wears only the highlight fill; its outline wraps the card")
         expect(DashboardLook.masterRow(highlighted: false) == .rest, "an unhighlighted master's frame draws nothing")

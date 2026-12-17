@@ -28,8 +28,6 @@ public struct RowLook: Equatable, Sendable {
     public let bold: Bool
     /// The outline a resting row of this look shows under the pointer: `line`, but brighter on a raised surface.
     public let hoverOutline: StateColor
-    /// The fill a resting row of this look shows under the pointer, with its hover outline; nil for none (the standard hover is an outline alone).
-    public let hoverFill: StateColor?
 
     public init(
         fill: StateColor?,
@@ -39,8 +37,7 @@ public struct RowLook: Equatable, Sendable {
         icon: StateColor,
         iconBorder: StateColor,
         bold: Bool,
-        hoverOutline: StateColor = .line,
-        hoverFill: StateColor? = nil
+        hoverOutline: StateColor = .line
     ) {
         self.fill = fill
         self.outline = outline
@@ -50,7 +47,6 @@ public struct RowLook: Equatable, Sendable {
         self.iconBorder = iconBorder
         self.bold = bold
         self.hoverOutline = hoverOutline
-        self.hoverFill = hoverFill
     }
 
     public static let rest = RowLook(fill: nil, outline: nil, text: .textBody, meta: .textMeta, icon: .textMeta, iconBorder: .line, bold: false)
@@ -85,7 +81,7 @@ public struct RowLook: Equatable, Sendable {
 
     /// The same look with its icon warning, in every state.
     public var warned: RowLook {
-        RowLook(fill: fill, outline: outline, text: text, meta: meta, icon: .warn, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline, hoverFill: hoverFill)
+        RowLook(fill: fill, outline: outline, text: text, meta: meta, icon: .warn, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline)
     }
 
     /// The same look for a row whose file is missing: its icon warns in every state.
@@ -93,7 +89,7 @@ public struct RowLook: Equatable, Sendable {
 
     /// The same look for a row whose data is out of date: its text and icon drop to the meta step.
     public var dimmed: RowLook {
-        RowLook(fill: fill, outline: outline, text: meta, meta: meta, icon: meta, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline, hoverFill: hoverFill)
+        RowLook(fill: fill, outline: outline, text: meta, meta: meta, icon: meta, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline)
     }
 
     /// A pick-to-open row (artifacts, dropdowns, filter suggestions): picking it opens it, so it is never selected.
@@ -121,22 +117,17 @@ public struct RowLook: Equatable, Sendable {
 
     /// The same look wearing `fill`, in place of its own.
     public func filled(_ fill: StateColor) -> RowLook {
-        RowLook(fill: fill, outline: outline, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline, hoverFill: hoverFill)
-    }
-
-    /// The same look that takes `fill` under the pointer, with its hover outline.
-    public func hoverFilled(_ fill: StateColor) -> RowLook {
-        RowLook(fill: self.fill, outline: outline, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline, hoverFill: fill)
+        RowLook(fill: fill, outline: outline, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline)
     }
 
     /// This look with the pointer over the row: an unfilled, unoutlined (resting) row gains its hover outline (`line`, or
-    /// `controlBorder` on a raised surface), and its `hoverFill` if it has one, and keeps its own colours, a missing file's warning icon included; a
+    /// `controlBorder` on a raised surface), with no fill, and keeps its own colours, a missing file's warning icon included; a
     /// highlighted, selected or already outlined one (a shell's cursor) keeps its look.
     public func underPointer(_ pointerOver: Bool) -> RowLook {
         guard pointerOver, fill == nil, outline == nil else {
             return self
         }
-        return RowLook(fill: hoverFill, outline: hoverOutline, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline, hoverFill: hoverFill)
+        return RowLook(fill: nil, outline: hoverOutline, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold, hoverOutline: hoverOutline)
     }
 
     /// The artifact, quest and project cards keep their fill and border at rest. Hover only lifts the border;
