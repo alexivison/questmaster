@@ -14837,16 +14837,18 @@ enum LogicSelfTests {
         let bottom = { documentView.frame.height - scrollView.contentView.bounds.height }
         try expect(waitUntil { documentView.frame.height > scrollView.contentView.bounds.height }, "the entries should overflow the Log")
         try expect(waitUntil { abs(origin() - bottom()) < 1 }, "the Log should open at its bottom, got \(origin()) of \(bottom())")
+        let openHeight = documentView.frame.height
 
         hosting.rootView = log("thinking, replaced by a longer one\nwith a second line\nand a third")
-        try expect(waitUntil { abs(origin() - bottom()) < 1 && documentView.frame.height > 1400 }, "a longer live entry keeps the Log at its bottom")
+        try expect(waitUntil { abs(origin() - bottom()) < 1 && documentView.frame.height > openHeight + 20 }, "a longer live entry keeps the Log at its bottom")
+        let grownHeight = documentView.frame.height
 
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: 300))
         scrollView.reflectScrolledClipView(scrollView.contentView)
         follower.sync(scrollView)
         try expect(!follower.isFollowing, "scrolling up should stop following")
         hosting.rootView = log("thinking, replaced again by a much longer one\nwith more\nand more\nlines\nstill")
-        try expect(waitUntil { documentView.frame.height > 1430 }, "the live entry should have grown")
+        try expect(waitUntil { documentView.frame.height > grownHeight + 20 }, "the live entry should have grown")
         try expect(abs(origin() - 300) < 1, "a replaced live entry must not move a user who scrolled up, got \(origin())")
 
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: bottom()))
