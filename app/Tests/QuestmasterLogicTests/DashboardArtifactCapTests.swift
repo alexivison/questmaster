@@ -152,7 +152,7 @@ struct DashboardArtifactCapTests {
             let artifacts = (0..<count).map { ArtifactReference(kind: "markdown", path: "/tmp/a\($0).md", label: "a\($0)", sessionID: "m1", projectID: "p1", addedAt: String(format: "2026-12-%02dT09:00:00Z", $0 + 1)) }
             let master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working", artifacts: artifacts)
             let rows = [master] + (0..<workers).map { TrackerSession(id: "w\($0)", title: "w\($0)", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1") }
-            return DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: rows)], pullRequests: [], workerLines: [:]).heightSignature
+            return DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: rows)], pullRequests: [], workerLines: [:]).heightSignature()
         }
         // No workers (and no pull requests here): the grid takes eight cells.
         expect(signature(workers: 0, artifacts: 7) != signature(workers: 0, artifacts: 8), "an eighth artifact adds a cell")

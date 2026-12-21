@@ -24,6 +24,8 @@ struct DashboardGroupView: View, Equatable {
     let groupLit: Bool
     let areaFocused: Bool
     let listWidth: CGFloat
+    /// The kinds of content the card draws (`DashboardCardContent`): a hidden kind lays the card out as if the group had none.
+    var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
     /// The pointer drawn over a row, for the renders.
     var hoveredRow: String?
     /// The empty gap above the card when it opens a group after the first (`DashboardLayout.groupGap`).
@@ -61,12 +63,15 @@ struct DashboardGroupView: View, Equatable {
             && lhs.groupLit == rhs.groupLit
             && lhs.areaFocused == rhs.areaFocused
             && lhs.listWidth == rhs.listWidth
+            && lhs.cardContent == rhs.cardContent
             && lhs.hoveredRow == rhs.hoveredRow
             && lhs.topGap == rhs.topGap
     }
 
     var body: some View {
-        let columns = DashboardGroupColumns(group: group, columnShown: DashboardPageGeometry.groupColumnShown(listWidth: Double(listWidth)))
+        let columns = DashboardGroupColumns(
+            group: group, columnShown: DashboardPageGeometry.groupColumnShown(listWidth: Double(listWidth)), shown: cardContent
+        )
         let entries = group.entries
         VStack(alignment: .leading, spacing: 0) {
             rowView(entries[0], columns: columns, flushBottom: !columns.hasLower)
@@ -101,6 +106,7 @@ struct DashboardGroupView: View, Equatable {
             isShown: entry.id == shownRow,
             areaFocused: areaFocused,
             listWidth: listWidth,
+            cardContent: cardContent,
             flushBottom: flushBottom,
             surface: surface,
             previewHovered: entry.id == hoveredRow,
