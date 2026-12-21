@@ -25,6 +25,12 @@ struct DashboardRowView: View, Equatable {
     let listWidth: CGFloat
     /// The kinds of content the list's cards draw: with pull requests hidden, a narrow list's count chips go too (`DashboardGroupColumns.showsPullRequestChips`).
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
+    /// The form of the row's card (`DashboardCardForm`): a collapsed card's worker is an item, and its master's message takes six lines, with the group's right column beside it (`side`).
+    var form: DashboardCardForm = .expanded
+    /// The group's right column, which a collapsed card's master draws beside its message (an empty column keeps its room, `DashboardGroupColumns.masterReservesColumnRoom`); nil on every other row.
+    var side: DashboardGroupSide?
+    /// A collapsed card's item's text column width: the card's widest `model • effort` line (`DashboardCollapsedItems.textWidth`).
+    var itemTextWidth = CGFloat(DashboardCollapsedItems.textFloor)
     /// A lone master has nothing under it, so its frame's bottom corners are the card's.
     let flushBottom: Bool
     /// The surface the row's card draws on (`DashboardLook.groupSurface`): the fills of the row's pieces take their greys from it, so they keep their step above the lit
@@ -46,6 +52,9 @@ struct DashboardRowView: View, Equatable {
             && lhs.areaFocused == rhs.areaFocused
             && lhs.listWidth == rhs.listWidth
             && lhs.cardContent == rhs.cardContent
+            && lhs.form == rhs.form
+            && lhs.side == rhs.side
+            && lhs.itemTextWidth == rhs.itemTextWidth
             && lhs.flushBottom == rhs.flushBottom
             && lhs.surface == rhs.surface
             && lhs.previewHovered == rhs.previewHovered
@@ -55,6 +64,8 @@ struct DashboardRowView: View, Equatable {
     /// What the row draws. The views below read this alone, never the session, so a field that is not in it cannot be drawn.
     private var drawn: DashboardRow.Drawn { row.drawn }
     private var isMaster: Bool { row.kind == .master }
+    /// A worker of a collapsed card: a compact item, with no header line and no log lines.
+    private var isItem: Bool { form.isCollapsed && !isMaster }
     private var title: String { drawn.displayTitle }
     private var status: TrackerStatusStyle { drawn.statusStyle }
     private var projectColor: Color { drawn.barColor.swiftUI }
@@ -82,7 +93,7 @@ struct DashboardRowView: View, Equatable {
         let _ = { Self.bodyEvaluations += 1 }()
         #endif
         content
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(maxWidth: isItem ? nil : .infinity, alignment: .topLeading)
             .background {
                 if let scroller {
                     DashboardRowProbe(rowID: row.id, scroller: scroller)
@@ -114,23 +125,41 @@ struct DashboardRowView: View, Equatable {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: isMaster ? DashboardLayout.masterHeaderToBody : DashboardLayout.workerHeaderToBody) {
-            header
+        rowContent
+            // The row's content stands on its own fill when it has one (the shown row's highlight fill), else on the card's surface: a cursor or pointer outline brings none.
+            .environment(\.surfaceLevel, contentSurface)
+            .frame(maxWidth: isItem ? nil : .infinity, alignment: .topLeading)
+            .padding(isItem ? DashboardLayout.itemPadding : DashboardLayout.rowPadding)
+            // The click target is the row's own frame, its content and padding, under its content, and it carries the row's look and hover too: the
+            // cursor's fill and the hover outline are the frame itself, so they never reach a neighbour. The content over it takes no hits, so nothing
+            // in front hides it.
+            .background { clickTarget }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(title), \(row.status.label)")
+            .accessibilityHint("Select session; open it with a double click")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    @ViewBuilder
+    private var rowContent: some View {
+        if isItem {
+            itemBody
                 .allowsHitTesting(false)
-            bodyLine
+        } else {
+            VStack(alignment: .leading, spacing: isMaster ? DashboardLayout.masterHeaderToBody : DashboardLayout.workerHeaderToBody) {
+                header
+                    .allowsHitTesting(false)
+                if let side {
+                    // A collapsed card's master: the group's right column stands beside the message, taking its own clicks.
+                    HStack(alignment: .top, spacing: DashboardLayout.groupColumnGap) {
+                        bodyLine
+                        DashboardGroupRightColumn(side: side)
+                    }
+                } else {
+                    bodyLine
+                }
+            }
         }
-        // The row's content stands on its own fill when it has one (the shown row's highlight fill), else on the card's surface: a cursor or pointer outline brings none.
-        .environment(\.surfaceLevel, contentSurface)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(DashboardLayout.rowPadding)
-        // The click target is the row's own frame, its content and padding, under its content, and it carries the row's look and hover too: the
-        // cursor's fill and the hover outline are the frame itself, so they never reach a neighbour. The content over it takes no hits, so nothing
-        // in front hides it.
-        .background { clickTarget }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(title), \(row.status.label)")
-        .accessibilityHint("Select session; open it with a double click")
-        .accessibilityAddTraits(.isButton)
     }
 
     /// The first click selects at once; the second click of a double click jumps. The two gestures run together, so selecting does not wait
@@ -231,6 +260,51 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
+    // MARK: - Collapsed item
+
+    /// A collapsed card's worker (the design `Collapsed Dashboard List Item`): the portrait with its ring and badge, and after it a column of three lines: the title with the turn's time,
+    /// the health bar, and `model • effort`. The column is as tall as the portrait, as wide as the card's widest runtime line, and the log lines are not drawn.
+    private var itemBody: some View {
+        HStack(alignment: .top, spacing: DashboardLayout.itemPortraitToText) {
+            TrackerPortraitOnly(
+                portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: false, barColor: barColor, diameter: DashboardLayout.workerPortraitDiameter
+            )
+            .frame(width: DashboardLayout.workerPortraitDiameter, alignment: .top)
+            VStack(alignment: .leading, spacing: 0) {
+                itemTitleRow
+                    .offset(y: DashboardLayout.svgItemTitleNudge)
+                    .frame(height: DashboardLayout.svgItemTitleRowHeight, alignment: .top)
+                DashboardHeaderHealthBar(score: drawn.healthScore, width: itemTextWidth)
+                DashboardItemRuntimeLine(parts: row.runtime)
+                    .offset(y: DashboardLayout.svgItemRuntimeNudge)
+                    .frame(height: DashboardLayout.svgItemRuntimeRowHeight, alignment: .top)
+            }
+            .frame(width: itemTextWidth, alignment: .leading)
+        }
+    }
+
+    /// The title in the body grey (cut at its tail) and, 10 after it, the turn's time while the session is mid-turn.
+    private var itemTitleRow: some View {
+        HStack(spacing: 0) {
+            Text(title)
+                .font(AppFonts.trackerTitle.swiftUI)
+                .foregroundStyle(AppPalette.muted.swiftUI)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            TrackerElapsedTime(clock: drawn.clock) { time in
+                if !time.isEmpty {
+                    Text(time)
+                        .font(AppFonts.dashboardChat.swiftUI)
+                        .foregroundStyle(AppPalette.textMeta.swiftUI)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.leading, DashboardLayout.itemTitleToTime)
+                }
+            }
+            .layoutPriority(1)
+        }
+    }
+
     // MARK: - Body
 
     /// The portrait and the text column.
@@ -288,7 +362,7 @@ struct DashboardRowView: View, Equatable {
             Text(row.message)
                 .font((row.messageIsFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
                 .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
-                .lineLimit(DashboardModel.masterLineLimit)
+                .lineLimit(form.masterLineLimit)
                 .truncationMode(.tail)
                 .lineSpacing(style.lineSlack)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -504,7 +578,7 @@ struct DashboardPaneView: View {
 }
 
 /// The page's bar over the sessions list. At the left the filter chips, one for each filter that is set (`Project: ...`, `Status: ...`, each value
-/// in its own colour, the x clearing that whole filter); at the right the View button, which opens the menu of what the cards draw (`DashboardCardContent`), then the
+/// in its own colour, the x clearing that whole filter); at the right the card form's switch (collapse or expand the cards, filled while they are collapsed), the View button, which opens the menu of what the cards draw (`DashboardCardContent`), then the
 /// funnel, which opens the Worker Log's Action dropdown. The Action ticks
 /// never show as a chip here. The session tally is in the action bar header while the page shows (`ActionBarTally`).
 struct DashboardSummaryBar: View {
@@ -516,6 +590,13 @@ struct DashboardSummaryBar: View {
                 DashboardFilterChipView(chip: chip, onClear: { clear(chip.kind) })
             }
             Spacer(minLength: 0)
+            ChromeIconButton(
+                glyph: .icon(.viewCardCollapse),
+                accessibilityLabel: store.cardForm.switchTitle,
+                tooltip: store.cardForm.switchTitle,
+                filled: store.cardForm.isCollapsed,
+                action: store.toggleCardForm
+            )
             ChromeIconButton(
                 glyph: .icon(.viewCardLayout),
                 accessibilityLabel: "View",
@@ -775,6 +856,7 @@ struct DashboardRootView: View {
                 modalDrawn: navigation.isModalDrawn,
                 listWidth: listWidth,
                 cardContent: store.cardContent,
+                cardForm: store.cardForm,
                 onClick: click,
                 onEditSession: editSession,
                 onOpenPullRequest: onOpenPullRequest,
@@ -804,8 +886,9 @@ struct DashboardListView: View {
     let modalDrawn: Bool
     /// The list's width, which each row reads for whether the group's right column stands.
     let listWidth: CGFloat
-    /// The kinds of content the cards draw (`DashboardStore.cardContent`).
+    /// The kinds of content the cards draw (`DashboardStore.cardContent`), and their form (`DashboardStore.cardForm`).
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
+    var cardForm: DashboardCardForm = .expanded
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     var onEditSession: (String) -> Void = { _ in }
@@ -864,6 +947,7 @@ struct DashboardListView: View {
                         areaFocused: areaFocused,
                         listWidth: listWidth,
                         cardContent: cardContent,
+                        cardForm: cardForm,
                         topGap: group.id != page.groups.first?.id ? DashboardLayout.groupGap : 0,
                         scroller: scroller,
                         onClick: onClick,
@@ -877,7 +961,7 @@ struct DashboardListView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .dashboardHeightMotion(page.heightSignature(shown: cardContent), scroller: scroller)
+            .dashboardHeightMotion(page.heightSignature(shown: cardContent, form: cardForm), scroller: scroller)
         }
         .onAppear {
             navigator.onScrollAnchor = { [scroller] intent in scroller.apply(intent) }

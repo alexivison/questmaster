@@ -56,7 +56,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     private lazy var dashboardStore = DashboardStore(
         appLog: workerChatStore,
         cardContent: DashboardCardContentPreference.load(),
-        saveCardContent: { DashboardCardContentPreference.save($0) }
+        saveCardContent: { DashboardCardContentPreference.save($0) },
+        cardForm: DashboardCardFormPreference.load(),
+        saveCardForm: { DashboardCardFormPreference.save($0) }
     )
     private lazy var dashboardController = DashboardController(
         store: dashboardStore,

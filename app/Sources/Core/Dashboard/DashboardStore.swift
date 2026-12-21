@@ -56,6 +56,9 @@ public final class DashboardStore {
     /// The kinds of content the list's cards draw (the View menu's ticks; `DashboardCardContent`). App-wide and kept across launches (`saveCardContent`), like the Worker
     /// Log's Full transcript. The cards, their height signature and the narrow list's chips follow it; the pane does not.
     public private(set) var cardContent: Set<DashboardCardContent>
+    /// The form the list's cards take, expanded or collapsed (the summary bar's switch; `DashboardCardForm`). App-wide and kept across launches (`saveCardForm`). The cards and their
+    /// height signature follow it; the pane does not.
+    public private(set) var cardForm: DashboardCardForm
     /// Whether the sidebar is on screen (`DashboardSidebarVisibility`). While it is not, the navigator has no sidebar stops.
     public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
@@ -74,6 +77,7 @@ public final class DashboardStore {
     @ObservationIgnored private let homeDirectory: String
     @ObservationIgnored private let appLog: WorkerChatStore
     @ObservationIgnored private let saveCardContent: (Set<DashboardCardContent>) -> Void
+    @ObservationIgnored private let saveCardForm: (DashboardCardForm) -> Void
     @ObservationIgnored private var feeds: [String: WorkerChatStore] = [:]
     @ObservationIgnored private var pullRequestStores: [String: PullRequestStore] = [:]
     @ObservationIgnored private var messages = DashboardMessageCache()
@@ -115,6 +119,8 @@ public final class DashboardStore {
         appLog: WorkerChatStore = WorkerChatStore(),
         cardContent: Set<DashboardCardContent> = DashboardCardContent.all,
         saveCardContent: @escaping (Set<DashboardCardContent>) -> Void = { _ in },
+        cardForm: DashboardCardForm = .expanded,
+        saveCardForm: @escaping (DashboardCardForm) -> Void = { _ in },
         now: @escaping () -> Date = Date.init,
         schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
@@ -123,6 +129,8 @@ public final class DashboardStore {
         self.appLog = appLog
         self.cardContent = cardContent
         self.saveCardContent = saveCardContent
+        self.cardForm = cardForm
+        self.saveCardForm = saveCardForm
         self.now = now
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
@@ -482,6 +490,12 @@ public final class DashboardStore {
             cardContent.insert(all[index])
         }
         saveCardContent(cardContent)
+    }
+
+    /// Switches the list's cards between the expanded and the collapsed form and keeps the choice. No menu closes: the switch is a button of the summary bar beside them.
+    public func toggleCardForm() {
+        cardForm = cardForm.toggled
+        saveCardForm(cardForm)
     }
 
     /// Resolves the open menu's presses (its own resolver, so a `g` there never arms the list's `gg`).

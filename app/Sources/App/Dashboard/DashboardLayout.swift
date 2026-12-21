@@ -54,6 +54,21 @@ enum DashboardLayout {
     /// Between the items of a header line: the title, the dots, the project, the count, the model and effort.
     static let headerSpacing = Space.item
 
+    /// A collapsed card's worker item (`DashboardCollapsedItems`, the design `Collapsed Dashboard List Item`): the frame's padding round the portrait, the portrait to its text column and the
+    /// gap between two items of a row. The text column's three lines measure 40 from the design's SVG: the title and the turn's time 17 (the bar stands 17 under the portrait's top), the bar
+    /// (`headerHealthHeight`) and `model • effort` 13, so the column is as tall as the portrait. The dot between the model and the effort is the header's (`svgHeaderDotSide`) with
+    /// `itemDotGap` each side.
+    static let itemPadding = CGFloat(DashboardCollapsedItems.padding)
+    static let itemPortraitToText = CGFloat(DashboardCollapsedItems.portraitToText)
+    static let itemGap = CGFloat(DashboardCollapsedItems.gap)
+    static let itemTitleToTime = CGFloat(DashboardCollapsedItems.titleToTime)
+    static let itemDotGap = CGFloat(DashboardCollapsedItems.dotGap)
+    static let svgItemTitleRowHeight: CGFloat = 17
+    static let svgItemRuntimeRowHeight: CGFloat = 13
+    /// The title's and the runtime line's glyphs sit this far from their rows' tops (the design's baselines, measured on its PNG): optical nudges, not spacing.
+    static let svgItemTitleNudge: CGFloat = -2
+    static let svgItemRuntimeNudge: CGFloat = 2
+
     /// The health bar's height in the Item Section, and its pips' corner radius. The cells' widths are Core's (`DashboardGrid`).
     static let headerHealthHeight: CGFloat = 10
     static let headerHealthRadius: CGFloat = 2

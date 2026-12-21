@@ -68,9 +68,38 @@ extension RenderPreview {
         )
     }
 
+    /// A card in the design `Collapsed Dashboard List Item`'s content (placeholder names, one master, `workers` workers, `pulls` pull requests, all in `form`), at the design's 1200.
+    @MainActor
+    static func collapsedDesignCardView(
+        form: DashboardCardForm = .collapsed, workers: Int = 8, pulls: Int = 5, artifacts: Int = 0, listWidth: CGFloat = 1200, lit: Bool = false,
+        cursor: String? = nil, hovered: String? = nil, shown: String? = nil, content: Set<DashboardCardContent> = DashboardCardContent.all
+    ) -> some View {
+        dashboardCardView(
+            group: dashboardCardGroup(workers: workers, pulls: pulls, artifacts: artifacts, designNames: true), listWidth: listWidth, lit: lit, cursor: cursor, hovered: hovered,
+            shown: shown, form: form, content: content
+        )
+    }
+
+    /// A list of collapsed cards as the design's `List.png` draws it: four groups (a master with 2 pull requests and no workers; 5 and 3 workers; 3 and 1; none and 2), in the
+    /// page's own list (`DashboardListView`, in its scroll view: the cards are laid out as the page lays them out), `listWidth` wide, the groups `DashboardLayout.groupGap` apart.
+    @MainActor
+    static func collapsedDesignListView(form: DashboardCardForm = .collapsed, listWidth: CGFloat = 1022) -> some View {
+        let specs: [(String, Int, Int)] = [("Refactor Skills", 0, 2), ("Clean Up Symlinks", 3, 5), ("Memory Feature", 1, 3), ("Performance Tuning", 2, 0)]
+        let page = DashboardPage(groups: specs.enumerated().map { index, spec in
+            dashboardCardGroup(workers: spec.1, pulls: spec.2, artifacts: 0, designNames: true, masterTitle: spec.0, idBase: "qm-1234567\(index)")
+        })
+        let navigator = DashboardNavigator()
+        navigator.update(rows: page.navRows, attachedSessionID: nil)
+        return DashboardListView(
+            page: page, navigator: navigator, areaFocused: true, modalDrawn: false, listWidth: listWidth, cardForm: form, onClick: { _, _ in }
+        )
+        .background(AppPalette.window.swiftUI)
+    }
+
     @MainActor
     private static func dashboardCardView(
-        group: DashboardGroup, listWidth: CGFloat, lit: Bool, cursor: String?, hovered: String?, shown: String?, hoveredMore: Bool = false
+        group: DashboardGroup, listWidth: CGFloat, lit: Bool, cursor: String?, hovered: String?, shown: String?, hoveredMore: Bool = false,
+        form: DashboardCardForm = .expanded, content: Set<DashboardCardContent> = DashboardCardContent.all
     ) -> some View {
         let page = DashboardPage(groups: [group])
         return VStack(alignment: .leading, spacing: 0) {
@@ -79,7 +108,8 @@ extension RenderPreview {
                     group: group,
                     cursorRow: group.rows.first { $0.id == cursor }?.id,
                     shownRow: group.rows.first { $0.id == shown }?.id,
-                    groupLit: lit, areaFocused: true, listWidth: listWidth, hoveredRow: hovered, onClick: { _, _ in }, hoveredMore: hoveredMore
+                    groupLit: lit, areaFocused: true, listWidth: listWidth, cardContent: content, cardForm: form, hoveredRow: hovered, onClick: { _, _ in },
+                    hoveredMore: hoveredMore
                 )
             }
         }
@@ -94,7 +124,8 @@ extension RenderPreview {
 
     @MainActor
     static func dashboardCardGroup(
-        workers workerCount: Int, pulls pullRequestCount: Int, artifacts artifactCount: Int, pullRequests override: [PullRequestDisplayRow]? = nil
+        workers workerCount: Int, pulls pullRequestCount: Int, artifacts artifactCount: Int, pullRequests override: [PullRequestDisplayRow]? = nil,
+        designNames: Bool = false, masterTitle: String = "Session Title", idBase: String = "qm-12345678"
     ) -> DashboardGroup {
         let now = Date()
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare sollicitudin. Aenean vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue. Vestibulum luctus orci sit amet arcu blandit, vel consequat libero sollicitudin. Duis ultricies massa quam, vel posuere massa mollis id."
@@ -137,16 +168,20 @@ extension RenderPreview {
                 groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
         }
-        let master = session("qm-12345678", "Clean Up Symlinks", role: "master", state: "done", agent: "claude", model: "claude-opus-5-5", effort: "high", health: 1.0)
-        let workerSpecs: [(String, String, String, String, String, Double, String)] = [
-            ("folder-fix", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.55, "w1"),
-            ("symlink-res-a", "codex", "gpt-5-6-sol", "xhigh", "done", 0.7, "w2"),
-            ("symlink-res-b", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.3, "w3"),
-            ("skills-relink", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.95, "w4"),
-        ]
+        let master = designNames
+            ? session(idBase, masterTitle, role: "master", state: "done", agent: "claude", model: "model-model-1-2", effort: "xhigh", health: 1.0)
+            : session(idBase, "Clean Up Symlinks", role: "master", state: "done", agent: "claude", model: "claude-opus-5-5", effort: "high", health: 1.0)
+        let workerSpecs: [(String, String, String, String, String, Double, String)] = designNames
+            ? (1...8).map { ("worker-title", "claude", "model-model-1-2", "xhigh", "working", 1.0, "w\($0)") }
+            : [
+                ("folder-fix", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.55, "w1"),
+                ("symlink-res-a", "codex", "gpt-5-6-sol", "xhigh", "done", 0.7, "w2"),
+                ("symlink-res-b", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.3, "w3"),
+                ("skills-relink", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.95, "w4"),
+            ]
         let workers = workerSpecs.prefix(workerCount).enumerated().map { index, spec in
             row(
-                session("qm-12345678-\(spec.6)", spec.0, role: "worker", parent: master.id, state: spec.4, agent: spec.1, model: spec.2, effort: spec.3, health: spec.5), .worker,
+                session("\(idBase)-\(spec.6)", spec.0, role: "worker", parent: master.id, state: spec.4, agent: spec.1, model: spec.2, effort: spec.3, health: spec.5), .worker,
                 pullRequests: index == 0 ? Array(pulls.dropFirst(masterPulls.count)) : []
             )
         }
