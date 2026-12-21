@@ -36,9 +36,14 @@ struct WorkerLogChipRow: View {
     }
 }
 
-/// The filter's dropdown: the Action boxes on the raised surface (lighter than the dock it stands in front of). It is as
-/// tall as its rows, up to `maxHeight`, and scrolls past that, keeping the keyboard cursor in view. The row under the
-/// cursor is the raised highlight; the pointer only draws the hover outline (`stateRow`).
+/// One row of a tick dropdown: its label, whether it is ticked and, for a menu whose rows have one, its icon.
+struct TickMenuItem {
+    let title: String
+    let isChecked: Bool
+    var icon: AppIcon?
+}
+
+/// The filter's dropdown: the Action boxes on the raised surface (lighter than the dock it stands in front of), as a `TickMenuPanel`.
 struct WorkerLogFilterPanel: View {
     let filter: WorkerLogFilter
     let cursor: Int
@@ -47,7 +52,51 @@ struct WorkerLogFilterPanel: View {
     var previewHoveredRow: Int?
     let onToggle: (Int) -> Void
 
-    private let actions = WorkerLogAction.allCases
+    var body: some View {
+        TickMenuPanel(
+            header: "Action",
+            accessibilityLabel: "Worker Log filter",
+            items: WorkerLogAction.allCases.map { TickMenuItem(title: $0.title, isChecked: filter.actions.contains($0)) },
+            cursor: cursor,
+            maxHeight: maxHeight,
+            previewHoveredRow: previewHoveredRow,
+            onToggle: onToggle
+        )
+    }
+}
+
+/// The Battle Report's View menu: a tick row for each kind of card content (`DashboardCardContent`), with the kind's icon, in the filter's dropdown.
+struct DashboardViewPanel: View {
+    let shown: Set<DashboardCardContent>
+    let cursor: Int
+    /// The row drawn under the pointer, for the renders.
+    var previewHoveredRow: Int?
+    let onToggle: (Int) -> Void
+
+    var body: some View {
+        TickMenuPanel(
+            header: "View",
+            accessibilityLabel: "Card content",
+            items: DashboardCardContent.allCases.map { TickMenuItem(title: $0.title, isChecked: shown.contains($0), icon: AppIcon(rawValue: $0.iconName)) },
+            cursor: cursor,
+            previewHoveredRow: previewHoveredRow,
+            onToggle: onToggle
+        )
+    }
+}
+
+/// A dropdown of tick rows under a header, on the raised surface. It is as tall as its rows, up to `maxHeight`, and scrolls past that, keeping the keyboard cursor in
+/// view. The row under the cursor is the raised highlight; the pointer only draws the hover outline (`stateRow`). The Worker Log's Action filter and the Battle
+/// Report's View menu are both this.
+struct TickMenuPanel: View {
+    let header: String
+    let accessibilityLabel: String
+    let items: [TickMenuItem]
+    let cursor: Int
+    var maxHeight: CGFloat = .infinity
+    /// The row drawn under the pointer, for the renders.
+    var previewHoveredRow: Int?
+    let onToggle: (Int) -> Void
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -59,7 +108,7 @@ struct WorkerLogFilterPanel: View {
         // The panel is as tall as its rows and no taller than this; the frame only gives it room to hang from the top.
         .frame(maxHeight: maxHeight, alignment: .top)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Worker Log filter")
+        .accessibilityLabel(accessibilityLabel)
     }
 
     private var scrolling: some View {
@@ -75,15 +124,15 @@ struct WorkerLogFilterPanel: View {
     /// Brings the cursor's row into view with the least scroll; the first and the last row bring their end of the
     /// list, header or padding and all.
     private func reveal(_ index: Int, with proxy: ScrollViewProxy) {
-        guard actions.indices.contains(index) else {
+        guard items.indices.contains(index) else {
             return
         }
         if index == 0 {
             proxy.scrollTo(Self.topID, anchor: .top)
-        } else if index == actions.count - 1 {
+        } else if index == items.count - 1 {
             proxy.scrollTo(Self.bottomID, anchor: .bottom)
         } else {
-            proxy.scrollTo(actions[index])
+            proxy.scrollTo(index)
         }
     }
 
@@ -92,16 +141,15 @@ struct WorkerLogFilterPanel: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
+            headerView
                 .id(Self.topID)
-            ForEach(Array(actions.enumerated()), id: \.element) { index, action in
-                WorkerLogFilterRow(
-                    action: action,
-                    isChecked: filter.actions.contains(action),
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                TickMenuRow(
+                    item: item,
                     look: RowLook.raisedPick(highlighted: index == cursor).underPointer(index == previewHoveredRow),
                     onToggle: { onToggle(index) }
                 )
-                .id(action)
+                .id(index)
             }
             Color.clear
                 .frame(height: Space.item)
@@ -110,25 +158,28 @@ struct WorkerLogFilterPanel: View {
         .padding(.horizontal, Space.item)
     }
 
-    private var header: some View {
-        Text("Action")
+    private var headerView: some View {
+        Text(header)
             .font(AppFonts.questLogBody.swiftUI)
             .foregroundStyle(AppPalette.muted.swiftUI)
             .frame(height: WorkerLogFilterMetrics.rowHeight)
     }
 }
 
-private struct WorkerLogFilterRow: View {
-    let action: WorkerLogAction
-    let isChecked: Bool
+private struct TickMenuRow: View {
+    let item: TickMenuItem
     let look: RowLook
     let onToggle: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            CheckBox(isChecked: isChecked, markColor: look.text.color)
+            CheckBox(isChecked: item.isChecked, markColor: look.text.color)
                 .padding(.trailing, Space.item)
-            Text(action.title)
+            if let icon = item.icon, let image = icon.image(glyphSide: ChromeMetrics.glyphSide, tint: look.icon.color) {
+                Image(nsImage: image)
+                    .padding(.trailing, Space.item)
+            }
+            Text(item.title)
                 .font(AppFonts.questLogBody.swiftUI)
                 .foregroundStyle(look.text.color.swiftUI)
                 .lineLimit(1)
@@ -138,8 +189,8 @@ private struct WorkerLogFilterRow: View {
         .stateRow(look, cornerRadius: FormFieldMetrics.cornerRadius)
         .onTapGesture(perform: onToggle)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(action.title)
-        .accessibilityValue(isChecked ? "Checked" : "Unchecked")
+        .accessibilityLabel(item.title)
+        .accessibilityValue(item.isChecked ? "Checked" : "Unchecked")
         .accessibilityAddTraits(.isButton)
     }
 }

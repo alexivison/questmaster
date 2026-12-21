@@ -44,7 +44,25 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     /// (decided 2026-12-16: its worker rows stop where they stop beside a column, at the health bar's end, instead of running across the card).
     public let reservesColumnRoom: Bool
 
-    public init(workerCount: Int, pullRequestCount: Int, artifactCount: Int, columnShown: Bool) {
+    /// Whether the rows' headers show the pull request count chips: a narrow list that lists no pull request lines (the chips stand in for them), unless pull
+    /// requests are hidden from the cards (`DashboardCardContent`, decided 2026-12-21: the chips go with the lines).
+    public var showsPullRequestChips: Bool { Self.showsPullRequestChips(columnShown: columnShown, shown: shown) }
+    private let columnShown: Bool
+    private let shown: Set<DashboardCardContent>
+
+    /// The same, for a row that only knows its list's width and the kinds shown.
+    public static func showsPullRequestChips(columnShown: Bool, shown: Set<DashboardCardContent>) -> Bool {
+        !columnShown && shown.contains(.pullRequests)
+    }
+
+    /// `shown` is the kinds of content the card may draw (`DashboardCardContent`): a kind not in it counts as none, so the card lays out as if the group had no
+    /// pull requests or no artifacts. With neither pull requests nor artifacts shown the card keeps no room for a column either: it is the master's row and its workers' rows, whose text
+    /// takes the card's width.
+    public init(workerCount: Int, pullRequestCount allPullRequests: Int, artifactCount allArtifacts: Int, columnShown: Bool, shown: Set<DashboardCardContent> = DashboardCardContent.all) {
+        let pullRequestCount = shown.contains(.pullRequests) ? allPullRequests : 0
+        let artifactCount = shown.contains(.artifacts) ? allArtifacts : 0
+        self.columnShown = columnShown
+        self.shown = shown
         if workerCount > 0 {
             left = .workers
         } else if columnShown, artifactCount > 0 {
@@ -56,7 +74,7 @@ public struct DashboardGroupColumns: Equatable, Sendable {
         }
         rightPullRequests = columnShown && pullRequestCount > 0 && left != .pullRequests
         rightArtifacts = columnShown && workerCount > 0 && artifactCount > 0
-        reservesColumnRoom = columnShown && workerCount > 0 && !(rightPullRequests || rightArtifacts)
+        reservesColumnRoom = columnShown && (shown.contains(.pullRequests) || shown.contains(.artifacts)) && workerCount > 0 && !(rightPullRequests || rightArtifacts)
         // The capacity counts the cells of the widest layout; the columns drawn are as many as the cells, up to that width.
         let maxColumns = rightPullRequests ? DashboardArtifactGrid.besidePullRequestsColumns : DashboardArtifactGrid.fullWidthColumns
         let capacity = left == .artifacts ? maxColumns * DashboardArtifactGrid.artifactRows : (rightArtifacts ? Self.columnCapacity : 0)
@@ -78,10 +96,10 @@ public struct DashboardGroupColumns: Equatable, Sendable {
         left == .artifacts ? .grid : (rightArtifacts ? .column : nil)
     }
 
-    public init(group: DashboardGroup, columnShown: Bool) {
+    public init(group: DashboardGroup, columnShown: Bool, shown: Set<DashboardCardContent> = DashboardCardContent.all) {
         self.init(
             workerCount: group.workers.count, pullRequestCount: group.pullRequestColumn.lines.count, artifactCount: group.artifacts.count,
-            columnShown: columnShown
+            columnShown: columnShown, shown: shown
         )
     }
 

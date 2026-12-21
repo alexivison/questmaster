@@ -265,14 +265,14 @@ public struct DashboardPage: Equatable {
 
     /// What decides the height of the list's groups and rows: which groups and rows stand on the page, how many lines each draws, how many
     /// pull requests a group lists, how many cells its artifacts take (up to the capacity, the `+N` one of them: a ninth artifact in the four-wide grid, a fifth in the two-wide grid or the column, changes no cell), and the master's message. The list animates a move of its rows when this changes; text
-    /// inside a row never animates, so a changed message only counts for the height it may add.
-    public var heightSignature: [DashboardHeightKey] {
+    /// inside a row never animates, so a changed message only counts for the height it may add. `shown` is the kinds of card content drawn (`DashboardCardContent`): a hidden kind counts as none, so hiding or showing one animates the card's height as any other change of its content does.
+    public func heightSignature(shown: Set<DashboardCardContent> = DashboardCardContent.all) -> [DashboardHeightKey] {
         groups.map { group in
             DashboardHeightKey(
                 id: group.id,
                 rows: group.rows.map { DashboardRowHeightKey(id: $0.id, lines: $0.lines.count, message: $0.message) },
-                pullRequests: group.pullRequestColumn.lines.count,
-                artifacts: DashboardGroupColumns(group: group, columnShown: true).artifactCells
+                pullRequests: shown.contains(.pullRequests) ? group.pullRequestColumn.lines.count : 0,
+                artifacts: DashboardGroupColumns(group: group, columnShown: true, shown: shown).artifactCells
             )
         }
     }

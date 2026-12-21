@@ -53,7 +53,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         client: { [weak self] in self?.workerFeedClient }
     )
     /// Its filter sets the Worker Log's app-wide Action ticks, so it holds the log's own store.
-    private lazy var dashboardStore = DashboardStore(appLog: workerChatStore)
+    private lazy var dashboardStore = DashboardStore(
+        appLog: workerChatStore,
+        cardContent: DashboardCardContentPreference.load(),
+        saveCardContent: { DashboardCardContentPreference.save($0) }
+    )
     private lazy var dashboardController = DashboardController(
         store: dashboardStore,
         client: { [weak self] in self?.workerFeedClient }

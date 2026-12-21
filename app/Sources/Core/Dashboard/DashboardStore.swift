@@ -22,7 +22,7 @@ public struct DashboardRequests: Equatable {
 /// since, from the cursors the stores kept.
 ///
 /// The Worker Log's Action ticks are app-wide, and the page sets them too: `appLog` is the app's own Worker Log store, whose ticks the
-/// page's filter changes and its worker lines follow (`DashboardModel.excludedActions`). The page's filter dropdown (`filterMenu`) is its own.
+/// page's filter changes and its worker lines follow (`DashboardModel.excludedActions`). The page's filter dropdown (`filterMenu`) and View menu (`viewMenu`) are its own.
 ///
 /// A rebuild is cheap when little changed: each worker's lines and each master's plain message are kept until what they are built from
 /// changes (`DashboardWorkerLinesCache`, `DashboardPlainTextCache`), and the per-master feed stores keep records only (`WorkerChatStore`'s
@@ -53,6 +53,9 @@ public final class DashboardStore {
     public var filterChips: [DashboardFilterChip] {
         DashboardFilterChip.chips(projects: sidebar.projects, projectFilter: projectFilter, statusFilter: statusFilter)
     }
+    /// The kinds of content the list's cards draw (the View menu's ticks; `DashboardCardContent`). App-wide and kept across launches (`saveCardContent`), like the Worker
+    /// Log's Full transcript. The cards, their height signature and the narrow list's chips follow it; the pane does not.
+    public private(set) var cardContent: Set<DashboardCardContent>
     /// Whether the sidebar is on screen (`DashboardSidebarVisibility`). While it is not, the navigator has no sidebar stops.
     public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
@@ -61,6 +64,8 @@ public final class DashboardStore {
     public let compose = DashboardCompose()
     /// The filter dropdown's open state and keyboard-less cursor (the row last ticked).
     public private(set) var filterMenu = WorkerLogMenu()
+    /// The View menu's open state and keyboard cursor, a row for each `DashboardCardContent`. At most one of the two menus is open.
+    public private(set) var viewMenu = WorkerLogMenu()
     /// The Worker Log's own filter, whose Action ticks are app-wide (its worker tab is the Worker Log's alone).
     public var filter: WorkerLogFilter { appLog.filter }
     public var actions: Set<WorkerLogAction> { appLog.filter.actions }
@@ -68,6 +73,7 @@ public final class DashboardStore {
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let homeDirectory: String
     @ObservationIgnored private let appLog: WorkerChatStore
+    @ObservationIgnored private let saveCardContent: (Set<DashboardCardContent>) -> Void
     @ObservationIgnored private var feeds: [String: WorkerChatStore] = [:]
     @ObservationIgnored private var pullRequestStores: [String: PullRequestStore] = [:]
     @ObservationIgnored private var messages = DashboardMessageCache()
@@ -107,12 +113,16 @@ public final class DashboardStore {
         calendar: Calendar = .autoupdatingCurrent,
         homeDirectory: String = NSHomeDirectory(),
         appLog: WorkerChatStore = WorkerChatStore(),
+        cardContent: Set<DashboardCardContent> = DashboardCardContent.all,
+        saveCardContent: @escaping (Set<DashboardCardContent>) -> Void = { _ in },
         now: @escaping () -> Date = Date.init,
         schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.calendar = calendar
         self.homeDirectory = homeDirectory
         self.appLog = appLog
+        self.cardContent = cardContent
+        self.saveCardContent = saveCardContent
         self.now = now
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
@@ -250,6 +260,9 @@ public final class DashboardStore {
         if filterMenu.isOpen, handleFilterMenuKey(press) {
             return .none
         }
+        if viewMenu.isOpen, handleViewMenuKey(press) {
+            return .none
+        }
         switch navigator.handle(press) {
         case .toggleFilter:
             toggleFilterMenu()
@@ -263,8 +276,9 @@ public final class DashboardStore {
         case .toggleStatusFilter(let bucket):
             toggleStatusFilter(bucket)
             return .none
-        case .leave where filterMenu.isOpen:
+        case .leave where filterMenu.isOpen || viewMenu.isOpen:
             closeFilterMenu()
+            closeViewMenu()
             return .none
         case .leave where navigator.area == .sidebar && (!projectFilter.isEmpty || !statusFilter.isEmpty):
             // Esc with the keys on the sidebar clears both filters before it would leave the page.
@@ -416,8 +430,58 @@ public final class DashboardStore {
     }
 
     public func toggleFilterMenu() {
+        closeViewMenu()
         filterMenu.toggleOpen()
         menuKeys = ListKeyResolver()
+    }
+
+    /// Opens or closes the View menu, closing the Action menu if it was open.
+    public func toggleViewMenu() {
+        closeFilterMenu()
+        viewMenu.toggleOpen()
+        menuKeys = ListKeyResolver()
+    }
+
+    public func closeViewMenu() {
+        guard viewMenu.isOpen else {
+            return
+        }
+        viewMenu.close()
+    }
+
+    /// Whether the open View menu took the press: the filter dropdown's keys (`WorkerLogFilterKey`), j and k (and the arrows) move the cursor, Return and Space tick the row,
+    /// Esc closes it. `f` is not its key: it passes through and opens the Action menu, which closes this one.
+    private func handleViewMenuKey(_ press: Keymap.KeyPress) -> Bool {
+        let command = menuKeys.command(for: press, in: ListCapabilities.workerLogMenu)
+        let rowCount = DashboardCardContent.allCases.count
+        switch WorkerLogFilterKey.resolve(press, command: command, menuIsOpen: true) {
+        case .close?:
+            closeViewMenu()
+        case .moveUp?:
+            viewMenu.moveCursor(by: -1, rowCount: rowCount)
+        case .moveDown?:
+            viewMenu.moveCursor(by: 1, rowCount: rowCount)
+        case .toggleRow?:
+            toggleCardContent(at: viewMenu.cursor)
+        case .toggleMenu?, .toggleTranscript?, .previousTab?, .nextTab?, nil:
+            return false
+        }
+        return true
+    }
+
+    /// Ticks or unticks the View menu's row at `index`, puts the cursor on it and keeps the choice.
+    public func toggleCardContent(at index: Int) {
+        let all = DashboardCardContent.allCases
+        guard all.indices.contains(index) else {
+            return
+        }
+        viewMenu.setCursor(index, rowCount: all.count)
+        if cardContent.contains(all[index]) {
+            cardContent.remove(all[index])
+        } else {
+            cardContent.insert(all[index])
+        }
+        saveCardContent(cardContent)
     }
 
     /// Resolves the open menu's presses (its own resolver, so a `g` there never arms the list's `gg`).
@@ -480,6 +544,7 @@ public final class DashboardStore {
         self.isVisible = isVisible
         if !isVisible {
             closeFilterMenu()
+            closeViewMenu()
             navigator.leaveCompose()
         }
         let sessions = repos.flatMap { $0.sessions }

@@ -23,6 +23,8 @@ struct DashboardRowView: View, Equatable {
     let areaFocused: Bool
     /// The sessions list's width, which decides whether the group's right column stands (else the header draws the pull request chips).
     let listWidth: CGFloat
+    /// The kinds of content the list's cards draw: with pull requests hidden, a narrow list's count chips go too (`DashboardGroupColumns.showsPullRequestChips`).
+    var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
     /// A lone master has nothing under it, so its frame's bottom corners are the card's.
     let flushBottom: Bool
     /// The surface the row's card draws on (`DashboardLook.groupSurface`): the fills of the row's pieces take their greys from it, so they keep their step above the lit
@@ -43,6 +45,7 @@ struct DashboardRowView: View, Equatable {
             && lhs.isShown == rhs.isShown
             && lhs.areaFocused == rhs.areaFocused
             && lhs.listWidth == rhs.listWidth
+            && lhs.cardContent == rhs.cardContent
             && lhs.flushBottom == rhs.flushBottom
             && lhs.surface == rhs.surface
             && lhs.previewHovered == rhs.previewHovered
@@ -56,9 +59,11 @@ struct DashboardRowView: View, Equatable {
     private var status: TrackerStatusStyle { drawn.statusStyle }
     private var projectColor: Color { drawn.barColor.swiftUI }
     private var barColor: NSColor { drawn.barColor }
-    /// Whether the list is wide enough for the group's right column (`DashboardPageGeometry.groupColumnShown`); a narrower one draws the pull
-    /// requests as count chips in the header instead, on every row alike.
-    private var columnShown: Bool { DashboardPageGeometry.groupColumnShown(listWidth: Double(listWidth)) }
+    /// Whether the header draws the pull request count chips: the list is too narrow for the group's right column (`DashboardPageGeometry.groupColumnShown`), on every
+    /// row alike, and pull requests are not hidden from the cards.
+    private var showsChips: Bool {
+        DashboardGroupColumns.showsPullRequestChips(columnShown: DashboardPageGeometry.groupColumnShown(listWidth: Double(listWidth)), shown: cardContent)
+    }
     /// The radii of the row's frame: the group panel's on the corners it shares with it (the top of a master, the bottom of a lone master), else the
     /// frame's own.
     private var frameRadii: RectangleCornerRadii {
@@ -156,7 +161,7 @@ struct DashboardRowView: View, Equatable {
             facts
                 .layoutPriority(2)
             DashboardHeaderRule()
-            if !columnShown, !drawn.pullRequestChips.isEmpty {
+            if showsChips, !drawn.pullRequestChips.isEmpty {
                 DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
             }
             if isMaster {
@@ -499,7 +504,8 @@ struct DashboardPaneView: View {
 }
 
 /// The page's bar over the sessions list. At the left the filter chips, one for each filter that is set (`Project: ...`, `Status: ...`, each value
-/// in its own colour, the x clearing that whole filter); at the right the funnel, which opens the Worker Log's Action dropdown. The Action ticks
+/// in its own colour, the x clearing that whole filter); at the right the View button, which opens the menu of what the cards draw (`DashboardCardContent`), then the
+/// funnel, which opens the Worker Log's Action dropdown. The Action ticks
 /// never show as a chip here. The session tally is in the action bar header while the page shows (`ActionBarTally`).
 struct DashboardSummaryBar: View {
     let store: DashboardStore
@@ -510,6 +516,13 @@ struct DashboardSummaryBar: View {
                 DashboardFilterChipView(chip: chip, onClear: { clear(chip.kind) })
             }
             Spacer(minLength: 0)
+            ChromeIconButton(
+                glyph: .icon(.viewCardLayout),
+                accessibilityLabel: "View",
+                tooltip: "View",
+                filled: store.viewMenu.isOpen,
+                action: store.toggleViewMenu
+            )
             ChromeIconButton(
                 glyph: .icon(.dockFilterFunnel),
                 accessibilityLabel: "Filter Worker Log",
@@ -673,7 +686,7 @@ struct DashboardRootView: View {
                 }
             }
             .padding(DashboardLayout.inset)
-            filterMenu(sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: layoutWidth)
+            menus(sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: layoutWidth)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppPalette.window.swiftUI)
@@ -704,33 +717,49 @@ struct DashboardRootView: View {
         _ = onSessionAction(.edit, id)
     }
 
-    /// The Action dropdown under the funnel, at the list column's right end, and a click anywhere else closes it. The column beside it
-    /// stands in for the pane, so the dropdown's column is as wide as the list's.
+    /// The open menu under its button, at the list column's right end: the Action dropdown under the funnel, the View menu under the button beside it. A click
+    /// anywhere else closes it (only one is open at a time). The column beside it stands in for the pane, so the dropdown's column is as wide as the list's.
     @ViewBuilder
-    private func filterMenu(sidebarShown: Bool, columnShown: Bool, columnWidth: CGFloat) -> some View {
+    private func menus(sidebarShown: Bool, columnShown: Bool, columnWidth: CGFloat) -> some View {
         if store.filterMenu.isOpen {
-            ZStack(alignment: .topLeading) {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { store.closeFilterMenu() }
-                HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
-                    if sidebarShown {
-                        Color.clear.frame(width: DashboardLayout.sidebarWidth)
-                    }
-                    WorkerLogFilterPanel(
-                        filter: store.filter,
-                        cursor: store.filterMenu.cursor,
-                        onToggle: store.toggleAction
-                    )
+            menu(sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: columnWidth, onClose: store.closeFilterMenu) {
+                WorkerLogFilterPanel(
+                    filter: store.filter,
+                    cursor: store.filterMenu.cursor,
+                    onToggle: store.toggleAction
+                )
+            }
+        } else if store.viewMenu.isOpen {
+            menu(sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: columnWidth, onClose: store.closeViewMenu) {
+                DashboardViewPanel(
+                    shown: store.cardContent,
+                    cursor: store.viewMenu.cursor,
+                    onToggle: store.toggleCardContent
+                )
+            }
+        }
+    }
+
+    private func menu<Panel: View>(
+        sidebarShown: Bool, columnShown: Bool, columnWidth: CGFloat, onClose: @escaping () -> Void, @ViewBuilder panel: () -> Panel
+    ) -> some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onClose)
+            HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
+                if sidebarShown {
+                    Color.clear.frame(width: DashboardLayout.sidebarWidth)
+                }
+                panel()
                     .padding(.top, DashboardLayout.summaryBarHeight + DashboardLayout.summaryBarGap)
                     .padding(.trailing, DashboardLayout.rowPadding)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
-                    if columnShown {
-                        Color.clear.frame(width: columnWidth)
-                    }
+                if columnShown {
+                    Color.clear.frame(width: columnWidth)
                 }
-                .padding(DashboardLayout.inset)
             }
+            .padding(DashboardLayout.inset)
         }
     }
 
@@ -745,6 +774,7 @@ struct DashboardRootView: View {
                 areaFocused: store.navigator.hasKeys(.sessions, modalDrawn: navigation.isModalDrawn),
                 modalDrawn: navigation.isModalDrawn,
                 listWidth: listWidth,
+                cardContent: store.cardContent,
                 onClick: click,
                 onEditSession: editSession,
                 onOpenPullRequest: onOpenPullRequest,
@@ -774,6 +804,8 @@ struct DashboardListView: View {
     let modalDrawn: Bool
     /// The list's width, which each row reads for whether the group's right column stands.
     let listWidth: CGFloat
+    /// The kinds of content the cards draw (`DashboardStore.cardContent`).
+    var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     var onEditSession: (String) -> Void = { _ in }
@@ -831,6 +863,7 @@ struct DashboardListView: View {
                         groupLit: DashboardLook.groupIsLit(containsShown: group.id == shownGroupID, modalDrawn: modalDrawn),
                         areaFocused: areaFocused,
                         listWidth: listWidth,
+                        cardContent: cardContent,
                         topGap: group.id != page.groups.first?.id ? DashboardLayout.groupGap : 0,
                         scroller: scroller,
                         onClick: onClick,
@@ -844,7 +877,7 @@ struct DashboardListView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .dashboardHeightMotion(page.heightSignature, scroller: scroller)
+            .dashboardHeightMotion(page.heightSignature(shown: cardContent), scroller: scroller)
         }
         .onAppear {
             navigator.onScrollAnchor = { [scroller] intent in scroller.apply(intent) }
