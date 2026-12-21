@@ -44,6 +44,27 @@ enum RenderPreview {
             return true
         }
 
+        // The collapsed Battle Report card (`DashboardCardForm.collapsed`) with the design's content, at the design's 1200, and the same card expanded, with the marks asked for.
+        // RENDER_ONLY=collapsed-card, RENDER_SCALE=1 (the design's PNGs are 1x).
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("collapsed-card") == true {
+            let size = CGSize(width: 1200, height: 1)
+            render(collapsedDesignCardView(), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card.png")
+            render(collapsedDesignCardView(form: .expanded), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-expanded.png")
+            render(collapsedDesignCardView(lit: true), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-lit.png")
+            render(collapsedDesignCardView(hovered: "qm-12345678-w2"), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-hovered-item.png")
+            render(collapsedDesignCardView(cursor: "qm-12345678-w7", shown: "qm-12345678-w3"), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-cursor-item.png")
+            render(collapsedDesignCardView(cursor: "qm-12345678"), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-cursor-master.png")
+            render(collapsedDesignCardView(hovered: "qm-12345678"), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-hovered-master.png")
+            render(collapsedDesignCardView(artifacts: 6), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-artifacts.png")
+            render(collapsedDesignCardView(workers: 0, pulls: 2), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-no-workers.png")
+            render(collapsedDesignCardView(workers: 3, pulls: 0), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-no-column.png")
+            render(collapsedDesignCardView(content: []), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-content-hidden.png")
+            render(collapsedDesignListView(), size: CGSize(width: 1022, height: 800), to: "\(outputDir)/collapsed-list.png")
+            render(collapsedDesignListView(form: .expanded), size: CGSize(width: 1022, height: 800), to: "\(outputDir)/collapsed-list-expanded.png")
+            let narrow = CGSize(width: 700, height: 1)
+            render(collapsedDesignCardView(listWidth: 700), size: narrow, autoHeight: true, to: "\(outputDir)/collapsed-card-narrow.png")
+            return true
+        }
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
         // RENDER_ONLY=dashboard-card-nothing,... (each file stem), RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-card") == true {

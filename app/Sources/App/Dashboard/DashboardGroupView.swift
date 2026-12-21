@@ -15,6 +15,9 @@ import SwiftUI
 /// panel is one background under all of it, lit while the pane shows a session of the group. The card's height is the taller of the two columns: the
 /// column grows the card when it is taller than the workers beside it. The lines of the right column are no stops of the cursor (j/k walk the sessions
 /// only), and a click on one opens its pull request or artifact.
+///
+/// **Collapsed** (`DashboardCardForm`, decided 2026-12-21, the user's design `Collapsed Dashboard List Item`): the right column moves up beside the master's message (the master's
+/// row draws it, `DashboardGroupSide`), and the workers under it are compact items (`DashboardCollapsedItems`) flowing row by row across the card's whole width.
 struct DashboardGroupView: View, Equatable {
     let group: DashboardGroup
     /// The cursor's row and the pane's shown one, each only when it is in this group, so a key move redraws the two groups it leaves and lands on.
@@ -26,6 +29,8 @@ struct DashboardGroupView: View, Equatable {
     let listWidth: CGFloat
     /// The kinds of content the card draws (`DashboardCardContent`): a hidden kind lays the card out as if the group had none.
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
+    /// The form the card takes, expanded or collapsed (`DashboardStore.cardForm`).
+    var cardForm: DashboardCardForm = .expanded
     /// The pointer drawn over a row, for the renders.
     var hoveredRow: String?
     /// The empty gap above the card when it opens a group after the first (`DashboardLayout.groupGap`).
@@ -64,13 +69,14 @@ struct DashboardGroupView: View, Equatable {
             && lhs.areaFocused == rhs.areaFocused
             && lhs.listWidth == rhs.listWidth
             && lhs.cardContent == rhs.cardContent
+            && lhs.cardForm == rhs.cardForm
             && lhs.hoveredRow == rhs.hoveredRow
             && lhs.topGap == rhs.topGap
     }
 
     var body: some View {
         let columns = DashboardGroupColumns(
-            group: group, columnShown: DashboardPageGeometry.groupColumnShown(listWidth: Double(listWidth)), shown: cardContent
+            group: group, columnShown: DashboardPageGeometry.groupColumnShown(listWidth: Double(listWidth)), shown: cardContent, form: cardForm
         )
         let entries = group.entries
         VStack(alignment: .leading, spacing: 0) {
@@ -99,6 +105,14 @@ struct DashboardGroupView: View, Equatable {
         .padding(.top, topGap)
     }
 
+    /// The right column's data, for the master's row to draw beside its message in a collapsed card.
+    private func side(_ columns: DashboardGroupColumns) -> DashboardGroupSide {
+        DashboardGroupSide(
+            group: group, columns: columns, hoveredMore: hoveredMore, onOpenPullRequest: onOpenPullRequest, onOpenArtifact: onOpenArtifact,
+            onShowArtifacts: onShowArtifacts, onHover: { overColumn = $0 }
+        )
+    }
+
     private func rowView(_ entry: DashboardRowEntry, columns: DashboardGroupColumns, flushBottom: Bool) -> some View {
         DashboardRowView(
             entry: entry,
@@ -107,6 +121,9 @@ struct DashboardGroupView: View, Equatable {
             areaFocused: areaFocused,
             listWidth: listWidth,
             cardContent: cardContent,
+            form: cardForm,
+            side: entry.id == group.id && columns.hasMasterColumnRoom ? side(columns) : nil,
+            itemTextWidth: itemTextWidth,
             flushBottom: flushBottom,
             surface: surface,
             previewHovered: entry.id == hoveredRow,
@@ -118,7 +135,16 @@ struct DashboardGroupView: View, Equatable {
     }
 
     /// Under the master: the left column, then the right one at the card's right edge, `groupColumnGap` apart.
+    @ViewBuilder
     private func lower(_ columns: DashboardGroupColumns, entries: [DashboardRowEntry]) -> some View {
+        if cardForm.isCollapsed {
+            collapsedItems(columns, entries: entries)
+        } else {
+            expandedLower(columns, entries: entries)
+        }
+    }
+
+    private func expandedLower(_ columns: DashboardGroupColumns, entries: [DashboardRowEntry]) -> some View {
         HStack(alignment: .top, spacing: DashboardLayout.groupColumnGap) {
             left(columns, entries: entries)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -149,7 +175,7 @@ struct DashboardGroupView: View, Equatable {
             .padding(.trailing, columns.hasColumnRoom ? 0 : DashboardLayout.workerInset)
             .padding(.bottom, DashboardLayout.workerInset)
         case .artifacts:
-            artifactLines(columns)
+            artifactGrid(Array(group.artifacts.prefix(columns.shownArtifacts)), columns: columns)
                 .onHover { overWorkers = $0 }
                 .padding(.leading, DashboardLayout.rowPadding)
                 .padding(.trailing, columns.hasRight ? 0 : DashboardLayout.rowPadding)
@@ -186,49 +212,53 @@ struct DashboardGroupView: View, Equatable {
 
     /// The pull requests, then the artifacts under them when the workers hold the left column.
     private func right(_ columns: DashboardGroupColumns) -> some View {
-        VStack(alignment: .leading, spacing: DashboardLayout.groupColumnSectionGap) {
-            if columns.rightPullRequests {
-                DashboardPullRequestColumnView(column: group.pullRequestColumn, onOpen: onOpenPullRequest)
-            }
-            if columns.rightArtifacts {
-                artifactLines(columns)
-                    .frame(width: DashboardLayout.groupColumnWidth, alignment: .topLeading)
-            }
-        }
-        .frame(width: DashboardLayout.groupColumnWidth, alignment: .topLeading)
-        .onHover { overColumn = $0 }
-        .padding(.bottom, DashboardLayout.rowPadding)
+        DashboardGroupRightColumn(side: side(columns))
+            .padding(.bottom, DashboardLayout.rowPadding)
     }
 
-    /// The card's artifacts, the newest `shownArtifacts`, then the `+N` as the last cell or line when there are more (`DashboardGroupColumns`): a grid of
-    /// two rows (four columns, or two beside the pull requests) filled row by row when there are no workers, the single column beside them.
-    private func artifactLines(_ columns: DashboardGroupColumns) -> some View {
-        let shown = Array(group.artifacts.prefix(columns.shownArtifacts))
-        return Group {
-            if columns.artifactLayout == .grid {
-                artifactGrid(shown, columns: columns)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(shown) { artifact in
-                        DashboardArtifactRow(row: artifact, onOpen: onOpenArtifact, shape: .group)
+    /// A collapsed card's workers: items of one width (the widest `model • effort` line decides it) flowing row by row across the card, `itemGap` apart across and none down, `workerInset` in from
+    /// the card's edge on the sides and under the last row.
+    private func collapsedItems(_ columns: DashboardGroupColumns, entries: [DashboardRowEntry]) -> some View {
+        let workers = Array(entries.dropFirst())
+        let itemWidth = DashboardCollapsedItems.itemWidth(textWidth: Double(itemTextWidth))
+        let perRow = DashboardCollapsedItems.columns(areaWidth: DashboardCollapsedItems.areaWidth(listWidth: Double(listWidth)), itemWidth: itemWidth)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(DashboardCollapsedItems.rows(count: workers.count, columns: perRow), id: \.self) { indexes in
+                HStack(alignment: .top, spacing: DashboardLayout.itemGap) {
+                    ForEach(indexes, id: \.self) { index in
+                        rowView(workers[index], columns: columns, flushBottom: false)
                             .transition(.opacity)
                     }
-                    moreCell(columns)
                 }
             }
         }
+        .onHover { overWorkers = $0 }
+        .padding(.horizontal, DashboardLayout.workerInset)
+        .padding(.bottom, DashboardLayout.workerInset)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// The text column of a collapsed card's items: the widest `model • effort` line of its workers as the font measures it, within the floor and ceiling (`DashboardCollapsedItems.textWidth`).
+    private var itemTextWidth: CGFloat {
+        guard cardForm.isCollapsed else {
+            return CGFloat(DashboardCollapsedItems.textFloor)
+        }
+        let widest = group.workers.map { Self.runtimeWidth(of: $0.runtime) }.max() ?? 0
+        return CGFloat(DashboardCollapsedItems.textWidth(widestRuntime: Double(widest)))
+    }
+
+    /// A `model • effort` line's width as an item draws it (11pt, the parts and the dot with its gaps between them).
+    private static func runtimeWidth(of parts: [String]) -> CGFloat {
+        let attributes: [NSAttributedString.Key: Any] = [.font: AppFonts.dashboardChat]
+        return CGFloat(DashboardCollapsedItems.runtimeWidth(partWidths: parts.map { Double(($0 as NSString).size(withAttributes: attributes).width) }))
     }
 
     /// The `+N`, with the look of an artifact cell or line, when the group has more artifacts than the card holds.
-    @ViewBuilder
     private func moreCell(_ columns: DashboardGroupColumns) -> some View {
-        if columns.hiddenArtifacts > 0 {
-            DashboardMoreArtifacts(hidden: columns.hiddenArtifacts, onShow: { onShowArtifacts(group.id) }, shape: .line, previewHovered: hoveredMore)
-                .transition(.opacity)
-        }
+        DashboardGroupMoreCell(side: side(columns))
     }
 
-    /// Up to four cells to a row (two beside the pull request column; one per cell when there are fewer), the `+N` the last. Every artifact cell of the card shows its project and date, or none does: whether the widest pair fits a cell
+    /// The card's artifacts when no workers stand in the left column: the newest `shownArtifacts`, then the `+N` as the last cell when there are more (`DashboardGroupColumns`). Up to four cells to a row (two beside the pull request column; one per cell when there are fewer), the `+N` the last. Every artifact cell of the card shows its project and date, or none does: whether the widest pair fits a cell
     /// beside the title's floor.
     private func artifactGrid(_ shown: [DashboardPaneArtifact], columns: DashboardGroupColumns) -> some View {
         let area = DashboardPageGeometry.artifactGridWidth(listWidth: Double(listWidth), hasRightColumn: columns.hasRight)

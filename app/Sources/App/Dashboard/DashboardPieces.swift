@@ -360,6 +360,8 @@ private struct DashboardWorkerPlateShape: View, Equatable {
 /// A health bar in the grid's health cell: a well with ten pips, an empty well while the session reports no health. The cell's width is `DashboardGrid`'s.
 struct DashboardHeaderHealthBar: View {
     let score: Double?
+    /// The bar's width where it is not the grid's health cell: a collapsed card's item stands it on its text column.
+    var width: CGFloat?
     @Environment(\.surfaceLevel) private var surface
 
     var body: some View {
@@ -378,7 +380,7 @@ struct DashboardHeaderHealthBar: View {
                 }
             }
         }
-        .frame(width: DashboardLayout.gridWidth(of: .health), height: height)
+        .frame(width: width ?? DashboardLayout.gridWidth(of: .health), height: height)
         .accessibilityHidden(true)
     }
 }

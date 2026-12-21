@@ -194,6 +194,31 @@ struct DashboardRuntimeLine: View {
     }
 }
 
+/// A collapsed card's item's `model • effort` line (the design's): the parts in the meta grey at 11pt with the header's small diamond between them, `itemDotGap` each side. The model gives way
+/// first when the column is short: it is cut at its tail, and the effort stays whole.
+struct DashboardItemRuntimeLine: View {
+    let parts: [String]
+
+    var body: some View {
+        HStack(spacing: DashboardLayout.itemDotGap) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                if index > 0 {
+                    DashboardHeaderDot()
+                }
+                Text(part)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: index > 0, vertical: false)
+                    .layoutPriority(index > 0 ? 1 : 0)
+            }
+        }
+        .font(AppFonts.dashboardChat.swiftUI)
+        .foregroundStyle(AppPalette.textMeta.swiftUI)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(parts.joined(separator: ", "))
+    }
+}
+
 /// The group's panel while the group is lit: the panel fill with a 1pt border in the highlighted-item border colour, rounded at `groupRadius`, the
 /// border drawn inside the card's frame so the lit panel moves nothing. Nothing is drawn for a group that is not lit.
 struct DashboardGroupPanel: View {

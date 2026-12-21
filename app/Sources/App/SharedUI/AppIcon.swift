@@ -5,8 +5,8 @@ enum AppGlyph {
     case icon(AppIcon)
 }
 
-/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (43) and `Resources/Icons/filled`
-/// (33) are the source of truth, bundled unchanged. Each is 24 units with a 1.5 stroke, round caps and joins, `#000000` for
+/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (46) and `Resources/Icons/filled`
+/// (36) are the source of truth, bundled unchanged. Each is 24 units with a 1.5 stroke, round caps and joins, `#000000` for
 /// ink and `#ffffff` for a knock-out that shows the tile through. The raw value is the drawing's file name.
 ///
 /// Keylines, so the set reads at one size like the SF Symbols: a round shape fills a 20-unit circle (cog, globe), a square-ish
@@ -61,6 +61,8 @@ enum AppIcon: String, CaseIterable {
     case dockTranscriptBook = "dock-transcript-book"
     /// The Battle Report's View menu: a card with its header band and two lines, filled while the menu is open.
     case viewCardLayout = "view-card-layout"
+    /// The Battle Report's card form switch: two chevrons folding onto a line, filled (the line a bar) while the cards are collapsed.
+    case viewCardCollapse = "view-card-collapse"
     // The artifact list's kinds and marks, and the status panes.
     case artifactHTMLTome = "artifact-html-tome"
     case artifactMarkdownNotebook = "artifact-markdown-notebook"
