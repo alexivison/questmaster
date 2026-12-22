@@ -306,11 +306,13 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   stopped and the same conversation resumes under the headless launcher in its pane, with
   the model and effort the TUI last ran with, under the lifecycle and then the delivery lock
   the jump takes, held until the launcher's inbox opens. The daemon switches a worker only
-  after it has had no tmux client attached and an idle or done state for 3 minutes
-  (`session.IdleReturnGrace`), and any switch is refused for a master, a headless or
+  after it has had no tmux client attached, an idle or done state and nothing left running or
+  scheduled for 3 minutes (`session.IdleReturnGrace`), and any switch is refused for a master, a headless or
   stopped worker, a working, blocked or starting TUI, and a screen that shows a dialog or
   typed text. Read `references/headless-return.md` before changing `returnToHeadless`,
   `tuiscreen.Refusal` or `IdleReturnJob`.
+- **Turn ends** (interrupt, API error, background work left running, notification types, the
+  version gate on Claude's `Interrupt` hook): read `references/turn-end.md` before changing them.
 - **Hooks** are unchanged and still drive state, Worker Log thinking (the transcript's
   thinking text, which `--thinking-display summarized` keeps, goes to `thinking.jsonl`:
   see `references/headless-pi.md`), actions, reports, health and `worker-attention`. The
@@ -320,8 +322,8 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   `session_state_changed`, and how they are told apart) are in
   `references/headless-claude-events.md`: read it before changing `internal/claudeheadless`.
 - **Failed turns and exits** (`cmd/agent_failure.go`, all three headless harnesses).
-  The pane is empty and a failed turn fires no `Stop` hook (`StopFailure` is not
-  used), so the launcher records it. A Claude result with `is_error` (an expired
+  The pane is empty and a failed turn fires no `Stop` hook, so the launcher records it
+  (a TUI's `StopFailure` hook does so there; see `references/turn-end.md`). A Claude result with `is_error` (an expired
   login, a usage limit, an API error), unless the launcher itself is interrupting
   Claude, leaves the row `blocked` with `Error: <text>` as its activity and adds an
   `Error: <text>` `message` entry to the feed (the `status` kind keeps only

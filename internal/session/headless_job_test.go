@@ -312,3 +312,66 @@ func TestReturnCandidate(t *testing.T) {
 		}
 	}
 }
+
+// setBackground records what the worker's agent left running or scheduled.
+func (f *jobFixture) setBackground(t *testing.T, set func(*state.PaneState)) {
+	t.Helper()
+	err := state.UpdateAndLogAt(f.svc.Store.Root(), f.id, &state.StateEvent{Ts: time.Now(), Action: "test"}, func(ss *state.SessionState) bool {
+		pane := ss.Panes["agent"]
+		pane.ActiveSubagents, pane.BackgroundTasks, pane.SessionCrons = nil, nil, nil
+		set(&pane)
+		ss.Panes["agent"] = pane
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIdleReturnJobSkipsAWorkerWithWorkLeftRunning(t *testing.T) {
+	for name, set := range map[string]func(*state.PaneState){
+		"background task": func(p *state.PaneState) { p.BackgroundTasks = []string{"shell-1"} },
+		"sub-agent":       func(p *state.PaneState) { p.ActiveSubagents = map[string]string{"a": "Explore"} },
+		"cron":            func(p *state.PaneState) { p.SessionCrons = []string{"cron-1"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newJobFixture(t)
+			f.setActivity(t, "done")
+			f.setBackground(t, set)
+			f.mustPass(t, 0)
+			f.mustPass(t, 2*IdleReturnGrace)
+			if f.mode(t) != state.ModeTUI {
+				t.Fatal("switched a worker with work left running")
+			}
+			f.setBackground(t, func(*state.PaneState) {}) // it ended: the grace starts here
+			f.mustPass(t, time.Second)
+			f.mustPass(t, IdleReturnGrace-time.Second)
+			if f.mode(t) != state.ModeTUI {
+				t.Fatal("counted the time the work was running")
+			}
+			f.mustPass(t, time.Second)
+			if f.mode(t) != state.ModeHeadless {
+				t.Fatal("did not switch after a full grace with nothing running")
+			}
+		})
+	}
+}
+
+// Work that starts between the pass's look and the switch is seen under the locks.
+func TestIdleReturnJobRechecksBackgroundWorkUnderTheLocks(t *testing.T) {
+	f := newJobFixture(t)
+	f.mustPass(t, 0)
+	calls := f.listClientCalls
+	f.onListClients = func(n int) {
+		if n == calls+2 { // the recheck, after the pass's own listing
+			f.setBackground(t, func(p *state.PaneState) { p.BackgroundTasks = []string{"shell-1"} })
+		}
+	}
+	f.mustPass(t, IdleReturnGrace)
+	if f.listClientCalls != calls+2 {
+		t.Fatalf("list-clients calls = %d, want the pass's and the recheck's", f.listClientCalls-calls)
+	}
+	if f.mode(t) != state.ModeTUI || len(f.respawnCommands()) != 0 {
+		t.Fatal("switched a worker that had just started a background task")
+	}
+}

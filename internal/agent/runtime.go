@@ -43,7 +43,7 @@ type Runtime struct {
 	// Claude's launcher holds none, since its worker has no ask-user tool.
 	HoldsQuestions bool
 
-	newHookInstaller    func() hooks.Installer
+	newHookInstaller    func(binary func() string) hooks.Installer
 	checkInstall        func(stateRoot string) error
 	install             func(stateRoot string) error
 	validateRuntimeDir  func(dir string) error
@@ -55,12 +55,18 @@ type Runtime struct {
 	validateMarker      func(dir string) error
 }
 
-// NewHookManager registers the installers declared by built-in adapters.
-func NewHookManager() *hooks.Manager {
+// NewHookManager registers the installers declared by built-in adapters. binary
+// resolves the CLI a named agent launches with; an installer asks only when what it
+// writes depends on that CLI's version. A nil binary leaves the version unknown.
+func NewHookManager(binary func(name string) string) *hooks.Manager {
+	if binary == nil {
+		binary = func(string) string { return "" }
+	}
 	manager := hooks.NewManager()
 	for _, provider := range providerDefs {
 		if newInstaller := provider.spec.Runtime.newHookInstaller; newInstaller != nil {
-			manager.Register(newInstaller())
+			name := provider.spec.Name
+			manager.Register(newInstaller(func() string { return binary(name) }))
 		}
 	}
 	return manager

@@ -26,9 +26,9 @@ launcher's `recordWorkerFailure`, so the rule is in one place (`compactionOutcom
 - `compacted` (Claude/Codex `PostCompact`, Pi `session_compact`) and a `SessionStart` with `source: "compact"` (sent only
   after a compaction; the hook marks its event `fields.source`): closes it as `compacted`.
 - `compact_failed` (Pi `session_compact_failed`, which covers cancels): closes it as `failed`.
-- Any other event of the agent itself closes it as `ended`: tool start/end, `UserPromptSubmit`, `Stop`, a notification or
-  permission request, `SessionEnd`, a session start that is not a compaction's, the launcher's failure write, Pi's turn and
-  run events. Claude and Codex have no failure hook, so a failed or Esc-cancelled compaction can only end this way.
+- Any other event of the agent itself closes it as `ended`: tool start/end, `UserPromptSubmit`, `Stop`, an interrupt, a
+  failed turn, a notification or permission request, `SessionEnd`, a session start that is not a compaction's, the launcher's failure write, Pi's turn and
+  run events. Claude and Codex have no hook for a failed compaction, so a failed or Esc-cancelled compaction can only end this way.
 - These do **not** clear it: `say`, `thinking`, `progress` (the agent's last words or an async display hook can land
   during a compaction), sub-agent start/stop and any event carrying `agent_id` (background agents run through it), and
   Codex's internal `rollout` bookkeeping event.

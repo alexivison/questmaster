@@ -66,9 +66,11 @@ manifest *records* `mode: tui` (`Manifest.RecordedAgentMode`, not `AgentMode`, w
 `tui`), it is a worker of a harness with a headless mode, on a live recorded server, and all of these have
 held for `session.IdleReturnGrace` (3 minutes) without a break: no tmux client is attached to its
 session (`tmux.Client.AttachedClients`, one `list-clients` per server per pass; an unreadable
-server counts as someone attached), and its state is idle or done. The clock is the job's own
+server counts as someone attached), its state is idle or done, and no sub-agent, background task or
+scheduled wakeup is left, which a relaunch would end (`workAfterTurn`, `references/turn-end.md`; only the
+job checks this, not `worker headless`). The clock is the job's own
 (`quietSince`): a restart starts every grace over, which only delays a switch. The switch rechecks the
-attached clients under the locks. A worker the switch refuses (a dialog or typed text on its
+attached clients and the work left under the locks. A worker the switch refuses (a dialog or typed text on its
 screen) or fails to switch starts its grace over, so it is tried again no sooner than 3 minutes
 later. One worker is switched per pass.
 

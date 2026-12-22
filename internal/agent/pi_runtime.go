@@ -18,7 +18,7 @@ var piRuntime = Runtime{
 	HoldsQuestions:      true,
 	NeedsPrivateRuntime: true,
 	AccentFile:          "pi-accent",
-	newHookInstaller:    func() hooks.Installer { return hooks.NewPiInstaller("") },
+	newHookInstaller:    func(func() string) hooks.Installer { return hooks.NewPiInstaller("") },
 	checkInstall:        checkPiInstall,
 	install:             installPiExtension,
 	validateRuntimeDir:  validatePiRuntimeDir,

@@ -25,6 +25,8 @@ var claudeEvents = []claudeEntry{
 	{Event: "PostToolUseFailure", Action: "tool_end"},
 	{Event: "MessageDisplay", Action: "say", Async: true},
 	{Event: "Stop", Action: "done"},
+	{Event: "StopFailure", Action: "failed"},
+	{Event: "Interrupt", Action: "interrupted", Since: claudeInterruptSince},
 	{Event: "SubagentStart", Action: "subagent_start"},
 	{Event: "SubagentStop", Action: "subagent_stop"},
 	{Event: "Notification", Action: "blocked"},
@@ -35,7 +37,15 @@ type claudeEntry struct {
 	Event  string
 	Action string
 	Async  bool
+	// Since is the first Claude version that knows the event, set only where an
+	// older one is still in use. Claude opens a "Settings Warning" dialog at every
+	// interactive start for an event name it does not know, so the entry is written
+	// only for a version that has it (claudeEntrySupport).
+	Since claudeVersion
 }
+
+// claudeInterruptSince is checked against 2.1.334, which opens the dialog.
+var claudeInterruptSince = claudeVersion{2, 1, 335}
 
 // claudeScriptCommandPath is the literal command path written into each
 // hook entry's `command` field. Tilde-prefixed so the entry is portable
@@ -70,6 +80,9 @@ type ClaudeInstaller struct {
 	// Home is the resolved Claude config directory (~/.claude or
 	// $CLAUDE_CONFIG_DIR). Override only in tests.
 	Home string
+	// Version returns the output of "claude --version" for the Claude that
+	// Questmaster launches, or "" when it is unknown. Nil is unknown.
+	Version func() string
 }
 
 // NewClaudeInstaller resolves the Claude config directory. Pass an
@@ -152,10 +165,18 @@ func (c *ClaudeInstaller) Status() Report {
 		return Report{Agent: "claude", Status: StatusOutdated, Detail: fmt.Sprintf("settings unreadable: %v", err)}
 	}
 	hooks, _ := settings["hooks"].(map[string]interface{})
-	present, current := 0, 0
+	present, current, want := 0, 0, 1 // the guard's entry
+	version := c.version()
 	for _, e := range claudeEvents {
 		arr, _ := hooks[e.Event].([]interface{})
 		found, ok := claudeEntryState(arr, e)
+		switch e.support(version) {
+		case claudeEventUnknown:
+			continue // present or not, install leaves it as it is
+		case claudeEventUnsupported:
+			ok = !found
+		}
+		want++
 		if found {
 			present++
 		}
@@ -170,7 +191,6 @@ func (c *ClaudeInstaller) Status() Report {
 			current++
 		}
 	}
-	want := len(claudeEvents) + 1
 	switch {
 	case !scriptOK && present == 0:
 		return Report{Agent: "claude", Status: StatusNotInstalled}
@@ -293,7 +313,9 @@ func (c *ClaudeInstaller) backupIfNeededWithOptions(opts InstallOptions) error {
 // mergeOurEntries makes each event hold exactly the current questmaster
 // entry: an event whose questmaster hooks are missing or stale loses them
 // and gets a fresh entry block. Events already current and user-managed
-// hooks are left as they are. It reports whether settings changed.
+// hooks are left as they are. An event the installed Claude does not know loses the
+// questmaster entry, and one it may not know (an unread version) is left alone. It
+// reports whether settings changed.
 func (c *ClaudeInstaller) mergeOurEntries(settings map[string]interface{}) bool {
 	changed := false
 	hooks, _ := settings["hooks"].(map[string]interface{})
@@ -302,9 +324,26 @@ func (c *ClaudeInstaller) mergeOurEntries(settings map[string]interface{}) bool 
 		settings["hooks"] = hooks
 		changed = true
 	}
+	version := c.version()
 	for _, e := range claudeEvents {
 		existing, _ := hooks[e.Event].([]interface{})
-		if _, current := claudeEntryState(existing, e); current {
+		present, current := claudeEntryState(existing, e)
+		switch e.support(version) {
+		case claudeEventUnknown:
+			continue
+		case claudeEventUnsupported:
+			if !present {
+				continue
+			}
+			if kept := dropEntries(existing, claudeScriptCommandToken); len(kept) > 0 {
+				hooks[e.Event] = kept
+			} else {
+				delete(hooks, e.Event)
+			}
+			changed = true
+			continue
+		}
+		if current {
 			continue
 		}
 		hooks[e.Event] = append(dropEntries(existing, claudeScriptCommandToken), c.buildEntry(e))

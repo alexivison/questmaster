@@ -217,6 +217,23 @@ func (s *Service) settledActivity(m state.Manifest) (string, error) {
 	return s.recordedActivity(m)
 }
 
+// workAfterTurn names what the session's agent left running or scheduled past its
+// turn, which replacing its process would end, or returns "".
+func (s *Service) workAfterTurn(id string) (string, error) {
+	ss, err := state.LoadSessionStateAt(s.Store.Root(), id)
+	if err != nil || ss == nil {
+		return "", err
+	}
+	pane := ss.Panes["agent"]
+	switch {
+	case pane.WorkRunning():
+		return "sub-agents or background tasks still running", nil
+	case len(pane.SessionCrons) > 0:
+		return "a scheduled wakeup (a cron or /loop) pending", nil
+	}
+	return "", nil
+}
+
 // recordedActivity is the activity state the session's hooks last recorded.
 func (s *Service) recordedActivity(m state.Manifest) (string, error) {
 	ss, err := state.LoadSessionStateAt(s.Store.Root(), m.SessionID)

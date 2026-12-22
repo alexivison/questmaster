@@ -126,6 +126,11 @@ type PaneState struct {
 	LastExchangeAt          time.Time            `json:"last_exchange_at,omitempty"`
 	ActiveSubagents         map[string]string    `json:"active_subagents,omitempty"`
 	ActiveSubagentStartedAt map[string]time.Time `json:"active_subagent_started_at,omitempty"`
+	// BackgroundTasks and SessionCrons are the harness's IDs for the shells, monitors
+	// and sub-agents still running in the background, and for its scheduled wakeups
+	// (background_work.go).
+	BackgroundTasks []string `json:"background_tasks,omitempty"`
+	SessionCrons    []string `json:"session_crons,omitempty"`
 
 	Recent         []string `json:"recent,omitempty"`
 	SessionFile    string   `json:"session_file,omitempty"`
@@ -133,6 +138,7 @@ type PaneState struct {
 	LastChatStatus string   `json:"last_chat_status,omitempty"`
 
 	ClaudePromptID               string                 `json:"claude_prompt_id,omitempty"`
+	ClaudePastPromptID           string                 `json:"claude_past_prompt_id,omitempty"` // the turn before ClaudePromptID's
 	ClaudeDisplayMessageID       string                 `json:"claude_display_message_id,omitempty"`
 	ClaudeDisplayPromptID        string                 `json:"claude_display_prompt_id,omitempty"`
 	ClaudeDisplayFirstBatchAt    *time.Time             `json:"claude_display_first_batch_at,omitempty"`
@@ -152,6 +158,8 @@ type PaneState struct {
 	ClaudeNarrationSkippingLine  bool                   `json:"claude_narration_skipping_line,omitempty"`
 	SubagentWake                 *SubagentWake          `json:"subagent_wake,omitempty"`
 
+	CodexTurnID                 string `json:"codex_turn_id,omitempty"`
+	CodexPastTurnID             string `json:"codex_past_turn_id,omitempty"` // the turn before CodexTurnID's
 	CodexTranscriptPath         string `json:"codex_transcript_path,omitempty"`
 	CodexTranscriptOffset       int64  `json:"codex_transcript_offset,omitempty"`
 	CodexTranscriptSkippingLine bool   `json:"codex_transcript_skipping_line,omitempty"`
