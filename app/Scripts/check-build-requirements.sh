@@ -26,7 +26,7 @@ if ! command -v git >/dev/null 2>&1; then
   missing=1
 fi
 if ! command -v go >/dev/null 2>&1; then
-  echo "Go 1.25.7 or newer is required. With Homebrew installed, run: brew install go" >&2
+  echo "Go 1.27.5 or newer is required. With Homebrew installed, run: brew install go" >&2
   missing=1
 fi
 if ! command -v tmux >/dev/null 2>&1; then

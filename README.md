@@ -12,7 +12,7 @@ voice.
 ## Install the macOS app
 
 The app currently builds from source. You need an **Apple Silicon Mac running
-macOS 14 or later**, Apple's Command Line Tools, Go 1.25.7 or newer, and tmux.
+macOS 14 or later**, Apple's Command Line Tools, Go 1.27.5 or newer, and tmux.
 You also need at least one supported coding agent installed and configured:
 Claude Code, Codex, or Pi.
 
@@ -66,7 +66,7 @@ require adding either command to your shell's `PATH`.
 
 ## Development
 
-Build the backend with Go 1.25.7 or newer:
+Build the backend with Go 1.27.5 or newer:
 
 ```sh
 go build -buildvcs=false ./...
