@@ -19,13 +19,15 @@ const sessionSendMaxRunes = 32000
 // SessionSender sends the user's own words to a session's agent. *message.Service
 // is the production one; tests inject their own.
 type SessionSender interface {
-	SendUser(ctx context.Context, id, text string) (message.UserSend, error)
+	SendUser(ctx context.Context, id, text string) (message.Sent, error)
 }
 
 // SessionSendResult is the reply to session.send. Delivery is what happened:
 // "accepted" (the agent's native socket took the message), "submitted" (it was typed
-// into the pane through tmux), or "" (held: nothing was sent, and Reason says why,
-// as the screen check read it). It never says the agent received the message.
+// into the pane through tmux), or "" (nothing was sent, and Reason says why, as the
+// screen check read it: nothing was typed, or the text is typed but Enter did not send
+// it). A "submitted" reply has a Reason when the screen did not show that the text left
+// the input box. It never says the agent received the message.
 type SessionSendResult struct {
 	SessionID string `json:"session_id"`
 	Delivery  string `json:"delivery"`

@@ -33,6 +33,9 @@ type alertRunner struct {
 	lists  int
 	checks int
 	before func([]string)
+	enters int
+	// screen, when set, is what the pane shows.
+	screen func() string
 }
 
 func (r *alertRunner) Run(_ context.Context, args ...string) (string, error) {
@@ -60,10 +63,17 @@ func (r *alertRunner) Run(_ context.Context, args ...string) (string, error) {
 		}
 		return "%12\t0", nil
 	case "send-keys":
-		if args[len(args)-1] != "Enter" {
+		if args[len(args)-1] == "Enter" {
+			r.enters++
+		} else {
 			r.sends = append(r.sends, args[len(args)-1])
 		}
 		return "", nil
+	case "capture-pane":
+		if r.screen == nil {
+			return "", nil
+		}
+		return r.screen(), nil
 	default:
 		return "", fmt.Errorf("unexpected tmux command %v", args)
 	}

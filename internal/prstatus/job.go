@@ -2,6 +2,7 @@ package prstatus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -564,14 +565,19 @@ func (j *Job) deliverPending(ctx context.Context) error {
 		}
 		text := alertText(alert.PullRequest, events)
 		delivery, err := send(ctx, alert.SessionID, text)
-		if err != nil {
+		// The alert's text is in the watcher's input box, so the alert is done: a retry
+		// would type a second copy.
+		typed := errors.Is(err, tmux.ErrTypedNotSent)
+		if typed {
+			fmt.Fprintf(os.Stderr, "daemon job pr-status: alert %s to %s: %v\n", alert.PullRequest.Key, alert.SessionID, err)
+		} else if err != nil {
 			if ctx.Err() == nil && j.Now().Sub(j.alertErrorLogged[key]) >= time.Minute {
 				fmt.Fprintf(os.Stderr, "daemon job pr-status: alert %s to %s: %v\n", alert.PullRequest.Key, alert.SessionID, err)
 				j.alertErrorLogged[key] = j.Now()
 			}
 			continue // transport failures are retried on the next tick
 		}
-		if delivery != "" {
+		if typed || delivery != "" {
 			delete(j.alertErrorLogged, key)
 			if err := state.AdvancePullRequestAlert(j.Root, alert.PullRequest.Key, alert.SessionID, alert.Seq); err != nil {
 				return err

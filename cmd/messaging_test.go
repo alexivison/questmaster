@@ -110,8 +110,11 @@ type sendCaptureRunner struct {
 	live  map[string]bool
 	sends []string
 	// screen is what a keystroke send reads from a pane (capture-pane -e). It starts at
-	// an ordinary prompt, where a Claude pane takes text.
+	// an ordinary prompt, where a Claude pane takes text, and shows a typed text in its
+	// input box until an Enter submits it.
 	screen string
+	typed  string
+	stuck  bool // no Enter submits
 }
 
 func newSendCaptureRunner(live ...string) *sendCaptureRunner {
@@ -142,12 +145,15 @@ func (r *sendCaptureRunner) Run(_ context.Context, args ...string) (string, erro
 	if len(args) >= 1 && args[0] == "send-keys" {
 		if len(args) >= 2 && args[len(args)-1] != "Enter" {
 			r.sends = append(r.sends, args[len(args)-1])
+			r.typed = args[len(args)-1]
+		} else if !r.stuck {
+			r.typed = ""
 		}
 		return "", nil
 	}
 	if len(args) >= 1 && args[0] == "capture-pane" {
 		if slices.Contains(args, "-e") {
-			return r.screen, nil
+			return strings.Replace(r.screen, "❯ \n", "❯ "+r.typed+"\n", 1), nil
 		}
 		return "captured output", nil
 	}

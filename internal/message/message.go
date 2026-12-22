@@ -77,37 +77,42 @@ type WorkerInfo struct {
 }
 
 // Relay sends an unattributed external message to a session's agent pane.
-func (s *Service) Relay(ctx context.Context, workerID, message string) (Delivery, error) {
+func (s *Service) Relay(ctx context.Context, workerID, message string) (Sent, error) {
 	if !state.IsValidSessionID(workerID) {
-		return "", fmt.Errorf("invalid worker id: %q", workerID)
+		return Sent{}, fmt.Errorf("invalid worker id: %q", workerID)
 	}
 	m, handle, err := s.recipient(workerID)
 	if err != nil {
-		return "", fmt.Errorf("read worker manifest: %w", err)
+		return Sent{}, fmt.Errorf("read worker manifest: %w", err)
 	}
 	if err := validateRecipient(m, workerID); err != nil {
-		return "", err
+		return Sent{}, err
 	}
 	client := handle.Client()
 	if err := client.EnsureSessionRunning(ctx, workerID, "worker"); err != nil {
-		return "", err
+		return Sent{}, err
 	}
 
 	target, err := client.ResolveRole(ctx, workerID, agentRole, tmux.WindowWorkspace)
 	if err != nil {
-		return "", fmt.Errorf("resolve agent pane in %q: %w", workerID, err)
+		return Sent{}, fmt.Errorf("resolve agent pane in %q: %w", workerID, err)
 	}
 
 	const prefix = "[FROM:external] "
 	return s.deliver(ctx, m, handle, target, prefix+message, peerPointer, prefix)
 }
 
-// UserSend is how a message the user wrote reached a session: its delivery label,
-// or, for a held send (nothing typed, empty label), the reason the screen gave.
-type UserSend struct {
+// Sent is how a direct send went: its delivery label, and a reason where the label
+// alone would mislead. For a submitted send that is why the look at the input box after
+// Enter could not confirm it. For SendUser's empty label it is why the send was held
+// (nothing typed), or TypedNotSent.
+type Sent struct {
 	Delivery Delivery
 	Reason   string
 }
+
+// TypedNotSent is SendUser's reason for a tmux.ErrTypedNotSent.
+const TypedNotSent = "the text is typed in the input box, but Enter did not send it; press Enter there, since sending it again would add a second copy"
 
 // SendUser sends the user's own words to a session's agent, master or worker, as
 // typed: with no sender tag. The native message carries a flag instead
@@ -115,66 +120,69 @@ type UserSend struct {
 // user's answer, as it takes [FROM:external] from a shell. The native socket takes it
 // first. A keystroke fallback types only after the screen check passes, for every
 // harness; when it fails, nothing is typed and the reply is held with the check's reason.
-func (s *Service) SendUser(ctx context.Context, id, text string) (UserSend, error) {
+func (s *Service) SendUser(ctx context.Context, id, text string) (Sent, error) {
 	if !state.IsValidSessionID(id) {
-		return UserSend{}, fmt.Errorf("invalid session id: %q", id)
+		return Sent{}, fmt.Errorf("invalid session id: %q", id)
 	}
 	if strings.TrimSpace(text) == "" {
-		return UserSend{}, errors.New("message text is empty")
+		return Sent{}, errors.New("message text is empty")
 	}
 	// Trailing blank space means nothing to the agent, and a Claude TUI pasted text that ends in a newline keeps
 	// the Enter that follows as another line instead of submitting, so the send would sit typed in the box.
 	text = strings.TrimRight(text, " \t\r\n")
 	m, handle, err := s.recipient(id)
 	if err != nil {
-		return UserSend{}, fmt.Errorf("read session manifest: %w", err)
+		return Sent{}, fmt.Errorf("read session manifest: %w", err)
 	}
 	if err := validateRecipient(m, id); err != nil {
-		return UserSend{}, err
+		return Sent{}, err
 	}
 	client := handle.Client()
 	if err := client.EnsureSessionRunning(ctx, id, m.AgentSessionType()); err != nil {
-		return UserSend{}, err
+		return Sent{}, err
 	}
 	target, err := client.ResolveRole(ctx, id, agentRole, tmux.WindowWorkspace)
 	if err != nil {
-		return UserSend{}, fmt.Errorf("resolve agent pane in %q: %w", id, err)
+		return Sent{}, fmt.Errorf("resolve agent pane in %q: %w", id, err)
 	}
-	delivery, err := s.deliverWith(ctx, m, handle, target, text, userPointer, "", true)
+	sent, err := s.deliverWith(ctx, m, handle, target, text, userPointer, "", true)
 	var held *HeldError
-	if errors.As(err, &held) {
-		return UserSend{Reason: held.Reason}, nil
+	switch {
+	case errors.As(err, &held):
+		return Sent{Reason: held.Reason}, nil
+	case errors.Is(err, tmux.ErrTypedNotSent):
+		return Sent{Reason: TypedNotSent}, nil
 	}
-	return UserSend{Delivery: delivery}, err
+	return sent, err
 }
 
 // RelayFrom sends a message to a worker's agent pane with sender provenance.
-func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message string) (Delivery, error) {
+func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message string) (Sent, error) {
 	if !state.IsValidSessionID(senderID) {
-		return "", fmt.Errorf("invalid sender id: %q", senderID)
+		return Sent{}, fmt.Errorf("invalid sender id: %q", senderID)
 	}
 	if !state.IsValidSessionID(targetID) {
-		return "", fmt.Errorf("invalid worker id: %q", targetID)
+		return Sent{}, fmt.Errorf("invalid worker id: %q", targetID)
 	}
 	recipient, handle, err := s.recipient(targetID)
 	if err != nil {
-		return "", fmt.Errorf("read worker manifest: %w", err)
+		return Sent{}, fmt.Errorf("read worker manifest: %w", err)
 	}
 	if err := validateRecipient(recipient, targetID); err != nil {
-		return "", err
+		return Sent{}, err
 	}
 	client := handle.Client()
 	sender, _ := s.store.Read(senderID)
 	if err := s.requireSenderFree(sender); err != nil {
-		return "", err
+		return Sent{}, err
 	}
 	if err := client.EnsureSessionRunning(ctx, targetID, "worker"); err != nil {
-		return "", err
+		return Sent{}, err
 	}
 
 	target, err := client.ResolveRole(ctx, targetID, agentRole, tmux.WindowWorkspace)
 	if err != nil {
-		return "", fmt.Errorf("resolve agent pane in %q: %w", targetID, err)
+		return Sent{}, fmt.Errorf("resolve agent pane in %q: %w", targetID, err)
 	}
 
 	prefix := recipientPrefix(senderID, sender, recipient)
@@ -182,14 +190,14 @@ func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message str
 	if strings.HasPrefix(prefix, "[MASTER:") {
 		pointer = relayPointer
 	}
-	delivery, err := s.deliver(ctx, recipient, handle, target, prefix+message, pointer, prefix)
+	sent, err := s.deliver(ctx, recipient, handle, target, prefix+message, pointer, prefix)
 	if err != nil {
-		return "", err
+		return Sent{}, err
 	}
-	if delivery != "" { // a held message reached nobody, so the Worker Log does not show it
+	if sent.Delivery != "" { // a held message reached nobody, so the Worker Log does not show it
 		s.recordInstructions(senderID, targetID, sender, recipient, message)
 	}
-	return delivery, nil
+	return sent, nil
 }
 
 func (s *Service) nativeDeliver(ctx context.Context, client *tmux.Client, m state.Manifest, target, text string, beforeSend func() error) error {
@@ -214,15 +222,15 @@ func (s *Service) nativeDeliverAs(ctx context.Context, client *tmux.Client, m st
 
 // deliver tries the native socket, then tmux send-keys. A native success means the
 // socket accepted the frame; a send-keys success means the text and Enter were typed.
-func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Delivery, error) {
+func (s *Service) deliver(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string) (Sent, error) {
 	return s.deliverWith(ctx, m, handle, target, message, pointer, pointerPrefix, false)
 }
 
 // deliverWith is deliver, where fromUser is a send of the user's own words (SendUser):
 // the native message carries the user flag, and a keystroke fallback reads the screen
 // for every harness, not only Claude, and returns a refusal as a *HeldError.
-func (s *Service) deliverWith(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, fromUser bool) (Delivery, error) {
-	return s.withDeliveryLock(ctx, m, func(current state.Manifest) (Delivery, error) {
+func (s *Service) deliverWith(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, fromUser bool) (Sent, error) {
+	return s.withDeliveryLock(ctx, m, func(current state.Manifest) (Sent, error) {
 		return s.deliverToPane(ctx, current, handle, target, message, pointer, pointerPrefix, fromUser)
 	})
 }
@@ -231,8 +239,8 @@ func (s *Service) deliverWith(ctx context.Context, m state.Manifest, handle tmux
 // and no switch from headless to TUI is under way for it. send gets the manifest as it is
 // once the locks are held: a message that waited out a switch must see the mode
 // the switch left, not the one the caller read before waiting.
-func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func(current state.Manifest) (Delivery, error)) (Delivery, error) {
-	var delivered Delivery
+func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send func(current state.Manifest) (Sent, error)) (Sent, error) {
+	var delivered Sent
 	err := s.store.WithHandoffLock(ctx, m.HandoffMasterID(), false, func() error {
 		if err := s.store.RequireNoHandoffFor(m.HandoffMasterID(), m.SessionID); err != nil {
 			return err
@@ -252,35 +260,36 @@ func (s *Service) withDeliveryLock(ctx context.Context, m state.Manifest, send f
 	return delivered, err
 }
 
-func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, fromUser bool) (Delivery, error) {
+func (s *Service) deliverToPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, target, message string, pointer func(string) string, pointerPrefix string, fromUser bool) (Sent, error) {
 	if !typedAsUser(m, fromUser) {
 		if err := s.nativeDeliverAs(ctx, handle.Client(), m, target, message, nil, fromUser); err == nil {
-			return DeliveryAccepted, nil
+			return Sent{Delivery: DeliveryAccepted}, nil
 		} else if !errors.Is(err, agent.ErrInboxUnavailable) {
-			return "", err
+			return Sent{}, err
 		}
 	}
 	client := handle.Client()
 	lockDir := state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace())
-	var err error
+	var result tmux.SendResult
 	if typedAsUser(m, fromUser) {
 		// The user's words reach a Claude TUI as a bracketed paste, so the transcript shows them.
-		err = client.PasteWithPaneCheck(ctx, lockDir, target, pasteSafe(message), paneCheck(client, m, fromUser, nil)).Err
+		text := pasteSafe(message)
+		result = client.PasteWithPaneCheck(ctx, lockDir, target, text, paneCheck(client, m, fromUser, nil), readBox(m, text))
 	} else {
 		msg, indirected, perr := prepareMessageWith(message, pointer)
 		if perr != nil {
-			return "", perr
+			return Sent{}, perr
 		}
 		if indirected {
 			msg = pointerPrefix + msg
 		}
-		err = client.SendWithPaneCheck(ctx, lockDir, target, msg, paneCheck(client, m, fromUser, nil)).Err
+		result = client.SendWithPaneCheck(ctx, lockDir, target, msg, paneCheck(client, m, fromUser, nil), readBox(m, msg))
 	}
 	var refusal paneRefusal
-	if fromUser && errors.As(err, &refusal) {
-		return "", &HeldError{Reason: string(refusal)}
+	if fromUser && errors.As(result.Err, &refusal) {
+		return Sent{}, &HeldError{Reason: string(refusal)}
 	}
-	return keystrokeDelivery(err)
+	return keystrokeDelivery(result)
 }
 
 // typedAsUser reports whether a send goes by keystrokes with no native attempt: the
@@ -354,17 +363,23 @@ func paneCheck(client *tmux.Client, m state.Manifest, every bool, commit func() 
 	}
 }
 
+// readBox reads the input box of m's harness for text after Enter, so a send can tell
+// that the text left it.
+func readBox(m state.Manifest, text string) tmux.ReadBox {
+	return func(screen string) tuiscreen.Box { return tuiscreen.InputBox(m.AgentName(), screen, text) }
+}
+
 // keystrokeDelivery is what a keystroke send came to: submitted once its text and
 // Enter are typed, held (nothing typed) when the pane was not at its prompt, and an
-// error otherwise.
-func keystrokeDelivery(err error) (Delivery, error) {
+// error otherwise, tmux.ErrTypedNotSent among them.
+func keystrokeDelivery(result tmux.SendResult) (Sent, error) {
 	switch {
-	case errors.Is(err, errPaneNotAtPrompt):
-		return "", nil
-	case err != nil:
-		return "", err
+	case errors.Is(result.Err, errPaneNotAtPrompt):
+		return Sent{}, nil
+	case result.Err != nil:
+		return Sent{}, result.Err
 	}
-	return DeliverySubmitted, nil
+	return Sent{Delivery: DeliverySubmitted, Reason: result.Unconfirmed}, nil
 }
 
 // Delivery says how far a message got. Neither label says the agent read it.
@@ -377,7 +392,8 @@ const (
 	// DeliveryAccepted means a native socket took the frame. Claude's socket sends no
 	// reply, so a native send can show no more than this.
 	DeliveryAccepted Delivery = "accepted"
-	// DeliverySubmitted means tmux send-keys typed the text and Enter into the pane.
+	// DeliverySubmitted means tmux send-keys typed the text and Enter into the pane. A
+	// send that then sees the text still in the input box is a tmux.ErrTypedNotSent.
 	// "received" is reserved for a harness-observed receipt; no path produces it yet.
 	DeliverySubmitted Delivery = "submitted"
 )
@@ -388,6 +404,9 @@ type BroadcastResult struct {
 	Accepted   int      // workers whose native socket accepted the message
 	Submitted  int      // workers whose pane got the message through tmux send-keys
 	Held       []string // workers whose pane was not at its prompt, so nothing was typed into it
+	NotSent    []string // workers with the text typed in their input box and not sent
+	// Unconfirmed are the submitted workers whose screen did not show that the text went.
+	Unconfirmed []string
 }
 
 // BroadcastFrom sends a message with sender provenance to all workers of a master session.
@@ -449,19 +468,26 @@ func (s *Service) broadcastTo(ctx context.Context, workers []string, senderID st
 		if strings.HasPrefix(prefix, "[MASTER:") {
 			pointer = relayPointer
 		}
-		delivery, err := s.deliver(ctx, recipient, handle, target, prefix+message, pointer, prefix)
+		sent, err := s.deliver(ctx, recipient, handle, target, prefix+message, pointer, prefix)
+		if errors.Is(err, tmux.ErrTypedNotSent) {
+			result.NotSent = append(result.NotSent, wid)
+			continue
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("send to %q: %w", wid, err))
 			continue
 		}
-		if delivery != "" { // a held message reached nobody, so the Worker Log does not show it
+		if sent.Delivery != "" { // a held message reached nobody, so the Worker Log does not show it
 			s.recordInstructions(senderID, wid, sender, recipient, message)
 		}
-		switch delivery {
+		switch sent.Delivery {
 		case DeliveryAccepted:
 			result.Accepted++
 		case DeliverySubmitted:
 			result.Submitted++
+			if sent.Reason != "" {
+				result.Unconfirmed = append(result.Unconfirmed, wid)
+			}
 		case "":
 			result.Held = append(result.Held, wid)
 		}
@@ -606,35 +632,35 @@ func (s *Service) requireSenderFree(sender state.Manifest) error {
 }
 
 // Report sends a report-back message from a worker to its master's agent pane.
-func (s *Service) Report(ctx context.Context, sessionID, message string) (Delivery, error) {
+func (s *Service) Report(ctx context.Context, sessionID, message string) (Sent, error) {
 	m, err := s.store.Read(sessionID)
 	if err != nil {
-		return "", fmt.Errorf("read manifest: %w", err)
+		return Sent{}, fmt.Errorf("read manifest: %w", err)
 	}
 
 	parent := m.ExtraString("parent_session")
 	if parent == "" {
-		return "", fmt.Errorf("session %q has no parent_session — not a worker", sessionID)
+		return Sent{}, fmt.Errorf("session %q has no parent_session — not a worker", sessionID)
 	}
 	if err := s.requireSenderFree(m); err != nil {
-		return "", err
+		return Sent{}, err
 	}
 	parentManifest, handle, err := s.recipient(parent)
 	if err != nil {
-		return "", fmt.Errorf("read parent manifest: %w", err)
+		return Sent{}, fmt.Errorf("read parent manifest: %w", err)
 	}
 	if err := validateRecipient(parentManifest, parent); err != nil {
-		return "", err
+		return Sent{}, err
 	}
 
 	client := handle.Client()
 	if err := client.EnsureSessionRunning(ctx, parent, "master"); err != nil {
-		return "", err
+		return Sent{}, err
 	}
 
 	target, err := client.ResolveRole(ctx, parent, agentRole, tmux.WindowWorkspace)
 	if err != nil {
-		return "", fmt.Errorf("resolve agent pane in master %q: %w", parent, err)
+		return Sent{}, fmt.Errorf("resolve agent pane in master %q: %w", parent, err)
 	}
 
 	prefix := senderPrefix(sessionID)
@@ -647,14 +673,14 @@ func (s *Service) Report(ctx context.Context, sessionID, message string) (Delive
 			text += "\n" + tag
 		}
 	}
-	delivery, err := s.deliver(ctx, parentManifest, handle, target, prefix+text, pointer, prefix)
+	sent, err := s.deliver(ctx, parentManifest, handle, target, prefix+text, pointer, prefix)
 	if err != nil {
-		return "", err
+		return Sent{}, err
 	}
-	if delivery != "" { // a held report reached nobody, so the Worker Log does not show it
+	if sent.Delivery != "" { // a held report reached nobody, so the Worker Log does not show it
 		_ = workerfeed.RecordChatEntryAt(s.store.Root(), sessionID, "report", message, time.Now().UTC())
 	}
-	return delivery, nil
+	return sent, nil
 }
 
 func (s *Service) gitStatusFunc() gitStatusFunc {

@@ -244,7 +244,7 @@ func TestReport_GoesWithoutLineWhenGitFails(t *testing.T) {
 	svc := newService(store, idleAndSendRunner(&sent))
 	svc.gitStatus = func(context.Context, string) (string, error) { return "", errors.New("git exploded") }
 	delivery, err := svc.Report(t.Context(), "qm-w1", "done")
-	if err != nil || delivery != DeliverySubmitted {
+	if err != nil || delivery.Delivery != DeliverySubmitted {
 		t.Fatalf("report = %q, %v", delivery, err)
 	}
 	if len(sent) != 1 || sent[0] != "[WORKER:qm-w1] done" {
@@ -264,7 +264,7 @@ func TestReport_NativePathAppendsWorktreeLine(t *testing.T) {
 		return "# branch.oid 1a2b3c4d5e6f\n# branch.head feat\n1 .M N... 100644 100644 100644 a b x\n", nil
 	}
 	delivery, err := svc.Report(t.Context(), "qm-w1", "Status: DONE")
-	if err != nil || delivery != DeliveryAccepted {
+	if err != nil || delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("report = %q, %v; want accepted", delivery, err)
 	}
 	select {

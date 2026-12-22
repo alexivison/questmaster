@@ -249,7 +249,7 @@ func TestIntegrationHeadlessCodexWorkerLifecycle(t *testing.T) {
 
 	// The question is open; the master's plain message is its answer.
 	msg := message.NewServiceWithRouter(f.store, f.router)
-	if got, err := msg.RelayFrom(t.Context(), master, id, "2"); err != nil || got != message.DeliveryAccepted {
+	if got, err := msg.RelayFrom(t.Context(), master, id, "2"); err != nil || got.Delivery != message.DeliveryAccepted {
 		t.Fatalf("answer delivery = %q, %v", got, err)
 	}
 	records = logs.waitRecords(t, "the answer", func(r []fakecodex.Record) bool {
@@ -271,7 +271,7 @@ func TestIntegrationHeadlessCodexWorkerLifecycle(t *testing.T) {
 
 	// With nothing open, a message goes to the app-server socket as a turn, and
 	// the delivery label says the native socket took it.
-	if got, err := msg.RelayFrom(t.Context(), master, id, "follow-up note"); err != nil || got != message.DeliveryAccepted {
+	if got, err := msg.RelayFrom(t.Context(), master, id, "follow-up note"); err != nil || got.Delivery != message.DeliveryAccepted {
 		t.Fatalf("send delivery = %q, %v", got, err)
 	}
 	records = logs.waitRecords(t, "the follow-up turn", func(r []fakecodex.Record) bool { return len(findRecords(r, "turn/start")) >= 2 })

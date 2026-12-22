@@ -52,10 +52,10 @@ func TestIntegrationMixedMessages(t *testing.T) {
 	}
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": legacy, "questmaster": named}, func() string { return "dev_previous" }, nil)
 	svc := NewServiceWithRouter(store, router)
-	if got, err := svc.Report(t.Context(), "qm-worker", "report-marker"); err != nil || got != DeliverySubmitted {
+	if got, err := svc.Report(t.Context(), "qm-worker", "report-marker"); err != nil || got.Delivery != DeliverySubmitted {
 		t.Fatalf("report=%q %v", got, err)
 	}
-	if got, err := svc.RelayFrom(t.Context(), "qm-master", "qm-worker", "send-marker"); err != nil || got != DeliverySubmitted {
+	if got, err := svc.RelayFrom(t.Context(), "qm-master", "qm-worker", "send-marker"); err != nil || got.Delivery != DeliverySubmitted {
 		t.Fatalf("send=%q %v", got, err)
 	}
 	if got, err := svc.BroadcastFrom(t.Context(), "qm-master", "qm-master", "broadcast-marker"); err != nil || got.Submitted != 1 {

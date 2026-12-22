@@ -40,8 +40,10 @@ var trustDialog = promptRule + "\n" +
 
 // claudePane is one Claude pane with no session record, as a TUI in a dialog is: it
 // has no native inbox, so a send takes the keystroke fallback. capture-pane shows
-// screen, or fails with screenErr, and the text and Enter a send types are recorded.
+// screen, with what box holds, or fails with screenErr, and the text and Enter a send
+// types are recorded.
 type claudePane struct {
+	box       fakeBox
 	screen    string
 	screenErr error
 	text      []string
@@ -63,9 +65,11 @@ func (p *claudePane) runner() tmux.Runner {
 	return &mockRunner{input: func(stdin string, args []string) {
 		if args[0] == "load-buffer" {
 			p.pastes = append(p.pastes, stdin)
+			p.box.paste(stdin)
 			p.loaded = append(p.loaded, args)
 		}
 	}, fn: func(_ context.Context, args ...string) (string, error) {
+		p.box.see(args)
 		switch args[0] {
 		case "load-buffer":
 			return "", nil
@@ -85,7 +89,7 @@ func (p *claudePane) runner() tmux.Runner {
 			return livePaneDisplay(args), nil
 		case "capture-pane":
 			p.screenTargets = append(p.screenTargets, args[2])
-			return p.screen, p.screenErr
+			return p.box.draw(p.screen), p.screenErr
 		case "send-keys":
 			if args[len(args)-1] == "Enter" {
 				p.enters++
@@ -166,11 +170,11 @@ func TestClaudeKeystrokeFallbackTypesOnlyAtThePrompt(t *testing.T) {
 			if err != nil {
 				t.Fatalf("relay: %v", err)
 			}
-			if delivery != tc.want {
+			if delivery.Delivery != tc.want {
 				t.Fatalf("delivery = %q, want %q", delivery, tc.want)
 			}
-			if len(pane.screenTargets) != 1 || pane.screenTargets[0] != "%1" {
-				t.Fatalf("screen read from %q, want once from pane %%1", pane.screenTargets)
+			if len(pane.screenTargets) == 0 || slices.ContainsFunc(pane.screenTargets, func(target string) bool { return target != "%1" }) {
+				t.Fatalf("screen read from %q, want only pane %%1", pane.screenTargets)
 			}
 			if tc.want == "" {
 				requireNoKeys(t, pane)
@@ -191,7 +195,7 @@ func TestClaudeHeldSendIsDeliveredOnceThePaneLeavesTheDialog(t *testing.T) {
 	svc := paneService(store, pane)
 
 	delivery, err := svc.Relay(t.Context(), "qm-jumped", "hello")
-	if err != nil || delivery != "" {
+	if err != nil || delivery.Delivery != "" {
 		t.Fatalf("relay into the dialog = %q, %v; want held", delivery, err)
 	}
 	requireNoKeys(t, pane)
@@ -199,7 +203,7 @@ func TestClaudeHeldSendIsDeliveredOnceThePaneLeavesTheDialog(t *testing.T) {
 	// Once the pane is at its prompt, a send goes through as an ordinary one.
 	pane.screen = idleClaudePrompt
 	delivery, err = svc.Relay(t.Context(), "qm-jumped", "hello")
-	if err != nil || delivery != DeliverySubmitted {
+	if err != nil || delivery.Delivery != DeliverySubmitted {
 		t.Fatalf("relay after the dialog = %q, %v; want submitted", delivery, err)
 	}
 	if len(pane.text) != 1 || pane.text[0] != "[FROM:external] hello" || pane.enters != 1 {
@@ -239,7 +243,7 @@ func TestClaudeUnreadableScreenTypesNothing(t *testing.T) {
 	pane := &claudePane{screenErr: &tmux.ExitError{Code: 1}}
 
 	delivery, err := paneService(store, pane).Relay(t.Context(), "qm-jumped", "hello")
-	if err == nil || delivery != "" {
+	if err == nil || delivery.Delivery != "" {
 		t.Fatalf("relay with an unreadable screen = %q, %v; want an error and no delivery", delivery, err)
 	}
 	requireNoKeys(t, pane)
@@ -268,13 +272,13 @@ func TestHeldInstructionIsLoggedOnlyWhenItIsSent(t *testing.T) {
 	}
 
 	delivery, err := svc.RelayFrom(t.Context(), "qm-master", "qm-worker", "start with the failing test")
-	if err != nil || delivery != "" || instructions() != 0 {
+	if err != nil || delivery.Delivery != "" || instructions() != 0 {
 		t.Fatalf("instruction into the dialog = %q, %v, logged %d; want held and not logged", delivery, err, instructions())
 	}
 
 	pane.screen = idleClaudePrompt
 	delivery, err = svc.RelayFrom(t.Context(), "qm-master", "qm-worker", "start with the failing test")
-	if err != nil || delivery != DeliverySubmitted || instructions() != 1 {
+	if err != nil || delivery.Delivery != DeliverySubmitted || instructions() != 1 {
 		t.Fatalf("instruction after the dialog = %q, %v, logged %d; want submitted and logged once", delivery, err, instructions())
 	}
 }

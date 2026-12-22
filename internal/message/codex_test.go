@@ -28,7 +28,7 @@ func TestManagedCodexNeverFallsBackToTmuxWhenOwnerUnavailable(t *testing.T) {
 	if err := store.Update(id, func(m *state.Manifest) { m.RuntimeDir = dir; m.Agents[0].ResumeID = "example-thread" }); err != nil {
 		t.Fatal(err)
 	}
-	if delivery, err := svc.Relay(t.Context(), id, "change course"); err == nil || delivery != "" {
+	if delivery, err := svc.Relay(t.Context(), id, "change course"); err == nil || delivery.Delivery != "" {
 		t.Fatalf("delivery=%q error=%v", delivery, err)
 	}
 	if *legacy != 0 || *named != 0 {

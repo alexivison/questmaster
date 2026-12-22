@@ -12,17 +12,31 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/alexivison/questmaster/internal/tuiscreen"
 )
 
 // ErrSendTimeout is returned when the pane does not become idle within the send timeout.
 var ErrSendTimeout = errors.New("send timeout: pane not idle")
 
+// ErrTypedNotSent means the text is typed in the pane's input box and Enter did not
+// submit it. Sending the text again would add a second copy.
+var ErrTypedNotSent = errors.New("the text is typed in the input box but was not sent")
+
 const (
 	sendEnterDelay = 200 * time.Millisecond
+	// boxWindow is how long a send watches the input box after an Enter. Live Claude
+	// and Pi TUIs emptied it within 60 ms. boxPoll is how often it looks.
+	boxWindow = 400 * time.Millisecond
+	boxPoll   = 40 * time.Millisecond
+	// boxReadBeforeEnter bounds the look before the first Enter, which must not eat
+	// the time Enter needs.
+	boxReadBeforeEnter = 100 * time.Millisecond
 	// sendSubmitReserve is the part of the send deadline kept for the text, the
-	// pause before Enter and Enter. Send does not start typing with less left,
-	// so the deadline never strands typed text without its Enter.
-	sendSubmitReserve = sendEnterDelay + 300*time.Millisecond
+	// pause before Enter, two Enters and the look at the input box after each. Send
+	// does not start typing with less left, so the deadline never strands typed text
+	// without its Enter.
+	sendSubmitReserve = sendEnterDelay + 2*boxWindow + 300*time.Millisecond
 	// sendIdlePoll is how often Send rechecks a pane in copy mode.
 	sendIdlePoll = 100 * time.Millisecond
 	// sendLockPoll is how often Send retries a send lock another sender holds.
@@ -35,7 +49,7 @@ var paneIDPattern = regexp.MustCompile(`^%[0-9]+$`)
 
 // Send types text into a pane and presses Enter. SendTimeout bounds the whole
 // send: resolving the pane, taking its send lock, waiting for it to leave copy
-// mode, the text, the pause before Enter and Enter.
+// mode, the text, the pause before Enter, Enter and the look at the input box.
 //
 // The send lock is a file per pane in lockDir. Callers pass the recorded
 // server's directory (state.SendLockDirForServer); legacy still uses the old
@@ -56,17 +70,23 @@ func (c *Client) SendWithCheck(ctx context.Context, lockDir, target, text string
 			return beforeSend()
 		}
 		return nil
-	})
+	}, nil)
 }
+
+// ReadBox says from a pane's visible screen whether its input box still holds the text
+// a send typed (tuiscreen.InputBox).
+type ReadBox func(screen string) tuiscreen.Box
 
 // SendWithPaneCheck is SendWithCheck whose check also gets the pane ID the text goes
 // to, once the pane is resolved and its lock held. A check that reads the pane must
 // use that ID: target names the pane by its window and index, which can move.
-func (c *Client) SendWithPaneCheck(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error) SendResult {
-	ctx, cancel := context.WithTimeout(ctx, c.SendTimeout)
-	defer cancel()
-	err := c.send(ctx, lockDir, target, text, check, c.typeText)
-	return SendResult{Submitted: err == nil, Target: target, Err: err}
+//
+// With read set, the send looks at the input box after Enter, the lock still held. A box
+// that still holds the text gets one more Enter, never the text again; if that does not
+// submit it either, the result is ErrTypedNotSent. A box the send could not see emptied
+// leaves the result submitted, with the reason in Unconfirmed.
+func (c *Client) SendWithPaneCheck(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error, read ReadBox) SendResult {
+	return c.sendResult(ctx, lockDir, target, text, check, c.typeText, read)
 }
 
 // PasteWithPaneCheck is SendWithPaneCheck, but the text goes in as a bracketed paste
@@ -74,11 +94,15 @@ func (c *Client) SendWithPaneCheck(ctx context.Context, lockDir, target, text st
 // whose application takes bracketed paste (Claude Code) shows the text exactly, newlines
 // included, as if the user had pasted it. The runner must take stdin (InputRunner).
 // The buffer is deleted whether or not the paste lands.
-func (c *Client) PasteWithPaneCheck(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error) SendResult {
+func (c *Client) PasteWithPaneCheck(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error, read ReadBox) SendResult {
+	return c.sendResult(ctx, lockDir, target, text, check, c.pasteText, read)
+}
+
+func (c *Client) sendResult(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error, put func(ctx context.Context, pane, text string) error, read ReadBox) SendResult {
 	ctx, cancel := context.WithTimeout(ctx, c.SendTimeout)
 	defer cancel()
-	err := c.send(ctx, lockDir, target, text, check, c.pasteText)
-	return SendResult{Submitted: err == nil, Target: target, Err: err}
+	unconfirmed, err := c.send(ctx, lockDir, target, text, check, put, read)
+	return SendResult{Submitted: err == nil, Unconfirmed: unconfirmed, Target: target, Err: err}
 }
 
 // typeText types text into pane literally.
@@ -124,48 +148,126 @@ func pasteBufferName() (string, error) {
 	return "qm-send-" + hex.EncodeToString(b[:]), nil
 }
 
-func (c *Client) send(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error, put func(ctx context.Context, pane, text string) error) error {
+func (c *Client) send(ctx context.Context, lockDir, target, text string, check func(ctx context.Context, pane string) error, put func(ctx context.Context, pane, text string) error, read ReadBox) (unconfirmed string, err error) {
 	deadline, _ := ctx.Deadline()
 	waitCtx, cancel := context.WithDeadline(ctx, deadline.Add(-sendSubmitReserve))
 	defer cancel()
 
 	pane, err := c.livePane(waitCtx, target)
 	if err != nil {
-		return err
+		return "", err
 	}
 	unlock, err := lockPane(waitCtx, lockDir, pane)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer unlock()
 	if err := c.waitIdle(waitCtx, pane); err != nil {
-		return err
+		return "", err
 	}
 	if check != nil {
 		if err := check(waitCtx, pane); err != nil {
-			return err
+			return "", err
 		}
 	}
 	// Each step above can return at once, even past waitCtx's deadline.
 	if err := waitCtx.Err(); err != nil {
-		return err
+		return "", err
 	}
 
 	if err := put(ctx, pane, text); err != nil {
-		return err
+		return "", err
 	}
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return "", ctx.Err()
 	case <-c.after(sendEnterDelay):
 	}
+	seen := false
+	if read != nil {
+		before, cancel := context.WithTimeout(ctx, boxReadBeforeEnter)
+		box, err := c.readBox(before, pane, read)
+		cancel()
+		seen = err == nil && box != tuiscreen.BoxEmpty
+	}
 	if _, err := c.livePane(ctx, pane); err != nil {
-		return fmt.Errorf("before enter: %w", err)
+		return "", fmt.Errorf("before enter: %w", err)
 	}
 	if _, err := c.runner.Run(ctx, "send-keys", "-t", pane, "Enter"); err != nil {
-		return fmt.Errorf("send enter: %w", err)
+		return "", fmt.Errorf("send enter: %w", err)
 	}
-	return nil
+	if read == nil {
+		return "", nil
+	}
+	return c.confirmSubmit(ctx, pane, read, seen)
+}
+
+// confirmSubmit looks at the input box after a send's first Enter, and presses Enter
+// once more, alone, when the box still holds the text. seen says the text was in the box
+// before the first Enter. Without that an empty box proves nothing: the TUI may not have
+// drawn the text yet. unconfirmed is why a submitted text could not be confirmed.
+func (c *Client) confirmSubmit(ctx context.Context, pane string, read ReadBox, seen bool) (unconfirmed string, err error) {
+	box, readErr := c.watchBox(ctx, pane, read, &seen)
+	if box == tuiscreen.BoxHolds {
+		// Enter in copy mode does not reach the agent.
+		idle, err := c.IsPaneIdle(ctx, pane)
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", ErrTypedNotSent, err)
+		}
+		if !idle {
+			return "", ErrTypedNotSent
+		}
+		if _, err := c.runner.Run(ctx, "send-keys", "-t", pane, "Enter"); err != nil {
+			return "", fmt.Errorf("%w: %w", ErrTypedNotSent, err)
+		}
+		box, readErr = c.watchBox(ctx, pane, read, &seen)
+	}
+	switch {
+	case box == tuiscreen.BoxHolds:
+		return "", ErrTypedNotSent
+	case readErr != nil:
+		return "the screen could not be read", nil
+	case box == tuiscreen.BoxUnknown:
+		return "the screen does not show whether the input box still holds the text", nil
+	case !seen:
+		return "the text was never seen in the input box", nil
+	}
+	return "", nil
+}
+
+// watchBox looks at the input box until it is empty, having held the text (seen), or
+// boxWindow is over, and returns the last look.
+func (c *Client) watchBox(ctx context.Context, pane string, read ReadBox, seen *bool) (box tuiscreen.Box, err error) {
+	window := time.NewTimer(boxWindow)
+	defer window.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return box, err
+		case <-window.C:
+			return box, err
+		case <-time.After(boxPoll):
+		}
+		now, readErr := c.readBox(ctx, pane, read)
+		if ctx.Err() != nil {
+			return box, err // the deadline cut this look short; the one before it stands
+		}
+		box, err = now, readErr
+		switch {
+		case box == tuiscreen.BoxHolds:
+			*seen = true
+		case box == tuiscreen.BoxEmpty && *seen:
+			return box, nil
+		}
+	}
+}
+
+func (c *Client) readBox(ctx context.Context, pane string, read ReadBox) (tuiscreen.Box, error) {
+	screen, err := c.CaptureScreen(ctx, pane)
+	if err != nil {
+		return tuiscreen.BoxUnknown, err
+	}
+	return read(screen), nil
 }
 
 // livePane resolves target to its pane ID and fails when the pane is gone or

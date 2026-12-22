@@ -128,7 +128,7 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 
 	// Send: a master's message reaches the idle headless worker over Claude's
 	// messaging socket and starts a turn.
-	if got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "ping from the master"); err != nil || got != message.DeliveryAccepted {
+	if got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "ping from the master"); err != nil || got.Delivery != message.DeliveryAccepted {
 		t.Fatalf("send = %q, %v", got, err)
 	}
 	waitForText(t, "fake claude log", "turn socket: <cross-session-message", logLines)
@@ -146,7 +146,7 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 	go func() {
 		time.Sleep(20 * time.Millisecond)
 		got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "racing the switch")
-		raced <- sent{got, err}
+		raced <- sent{got.Delivery, err}
 	}()
 	switched, err := f.svc.SwitchToTUI(ctx, worker.SessionID)
 	if err != nil || !switched.Switched {
@@ -168,7 +168,7 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 		t.Fatalf("send racing the switch = %q, %v", r.got, r.err)
 	}
 	waitForText(t, "fake claude log", "racing the switch", logLines)
-	if got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "hello TUI"); err != nil || got != message.DeliveryAccepted {
+	if got, err := msg.RelayFrom(ctx, master.SessionID, worker.SessionID, "hello TUI"); err != nil || got.Delivery != message.DeliveryAccepted {
 		t.Fatalf("send to the TUI = %q, %v", got, err)
 	}
 	waitForCapture(t, f.new, worker.SessionID, "hello TUI")
@@ -203,7 +203,7 @@ func TestIntegrationHeadlessWorkerLifecycle(t *testing.T) {
 		!strings.Contains(last[strings.LastIndex(last, "start pid="):], wantInstructions) {
 		t.Fatalf("Continue did not bring the worker back headless with the project instructions (want %s):\n%s", wantInstructions, last)
 	}
-	if got, err := msg.RelayFrom(ctx, master.SessionID, second.SessionID, "back again"); err != nil || got != message.DeliveryAccepted {
+	if got, err := msg.RelayFrom(ctx, master.SessionID, second.SessionID, "back again"); err != nil || got.Delivery != message.DeliveryAccepted {
 		t.Fatalf("send after Continue = %q, %v", got, err)
 	}
 	waitForText(t, "fake claude log", "back again", logLines)

@@ -18,7 +18,8 @@ import (
 const notificationQuietPeriod = 15 * time.Second
 
 // Notify sends a background alert only when the recipient is live and between turns.
-// An empty Delivery means the alert was held for a later tick.
+// An empty Delivery means the alert was held for a later tick. A tmux.ErrTypedNotSent
+// means its text is in the recipient's input box, unsent: a later tick must not type it again.
 func (s *Service) Notify(ctx context.Context, sessionID, text string) (Delivery, error) {
 	return s.NotifyWithCheck(ctx, sessionID, text, nil)
 }
@@ -36,62 +37,62 @@ func (s *Service) NotifyWithCheck(ctx context.Context, sessionID, text string, b
 	if err := validateRecipient(m, sessionID); err != nil {
 		return "", err
 	}
-	delivery, err := s.withDeliveryLock(ctx, m, func(current state.Manifest) (Delivery, error) {
+	sent, err := s.withDeliveryLock(ctx, m, func(current state.Manifest) (Sent, error) {
 		return s.notifyPane(ctx, current, handle, text, beforeSend)
 	})
 	if errors.Is(err, state.ErrHandoffInProgress) {
 		return "", nil
 	}
-	return delivery, err
+	return sent.Delivery, err
 }
 
-func (s *Service) notifyPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, text string, beforeSend func() error) (Delivery, error) {
+func (s *Service) notifyPane(ctx context.Context, m state.Manifest, handle tmuxroute.Handle, text string, beforeSend func() error) (Sent, error) {
 	sessionID := m.SessionID
 	client := handle.Client()
 	alive, err := client.HasSession(ctx, sessionID)
 	if err != nil || !alive {
-		return "", err
+		return Sent{}, err
 	}
 	ss, err := state.LoadSessionStateAt(s.store.Root(), sessionID)
 	if err != nil {
-		return "", err
+		return Sent{}, err
 	}
 	activity := sessionactivity.FromState(ss, m.AgentName()).State
 	if activity == "starting" {
 		now := time.Now()
 		if _, err := state.MarkSessionObservedAt(s.store.Root(), sessionID, now); err != nil {
-			return "", err
+			return Sent{}, err
 		}
 		ss, err = state.LoadSessionStateAt(s.store.Root(), sessionID)
 		if err != nil {
-			return "", err
+			return Sent{}, err
 		}
 		activity = sessionactivity.FromState(ss, m.AgentName()).State
 		if activity == "starting" {
 			lastEvent := ss.Panes["agent"].LastEvent
 			if lastEvent.IsZero() || now.Sub(lastEvent) >= state.StartingToIdleGrace {
-				return "", fmt.Errorf("alert recipient %s remains in starting activity state", sessionID)
+				return Sent{}, fmt.Errorf("alert recipient %s remains in starting activity state", sessionID)
 			}
 		}
 	}
 	if activity == "unknown" || activity == "stopped" {
-		return "", fmt.Errorf("alert recipient %s has %s activity state", sessionID, activity)
+		return Sent{}, fmt.Errorf("alert recipient %s has %s activity state", sessionID, activity)
 	}
 	if activity != "idle" && activity != "done" {
-		return "", nil
+		return Sent{}, nil
 	}
 	target, err := client.ResolveRole(ctx, sessionID, agentRole, tmux.WindowWorkspace)
 	if err != nil {
-		return "", err
+		return Sent{}, err
 	}
 	if err := s.nativeDeliver(ctx, client, m, target, text, beforeSend); err == nil {
-		return DeliveryAccepted, nil
+		return Sent{Delivery: DeliveryAccepted}, nil
 	} else if !errors.Is(err, agent.ErrInboxUnavailable) {
-		return "", err
+		return Sent{}, err
 	}
 	busy, err := client.RecentClientActivity(ctx, sessionID, time.Now(), notificationQuietPeriod)
 	if err != nil || busy {
-		return "", err
+		return Sent{}, err
 	}
-	return keystrokeDelivery(client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, text, keystrokeCheck(client, m, beforeSend)).Err)
+	return keystrokeDelivery(client.SendWithPaneCheck(ctx, state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace()), target, text, keystrokeCheck(client, m, beforeSend), readBox(m, text)))
 }
