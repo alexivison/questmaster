@@ -32,6 +32,9 @@ type SpawnOpts struct {
 	// Chrome starts the worker with Claude in Chrome (--chrome). Refused for an
 	// agent whose harness has no such mode.
 	Chrome bool
+	// PrepareCwd makes the worker's directory (StartOpts.PrepareCwd). It is
+	// given Cwd, or the master's directory.
+	PrepareCwd func(ctx context.Context, cwd string) (Cwd, error)
 }
 
 // Spawn creates a new worker session owned by the given master.
@@ -77,6 +80,7 @@ func (s *Service) Spawn(ctx context.Context, masterID string, opts SpawnOpts) (S
 		Model:           opts.Model,
 		ReasoningEffort: opts.ReasoningEffort,
 		Chrome:          opts.Chrome,
+		PrepareCwd:      opts.PrepareCwd,
 	})
 	if err != nil {
 		return StartResult{}, err

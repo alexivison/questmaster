@@ -2,12 +2,16 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/tmux"
 )
+
+// errRespawnAgent marks a failure of the one call that starts the agent.
+var errRespawnAgent = errors.New("agent pane")
 
 // setPaneOption returns the raw tmux args for set-option -p.
 func setPaneOption(target, key, value string) []string {
@@ -50,7 +54,7 @@ func (s *Service) launchAppWorkspace(ctx context.Context, agentPane, cwd string,
 	}
 
 	if err := s.Client.RespawnPane(ctx, agentPane, cwd, agentCmd); err != nil {
-		return fmt.Errorf("%s agent pane: %w", label, err)
+		return fmt.Errorf("%s %w: %w", label, errRespawnAgent, err)
 	}
 	return nil
 }
