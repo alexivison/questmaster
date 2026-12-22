@@ -381,6 +381,7 @@ enum LogicSelfTests {
         ("testALitCardRedrawsItsPiecesWhenItsSurfaceChanges", testALitCardRedrawsItsPiecesWhenItsSurfaceChanges),
         ("testDashboardRowTakesClicks", testDashboardRowTakesClicks),
         ("testDashboardCardPlusNTakesTheClickOnItsCell", testDashboardCardPlusNTakesTheClickOnItsCell),
+        ("testDashboardCardChevronSwitchesItsCardAlone", testDashboardCardChevronSwitchesItsCardAlone),
         ("testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused", testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
         ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
@@ -10796,10 +10797,10 @@ enum LogicSelfTests {
         let lineOnly = Set(AppIcon.allCases.filter { !$0.hasFilled })
         let expectedLineOnly: Set<AppIcon> = [
             .dockCloseCross, .dockBackArrow, .dockRefreshCycle,
-            .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown, .rowOpenChevron,
+            .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown, .rowOpenChevron, .rowExpandedChevron,
             .artifactBlockedShield,
         ]
-        try expect(lineOnly == expectedLineOnly, "the line-only icons are the dock's close, back and refresh, the Projects page's six and the viewer's shield")
+        try expect(lineOnly == expectedLineOnly, "the line-only icons are the dock's close, back and refresh, the Projects page's six, the expanded card's chevron and the viewer's shield")
         for tool in ["Bash", "Edit", "Read", "WebFetch", "Task", "TodoWrite", "mcp__linear__save_issue"] {
             let name = TrackerCast(tool: tool, startedAt: Date(), typicalMS: 0).iconName
             try expect(AppIcon(rawValue: name) != nil, "the cast icon \(name) for \(tool) has no glyph")
@@ -13009,6 +13010,62 @@ enum LogicSelfTests {
         try expect(zip(more, more.dropFirst()).allSatisfy { $1 - $0 == 1 }, "and in one run of rows, got \(more)")
         let beside = try clickRuns(x: centre(ofColumn: 0))
         try expect(beside.more.isEmpty && beside.artifacts.count == Int(DashboardLayout.groupArtifactRowHeight) * 2, "the cells of the first column are artifacts: they open, over both rows, got \(beside.artifacts.count)")
+    }
+
+    /// The chevron in a master's header takes the click on its own square, in both forms: the card's master is asked to switch and its row does not hear it. The rest of the
+    /// header line still selects the row. Through the real hosting view, as `testDashboardRowTakesClicks` does.
+    @MainActor
+    private static func testDashboardCardChevronSwitchesItsCardAlone() throws {
+        let group = RenderPreview.dashboardCardGroup(workers: 2, pulls: 3, artifacts: 0)
+        let size = CGSize(width: 1122, height: 400)
+        final class FirstMouseHosting: NSHostingView<AnyView> {
+            override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        }
+        for form in DashboardCardForm.allCases {
+            var rowClicks: [String] = []
+            var switched: [String] = []
+            let view = DashboardGroupView(
+                group: group, cursorRow: nil, shownRow: nil, groupLit: false, areaFocused: true, listWidth: size.width, cardForm: form,
+                onClick: { id, _ in rowClicks.append(id) }, onToggleForm: { switched.append($0) }
+            )
+            let hosting = FirstMouseHosting(rootView: AnyView(view.frame(width: size.width, height: size.height, alignment: .top)))
+            let window = HeadlessWindow(size: size)
+            window.actsAsKeyForMouse = true
+            let container = NSView(frame: NSRect(origin: .zero, size: size))
+            hosting.frame = container.bounds
+            container.addSubview(hosting)
+            window.contentView = container
+            window.show(key: true)
+            defer { window.close() }
+            try pumpOneMainRunLoopTurn()
+            // Along the header's middle, from the title to the Item Section: one run of clicks as wide as the button switches the card.
+            let top = DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight / 2
+            let step: CGFloat = 5
+            let end = size.width - DashboardLayout.rowPadding - DashboardLayout.sectionWidth
+            var hits: [CGFloat] = []
+            for x in stride(from: DashboardLayout.rowPadding + step / 2, to: end, by: step) {
+                rowClicks = []
+                switched = []
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    guard let event = NSEvent.mouseEvent(
+                        with: type, location: NSPoint(x: x, y: size.height - top), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                    ) else {
+                        throw TestFailure("could not create a mouse event")
+                    }
+                    window.sendEvent(event)
+                    try pumpOneMainRunLoopTurn()
+                }
+                if switched.isEmpty {
+                    try expect(rowClicks.contains(group.id), "\(form): a click beside the chevron should select the master's row, at \(x)")
+                } else {
+                    try expect(switched == [group.id] && rowClicks.isEmpty, "\(form): a click on the chevron should only switch its card, at \(x), got \(switched) and \(rowClicks)")
+                    hits.append(x)
+                }
+            }
+            try expect(hits.count == Int(ChromeMetrics.iconWidth / step), "\(form): the chevron should take the clicks over its width, got \(hits)")
+            try expect(zip(hits, hits.dropFirst()).allSatisfy { $1 - $0 == step }, "\(form): in one run, got \(hits)")
+        }
     }
 
     /// A click into the Artifacts viewer's web view makes it the first responder. The page still takes the plain keys: Esc steps the column back

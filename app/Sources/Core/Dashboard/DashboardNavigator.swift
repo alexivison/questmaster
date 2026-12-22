@@ -59,6 +59,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     case jump(String)
     /// `f` (the Worker Log's filter key) on the sessions list: open or close the Action filter menu. `DashboardStore.handle` acts on it.
     case toggleFilter
+    /// `c` (`Keymap.Action.toggleCard`) on the sessions list: expand or collapse the card of this master, the cursor's row's. `DashboardStore.handle` acts on it.
+    case toggleCardForm(String)
     /// `i` (`Keymap.Action.composeMessage`): the keys go to the message field. `DashboardStore.handle` acts on it.
     case focusCompose
     /// Return on a project's row in the sidebar: filter the list to that project, or clear the filter when it is the active one.
@@ -623,6 +625,10 @@ public final class DashboardNavigator {
         if Keymap.matches(press, .toggleFilterMenu) {
             keys.reset()
             return .toggleFilter
+        }
+        if Keymap.matches(press, .toggleCard) {
+            keys.reset()
+            return cursorIndex.map { .toggleCardForm(rows[$0].groupID) } ?? .none
         }
         if Keymap.matches(press, .cycleRight) {
             keys.reset()

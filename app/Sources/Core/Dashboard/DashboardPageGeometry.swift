@@ -60,7 +60,7 @@ public enum DashboardPageGeometry {
     }
 
     /// The least a master's message and a worker's log text (after its time) keep, so they stay readable, and the least a master's title and
-    /// project keep before its header's rule.
+    /// the chevron after it (its card's form switch) keep before its header's rule.
     public static let masterMessageFloor = 200.0
     public static let workerLogFloor = 200.0
     public static let masterTitleFloor = 150.0

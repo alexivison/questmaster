@@ -1,10 +1,10 @@
 import Foundation
 
-/// The form the Battle Report's group cards take, one for the whole list (decided 2026-12-21, the user's design `Collapsed Dashboard List Item`, whose `List.png` shows every
+/// The form a Battle Report group card takes (decided 2026-12-21, the user's design `Collapsed Dashboard List Item`, whose `List.png` shows every
 /// card collapsed). **Expanded** is the card as it was: the master's row, then the workers' rows (each with its log lines) beside the group's right column. **Collapsed**
 /// moves the right column up beside the master's message and turns each worker into a compact item (`DashboardCollapsedItems`), flowing row by row across the card.
 ///
-/// The switch is app-wide and kept across launches (`DashboardCardFormPreference`), as the View menu's ticks and the Worker Log's Full transcript are. The detail pane is not affected.
+/// The summary bar's switch sets the whole list; `DashboardCardForms` holds that form and the cards the user switched by themselves. The detail pane is not affected.
 public enum DashboardCardForm: String, CaseIterable, Sendable {
     case expanded
     case collapsed
@@ -25,9 +25,46 @@ public enum DashboardCardForm: String, CaseIterable, Sendable {
     /// The switch's tooltip: what a click does, not what the list is now.
     public var switchTitle: String { isCollapsed ? "Expand cards" : "Collapse cards" }
 
+    /// The tooltip of one card's own switch, the chevron in its master's header: what a click does to that card.
+    public var cardSwitchTitle: String { isCollapsed ? "Expand card" : "Collapse card" }
+
     /// The switch's icon, an `AppIcon` file name (the App draws it; Core only names it, as `DashboardCardContent.iconName` does). The drawing is the same in both forms; the button
     /// draws its filled version while the cards are collapsed.
     public static let iconName = "view-card-collapse"
+}
+
+/// The form of every card in the list: the list-wide one, and the cards switched to the other form by themselves (decided 2026-12-23), by master's session ID. A card keeps its
+/// own choice until the list-wide switch is pressed, which sets every card. There are two forms and only that switch changes the list-wide one, so a card's own choice is
+/// always the other form: a card switched back is a card with no choice. The choices last for the app's run; the list-wide form is kept across launches
+/// (`DashboardCardFormPreference`).
+public struct DashboardCardForms: Equatable, Sendable {
+    public private(set) var listWide: DashboardCardForm
+    private var switched: Set<String> = []
+
+    public init(listWide: DashboardCardForm = .expanded) {
+        self.listWide = listWide
+    }
+
+    /// The form the card of the master `masterID` takes: its own choice, else the list-wide form.
+    public func form(of masterID: String) -> DashboardCardForm {
+        switched.contains(masterID) ? listWide.toggled : listWide
+    }
+
+    /// The list-wide switch: every card takes the other list-wide form, and no card has a choice of its own any more.
+    public mutating func toggleAll() {
+        listWide = listWide.toggled
+        switched = []
+    }
+
+    /// Switches one card.
+    public mutating func toggle(_ masterID: String) {
+        switched.formSymmetricDifference([masterID])
+    }
+
+    /// Drops the choices of masters that are gone.
+    public mutating func keep(_ masterIDs: Set<String>) {
+        switched.formIntersection(masterIDs)
+    }
 }
 
 /// Which form the list's cards take, kept across launches. The choice is app-wide, like the Worker Log's Full transcript (`WorkerLogTranscriptPreference`). Expanded until the user

@@ -47,6 +47,8 @@ extension Keymap {
         /// The Battle Report's detail pane: `a` puts the keys on its Artifacts section, `p` on its Pull Requests (decided 2026-12-16).
         case focusArtifacts
         case focusPullRequests
+        /// The Battle Report's sessions list: expands or collapses the card of the cursor's row (decided 2026-12-23).
+        case toggleCard
         /// The Worker Log's Full transcript switch: every line in full, or cut to its kind's compact limit.
         case toggleTranscript
 
@@ -130,6 +132,7 @@ extension Keymap {
         case .composeMessage: return [.character("i")]
         case .focusArtifacts: return [.character("a")]
         case .focusPullRequests: return [.character("p")]
+        case .toggleCard: return [.character("c")]
         case .toggleTranscript: return [.character("t")]
 
         case .focusLeft: return [.character("H", [.command])]

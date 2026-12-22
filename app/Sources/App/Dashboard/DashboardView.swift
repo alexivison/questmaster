@@ -4,7 +4,7 @@ import SwiftUI
 import WebKit
 
 /// One session's row, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). A master's header
-/// runs `Title`, its model pill and `[people] n`, a rule, then the Item Section (`DashboardItemSection`: the project, the age and the health bar). A
+/// runs `Title`, its model pill and `[people] n`, the chevron that switches its card's form, a rule, then the Item Section (`DashboardItemSection`: the project, the age and the health bar). A
 /// worker's runs `title · model · effort`, a rule, then its health bar at the end. The body is the portrait (with the turn's time under it while the
 /// session is mid-turn) and the text column (a master's message, which runs the card's whole width, or a worker's newest feed lines). The group's
 /// pull requests and artifacts are not the row's: they stand in the group's right column (`DashboardGroupView`). While the list is too narrow for that column
@@ -44,6 +44,10 @@ struct DashboardRowView: View, Equatable {
     let onClick: (String, Int) -> Void
     /// The row's context menu: "Edit Session…", as the tracker's row and the Worker Log's tab give it.
     var onEditSession: (String) -> Void = { _ in }
+    /// A click on a master's chevron, with its session: its card switches form. `onSwitchHover` says when the pointer is over it, and `hoveredSwitch` draws it so in a render.
+    var onToggleForm: (String) -> Void = { _ in }
+    var onSwitchHover: (Bool) -> Void = { _ in }
+    var hoveredSwitch = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry.drawsSameAs(rhs.entry)
@@ -148,7 +152,6 @@ struct DashboardRowView: View, Equatable {
         } else {
             VStack(alignment: .leading, spacing: isMaster ? DashboardLayout.masterHeaderToBody : DashboardLayout.workerHeaderToBody) {
                 header
-                    .allowsHitTesting(false)
                 if let side {
                     // A collapsed card's master: the group's right column stands beside the message, taking its own clicks.
                     HStack(alignment: .top, spacing: DashboardLayout.groupColumnGap) {
@@ -184,22 +187,47 @@ struct DashboardRowView: View, Equatable {
     /// The header line: the session's facts, a rule out to the right, the pull request chips when the list is too narrow for the group's column (at their
     /// own width, the rule running up to them), then a master's Item Section, or a worker's health bar, at the line's end. The facts take the room first
     /// (`layoutPriority`) and the rule the rest. A worker's health bar ends its frame's content: the frame stops where the group's right column starts (its room is kept
-    /// empty when the group has none, `DashboardGroupColumns.reservesColumnRoom`), so the bar stands in one place on every card of a wide list.
+    /// empty when the group has none, `DashboardGroupColumns.reservesColumnRoom`), so the bar stands in one place on every card of a wide list. A master's chevron stands after
+    /// its facts and is the one part of the line that takes clicks; the rest falls through to the row.
     private var header: some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
             facts
                 .layoutPriority(2)
-            DashboardHeaderRule()
-            if showsChips, !drawn.pullRequestChips.isEmpty {
-                DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
-            }
+                .allowsHitTesting(false)
             if isMaster {
-                DashboardItemSection(drawn: drawn, projectName: entry.projectName, projectColor: projectColor)
-            } else {
-                DashboardHeaderHealthBar(score: drawn.healthScore)
+                formSwitch
             }
+            headerEnd
+                .allowsHitTesting(false)
         }
         .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.svgWorkerHeaderHeight)
+    }
+
+    /// The rule and what stands at the line's end.
+    @ViewBuilder
+    private var headerEnd: some View {
+        DashboardHeaderRule()
+        if showsChips, !drawn.pullRequestChips.isEmpty {
+            DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
+        }
+        if isMaster {
+            DashboardItemSection(drawn: drawn, projectName: entry.projectName, projectColor: projectColor)
+        } else {
+            DashboardHeaderHealthBar(score: drawn.healthScore)
+        }
+    }
+
+    /// The card's own switch: a chevron pointing down while the card is expanded and right while it is collapsed. A click switches this card alone (the `c` key's) and does not
+    /// select the row.
+    private var formSwitch: some View {
+        ChromeIconButton(
+            glyph: .icon(form.isCollapsed ? .rowOpenChevron : .rowExpandedChevron),
+            accessibilityLabel: form.cardSwitchTitle,
+            tooltip: "\(form.cardSwitchTitle) (\(Keymap.badgeCharacter(for: .toggleCard) ?? ""))",
+            previewHovered: hoveredSwitch,
+            action: { onToggleForm(row.id) }
+        )
+        .onHover(perform: onSwitchHover)
     }
 
     /// The facts the line has room for, whole or not at all (`DashboardHeaderFacts`): the fullest variant whose whole line fits the room the line
@@ -856,12 +884,13 @@ struct DashboardRootView: View {
                 modalDrawn: navigation.isModalDrawn,
                 listWidth: listWidth,
                 cardContent: store.cardContent,
-                cardForm: store.cardForm,
+                cardForms: store.cardForms,
                 onClick: click,
                 onEditSession: editSession,
                 onOpenPullRequest: onOpenPullRequest,
                 onOpenArtifact: onOpenArtifact,
                 onShowArtifacts: onShowArtifacts,
+                onToggleForm: store.toggleCardForm(of:),
                 injectedScroller: scroller
             )
             // Nothing in the list draws past its own frame, so no row reaches under the pane.
@@ -886,9 +915,9 @@ struct DashboardListView: View {
     let modalDrawn: Bool
     /// The list's width, which each row reads for whether the group's right column stands.
     let listWidth: CGFloat
-    /// The kinds of content the cards draw (`DashboardStore.cardContent`), and their form (`DashboardStore.cardForm`).
+    /// The kinds of content the cards draw (`DashboardStore.cardContent`), and each card's form (`DashboardStore.cardForms`).
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
-    var cardForm: DashboardCardForm = .expanded
+    var cardForms = DashboardCardForms()
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     var onEditSession: (String) -> Void = { _ in }
@@ -896,6 +925,10 @@ struct DashboardListView: View {
     var onOpenPullRequest: (URL) -> Void = { _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
     var onShowArtifacts: (String) -> Void = { _ in }
+    /// A click on the chevron in a master's header: that master's card switches form.
+    var onToggleForm: (String) -> Void = { _ in }
+    /// The master whose chevron is drawn with the pointer over it, for the renders.
+    var hoveredSwitch: String?
 
     @State private var ownScroller = DashboardListScroller()
     /// The self-tests and renders read the list's geometry through their own scroller.
@@ -947,21 +980,23 @@ struct DashboardListView: View {
                         areaFocused: areaFocused,
                         listWidth: listWidth,
                         cardContent: cardContent,
-                        cardForm: cardForm,
+                        cardForm: cardForms.form(of: group.id),
                         topGap: group.id != page.groups.first?.id ? DashboardLayout.groupGap : 0,
                         scroller: scroller,
                         onClick: onClick,
                         onEditSession: onEditSession,
                         onOpenPullRequest: onOpenPullRequest,
                         onOpenArtifact: onOpenArtifact,
-                        onShowArtifacts: onShowArtifacts
+                        onShowArtifacts: onShowArtifacts,
+                        onToggleForm: onToggleForm,
+                        hoveredSwitch: hoveredSwitch == group.id
                     )
                     .equatable()
                     .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .dashboardHeightMotion(page.heightSignature(shown: cardContent, form: cardForm), scroller: scroller)
+            .dashboardHeightMotion(page.heightSignature(shown: cardContent, forms: cardForms), scroller: scroller)
         }
         .onAppear {
             navigator.onScrollAnchor = { [scroller] intent in scroller.apply(intent) }
