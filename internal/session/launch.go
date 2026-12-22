@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,6 +32,9 @@ type launchConfig struct {
 	agentCmds   map[agent.Role]string
 	agents      map[agent.Role]agent.Agent
 	agentResume map[agent.Role]resumeInfo
+	// started, when set, is told that the agent may be running: its command
+	// reached the pane, or an interrupted call may have put it there.
+	started *bool
 }
 
 type resumeInfo struct {
@@ -110,7 +114,11 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 	if err != nil {
 		return err
 	}
-	if err := s.launchAppWorkspace(ctx, lc.pane, lc.cwd, lc.master, lc.worker, map[agent.Role]string{agent.RoleAgent: agentCmd}); err != nil {
+	err = s.launchAppWorkspace(ctx, lc.pane, lc.cwd, lc.master, lc.worker, map[agent.Role]string{agent.RoleAgent: agentCmd})
+	if lc.started != nil {
+		*lc.started = err == nil || (errors.Is(err, errRespawnAgent) && ctx.Err() != nil)
+	}
+	if err != nil {
 		return err
 	}
 	if err := s.syncLaunchedPaneTitle(ctx, lc.sessionID, lc.pane); err != nil {

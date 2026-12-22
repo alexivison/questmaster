@@ -46,6 +46,18 @@ type StartOpts struct {
 	// Chrome starts the agent with Claude in Chrome (--chrome). Refused for a
 	// harness that does not declare it (agent.ValidateChrome).
 	Chrome bool
+	// PrepareCwd, when set, is given Cwd and makes the directory the session
+	// starts in instead. It runs once everything that can be checked beforehand
+	// has passed, outside every lock, since it may take minutes. It cleans up
+	// after itself when it fails; what it returns is undone when a later step
+	// fails before the agent has started.
+	PrepareCwd func(ctx context.Context, cwd string) (Cwd, error)
+}
+
+// Cwd is a directory made for one session.
+type Cwd struct {
+	Path string
+	Undo func() error
 }
 
 // StartResult holds the outcome of a Start operation.
@@ -57,7 +69,7 @@ type StartResult struct {
 }
 
 // Start creates and launches a new questmaster session.
-func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error) {
+func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, startErr error) {
 	handle, err := s.router().Creation()
 	if err != nil {
 		return StartResult{}, err
@@ -118,6 +130,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 	agentResume := map[agent.Role]resumeInfo{}
 	var manifestAgents []state.AgentManifest
 	resumeMap := opts.ResumeIDs
+	agentStarted := false
 
 	if !opts.Shell {
 		registry, err := s.agentRegistry()
@@ -168,6 +181,26 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 			}
 			agentPath = resolvedPath
 			resolvedAgentCLIs[binding.Role] = cli
+		}
+
+		if opts.PrepareCwd != nil {
+			if err := s.checkBeforePrepare(ctx, handle, opts, bindings); err != nil {
+				return StartResult{}, err
+			}
+			made, err := opts.PrepareCwd(ctx, cwd)
+			if err != nil {
+				return StartResult{}, err
+			}
+			cwd = made.Path
+			defer func() {
+				switch {
+				case startErr == nil:
+				case agentStarted:
+					startErr = fmt.Errorf("%w (the agent had started, so %s was left in place)", startErr, made.Path)
+				default:
+					startErr = errors.Join(startErr, made.Undo())
+				}
+			}()
 		}
 
 		// The class voice is part of the launch command, so the class is
@@ -371,6 +404,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 			agentCmds:   agentCmds,
 			agents:      launchAgents,
 			agentResume: agentResume,
+			started:     &agentStarted,
 		}); err != nil {
 			return s.startRollbackError(ctx, sessionID, true, handle.Label(), err)
 		}
@@ -404,6 +438,38 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (StartResult, error
 		}
 	}
 	return result, nil
+}
+
+// checkBeforePrepare runs, ahead of PrepareCwd, the checks launch makes later. It
+// holds no lock, so launch still repeats each one.
+func (s *Service) checkBeforePrepare(ctx context.Context, handle tmuxroute.Handle, opts StartOpts, bindings []*agent.RoleBinding) error {
+	if opts.MasterID != "" {
+		if err := s.Store.RequireNoHandoffFor(opts.MasterID, opts.MasterID); err != nil {
+			return err
+		}
+		if err := s.Store.CheckWorkerTitle(opts.MasterID, opts.Title, ""); err != nil {
+			return err
+		}
+	}
+	runtimeDir := state.NewRuntimeDir(s.Store.Root(), state.NewSessionID(s.Now()))
+	for _, binding := range bindings {
+		if binding.Role != agent.RoleAgent {
+			continue
+		}
+		runtime := agent.SpecOf(binding.Agent.Name()).Runtime
+		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
+			return err
+		}
+		if err := runtime.ValidateRuntimeDir(runtimeDir); err != nil {
+			return err
+		}
+		if opts.MasterID != "" && runtime.Headless {
+			if _, err := launcher.SocketPath(runtimeDir); err != nil {
+				return err
+			}
+		}
+	}
+	return s.checkCreationServer(ctx, handle)
 }
 
 func validateWorkerTitle(title string) error {
@@ -589,19 +655,25 @@ func (s *Service) prepareCreation(ctx context.Context, handle tmuxroute.Handle) 
 	if err := tmuxconfig.Prepare(s.Store.Root()); err != nil {
 		return fmt.Errorf("prepare named tmux server: %w", err)
 	}
-	_, present, err := handle.Client().ListSessionsStatus(ctx)
-	if err != nil {
-		return fmt.Errorf("inspect named tmux server: %w", err)
-	}
-	if present {
-		if err := s.verifyCreationOwnership(ctx, handle); err != nil {
-			return err
-		}
+	if err := s.checkCreationServer(ctx, handle); err != nil {
+		return err
 	}
 	if err := state.RecordTmuxServerLabel(s.Store.Root(), handle.Label()); err != nil {
 		return fmt.Errorf("record named tmux server: %w", err)
 	}
 	return nil
+}
+
+// checkCreationServer refuses a running tmux server that another state root owns.
+func (s *Service) checkCreationServer(ctx context.Context, handle tmuxroute.Handle) error {
+	_, present, err := handle.Client().ListSessionsStatus(ctx)
+	if err != nil {
+		return fmt.Errorf("inspect named tmux server: %w", err)
+	}
+	if !present {
+		return nil
+	}
+	return s.verifyCreationOwnership(ctx, handle)
 }
 
 func (s *Service) verifyCreationOwnership(ctx context.Context, handle tmuxroute.Handle) error {
