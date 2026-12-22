@@ -181,7 +181,9 @@ timed("ProjectOrderTests") { ProjectOrderTests.run() }
         process.standardError = pipe
         try process.run()
 
-        let inactivityLimit: TimeInterval = 120
+        // Longer than the child's own 120 s limit on a case, whose timer may fire late (GCD allows it a tenth): the child
+        // ends a hung run itself, with a summary of the failures before it, and this is for a child that cannot.
+        let inactivityLimit: TimeInterval = 150
         let progressLock = NSLock()
         var lastOutput = ProcessInfo.processInfo.systemUptime
         var lastRun = "none"

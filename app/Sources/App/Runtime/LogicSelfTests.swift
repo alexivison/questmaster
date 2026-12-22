@@ -481,18 +481,17 @@ enum LogicSelfTests {
             exit(1)
         }
 
-        // Cases run as if Reduce Motion is off whatever the machine says; the ones that test it set it themselves.
-        Motion.reducesMotion = { false }
-        // The cases read sprite frames at once; the ones that check the switch itself turn this off (`testSwitchDecodesNothingOnTheMainThread`).
-        TrackerAvatarSprites.decodesOnDemandForTesting = true
-        var passed = 0
         // QUESTMASTER_SELFTEST_ONLY=name,name runs just those cases, for a quick check while working on one.
         let only = ProcessInfo.processInfo.environment["QUESTMASTER_SELFTEST_ONLY"]?.split(separator: ",").map(String.init)
-        for testCase in cases where only?.contains(testCase.name) ?? true {
+        let selected = cases.filter { only?.contains($0.name) ?? true }
+        let results = SelfTestResults(total: selected.count)
+        for testCase in selected {
+            resetRunnerGlobals()
             // A blocked call (process, socket, window server) never returns to the loop, so a
-            // watchdog off the main thread names the case and fails instead of hanging CI.
+            // watchdog off the main thread names the case and ends the run instead of hanging CI.
             let watchdog = DispatchWorkItem {
-                fputs("Questmaster self-tests failed: \(testCase.name): no result after \(Int(caseTimeoutSeconds)) seconds\n", stderr)
+                results.fail(testCase.name, "no result after \(Int(caseTimeoutSeconds)) seconds")
+                results.printFailureSummary()
                 exit(1)
             }
             let started = Date()
@@ -504,15 +503,38 @@ enum LogicSelfTests {
                 watchdog.cancel()
                 print(String(format: "PASS %@ %.2fs", testCase.name, Date().timeIntervalSince(started)))
                 fflush(stdout)
-                passed += 1
+                results.pass()
             } catch {
                 watchdog.cancel()
-                fputs("Questmaster self-tests failed: \(testCase.name): \(error)\n", stderr)
-                exit(1)
+                results.fail(testCase.name, "\(error)")
+                cleanUpAfterFailure()
             }
         }
-        print("Questmaster self-tests: \(passed) passed")
+        if results.hasFailures {
+            results.printFailureSummary()
+            exit(1)
+        }
+        print("Questmaster self-tests: \(results.passedCount) passed")
         exit(0)
+    }
+
+    /// What every case starts from, so one that threw before restoring them doesn't change the next.
+    private static func resetRunnerGlobals() {
+        // Cases run as if Reduce Motion is off whatever the machine says; the ones that test it set it themselves.
+        Motion.reducesMotion = { false }
+        // The cases read sprite frames at once; the ones that check the switch itself turn this off (`testSwitchDecodesNothingOnTheMainThread`).
+        TrackerAvatarSprites.decodesOnDemandForTesting = true
+    }
+
+    /// Takes down what a case that threw may have left up: a window whose views go on animating and prefetching art, or a modal on the shared stack.
+    private static func cleanUpAfterFailure() {
+        for window in NSApp.windows where window is HeadlessWindow {
+            window.contentView = nil
+            window.close()
+        }
+        while let modal = InWindowModalStack.shared.top {
+            InWindowModalStack.shared.dismiss(id: modal.id)
+        }
     }
 
     private static func testAppBackendResolverFeedsLaunchConfiguration() throws {
@@ -10509,6 +10531,10 @@ enum LogicSelfTests {
             release.wait()
             return clientEnd
         }, invalidate: {})
+        defer {
+            client.stop()
+            release.signal()
+        }
         client.start(onUpdate: { _ in })
         try waitForSemaphore(connecting, description: "the blocked connect to begin")
 
@@ -10529,6 +10555,7 @@ enum LogicSelfTests {
         let client = UnixSocketServeClient(connect: {
             throw ServeClientError.connect("no daemon in this test")
         }, invalidate: {}, onRetryWait: { retryWaitStarted.signal() }, retryDelays: [60 * 60])
+        defer { client.stop() }
         client.start(onUpdate: { _ in })
         try waitForSemaphore(retryWaitStarted, description: "the client to enter its one-hour retry wait")
 
@@ -16026,6 +16053,49 @@ enum LogicSelfTests {
         try expect(pending.isEmpty, "a UI caller must use the current environment while the login probe loads")
         release.signal()
         try expect(waitUntil { cache.environment()["PATH"] == "/test" }, "the loaded login environment must become available")
+    }
+}
+
+/// A run's results. The watchdog reads and adds to them off the main thread while a case blocks it, so a lock guards them.
+private final class SelfTestResults: @unchecked Sendable {
+    private let lock = NSLock()
+    private let total: Int
+    private var passed = 0
+    private var failures: [(name: String, message: String)] = []
+
+    init(total: Int) {
+        self.total = total
+    }
+
+    var passedCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return passed
+    }
+
+    var hasFailures: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !failures.isEmpty
+    }
+
+    func pass() {
+        lock.lock(); defer { lock.unlock() }
+        passed += 1
+    }
+
+    /// Records a failure and prints it at once, so it is in the log even if a later case crashes the run.
+    func fail(_ name: String, _ message: String) {
+        lock.lock(); defer { lock.unlock() }
+        failures.append((name, message))
+        fputs("Questmaster self-tests failed: \(name): \(message)\n", stderr)
+    }
+
+    /// Must not read as the pass line (`Questmaster self-tests: N passed`), which `QuestmasterLogicTests` searches for.
+    func printFailureSummary() {
+        lock.lock(); defer { lock.unlock() }
+        let notRun = total - passed - failures.count
+        var lines = ["Questmaster self-tests summary: \(failures.count) failed, \(passed) passed, \(notRun) not run"]
+        lines += failures.map { "FAIL \($0.name): \($0.message)" }
+        fputs(lines.joined(separator: "\n") + "\n", stderr)
     }
 }
 
