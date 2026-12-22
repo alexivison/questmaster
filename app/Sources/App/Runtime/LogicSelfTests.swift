@@ -550,7 +550,6 @@ enum LogicSelfTests {
         try expect(config.startDaemon && config.daemonSocketOverride == nil, "bundle should ensure its daemon")
         try expect(config.backend.command("start")?.arguments == ["daemon", "start"], "bundle should use daemon start")
         try expect(config.backend.command("start")?.workingDirectory == fixture.environment["HOME"], "bundle command should not depend on the launching cwd")
-        throw TestFailure("broken on purpose: testAppBackendResolverFeedsLaunchConfiguration")
     }
 
     private static func testLaunchFlagMappingTable() throws {
@@ -12967,7 +12966,6 @@ enum LogicSelfTests {
         try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
         try clickAndExpectRowHears(x: 300, top: DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight / 2, "header line")
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
-        throw TestFailure("broken on purpose: testDashboardRowTakesClicks")
     }
 
     /// A card's `+N` is the last cell of its artifact grid: a click on it asks for the card's master (the Artifacts panel opens on the list) and the master's row
