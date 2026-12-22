@@ -33,6 +33,8 @@ ICNS_PATH="$RESOURCES_DIR/Questmaster.icns"
 UI_REPO_ROOT="$REPO_ROOT"
 # shellcheck source-path=SCRIPTDIR source=output.sh
 source "$SCRIPT_DIR/output.sh"
+# shellcheck source-path=SCRIPTDIR source=select-sdk.sh
+source "$SCRIPT_DIR/select-sdk.sh"
 
 "$SCRIPT_DIR/check-build-requirements.sh"
 
@@ -46,6 +48,8 @@ fi
 VERSION="$(git -C "$REPO_ROOT" describe --tags --always --dirty --match 'v[0-9]*')"
 
 ui_title "Forging Questmaster $VERSION"
+# A Command Line Tools SDK that needs Xcode's SwiftUI macro plugin is swapped for an installed one that works.
+select_swift_sdk
 # Only the app product: a bare `swift build` also compiles the logic-test runner in release, which the bundle never ships.
 ui_step "Compiling the app" swift build -c release --package-path "$APP_DIR" --product Questmaster
 BIN_DIR="$(swift build -c release --package-path "$APP_DIR" --product Questmaster --show-bin-path)"
@@ -106,7 +110,10 @@ if [ ! -s "$BUNDLE_DIR/Contents/Resources/Questmaster.icns" ]; then
   echo "missing bundled app icon" >&2
   exit 1
 fi
-if [ ! -s "$BUNDLE_DIR/Contents/Resources/$(basename "$SWIFTPM_RESOURCE_BUNDLE")/claude.svg" ]; then
+# SwiftPM's native build system writes the resource bundle flat; Swift Build (the default since Swift 6.4) writes a
+# standard bundle with its files in Contents/Resources. The app reads either through Bundle.resourceURL.
+RESOURCE_BUNDLE_DIR="$BUNDLE_DIR/Contents/Resources/$(basename "$SWIFTPM_RESOURCE_BUNDLE")"
+if [ ! -s "$RESOURCE_BUNDLE_DIR/claude.svg" ] && [ ! -s "$RESOURCE_BUNDLE_DIR/Contents/Resources/claude.svg" ]; then
   echo "missing bundled SwiftPM agent logo resources" >&2
   exit 1
 fi
