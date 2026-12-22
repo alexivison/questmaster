@@ -188,6 +188,9 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   again to the TUI a jump execs, so every launch kind (spawn, Continue, restart, handoff,
   the jump of a stopped worker) reads the instructions exactly as a TUI worker
   does. Storage, prompt order and the wire: `references/instructions.md`. Masters, and so the class voice, are never headless.
+- **Worktree for a worker.** `questmaster worker spawn --worktree <branch>` makes the git worktree a worker
+  starts in (`internal/worktree`, called from `Start` through `StartOpts.PrepareCwd`) and undoes it when the spawn
+  fails before the agent has started. Read `references/spawn-worktree.md` before changing it.
 - **Claude in Chrome.** `questmaster worker spawn --chrome` (`SpawnOpts.Chrome`) records `agents[].chrome` and
   adds `--chrome` to Claude's session flags, so the headless `claude -p` (which ignores
   `claudeInChromeDefaultEnabled`) lists the `mcp__claude-in-chrome__*` tools and the TUI a jump execs

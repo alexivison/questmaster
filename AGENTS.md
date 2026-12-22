@@ -22,15 +22,14 @@ Detail lives in project skills: read the file the "Skills index" row names first
   until compaction. Each archetype sets its own degree of older diction,
   formality and theatre.
 - Branch from a freshly fetched `origin/main` (`git fetch origin`, then
-  `git worktree add <path> -b <branch> origin/main`), never from a local `main`:
-  it can be stale or still on a history `main` has since rewritten, and a PR
-  cut from it drags that old history along. Before opening a PR, check that
-  `git log origin/main..HEAD` lists only its own commits. App work and backend
-  work both ship as PRs **direct to `main`** (there is no long-lived integration
-  branch). Open **draft** PRs by default. Prefer separate PRs for backend vs app
-  when the change is separable.
-- Do file edits inside a **dedicated git worktree** so concurrent sessions don't
-  trample each other.
+  `git worktree add <path> -b <branch> origin/main`; for a worker,
+  `questmaster worker spawn --worktree <branch>`), never from a local `main`: it can
+  be stale or on a history `main` has since rewritten, which a PR would drag along.
+  Before opening a PR, check that `git log origin/main..HEAD` lists only its own
+  commits. App and backend work both ship as PRs **direct to `main`** (no integration
+  branch). Open **draft** PRs by default, and separate ones for backend and app when
+  the change is separable.
+- Edit files inside a **dedicated git worktree**, so sessions don't trample each other.
 - **Do not drive the GUI via AppleScript/`osascript`/synthetic keystrokes** — it
   trips endpoint security here. Verify app changes via `swift build` + the logic
   tests; leave interactive GUI verification to the human.

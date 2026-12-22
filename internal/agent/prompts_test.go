@@ -20,10 +20,11 @@ func TestMasterPromptKeepsRoleFramingWithoutHarnessAdvice(t *testing.T) {
 func TestMasterPromptDescribesSpawnCWD(t *testing.T) {
 	got := masterPrompt
 	for _, want := range []string{
+		"questmaster worker spawn --worktree <branch> <title>",
 		"questmaster worker spawn --cwd <worktree> <title>",
 		"16 Unicode characters (runes)",
-		"fixes the worker cwd at launch",
-		"Without --cwd",
+		"The cwd is fixed at launch",
+		"without either flag, a worker starts in the master cwd",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("master prompt missing worker workflow hint %q:\n%s", want, got)
