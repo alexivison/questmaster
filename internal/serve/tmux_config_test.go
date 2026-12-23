@@ -33,6 +33,8 @@ func TestServeTmuxConfigGoldens(t *testing.T) {
 				return tmuxconfig.RootMarker(root, "dev_1"), nil
 			}
 			return "1", nil
+		case "list-sessions":
+			return "qm-example", nil
 		case "if-shell":
 			return "1", nil
 		case "source-file":

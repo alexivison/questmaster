@@ -18,6 +18,8 @@ type statusRunner struct {
 	marker  string
 	calls   [][]string
 	absent  bool
+	// sessions is the list-sessions output, one name a line.
+	sessions string
 }
 
 func (r *statusRunner) Run(_ context.Context, args ...string) (string, error) {
@@ -30,6 +32,8 @@ func (r *statusRunner) Run(_ context.Context, args ...string) (string, error) {
 		return strconv.FormatInt(r.started, 10) + "|2", nil
 	case "show-options -gqv @questmaster_enforced":
 		return r.marker, nil
+	case "list-sessions -F #{session_name}":
+		return r.sessions, nil
 	default:
 		panic("unexpected tmux command: " + strings.Join(args, " "))
 	}
@@ -91,5 +95,27 @@ func TestStatusNotRunningStartsNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "tmux")); !os.IsNotExist(err) {
 		t.Fatalf("status wrote files: %v", err)
+	}
+}
+
+func TestStatusDoesNotCountTheBattleReportSession(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("QUESTMASTER_STATE_ROOT", root)
+	t.Setenv("QUESTMASTER_TMUX_LABEL", "questmaster")
+	for _, tc := range []struct {
+		name, sessions string
+		want           int
+	}{
+		{"listed", "battle-report-questmaster\nqm-1", 1},
+		{"not listed", "qm-1\nqm-2", 2},
+		{"another label's", "battle-report-dev\nqm-1", 2},
+		{"longer name", "battle-report-questmaster-x\nqm-1", 2},
+	} {
+		r := &statusRunner{started: time.Now().Unix(), marker: "1", sessions: tc.sessions}
+		status, err := tmuxconfig.Status(t.Context(), tmux.NewClient(r), root)
+		if err != nil || status.Sessions != tc.want {
+			t.Fatalf("%s: sessions = %d, %v, want %d", tc.name, status.Sessions, err, tc.want)
+		}
 	}
 }
