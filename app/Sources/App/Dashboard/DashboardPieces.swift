@@ -87,7 +87,7 @@ struct DashboardRuntimeText: View {
     }
 }
 
-/// A master's project in its Item Section cell: the folder, then the project's name in its colour, cut at its tail when the cell is too narrow for it.
+/// A master's project pill: the folder, then the project's name in its colour, cut at its tail when too long.
 struct DashboardProjectPill: View {
     let name: String
     let color: Color
@@ -105,7 +105,7 @@ struct DashboardProjectPill: View {
     }
 }
 
-/// A session's age in its Item Section cell: the clock, then the age from when it was created, `2d 3h 40m`. It moves by the minute.
+/// A session's age pill: the clock, then the age from when it was created, `2d 3h 40m`. It moves by the minute.
 struct DashboardAgePill: View {
     let createdAt: Date
     var font = AppFonts.dashboardChat
@@ -493,7 +493,7 @@ extension DashboardSectionHeader where Accessory == EmptyView {
 /// column's Artifacts panel, `DashboardNavigator.showArtifacts`). It is a stop of the pane's cursor (`isCursor`), but the card's has none. `previewHovered`
 /// draws the pointer's outline for the renders.
 /// One component in two shapes: the `chip` beside the pane's Artifacts header count (a small box, 5 of padding each side), and the `line` of a card, the
-/// last cell of its artifact grid or the last line of its column, which takes an artifact line's box (`DashboardArtifactRow(shape: .group)`: its height and
+/// last line of its column, which takes an artifact line's box (`DashboardArtifactRow(shape: .group)`: its height and
 /// padding) with the text where an artifact's title starts.
 struct DashboardMoreArtifacts: View {
     enum Shape {
@@ -560,7 +560,7 @@ struct DashboardArtifactRow: View {
     let row: DashboardPaneArtifact
     let onOpen: (String) -> Void
     var shape: Shape = .pane
-    /// Whether the project and the date show after the title; a grid cell too narrow for them drops both (`DashboardArtifactGrid.showsMeta`).
+    /// Whether the project and the date show after the title; a card line too narrow for them drops both (`DashboardArtifactLine.showsMeta`).
     var showsMeta = true
     /// The pane's cursor is on it (`DashboardPaneStop.artifact`): the cursor outline.
     var isCursor = false

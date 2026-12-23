@@ -105,7 +105,7 @@ enum RenderPreview {
             render(dashboardCardView(.fourWorkers, lit: false, cursor: "qm-12345678-w4"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-last-worker-cursor-unlit.png")
             return true
         }
-        // The right column's alignment with the master's Item Section, and the worker's health bar across a card with and without a right column.
+        // The right column's one x across cards with and without workers or anything to list, and the workers' rows stopping before it.
         // RENDER_ONLY=dashboard-colalign, RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-colalign") == true {
             // (stem, workers, pull requests, artifacts, list width)
@@ -123,7 +123,7 @@ enum RenderPreview {
             }
             return true
         }
-        // The artifact grid and its cap: no workers with 1, 2, 3, 5, 8 and 11 artifacts (with pull requests and without), workers with 4 and 7, a hovered `+N`, and the
+        // The column's artifact lines and their cap: cards with and without workers and pull requests, a hovered `+N`, and several list widths.
         // 1122 and 1002 lists. RENDER_ONLY=dashboard-artcap, RENDER_SCALE=2. Each stem is `<workers>-<artifacts>[-nopr][-more]-w<list width>`.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-artcap") == true {
             // (name, workers, pull requests, artifacts, hovered +N, list width)
@@ -136,7 +136,7 @@ enum RenderPreview {
                 ("none-11-nopr-w1002", 0, 0, 11, false, 1002), ("none-11-w800", 0, 3, 11, false, 800),
                 ("workers-4", 2, 3, 4, false, 1122), ("workers-7", 2, 3, 7, false, 1122), ("workers-7-more", 2, 3, 7, true, 1122),
                 ("workers-7-nopr", 2, 0, 7, false, 1122), ("workers-7-w1002", 2, 3, 7, false, 1002),
-                // Decided 2026-12-16: a grid draws only as many columns as it has cells (a lone artifact or pull request spans the area).
+                // Lone and few artifacts and pull requests.
                 ("none-1-nopr", 0, 0, 1, false, 1122), ("none-2-nopr", 0, 0, 2, false, 1122), ("none-5-nopr", 0, 0, 5, false, 1122),
                 ("none-1", 0, 3, 1, false, 1122), ("none-2", 0, 3, 2, false, 1122), ("none-5", 0, 3, 5, false, 1122),
                 ("none-1-nopr-w1002", 0, 0, 1, false, 1002), ("none-3-nopr-w1002", 0, 0, 3, false, 1002),
