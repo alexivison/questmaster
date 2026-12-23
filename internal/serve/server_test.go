@@ -3260,43 +3260,6 @@ func writeRequest(t *testing.T, enc *json.Encoder, req map[string]any) {
 	}
 }
 
-func writeWatchTestSessionState(root, sessionID, activity string) error {
-	now := time.Now().UTC()
-	dir := state.SessionStateDir(root, sessionID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create session state dir: %w", err)
-	}
-	body, err := json.Marshal(state.SessionState{
-		SessionID: sessionID,
-		Version:   state.SchemaVersion,
-		SeenAt:    now,
-		Panes: map[string]state.PaneState{
-			"agent": {
-				Role:      "agent",
-				Agent:     "codex",
-				State:     "blocked",
-				Activity:  activity,
-				LastKind:  "Probe",
-				LastEvent: now,
-				Seq:       now.UnixNano(),
-			},
-		},
-	})
-	if err != nil {
-		return fmt.Errorf("marshal session state: %w", err)
-	}
-	path := state.SessionStatePath(root, sessionID)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(body, '\n'), 0o644); err != nil {
-		return fmt.Errorf("write tmp session state: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename session state: %w", err)
-	}
-	return nil
-}
-
 func assertResponseTopic(t *testing.T, dec *json.Decoder, topic string) Envelope {
 	t.Helper()
 	var env Envelope

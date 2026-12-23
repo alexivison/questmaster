@@ -2,7 +2,6 @@ package agent
 
 import (
 	"fmt"
-	"sort"
 )
 
 // Registry resolves configured role bindings to built-in agent providers.
@@ -95,16 +94,6 @@ func (r *Registry) Bindings() []*RoleBinding {
 		}
 	}
 	return out
-}
-
-// Names returns configured agent definition names in sorted order.
-func (r *Registry) Names() []string {
-	names := make([]string, 0, len(r.agents))
-	for name := range r.agents {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
 }
 
 // Resolve returns an agent by name, preferring the configured registry and

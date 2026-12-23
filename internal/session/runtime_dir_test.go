@@ -21,17 +21,6 @@ func uniqueSessionClock() func() int64 {
 	return func() int64 { return now }
 }
 
-func hookCommand(t *testing.T, runner *mockRunner) string {
-	t.Helper()
-	for _, c := range runner.calls {
-		if len(c.args) >= 3 && c.args[0] == "set-hook" {
-			return c.args[len(c.args)-1]
-		}
-	}
-	t.Fatal("set-hook call not found")
-	return ""
-}
-
 func assertPerm(t *testing.T, path string, want os.FileMode) {
 	t.Helper()
 	info, err := os.Lstat(path)

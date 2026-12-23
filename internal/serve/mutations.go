@@ -118,7 +118,6 @@ type mutationPayload struct {
 	Types           *[]string       `json:"types"`
 	Size            *string         `json:"size"`
 	PullRequests    *[]string       `json:"pull_requests"`
-	Extra           map[string]any  `json:"-"`
 }
 
 type mutationHandler func(*Server, context.Context, Request, mutationPayload) (any, error)

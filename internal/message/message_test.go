@@ -163,11 +163,6 @@ func writeAgentPaneState(t *testing.T, sessionID, paneState string) {
 	}
 }
 
-func removePiActivitySidecar(t *testing.T, sessionID string) {
-	t.Helper()
-	removePiActivityState(t, sessionID)
-}
-
 func removePiActivityState(t *testing.T, sessionID string) {
 	t.Helper()
 	root := state.StateRoot()

@@ -42,12 +42,6 @@ type Service struct {
 	gitStatus gitStatusFunc
 }
 
-// NewService creates a messaging service.
-func NewService(store *state.Store, client *tmux.Client) *Service {
-	router, err := tmuxroute.NewProduction(store, client)
-	return &Service{store: store, router: router, routeErr: err}
-}
-
 // NewServiceWithRouter uses explicit server clients, including private test sockets.
 func NewServiceWithRouter(store *state.Store, router *tmuxroute.Router) *Service {
 	return &Service{store: store, router: router}
