@@ -215,7 +215,11 @@ final class MainSplitView: NSView {
     private func switchAtOnce(_ page: ShellPage) {
         transition.began(to: page)
         pages.show(page)
-        if page == .terminal {
+        // Before anything is focused, as in a moving switch: opening the Battle Report puts its keys on the list, so a focus request
+        // that follows does not hand the keyboard to the page's terminal for where the keys were at the last visit.
+        if page == .dashboard {
+            onDashboardWillShow?()
+        } else {
             onTerminalWillShow?()
         }
         currentPage = page
