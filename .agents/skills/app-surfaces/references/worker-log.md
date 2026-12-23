@@ -40,7 +40,8 @@
   (`TrackerElapsedTime`, counting each second on the duration clock), shown only while the worker works, so an idle, stopped, blocked or done
   worker has none. The narration strip says `model · effort` upright (`AppFonts.workerStrip`, 11, the tracker's narration size without its italic) in the title's colour (2026-12-07; it was `textMeta`) over the health pips: model and
   effort are what the harness reported (`model`, `reasoning_effort`), else what the worker was launched with (`requested_model`,
-  `requested_reasoning_effort`), each on its own; with neither known the strip is bare. With a health score (`WorkerTag.healthScore`, the
+  `requested_reasoning_effort`), each on its own; with neither known the strip is bare. The model reads by its display name (Core `ModelDisplayName`: `claude-opus-5-6` is
+  `Opus 5.6`), worked out from the id's shape and never from a list; an id of another shape shows raw. The Battle Report cards share it, and the model pickers keep the ids. With a health score (`WorkerTag.healthScore`, the
   tracker row's `health`) the strip carries the plate's ten pips with the reserve pip behind the disc, as the tracker's worker strip draws them
   (`TrackerHealthPips`, `AppPalette.health`); with none it is the strip alone. Sub-agent chips are not drawn.
   **The session id** (`qm-1234567898`, `worker.id`) stands right-aligned at the strip's right end in the same font, in `textMeta`. The model line ends

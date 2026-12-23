@@ -132,7 +132,7 @@ extension RenderPreview {
                 lines: kind == .master ? [] : Array(rowFeed(session.id).suffix(DashboardModel.workerEntryLimit)),
                 message: kind == .master ? DashboardPlainText.strip(session.lastMessage?.text ?? session.narration) : "",
                 messageIsFinal: session.lastMessage?.isFinal ?? false,
-                runtime: [session.model, session.reasoningEffort], pullRequests: pulls,
+                runtime: [ModelDisplayName.name(for: session.model), session.reasoningEffort], pullRequests: pulls,
                 groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
         }
