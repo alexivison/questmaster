@@ -59,6 +59,10 @@ enum RenderPreview {
             for (workers, pulls) in [(0, 0), (0, 2), (1, 3), (2, 5), (3, 0)] {
                 render(collapsedDesignCardView(workers: workers, pulls: pulls), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-w\(workers)-p\(pulls).png")
             }
+            // Nothing for the right column: the workers take the card's width, in both forms.
+            for form in DashboardCardForm.allCases {
+                render(collapsedDesignCardView(form: form, workers: 7, pulls: 0), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-alone-\(form.rawValue).png")
+            }
             render(collapsedDesignCardView(content: []), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-content-hidden.png")
             let page = CGSize(width: 1022, height: 900)
             render(collapsedDesignListView(), size: page, to: "\(outputDir)/collapsed-list.png")

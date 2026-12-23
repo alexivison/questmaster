@@ -54,11 +54,11 @@ struct DashboardCollapsedCardTests {
         expect(withMenu.viewMenu.isOpen, "the switch is its own button: it leaves an open menu open")
     }
 
-    /// The design: the column (pull requests, then artifacts) stands beside the workers, at the same place with none, in either form.
-    @Test static func theColumnStandsBesideTheWorkersOrTheirRoom() {
+    /// The design: the column (pull requests, then artifacts) stands beside the workers, at the same place with none, in either form. With nothing to list it is not there.
+    @Test static func theColumnStandsOnlyWhenItHasSomethingToList() {
         for workers in [0, 1, 8] {
             let c = columns(workers, 5, 3)
-            expect(c.rightPullRequests && c.rightArtifacts && c.hasRight && c.hasLower && c.besideColumn, "\(workers) workers: the pull requests and the artifacts stand in the column under the master")
+            expect(c.rightPullRequests && c.rightArtifacts && c.hasRight && c.hasLower, "\(workers) workers: the pull requests and the artifacts stand in the column under the master")
             expect(c.hasWorkers == (workers > 0), "\(workers) workers: only workers stand at the left")
             expect(c.shownArtifacts == 3 && c.hiddenArtifacts == 0, "\(workers) workers: the artifacts are lines of the column")
         }
@@ -67,13 +67,13 @@ struct DashboardCollapsedCardTests {
         expect(columns(0, 0, 4).hasRight && !columns(0, 0, 4).rightPullRequests, "artifacts alone make a column too")
         expect(columns(8, 5, 0).rightPullRequests && !columns(8, 5, 0).rightArtifacts, "pull requests alone make a column too")
         let alone = columns(8, 0, 0)
-        expect(!alone.hasRight && alone.hasLower && alone.besideColumn, "nothing to list: no column is drawn, and the workers still stop where it starts")
+        expect(!alone.hasRight && alone.hasLower, "nothing to list: no column, and the workers take the card's width (decided 2026-12-24)")
         expect(!columns(0, 0, 0).hasLower, "nothing to list and no workers: the card is its master's row")
     }
 
     @Test static func aNarrowListDropsTheColumnButKeepsTheWorkers() {
         let narrow = columns(8, 5, 5, shown: false)
-        expect(!narrow.hasRight && !narrow.besideColumn && narrow.shownArtifacts == 0, "a narrow list has no column and lists no artifacts")
+        expect(!narrow.hasRight && narrow.shownArtifacts == 0, "a narrow list has no column and lists no artifacts")
         expect(narrow.hasWorkers && narrow.hasLower, "the workers still stand")
         expect(narrow.showsPullRequestChips, "and the chips stand in for the pull requests")
         expect(!columns(0, 5, 5, shown: false).hasLower, "no workers in a narrow list: the master's row alone")
@@ -83,7 +83,7 @@ struct DashboardCollapsedCardTests {
         let noPulls = columns(8, 5, 3, content: [.artifacts])
         expect(!noPulls.rightPullRequests && noPulls.rightArtifacts, "pull requests hidden: the artifacts stand alone in the column")
         let neither = columns(8, 5, 3, content: [])
-        expect(!neither.hasRight && neither.hasWorkers && !neither.besideColumn, "both hidden: the master's row and the workers, no column")
+        expect(!neither.hasRight && neither.hasWorkers, "both hidden: the master's row and the workers, no column")
     }
 
     /// Measured on the v2 design's SVG (1200 wide): the portrait is 40, the frame 5 round it (50 high, pitch 50) and 10 from the card's edge, the text column starts 5 after the
@@ -113,21 +113,25 @@ struct DashboardCollapsedCardTests {
         expect(alone(670) == 3 && alone(669) == 2 && alone(450) == 2 && alone(449) == 1, "with no column the frames take the card less its inset each side")
         expect(alone(100) == 1, "a card narrower than a frame still draws one to a row")
         expect(alone(2000) == 9, "with no column they take the whole card")
+        expect(alone(1022) == 4 && alone(1200) == 5, "so more stand in a row than the three beside the column")
         expect(I.rows(count: 8, columns: 3) == [[0, 1, 2], [3, 4, 5], [6, 7]], "eight workers are three rows, filled row by row, as the design's")
         expect(I.rows(count: 1, columns: 3) == [[0]] && I.rows(count: 0, columns: 3).isEmpty, "one fills one, none draw none")
     }
 
-    /// An expanded card's workers stand side by side in as many columns as fit a 330 row, in the room left of the right column, sharing it 10 apart.
-    @Test static func expandedWorkersStandSideBySideWhereTwoFit() {
+    /// An expanded card's workers stand side by side in as many columns as fit a 325 row, sharing their room 10 apart: up to two
+    /// left of the right column, up to three on a card without it.
+    @Test static func expandedWorkersStandTwoBesideTheColumnAndThreeAlone() {
         typealias E = DashboardExpandedWorkers
-        expect(E.minRowWidth == 330 && E.gap == 10 && E.maxColumns == 2, "a row keeps 330, two stand 10 apart, and never more than two")
+        expect(E.minRowWidth == 325 && E.gap == 10, "a row keeps 325, and rows stand 10 apart")
         expect(E.room(listWidth: 1022, besideColumn: true) == 692 && E.columns(listWidth: 1022, besideColumn: true) == 2, "two on the design page's list")
         expect(E.rowWidth(listWidth: 1022, besideColumn: true) == 341, "each takes half the room less the gap")
         expect(E.columns(listWidth: 1200, besideColumn: true) == 2 && E.columns(listWidth: 2000, besideColumn: true) == 2, "two on a wide card too")
         expect(E.rowWidth(listWidth: 2000, besideColumn: true) == 683, "where two stand, they share the room")
-        expect(E.columns(listWidth: 2000, besideColumn: false) == 2, "and two with no column")
+        expect(E.columns(listWidth: 1022, besideColumn: false) == 3 && E.columns(listWidth: 2000, besideColumn: false) == 3, "three with no column, from the design page's list up, and never more")
+        expect(E.rowWidth(listWidth: 1022, besideColumn: false) == 327 && E.rowWidth(listWidth: 2000, besideColumn: false) == 653, "sharing the card less the inset each side")
+        expect(E.columns(listWidth: 1015, besideColumn: false) == 3 && E.columns(listWidth: 1014, besideColumn: false) == 2, "the third only while each keeps 325")
         expect(E.columns(listWidth: 805, besideColumn: true) == 1, "one in the narrowest list with the column")
-        expect(E.columns(listWidth: 700, besideColumn: false) == 2 && E.columns(listWidth: 689, besideColumn: false) == 1, "with no column the rows take the card less the inset each side")
+        expect(E.columns(listWidth: 680, besideColumn: false) == 2 && E.columns(listWidth: 679, besideColumn: false) == 1, "and one where two do not fit")
         expect(E.columns(listWidth: 100, besideColumn: false) == 1, "a card narrower than a row still draws one")
     }
 

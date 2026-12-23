@@ -4,8 +4,8 @@ import SwiftUI
 
 /// One master's group as the list draws it, a card (the v2 designs, 2026-12-23): the master's row over the card's whole width, then under it the workers at the left
 /// and the group's pull requests and artifacts in a column at the right (`DashboardGroupColumns` decides what stands), one column for the whole group, no owner mark
-/// on its lines, the pull requests first. **Expanded** (`DashboardCardForm`) draws each worker as a row with its log lines, **collapsed** as compact items in up to
-/// three columns (`DashboardCollapsedItems`); the column stands at one x in both (`DashboardSideColumn`), with or without workers beside it. A list too narrow for
+/// on its lines, the pull requests first. **Expanded** (`DashboardCardForm`) draws each worker as a row with its log lines, **collapsed** as compact items, as many to
+/// a row as fit (`DashboardCollapsedItems`); the column stands at one x in both (`DashboardSideColumn`), with or without workers beside it. A list too narrow for
 /// the column drops it (the rows count the pull requests as chips instead).
 ///
 /// A master's hover and cursor outline wrap the whole card, in the row outline's stroke and colour at the panel's radius. The pointer lights it over the master's
@@ -122,12 +122,11 @@ struct DashboardGroupView: View, Equatable {
         .equatable()
     }
 
-    /// Under the master: the workers, then the right column. While the list keeps the column's place the workers stop where it starts, whether or not this card has
-    /// anything for it, so their rows end at one x on every card.
+    /// Under the master: the workers, then the right column. The workers stop where the column starts; on a card with nothing for it they take the card's width.
     private func lower(_ columns: DashboardGroupColumns, entries: [DashboardRowEntry]) -> some View {
         HStack(alignment: .top, spacing: 0) {
             workers(Array(entries.dropFirst()), columns: columns)
-                .frame(width: columns.besideColumn ? CGFloat(DashboardSideColumn.x(listWidth: Double(listWidth))) : nil, alignment: .topLeading)
+                .frame(width: columns.hasRight ? CGFloat(DashboardSideColumn.x(listWidth: Double(listWidth))) : nil, alignment: .topLeading)
             if columns.hasRight {
                 right(columns)
             }
@@ -149,16 +148,15 @@ struct DashboardGroupView: View, Equatable {
             expandedRows(workers, columns: columns)
             .onHover { overWorkers = $0 }
             .padding(.leading, DashboardLayout.workerInset)
-            .padding(.trailing, columns.besideColumn ? DashboardLayout.groupColumnGap : DashboardLayout.workerInset)
+            .padding(.trailing, columns.hasRight ? DashboardLayout.groupColumnGap : DashboardLayout.workerInset)
             .padding(.bottom, DashboardLayout.workerInset)
         }
     }
 
     /// The expanded workers' rows, side by side in as many columns as fit (`DashboardExpandedWorkers`), filled row by row.
     private func expandedRows(_ workers: [DashboardRowEntry], columns: DashboardGroupColumns) -> some View {
-        // The list's answer, not the card's, as for the collapsed items.
-        let perRow = DashboardExpandedWorkers.columns(listWidth: Double(listWidth), besideColumn: columns.besideColumn)
-        let width = CGFloat(DashboardExpandedWorkers.rowWidth(listWidth: Double(listWidth), besideColumn: columns.besideColumn))
+        let perRow = DashboardExpandedWorkers.columns(listWidth: Double(listWidth), besideColumn: columns.hasRight)
+        let width = CGFloat(DashboardExpandedWorkers.rowWidth(listWidth: Double(listWidth), besideColumn: columns.hasRight))
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(DashboardCollapsedItems.rows(count: workers.count, columns: perRow), id: \.self) { indexes in
                 HStack(alignment: .top, spacing: DashboardLayout.expandedWorkerGap) {
@@ -174,8 +172,7 @@ struct DashboardGroupView: View, Equatable {
 
     /// The items' rows, filled row by row, `collapsedItemGap` apart across and `collapsedItemRowGap` down.
     private func collapsedItems(_ workers: [DashboardRowEntry], columns: DashboardGroupColumns) -> some View {
-        // The list's answer, not the card's: a card with nothing for the column keeps the same workers' columns as its neighbours.
-        let perRow = DashboardCollapsedItems.columns(listWidth: Double(listWidth), besideColumn: columns.besideColumn)
+        let perRow = DashboardCollapsedItems.columns(listWidth: Double(listWidth), besideColumn: columns.hasRight)
         return VStack(alignment: .leading, spacing: DashboardLayout.collapsedItemRowGap) {
             ForEach(DashboardCollapsedItems.rows(count: workers.count, columns: perRow), id: \.self) { indexes in
                 HStack(alignment: .top, spacing: DashboardLayout.collapsedItemGap) {
