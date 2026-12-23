@@ -87,14 +87,14 @@ struct DashboardRuntimeText: View {
     }
 }
 
-/// A master's project in its Item Section cell: the folder, then the project's name in its colour, cut at its tail when the cell is too narrow for it.
+/// A master's project pill: the folder, then the project's name in its colour, cut at its tail when too long.
 struct DashboardProjectPill: View {
     let name: String
     let color: Color
 
     var body: some View {
         DashboardPill {
-            DashboardPillIcon(icon: .settingsProjectsFolder, side: DashboardLayout.pillFolderGlyph, tint: AppPalette.textMeta)
+            DashboardPillIcon(icon: .settingsProjectsFolder, side: DashboardLayout.pillFolderGlyph, tint: AppPalette.textBody)
         } content: {
             Text(name)
                 .foregroundStyle(color)
@@ -105,14 +105,16 @@ struct DashboardProjectPill: View {
     }
 }
 
-/// A session's age in its Item Section cell: the clock, then the age from when it was created, `2d 3h 40m`. It moves by the minute.
+/// A session's age pill: the clock, then the age from when it was created, `2d 3h`. It moves by the minute.
 struct DashboardAgePill: View {
     let createdAt: Date
     var font = AppFonts.dashboardChat
+    /// The clock's grey: the meta step, or the body step on the card's master block (the v2 design).
+    var clockColor = AppPalette.textMeta
 
     var body: some View {
         DashboardPill(font: font) {
-            DashboardClockGlyph(color: AppPalette.textMeta)
+            DashboardClockGlyph(color: clockColor)
         } content: {
             TimelineView(.everyMinute) { context in
                 Text(DashboardAge.label(since: createdAt, now: context.date))
@@ -357,11 +359,11 @@ private struct DashboardWorkerPlateShape: View, Equatable {
     }
 }
 
-/// A health bar in the grid's health cell: a well with ten pips, an empty well while the session reports no health. The cell's width is `DashboardGrid`'s.
+/// A health bar: a well with ten pips, an empty well while the session reports no health. An expanded worker's is `headerHealthWidth` wide; the
+/// master's block and a collapsed item stand it on their text columns.
 struct DashboardHeaderHealthBar: View {
     let score: Double?
-    /// The bar's width where it is not the grid's health cell: a collapsed card's item stands it on its text column.
-    var width: CGFloat?
+    var width = DashboardLayout.headerHealthWidth
     @Environment(\.surfaceLevel) private var surface
 
     var body: some View {
@@ -380,49 +382,7 @@ struct DashboardHeaderHealthBar: View {
                 }
             }
         }
-        .frame(width: width ?? DashboardLayout.gridWidth(of: .health), height: height)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The group's workers: two people and their number, as the design draws the glyph (a 12 box, a 1 stroke, as the clock beside it).
-struct DashboardWorkerCount: View {
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: Space.row) {
-            DashboardPeopleGlyph()
-            Text("\(count)")
-                .font(AppFonts.dashboardChat.swiftUI)
-                .foregroundStyle(AppPalette.muted.swiftUI)
-                .fixedSize()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(count) workers")
-    }
-}
-
-/// Two people: a head over shoulders, and a second pair behind, whose strokes the first one's body and head cut away. The geometry is the
-/// design's, in its 12 unit box.
-struct DashboardPeopleGlyph: View {
-    var body: some View {
-        let side = DashboardLayout.peopleGlyphSide
-        Canvas { context, _ in
-            let stroke = StrokeStyle(lineWidth: Token.Size.divider, lineCap: .round, lineJoin: .round)
-            let color = GraphicsContext.Shading.color(AppPalette.muted.swiftUI)
-            let front = DashboardLayout.peopleFront
-            context.drawLayer { layer in
-                layer.stroke(DashboardLayout.peopleBack, with: color, style: stroke)
-                // The front person's body and head knock out what is behind them.
-                layer.blendMode = .destinationOut
-                // Only the shape matters to the knockout; its colour is not drawn.
-                layer.fill(front.body, with: color)
-                layer.fill(front.head, with: color)
-            }
-            context.stroke(front.body, with: color, style: stroke)
-            context.stroke(front.head, with: color, style: stroke)
-        }
-        .frame(width: side, height: side)
+        .frame(width: width, height: height)
         .accessibilityHidden(true)
     }
 }
@@ -533,7 +493,7 @@ extension DashboardSectionHeader where Accessory == EmptyView {
 /// column's Artifacts panel, `DashboardNavigator.showArtifacts`). It is a stop of the pane's cursor (`isCursor`), but the card's has none. `previewHovered`
 /// draws the pointer's outline for the renders.
 /// One component in two shapes: the `chip` beside the pane's Artifacts header count (a small box, 5 of padding each side), and the `line` of a card, the
-/// last cell of its artifact grid or the last line of its column, which takes an artifact line's box (`DashboardArtifactRow(shape: .group)`: its height and
+/// last line of its column, which takes an artifact line's box (`DashboardArtifactRow(shape: .group)`: its height and
 /// padding) with the text where an artifact's title starts.
 struct DashboardMoreArtifacts: View {
     enum Shape {
@@ -600,7 +560,7 @@ struct DashboardArtifactRow: View {
     let row: DashboardPaneArtifact
     let onOpen: (String) -> Void
     var shape: Shape = .pane
-    /// Whether the project and the date show after the title; a grid cell too narrow for them drops both (`DashboardArtifactGrid.showsMeta`).
+    /// Whether the project and the date show after the title; a card line too narrow for them drops both (`DashboardArtifactLine.showsMeta`).
     var showsMeta = true
     /// The pane's cursor is on it (`DashboardPaneStop.artifact`): the cursor outline.
     var isCursor = false

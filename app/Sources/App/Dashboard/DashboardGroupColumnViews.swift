@@ -5,10 +5,10 @@ import SwiftUI
 struct DashboardGroupSide {
     let group: DashboardGroup
     let columns: DashboardGroupColumns
-    /// The Item Section's width in an expanded card; what the columns of workers leave in a collapsed one.
-    var width = DashboardLayout.groupColumnWidth
-    /// Whether the artifact lines show their project and date: a narrow column of a collapsed card drops them to keep the title (`DashboardArtifactGrid.showsMeta`).
-    var showsArtifactMeta = true
+    /// What the workers' columns leave (`DashboardSideColumn.width`).
+    let width: CGFloat
+    /// Whether the artifact lines show their project and date: a narrow column drops them to keep the title (`DashboardArtifactLine.showsMeta`).
+    let showsArtifactMeta: Bool
     var hoveredMore = false
     var onOpenPullRequest: (URL) -> Void = { _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
@@ -49,7 +49,7 @@ struct DashboardGroupRightColumn: View {
     }
 }
 
-/// The `+N`, with the look of an artifact cell or line, when the group has more artifacts than the card holds.
+/// The `+N`, with the look of an artifact line, when the group has more artifacts than the card holds.
 struct DashboardGroupMoreCell: View {
     let side: DashboardGroupSide
 

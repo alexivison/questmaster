@@ -99,7 +99,7 @@ struct DashboardStatusFilterTests {
         let store = store()
         store.toggleStatusFilter(.done)
         expect(store.page.rowIDs == ["m1", "w1", "m2"], "m1 stays for its done worker w1 (master as header, w2 and w3 hidden), m2 for itself; got \(store.page.rowIDs)")
-        expect(try store.page.groups.at(0).workers.map(\.id) == ["w1"] && store.page.entries.first?.workerCount == 1, "a shown group lists the matching workers only")
+        expect(try store.page.groups.at(0).workers.map(\.id) == ["w1"], "a shown group lists the matching workers only")
         store.toggleStatusFilter(.idle)
         expect(store.page.rowIDs == ["m1", "w1", "w3", "m2"], "statuses are a multi-toggle, got \(store.page.rowIDs)")
         store.clearStatusFilter()

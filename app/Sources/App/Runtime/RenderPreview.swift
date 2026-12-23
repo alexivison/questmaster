@@ -75,6 +75,20 @@ enum RenderPreview {
             }
             return true
         }
+        // The expanded v2 card (`Property 1=List Item`, `Dashboard View`) and its worker row (`Type=Worker v2`), at the designs' widths, a short message's
+        // bubble and a done worker (no run time). RENDER_ONLY=v2-card,... (each file stem), RENDER_SCALE=1.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("v2-") == true {
+            func card(_ name: String, _ view: some View, width: CGFloat) {
+                render(view, size: CGSize(width: width, height: 1), autoHeight: true, to: "\(outputDir)/\(name).png")
+            }
+            card("v2-card", expandedDesignCardView(workers: 0, listWidth: 1200), width: 1200)
+            card("v2-card-workers", expandedDesignCardView(workers: 3, listWidth: 1022, lit: true), width: 1022)
+            card("v2-card-short-message", expandedDesignCardView(workers: 1, listWidth: 1022, message: "Done, the PR is up.", idle: [1]), width: 1022)
+            card("v2-worker-row", expandedDesignWorkerRowView(listWidth: 1200), width: 1200)
+            card("v2-card-collapsed", expandedDesignCardView(workers: 0, listWidth: 1200, form: .collapsed, artifacts: 0), width: 1200)
+            render(expandedDesignListView(), size: CGSize(width: 1022, height: 900), to: "\(outputDir)/v2-list.png")
+            return true
+        }
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
         // RENDER_ONLY=dashboard-card-nothing,... (each file stem), RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-card") == true {
@@ -93,7 +107,7 @@ enum RenderPreview {
             render(dashboardCardView(.fourWorkers, lit: false, cursor: "qm-12345678-w4"), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-last-worker-cursor-unlit.png")
             return true
         }
-        // The right column's alignment with the master's Item Section, and the worker's health bar across a card with and without a right column.
+        // The right column's one x across cards with and without workers or anything to list, and the workers' rows stopping before it.
         // RENDER_ONLY=dashboard-colalign, RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-colalign") == true {
             // (stem, workers, pull requests, artifacts, list width)
@@ -111,7 +125,7 @@ enum RenderPreview {
             }
             return true
         }
-        // The artifact grid and its cap: no workers with 1, 2, 3, 5, 8 and 11 artifacts (with pull requests and without), workers with 4 and 7, a hovered `+N`, and the
+        // The column's artifact lines and their cap: cards with and without workers and pull requests, a hovered `+N`, and several list widths.
         // 1122 and 1002 lists. RENDER_ONLY=dashboard-artcap, RENDER_SCALE=2. Each stem is `<workers>-<artifacts>[-nopr][-more]-w<list width>`.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-artcap") == true {
             // (name, workers, pull requests, artifacts, hovered +N, list width)
@@ -124,7 +138,7 @@ enum RenderPreview {
                 ("none-11-nopr-w1002", 0, 0, 11, false, 1002), ("none-11-w800", 0, 3, 11, false, 800),
                 ("workers-4", 2, 3, 4, false, 1122), ("workers-7", 2, 3, 7, false, 1122), ("workers-7-more", 2, 3, 7, true, 1122),
                 ("workers-7-nopr", 2, 0, 7, false, 1122), ("workers-7-w1002", 2, 3, 7, false, 1002),
-                // Decided 2026-12-16: a grid draws only as many columns as it has cells (a lone artifact or pull request spans the area).
+                // Lone and few artifacts and pull requests.
                 ("none-1-nopr", 0, 0, 1, false, 1122), ("none-2-nopr", 0, 0, 2, false, 1122), ("none-5-nopr", 0, 0, 5, false, 1122),
                 ("none-1", 0, 3, 1, false, 1122), ("none-2", 0, 3, 2, false, 1122), ("none-5", 0, 3, 5, false, 1122),
                 ("none-1-nopr-w1002", 0, 0, 1, false, 1002), ("none-3-nopr-w1002", 0, 0, 3, false, 1002),

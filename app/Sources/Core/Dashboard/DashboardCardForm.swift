@@ -1,9 +1,9 @@
 import Foundation
 
-/// The form a Battle Report group card takes (decided 2026-12-21; the collapsed form is the user's v2 design `Type=Session List Item (v2 - Collapsed)`, 2026-12-23).
-/// **Expanded** is the master's row, then the workers' rows (each with its log lines) beside the group's right column. **Collapsed** draws the master as a larger worker
-/// item (`DashboardCollapsedMaster`) with its message in a bubble beside it, then the workers as compact items in up to three columns (`DashboardCollapsedItems`) with the
-/// right column beside them.
+/// The form a Battle Report group card takes (decided 2026-12-21; the two forms are the user's v2 designs, 2026-12-23).
+/// Both draw the master as its block with its message in a bubble beside it (`DashboardMasterBlock`), and the group's pull requests and artifacts in a column at the right
+/// (`DashboardSideColumn`). Under the master, **expanded** draws each worker's row with its log lines; **collapsed** draws the workers as compact items in up to three
+/// columns (`DashboardCollapsedItems`).
 ///
 /// The summary bar's switch sets the whole list; `DashboardCardForms` holds that form and the cards the user switched by themselves. The detail pane is not affected.
 public enum DashboardCardForm: String, CaseIterable, Sendable {
@@ -14,14 +14,6 @@ public enum DashboardCardForm: String, CaseIterable, Sendable {
 
     /// The other form: what a click on the switch changes the list to.
     public var toggled: DashboardCardForm { isCollapsed ? .expanded : .collapsed }
-
-    /// How many lines of its message a master's row draws: the expanded card's (`DashboardModel.masterLineLimit`), or the collapsed card's five, which the v2 design draws
-    /// in its bubble on every card of its page.
-    public var masterLineLimit: Int {
-        isCollapsed ? Self.collapsedMasterLineLimit : DashboardModel.masterLineLimit
-    }
-
-    public static let collapsedMasterLineLimit = 5
 
     /// The switch's tooltip: what a click does, not what the list is now.
     public var switchTitle: String { isCollapsed ? "Expand cards" : "Collapse cards" }
@@ -79,14 +71,14 @@ public enum DashboardCardFormPreference {
     }
 }
 
-/// The master of a collapsed card (the v2 design, measured on its SVG): a block at the card's left, a portrait and, after `portraitToText`, a text column of the title (with
-/// the turn's time at its end), the health bar and `model • effort`, with the project and age pills under both. Its message is a bubble `bubbleGap` to the block's right,
-/// across the rest of the card, or under the block in a list too narrow to keep `bubbleMinWidth` beside it (decided 2026-12-23).
-public enum DashboardCollapsedMaster {
+/// A card's master, in either form (the v2 design, measured on its SVG): a block at the card's left, a portrait with the turn's time under it and, after `portraitToText`, a
+/// text column of the title, the health bar, the model pill, and the project and age pills. Its message is a bubble `bubbleGap` to the block's right, as wide as its text up to the rest of the card, or under the block in a list too narrow to keep `bubbleMinWidth` beside it
+/// (decided 2026-12-23).
+public enum DashboardMasterBlock {
     public static let portrait = DashboardPageGeometry.masterPortrait
     public static let portraitToText = DashboardPageGeometry.portraitToText
-    /// The text column: the design's health bar.
-    public static let textWidth = 190.0
+    /// The text column, the health bar's width: 10 more than the design draws (the user, 2026-12-23).
+    public static let textWidth = 200.0
     public static let blockWidth = portrait + portraitToText + textWidth
     public static let bubbleGap = 10.0
     /// About forty characters of the message at 12pt.
@@ -101,11 +93,10 @@ public enum DashboardCollapsedMaster {
 /// The workers of a collapsed card (the v2 design, measured on its SVG): each a frame of `padding` round a portrait and, after `portraitToText`, a
 /// text column of three lines: the title (cut where the turn's time begins) and the time at the column's end, the health bar and `model • effort`. Every frame is as wide as
 /// the design draws it, whatever its title or model: a long one is cut. The frames stand
-/// `inset` in from the card's left edge in up to three columns, with no room between two (the design pitches them a frame apart, 210 across and 50 down). The
-/// group's right column stands after the columns' room, whatever the worker count, so its left edge is one for every card of the list.
+/// `inset` in from the card's left edge in up to three columns, with no room between two (the design pitches them a frame apart, 210 across and 50 down).
 public enum DashboardCollapsedItems {
-    /// The portrait's diameter (a worker's, as the expanded rows draw it), the frame's padding round it, and the gap from the portrait to the text column.
-    public static let portrait = DashboardPageGeometry.workerPortrait
+    /// The portrait's diameter, the frame's padding round it, and the gap from the portrait to the text column.
+    public static let portrait = 40.0
     public static let padding = 5.0
     public static let portraitToText = 5.0
     public static let maxColumns = 3
@@ -118,29 +109,38 @@ public enum DashboardCollapsedItems {
     public static let dotGap = 5.0
     /// The least room between a cut title and the turn's time.
     public static let titleToTime = 10.0
-    /// The least the right column keeps beside the workers: a list too narrow for it and three columns draws fewer.
-    public static let sideColumnFloor = 300.0
 
     /// How many frames stand in a row of a list `listWidth` wide: at most `maxColumns`, and at least one, so a list narrower than a frame still draws
-    /// it. With the right column beside them (`besideColumn`) as many as leave it `sideColumnFloor`; with none they have the card less the inset each side. One
+    /// it. With the right column beside them (`besideColumn`) as many as leave it `DashboardSideColumn.floor`; with none they have the card less the inset each side. One
     /// answer for the whole list, so every card's frames stand in the same columns.
     public static func columns(listWidth: Double, besideColumn: Bool) -> Int {
-        let column = besideColumn ? DashboardPageGeometry.groupColumnGap + sideColumnFloor + DashboardPageGeometry.rowPadding : inset
+        let column = besideColumn
+            ? DashboardPageGeometry.groupColumnGap + DashboardSideColumn.floor + DashboardPageGeometry.rowPadding
+            : inset
         return min(maxColumns, max(1, Int(((listWidth - inset - column) / itemWidth).rounded(.down))))
     }
 
     /// The frames' rows as indexes into the workers, filled row by row.
     public static func rows(count: Int, columns: Int) -> [[Int]] {
-        DashboardArtifactGrid.rows(count: count, columns: columns)
+        let width = max(1, columns)
+        return stride(from: 0, to: max(0, count), by: width).map { start in Array(start..<min(start + width, count)) }
+    }
+}
+
+/// The group's right column, one place for both forms of every card (the v2 design: its left edge is 650 on the 1022 page and on the 1200 card): it starts
+/// `DashboardPageGeometry.groupColumnGap` after the room of the collapsed workers' columns and runs to the card's padding at the right. The expanded workers' rows stop
+/// there too. A list narrower than the design's draws fewer item columns, so the column keeps `floor` (`DashboardCollapsedItems.columns`).
+public enum DashboardSideColumn {
+    /// The least the column keeps beside the workers.
+    public static let floor = 300.0
+
+    /// The column's left edge from the card's.
+    public static func x(listWidth: Double) -> Double {
+        let columns = DashboardCollapsedItems.columns(listWidth: listWidth, besideColumn: true)
+        return DashboardCollapsedItems.inset + Double(columns) * DashboardCollapsedItems.itemWidth + DashboardPageGeometry.groupColumnGap
     }
 
-    /// The right column's left edge from the card's: after `columns` frames and `DashboardPageGeometry.groupColumnGap`.
-    public static func sideColumnX(columns: Int) -> Double {
-        inset + Double(columns) * itemWidth + DashboardPageGeometry.groupColumnGap
-    }
-
-    /// The right column's width: from its left edge to the card's padding at the right.
-    public static func sideColumnWidth(listWidth: Double, columns: Int) -> Double {
-        listWidth - sideColumnX(columns: columns) - DashboardPageGeometry.rowPadding
+    public static func width(listWidth: Double) -> Double {
+        listWidth - x(listWidth: listWidth) - DashboardPageGeometry.rowPadding
     }
 }

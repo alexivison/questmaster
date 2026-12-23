@@ -28,10 +28,6 @@ public struct DashboardRow: Equatable, Identifiable {
     public let message: String
     /// Whether `message` is the master's turn-end reply (drawn upright, in the body grey) and not a mid-turn message or the narration (italic and dimmer).
     public let messageIsFinal: Bool
-    /// The time (`HH:MM`) of the text in `message`: the latest message's own (`last_message.at`), else, for the narration fallback, the session's
-    /// last chat time (`TrackerSession.lastChatAt`), in the build's calendar. The row draws it at the left of the message, as a worker's lines
-    /// draw theirs. Empty for a worker, for a master with no text, and when no time is known (the message then draws as it did without one).
-    public let messageTime: String
     /// The model and then the effort the Worker Log's worker tag names (`WorkerTag.runtime`): what the harness reported,
     /// else what the launch asked for. Empty when neither is known.
     public let runtime: [String]
@@ -50,7 +46,7 @@ public struct DashboardRow: Equatable, Identifiable {
     }
 
     public init(
-        session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false, messageTime: String = "",
+        session: TrackerSession, kind: DashboardRowKind, lines: [WorkerChatLine] = [], message: String = "", messageIsFinal: Bool = false,
         runtime: [String], pullRequests: [PullRequestDisplayRow], artifacts: [DashboardPaneArtifact] = [],
         groupColor: DashboardGroupColor = DashboardGroupColor()
     ) {
@@ -62,7 +58,6 @@ public struct DashboardRow: Equatable, Identifiable {
         self.lines = lines
         self.message = message
         self.messageIsFinal = messageIsFinal
-        self.messageTime = messageTime
         self.runtime = runtime
         self.pullRequests = pullRequests
         self.artifacts = artifacts
@@ -74,7 +69,7 @@ public struct DashboardRow: Equatable, Identifiable {
     /// The same row for the tracker's newer `session`, which the page has not drawn differently.
     public func replacing(session next: TrackerSession) -> DashboardRow {
         DashboardRow(
-            session: next, kind: kind, lines: lines, message: message, messageIsFinal: messageIsFinal, messageTime: messageTime,
+            session: next, kind: kind, lines: lines, message: message, messageIsFinal: messageIsFinal,
             runtime: runtime, pullRequests: pullRequests, artifacts: artifacts, groupColor: groupColor
         )
     }
@@ -88,7 +83,6 @@ public struct DashboardRow: Equatable, Identifiable {
             && lines == other.lines
             && message == other.message
             && messageIsFinal == other.messageIsFinal
-            && messageTime == other.messageTime
             && runtime == other.runtime
     }
 
@@ -98,7 +92,6 @@ public struct DashboardRow: Equatable, Identifiable {
             && lhs.lines == rhs.lines
             && lhs.message == rhs.message
             && lhs.messageIsFinal == rhs.messageIsFinal
-            && lhs.messageTime == rhs.messageTime
             && lhs.runtime == rhs.runtime
             && lhs.pullRequests == rhs.pullRequests
             && lhs.artifacts == rhs.artifacts
@@ -180,7 +173,7 @@ public struct DashboardGroup: Equatable, Identifiable {
     public var entries: [DashboardRowEntry] {
         rows.enumerated().map { index, row in
             DashboardRowEntry(
-                row: row, projectName: projectName, groupID: id, isFirstInGroup: index == 0, isLastInGroup: index == workers.count, workerCount: workers.count
+                row: row, projectName: projectName, groupID: id, isFirstInGroup: index == 0, isLastInGroup: index == workers.count
             )
         }
     }
@@ -215,25 +208,21 @@ public struct DashboardRowEntry: Equatable, Identifiable {
     public let groupID: String
     public let isFirstInGroup: Bool
     public let isLastInGroup: Bool
-    /// How many workers the group lists: a master's header shows it.
-    public let workerCount: Int
-
     public var id: String { row.id }
 
-    /// Whether the two entries draw the same (`DashboardRow.drawsSameAs`, and the group's place and count).
+    /// Whether the two entries draw the same (`DashboardRow.drawsSameAs`, and the group's place).
     public func drawsSameAs(_ other: DashboardRowEntry) -> Bool {
         row.drawsSameAs(other.row)
             && projectName == other.projectName && groupID == other.groupID
-            && isFirstInGroup == other.isFirstInGroup && isLastInGroup == other.isLastInGroup && workerCount == other.workerCount
+            && isFirstInGroup == other.isFirstInGroup && isLastInGroup == other.isLastInGroup
     }
 
-    public init(row: DashboardRow, projectName: String, groupID: String, isFirstInGroup: Bool, isLastInGroup: Bool, workerCount: Int = 0) {
+    public init(row: DashboardRow, projectName: String, groupID: String, isFirstInGroup: Bool, isLastInGroup: Bool) {
         self.row = row
         self.projectName = projectName
         self.groupID = groupID
         self.isFirstInGroup = isFirstInGroup
         self.isLastInGroup = isLastInGroup
-        self.workerCount = workerCount
     }
 }
 
@@ -278,7 +267,7 @@ public struct DashboardPage: Equatable {
                     DashboardRowHeightKey(id: $0.id, lines: form.isCollapsed && $0.kind == .worker ? 0 : $0.lines.count, message: $0.message)
                 },
                 pullRequests: shown.contains(.pullRequests) ? group.pullRequestColumn.lines.count : 0,
-                artifacts: DashboardGroupColumns(group: group, columnShown: true, shown: shown, form: form).artifactCells,
+                artifacts: DashboardGroupColumns(group: group, columnShown: true, shown: shown).artifactCells,
                 form: form
             )
         }
@@ -314,7 +303,7 @@ public struct DashboardHeightKey: Equatable {
 /// workers under it, each row with its text and the pull requests it owns. The App draws it and jumps to a clicked row.
 public enum DashboardModel {
     /// A master's message takes at most this many lines in its row (the pane shows all of it).
-    public static let masterLineLimit = 4
+    public static let masterLineLimit = 5
     /// A worker's row shows this many of its newest feed entries at most, one line each (cut at the tail), so its height depends on their count alone.
     public static let workerEntryLimit = 4
 
@@ -371,7 +360,6 @@ public enum DashboardModel {
                     kind: .master,
                     message: message,
                     messageIsFinal: master.lastMessage?.isFinal ?? false,
-                    messageTime: message.isEmpty ? "" : masterTime(of: master, calendar: calendar),
                     runtime: runtime(of: master),
                     pullRequests: masterPulls,
                     artifacts: artifactRows(of: master, fallback: projectName),
@@ -500,8 +488,8 @@ public enum DashboardModel {
     }
 }
 
-/// How long ago a session was created, as the row's clock shows it: `2d 3h 40m`, `3h 40m` or `40m`, the smallest unit a minute. Under a
-/// minute it is `0m`.
+/// How long ago a session was created, as the row's clock shows it, in its two largest units: `2d 3h`, `3h 40m` or `40m`, the smallest unit a minute.
+/// Under a minute it is `0m`.
 public enum DashboardAge {
     public static func label(since date: Date, now: Date) -> String {
         let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
@@ -509,7 +497,7 @@ public enum DashboardAge {
         let hours = (minutes / 60) % 24
         let rest = minutes % 60
         if days > 0 {
-            return "\(days)d \(hours)h \(rest)m"
+            return "\(days)d \(hours)h"
         }
         if hours > 0 {
             return "\(hours)h \(rest)m"

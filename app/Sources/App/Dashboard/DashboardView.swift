@@ -3,17 +3,16 @@ import QuestmasterCore
 import SwiftUI
 import WebKit
 
-/// One session's row. In an expanded card, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). A master's header
-/// runs `Title`, its model pill and `[people] n`, a rule, then the Item Section (`DashboardItemSection`: the project, the age and the health bar). A
-/// worker's runs `title · model · effort`, a rule, then its health bar at the end. The body is the portrait (with the turn's time under it while the
-/// session is mid-turn) and the text column (a master's message, which runs the card's whole width, or a worker's newest feed lines). The group's
-/// pull requests and artifacts are not the row's: they stand in the group's right column (`DashboardGroupView`). While the list is too narrow for that column
-/// each row's header draws its own pull requests as count chips (`DashboardPullRequestChipsView`) before the Item Section or the bar. A row is a frame, its
-/// content and its padding, and draws nothing outside it: the group places it (a worker's frame stands `workerInset` in from the card's edges) and draws the
-/// panel under it. The row draws the same whether or not its group is selected. A click selects the row at once and a double click jumps to the
-/// session. The row is one stop of the cursor: a worker's row is outlined (the standard `controlBorder` outline, no fill) when it has the cursor, only while the
-/// list has the keys, and the shown row wears the highlight fill, which stays while the keys are elsewhere. The pointer shows the outline alone on the row under it and moves no cursor. A master's row has no outline:
-/// it wraps its whole card. In a collapsed card (the v2 design) neither has a header line: the master is its block and message bubble, a worker a compact item.
+/// One session's row. A **master's** is its block (portrait with the turn's time under it, title, health bar, model pill, the project and age pills) and its latest
+/// message in a bubble beside it, the same in an expanded card and a collapsed one (the v2 design, 2026-12-23). A **worker's** in an expanded card is its head
+/// (a small portrait, beside it `title · model · effort · time` over the health bar) and under that its newest log lines (the design
+/// `Dashboard View`); in a collapsed card it is a compact item. The group's pull requests and artifacts are not the row's: they stand in the group's right
+/// column (`DashboardGroupView`). While the list is too narrow for that column each row draws its own pull requests as count chips
+/// (`DashboardPullRequestChipsView`). A row is a frame, its content and its padding, and draws nothing outside it: the group places it (a worker's frame stands
+/// `workerInset` in from the card's edge) and draws the panel under it. The row draws the same whether or not its group is selected. A click selects the row at
+/// once and a double click jumps to the session. The row is one stop of the cursor: a worker's row is outlined (the standard `controlBorder` outline, no fill)
+/// when it has the cursor, only while the list has the keys, and the shown row wears the highlight fill, which stays while the keys are elsewhere. The pointer
+/// shows the outline alone on the row under it and moves no cursor. A master's row has no outline: it wraps its whole card.
 struct DashboardRowView: View, Equatable {
     let entry: DashboardRowEntry
     /// The cursor is on this row; it shows only while `areaFocused` (the sessions list has the keys).
@@ -25,7 +24,7 @@ struct DashboardRowView: View, Equatable {
     let listWidth: CGFloat
     /// The kinds of content the list's cards draw: with pull requests hidden, a narrow list's count chips go too (`DashboardGroupColumns.showsPullRequestChips`).
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
-    /// The form of the row's card (`DashboardCardForm`): a collapsed card's worker is an item, and its master a block with its message in a bubble.
+    /// The form of the row's card (`DashboardCardForm`): a collapsed card's worker is an item.
     var form: DashboardCardForm = .expanded
     /// A lone master has nothing under it, so its frame's bottom corners are the card's.
     let flushBottom: Bool
@@ -64,7 +63,7 @@ struct DashboardRowView: View, Equatable {
     private var status: TrackerStatusStyle { drawn.statusStyle }
     private var projectColor: Color { drawn.barColor.swiftUI }
     private var barColor: NSColor { drawn.barColor }
-    /// Whether the header draws the pull request count chips: the list is too narrow for the group's right column (`DashboardPageGeometry.groupColumnShown`), on every
+    /// Whether the row draws the pull request count chips: the list is too narrow for the group's right column (`DashboardPageGeometry.groupColumnShown`), on every
     /// row alike, and pull requests are not hidden from the cards.
     private var showsChips: Bool {
         DashboardGroupColumns.showsPullRequestChips(columnShown: DashboardPageGeometry.groupColumnShown(listWidth: Double(listWidth)), shown: cardContent)
@@ -134,30 +133,29 @@ struct DashboardRowView: View, Equatable {
             .accessibilityAddTraits(.isButton)
     }
 
-    /// A collapsed master's block and bubble carry 5 under them, so what stands under the row starts 10 below either; a card with nothing under its master adds the other 5.
+    /// The master's block and bubble carry 5 under them, and its row adds 5 more, so what stands under it starts 10 below either. A collapsed card's items carry that
+    /// last 5 themselves, so their master adds it only with nothing under it.
     private var rowInsets: EdgeInsets {
         if isItem {
             let pad = DashboardLayout.itemPadding
             return EdgeInsets(top: pad, leading: pad, bottom: pad, trailing: pad)
         }
         let pad = DashboardLayout.rowPadding
-        let collapsedBottom = flushBottom ? Space.row : 0
-        return EdgeInsets(top: pad, leading: pad, bottom: form.isCollapsed ? collapsedBottom : pad, trailing: pad)
+        let masterBottom = form.isCollapsed && !flushBottom ? 0 : Space.row
+        return EdgeInsets(top: pad, leading: pad, bottom: isMaster ? masterBottom : pad, trailing: pad)
     }
 
     @ViewBuilder
     private var rowContent: some View {
-        if isItem {
+        if isMaster {
+            masterContent
+                .allowsHitTesting(false)
+        } else if isItem {
             itemBody
                 .allowsHitTesting(false)
-        } else if form.isCollapsed {
-            collapsedMaster
-                .allowsHitTesting(false)
         } else {
-            VStack(alignment: .leading, spacing: isMaster ? DashboardLayout.masterHeaderToBody : DashboardLayout.workerHeaderToBody) {
-                header
-                bodyLine
-            }
+            workerContent
+                .allowsHitTesting(false)
         }
     }
 
@@ -178,95 +176,13 @@ struct DashboardRowView: View, Equatable {
             }
     }
 
-    // MARK: - Header line
+    // MARK: - Master
 
-    /// The header line: the session's facts, a rule out to the right, the pull request chips when the list is too narrow for the group's column (at their
-    /// own width, the rule running up to them), then a master's Item Section, or a worker's health bar, at the line's end. The facts take the room first
-    /// (`layoutPriority`) and the rule the rest. A worker's health bar ends its frame's content: the frame stops where the group's right column starts (its room is kept
-    /// empty when the group has none, `DashboardGroupColumns.reservesColumnRoom`), so the bar stands in one place on every card of a wide list.
-    private var header: some View {
-        HStack(spacing: DashboardLayout.headerSpacing) {
-            facts
-                .layoutPriority(2)
-            DashboardHeaderRule()
-            if showsChips, !drawn.pullRequestChips.isEmpty {
-                DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
-            }
-            if isMaster {
-                DashboardItemSection(drawn: drawn, projectName: entry.projectName, projectColor: projectColor)
-            } else {
-                DashboardHeaderHealthBar(score: drawn.healthScore)
-            }
-        }
-        .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.svgWorkerHeaderHeight)
-        .allowsHitTesting(false)
-    }
-
-    /// The facts the line has room for, whole or not at all (`DashboardHeaderFacts`): the fullest variant whose whole line fits the room the line
-    /// leaves, else the title alone, which truncates at its tail.
-    private var facts: some View {
-        let variants = isMaster
-            ? DashboardHeaderFacts.master(hasWorkers: entry.workerCount > 0)
-            : DashboardHeaderFacts.worker(runtimeParts: row.runtime.count)
-        return ViewThatFits(in: .horizontal) {
-            ForEach(Array(variants.enumerated()), id: \.offset) { index, variant in
-                if index == variants.count - 1 {
-                    factsLine(variant)
-                } else {
-                    factsLine(variant).fixedSize(horizontal: true, vertical: false)
-                }
-            }
-        }
-    }
-
-    /// `Title`, its model pill and `[people] n`, or `title · model · effort`, the parts `variant` names.
-    private func factsLine(_ variant: DashboardHeaderFacts) -> some View {
-        HStack(spacing: DashboardLayout.headerSpacing) {
-            if isMaster {
-                masterFacts(variant)
-            } else {
-                workerFacts(variant)
-            }
-        }
-    }
-
-    /// The title bold and a size up, the model pill, the count of the group's workers with the people glyph.
+    /// The master's block at the left and its message in a bubble beside it, or under the block in a list too narrow for that
+    /// (`DashboardMasterBlock.bubbleBesideBlock`).
     @ViewBuilder
-    private func masterFacts(_ variant: DashboardHeaderFacts) -> some View {
-        Text(title)
-            .font(AppFonts.dashboardTitle.swiftUI)
-            .foregroundStyle(AppPalette.text.swiftUI)
-            .lineLimit(1)
-            .truncationMode(.tail)
-        if variant.runtime, !row.runtime.isEmpty {
-            DashboardModelPill(parts: row.runtime)
-        }
-        if variant.workerCount {
-            DashboardWorkerCount(count: entry.workerCount)
-        }
-    }
-
-    /// The title in the body grey, the model and effort in the body text, a small diamond before each.
-    @ViewBuilder
-    private func workerFacts(_ variant: DashboardHeaderFacts) -> some View {
-        Text(title)
-            .font(AppFonts.trackerTitle.swiftUI)
-            .foregroundStyle(AppPalette.muted.swiftUI)
-            .lineLimit(1)
-            .truncationMode(.tail)
-        if variant.runtimeParts > 0 {
-            DashboardHeaderDot()
-            DashboardRuntimeLine(parts: Array(row.runtime.prefix(variant.runtimeParts)))
-        }
-    }
-
-    // MARK: - Collapsed master
-
-    /// The v2 design: the master's block at the left and its message in a bubble across the rest of the card, or under the block in a list too narrow for that
-    /// (`DashboardCollapsedMaster.bubbleBesideBlock`).
-    @ViewBuilder
-    private var collapsedMaster: some View {
-        if DashboardCollapsedMaster.bubbleBesideBlock(listWidth: Double(listWidth)) {
+    private var masterContent: some View {
+        if DashboardMasterBlock.bubbleBesideBlock(listWidth: Double(listWidth)) {
             HStack(alignment: .top, spacing: DashboardLayout.bubbleGap) {
                 masterBlock
                 messageBubble
@@ -281,31 +197,60 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// A worker's item, larger: the portrait, beside it the title with the turn's time at the block's end, the health bar and `model • effort`; under both the project and
-    /// age pills, and in a list too narrow for the right column the pull request chips.
+    /// The portrait with the turn's time under it, and beside it the title, the health bar, the model pill and the project and age pills, in a list too narrow
+    /// for the right column with the pull request chips under them.
     private var masterBlock: some View {
-        VStack(alignment: .leading, spacing: Space.item) {
-            HStack(alignment: .top, spacing: DashboardLayout.blockPortraitToText) {
+        HStack(alignment: .top, spacing: DashboardLayout.blockPortraitToText) {
+            VStack(spacing: Space.row) {
                 TrackerPortraitOnly(
                     portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: true, barColor: barColor, diameter: DashboardLayout.masterPortraitDiameter
                 )
-                .frame(width: DashboardLayout.masterPortraitDiameter, alignment: .top)
-                VStack(alignment: .leading, spacing: 0) {
-                    masterTitleRow
-                        .frame(height: DashboardLayout.svgBlockTitleRowHeight, alignment: .top)
-                    DashboardHeaderHealthBar(score: drawn.healthScore, width: DashboardLayout.blockTextWidth)
-                    DashboardItemRuntimeLine(parts: row.runtime, font: AppFonts.dashboardItem)
-                        .offset(y: DashboardLayout.svgBlockRuntimeNudge)
-                        .frame(height: DashboardLayout.svgBlockRuntimeRowHeight, alignment: .top)
-                }
-                .frame(width: DashboardLayout.blockTextWidth, alignment: .leading)
+                masterTime
             }
-            HStack(spacing: Space.item) {
+            .frame(width: DashboardLayout.masterPortraitDiameter, alignment: .top)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(AppFonts.dashboardTitle.swiftUI)
+                    .foregroundStyle(AppPalette.text.swiftUI)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(height: DashboardLayout.svgBlockTitleRowHeight, alignment: .top)
+                DashboardHeaderHealthBar(score: drawn.healthScore, width: DashboardLayout.blockTextWidth)
+                masterFacts
+                    .padding(.top, Space.item)
+            }
+            .frame(width: DashboardLayout.blockTextWidth, alignment: .leading)
+        }
+        .frame(width: DashboardLayout.blockWidth, alignment: .leading)
+        .padding(.bottom, Space.row)
+    }
+
+    /// The turn's time, centred under the portrait while the session is mid-turn.
+    private var masterTime: some View {
+        TrackerElapsedTime(clock: drawn.clock) { time in
+            if !time.isEmpty {
+                Text(time)
+                    .font(AppFonts.dashboardItem.swiftUI)
+                    .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(height: DashboardLayout.svgBlockTimeRowHeight)
+            }
+        }
+    }
+
+    /// The model and effort in their pill, then the project and age pills on a row of their own.
+    private var masterFacts: some View {
+        VStack(alignment: .leading, spacing: Space.row) {
+            if !row.runtime.isEmpty {
+                DashboardModelPill(parts: row.runtime)
+            }
+            HStack(spacing: Space.row) {
                 if !entry.projectName.isEmpty {
                     DashboardProjectPill(name: entry.projectName, color: projectColor)
                 }
                 if let created = drawn.createdAt {
-                    DashboardAgePill(createdAt: created)
+                    DashboardAgePill(createdAt: created, clockColor: AppPalette.textBody)
                 }
             }
             .frame(height: DashboardLayout.pillHeight)
@@ -313,53 +258,126 @@ struct DashboardRowView: View, Equatable {
                 DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
             }
         }
-        .frame(width: DashboardLayout.blockWidth, alignment: .leading)
-        .padding(.bottom, Space.row)
     }
 
-    /// The title, bold and a size up, cut at its tail, and the turn's time at the row's end while the session is mid-turn.
-    private var masterTitleRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.item) {
-            Text(title)
-                .font(AppFonts.dashboardTitle.swiftUI)
-                .foregroundStyle(AppPalette.text.swiftUI)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            TrackerElapsedTime(clock: drawn.clock) { time in
-                if !time.isEmpty {
-                    Text(time)
-                        .font(AppFonts.dashboardChat.swiftUI)
-                        .foregroundStyle(AppPalette.textMeta.swiftUI)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .offset(y: DashboardLayout.svgBlockTimeNudge)
-                }
-            }
-        }
-    }
-
-    /// The message in a bubble (the chat's, square at the top left), with no time (decided 2026-12-23) and the block's room under it. Nothing for a master that has said nothing.
+    /// The latest message in a bubble (the chat's, square at the top left), with no time (decided 2026-12-23) and the block's room under it. The bubble is as wide
+    /// as its text, up to the room beside the block, as the pane's chat bubbles are (`View.bubble`). Upright in the selected text grey when it is the turn-end
+    /// reply, italic and dimmer when it is a mid-turn message or the narration. Nothing for a master that has said nothing.
     @ViewBuilder
     private var messageBubble: some View {
         if !row.message.isEmpty {
-            messageText
+            Text(row.message)
+                .font((row.messageIsFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
+                .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
+                .lineLimit(DashboardModel.masterLineLimit)
+                .truncationMode(.tail)
                 .bubble(fill: AppPalette.item.swiftUI, squareCorner: .topLeading)
                 .padding(.bottom, Space.row)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
 
+    // MARK: - Expanded worker
+
+    /// The head, then the newest log lines across the row's whole width, their times under the portrait.
+    private var workerContent: some View {
+        VStack(alignment: .leading, spacing: DashboardLayout.workerHeadToLog) {
+            HStack(alignment: .top, spacing: DashboardLayout.portraitToText) {
+                TrackerPortraitOnly(
+                    portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: false, barColor: barColor, diameter: DashboardLayout.workerPortraitDiameter
+                )
+                .frame(width: DashboardLayout.workerPortraitDiameter, alignment: .top)
+                VStack(alignment: .leading, spacing: DashboardLayout.workerHeaderToBar) {
+                    workerHeader
+                    DashboardHeaderHealthBar(score: drawn.healthScore)
+                        .offset(y: DashboardLayout.svgWorkerBarNudge)
+                }
+            }
+            if !row.lines.isEmpty {
+                textColumn
+            }
+        }
+    }
+
+    /// `title · model · effort · time`, and at the line's end the pull request chips when the list is too narrow for the group's column.
+    private var workerHeader: some View {
+        HStack(spacing: DashboardLayout.headerSpacing) {
+            workerFacts
+                .layoutPriority(1)
+            Spacer(minLength: 0)
+            if showsChips, !drawn.pullRequestChips.isEmpty {
+                DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
+            }
+        }
+        .frame(height: DashboardLayout.svgWorkerHeaderHeight)
+    }
+
+    /// The facts the line has room for, whole or not at all (`DashboardHeaderFacts`): the fullest variant whose whole line fits the room the line
+    /// leaves, else the title alone, which truncates at its tail.
+    private var workerFacts: some View {
+        let variants = DashboardHeaderFacts.worker(runtimeParts: row.runtime.count)
+        return ViewThatFits(in: .horizontal) {
+            ForEach(variants, id: \.self) { parts in
+                if parts == variants.last {
+                    factsLine(runtimeParts: parts)
+                } else {
+                    factsLine(runtimeParts: parts).fixedSize(horizontal: true, vertical: false)
+                }
+            }
+        }
+    }
+
+    /// The title in the body grey, the model, the effort and the turn's time in the meta grey, a small diamond before each. The time shows while the worker
+    /// is mid-turn and is never dropped for room.
+    private func factsLine(runtimeParts: Int) -> some View {
+        HStack(spacing: DashboardLayout.headerSpacing) {
+            Text(title)
+                .font(AppFonts.trackerTitle.swiftUI)
+                .foregroundStyle(AppPalette.muted.swiftUI)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if runtimeParts > 0 {
+                DashboardHeaderDot()
+                DashboardRuntimeLine(parts: Array(row.runtime.prefix(runtimeParts)))
+            }
+            TrackerElapsedTime(clock: drawn.clock) { time in
+                if !time.isEmpty {
+                    HStack(spacing: DashboardLayout.headerSpacing) {
+                        DashboardHeaderDot()
+                        Text(time)
+                            .font(AppFonts.dashboardChat.swiftUI)
+                            .foregroundStyle(AppPalette.textMeta.swiftUI)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .fixedSize()
+        }
+    }
+
+    /// A worker's newest feed entries, one line each, cut at the tail (decided 2026-12-16): the column's height is the entries' count
+    /// alone, never a measure of their text.
+    private var textColumn: some View {
+        VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
+            ForEach(row.lines) { line in
+                // A line has a click of its own (it opens a cut line in the Worker Log); here the row's click is the one.
+                WorkerChatLineView(line: line, style: lineStyle, lineLimit: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
     // MARK: - Collapsed item
 
     /// A collapsed card's worker (the design `Collapsed Dashboard List Item`): the portrait with its ring and badge, and after it a column of three lines: the title with the turn's time,
-    /// the health bar, and `model • effort`. The column is as tall as the portrait, as wide as the card's widest runtime line, and the log lines are not drawn.
+    /// the health bar, and `model • effort`. The column is as tall as the portrait, and the log lines are not drawn.
     private var itemBody: some View {
         HStack(alignment: .top, spacing: DashboardLayout.itemPortraitToText) {
             TrackerPortraitOnly(
-                portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: false, barColor: barColor, diameter: DashboardLayout.workerPortraitDiameter
+                portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: false, barColor: barColor, diameter: DashboardLayout.itemPortraitDiameter
             )
-            .frame(width: DashboardLayout.workerPortraitDiameter, alignment: .top)
+            .frame(width: DashboardLayout.itemPortraitDiameter, alignment: .top)
             VStack(alignment: .leading, spacing: 0) {
                 itemTitleRow
                     .offset(y: DashboardLayout.svgItemTitleNudge)
@@ -394,90 +412,6 @@ struct DashboardRowView: View, Equatable {
             }
             .layoutPriority(1)
         }
-    }
-
-    // MARK: - Body
-
-    /// The portrait and the text column.
-    private var bodyLine: some View {
-        HStack(alignment: .top, spacing: DashboardLayout.portraitToText) {
-            portraitColumn
-            if isMaster {
-                messageColumn
-            } else {
-                textColumn
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .allowsHitTesting(false)
-    }
-
-    private var portraitDiameter: CGFloat { isMaster ? DashboardLayout.masterPortraitDiameter : DashboardLayout.workerPortraitDiameter }
-
-    /// The round portrait with its agent badge, which hangs into the row's padding, and under it the turn's time while the session is mid-turn,
-    /// centred on the disc. A time wider than the disc stands out past both sides, so the text beside the portrait never moves. The time's room is
-    /// always kept (an invisible line while there is no time), so a row's height and the positions in it are the same with or without it.
-    private var portraitColumn: some View {
-        VStack(spacing: DashboardLayout.turnTimeGap) {
-            TrackerPortraitOnly(
-                portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: isMaster, barColor: barColor, diameter: portraitDiameter
-            )
-            TrackerElapsedTime(clock: drawn.clock) { time in
-                Text(time.isEmpty ? " " : time)
-                    .font(AppFonts.dashboardChat.swiftUI)
-                    .foregroundStyle(AppPalette.textMeta.swiftUI)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .frame(height: DashboardLayout.svgTurnTimeHeight)
-                    .opacity(time.isEmpty ? 0 : 1)
-                    .accessibilityHidden(time.isEmpty)
-            }
-        }
-        .frame(width: portraitDiameter, alignment: .top)
-    }
-
-    /// A master's latest message, cut at `masterLineLimit` lines, in the Log's 12pt (decided 2026-12-14): upright in the selected text grey when it is the turn-end reply,
-    /// italic and dimmer when it is a mid-turn message or the narration.
-    private var messageText: some View {
-        Text(row.message)
-            .font((row.messageIsFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
-            .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
-            .lineLimit(form.masterLineLimit)
-            .truncationMode(.tail)
-            // The bubble's lines pitch 16, the font's own, as the design draws them; an expanded row's keep the Log's slack.
-            .lineSpacing(form.isCollapsed ? 0 : lineStyle.lineSlack)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    /// An expanded master's message beside its portrait. Its time stands at the left, in the style and the column of a worker's lines (decided 2026-12-16), and wrapped
-    /// lines hang after it; with no known time the text runs from the left edge.
-    private var messageColumn: some View {
-        let style = lineStyle
-        return HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if !row.messageTime.isEmpty {
-                Text(row.messageTime)
-                    .font(style.chatFont.swiftUI)
-                    .foregroundStyle(style.timeColor.swiftUI)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .frame(width: style.timeColumnWidth, alignment: .leading)
-            }
-            messageText
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    /// A worker's newest feed entries beside its portrait, one line each, cut at the tail (decided 2026-12-16): the column's height is the entries' count
-    /// alone, never a measure of their text.
-    private var textColumn: some View {
-        VStack(alignment: .leading, spacing: WorkerChatLineStyle.dashboard.itemGap) {
-            ForEach(row.lines) { line in
-                // A line has a click of its own (it opens a cut line in the Worker Log); here the row's click is the one.
-                WorkerChatLineView(line: line, style: lineStyle, lineLimit: 1)
-                    .allowsHitTesting(false)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
