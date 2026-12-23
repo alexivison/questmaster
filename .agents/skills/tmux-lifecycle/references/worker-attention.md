@@ -24,7 +24,8 @@ threshold, 30 minutes.
 
 Instructions are the latest `instructions` exchange, else the spawn prompt (`briefed_at`, taken before the worker starts,
 so no report can be older). A worker spawned without a prompt and never messaged has none. The user's own messages are
-not instructions.
+not instructions. Any message from the master counts, thanks included, so a worker that answers one without reporting
+raises the alert; the master prompt says to ignore it then.
 
 One alert per instruction: `silent_alerted_for` holds the instructions told about, so a restart of the daemon or another
 silent turn does not repeat it. A handoff keeps it, with `briefed_at`.
