@@ -272,13 +272,16 @@ enum TerminalTmuxClientProcess {
         return route.arguments(for: ["new-window", "-t", exactSessionTarget(route.sessionID), "-n", "Artifact", "-c", URL(fileURLWithPath: path).deletingLastPathComponent().path, command])
     }
 
+    /// Opens the reviewer for a pull request as a window of the route's session, or selects the window it already has. `directory` is where a new or
+    /// restarted reviewer starts; nil leaves that to tmux.
     static func openReviewWindow(
         tmuxPath: String,
         route: TmuxRoute,
         key: String,
         url: URL,
         command: String,
-        environment: [String: String]
+        environment: [String: String],
+        directory: String? = nil
     ) throws {
         let session = "\(exactSessionTarget(route.sessionID)):"
         let option = "@questmaster_review"
@@ -289,6 +292,8 @@ enum TerminalTmuxClientProcess {
             try run(executable: tmuxPath, arguments: route.arguments(for: arguments), environment: environment)
         }
 
+        // tmux expands formats in a start directory, `#(…)` running a command, so every `#` of the path is doubled.
+        let directoryArguments = directory.map { ["-c", $0.replacingOccurrences(of: "#", with: "##")] } ?? []
         var reviewerArguments: [String] = []
         if let path = environment["PATH"] {
             reviewerArguments += ["-e", "PATH=\(path)"]
@@ -299,7 +304,7 @@ enum TerminalTmuxClientProcess {
         /bin/sh -c "$1" questmaster-review "$2"
         status=$?
         if [ "$status" -ne 0 ]; then
-          printf '\\nReviewer exited with status %s. Press d in Watcher to reopen.\\n' "$status"
+          printf '\\nReviewer exited with status %s. Press d on the pull request to reopen.\\n' "$status"
         fi
         exit "$status"
         """
@@ -319,7 +324,7 @@ enum TerminalTmuxClientProcess {
             ]
             if existing[2] == "1" {
                 // A quick success can close the pane, so select it before starting the reviewer.
-                arguments += [";", "respawn-pane", "-t", pane.id] + reviewerArguments
+                arguments += [";", "respawn-pane", "-t", pane.id] + directoryArguments + reviewerArguments
             }
             _ = try tmux(arguments)
             return
@@ -327,7 +332,7 @@ enum TerminalTmuxClientProcess {
 
         let title = key.split(separator: "/").last.map(String.init) ?? key
         // Select the window on creation. The setup process keeps it alive until remain-on-exit is set.
-        let arguments = ["new-window", "-P", "-F", paneFormat, "-t", session, "-n", "Review \(title)", "/bin/sleep", "30"]
+        let arguments = ["new-window", "-P", "-F", paneFormat, "-t", session, "-n", "Review \(title)"] + directoryArguments + ["/bin/sleep", "30"]
         let output = try tmux(arguments).trimmingCharacters(in: .newlines)
         guard let pane = ReviewPane(output.split(separator: "\t")) else {
             throw ReviewPaneError.invalidResponse
@@ -338,7 +343,7 @@ enum TerminalTmuxClientProcess {
                 "set-option", "-q", "-p", "-t", pane.id, "remain-on-exit-format", "", ";",
                 "set-option", "-p", "-t", pane.id, option, reviewID, ";",
                 "respawn-pane", "-k", "-t", pane.id,
-            ] + reviewerArguments)
+            ] + directoryArguments + reviewerArguments)
         } catch {
             _ = try? tmux(["kill-pane", "-t", pane.id])
             throw error
