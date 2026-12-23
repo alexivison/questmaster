@@ -2,6 +2,11 @@ import Foundation
 import QuestmasterCore
 import Testing
 
+/// The page's plan with no terminal and the sidebar wanted, for the tests of what stands in its columns.
+func terminallessPlan(_ pageWidth: Double, columnOpen: Bool = true, viewerOpen: Bool = false) -> DashboardPagePlan {
+    DashboardPageGeometry.plan(pageWidth: pageWidth, sidebarWanted: true, terminalOpen: false, columnOpen: columnOpen, viewerOpen: viewerOpen)
+}
+
 /// `DashboardPageGeometry.plan`: which of the Battle Report's columns show at a page width, and how wide each is.
 struct DashboardPagePlanTests {
     private typealias G = DashboardPageGeometry
@@ -24,22 +29,30 @@ struct DashboardPagePlanTests {
         return plan
     }
 
-    @Test static func withNoTerminalAndTheSidebarWantedThePlanIsTheOldFunctions() {
-        for page in [1050.0, 1079, 1080, 1504, 1505, 1739, 1740, 1764, 1765, 1962, 2560] {
-            for columnOpen in [false, true] {
-                for viewerOpen in [false, true] {
-                    let plan = plan(page, columnOpen: columnOpen, viewerOpen: viewerOpen)
-                    let sidebar = DashboardSidebarVisibility.shows(pageWidth: page, columnShown: columnOpen)
-                    let column = G.columnWidth(viewerOpen: viewerOpen, pageWidth: page)
-                    let context = "\(page), column \(columnOpen), viewer \(viewerOpen)"
-                    expect(plan.sidebarShown == sidebar, "\(context): the sidebar")
-                    expect(plan.columnWidth == column, "\(context): the column's width, got \(plan.columnWidth)")
-                    let list = G.listWidth(pageWidth: page, sidebarShown: sidebar, columnShown: columnOpen, columnWidth: column)
-                    expect(plan.listWidth == list, "\(context): the list's width, got \(plan.listWidth)")
-                    expect(plan.terminalWidth == nil, "\(context): no terminal")
-                    expect(plan.columnShown == columnOpen, "\(context): the column shows as it is open")
-                }
-            }
+    /// The widths the page had before one plan decided them, taken from the functions the plan replaced: widths either side of each threshold, the column
+    /// closed and open, without and with an artifact in its viewer. One row of the table per page width.
+    @Test static func withNoTerminalAndTheSidebarWantedTheColumnsKeepTheirPinnedWidths() {
+        let rows: [(page: Double, columnOpen: Bool, viewerOpen: Bool, sidebar: Bool, column: Double, list: Double)] = [
+            (1050, false, false, false, 640, 1010), (1050, false, true, false, 640, 1010), (1050, true, false, false, 640, 350), (1050, true, true, false, 640, 350),
+            (1079, false, false, false, 640, 1039), (1079, false, true, false, 640, 1039), (1079, true, false, false, 640, 379), (1079, true, true, false, 640, 379),
+            (1080, false, false, true, 640, 780), (1080, false, true, true, 640, 780), (1080, true, false, false, 640, 380), (1080, true, true, false, 640, 380),
+            (1504, false, false, true, 640, 1204), (1504, false, true, true, 664, 1204), (1504, true, false, false, 640, 804), (1504, true, true, false, 664, 780),
+            (1505, false, false, true, 640, 1205), (1505, false, true, true, 665, 1205), (1505, true, false, false, 640, 805), (1505, true, true, false, 665, 780),
+            (1739, false, false, true, 640, 1439), (1739, false, true, true, 783, 1439), (1739, true, false, false, 640, 1039), (1739, true, true, false, 783, 896),
+            (1740, false, false, true, 640, 1440), (1740, false, true, true, 640, 1440), (1740, true, false, true, 640, 780), (1740, true, true, true, 640, 780),
+            (1764, false, false, true, 640, 1464), (1764, false, true, true, 664, 1464), (1764, true, false, true, 640, 804), (1764, true, true, true, 664, 780),
+            (1765, false, false, true, 640, 1465), (1765, false, true, true, 665, 1465), (1765, true, false, true, 640, 805), (1765, true, true, true, 665, 780),
+            (1962, false, false, true, 640, 1662), (1962, false, true, true, 862, 1662), (1962, true, false, true, 640, 1002), (1962, true, true, true, 862, 780),
+            (2560, false, false, true, 640, 2260), (2560, false, true, true, 1152, 2260), (2560, true, false, true, 640, 1600), (2560, true, true, true, 1152, 1088),
+        ]
+        for row in rows {
+            let plan = plan(row.page, columnOpen: row.columnOpen, viewerOpen: row.viewerOpen)
+            let context = "\(row.page), column \(row.columnOpen), viewer \(row.viewerOpen)"
+            expect(plan.sidebarShown == row.sidebar, "\(context): the sidebar")
+            expect(plan.columnWidth == row.column, "\(context): the column's width, got \(plan.columnWidth)")
+            expect(plan.listWidth == row.list, "\(context): the list's width, got \(plan.listWidth)")
+            expect(plan.terminalWidth == nil, "\(context): no terminal")
+            expect(plan.columnShown == row.columnOpen, "\(context): the column shows as it is open")
         }
     }
 

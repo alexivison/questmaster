@@ -437,10 +437,9 @@ struct DashboardSidebarTests {
     }
 
     @Test static func theSidebarHidesBelowTheMinimumWidth() {
-        let minimum = DashboardSidebarVisibility.minPageWidth
-        expect(minimum == DashboardPageGeometry.minPageWidthWithSidebar, "the threshold is the geometry's, derived from the row minimums")
-        expect(DashboardSidebarVisibility.shows(pageWidth: minimum) && DashboardSidebarVisibility.shows(pageWidth: 1962), "it shows from the minimum up")
-        expect(!DashboardSidebarVisibility.shows(pageWidth: minimum - 1) && !DashboardSidebarVisibility.shows(pageWidth: 1050), "and hides below it")
+        let minimum = DashboardPageGeometry.minPageWidthWithSidebar
+        expect(terminallessPlan(minimum).sidebarShown && terminallessPlan(1962).sidebarShown, "it shows from the minimum up")
+        expect(!terminallessPlan(minimum - 1).sidebarShown && !terminallessPlan(1050).sidebarShown, "and hides below it")
         let store = DashboardStore()
         _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m", project: "a")])], projects: [project("a")], isVisible: false)
         store.navigator.focus(.sidebar)

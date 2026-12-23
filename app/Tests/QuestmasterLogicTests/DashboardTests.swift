@@ -684,7 +684,7 @@ struct DashboardTests {
     @Test static func theRightColumnStandsAtOneXDownToTheListWhereItDrops() {
         typealias G = DashboardPageGeometry
         typealias S = DashboardSideColumn
-        expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1002, "a 1962 page gives the list 1002")
+        expect(terminallessPlan(1962).listWidth == 1002, "a 1962 page gives the list 1002")
         expect(G.workerInset == 10 && G.groupColumnGap == 10, "the workers' frames stand 10 in, and 10 before the column")
         for width in stride(from: G.groupColumnMinListWidth, through: 1400.0, by: 5) {
             expect(S.width(listWidth: width) >= S.floor, "the column keeps its floor at \(width)")
@@ -696,17 +696,19 @@ struct DashboardTests {
         expect(floorList == 780, "the least list the sidebar leaves")
         expect(G.minPageWidthWithSidebar == 40 + 240 + 20 + floorList + 20 + 640, "the page's threshold adds the insets, the sidebar and the pane")
         // The sidebar shows from the page that leaves the list its minimum, and hides one point below.
-        let threshold = DashboardSidebarVisibility.minPageWidth
-        expect(G.listWidth(pageWidth: threshold, sidebarShown: true) == floorList, "the threshold leaves the list its minimum")
-        expect(G.listWidth(pageWidth: threshold - 1, sidebarShown: true) < floorList, "one point under leaves it less")
-        expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
+        let threshold = G.minPageWidthWithSidebar
+        let at = terminallessPlan(threshold), below = terminallessPlan(threshold - 1)
+        expect(at.listWidth == floorList, "the threshold leaves the list its minimum")
+        expect(below.listWidth - G.sidebarWidth - G.columnGap < floorList, "one point under, the sidebar would leave it less")
+        expect(at.sidebarShown && !below.sidebarShown, "so the sidebar shows from it")
         // The default 1962 page keeps the column; the list is narrow only without the sidebar, on a page narrower than 1505.
-        expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1962, sidebarShown: true)), "the default page shows the column")
+        expect(G.groupColumnShown(listWidth: terminallessPlan(1962).listWidth), "the default page shows the column")
         // The column's minimum (805) is 25 over the sidebar's own (780): a sidebar page between 1740 and 1764 is narrow but whole, with chips.
-        expect(!G.groupColumnShown(listWidth: G.listWidth(pageWidth: threshold, sidebarShown: true)), "a sidebar page at its threshold has the chips, not the column")
-        expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1765, sidebarShown: true)) && !G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1764, sidebarShown: true)), "and the column shows from a 1765 page with the sidebar")
-        let edge = G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1505, sidebarShown: false))
-        let under = G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1504, sidebarShown: false))
+        expect(!G.groupColumnShown(listWidth: at.listWidth), "a sidebar page at its threshold has the chips, not the column")
+        expect(G.groupColumnShown(listWidth: terminallessPlan(1765).listWidth) && !G.groupColumnShown(listWidth: terminallessPlan(1764).listWidth), "and the column shows from a 1765 page with the sidebar")
+        // These pages are too narrow for the sidebar.
+        let edge = G.groupColumnShown(listWidth: terminallessPlan(1505).listWidth)
+        let under = G.groupColumnShown(listWidth: terminallessPlan(1504).listWidth)
         expect(edge && !under, "without the sidebar, under a 1505 page")
     }
 

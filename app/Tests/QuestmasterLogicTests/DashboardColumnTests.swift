@@ -215,18 +215,19 @@ struct DashboardColumnTests {
 
     @Test static func aClosedColumnLeavesItsRoomToTheListAndTheSidebarShowsSooner() {
         typealias G = DashboardPageGeometry
-        let open = G.listWidth(pageWidth: 1962, sidebarShown: true)
-        let closed = G.listWidth(pageWidth: 1962, sidebarShown: true, columnShown: false)
+        let open = terminallessPlan(1962).listWidth
+        let closed = terminallessPlan(1962, columnOpen: false).listWidth
         expect(closed == open + G.paneWidth + G.columnGap, "the list takes the column and the gap beside it")
-        expect(G.listWidth(pageWidth: 1962, sidebarShown: true, columnShown: true) == open, "an open column is as it was")
+        expect(open == 1002, "an open column is as it was")
         expect(G.minPageWidthWithSidebar(columnShown: false) == G.minPageWidthWithSidebar - G.paneWidth - G.columnGap, "the sidebar's page threshold drops by the column")
-        let threshold = DashboardSidebarVisibility.minPageWidth(columnShown: false)
-        expect(DashboardSidebarVisibility.shows(pageWidth: threshold, columnShown: false) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1, columnShown: false), "the sidebar shows from it")
-        expect(G.listWidth(pageWidth: threshold, sidebarShown: true, columnShown: false) == G.minListWidth, "which leaves the list its minimum")
-        expect(!DashboardSidebarVisibility.shows(pageWidth: threshold), "an open column still needs the wider page")
+        let threshold = G.minPageWidthWithSidebar(columnShown: false)
+        let at = terminallessPlan(threshold, columnOpen: false)
+        expect(at.sidebarShown && !terminallessPlan(threshold - 1, columnOpen: false).sidebarShown, "the sidebar shows from it")
+        expect(at.listWidth == G.minListWidth, "which leaves the list its minimum")
+        expect(!terminallessPlan(threshold).sidebarShown, "an open column still needs the wider page")
         // The narrow-list rules hold for the wider list: the group's right column shows from its own minimum, whatever the page's other parts.
         let minimum = G.groupColumnMinListWidth
-        expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1050, sidebarShown: false, columnShown: false)) == (1050 - 40 >= minimum), "the column's rule reads the list's width")
+        expect(G.groupColumnShown(listWidth: terminallessPlan(1050, columnOpen: false).listWidth) == (1050 - 40 >= minimum), "the column's rule reads the list's width")
         expect(G.groupColumnShown(listWidth: closed), "and the wider list keeps the column")
     }
 }

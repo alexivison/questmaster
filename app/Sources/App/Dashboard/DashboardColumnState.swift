@@ -18,7 +18,7 @@ final class DashboardColumnState {
     /// The step that is running; a landing for an older one does nothing.
     @ObservationIgnored private var token = 0
     /// How wide the column is drawn, which moves over `standard` on the Snappy easing when an artifact opens or closes in it; nil until the page has asked
-    /// once, so the first frame uses the width the page computes (`DashboardPageGeometry.columnWidth`).
+    /// once, so the first frame uses the width the page computes (`DashboardPagePlan.columnWidth`).
     private(set) var width: Double?
     /// The width the list leaves for the column: the larger of the old and the new while the column's width moves (`DashboardColumnWidthMotion`).
     private(set) var layoutWidth: Double?

@@ -190,18 +190,3 @@ public enum DashboardSidebarPreference {
         defaults.set(!wanted, forKey: hiddenKey)
     }
 }
-
-/// When a wanted sidebar shows. The page's width decides, in one place: below `minPageWidth` the list would be left narrower than its rows with
-/// need with the pull request column dropped (`DashboardPageGeometry.minListWidth`), so the sidebar hides and its keys step aside (`DashboardStore.setSidebarShown`).
-public enum DashboardSidebarVisibility {
-    /// The page's width from which the sidebar shows: the sidebar, the list at its minimum and the detail pane, with the page's insets and
-    /// gaps, fit.
-    public static var minPageWidth: Double { DashboardPageGeometry.minPageWidthWithSidebar }
-
-    /// With the right column closed the list has its room, so the sidebar shows from a narrower page.
-    public static func minPageWidth(columnShown: Bool) -> Double { DashboardPageGeometry.minPageWidthWithSidebar(columnShown: columnShown) }
-
-    public static func shows(pageWidth: Double, columnShown: Bool = true) -> Bool {
-        pageWidth >= minPageWidth(columnShown: columnShown)
-    }
-}

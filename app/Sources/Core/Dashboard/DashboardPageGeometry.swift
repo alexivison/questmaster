@@ -49,25 +49,6 @@ public enum DashboardPageGeometry {
     /// The narrowest list the page is laid out for; the sidebar hides below it.
     public static let minListWidth = 780.0
 
-    /// The right column's width on a page `pageWidth` wide: `paneWidth`, or with an artifact open (`viewerOpen`) `viewerColumnFraction` of the page, whole points,
-    /// never under `paneWidth` and never so wide that the list falls under its minimum (`minListWidth`) beside the sidebar. Whether the sidebar shows is
-    /// decided by the narrow column (`minPageWidthWithSidebar`), so opening an artifact never hides it, and with it the filters it carries. A window
-    /// too narrow for the sidebar and the minimum list keeps `paneWidth`.
-    public static func columnWidth(viewerOpen: Bool, pageWidth: Double) -> Double {
-        guard viewerOpen else {
-            return paneWidth
-        }
-        let sidebarShown = pageWidth >= minPageWidthWithSidebar
-        let room = pageWidth - 2 * inset - columnGap - minListWidth - (sidebarShown ? sidebarWidth + columnGap : 0)
-        return max(paneWidth, min((pageWidth * viewerColumnFraction).rounded(), room.rounded(.down)))
-    }
-
-    /// The list's width on a page `pageWidth` wide: the page's insets, the sidebar (when shown) and the right column (when open, `columnWidth` wide), with a gap
-    /// between each. A closed column leaves its room to the list.
-    public static func listWidth(pageWidth: Double, sidebarShown: Bool, columnShown: Bool = true, columnWidth: Double = paneWidth) -> Double {
-        pageWidth - 2 * inset - (columnShown ? columnWidth + columnGap : 0) - (sidebarShown ? sidebarWidth + columnGap : 0)
-    }
-
     /// The page width from which the sidebar shows: the one that leaves the list its minimum beside the sidebar and the right column, if it is open.
     public static func minPageWidthWithSidebar(columnShown: Bool = true) -> Double {
         2 * inset + sidebarWidth + columnGap + minListWidth + (columnShown ? columnGap + paneWidth : 0)
@@ -92,8 +73,13 @@ public struct DashboardPagePlan: Equatable, Sendable {
 
 extension DashboardPageGeometry {
     /// The page's columns, in one place: the view, its menus' shadow layout and the preview read the same plan. `sidebarWanted` is the user's choice
-    /// (`DashboardSidebarPreference`); a page too narrow hides the sidebar all the same. `columnLayoutWidth` is the room the right column takes while its
-    /// width animates (the larger of the old and new); nil uses `columnWidth`.
+    /// (`DashboardSidebarPreference`); a page too narrow hides the sidebar all the same. A closed column leaves its room to the list.
+    ///
+    /// With no terminal, an artifact open in the column's viewer (`viewerOpen`) widens the column to `viewerColumnFraction` of the page, whole points, never
+    /// under `paneWidth` and never so wide that the list falls under its minimum (`minListWidth`) beside the sidebar. Whether the sidebar shows is decided by
+    /// the narrow column, so opening an artifact never hides it, and with it the filters it carries. A window too narrow for the sidebar and the minimum
+    /// list keeps `paneWidth`. `columnLayoutWidth` is the room the right column takes while its width animates (the larger of the old and new); nil uses
+    /// `columnWidth`.
     public static func plan(
         pageWidth: Double, sidebarWanted: Bool, terminalOpen: Bool, columnOpen: Bool, viewerOpen: Bool,
         columnLayoutWidth: Double? = nil
@@ -108,7 +94,7 @@ extension DashboardPageGeometry {
         let columnShown = columnOpen && (!terminalOpen || fits)
         let columnWidth: Double
         if viewerOpen, !terminalOpen {
-            // As `columnWidth(viewerOpen:pageWidth:)`: the room is what the sidebar leaves beside an open column, so opening an artifact never hides the sidebar.
+            // The room is what the sidebar leaves beside an open column, also while the column is closed.
             let sidebarBesideColumn = sidebarWanted && pageWidth >= minPageWidthWithSidebar(columnShown: true)
             let room = pageWidth - 2 * inset - columnGap - minListWidth - (sidebarBesideColumn ? sidebarWidth + columnGap : 0)
             columnWidth = max(paneWidth, min((pageWidth * viewerColumnFraction).rounded(), room.rounded(.down)))
