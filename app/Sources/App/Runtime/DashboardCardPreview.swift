@@ -85,11 +85,26 @@ extension RenderPreview {
     /// that are done, which draw no run time.
     @MainActor
     static func expandedDesignCardView(
-        workers: Int, listWidth: CGFloat, lit: Bool = false, message: String? = nil, idle: Set<Int> = []
+        workers: Int, listWidth: CGFloat, lit: Bool = false, message: String? = nil, idle: Set<Int> = [], form: DashboardCardForm = .expanded, artifacts: Int = 2
     ) -> some View {
         dashboardCardView(
-            group: expandedDesignGroup(workers: workers, message: message, idle: idle), listWidth: listWidth, lit: lit, cursor: nil, hovered: nil, shown: nil
+            group: expandedDesignGroup(workers: workers, artifacts: artifacts, message: message, idle: idle), listWidth: listWidth, lit: lit, cursor: nil, hovered: nil, shown: nil,
+            form: form
         )
+    }
+
+    /// The top of the expanded design's page (`Dashboard View`): a master with 2 pull requests, one with 3 workers, 5 and 2 artifacts (the shown one), and
+    /// one with 1 worker and 3.
+    @MainActor
+    static func expandedDesignListView(listWidth: CGFloat = 1022) -> some View {
+        let specs: [(String, Int, Int, Int)] = [("Refactor Skills", 0, 2, 0), ("Clean Up Symlinks", 3, 5, 2), ("Memory Feature v2", 1, 3, 0)]
+        let page = DashboardPage(groups: specs.enumerated().map { index, spec in
+            expandedDesignGroup(workers: spec.1, pulls: spec.2, artifacts: spec.3, masterTitle: spec.0, idBase: "qm-1234567\(index)")
+        })
+        let navigator = DashboardNavigator()
+        navigator.update(rows: page.navRows, attachedSessionID: page.groups[1].id)
+        return DashboardListView(page: page, navigator: navigator, areaFocused: false, modalDrawn: false, listWidth: listWidth, onClick: { _, _ in })
+            .background(AppPalette.window.swiftUI)
     }
 
     /// One worker row of the expanded design by itself, `listWidth` wide (`Type=Worker v2`).
@@ -106,13 +121,17 @@ extension RenderPreview {
     }
 
     @MainActor
-    private static func expandedDesignGroup(workers: Int, message: String? = nil, idle: Set<Int> = []) -> DashboardGroup {
+    private static func expandedDesignGroup(
+        workers: Int, pulls pullCount: Int = 5, artifacts: Int = 2, message: String? = nil, idle: Set<Int> = [], masterTitle: String = "Session Title",
+        idBase: String = "qm-12345678"
+    ) -> DashboardGroup {
         // Number, draft, review, CI: the design's five lines.
         let pulls = [(97612, true, "approved", "success"), (97613, false, "approved", "failure"), (97614, true, "changes_requested", "failure"),
                      (97615, true, "review_required", "none"), (97616, true, "none", "none")]
             .map { previewPullRequest($0.0, draft: $0.1, review: $0.2, ci: $0.3) }
         return dashboardCardGroup(
-            workers: workers, pulls: 0, artifacts: 0, pullRequests: pulls, designNames: true, expandedDesign: true, message: message, idle: idle
+            workers: workers, pulls: 0, artifacts: artifacts, pullRequests: Array(pulls.prefix(pullCount)), designNames: true, masterTitle: masterTitle,
+            idBase: idBase, expandedDesign: true, message: message, idle: idle
         )
     }
 
@@ -240,7 +259,7 @@ extension RenderPreview {
         }
         return DashboardGroup(
             projectName: designNames ? "Project" : "Dotfiles",
-            master: row(master, .master, pullRequests: masterPulls, artifacts: expandedDesign ? designArtifacts() : previewArtifacts(artifactCount)), workers: workers
+            master: row(master, .master, pullRequests: masterPulls, artifacts: expandedDesign ? Array(designArtifacts().prefix(artifactCount)) : previewArtifacts(artifactCount)), workers: workers
         )
     }
 

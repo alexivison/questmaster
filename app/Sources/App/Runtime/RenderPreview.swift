@@ -85,6 +85,8 @@ enum RenderPreview {
             card("v2-card-workers", expandedDesignCardView(workers: 3, listWidth: 1022, lit: true), width: 1022)
             card("v2-card-short-message", expandedDesignCardView(workers: 1, listWidth: 1022, message: "Done, the PR is up.", idle: [1]), width: 1022)
             card("v2-worker-row", expandedDesignWorkerRowView(listWidth: 1200), width: 1200)
+            card("v2-card-collapsed", expandedDesignCardView(workers: 0, listWidth: 1200, form: .collapsed, artifacts: 0), width: 1200)
+            render(expandedDesignListView(), size: CGSize(width: 1022, height: 900), to: "\(outputDir)/v2-list.png")
             return true
         }
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
