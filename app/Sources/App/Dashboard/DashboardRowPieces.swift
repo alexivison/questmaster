@@ -2,18 +2,6 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// A hairline that fills the room a header line leaves, in the border grey.
-struct DashboardHeaderRule: View {
-    @Environment(\.surfaceLevel) private var surface
-
-    var body: some View {
-        Rectangle()
-            .fill(surface.lineSoftSubtle.swiftUI)
-            .frame(height: Token.Size.divider)
-            .accessibilityHidden(true)
-    }
-}
-
 /// The group's pull requests, one line each, in the group's right column (`DashboardGroupView`). The lines take their own clicks (they open the pull
 /// request in the browser); they are no stops of the cursor and carry no owner mark.
 struct DashboardPullRequestColumnView: View {
@@ -156,11 +144,10 @@ struct DashboardRuntimeLine: View {
     }
 }
 
-/// A `model • effort` line of the master's block or a collapsed worker's item (the design's): the parts in the meta grey, 11pt in an item and 12pt in the block, with the header's small diamond
-/// between them, `itemDotGap` each side. The model gives way first when the column is short: it is cut at its tail, and the effort stays whole.
+/// A collapsed worker item's `model • effort` line (the design's): the parts in the meta grey, with the header's small diamond between them,
+/// `itemDotGap` each side. The model gives way first when the column is short: it is cut at its tail, and the effort stays whole.
 struct DashboardItemRuntimeLine: View {
     let parts: [String]
-    var font = AppFonts.dashboardChat
 
     var body: some View {
         HStack(spacing: DashboardLayout.itemDotGap) {
@@ -175,7 +162,7 @@ struct DashboardItemRuntimeLine: View {
                     .layoutPriority(index > 0 ? 1 : 0)
             }
         }
-        .font(font.swiftUI)
+        .font(AppFonts.dashboardChat.swiftUI)
         .foregroundStyle(AppPalette.textMeta.swiftUI)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(parts.joined(separator: ", "))

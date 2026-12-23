@@ -201,7 +201,7 @@ extension RenderPreview {
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare sollicitudin. Aenean vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue. Vestibulum luctus orci sit amet arcu blandit, vel consequat libero sollicitudin. Duis ultricies massa quam, vel posuere massa mollis id."
             + (designNames ? " In nunc ex, vestibulum ac nisl in, egestas consequat arcu. Pellentesque a velit tempus, dignissim urna ut, malesuada sapien." : "")
         func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, health: Double) -> TrackerSession {
-            // The design's age reads 2d 3h 40m; the pill counts from the minute's start, so a minute short of 41 keeps the 40.
+            // The design's age reads 2d 3h.
             let age = TimeInterval(2 * 86400 + 3 * 3600 + 40 * 60 + 59)
             return TrackerSession(
                 id: id, title: title, repoIdentity: "/p/dotfiles", repoName: "Dotfiles", displayColor: designNames ? "" : "green", sessionClass: "wizard", agent: agent, role: role,

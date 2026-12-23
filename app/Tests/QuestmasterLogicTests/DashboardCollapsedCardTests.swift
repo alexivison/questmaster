@@ -116,15 +116,15 @@ struct DashboardCollapsedCardTests {
     /// The design: a 50 portrait and 10 to the text column, which is its health bar's 190 and 50 more (the user, 2026-12-23); the bubble 10 after the block.
     @Test static func theMastersBlockMatchesTheDesign() {
         typealias M = DashboardMasterBlock
-        expect(M.portrait == 50 && M.portraitToText == 10 && M.textWidth == 240 && M.blockWidth == 300 && M.bubbleGap == 10, "the block and its gap to the bubble")
-        expect(10 + M.blockWidth + M.bubbleGap == 320, "the bubble's left edge is at 320")
+        expect(M.portrait == 50 && M.portraitToText == 10 && M.textWidth == 200 && M.blockWidth == 260 && M.bubbleGap == 10, "the block and its gap to the bubble")
+        expect(10 + M.blockWidth + M.bubbleGap == 280, "the bubble's left edge is at 280")
     }
 
     @Test static func theBubbleGoesUnderTheBlockWhenNarrow() {
         typealias M = DashboardMasterBlock
         expect(M.bubbleMinWidth == 300, "the bubble's floor")
         expect(M.bubbleBesideBlock(listWidth: 1200) && M.bubbleBesideBlock(listWidth: 805), "beside at the design's width and the narrowest list with the column")
-        expect(M.bubbleBesideBlock(listWidth: 630) && !M.bubbleBesideBlock(listWidth: 629), "beside while the card leaves it 300: 630 less 330")
+        expect(M.bubbleBesideBlock(listWidth: 590) && !M.bubbleBesideBlock(listWidth: 589), "beside while the card leaves it 300: 590 less 290")
     }
 
     @Test static func theHeightSignatureFollowsTheForm() {

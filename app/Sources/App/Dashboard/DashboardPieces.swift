@@ -94,7 +94,7 @@ struct DashboardProjectPill: View {
 
     var body: some View {
         DashboardPill {
-            DashboardPillIcon(icon: .settingsProjectsFolder, side: DashboardLayout.pillFolderGlyph, tint: AppPalette.textMeta)
+            DashboardPillIcon(icon: .settingsProjectsFolder, side: DashboardLayout.pillFolderGlyph, tint: AppPalette.textBody)
         } content: {
             Text(name)
                 .foregroundStyle(color)
@@ -105,7 +105,7 @@ struct DashboardProjectPill: View {
     }
 }
 
-/// A session's age pill: the clock, then the age from when it was created, `2d 3h 40m`. It moves by the minute.
+/// A session's age pill: the clock, then the age from when it was created, `2d 3h`. It moves by the minute.
 struct DashboardAgePill: View {
     let createdAt: Date
     var font = AppFonts.dashboardChat

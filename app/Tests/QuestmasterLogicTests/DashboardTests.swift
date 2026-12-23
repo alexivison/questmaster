@@ -178,14 +178,14 @@ struct DashboardTests {
         expect(try workers.at(2).runtime.isEmpty && workers.at(2).runtimeLabel.isEmpty, "nothing known shows no pill")
     }
 
-    @Test static func ageReadsInDaysHoursAndMinutes() {
+    @Test static func ageReadsInItsTwoLargestUnits() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func label(_ seconds: Double) -> String { DashboardAge.label(since: now.addingTimeInterval(-seconds), now: now) }
         expect(label(30) == "0m", "under a minute is 0m")
         expect(label(40 * 60) == "40m", "minutes")
         expect(label(3 * 3600 + 40 * 60 + 59) == "3h 40m", "hours and minutes")
-        expect(label((2 * 24 + 3) * 3600 + 40 * 60) == "2d 3h 40m", "days, hours and minutes")
-        expect(label(24 * 3600) == "1d 0h 0m", "a whole day keeps its zeros")
+        expect(label((2 * 24 + 3) * 3600 + 40 * 60) == "2d 3h", "from a day on, days and hours")
+        expect(label(24 * 3600) == "1d 0h", "a whole day keeps its zero hours")
         expect(label(-500) == "0m", "a time in the future reads 0m")
     }
 

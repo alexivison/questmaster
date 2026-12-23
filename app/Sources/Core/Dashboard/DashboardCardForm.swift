@@ -71,15 +71,14 @@ public enum DashboardCardFormPreference {
     }
 }
 
-/// A card's master, in either form (the v2 design, measured on its SVG): a block at the card's left, a portrait and, after `portraitToText`, a text column of the title (with
-/// the turn's time at its end), the health bar and `model • effort`, with the project and age pills under both, starting at the portrait's left. Its message is a bubble
-/// `bubbleGap` to the block's right, as wide as its text up to the rest of the card, or under the block in a list too narrow to keep `bubbleMinWidth` beside it
+/// A card's master, in either form (the v2 design, measured on its SVG): a block at the card's left, a portrait with the turn's time under it and, after `portraitToText`, a
+/// text column of the title, the health bar, the model pill, and the project and age pills. Its message is a bubble `bubbleGap` to the block's right, as wide as its text up to the rest of the card, or under the block in a list too narrow to keep `bubbleMinWidth` beside it
 /// (decided 2026-12-23).
 public enum DashboardMasterBlock {
     public static let portrait = DashboardPageGeometry.masterPortrait
     public static let portraitToText = DashboardPageGeometry.portraitToText
-    /// The text column, the health bar's width: the design's 190 and 50 more (the user, 2026-12-23).
-    public static let textWidth = 240.0
+    /// The text column, the health bar's width: 10 more than the design draws (the user, 2026-12-23).
+    public static let textWidth = 200.0
     public static let blockWidth = portrait + portraitToText + textWidth
     public static let bubbleGap = 10.0
     /// About forty characters of the message at 12pt.

@@ -45,6 +45,8 @@ enum DashboardLayout {
     /// An expanded worker's head (the v2 design `Type=Worker v2`): the header line's height, the gap under it to the health bar, and the gap under
     /// the head (the portrait, the line and the bar) to the log lines.
     static let svgWorkerHeaderHeight: CGFloat = 16
+    /// An expanded worker's bar against where its row's stack puts it, as the design draws it: an optical nudge, not spacing.
+    static let svgWorkerBarNudge: CGFloat = -2
     static let workerHeaderToBar = Space.row
     static let workerHeadToLog = Space.item
     /// Between the items of a header line: the title, the dots, the model and effort, the rule.
@@ -68,17 +70,14 @@ enum DashboardLayout {
     static let svgItemTitleNudge: CGFloat = -2
     static let svgItemRuntimeNudge: CGFloat = 2
 
-    /// A card's master (`DashboardMasterBlock`, the v2 design): the block's text column and whole width, its gap to the message bubble, and the block's lines.
-    /// The title's row is 25 (the bar stands 25 under the portrait's top), `model • effort` 15, so the pills stand 60 under the portrait's top, as drawn.
+    /// A card's master (`DashboardMasterBlock`, the v2 design): the block's text column and whole width, and its gap to the message bubble. The title's row is 20
+    /// (the bar stands 20 under the portrait's top), and the turn's time under the portrait is centred in a row of 20.
     static let blockTextWidth = CGFloat(DashboardMasterBlock.textWidth)
     static let blockWidth = CGFloat(DashboardMasterBlock.blockWidth)
     static let blockPortraitToText = CGFloat(DashboardMasterBlock.portraitToText)
     static let bubbleGap = CGFloat(DashboardMasterBlock.bubbleGap)
-    static let svgBlockTitleRowHeight: CGFloat = 25
-    static let svgBlockRuntimeRowHeight: CGFloat = 15
-    /// The block's glyphs against the design's baselines (measured on its PNG): optical nudges, not spacing.
-    static let svgBlockTimeNudge: CGFloat = -1
-    static let svgBlockRuntimeNudge: CGFloat = 2
+    static let svgBlockTitleRowHeight: CGFloat = 20
+    static let svgBlockTimeRowHeight: CGFloat = 20
     /// Above a collapsed card's right column: its master's row ends 5 above where an expanded one does (the items carry that 5 themselves), and the
     /// column's first line stands where it does in an expanded card.
     static let collapsedSideColumnTop = Space.row

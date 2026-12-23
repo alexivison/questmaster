@@ -488,8 +488,8 @@ public enum DashboardModel {
     }
 }
 
-/// How long ago a session was created, as the row's clock shows it: `2d 3h 40m`, `3h 40m` or `40m`, the smallest unit a minute. Under a
-/// minute it is `0m`.
+/// How long ago a session was created, as the row's clock shows it, in its two largest units: `2d 3h`, `3h 40m` or `40m`, the smallest unit a minute.
+/// Under a minute it is `0m`.
 public enum DashboardAge {
     public static func label(since date: Date, now: Date) -> String {
         let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
@@ -497,7 +497,7 @@ public enum DashboardAge {
         let hours = (minutes / 60) % 24
         let rest = minutes % 60
         if days > 0 {
-            return "\(days)d \(hours)h \(rest)m"
+            return "\(days)d \(hours)h"
         }
         if hours > 0 {
             return "\(hours)h \(rest)m"
