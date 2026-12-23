@@ -50,8 +50,13 @@ VERSION="$(git -C "$REPO_ROOT" describe --tags --always --dirty --match 'v[0-9]*
 ui_title "Forging Questmaster $VERSION"
 # A Command Line Tools SDK that needs Xcode's SwiftUI macro plugin is swapped for an installed one that works.
 select_swift_sdk
+SDK_VERSION="$(xcrun --sdk "${SDKROOT:-macosx}" --show-sdk-version)"
+# macOS picks an app's compatibility behaviour from the SDK version its executable records. With Command Line Tools alone, Swift Build
+# (the default since Swift 6.4) records the deployment target instead, and in an app that claims the 14.0 SDK hidden SwiftUI views take the
+# clicks meant for the views under them. So the linker is told the version.
 # Only the app product: a bare `swift build` also compiles the logic-test runner in release, which the bundle never ships.
-ui_step "Compiling the app" swift build -c release --package-path "$APP_DIR" --product Questmaster
+ui_step "Compiling the app" swift build -c release --package-path "$APP_DIR" --product Questmaster \
+  -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$SDK_VERSION"
 BIN_DIR="$(swift build -c release --package-path "$APP_DIR" --product Questmaster --show-bin-path)"
 SWIFTPM_RESOURCE_BUNDLE="$(find "$BIN_DIR" -maxdepth 1 \( -name "Questmaster_Questmaster.bundle" -o -name "Questmaster_Questmaster.resources" \) -print -quit)"
 if [ -z "$SWIFTPM_RESOURCE_BUNDLE" ]; then
@@ -68,6 +73,11 @@ cp "$ICNS_PATH" "$BUNDLE_DIR/Contents/Resources/Questmaster.icns"
 ditto "$SWIFTPM_RESOURCE_BUNDLE" "$BUNDLE_DIR/Contents/Resources/$(basename "$SWIFTPM_RESOURCE_BUNDLE")"
 cp "$BIN_DIR/Questmaster" "$BUNDLE_DIR/Contents/MacOS/Questmaster"
 chmod 755 "$BUNDLE_DIR/Contents/MacOS/Questmaster"
+RECORDED_SDK="$(otool -l "$BUNDLE_DIR/Contents/MacOS/Questmaster" | awk '$1 == "sdk" && !seen { print $2; seen = 1 }')"
+if [ "$RECORDED_SDK" != "$SDK_VERSION" ]; then
+  echo "the app records macOS SDK $RECORDED_SDK, but was built with $SDK_VERSION" >&2
+  exit 1
+fi
 ui_done "Assembling the bundle"
 
 find_ghostty_framework() {
