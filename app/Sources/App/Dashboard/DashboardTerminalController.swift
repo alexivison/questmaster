@@ -277,7 +277,9 @@ final class DashboardTerminalController {
     /// where the navigator says. `focusPage` brings the app and the window forward, so it runs only when they already are; otherwise only the
     /// first responder moves, which activates nothing.
     private func settleKeys() {
-        guard let page = pageView(), let window = page.window, !page.isHiddenOrHasHiddenAncestor else {
+        // A message being typed keeps the keyboard: focusing the page's view would take it out of the field.
+        guard store.navigator.area != .compose,
+              let page = pageView(), let window = page.window, !page.isHiddenOrHasHiddenAncestor else {
             return
         }
         if NSApp.isActive, window.isKeyWindow {
