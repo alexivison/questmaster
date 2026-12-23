@@ -1,16 +1,8 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct DaemonConnectionTests {
-    static func run() {
-        recordAndUpgradeNudge()
-        handshakeValidation()
-        oldEnvelopeIsIncompatible()
-        binaryHashIsReusedUntilTheFileChanges()
-        anUnreadableBinaryHasNoHashAndKeepsNothing()
-        print("DaemonConnectionTests: all tests passed")
-    }
-
     private static func record() throws -> DaemonRecord {
         try JSONDecoder().decode(DaemonRecord.self, from: Data("""
         {"running":true,"root":"/state","identity":"canonical","socket":"/state/daemon/canonical.sock","executable":"/bin/qm","shim_directory":"/state/daemon/bin/canonical","build":"old","generation":3,"accepting":true}
@@ -22,7 +14,7 @@ struct DaemonConnectionTests {
         return try JSONDecoder().decode(DaemonHandshake.self, from: JSONSerialization.data(withJSONObject: value))
     }
 
-    private static func recordAndUpgradeNudge() {
+    @Test static func recordAndUpgradeNudge() {
         do {
             let value = try record()
             expect(value.socket == "/state/daemon/canonical.sock" && value.generation == 3, "daemon record should decode endpoint and generation")
@@ -32,11 +24,11 @@ struct DaemonConnectionTests {
         } catch { fail("daemon record: \(error)") }
     }
 
-    private static func handshakeValidation() {
+    @Test static func handshakeValidation() {
         do {
             let value = try record()
             try handshake().validate(against: value)
-            for hello in [try handshake("/other"), try handshake("/state", "other"), try handshake("/state", "canonical", 4, false)] {
+            for hello in try [handshake("/other"), handshake("/state", "other"), handshake("/state", "canonical", 4, false)] {
                 do {
                     try hello.validate(against: value)
                     fail("invalid handshake was accepted")
@@ -53,7 +45,7 @@ struct DaemonConnectionTests {
         } catch { fail("handshake validation: \(error)") }
     }
 
-    private static func oldEnvelopeIsIncompatible() {
+    @Test static func oldEnvelopeIsIncompatible() {
         let line = Data("{\"protocol_version\":1,\"type\":\"event\",\"topic\":\"tracker\",\"data\":{\"sessions\":[]}}".utf8)
         do {
             _ = try ServeContract.update(fromLine: line)
@@ -63,7 +55,7 @@ struct DaemonConnectionTests {
         } catch { fail("old envelope raised unexpected error: \(error)") }
     }
 
-    private static func binaryHashIsReusedUntilTheFileChanges() {
+    @Test static func binaryHashIsReusedUntilTheFileChanges() {
         var cache = BinaryHashCache()
         var computed = 0
         func hash(_ fingerprint: BinaryHashCache.Fingerprint) -> String? {
@@ -88,21 +80,12 @@ struct DaemonConnectionTests {
         expect(computed == 4, "each change should hash once, got \(computed)")
     }
 
-    private static func anUnreadableBinaryHasNoHashAndKeepsNothing() {
+    @Test static func anUnreadableBinaryHasNoHashAndKeepsNothing() {
         var cache = BinaryHashCache()
         var computed = 0
         let binary = BinaryHashCache.Fingerprint(path: "/state/bin/qm", size: 100, modified: Date(timeIntervalSince1970: 1_000))
         expect(cache.hash(of: nil) { computed += 1; return "unused" } == nil && computed == 0, "a missing file should have no hash and not be read")
         expect(cache.hash(of: binary) { computed += 1; return nil } == nil, "an unreadable file should have no hash")
         expect(cache.hash(of: binary) { computed += 1; return "hash" } == "hash" && computed == 2, "a failed hash should not be kept")
-    }
-
-    private static func expect(_ condition: Bool, _ message: String) {
-        if !condition { fail(message) }
-    }
-
-    private static func fail(_ message: String) {
-        fputs("DaemonConnectionTests failed: \(message)\n", stderr)
-        exit(1)
     }
 }

@@ -1,15 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct NewTerminalLogicTests {
-    static func run() {
-        planPrefersSelectedWorktree()
-        planFallsBackToConfigThenHome()
-        planIgnoresWhitespaceCandidates()
-        print("NewTerminalLogicTests: all tests passed")
-    }
-
-    private static func planPrefersSelectedWorktree() {
+    @Test static func planPrefersSelectedWorktree() {
         let plan = NewTerminalLogic.plan(
             selectedWorktreePath: " /repos/app ",
             configWorkingDirectory: "/config",
@@ -20,7 +14,7 @@ struct NewTerminalLogicTests {
         expect(plan.title == "Shell", "title should be static")
     }
 
-    private static func planFallsBackToConfigThenHome() {
+    @Test static func planFallsBackToConfigThenHome() {
         let configPlan = NewTerminalLogic.plan(
             selectedWorktreePath: nil,
             configWorkingDirectory: "/config/work",
@@ -38,7 +32,7 @@ struct NewTerminalLogicTests {
         expect(homePlan.title == "Shell", "home title should be static")
     }
 
-    private static func planIgnoresWhitespaceCandidates() {
+    @Test static func planIgnoresWhitespaceCandidates() {
         let plan = NewTerminalLogic.plan(
             selectedWorktreePath: " ",
             configWorkingDirectory: "\n/tmp/fallback\t",
@@ -47,12 +41,5 @@ struct NewTerminalLogicTests {
 
         expect(plan.cwd == "/tmp/fallback", "blank selected path should be ignored")
         expect(plan.title == "Shell", "fallback title should be static")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("NewTerminalLogicTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

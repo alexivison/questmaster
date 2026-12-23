@@ -16089,7 +16089,7 @@ private final class SelfTestResults: @unchecked Sendable {
         fputs("Questmaster self-tests failed: \(name): \(message)\n", stderr)
     }
 
-    /// Must not read as the pass line (`Questmaster self-tests: N passed`), which `QuestmasterLogicTests` searches for.
+    /// Must not read as the pass line (`Questmaster self-tests: N passed`), which `Scripts/run-self-tests.sh` searches for.
     func printFailureSummary() {
         lock.lock(); defer { lock.unlock() }
         let notRun = total - passed - failures.count

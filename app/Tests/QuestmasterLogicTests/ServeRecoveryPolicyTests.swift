@@ -1,14 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ServeRecoveryPolicyTests {
-    static func run() {
-        serveRespawnPolicyBoundsRetriesAndResetsAfterReady()
-        exhaustedPolicyRetriesAfterCooldownOrUserAction()
-        print("ServeRecoveryPolicyTests: all tests passed")
-    }
-
-    private static func serveRespawnPolicyBoundsRetriesAndResetsAfterReady() {
+    @Test static func serveRespawnPolicyBoundsRetriesAndResetsAfterReady() {
         var policy = ServeRespawnPolicy(maxRestarts: 2, delays: [0.1, 0.2])
 
         expect(policy.nextDelay() == 0.1, "first respawn delay mismatch")
@@ -19,7 +14,7 @@ struct ServeRecoveryPolicyTests {
         expect(policy.nextDelay() == 0.1, "respawn policy should reset after serve is ready")
     }
 
-    private static func exhaustedPolicyRetriesAfterCooldownOrUserAction() {
+    @Test static func exhaustedPolicyRetriesAfterCooldownOrUserAction() {
         var policy = ServeRespawnPolicy(maxRestarts: 1, delays: [0])
         let now = Date(timeIntervalSince1970: 1_000)
         expect(policy.nextDelay() == 0 && policy.nextDelay() == nil, "first start cycle should exhaust")
@@ -33,12 +28,5 @@ struct ServeRecoveryPolicyTests {
         policy.reset()
         policy.coolDown(after: now)
         expect(policy.canAttempt(now: now.addingTimeInterval(30)), "successful start should reset cooldown")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("ServeRecoveryPolicyTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

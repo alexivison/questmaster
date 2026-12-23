@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 /// The size a worker's familiar draws at in the Worker Log. A familiar's small art comes in sizes (`company/1.5x`, `1.25x`, `1x`), ordered

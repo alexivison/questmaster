@@ -1,25 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct MutationRequestTests {
-    static func run() {
-        startTrimsOptionalFields()
-        startOmitsNoColor()
-        startEncodesModelOverrideAndOmitsDefault()
-        startEncodesReasoningEffortOverrideAndOmitsDefault()
-        startShellEncodesPlainTerminalData()
-        startShellRequiresCwdAndOmitsBlankTitle()
-        questMutationsEncodeQuestData()
-        artifactDeleteEncodesArtifactData()
-        deleteAndSwitchEncodeSessionData()
-        renameSessionEncodesTitle()
-        theTUIMutationWaitsLongerForItsReply()
-        setRoleDefaultEncodesAgentRoleModelAndEffort()
-        mutationFailureFeedbackNamesActionAndError()
-        print("MutationRequestTests: all tests passed")
-    }
-
-    private static func startTrimsOptionalFields() {
+    @Test static func startTrimsOptionalFields() {
         do {
             let request = try ServeMutationRequests.start(
                 title: " orchestrator ",
@@ -43,7 +27,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func startOmitsNoColor() {
+    @Test static func startOmitsNoColor() {
         do {
             let request = try ServeMutationRequests.start(
                 title: nil,
@@ -62,7 +46,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func startEncodesModelOverrideAndOmitsDefault() {
+    @Test static func startEncodesModelOverrideAndOmitsDefault() {
         do {
             // An unknown id is encoded as typed: the harness decides whether a
             // model exists, so a model released today works today.
@@ -95,7 +79,7 @@ struct MutationRequestTests {
     }
 
     // Mirrors startEncodesModelOverrideAndOmitsDefault.
-    private static func startEncodesReasoningEffortOverrideAndOmitsDefault() {
+    @Test static func startEncodesReasoningEffortOverrideAndOmitsDefault() {
         do {
             let override = try ServeMutationRequests.start(
                 title: nil,
@@ -125,7 +109,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func startShellEncodesPlainTerminalData() {
+    @Test static func startShellEncodesPlainTerminalData() {
         do {
             let request = try ServeMutationRequests.startShell(cwd: " /tmp/project ", title: " Project ")
             let object = request.jsonObject(id: "shell") as NSDictionary
@@ -140,7 +124,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func startShellRequiresCwdAndOmitsBlankTitle() {
+    @Test static func startShellRequiresCwdAndOmitsBlankTitle() {
         do {
             _ = try ServeMutationRequests.startShell(cwd: " ", title: "ignored")
             fail("blank shell cwd should throw")
@@ -159,7 +143,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func deleteAndSwitchEncodeSessionData() {
+    @Test static func deleteAndSwitchEncodeSessionData() {
         do {
             let delete = try ServeMutationRequests.delete(sessionID: " qm-a ")
             let deleteData = delete.jsonObject(id: "delete")["data"] as? NSDictionary
@@ -171,7 +155,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func artifactDeleteEncodesArtifactData() {
+    @Test static func artifactDeleteEncodesArtifactData() {
         do {
             let sessionArtifact = try ServeMutationRequests.artifactDelete(id: " art-plan ")
             let sessionData = sessionArtifact.jsonObject(id: "artifact-delete")["data"] as? NSDictionary
@@ -183,7 +167,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func renameSessionEncodesTitle() {
+    @Test static func renameSessionEncodesTitle() {
         do {
             let request = try ServeMutationRequests.renameSession(sessionID: " qm-a ", title: " Release triage ")
             let data = request.jsonObject(id: "rename")["data"] as? NSDictionary
@@ -204,7 +188,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func setRoleDefaultEncodesAgentRoleModelAndEffort() {
+    @Test static func setRoleDefaultEncodesAgentRoleModelAndEffort() {
         do {
             let request = try ServeMutationRequests.setRoleDefault(
                 agent: " claude ",
@@ -239,7 +223,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func questMutationsEncodeQuestData() {
+    @Test static func questMutationsEncodeQuestData() {
         do {
             let add = try ServeMutationRequests.questAdd(NewQuestSubmitPayload(
                 content: " Add quest ",
@@ -280,7 +264,7 @@ struct MutationRequestTests {
         }
     }
 
-    private static func mutationFailureFeedbackNamesActionAndError() {
+    @Test static func mutationFailureFeedbackNamesActionAndError() {
         expect(
             MutationFailureFeedback.message(label: " delete qm-a ", errorDescription: "session not found") == "Could not delete qm-a: session not found",
             "mutation feedback should name the failed user action and serve error"
@@ -293,7 +277,7 @@ struct MutationRequestTests {
 
     /// The daemon bounds the jump's `tui` mutation at 60 s, so the app waits for its reply past that; every other
     /// mutation keeps the usual wait.
-    private static func theTUIMutationWaitsLongerForItsReply() {
+    @Test static func theTUIMutationWaitsLongerForItsReply() {
         do {
             let tui = try ServeMutationRequests.tui(sessionID: "qm-w")
             expect(tui.responseTimeout == ServeMutationTimeout.tui, "the tui mutation should wait for its own reply limit")
@@ -315,16 +299,5 @@ struct MutationRequestTests {
         } catch {
             fail("tui timeout request threw \(error)")
         }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("MutationRequestTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

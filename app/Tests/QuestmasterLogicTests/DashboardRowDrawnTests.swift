@@ -1,24 +1,12 @@
 import Foundation
 import Observation
 import QuestmasterCore
+import Testing
 
 /// A Battle Report row compares what it draws, not the whole tracker row (`DashboardRow.Drawn`), so a push that changes only fields the page
 /// does not draw leaves the page, and every view of it, as it was. These tests pin which fields of a tracker row are drawn, so a field a
 /// view starts to read cannot be left out silently, and check what the store does with a push that changes nothing drawn.
 struct DashboardRowDrawnTests {
-    static func run() {
-        everyFieldOfASessionIsListedAsDrawnOrNot()
-        aDrawnFieldChangesTheRowAndAnUndrawnOneDoesNot()
-        aMastersMessageTimeIsDrawn()
-        theTurnsTimeIsDrawnFromTheSourceTheClockReads()
-        everyFieldOfARowIsComparedOrIsTheSession()
-        aPushThatChangesNothingDrawnLeavesThePageAndThePaneAlone()
-        aDrawnChangeReachesThePageAndThePane()
-        theReadsFollowTheLatestRowNotTheOneTheRowHolds()
-        thePaneIsMadeAgainWhenItsInputsChange()
-        theSummaryCountsTheRowsStatuses()
-    }
-
     // MARK: - The field list
 
     /// What a view of the page reads of a tracker row, by field name. Each entry changes a row's `==`, given the field's own setup.
@@ -96,7 +84,7 @@ struct DashboardRowDrawnTests {
 
     private static let epoch = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private static func everyFieldOfASessionIsListedAsDrawnOrNot() {
+    @Test static func everyFieldOfASessionIsListedAsDrawnOrNot() {
         let fields = Set(Mirror(reflecting: master()).children.compactMap(\.label))
         let listed = Set(drawn.keys).union(undrawn.keys)
         expect(fields.subtracting(listed).isEmpty, "a field of a tracker row is not listed as drawn or not: \(fields.subtracting(listed).sorted()). Decide whether a view of the page reads it, and list it here and in DashboardRow.Drawn.")
@@ -105,7 +93,7 @@ struct DashboardRowDrawnTests {
     }
 
     /// A master's time stands at the left of its text: the message's own, else the narration's last chat time. It is drawn only with text beside it.
-    private static func aMastersMessageTimeIsDrawn() {
+    @Test static func aMastersMessageTimeIsDrawn() {
         var said = master()
         said.lastMessage = TrackerMessage(text: "Said it.", at: epoch)
         var later = said
@@ -121,7 +109,7 @@ struct DashboardRowDrawnTests {
         expect(page(quiet, worker()) == page(master(), worker()), "a master with no text draws no time, so its chat time moves nothing")
     }
 
-    private static func aDrawnFieldChangesTheRowAndAnUndrawnOneDoesNot() {
+    @Test static func aDrawnFieldChangesTheRowAndAnUndrawnOneDoesNot() {
         let base = page(master(), worker())
         for (name, field) in drawn {
             var changed = master()
@@ -141,7 +129,7 @@ struct DashboardRowDrawnTests {
     }
 
     /// The turn's time is shown while the session is mid-turn (working, blocked or needing input), from the first source the clock has, and is not shown otherwise.
-    private static func theTurnsTimeIsDrawnFromTheSourceTheClockReads() {
+    @Test static func theTurnsTimeIsDrawnFromTheSourceTheClockReads() {
         var since = master()
         since.elapsedSince = epoch
         since.elapsedSeedMS = 1000
@@ -171,9 +159,9 @@ struct DashboardRowDrawnTests {
     }
 
     /// `DashboardRow`'s own fields: each is compared, and `session` is compared through `Drawn`.
-    private static func everyFieldOfARowIsComparedOrIsTheSession() {
+    @Test static func everyFieldOfARowIsComparedOrIsTheSession() throws {
         let source = master()
-        let row = page(source, worker()).groups[0].master
+        let row = try page(source, worker()).groups.at(0).master
         let fields = Set(Mirror(reflecting: row).children.compactMap(\.label))
         let compared: Set<String> = ["kind", "lines", "message", "messageIsFinal", "messageTime", "runtime", "pullRequests", "status", "isCompacting", "groupColor", "artifacts"]
         expect(fields.subtracting(compared).subtracting(["session"]).isEmpty, "a field of DashboardRow is neither compared nor the session: \(fields.subtracting(compared).subtracting(["session"]).sorted()). Compare it in DashboardRow.==.")
@@ -201,7 +189,7 @@ struct DashboardRowDrawnTests {
         return notified
     }
 
-    private static func aPushThatChangesNothingDrawnLeavesThePageAndThePaneAlone() {
+    @Test static func aPushThatChangesNothingDrawnLeavesThePageAndThePaneAlone() {
         let store = DashboardStore(calendar: tokyo, schedule: { _ in })
         let sessions = [master(), worker()]
         _ = store.sync(repos: repos(sessions), isVisible: true)
@@ -226,7 +214,7 @@ struct DashboardRowDrawnTests {
         expect(store.pane == paneBefore, "and the pane is the one it was")
     }
 
-    private static func aDrawnChangeReachesThePageAndThePane() {
+    @Test static func aDrawnChangeReachesThePageAndThePane() {
         let store = DashboardStore(calendar: tokyo, schedule: { _ in })
         let sessions = [master(), worker()]
         _ = store.sync(repos: repos(sessions), isVisible: true)
@@ -235,7 +223,7 @@ struct DashboardRowDrawnTests {
         pushed[0].title = "Renamed master"
         _ = store.sync(repos: repos(pushed), isVisible: true)
         expect(notified.page && notified.pane, "a drawn change notifies the page and the pane of that row")
-        expect(store.page.groups[0].master.drawn.title == "Renamed master" && store.pane?.row.drawn.title == "Renamed master", "and shows it")
+        expect(try store.page.groups.at(0).master.drawn.title == "Renamed master" && store.pane?.row.drawn.title == "Renamed master", "and shows it")
 
         let workerNotified = watch(store)
         pushed[1].healthScore = 0.2
@@ -245,7 +233,7 @@ struct DashboardRowDrawnTests {
     }
 
     /// The page may hold an older tracker row, in fields it does not draw; what asks the daemon for something reads the latest.
-    private static func theReadsFollowTheLatestRowNotTheOneTheRowHolds() {
+    @Test static func theReadsFollowTheLatestRowNotTheOneTheRowHolds() throws {
         let store = DashboardStore(calendar: tokyo, schedule: { _ in })
         var asked: [ConversationRequest] = []
         store.onConversationRequest = { asked.append($0) }
@@ -253,7 +241,7 @@ struct DashboardRowDrawnTests {
         first.conversationAt = epoch
         _ = store.sync(repos: repos([first, worker()]), isVisible: true)
         expect(asked.count == 1, "the page opening asks for the selected master's conversation, got \(asked.count)")
-        let request = asked[0]
+        let request = try asked.at(0)
         store.receive(ConversationPayload(sessionID: "m", entries: []), for: request)
         var next = first
         next.conversationAt = epoch.addingTimeInterval(10)
@@ -262,7 +250,7 @@ struct DashboardRowDrawnTests {
         expect(store.session(for: "m")?.conversationAt == next.conversationAt, "the latest row is there to read")
     }
 
-    private static func thePaneIsMadeAgainWhenItsInputsChange() {
+    @Test static func thePaneIsMadeAgainWhenItsInputsChange() {
         let store = DashboardStore(calendar: tokyo, schedule: { _ in })
         var asked: [ConversationRequest] = []
         store.onConversationRequest = { asked.append($0) }
@@ -295,7 +283,7 @@ struct DashboardRowDrawnTests {
         expect(store.pane?.body.chatItemCount == 3, "with the bubble and the working master's live line in the chat")
     }
 
-    private static func theSummaryCountsTheRowsStatuses() {
+    @Test static func theSummaryCountsTheRowsStatuses() {
         var done = worker()
         done.state = "done"
         let rows = page(master(), done)
@@ -328,13 +316,6 @@ struct DashboardRowDrawnTests {
 
     private static func page(_ master: TrackerSession, _ worker: TrackerSession) -> DashboardPage {
         DashboardModel.build(repos: repos([master, worker]), pullRequests: [], workerLines: [:], calendar: tokyo)
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardRowDrawnTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }
 

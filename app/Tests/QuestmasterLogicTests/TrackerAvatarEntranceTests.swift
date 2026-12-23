@@ -1,18 +1,10 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// A company size's `entrance`: how its ticks read and index, what its shape must be, and that every bundled familiar has one at each size
 /// with its art beside it.
 struct TrackerAvatarEntranceTests {
-    static func run() {
-        everyBundledCompanySizeHasItsEntrance()
-        anEntranceReadsItsPartsAndEffectsByTick()
-        aTickIsIndexedByItsElapsedTime()
-        anEntrancePlaysAtThePlaybackSpeed()
-        anEntranceRejectsAShapeItCannotPlay()
-        print("TrackerAvatarEntranceTests: all tests passed")
-    }
-
     private static let classIDs = [
         "paladin", "wizard", "druid", "barbarian", "rogue", "cleric", "bard", "ranger", "necromancer", "sorcerer", "fighter",
     ]
@@ -27,15 +19,15 @@ struct TrackerAvatarEntranceTests {
             .appendingPathComponent("Sources/App/Resources/Familiars/\(classID)/company/\(size)", isDirectory: true)
     }
 
-    private static func everyBundledCompanySizeHasItsEntrance() {
+    @Test static func everyBundledCompanySizeHasItsEntrance() throws {
         for classID in classIDs {
             for size in sizes {
-                let json = AvatarAnimationFixture.companySizeJSON(classID, size)
+                let json = try AvatarAnimationFixture.companySizeJSON(classID, size)
                 guard let animation = try? AvatarAnimationFixture.decodeFamiliar(json) else {
-                    fail("the \(classID) \(size) company file should decode")
+                    return fail("the \(classID) \(size) company file should decode")
                 }
                 guard let entrance = animation.entrance else {
-                    fail("the \(classID) \(size) company size should carry its entrance")
+                    return fail("the \(classID) \(size) company size should carry its entrance")
                 }
                 expect(entrance.steps >= 10 && entrance.steps <= 60, "the \(classID) \(size) entrance plays 0.5 to 3 s, got \(entrance.steps) ticks")
                 // Every image the entrance names is in its folder, so the App can draw it.
@@ -51,7 +43,7 @@ struct TrackerAvatarEntranceTests {
         }
     }
 
-    private static func anEntranceReadsItsPartsAndEffectsByTick() {
+    @Test static func anEntranceReadsItsPartsAndEffectsByTick() {
         guard let entrance = try? TrackerAvatarEntrance(
             tick: MotionTick.seconds,
             origin: .init(x: 1, y: -2),
@@ -66,24 +58,24 @@ struct TrackerAvatarEntranceTests {
             behind: [nil, "entrance-behind-f1.png", nil, nil],
             front: [nil, nil, "entrance-front-f1.png", nil]
         ) else {
-            fail("a valid entrance should build")
+            return fail("a valid entrance should build")
         }
         expect(entrance.steps == 4, "the entrance has its four ticks")
         expect(abs(entrance.seconds - 4 * TrackerAvatarEntrance.playbackTickSeconds) < 1e-9, "the entrance lasts its ticks at the playback speed, got \(entrance.seconds)")
         expect(entrance.origin == .init(x: 1, y: -2), "the effects' origin is kept")
         expect(entrance.parts.map(\.name) == ["figure"], "the parts are kept in name order")
-        expect(entrance.parts[0].steps[1]?.dy == -4 && entrance.parts[0].steps[1]?.window?.y1 == 94, "a step keeps its offset and window")
-        expect(entrance.parts[0].steps[0] == nil, "a nil step hides its part on that tick")
-        expect(entrance.behind[1] == "entrance-behind-f1.png" && entrance.front[2] == "entrance-front-f1.png", "the effects are per tick")
+        expect(try entrance.parts.at(0).steps.at(1)?.dy == -4 && entrance.parts.at(0).steps.at(1)?.window?.y1 == 94, "a step keeps its offset and window")
+        expect(try entrance.parts.at(0).steps.at(0) == nil, "a nil step hides its part on that tick")
+        expect(try entrance.behind.at(1) == "entrance-behind-f1.png" && entrance.front.at(2) == "entrance-front-f1.png", "the effects are per tick")
     }
 
-    private static func aTickIsIndexedByItsElapsedTime() {
+    @Test static func aTickIsIndexedByItsElapsedTime() {
         guard let entrance = try? TrackerAvatarEntrance(
             tick: MotionTick.seconds, origin: .init(x: 0, y: 0),
             parts: [.init(name: "figure", steps: [nil, nil, .init(image: nil, dx: 0, dy: 0, window: nil)])],
             behind: [nil, nil, nil], front: [nil, nil, nil]
         ) else {
-            fail("a three-tick entrance should build")
+            return fail("a three-tick entrance should build")
         }
         let tick = TrackerAvatarEntrance.playbackTickSeconds
         expect(entrance.index(at: -0.01) == nil, "nothing shows before the entrance starts")
@@ -95,7 +87,7 @@ struct TrackerAvatarEntranceTests {
 
     /// The same file reads at the playback speed the app plays avatars at: its tick is the authored one divided by the speed, so the entrance
     /// is shorter and each tick comes sooner than at speed 1.
-    private static func anEntrancePlaysAtThePlaybackSpeed() {
+    @Test static func anEntrancePlaysAtThePlaybackSpeed() {
         let rest = TrackerAvatarEntrance.Step(image: nil, dx: 0, dy: 0, window: nil)
         func entrance(speed: Double) throws -> TrackerAvatarEntrance {
             try TrackerAvatarEntrance(tick: MotionTick.seconds, origin: .init(x: 0, y: 0),
@@ -103,7 +95,7 @@ struct TrackerAvatarEntranceTests {
                                       behind: [nil, nil], front: [nil, nil], speed: speed)
         }
         guard let authored = try? entrance(speed: 1), let played = try? entrance(speed: TrackerAvatarAnimation.playbackSpeed) else {
-            fail("a two-tick entrance should read at speed 1 and at the playback speed")
+            return fail("a two-tick entrance should read at speed 1 and at the playback speed")
         }
         expect(abs(authored.tickSeconds - MotionTick.seconds) < 1e-9, "at speed 1 a tick is the authored 0.05 s, got \(authored.tickSeconds)")
         expect(abs(played.tickSeconds - MotionTick.seconds / TrackerAvatarAnimation.playbackSpeed) < 1e-9,
@@ -114,7 +106,7 @@ struct TrackerAvatarEntranceTests {
         expect((try? entrance(speed: 0)) == nil, "a speed of zero reads no entrance")
     }
 
-    private static func anEntranceRejectsAShapeItCannotPlay() {
+    @Test static func anEntranceRejectsAShapeItCannotPlay() throws {
         let rest = TrackerAvatarEntrance.Step(image: nil, dx: 0, dy: 0, window: nil)
         func build(tick: Double = MotionTick.seconds, figure: [TrackerAvatarEntrance.Step?] = [rest, nil], behind: [String?] = [nil, nil],
                    front: [String?] = [nil, nil]) throws -> TrackerAvatarEntrance {
@@ -141,16 +133,5 @@ struct TrackerAvatarEntranceTests {
                 fail("an entrance with \(name) should fail as invalidEntrance, got \(error)")
             }
         }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("TrackerAvatarEntranceTests: \(message)\n", stderr)
-        exit(1)
     }
 }

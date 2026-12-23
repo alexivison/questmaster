@@ -1,36 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct KeymapTests {
-    static func run() {
-        commandChordsAreUnique()
-        editModalCommandsFollowDeleteShortcutPattern()
-        regionToggleCommandsUseRedesignChords()
-        workerTabChordsAreShiftCommandBrackets()
-        trackerSessionSelectBindingsUsePlainCommandDigits()
-        displayGlyphOrdersModifiersAndUppercasesTheKey()
-        chordMatchesTheKeyAndTheExactModifiers()
-        everyActionHasChords()
-        shiftIsPartOfThePrintableCharacter()
-        listKeysAreArrowsAndLetters()
-        openAndEditUseReturnAndLetters()
-controlPageAndHalfPageChords()
-        attachQuestFilesUsesShiftCommandA()
-        submitTakesPlainReturnAndCommandReturn()
-        controlBracketIsEscape()
-        tabAndBackTabAreDistinct()
-        fieldKeysUseControlAndOption()
-        pickerKeysUseArrowsAndControlPN()
-        navigationChordMatchesOnlyShiftCommandHJKL()
-        navigationChordRepeatsAreConsumedWithoutDispatch()
-        controlHandoffMapsListControlDirections()
-        gPrefixTrackerResolvesDoubleGWithinWindowAndExpiresAfter()
-        gPrefixTrackerResetClearsPendingState()
-        projectsAddKeyIsPlainN()
-        print("KeymapTests: all tests passed")
-    }
-
-    private static func attachQuestFilesUsesShiftCommandA() {
+    @Test static func attachQuestFilesUsesShiftCommandA() {
         expect(matches(press("A", [.command, .shift]), .attachQuestFiles), "⇧⌘A should choose quest attachments after printable Shift is normalized")
         expect(!matches(press("a", [.command]), .attachQuestFiles), "⌘A should remain Select All")
         expect(!matches(press("A", [.shift]), .attachQuestFiles), "typing A must not choose attachments")
@@ -38,7 +11,7 @@ controlPageAndHalfPageChords()
     }
 
     /// Settings' Projects list adds with plain n. ⌘T and a no longer add, so each key stays with one action.
-    private static func projectsAddKeyIsPlainN() {
+    @Test static func projectsAddKeyIsPlainN() {
         expect(matches(press("n", keyCode: 45), .addProject), "n should add a project")
         expect(!matches(press("t", [.command], keyCode: 17), .addProject), "⌘T should no longer add a project")
         expect(!matches(press("a", keyCode: 0), .addProject), "a should no longer add a project")
@@ -52,7 +25,7 @@ controlPageAndHalfPageChords()
         Keymap.matches(press, action)
     }
 
-    private static func chordMatchesTheKeyAndTheExactModifiers() {
+    @Test static func chordMatchesTheKeyAndTheExactModifiers() {
         expect(matches(press("j"), .moveDown), "plain j should move down")
         expect(!matches(press("j", [.control]), .moveDown), "⌃j must not be plain j")
         expect(!matches(press("j", [.command]), .moveDown), "⌘j must not be plain j")
@@ -74,12 +47,12 @@ controlPageAndHalfPageChords()
         expect(!matches(press("k"), .moveRowUp) && !matches(press("j"), .moveRowDown), "plain k and j move the highlight, not the row")
     }
 
-    private static func everyActionHasChords() {
+    @Test static func everyActionHasChords() {
         let empty = Keymap.Action.allCases.filter { Keymap.chords(for: $0).isEmpty }
         expect(empty.isEmpty, "actions without chords: \(empty)")
     }
 
-    private static func shiftIsPartOfThePrintableCharacter() {
+    @Test static func shiftIsPartOfThePrintableCharacter() {
         expect(matches(press("G", [.shift]), .jumpToBottom), "shift-g should jump to bottom")
         expect(!matches(press("G", [.shift]), .jumpToTop), "shift-g must not arm the gg chord")
         expect(matches(press("g"), .jumpToTop), "g should arm the gg chord")
@@ -101,7 +74,7 @@ controlPageAndHalfPageChords()
         expect(!matches(press("J", [.command, .shift]), .nextSection), "⇧⌘J is the focus chord, not the section key")
     }
 
-    private static func listKeysAreArrowsAndLetters() {
+    @Test static func listKeysAreArrowsAndLetters() {
         expect(matches(press(nil, keyCode: 126), .moveUp), "up arrow should move up")
         expect(matches(press(nil, keyCode: 125), .moveDown), "down arrow should move down")
         expect(matches(press("k"), .moveUp), "k should move up")
@@ -121,7 +94,7 @@ controlPageAndHalfPageChords()
         expect(!matches(press("y", [.option]), .copyID), "⌥y must not copy")
     }
 
-    private static func openAndEditUseReturnAndLetters() {
+    @Test static func openAndEditUseReturnAndLetters() {
         expect(matches(press("\r", keyCode: 36), .open), "Return should open the selection")
         expect(matches(press(nil, keyCode: 76), .open), "keypad Enter should open the selection")
         expect(!matches(press("l"), .open), "l should not open the selection")
@@ -131,7 +104,7 @@ controlPageAndHalfPageChords()
         expect(!matches(press("\r", keyCode: 36), .edit), "Return should not edit: it opens, or does nothing in the Quest Log")
     }
 
-    private static func controlPageAndHalfPageChords() {
+    @Test static func controlPageAndHalfPageChords() {
         expect(matches(press("b", [.control]), .pageUp), "⌃b should page up")
         expect(matches(press(nil, keyCode: 116), .pageUp), "PageUp should page up")
         expect(matches(press("f", [.control]), .pageDown), "⌃f should page down")
@@ -140,7 +113,7 @@ controlPageAndHalfPageChords()
         expect(!matches(press("b", [.command]), .pageUp), "⌘b must not page up")
     }
 
-    private static func submitTakesPlainReturnAndCommandReturn() {
+    @Test static func submitTakesPlainReturnAndCommandReturn() {
         expect(matches(press("\r", keyCode: 36), .submit), "Return should submit")
         expect(matches(press(nil, keyCode: 76), .submit), "keypad Enter should submit")
         expect(matches(press("\r", [.command], keyCode: 36), .submit), "command-Return should submit")
@@ -152,14 +125,14 @@ controlPageAndHalfPageChords()
         expect(!matches(press(nil, [.command], keyCode: 53), .cancel), "command-Esc is not cancel")
     }
 
-    private static func controlBracketIsEscape() {
+    @Test static func controlBracketIsEscape() {
         expect(matches(press("[", [.control], keyCode: 33), .cancel), "⌃[ should cancel, as Esc does")
         expect(!matches(press("[", keyCode: 33), .cancel), "plain [ must not cancel")
         expect(matches(press("[", [.control], keyCode: 33), .back), "⌃[ should go back, as Esc does")
         expect(!matches(press("[", [.command, .control], keyCode: 33), .cancel), "⌘⌃[ is not cancel")
     }
 
-    private static func tabAndBackTabAreDistinct() {
+    @Test static func tabAndBackTabAreDistinct() {
         expect(matches(press(nil, keyCode: 48), .tab), "Tab should be tab")
         expect(!matches(press(nil, keyCode: 48), .backTab), "Tab must not be back-tab")
         expect(matches(press(nil, [.shift], keyCode: 48), .backTab), "⇧Tab should be back-tab")
@@ -167,7 +140,7 @@ controlPageAndHalfPageChords()
         expect(!matches(press(nil, [.control], keyCode: 48), .tab), "⌃Tab must not be tab")
     }
 
-    private static func fieldKeysUseControlAndOption() {
+    @Test static func fieldKeysUseControlAndOption() {
         expect(matches(press("k", [.control]), .previousField), "⌃k should move to the previous field")
         expect(!matches(press("k"), .previousField), "plain k must not move to the previous field")
         expect(matches(press(nil, [.control], keyCode: 14), .cycleClass), "⌃e is the class key")
@@ -182,7 +155,7 @@ controlPageAndHalfPageChords()
         expect(matches(press(nil, keyCode: 51), .backspace), "Backspace should be backspace")
     }
 
-    private static func pickerKeysUseArrowsAndControlPN() {
+    @Test static func pickerKeysUseArrowsAndControlPN() {
         expect(matches(press(nil, keyCode: 126), .suggestionUp), "↑ should highlight the row above")
         expect(matches(press(nil, keyCode: 125), .suggestionDown), "↓ should highlight the row below")
         expect(matches(press(nil, [.control], keyCode: 35), .suggestionPrevious), "⌃p should highlight the row above, by key code")
@@ -192,8 +165,7 @@ controlPageAndHalfPageChords()
         expect(!matches(press(nil, keyCode: 126), .suggestionPrevious), "↑ is not ⌃p")
     }
 
-
-    private static func commandChordsAreUnique() {
+    @Test static func commandChordsAreUnique() {
         var seen: [String: String] = [:]
         var duplicates: [String] = []
 
@@ -209,14 +181,14 @@ controlPageAndHalfPageChords()
         expect(duplicates.isEmpty, "duplicate command chords: \(duplicates.joined(separator: "; "))")
     }
 
-    private static func editModalCommandsFollowDeleteShortcutPattern() {
+    @Test static func editModalCommandsFollowDeleteShortcutPattern() {
         expect(Keymap.Command.editFocusedSession.keyEquivalent == "e", "session edit command key mismatch")
         expect(Keymap.Command.editFocusedSession.modifiers == [.command], "session edit command should use command")
         expect(Keymap.Command.editFocusedRepo.keyEquivalent == "e", "repo edit command key mismatch")
         expect(Keymap.Command.editFocusedRepo.modifiers == [.command, .shift], "repo edit command should use command-shift")
     }
 
-    private static func regionToggleCommandsUseRedesignChords() {
+    @Test static func regionToggleCommandsUseRedesignChords() {
         expect(Keymap.Command.toggleTracker.keyEquivalent == "\\", "toggle tracker key was \(Keymap.Command.toggleTracker.keyEquivalent)")
         expect(Keymap.Command.newQuest.keyEquivalent == "t", "new quest key was \(Keymap.Command.newQuest.keyEquivalent)")
         expect(Keymap.Command.newTerminal.keyEquivalent == "s", "new terminal key was \(Keymap.Command.newTerminal.keyEquivalent)")
@@ -262,7 +234,7 @@ controlPageAndHalfPageChords()
 
     /// ⇧⌘[ and ⇧⌘] are the braces Shift types, which is the character the key monitor reads. They are not the Worker Log's plain
     /// `[` and `]` (`Keymap.Action.previousTab` and `nextTab`), which take no modifier, so neither chord takes the other's keys.
-    private static func workerTabChordsAreShiftCommandBrackets() {
+    @Test static func workerTabChordsAreShiftCommandBrackets() {
         expect(
             Keymap.Command.previousWorkerTab.keyEquivalent == "{" && Keymap.Command.previousWorkerTab.modifiers == [.command, .shift],
             "previous worker tab should be ⇧⌘{, was \(Keymap.Command.previousWorkerTab.displayGlyph)"
@@ -284,17 +256,17 @@ controlPageAndHalfPageChords()
         expect(matches(press("[", keyCode: 33), .previousTab) && matches(press("]", keyCode: 30), .nextTab), "plain [ and ] should stay the log's tab keys")
     }
 
-    private static func trackerSessionSelectBindingsUsePlainCommandDigits() {
+    @Test static func trackerSessionSelectBindingsUsePlainCommandDigits() {
         expect(Keymap.Command.selectSession.count == 9, "expected nine session-select bindings, got \(Keymap.Command.selectSession.count)")
         for (index, binding) in Keymap.Command.selectSession.enumerated() {
             let digit = "\(index + 1)"
             expect(binding.keyEquivalent == digit, "session-select binding \(index) should be digit \(digit), was \(binding.keyEquivalent)")
             expect(binding.modifiers == [.command], "session-select binding for \(digit) should be plain command, was \(binding.modifiers)")
         }
-        expect(commandBindings.contains(Keymap.Command.selectSession[0]), "session-select bindings missing from command list")
+        expect(try commandBindings.contains(Keymap.Command.selectSession.at(0)), "session-select bindings missing from command list")
     }
 
-    private static func displayGlyphOrdersModifiersAndUppercasesTheKey() {
+    @Test static func displayGlyphOrdersModifiersAndUppercasesTheKey() {
         expect(Keymap.Command.toggleTracker.displayGlyph == "⌘\\", "toggle tracker glyph was \(Keymap.Command.toggleTracker.displayGlyph)")
         expect(Keymap.Command.toggleDock.displayGlyph == "⇧⌘A", "toggle dock glyph was \(Keymap.Command.toggleDock.displayGlyph)")
         expect(Keymap.Command.toggleQuestLog.displayGlyph == "⇧⌘T", "toggle quest log glyph was \(Keymap.Command.toggleQuestLog.displayGlyph)")
@@ -303,11 +275,11 @@ controlPageAndHalfPageChords()
         expect(Keymap.Command.deleteFocusedSession.displayGlyph == "⇧⌘D", "delete focused session glyph was \(Keymap.Command.deleteFocusedSession.displayGlyph)")
         expect(Keymap.Command.copySessionID.displayGlyph == "⌘Y", "copy session id glyph was \(Keymap.Command.copySessionID.displayGlyph)")
         expect(Keymap.Command.focusRegionLeft.displayGlyph == "⇧⌘H", "focus region left glyph was \(Keymap.Command.focusRegionLeft.displayGlyph)")
-        expect(Keymap.Command.selectSession[0].displayGlyph == "⌘1", "session 1 glyph was \(Keymap.Command.selectSession[0].displayGlyph)")
-        expect(Keymap.Command.selectSession[8].displayGlyph == "⌘9", "session 9 glyph was \(Keymap.Command.selectSession[8].displayGlyph)")
+        expect(try Keymap.Command.selectSession.at(0).displayGlyph == "⌘1", try "session 1 glyph was \(Keymap.Command.selectSession.at(0).displayGlyph)")
+        expect(try Keymap.Command.selectSession.at(8).displayGlyph == "⌘9", try "session 9 glyph was \(Keymap.Command.selectSession.at(8).displayGlyph)")
     }
 
-    private static func navigationChordMatchesOnlyShiftCommandHJKL() {
+    @Test static func navigationChordMatchesOnlyShiftCommandHJKL() {
         for (key, direction) in [("H", NavigationDirection.left), ("J", .down), ("K", .up), ("L", .right)] {
             expect(Keymap.NavigationChord.direction(for: press(key, [.command, .shift])) == direction, "⇧⌘\(key) direction mismatch")
         }
@@ -316,20 +288,20 @@ controlPageAndHalfPageChords()
         expect(Keymap.NavigationChord.direction(for: press("X", [.command, .shift])) == nil, "⇧⌘X must not be a navigation chord")
     }
 
-    private static func navigationChordRepeatsAreConsumedWithoutDispatch() {
+    @Test static func navigationChordRepeatsAreConsumedWithoutDispatch() {
         expect(Keymap.NavigationChord.route(for: press("J", [.command, .shift]), isRepeat: false) == .navigate(.down), "the initial ⇧⌘J should navigate down")
         expect(Keymap.NavigationChord.route(for: press("J", [.command, .shift]), isRepeat: true) == .consume, "a repeated ⇧⌘J should be consumed without navigating")
         expect(Keymap.NavigationChord.route(for: press("j", [.command]), isRepeat: true) == .passThrough, "a non-navigation repeat should pass through")
     }
 
-    private static func controlHandoffMapsListControlDirections() {
+    @Test static func controlHandoffMapsListControlDirections() {
         expect(Keymap.chords(for: .handoffLeft) == [.code(4, [.control])], "⌃h should hand focus left")
         expect(Keymap.chords(for: .handoffDown) == [.code(38, [.control])], "⌃j should hand focus down")
         expect(Keymap.chords(for: .handoffUp) == [.code(40, [.control])], "⌃k should hand focus up")
         expect(Keymap.chords(for: .handoffRight) == [.code(37, [.control])], "⌃l should hand focus right")
     }
 
-    private static func gPrefixTrackerResolvesDoubleGWithinWindowAndExpiresAfter() {
+    @Test static func gPrefixTrackerResolvesDoubleGWithinWindowAndExpiresAfter() {
         var tracker = GPrefixTracker()
         let start = Date(timeIntervalSinceReferenceDate: 0)
         expect(tracker.handleG(now: start) == .pendingSecondG, "first g should arm the chord")
@@ -342,7 +314,7 @@ controlPageAndHalfPageChords()
         )
     }
 
-    private static func gPrefixTrackerResetClearsPendingState() {
+    @Test static func gPrefixTrackerResetClearsPendingState() {
         var tracker = GPrefixTracker()
         let start = Date(timeIntervalSinceReferenceDate: 0)
         expect(tracker.handleG(now: start) == .pendingSecondG, "first g should arm the chord")
@@ -391,12 +363,5 @@ controlPageAndHalfPageChords()
 
     private static func chordDescription(_ binding: Keymap.CommandBinding) -> String {
         (binding.modifiers.map(\.rawValue) + [binding.keyEquivalent]).joined(separator: "+")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("KeymapTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

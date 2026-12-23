@@ -9,7 +9,7 @@ Read this before you edit a view under `app/Sources/App` or a token under `app/S
 
 ## The three scan tests
 
-They run in `swift run --package-path app QuestmasterLogicTests` and must find no breaks. Each failure message names the reference below.
+They run in `swift test --package-path app` and must find no breaks. Each failure message names the reference below.
 
 | Test | Fails on | Rules |
 |---|---|---|
@@ -60,7 +60,7 @@ above about 2:1 against the window after that step. `RENDER_ONLY=display-colors`
 1. Every colour, radius and length comes from a token or a `*Metrics`/`*Layout`/`*Design` enum, and every gap is a `Space` step or a multiple of 5.
 2. Every row, tab, field, dropdown and button is a shared component, and hover/cursor/selection use its look.
 3. Every transition takes a `MotionStep` and the shared easing; Reduce Motion skips it.
-4. `swift build --package-path app` and `swift run --package-path app QuestmasterLogicTests` pass. UI is not unit-tested; leave interactive GUI checks to the human (no AppleScript).
+4. `swift build --package-path app`, `swift test --package-path app` and `app/Scripts/run-self-tests.sh` pass. UI is not unit-tested; leave interactive GUI checks to the human (no AppleScript).
 
 ## References
 

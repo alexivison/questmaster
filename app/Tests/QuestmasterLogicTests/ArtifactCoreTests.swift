@@ -1,36 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ArtifactCoreTests {
-    static func run() {
-        trackerDecodesArtifactsAndAbsentFieldDefaults()
-        artifactKindClassifiesRendererTypes()
-        currentSessionFilteringUsesAppCurrentID()
-        eachStoreResolvesItsOwnCurrentArtifacts()
-        topLevelArtifactsFilterByScope()
-        sharedArtifactUsesStableIDAndAppearsInBothSessions()
-        activeSessionIDControlsArtifactScope()
-        selectionRecoveryAndDisplayStatesFollowCurrentArtifacts()
-        newArtifactDeltaDetectionIgnoresInitialAndUnrelatedUpdates()
-        samePathReregistrationWithNewAddedAtDoesNotEmitOpenIntent()
-        newArtifactIntentFollowsPreferredSession()
-        newArtifactIntentIgnoresNonPreferredSession()
-        openIntentEmitsOncePerNewPath()
-        nonSessionScopesDoNotAutoOpenNewArtifacts()
-        sessionChangeRecoversSelectionInTheNewSession()
-        preferredSessionChangeRecoversSelectionInTheNewSession()
-        sessionSwitchNeverOpensAnArtifact()
-        viewerKeepsItsArtifactAcrossSessions()
-        newArtifactsOpenOnEveryTab()
-        noSessionKeepsTheSelection()
-        listMovementWrapsSelection()
-        scopeMovementWrapsSelection()
-        artifactFilterMatchesLabelPathSessionAndProject()
-        navigationPolicyAllowsOnlyFilesAndUserActivatedExternalLinks()
-        print("ArtifactCoreTests: all tests passed")
-    }
-
-    private static func trackerDecodesArtifactsAndAbsentFieldDefaults() {
+    @Test static func trackerDecodesArtifactsAndAbsentFieldDefaults() {
         let raw = """
         {"id":"qm-artifacts","title":"Artifacts","status":"active","state":"idle","elapsed_ms":0,"worker_count":0,"is_current":true,"artifacts":[{"kind":"html","path":"/tmp/plan.html","label":"Plan","added_at":"2026-06-19T04:19:00Z","missing":true}]}
         """
@@ -41,11 +14,11 @@ struct ArtifactCoreTests {
         do {
             let session = try decode(TrackerSession.self, raw)
             expect(session.artifacts.count == 1, "artifact array did not decode")
-            expect(session.artifacts[0].id == "/tmp/plan.html", "artifact id should be path")
-            expect(session.artifacts[0].kind == "html", "artifact kind did not decode")
-            expect(session.artifacts[0].label == "Plan", "artifact label did not decode")
-            expect(session.artifacts[0].addedAt == "2026-06-19T04:19:00Z", "artifact added_at did not decode")
-            expect(session.artifacts[0].missing, "artifact missing flag did not decode")
+            expect(try session.artifacts.at(0).id == "/tmp/plan.html", "artifact id should be path")
+            expect(try session.artifacts.at(0).kind == "html", "artifact kind did not decode")
+            expect(try session.artifacts.at(0).label == "Plan", "artifact label did not decode")
+            expect(try session.artifacts.at(0).addedAt == "2026-06-19T04:19:00Z", "artifact added_at did not decode")
+            expect(try session.artifacts.at(0).missing, "artifact missing flag did not decode")
 
             let empty = try decode(TrackerSession.self, absent)
             expect(empty.artifacts.isEmpty, "absent artifacts should decode as an empty list")
@@ -54,7 +27,7 @@ struct ArtifactCoreTests {
         }
     }
 
-    private static func artifactKindClassifiesRendererTypes() {
+    @Test static func artifactKindClassifiesRendererTypes() {
         expect(
             ArtifactKind.classify(kind: "", path: "/tmp/report.md") == .markdown,
             "markdown extension should classify as markdown"
@@ -73,7 +46,7 @@ struct ArtifactCoreTests {
         )
     }
 
-    private static func sharedArtifactUsesStableIDAndAppearsInBothSessions() {
+    @Test static func sharedArtifactUsesStableIDAndAppearsInBothSessions() {
         let raw = """
         {"id":"art-shared","kind":"markdown","path":"/tmp/report.md","label":"Report","session_id":"qm-a","session_ids":["qm-a","qm-b"],"created_by_session_id":"qm-a"}
         """
@@ -95,7 +68,7 @@ struct ArtifactCoreTests {
         }
     }
 
-    private static func currentSessionFilteringUsesAppCurrentID() {
+    @Test static func currentSessionFilteringUsesAppCurrentID() {
         let old = artifact(path: "/tmp/old.html", label: "Old")
         let current = artifact(path: "/tmp/current.html", label: "Current")
         let snapshot = trackerSnapshot([
@@ -107,7 +80,7 @@ struct ArtifactCoreTests {
         expect(ArtifactDisplayState.currentArtifacts(in: snapshot, preferredSessionID: "qm-current") == [current], "current artifacts should come from the app's active session")
     }
 
-    private static func eachStoreResolvesItsOwnCurrentArtifacts() {
+    @Test static func eachStoreResolvesItsOwnCurrentArtifacts() {
         let firstArtifact = artifact(path: "/tmp/first.html", label: "First")
         let secondArtifact = artifact(path: "/tmp/second.html", label: "Second")
         let snapshot = trackerSnapshot([
@@ -121,7 +94,7 @@ struct ArtifactCoreTests {
         expect(ArtifactDisplayState.currentArtifacts(in: snapshot, preferredSessionID: second.currentTerminalSessionID) == [secondArtifact], "second store should show its active session despite backend flag")
     }
 
-    private static func topLevelArtifactsFilterByScope() {
+    @Test static func topLevelArtifactsFilterByScope() {
         let current = artifact(path: "/tmp/current.html", label: "Current", sessionID: "qm-current", projectID: "repo-a")
         let peer = artifact(path: "/tmp/peer.html", label: "Peer", sessionID: "qm-peer", projectID: "repo-a")
         let orphan = artifact(path: "/tmp/orphan.html", label: "Orphan", sessionID: "qm-orphan", projectID: "repo-a")
@@ -149,7 +122,7 @@ struct ArtifactCoreTests {
         )
     }
 
-    private static func activeSessionIDControlsArtifactScope() {
+    @Test static func activeSessionIDControlsArtifactScope() {
         let current = artifact(path: "/tmp/current.html", label: "Current")
         let preferred = artifact(path: "/tmp/preferred.html", label: "Preferred")
         let snapshot = trackerSnapshot([
@@ -171,7 +144,7 @@ struct ArtifactCoreTests {
         )
     }
 
-    private static func selectionRecoveryAndDisplayStatesFollowCurrentArtifacts() {
+    @Test static func selectionRecoveryAndDisplayStatesFollowCurrentArtifacts() {
         var state = ArtifactDisplayState()
         let html = artifact(path: "/tmp/plan.html", label: "Plan")
         let markdown = artifact(path: "/tmp/report.md", kind: "markdown", label: "Report")
@@ -243,7 +216,7 @@ struct ArtifactCoreTests {
         expect(update.selectedArtifactID == nil, "missing current session should clear selection")
     }
 
-    private static func newArtifactDeltaDetectionIgnoresInitialAndUnrelatedUpdates() {
+    @Test static func newArtifactDeltaDetectionIgnoresInitialAndUnrelatedUpdates() {
         var state = ArtifactDisplayState()
         let old = artifact(path: "/tmp/old.html", label: "Old", addedAt: "2026-06-19T04:19:00Z")
         let renamedOld = artifact(path: "/tmp/old.html", label: "Old renamed", addedAt: "2026-06-19T04:20:00Z")
@@ -282,7 +255,7 @@ struct ArtifactCoreTests {
         expect(update.intent == .open(new), "new path after an initial empty snapshot should open")
     }
 
-    private static func samePathReregistrationWithNewAddedAtDoesNotEmitOpenIntent() {
+    @Test static func samePathReregistrationWithNewAddedAtDoesNotEmitOpenIntent() {
         var state = ArtifactDisplayState()
         let initial = artifact(path: "/tmp/report.html", label: "Report", addedAt: "2026-06-19T04:19:00Z")
         let updated = artifact(path: "/tmp/report.html", label: "Report v2", addedAt: "2026-06-19T04:20:00Z")
@@ -302,7 +275,7 @@ struct ArtifactCoreTests {
         expect(update.selectedArtifactID == updated.id, "same-path re-registration should keep the same selected artifact")
     }
 
-    private static func newArtifactIntentFollowsPreferredSession() {
+    @Test static func newArtifactIntentFollowsPreferredSession() {
         var state = ArtifactDisplayState()
         let current = artifact(path: "/tmp/current.html", label: "Current")
         let oldPreferred = artifact(path: "/tmp/preferred-old.html", label: "Preferred old")
@@ -323,7 +296,7 @@ struct ArtifactCoreTests {
         expect(update.selectedArtifactID == newPreferred.id, "new preferred artifact should become selected")
     }
 
-    private static func newArtifactIntentIgnoresNonPreferredSession() {
+    @Test static func newArtifactIntentIgnoresNonPreferredSession() {
         var state = ArtifactDisplayState()
         let viewed = artifact(path: "/tmp/viewed.html", label: "Viewed")
         let otherOld = artifact(path: "/tmp/other-old.html", label: "Other old")
@@ -345,7 +318,7 @@ struct ArtifactCoreTests {
         expect(update.selectedArtifactID == viewed.id, "non-viewed artifact should not change selection")
     }
 
-    private static func openIntentEmitsOncePerNewPath() {
+    @Test static func openIntentEmitsOncePerNewPath() {
         var state = ArtifactDisplayState()
         let old = artifact(path: "/tmp/old.html", label: "Old")
         let new = artifact(path: "/tmp/new.html", label: "New")
@@ -365,7 +338,7 @@ struct ArtifactCoreTests {
         expect(update.intent == .none, "same new path should not repeatedly open")
     }
 
-    private static func nonSessionScopesDoNotAutoOpenNewArtifacts() {
+    @Test static func nonSessionScopesDoNotAutoOpenNewArtifacts() {
         var state = ArtifactDisplayState()
         let old = artifact(path: "/tmp/old.html", label: "Old", sessionID: "qm-current", projectID: "repo-a")
         let new = artifact(path: "/tmp/new.html", label: "New", sessionID: "qm-peer", projectID: "repo-a")
@@ -385,7 +358,7 @@ struct ArtifactCoreTests {
         expect(update.artifacts == [new, old], "project scope should still show the updated list")
     }
 
-    private static func sessionChangeRecoversSelectionInTheNewSession() {
+    @Test static func sessionChangeRecoversSelectionInTheNewSession() {
         var state = ArtifactDisplayState()
         let old = artifact(path: "/tmp/old.html", label: "Old")
         let new = artifact(path: "/tmp/new.html", label: "New")
@@ -402,7 +375,7 @@ struct ArtifactCoreTests {
         expect(update.displayState == .viewing(new), "display state should be scoped to the new current session")
     }
 
-    private static func preferredSessionChangeRecoversSelectionInTheNewSession() {
+    @Test static func preferredSessionChangeRecoversSelectionInTheNewSession() {
         var state = ArtifactDisplayState()
         let first = artifact(path: "/tmp/first.html", label: "First")
         let second = artifact(path: "/tmp/second.html", label: "Second")
@@ -423,7 +396,7 @@ struct ArtifactCoreTests {
     /// The known-paths baseline is the viewed session's only: coming back to a session that gained artifacts while
     /// it wasn't viewed starts a new baseline instead of opening one, so a switch never opens the dock. A new artifact
     /// in the session being viewed still opens.
-    private static func sessionSwitchNeverOpensAnArtifact() {
+    @Test static func sessionSwitchNeverOpensAnArtifact() {
         var state = ArtifactDisplayState()
         let a = artifact(path: "/tmp/a.html", label: "A")
         let newA = artifact(path: "/tmp/new-a.html", label: "New A")
@@ -446,7 +419,7 @@ struct ArtifactCoreTests {
 
     /// The tab is app-wide, so auto-open works on both: the viewed session's new artifact opens on the All tab, and the
     /// Session tab doesn't open it a second time.
-    private static func newArtifactsOpenOnEveryTab() {
+    @Test static func newArtifactsOpenOnEveryTab() {
         var state = ArtifactDisplayState()
         let a = artifact(path: "/tmp/a.html", label: "A")
         let newA = artifact(path: "/tmp/new-a.html", label: "New A")
@@ -466,7 +439,7 @@ struct ArtifactCoreTests {
 
     /// No session (a detached terminal) keeps the open artifact for when one attaches, and the next session starts a
     /// new baseline, so attaching opens nothing.
-    private static func noSessionKeepsTheSelection() {
+    @Test static func noSessionKeepsTheSelection() {
         var state = ArtifactDisplayState()
         let a = artifact(path: "/tmp/a.html", label: "A")
         let newA = artifact(path: "/tmp/new-a.html", label: "New A")
@@ -483,7 +456,7 @@ struct ArtifactCoreTests {
 
     /// The viewer's open artifact stays across a session switch: it's shown while it exists anywhere, and the list
     /// (the Session tab) follows the new session. Without the viewer the cursor recovers inside the new list.
-    private static func viewerKeepsItsArtifactAcrossSessions() {
+    @Test static func viewerKeepsItsArtifactAcrossSessions() {
         var state = ArtifactDisplayState()
         let a1 = artifact(path: "/tmp/a1.html", label: "A1")
         let a2 = artifact(path: "/tmp/a2.html", label: "A2")
@@ -511,7 +484,7 @@ struct ArtifactCoreTests {
         expect(gone.displayState == .viewing(b1), "an open artifact that no longer exists anywhere should fall back to the list's")
     }
 
-    private static func listMovementWrapsSelection() {
+    @Test static func listMovementWrapsSelection() {
         let first = artifact(path: "/tmp/first.html", label: "First")
         let second = artifact(path: "/tmp/second.html", label: "Second")
         var selected = ArtifactDisplayState.recoveredSelection(current: nil, in: [first, second])
@@ -524,7 +497,7 @@ struct ArtifactCoreTests {
         expect(selected == second.id, "selection should wrap before start")
     }
 
-    private static func scopeMovementWrapsSelection() {
+    @Test static func scopeMovementWrapsSelection() {
         var scope = ArtifactDisplayState.movedScope(current: .session, delta: 1)
         expect(scope == .all, "scope should move right from session to all")
         scope = ArtifactDisplayState.movedScope(current: scope, delta: 1)
@@ -534,7 +507,7 @@ struct ArtifactCoreTests {
         expect(ArtifactDisplayState.movedScope(current: .project, delta: 1) == .project, "hidden project scope should not move")
     }
 
-    private static func artifactFilterMatchesLabelPathSessionAndProject() {
+    @Test static func artifactFilterMatchesLabelPathSessionAndProject() {
         let plan = artifact(path: "/tmp/plan.html", label: "Plan", sessionID: "qm-alpha", projectID: "repo-a")
         let report = artifact(path: "/tmp/report.md", kind: "markdown", label: "Report", sessionID: "qm-beta", projectID: "repo-b")
         let screenshot = artifact(path: "/tmp/screenshot.png", kind: "image", label: "Shot", sessionID: "qm-gamma", projectID: "repo-c")
@@ -585,7 +558,7 @@ struct ArtifactCoreTests {
         )
     }
 
-    private static func navigationPolicyAllowsOnlyFilesAndUserActivatedExternalLinks() {
+    @Test static func navigationPolicyAllowsOnlyFilesAndUserActivatedExternalLinks() {
         let fileURL = URL(fileURLWithPath: "/tmp/plan.html")
         let httpURL = URL(string: "http://example.com/plan")!
         let httpsURL = URL(string: "https://example.com/plan")!
@@ -659,16 +632,5 @@ struct ArtifactCoreTests {
 
     private static func decode<T: Decodable>(_ type: T.Type, _ raw: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(raw.utf8))
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("ArtifactCoreTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

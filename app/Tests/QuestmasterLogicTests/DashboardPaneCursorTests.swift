@@ -1,31 +1,12 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// The detail pane's keyboard cursor (`DashboardPaneStops`, `DashboardNavigator.paneCursor`): its stops from a real pane, j/k and `gg`/`G`, Return on each
 /// kind of stop, the Log's page keys from any stop, the reset when the pane shows another session, and the width an open artifact gives the right column.
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
+@MainActor
 struct DashboardPaneCursorTests {
-    static func run() {
-        theStopsRunTopToBottomAsThePaneDrawsThem()
-        aPaneWithNothingListedHasTheFieldOnly()
-        jAndKWalkTheStopsAndWrapLikeTheList()
-        ggAndGJumpToTheFirstAndLastStop()
-        theCursorAsksThePaneToScrollItsStopIntoView()
-        returnActsOnEachKindOfStop()
-        oYAndShiftYActOnThePullRequestAndArtifactStops()
-        oYAndShiftYNeedThePaneAndItsCursorOnAnItem()
-        theLogTakesThePageKeysWhereverTheCursorIs()
-        theListScrollsTheLogWithThePageKeys()
-        aAndPPutTheKeysOnTheShownSessionsSections()
-        aAndPDoNothingWithoutStopsOrAPane()
-        escReturnsTheKeysFromThePaneToTheListAndShiftCommandLDoesNotEnterIt()
-        theCursorGoesToTheFirstStopForAnotherSession()
-        theCursorKeepsItsStopOrItsPlaceThroughARebuild()
-        theFieldIsTheCursorWhenTheKeysCameFromThePane()
-        theCursorLookIsTheListsOutlineAndHidesWithTheKeys()
-        anOpenArtifactWidensTheColumnToAShareOfThePage()
-        theWidthMotionKeepsTheLargerRoomWhileItRuns()
-    }
-
     private static let tokyo: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
@@ -38,7 +19,7 @@ struct DashboardPaneCursorTests {
 
     private static let enter = key(nil, keyCode: 36)
 
-    private static func pr(_ number: Int, session: String) -> PullRequestRow {
+    private static func pr(_ number: Int, session: String) throws -> PullRequestRow {
         let object: [String: Any] = [
             "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
             "watchers": [["session_id": session, "added_at": "2026-12-01T10:00:00Z"]],
@@ -47,7 +28,7 @@ struct DashboardPaneCursorTests {
                 "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "none",
             ] as [String: Any],
         ]
-        return try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
+        return try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
     private static func artifact(_ id: String, _ day: Int) -> ArtifactReference {
@@ -56,7 +37,7 @@ struct DashboardPaneCursorTests {
     }
 
     /// A page of one master with a worker; the master holds `artifacts` artifacts and two pull requests (one its own, one its worker's).
-    private static func store(artifacts: Int, pulls: Bool = true) -> DashboardStore {
+    private static func store(artifacts: Int, pulls: Bool = true) throws -> DashboardStore {
         let store = DashboardStore(calendar: tokyo)
         let list = (0..<artifacts).map { artifact("a\($0)", $0 + 1) }
         var master = TrackerSession(id: "m", title: "m", repoName: "A", agent: "claude", role: "master", artifacts: list)
@@ -64,7 +45,7 @@ struct DashboardPaneCursorTests {
         let worker = TrackerSession(id: "w1", title: "w1", repoName: "A", agent: "codex", role: "worker", state: "working", parentID: "m")
         let requests = store.sync(repos: [TrackerRepo(id: "a", name: "A", sessions: [master, worker])], isVisible: true)
         if pulls, let request = requests.pullRequests.first {
-            _ = store.apply([pr(1, session: "m"), pr(2, session: "w1")], for: request)
+            _ = try store.apply([pr(1, session: "m"), pr(2, session: "w1")], for: request)
             store.flushPendingRebuild()
         }
         return store
@@ -74,8 +55,8 @@ struct DashboardPaneCursorTests {
         store.navigator.focus(.detail)
     }
 
-    private static func theStopsRunTopToBottomAsThePaneDrawsThem() {
-        let ten = store(artifacts: 7)
+    @Test static func theStopsRunTopToBottomAsThePaneDrawsThem() throws {
+        let ten = try store(artifacts: 7)
         let stops = ten.pane.map(DashboardPaneStops.make(pane:))?.stops ?? []
         // Seven artifacts: the section draws the newest five, with a +N in its header.
         let expected: [DashboardPaneStop] = [
@@ -83,19 +64,19 @@ struct DashboardPaneCursorTests {
             .artifact("a6"), .artifact("a5"), .artifact("a4"), .artifact("a3"), .artifact("a2"), .compose,
         ]
         expect(stops == expected, "pull requests, the +N, the five artifact rows, the field (the Log is no stop): got \(stops)")
-        let five = store(artifacts: 5).pane.map(DashboardPaneStops.make(pane:))?.stops ?? []
+        let five = try store(artifacts: 5).pane.map(DashboardPaneStops.make(pane:))?.stops ?? []
         expect(!five.contains(.moreArtifacts) && five.count == 2 + 5 + 1, "five artifacts have no +N, got \(five)")
         expect(ten.pane.map(DashboardPaneStops.make(pane:))?.urls["github.com/owner/repo#1"]?.absoluteString == "https://github.com/owner/repo/pull/1", "a pull request's stop knows its page")
     }
 
-    private static func aPaneWithNothingListedHasTheFieldOnly() {
-        let bare = store(artifacts: 0, pulls: false)
+    @Test static func aPaneWithNothingListedHasTheFieldOnly() throws {
+        let bare = try store(artifacts: 0, pulls: false)
         expect(bare.pane.map(DashboardPaneStops.make(pane:))?.stops == [.compose], "no pull requests and no artifacts: the field alone, the Log is no stop")
         expect(bare.navigator.paneCursor == .compose, "the cursor starts on the first stop, the field")
     }
 
-    private static func jAndKWalkTheStopsAndWrapLikeTheList() {
-        let s = store(artifacts: 7)
+    @Test static func jAndKWalkTheStopsAndWrapLikeTheList() throws {
+        let s = try store(artifacts: 7)
         let nav = s.navigator
         toPane(s)
         expect(nav.area == .detail && nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "the cursor opens on the first pull request, got \(String(describing: nav.paneCursor)) in \(nav.area)")
@@ -118,8 +99,8 @@ struct DashboardPaneCursorTests {
         expect(nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "the arrows are j and k")
     }
 
-    private static func ggAndGJumpToTheFirstAndLastStop() {
-        let s = store(artifacts: 2)
+    @Test static func ggAndGJumpToTheFirstAndLastStop() throws {
+        let s = try store(artifacts: 2)
         let nav = s.navigator
         toPane(s)
         _ = nav.handle(key("G"))
@@ -129,8 +110,8 @@ struct DashboardPaneCursorTests {
         expect(nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "gg to the first")
     }
 
-    private static func theCursorAsksThePaneToScrollItsStopIntoView() {
-        let s = store(artifacts: 2)
+    @Test static func theCursorAsksThePaneToScrollItsStopIntoView() throws {
+        let s = try store(artifacts: 2)
         let nav = s.navigator
         toPane(s)
         _ = nav.handle(key("j"))
@@ -145,8 +126,8 @@ struct DashboardPaneCursorTests {
         expect(nav.paneScroll?.step == .top, "the first stop scrolls to the top, so its section header shows")
     }
 
-    private static func returnActsOnEachKindOfStop() {
-        let s = store(artifacts: 7)
+    @Test static func returnActsOnEachKindOfStop() throws {
+        let s = try store(artifacts: 7)
         let nav = s.navigator
         toPane(s)
         expect(nav.handle(enter) == .openPullRequest(URL(string: "https://github.com/owner/repo/pull/1")!), "Return on a pull request opens its page, as a click does")
@@ -172,8 +153,8 @@ struct DashboardPaneCursorTests {
         expect(nav.paneCursor == .artifact("a2"), "k from the field lands on the last artifact: no stop for the Log between them")
     }
 
-    private static func oYAndShiftYActOnThePullRequestAndArtifactStops() {
-        let s = store(artifacts: 7)
+    @Test static func oYAndShiftYActOnThePullRequestAndArtifactStops() throws {
+        let s = try store(artifacts: 7)
         let nav = s.navigator
         toPane(s)
         let page = URL(string: "https://github.com/owner/repo/pull/1")!
@@ -202,8 +183,8 @@ struct DashboardPaneCursorTests {
         expect(nav.handle(o) == .none && nav.handle(y) == .none && nav.handle(shiftY) == .none, "the message field takes none of the three")
     }
 
-    private static func oYAndShiftYNeedThePaneAndItsCursorOnAnItem() {
-        let s = store(artifacts: 2)
+    @Test static func oYAndShiftYNeedThePaneAndItsCursorOnAnItem() throws {
+        let s = try store(artifacts: 2)
         let nav = s.navigator
         // On the sessions list y is the session ID and d deletes: the pane's keys are not the list's.
         expect(nav.area == .sessions, "the list has the keys")
@@ -225,8 +206,8 @@ struct DashboardPaneCursorTests {
         expect(bare.handle(key("y", keyCode: 16)) == .copyPullRequest("k#1"), "y still copies the ID")
     }
 
-    private static func theLogTakesThePageKeysWhereverTheCursorIs() {
-        let s = store(artifacts: 0, pulls: false)
+    @Test static func theLogTakesThePageKeysWhereverTheCursorIs() throws {
+        let s = try store(artifacts: 0, pulls: false)
         let nav = s.navigator
         toPane(s)
         expect(nav.paneCursor == .compose, "the field is the only stop here")
@@ -236,7 +217,7 @@ struct DashboardPaneCursorTests {
         expect(nav.logScroll?.step == .pages(-0.5), "Ctrl-U half a page up")
         _ = nav.handle(key("d", [.control]))
         expect(nav.logScroll?.step == .pages(0.5), "Ctrl-D half a page down")
-        let withStops = store(artifacts: 2)
+        let withStops = try store(artifacts: 2)
         toPane(withStops)
         let onRow = withStops.navigator
         expect(onRow.paneCursor == .pullRequest("github.com/owner/repo#1"), "the cursor is on a pull request")
@@ -248,8 +229,8 @@ struct DashboardPaneCursorTests {
     }
 
     /// Decided 2026-12-16 (qst-1797393295): Ctrl-D/U and Ctrl-F/B scroll the pane's Log while the list has the keys; `d` alone stays delete.
-    private static func theListScrollsTheLogWithThePageKeys() {
-        let s = store(artifacts: 2)
+    @Test static func theListScrollsTheLogWithThePageKeys() throws {
+        let s = try store(artifacts: 2)
         let nav = s.navigator
         expect(nav.area == .sessions, "the list has the keys")
         let moved = nav.paneCursor
@@ -269,8 +250,8 @@ struct DashboardPaneCursorTests {
     }
 
     /// Decided 2026-12-16: `a` and `p` put the keys in the pane on the first stop of the shown session's Artifacts or Pull Requests section.
-    private static func aAndPPutTheKeysOnTheShownSessionsSections() {
-        let s = store(artifacts: 7)
+    @Test static func aAndPPutTheKeysOnTheShownSessionsSections() throws {
+        let s = try store(artifacts: 7)
         let nav = s.navigator
         expect(nav.area == .sessions && nav.shownID == "m", "the list has the keys, the pane shows the master")
         expect(nav.handle(key("a")) == .none && nav.area == .detail && nav.paneCursor == .moreArtifacts, "`a` from the list: the keys in the pane, on the Artifacts section's first stop (the +N when it has one)")
@@ -286,31 +267,31 @@ struct DashboardPaneCursorTests {
         expect(nav.cursorID == "m" && nav.shownID == "w1", "the premise: the cursor is on the master, the pane shows the worker")
         expect(nav.handle(key("p")) == .none && nav.area == .detail && nav.paneCursor == .pullRequest("github.com/owner/repo#2") && nav.cursorID == "m" && nav.shownID == "w1", "`p` acts on the shown session (the worker's pull request), not the cursor's")
         nav.moveArea(.left)
-        let five = store(artifacts: 5).navigator
+        let five = try store(artifacts: 5).navigator
         expect(five.handle(key("a")) == .none && five.paneCursor == .artifact("a4"), "with no +N the first stop is the first artifact row")
         // Letters with a modifier are not the page's keys.
-        let modified = store(artifacts: 2).navigator
+        let modified = try store(artifacts: 2).navigator
         _ = modified.handle(key("a", [.control]))
         _ = modified.handle(key("p", [.command]))
         expect(modified.area == .sessions, "⌃a and ⌘p do not move the keys")
         // Keys sit in the pane, so Return acts on the stop it landed on.
-        let open = store(artifacts: 2)
+        let open = try store(artifacts: 2)
         _ = open.navigator.handle(key("a"))
         expect(open.navigator.handle(enter) == .none && open.navigator.column.viewerArtifactID == "a1", "Return on the landed stop acts as on any stop")
     }
 
-    private static func aAndPDoNothingWithoutStopsOrAPane() {
-        let noArtifacts = store(artifacts: 0)
+    @Test static func aAndPDoNothingWithoutStopsOrAPane() throws {
+        let noArtifacts = try store(artifacts: 0)
         let nav = noArtifacts.navigator
         expect(nav.handle(key("a")) == .none && nav.area == .sessions, "`a` with no artifacts does nothing: the keys stay on the list")
         expect(nav.handle(key("p")) == .none && nav.area == .detail && nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "`p` with pull requests puts them in the pane")
         let before = nav.paneCursor
         _ = nav.handle(key("a"))
         expect(nav.paneCursor == before && nav.area == .detail, "in the pane `a` with no artifacts moves nothing")
-        let noPulls = store(artifacts: 2, pulls: false)
+        let noPulls = try store(artifacts: 2, pulls: false)
         expect(noPulls.navigator.handle(key("p")) == .none && noPulls.navigator.area == .sessions, "`p` with no pull requests does nothing")
         expect(noPulls.navigator.handle(key("a")) == .none && noPulls.navigator.area == .detail, "and `a` still works there")
-        let artifactsPanel = store(artifacts: 2)
+        let artifactsPanel = try store(artifacts: 2)
         artifactsPanel.navigator.toggleArtifacts()
         expect(artifactsPanel.navigator.handle(key("a")) == .none && artifactsPanel.navigator.area == .sessions, "the pane is not showing: `a` does nothing")
         artifactsPanel.navigator.toggleColumn()
@@ -323,8 +304,8 @@ struct DashboardPaneCursorTests {
     }
 
     /// Decided 2026-12-16: the pane takes the keys through `i`, `a` or `p` only; Esc in it goes back to the list, and the list's Esc leaves the page.
-    private static func escReturnsTheKeysFromThePaneToTheListAndShiftCommandLDoesNotEnterIt() {
-        let s = store(artifacts: 2)
+    @Test static func escReturnsTheKeysFromThePaneToTheListAndShiftCommandLDoesNotEnterIt() throws {
+        let s = try store(artifacts: 2)
         let nav = s.navigator
         nav.moveArea(.right)
         expect(nav.area == .sessions, "⇧⌘L from the list does not enter the pane")
@@ -343,8 +324,8 @@ struct DashboardPaneCursorTests {
         expect(nav.composeKey(esc) == .leave && nav.area == .sessions, "and Esc in the field goes back to where it came from")
     }
 
-    private static func theCursorGoesToTheFirstStopForAnotherSession() {
-        let s = store(artifacts: 2)
+    @Test static func theCursorGoesToTheFirstStopForAnotherSession() throws {
+        let s = try store(artifacts: 2)
         let nav = s.navigator
         toPane(s)
         _ = nav.handle(key("G"))
@@ -356,7 +337,7 @@ struct DashboardPaneCursorTests {
         expect(nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "and so does going back")
     }
 
-    private static func theCursorKeepsItsStopOrItsPlaceThroughARebuild() {
+    @Test static func theCursorKeepsItsStopOrItsPlaceThroughARebuild() {
         let nav = DashboardNavigator()
         func stops(_ list: [DashboardPaneStop]) -> DashboardPaneStops { DashboardPaneStops(stops: list, urls: [:]) }
         nav.update(rows: [DashboardNavRow(id: "m", isMaster: true, groupID: "m")], attachedSessionID: nil)
@@ -376,8 +357,8 @@ struct DashboardPaneCursorTests {
         expect(nav.paneCursor == nil && nav.handle(key("j")) == .none, "a page with no pane has no cursor")
     }
 
-    private static func theFieldIsTheCursorWhenTheKeysCameFromThePane() {
-        let s = store(artifacts: 0)
+    @Test static func theFieldIsTheCursorWhenTheKeysCameFromThePane() throws {
+        let s = try store(artifacts: 0)
         let nav = s.navigator
         expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose && nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "`i` from the list leaves the pane's cursor where it was")
         nav.leaveCompose()
@@ -385,16 +366,16 @@ struct DashboardPaneCursorTests {
         expect(nav.handle(key("i")) == .focusCompose && nav.paneCursor == .compose, "`i` in the pane puts the cursor on the field the keys went into")
     }
 
-    private static func theCursorLookIsTheListsOutlineAndHidesWithTheKeys() {
+    @Test static func theCursorLookIsTheListsOutlineAndHidesWithTheKeys() throws {
         expect(DashboardLook.paneItem(isCursor: true, areaFocused: true) == .hovered, "the cursor is the list's cursor outline: the 1pt line, no fill")
         expect(DashboardLook.paneItem(isCursor: true, areaFocused: false) == .rest, "it hides while the pane lacks the keys")
         expect(DashboardLook.paneItem(isCursor: false, areaFocused: true) == .rest, "other stops rest")
         expect(DashboardLook.paneItem(isCursor: false, areaFocused: true).underPointer(true) == .hovered, "and hover stays its own, the same outline")
-        let row = PullRequestDisplayRow.make(from: [pr(1, session: "m")], selectedSessionID: nil, sessions: [])[0]
+        let row = try PullRequestDisplayRow.make(from: [pr(1, session: "m")], selectedSessionID: nil, sessions: []).at(0)
         expect(row.look(base: .hovered) == .hovered && row.look(base: .rest) == .rest, "a pull request row takes the base look it is given")
     }
 
-    private static func anOpenArtifactWidensTheColumnToAShareOfThePage() {
+    @Test static func anOpenArtifactWidensTheColumnToAShareOfThePage() {
         typealias G = DashboardPageGeometry
         expect(G.columnWidth(viewerOpen: false, pageWidth: 1962) == 640 && G.columnWidth(viewerOpen: false, pageWidth: 2560) == 640, "with no artifact open the column is the pane's 640")
         expect(G.columnWidth(viewerOpen: true, pageWidth: 2560) == 1152, "an open artifact: 45% of a 2560 page, 1152")
@@ -418,7 +399,7 @@ struct DashboardPaneCursorTests {
         }
     }
 
-    private static func theWidthMotionKeepsTheLargerRoomWhileItRuns() {
+    @Test static func theWidthMotionKeepsTheLargerRoomWhileItRuns() {
         var motion = DashboardColumnWidthMotion(width: 640)
         expect(motion.request(width: 862, animated: true, reduceMotion: false) == .animate, "an artifact opening animates")
         expect(motion.layoutWidth == 862 && motion.isRunning && motion.target == 862, "the list takes the wider room at the start, under the growing column")
@@ -436,12 +417,5 @@ struct DashboardPaneCursorTests {
         motion.finished()
         motion.finished()
         expect(motion.layoutWidth == 640, "the room goes back at the end of a narrowing")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardPaneCursorTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

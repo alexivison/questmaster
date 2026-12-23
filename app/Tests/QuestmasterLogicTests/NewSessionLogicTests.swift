@@ -1,45 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct NewSessionLogicTests {
-    static func run() {
-        focusMovesThroughFieldsWithControlJAndK()
-        focusCycleWrapsThroughFields()
-        defaultAgentListMatchesSupportedHarnesses()
-        enabledAgentListPreservesFilteredCatalogueOrder()
-        emptyAndFailedAgentAvailabilityDoNotFallBack()
-        modelFieldStartsEmptyAndTakesSettingsDefault()
-        typedModelSurvivesLaterResolves()
-        modelSuggestionsMatchWhatIsTyped()
-        modelSearchMatchesAbbreviatedProviderAndVersion()
-        acceptingAModelSuggestionPutsTheDropdownAway()
-        browsingReachesEveryModel()
-        modelRefreshKeyIsTheModelFieldsOwn()
-        modelSearchStartsOnAKeyAndEndsOnEscOrLeaving()
-        agentChangeDropsAnotherHarnessModel()
-        setModelOptionsDropsWhitespaceOnlyIDs()
-        cyclingASingleAgentListDoesNotResetModelOptions()
-        effortSelectStartsUnconfiguredAndTakesResolvedOptions()
-        effortSegmentIsInertWithoutLevels()
-        segmentKeysCycleOnlyWhereAnECannotBeTyped()
-        submittingNeedsOnlyAPath()
-        suggestionListHighlightsWrapsAndDismisses()
-        agentChangeDropsTheResolvedEffortList()
-        selectorsCycleOnlyOnSelectableFields()
-        selectShortcutsCycleOnlyOnSelectableFields()
-        defaultColorSelectIncludesNone()
-        initialColorUsesTheSameColorCycle()
-        colorSelectCyclesDirectly()
-        promptKeepsTabAndOtherFieldsTakeReturnAsSubmit()
-        promptReturnKeyCreatesUnlessShiftIsHeld()
-        submitPayloadTrimsFieldsAndRequiresPath()
-        resolvedColorForSaveKeepsRealColorSelections()
-        resolvedColorForSavePreservesUntouchedInitialColor()
-        resolvedColorForSaveReturnsNoneWhenActivelyClearedThisSession()
-        print("NewSessionLogicTests: all tests passed")
-    }
-
-    private static func focusMovesThroughFieldsWithControlJAndK() {
+    @Test static func focusMovesThroughFieldsWithControlJAndK() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         expect(model.focusedField == .path, "initial focus should be path")
         model.setEffortOptions(["low", "high"])
@@ -57,7 +21,7 @@ struct NewSessionLogicTests {
         expect(NewSessionField.formOrder == [.path, .title, .agent, .model, .prompt], "the visible inputs, top to bottom")
     }
 
-    private static func focusCycleWrapsThroughFields() {
+    @Test static func focusCycleWrapsThroughFields() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         model.moveFocus(-1)
         expect(model.focusedField == .prompt, "control-k from path should wrap to prompt")
@@ -66,14 +30,14 @@ struct NewSessionLogicTests {
         expect(!NewSessionField.formOrder.contains(.color), "New Session's fields should not include a colour")
     }
 
-    private static func defaultAgentListMatchesSupportedHarnesses() {
+    @Test static func defaultAgentListMatchesSupportedHarnesses() {
         expect(
             NewSessionFormModel.defaultAgents == ["claude", "codex", "pi"],
             "default agent order mismatch: \(NewSessionFormModel.defaultAgents)"
         )
     }
 
-    private static func enabledAgentListPreservesFilteredCatalogueOrder() {
+    @Test static func enabledAgentListPreservesFilteredCatalogueOrder() {
         let availability = AgentAvailability(agents: [
             .init(name: "claude", enabled: false),
             .init(name: "codex", enabled: true),
@@ -93,7 +57,7 @@ struct NewSessionLogicTests {
         expect(model.canSubmit, "an enabled agent and a path should allow submission")
     }
 
-    private static func emptyAndFailedAgentAvailabilityDoNotFallBack() {
+    @Test static func emptyAndFailedAgentAvailabilityDoNotFallBack() {
         var model = NewSessionFormModel(
             initialPath: "/tmp/project",
             agents: [],
@@ -117,7 +81,7 @@ struct NewSessionLogicTests {
     // Options are never declared in the app — they come entirely from the
     // backend, so a newly released model needs no app change. The field is
     // free text: model ids are never validated.
-    private static func modelFieldStartsEmptyAndTakesSettingsDefault() {
+    @Test static func modelFieldStartsEmptyAndTakesSettingsDefault() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         expect(model.modelOptions.isEmpty, "the field should start with no suggestions at all")
         expect(model.selectedModel.isEmpty, "an untouched field should send no model override")
@@ -134,7 +98,7 @@ struct NewSessionLogicTests {
         expect(model.submitPayload()?.model == "", "a blank field should send no override")
     }
 
-    private static func typedModelSurvivesLaterResolves() {
+    @Test static func typedModelSurvivesLaterResolves() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         model.setModelOptions([SessionModelOption(id: "sonnet", label: "sonnet")], defaultModel: "sonnet")
         model.typeModel("opus")
@@ -144,7 +108,7 @@ struct NewSessionLogicTests {
         expect(model.selectedModel == "opus", "a failed resolve must not clear what the user typed")
     }
 
-    private static func modelSuggestionsMatchWhatIsTyped() {
+    @Test static func modelSuggestionsMatchWhatIsTyped() {
         var model = NewSessionFormModel(initialPath: "/tmp/project", initialFocus: .model)
         let ids = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "opus", "sonnet", "haiku"]
         model.setModelOptions(ids.map { SessionModelOption(id: $0, label: $0) }, defaultModel: "opus")
@@ -169,7 +133,7 @@ struct NewSessionLogicTests {
         expect(model.modelSuggestions.last?.id == ids.last && model.visibleModelHighlightIndex == NewSessionFormModel.maxModelSuggestions - 1, "the visible rows should follow the highlight")
     }
 
-    private static func modelSearchMatchesAbbreviatedProviderAndVersion() {
+    @Test static func modelSearchMatchesAbbreviatedProviderAndVersion() {
         var model = NewSessionFormModel(initialPath: "/tmp/example-app", initialFocus: .model)
         let id = "anthropic/claude-opus-5.5"
         model.setModelOptions([SessionModelOption(id: id, label: "Claude Opus")], defaultModel: "")
@@ -181,7 +145,7 @@ struct NewSessionLogicTests {
         expect(model.submitPayload()?.model == id, "launching must use the full model ID")
     }
 
-    private static func browsingReachesEveryModel() {
+    @Test static func browsingReachesEveryModel() {
         var model = NewSessionFormModel(initialPath: "/tmp/project", initialFocus: .model)
         let ids = (1...8).map { "model-\($0)" }
         model.setModelOptions(ids.map { SessionModelOption(id: $0, label: $0) }, defaultModel: "model-1")
@@ -195,7 +159,7 @@ struct NewSessionLogicTests {
         expect(model.acceptHighlightedModel() && model.selectedModel == "model-7", "a model past the first five should be pickable")
     }
 
-    private static func modelRefreshKeyIsTheModelFieldsOwn() {
+    @Test static func modelRefreshKeyIsTheModelFieldsOwn() {
         func refreshes(control: Bool = true, option: Bool = false, _ field: NewSessionField) -> Bool {
             var modifiers: Set<Keymap.Modifier> = []
             if control { modifiers.insert(.control) }
@@ -210,7 +174,7 @@ struct NewSessionLogicTests {
         expect(Keymap.chords(for: .refreshModels) == [.code(15, [.control])], "⌃r is the r key with control")
     }
 
-    private static func acceptingAModelSuggestionPutsTheDropdownAway() {
+    @Test static func acceptingAModelSuggestionPutsTheDropdownAway() {
         var model = NewSessionFormModel(initialPath: "/tmp/project", initialFocus: .model)
         model.setModelOptions([SessionModelOption(id: "claude-opus-5-5", label: "claude-opus-5-5")])
         expect(model.modelMode == .select && !model.showsModelSuggestions, "the field should start in SELECT, with no list")
@@ -228,7 +192,7 @@ struct NewSessionLogicTests {
         expect(!model.showsModelSuggestions, "the dropdown can be put away")
     }
 
-    private static func modelSearchStartsOnAKeyAndEndsOnEscOrLeaving() {
+    @Test static func modelSearchStartsOnAKeyAndEndsOnEscOrLeaving() {
         var model = NewSessionFormModel(initialPath: "/tmp/project", initialFocus: .model)
         model.setModelOptions([], defaultModel: "sonnet")
         model.startModelSearch(.seed("x"))
@@ -244,7 +208,7 @@ struct NewSessionLogicTests {
         expect(model.modelMode == .select && model.selectedModel == "my-model", "leaving the field should end the search and keep what was typed")
     }
 
-    private static func agentChangeDropsAnotherHarnessModel() {
+    @Test static func agentChangeDropsAnotherHarnessModel() {
         var model = NewSessionFormModel(
             initialPath: "/tmp/project",
             agents: ["claude", "codex"]
@@ -267,7 +231,7 @@ struct NewSessionLogicTests {
     // while MutationRequests.start's trimming silently sends no override at
     // submit time — setModelOptions must drop it rather than offer a
     // selection that lies about what actually launches.
-    private static func setModelOptionsDropsWhitespaceOnlyIDs() {
+    @Test static func setModelOptionsDropsWhitespaceOnlyIDs() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         model.setModelOptions(
             [
@@ -283,7 +247,7 @@ struct NewSessionLogicTests {
     // cycleSelection's .agent case must mirror setRole's "only reset on an
     // actual change" guard: with a single agent, cycling can't change the
     // selection, so an already-resolved model list must survive it.
-    private static func cyclingASingleAgentListDoesNotResetModelOptions() {
+    @Test static func cyclingASingleAgentListDoesNotResetModelOptions() {
         var model = NewSessionFormModel(
             initialPath: "/tmp/project",
             agents: ["claude"]
@@ -302,7 +266,7 @@ struct NewSessionLogicTests {
     // no row of its own — cycleReasoningEffort() is bound to `e` while the
     // Model field is focused — so it is exercised directly rather than
     // through focus + left/right.
-    private static func effortSelectStartsUnconfiguredAndTakesResolvedOptions() {
+    @Test static func effortSelectStartsUnconfiguredAndTakesResolvedOptions() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         expect(model.effortOptions.isEmpty, "the picker should start with no options at all")
         expect(model.selectedEffortOption == nil, "nothing should be selected before anything resolves")
@@ -326,7 +290,7 @@ struct NewSessionLogicTests {
     // Valid effort levels
     // are per harness (and per model, for Codex), so a stale
     // resolved list must not survive an agent or role change.
-    private static func agentChangeDropsTheResolvedEffortList() {
+    @Test static func agentChangeDropsTheResolvedEffortList() {
         var model = NewSessionFormModel(
             initialPath: "/tmp/project",
             agents: ["claude", "codex"]
@@ -347,7 +311,7 @@ struct NewSessionLogicTests {
 
     }
 
-    private static func effortSegmentIsInertWithoutLevels() {
+    @Test static func effortSegmentIsInertWithoutLevels() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         model.setEffortOptions([], defaultLevel: "xhigh")
         expect(!model.hasEffortLevels, "a model without levels has none")
@@ -364,7 +328,7 @@ struct NewSessionLogicTests {
         expect(model.effortLabel == NewSessionFormModel.defaultEffortLabel, "cycling should reach default, the harness's own level")
     }
 
-    private static func segmentKeysCycleOnlyWhereAnECannotBeTyped() {
+    @Test static func segmentKeysCycleOnlyWhereAnECannotBeTyped() {
         func cycles(_ characters: String, control: Bool = false, option: Bool = false, _ mode: PickerFieldMode = .select) -> Bool {
             var modifiers: Set<Keymap.Modifier> = []
             if control { modifiers.insert(.control) }
@@ -379,7 +343,7 @@ struct NewSessionLogicTests {
         expect(Keymap.chords(for: .cycleSegment).contains(.code(14, [.control])), "⌃e is the e key with control")
     }
 
-    private static func submittingNeedsOnlyAPath() {
+    @Test static func submittingNeedsOnlyAPath() {
         var model = NewSessionFormModel(initialPath: "")
         expect(!model.canSubmit, "Summon should wait for a path")
         model.path = "  "
@@ -390,7 +354,7 @@ struct NewSessionLogicTests {
         expect(!model.canSubmit, "Summon should be off while submitting")
     }
 
-    private static func suggestionListHighlightsWrapsAndDismisses() {
+    @Test static func suggestionListHighlightsWrapsAndDismisses() {
         var list = SuggestionList()
         expect(!list.isVisible && list.highlighted == nil, "an empty list shows nothing")
         list.show(["/a", "/b"])
@@ -403,7 +367,7 @@ struct NewSessionLogicTests {
         expect(list.isVisible && list.highlighted == "/c", "new rows show again")
     }
 
-    private static func selectorsCycleOnlyOnSelectableFields() {
+    @Test static func selectorsCycleOnlyOnSelectableFields() {
         var model = NewSessionFormModel(
             initialPath: "/tmp/project",
             agents: ["claude", "codex"],
@@ -427,7 +391,7 @@ struct NewSessionLogicTests {
 
     }
 
-    private static func selectShortcutsCycleOnlyOnSelectableFields() {
+    @Test static func selectShortcutsCycleOnlyOnSelectableFields() {
         var model = NewSessionFormModel(
             initialPath: "/tmp/project",
             agents: ["claude", "codex"],
@@ -455,7 +419,7 @@ struct NewSessionLogicTests {
         expect(model.selectedAgent == "claude", "prompt shortcut should not cycle agent")
     }
 
-    private static func defaultColorSelectIncludesNone() {
+    @Test static func defaultColorSelectIncludesNone() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         expect(model.selectedColor == NewSessionFormModel.noColor, "default color should be no color")
         expect(model.selectedColorLabel == "none", "no-color label should render as none")
@@ -470,7 +434,7 @@ struct NewSessionLogicTests {
         expect(model.selectedColor == NewSessionFormModel.noColor, "left from blue should return to no color")
     }
 
-    private static func initialColorUsesTheSameColorCycle() {
+    @Test static func initialColorUsesTheSameColorCycle() {
         var model = NewSessionFormModel(
             initialPath: "/tmp/project",
             initialColor: "green"
@@ -484,7 +448,7 @@ struct NewSessionLogicTests {
         expect(model.selectedColor == "green", "left should return to the initial color")
     }
 
-    private static func colorSelectCyclesDirectly() {
+    @Test static func colorSelectCyclesDirectly() {
         var model = NewSessionFormModel(
             initialPath: "/tmp/project",
             colors: ["blue", "green", "violet"]
@@ -501,7 +465,7 @@ struct NewSessionLogicTests {
         expect(model.selectedColor == "green", "focus change should preserve selected color")
     }
 
-    private static func promptKeepsTabAndOtherFieldsTakeReturnAsSubmit() {
+    @Test static func promptKeepsTabAndOtherFieldsTakeReturnAsSubmit() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         model.focusedField = .title
         expect(model.modalFocus == .line, "a title is a line: Return submits")
@@ -511,12 +475,12 @@ struct NewSessionLogicTests {
         expect(model.modalFocus == .select, "the agent is a select")
     }
 
-    private static func promptReturnKeyCreatesUnlessShiftIsHeld() {
+    @Test static func promptReturnKeyCreatesUnlessShiftIsHeld() {
         expect(NewSessionPromptReturnAction.forReturn(shiftHeld: false) == .create, "return should create from prompt")
         expect(NewSessionPromptReturnAction.forReturn(shiftHeld: true) == .newline, "shift-return should insert prompt newline")
     }
 
-    private static func submitPayloadTrimsFieldsAndRequiresPath() {
+    @Test static func submitPayloadTrimsFieldsAndRequiresPath() {
         var model = NewSessionFormModel(initialPath: " /tmp/project ")
         model.title = "  "
         model.prompt = "  hello\n "
@@ -531,7 +495,7 @@ struct NewSessionLogicTests {
         expect(model.errorMessage == "path is required", "blank path error mismatch")
     }
 
-    private static func resolvedColorForSaveKeepsRealColorSelections() {
+    @Test static func resolvedColorForSaveKeepsRealColorSelections() {
         expect(
             NewSessionFormModel.resolvedColorForSave(
                 selectedColor: "violet",
@@ -552,7 +516,7 @@ struct NewSessionLogicTests {
         )
     }
 
-    private static func resolvedColorForSavePreservesUntouchedInitialColor() {
+    @Test static func resolvedColorForSavePreservesUntouchedInitialColor() {
         expect(
             NewSessionFormModel.resolvedColorForSave(
                 selectedColor: "",
@@ -582,7 +546,7 @@ struct NewSessionLogicTests {
         )
     }
 
-    private static func resolvedColorForSaveReturnsNoneWhenActivelyClearedThisSession() {
+    @Test static func resolvedColorForSaveReturnsNoneWhenActivelyClearedThisSession() {
         expect(
             NewSessionFormModel.resolvedColorForSave(
                 selectedColor: "",
@@ -592,12 +556,5 @@ struct NewSessionLogicTests {
             ) == "none",
             "navigating to the no-color entry from a different starting index should become literal none"
         )
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("NewSessionLogicTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

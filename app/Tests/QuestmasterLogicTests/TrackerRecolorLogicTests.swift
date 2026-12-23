@@ -1,26 +1,16 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerRecolorLogicTests {
-    static func run() {
-        swatchesMatchDisplayColors()
-        sessionScopeBuildsRecolorRequest()
-        repoScopeCanClearWithEmptyColor()
-        pickerStateRequiresTheRequestedScope()
-        inlineSessionEditCyclesAndConfirms()
-        inlineRepoEditCyclesBackwardAndCancels()
-        emptyColorIsPreservedInMutationData()
-        print("TrackerRecolorLogicTests: all tests passed")
-    }
-
-    private static func swatchesMatchDisplayColors() {
+    @Test static func swatchesMatchDisplayColors() {
         let names = TrackerRecolorPickerState.swatches.map(\.name)
         let hues = ["blue", "green", "yellow", "magenta", "cyan", "red", "orange", "gold", "lime", "teal", "sky", "indigo", "violet", "pink"]
         expect(names == ["none"] + hues + hues.map { "bright-" + $0 } + hues.map { "dark-" + $0 }, "swatch names mismatch: \(names)")
         expect(TrackerRecolorPickerState.swatches.map(\.cssVariable).allSatisfy { $0.hasPrefix("--c-") }, "swatches should expose --c-* names")
     }
 
-    private static func sessionScopeBuildsRecolorRequest() {
+    @Test static func sessionScopeBuildsRecolorRequest() {
         let target = TrackerRecolorTarget(
             sessionID: "qm-a",
             role: "master",
@@ -29,7 +19,7 @@ struct TrackerRecolorLogicTests {
             repoColor: "green"
         )
         guard var state = TrackerRecolorPickerState(target: target, preferredScope: .session) else {
-            fail("session target did not create picker state")
+            return fail("session target did not create picker state")
         }
         expect(state.scope == .session, "scope = \(state.scope), want session")
         expect(state.selectedSwatch?.name == "magenta", "selected swatch = \(String(describing: state.selectedSwatch?.name)), want magenta")
@@ -48,7 +38,7 @@ struct TrackerRecolorLogicTests {
         }
     }
 
-    private static func repoScopeCanClearWithEmptyColor() {
+    @Test static func repoScopeCanClearWithEmptyColor() {
         let target = TrackerRecolorTarget(
             sessionID: "qm-a",
             role: "master",
@@ -57,7 +47,7 @@ struct TrackerRecolorLogicTests {
             repoColor: "green"
         )
         guard let state = TrackerRecolorPickerState(target: target, preferredScope: .repo) else {
-            fail("repo target did not create picker state")
+            return fail("repo target did not create picker state")
         }
         expect(state.scope == .repo, "scope = \(state.scope), want repo")
         expect(state.selectedSwatch?.name == "green", "repo selected swatch = \(String(describing: state.selectedSwatch?.name)), want green")
@@ -74,7 +64,7 @@ struct TrackerRecolorLogicTests {
         }
     }
 
-    private static func pickerStateRequiresTheRequestedScope() {
+    @Test static func pickerStateRequiresTheRequestedScope() {
         let target = TrackerRecolorTarget(
             sessionID: "qm-worker",
             role: "worker",
@@ -86,7 +76,7 @@ struct TrackerRecolorLogicTests {
         expect(TrackerRecolorPickerState(target: target, preferredScope: .session) == nil, "session key should not fall back to repo scope")
 
         guard let state = TrackerRecolorPickerState(target: target, preferredScope: .repo) else {
-            fail("worker repo target did not create picker state")
+            return fail("worker repo target did not create picker state")
         }
         expect(state.scope == .repo, "repo key should open repo scope")
 
@@ -100,7 +90,7 @@ struct TrackerRecolorLogicTests {
         expect(TrackerRecolorPickerState(target: looseWorker, preferredScope: .session) == nil, "worker without repo should have no recolor target")
     }
 
-    private static func inlineSessionEditCyclesAndConfirms() {
+    @Test static func inlineSessionEditCyclesAndConfirms() throws {
         let target = TrackerRecolorTarget(
             sessionID: "qm-a",
             role: "master",
@@ -109,7 +99,7 @@ struct TrackerRecolorLogicTests {
             repoColor: "green"
         )
         guard var state = TrackerInlineRecolorState(target: target, preferredScope: .session) else {
-            fail("session target did not create inline edit state")
+            return fail("session target did not create inline edit state")
         }
 
         expect(state.scope == .session, "inline edit scope = \(state.scope), want session")
@@ -120,7 +110,7 @@ struct TrackerRecolorLogicTests {
         expect(tryEffect { try state.handle(.left) } == .preview(color: "yellow"), "left cycle should preview yellow")
 
         guard case .confirm(let request) = tryEffect({ try state.handle(.confirm) }) else {
-            fail("confirm did not produce a recolor request")
+            return fail("confirm did not produce a recolor request")
         }
         let object = request.jsonObject(id: "inline") as NSDictionary
         let data = object["data"] as? NSDictionary
@@ -131,7 +121,7 @@ struct TrackerRecolorLogicTests {
         expect(state.mutationLabel == "recolor session qm-a", "inline session label mismatch")
     }
 
-    private static func inlineRepoEditCyclesBackwardAndCancels() {
+    @Test static func inlineRepoEditCyclesBackwardAndCancels() {
         let target = TrackerRecolorTarget(
             sessionID: "qm-a",
             role: "master",
@@ -140,7 +130,7 @@ struct TrackerRecolorLogicTests {
             repoColor: "green"
         )
         guard var state = TrackerInlineRecolorState(target: target, preferredScope: .repo) else {
-            fail("repo target did not create inline edit state")
+            return fail("repo target did not create inline edit state")
         }
 
         expect(state.scope == .repo, "inline repo scope = \(state.scope), want repo")
@@ -152,17 +142,11 @@ struct TrackerRecolorLogicTests {
         expect(state.mutationLabel == "recolor repo color", "inline repo label mismatch")
     }
 
-    private static func emptyColorIsPreservedInMutationData() {
+    @Test static func emptyColorIsPreservedInMutationData() {
         let request = ServeMutationRequest(method: "recolor", data: ["scope": "session", "session_id": "qm-a", "color": " "])
         let object = request.jsonObject(id: "clear") as NSDictionary
         let data = object["data"] as? NSDictionary
         expect(data?["color"] as? String == "", "ServeMutationRequest dropped empty color")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
     }
 
     private static func tryEffect(_ body: () throws -> TrackerInlineRecolorEffect) -> TrackerInlineRecolorEffect? {
@@ -170,11 +154,7 @@ struct TrackerRecolorLogicTests {
             return try body()
         } catch {
             fail("inline recolor effect threw \(error)")
+            return nil
         }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("TrackerRecolorLogicTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

@@ -1,20 +1,11 @@
 import Foundation
 import Observation
 import QuestmasterCore
+import Testing
 
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
+@MainActor
 struct NeedsYouTests {
-    static func run() {
-        aBlockedMasterIsListedWithWhenItBlocked()
-        workersAndStoppedMastersAreLeftOut()
-        lowHealthIsTheLastTwoPips()
-        noHealthDataIsNotLow()
-        aBlockedAndLowMasterIsOneItemWithBothReasons()
-        itemsOrderBlockedFirstThenLongestWaiting()
-        lowHealthOrdersByLeastLeftAndTiesBreakById()
-        theStoreDerivesItsListAndPublishesOnlyChanges()
-        print("NeedsYouTests: all tests passed")
-    }
-
     private static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
     private static func session(
@@ -31,14 +22,14 @@ struct NeedsYouTests {
 
     private static func ids(_ items: [NeedsYouItem]) -> [String] { items.map(\.sessionID) }
 
-    private static func aBlockedMasterIsListedWithWhenItBlocked() {
+    @Test static func aBlockedMasterIsListedWithWhenItBlocked() {
         let items = NeedsYou.items(sessions: [session("m", state: "blocked", since: t0), session("quiet")])
         expect(items == [NeedsYouItem(sessionID: "m", kind: .blocked, since: t0)], "a blocked master is one blocked item with its time, got \(items)")
         expect(NeedsYou.items(sessions: [session("m")]).isEmpty, "an idle healthy master is not listed")
         expect(NeedsYou.items(sessions: [session("m", state: "working", score: 1)]).isEmpty, "a working healthy master is not listed")
     }
 
-    private static func workersAndStoppedMastersAreLeftOut() {
+    @Test static func workersAndStoppedMastersAreLeftOut() {
         let sessions = [
             session("w", role: "worker", state: "blocked", since: t0),
             session("wl", role: "worker", score: 0),
@@ -50,7 +41,7 @@ struct NeedsYouTests {
         expect(NeedsYou.items(sessions: sessions).isEmpty, "workers, shells and stopped or exited masters never appear: \(NeedsYou.items(sessions: sessions))")
     }
 
-    private static func lowHealthIsTheLastTwoPips() {
+    @Test static func lowHealthIsTheLastTwoPips() {
         // Score is health left; "spent" is 1 - score.
         let cases: [(spent: Double, low: Bool)] = [(0.7, false), (0.79, false), (0.795, false), (0.8, true), (0.85, true), (1.0, true)]
         for (spent, low) in cases {
@@ -69,19 +60,19 @@ struct NeedsYouTests {
         expect(NeedsYou.lowHealthSpent == 0.8, "the threshold is 80% spent")
     }
 
-    private static func noHealthDataIsNotLow() {
+    @Test static func noHealthDataIsNotLow() {
         expect(NeedsYou.items(sessions: [session("m", score: nil)]).isEmpty, "a master with no health data is not listed")
         expect(!NeedsYou.isLowHealth(score: .nan), "a non-finite score is not read as low")
     }
 
-    private static func aBlockedAndLowMasterIsOneItemWithBothReasons() {
+    @Test static func aBlockedAndLowMasterIsOneItemWithBothReasons() {
         let items = NeedsYou.items(sessions: [session("m", state: "blocked", score: 0.1, since: t0)])
         expect(items == [NeedsYouItem(sessionID: "m", kind: .blocked, since: t0, healthRemaining: 0.1)], "one item: blocked, with its time and its health, got \(items)")
         let healthy = NeedsYou.items(sessions: [session("m", state: "blocked", score: 0.9, since: t0)])
         expect(healthy.first?.healthRemaining == nil, "a blocked master with health to spare shows none")
     }
 
-    private static func itemsOrderBlockedFirstThenLongestWaiting() {
+    @Test static func itemsOrderBlockedFirstThenLongestWaiting() {
         let sessions = [
             session("low", score: 0.05),
             session("b-new", state: "blocked", since: t0.addingTimeInterval(-60)),
@@ -95,12 +86,12 @@ struct NeedsYouTests {
         expect(ids(NeedsYou.items(sessions: sessions.reversed())) == order, "the order does not depend on the input order")
     }
 
-    private static func lowHealthOrdersByLeastLeftAndTiesBreakById() {
+    @Test static func lowHealthOrdersByLeastLeftAndTiesBreakById() {
         let order = ids(NeedsYou.items(sessions: [session("b", score: 0.1), session("c", score: 0.0), session("a", score: 0.1), session("d", score: 0.2)]))
         expect(order == ["c", "a", "b", "d"], "low health: least left first, ties by id; got \(order)")
     }
 
-    private static func theStoreDerivesItsListAndPublishesOnlyChanges() {
+    @Test static func theStoreDerivesItsListAndPublishesOnlyChanges() {
         let store = DashboardStore()
         func repos(_ sessions: [TrackerSession]) -> [TrackerRepo] { [TrackerRepo(id: "r", name: "A", sessions: sessions)] }
         expect(store.needsYou.isEmpty, "nothing listed to start")
@@ -112,12 +103,5 @@ struct NeedsYouTests {
         expect(changes.value == 0, "an update that leaves the list alone does not publish it")
         _ = store.sync(repos: repos([session("m", state: "idle")]), isVisible: true)
         expect(changes.value == 1 && store.needsYou.isEmpty, "an item clears itself when its condition does")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("NeedsYouTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

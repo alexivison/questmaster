@@ -76,14 +76,15 @@ hand, set `QUESTMASTER_PATH_PREFIX` to the dev daemon's `shim_directory` (`<stat
 
 `.github/workflows/ci.yml` bills macOS runners at ten times Linux, so a pull request runs them only
 when its change can affect them. A small Linux `changes` job runs
-`.github/scripts/ci-changes.sh` on the PR's merge commit (`HEAD^1..HEAD`) and sets three flags;
+`.github/scripts/ci-changes.sh` on the PR's merge commit (`HEAD^1..HEAD`) and sets four flags;
 a push to `main` runs everything.
 
 | Job | Runs on a PR when the change touches |
 |---|---|
 | Go (ubuntu-latest): tidy check, build, vet, all tests with the tmux integration tests, Python benchmark test | always |
 | Go (macos-latest), same steps | `*.go`, `go.mod`, `go.sum`, `cmd/`, `internal/` (embedded prompts, assets and `testdata` included), `scripts/` |
-| Native App tests (macos-26): `swift run QuestmasterLogicTests`, a debug build | `app/`, `internal/serve/testdata/`, `internal/palette/` |
+| Core tests (Linux): `swift test` in the pinned `swift` image | `app/`, `internal/serve/testdata/`, `internal/palette/` |
+| Native App tests (macos-26): `swift test`, then `app/Scripts/run-self-tests.sh`, on one debug build | the same, except `app/Tests/` |
 | Native App bundle (macos-26): install-script and prerequisite tests, `build-app.sh`, installed-bundle checks | `app/Package.swift`, `app/Package.resolved`, `app/Resources/`, `app/Scripts/`, `app/Vendor/`, `app/Sources/App/Resources/AgentLogos/`, `go.mod`, `go.sum`, `main.go`, `cmd/root.go` (version stamp), `cmd/skills.go` and `internal/skills/` (the skills check) |
 
 The workflow and `ci-changes.sh` themselves trigger every job. Keep the path sets in step with the
@@ -98,7 +99,11 @@ Superseded runs of a PR are cancelled; a push to `main` is never cancelled. The 
 tests run inside the Go job (`QUESTMASTER_TMUX_INTEGRATION=1`), not as a separate job. The Swift
 logic tests need a DEBUG build, so they cannot share the release build the bundle makes; the two are
 separate jobs on separate runners so they run in parallel, and a PR's wall clock is the slower of the
-two (the tests job). `build-app.sh` builds only the `Questmaster` product, as CI used to in a separate
-step. Caching `app/.build` was tried and dropped: a warm run with nothing changed skips every compile,
+two (the tests job). On Linux `app/Package.swift` holds Core and its tests alone, so the Core job neither
+builds the app nor downloads GhosttyKit; pass `--force-resolved-versions` there, or SwiftPM deletes
+`Package.resolved`. macOS repeats the Core tests on the Foundation the app ships with. `build-app.sh`
+builds only the `Questmaster` product, as CI used to in a separate step.
+
+Caching `app/.build` was tried and dropped: a warm run with nothing changed skips every compile,
 but about three in four app commits touch Core, which rebuilds Core, the app and the tests, so the
 ~30 s restore cost what the skipped dependency compile saved (PR #791 has the measurements).

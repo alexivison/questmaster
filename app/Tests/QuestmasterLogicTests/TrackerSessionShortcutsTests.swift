@@ -1,18 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerSessionShortcutsTests {
-    static func run() {
-        sessionIDAtPositionRespectsBounds()
-        sessionIDAtPositionOnEmptyListReturnsNil()
-        numbersByIDMatchesFlatOrderAndCapsAtNine()
-        selectableSessionsHidesListedWorkers()
-        selectableSessionsKeepsOrphanWorkers()
-        sessionIDAtPositionMatchesNumbersByID()
-        print("TrackerSessionShortcutsTests: all tests passed")
-    }
-
-    private static func sessionIDAtPositionRespectsBounds() {
+    @Test static func sessionIDAtPositionRespectsBounds() {
         let sessions = makeSessions(count: 3)
 
         expect(TrackerSessionShortcuts.sessionID(atPosition: 1, in: sessions) == "s1", "position 1 should map to first session")
@@ -21,11 +12,11 @@ struct TrackerSessionShortcutsTests {
         expect(TrackerSessionShortcuts.sessionID(atPosition: 0, in: sessions) == nil, "position 0 should be nil")
     }
 
-    private static func sessionIDAtPositionOnEmptyListReturnsNil() {
+    @Test static func sessionIDAtPositionOnEmptyListReturnsNil() {
         expect(TrackerSessionShortcuts.sessionID(atPosition: 1, in: []) == nil, "empty session list should never resolve a position")
     }
 
-    private static func numbersByIDMatchesFlatOrderAndCapsAtNine() {
+    @Test static func numbersByIDMatchesFlatOrderAndCapsAtNine() {
         let sessions = makeSessions(count: 12)
         let numbers = TrackerSessionShortcuts.numbersByID(sessions)
 
@@ -39,18 +30,18 @@ struct TrackerSessionShortcutsTests {
     // Group C regression: a worker shown only as a circle under its master must be excluded
     // from both the badge numbering (SwiftUI tracker) and the Cmd+1..9 lookup (AppDelegate),
     // or the two drift out of sync.
-    private static func selectableSessionsHidesListedWorkers() {
+    @Test static func selectableSessionsHidesListedWorkers() {
         let selectable = TrackerSessionShortcuts.selectableSessions(makeMasterWithWorkers())
         expect(selectable.map(\.id) == ["master-1", "root-2"], "a listed master's workers are circles, not rows")
     }
 
-    private static func selectableSessionsKeepsOrphanWorkers() {
+    @Test static func selectableSessionsKeepsOrphanWorkers() {
         let worker = TrackerSession(id: "worker-1", title: "Worker", repoName: "repo", role: "worker", parentID: "missing")
         let selectable = TrackerSessionShortcuts.selectableSessions([worker])
         expect(selectable.map(\.id) == ["worker-1"], "a worker without a visible master should remain selectable")
     }
 
-    private static func sessionIDAtPositionMatchesNumbersByID() {
+    @Test static func sessionIDAtPositionMatchesNumbersByID() {
         let sessions = makeMasterWithWorkers()
         let selectable = TrackerSessionShortcuts.selectableSessions(sessions)
         let numbers = TrackerSessionShortcuts.numbersByID(selectable)
@@ -75,13 +66,6 @@ struct TrackerSessionShortcutsTests {
     private static func makeSessions(count: Int) -> [TrackerSession] {
         (1...count).map { index in
             TrackerSession(id: "s\(index)", title: "Session \(index)", repoName: "repo")
-        }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("TrackerSessionShortcutsTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
         }
     }
 }

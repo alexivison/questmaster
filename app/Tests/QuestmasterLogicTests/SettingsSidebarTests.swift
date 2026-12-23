@@ -1,17 +1,10 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct SettingsSidebarTests {
-    static func run() {
-        sidebarListsNoProjects()
-        stepWrapsAtBothEnds()
-        stepFromAProjectPageStepsFromProjects()
-        projectPageIsUnderProjectsInTheSidebar()
-        print("SettingsSidebarTests: all tests passed")
-    }
-
     /// Projects is the one entry for projects: the sidebar has no project pages of its own, so no project ID is listed.
-    private static func sidebarListsNoProjects() {
+    @Test static func sidebarListsNoProjects() {
         expect(SettingsSidebar.pages == [.agents, .instructions, .projects, .display, .tmux],
                "the sidebar should list only its own pages, got \(SettingsSidebar.pages)")
         expect(SettingsSidebar.groups.map(\.title) == ["Sessions", "Workspace", "Appearance", "System"],
@@ -19,7 +12,7 @@ struct SettingsSidebarTests {
         expect(SettingsSidebar.groups.first?.pages == [.agents, .instructions], "Sessions holds Agents and Instructions")
     }
 
-    private static func stepWrapsAtBothEnds() {
+    @Test static func stepWrapsAtBothEnds() {
         expect(SettingsSidebar.step(from: .tmux, by: 1) == .agents,
                "J from the last page should wrap to the first")
         expect(SettingsSidebar.step(from: .agents, by: -1) == .tmux,
@@ -33,7 +26,7 @@ struct SettingsSidebarTests {
     }
 
     /// A project's page is not an entry of its own, so K and J from it step as they do from Projects.
-    private static func stepFromAProjectPageStepsFromProjects() {
+    @Test static func stepFromAProjectPageStepsFromProjects() {
         expect(SettingsSidebar.step(from: .project("repo-a"), by: 1) == .display,
                "J from a project's page should step past Projects to Display")
         expect(SettingsSidebar.step(from: .project("repo-a"), by: -1) == .instructions,
@@ -43,22 +36,11 @@ struct SettingsSidebarTests {
     }
 
     /// The sidebar keeps Projects selected while a project's page is open.
-    private static func projectPageIsUnderProjectsInTheSidebar() {
+    @Test static func projectPageIsUnderProjectsInTheSidebar() {
         expect(SettingsSection.project("repo-a").sidebarPage == .projects, "a project's page should sit under Projects")
         expect(SettingsSection.projects.sidebarPage == .projects, "Projects should be its own entry")
         expect(SettingsSection.display.sidebarPage == .display, "a top-level page should be its own entry")
         expect(SettingsSection.instructions.sidebarPage == .instructions, "Instructions should be its own entry")
         expect(SettingsSection.instructions.parentPage == nil, "Instructions is a top-level page, so Esc closes Settings from it")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("SettingsSidebarTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

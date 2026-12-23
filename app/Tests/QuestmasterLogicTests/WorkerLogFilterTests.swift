@@ -1,5 +1,6 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct WorkerLogFilterTests {
     private static let tokyo = TimeZone(identifier: "Asia/Tokyo")!
@@ -10,56 +11,10 @@ struct WorkerLogFilterTests {
         return calendar
     }
 
-    static func run() {
-        defaultShowsEverything()
-        actionBoxesAreAlphabetical()
-        feedKindsMapToTheActionBoxes()
-        summonBoxShowsSummonAndDismissLines()
-        guardBlocksFileUnderStatus()
-        possessionBoxShowsOnlyTheModeLines()
-        thinkingBoxShowsOnlyTheThinkingLines()
-        thinkingShowsByDefaultAndIsHiddenByAnyOtherBox()
-        statusBoxShowsOrdersReportsAndStatuses()
-        actionsAreORedWithinTheSection()
-        actionAndWorkerTabAreANDed()
-        tickingEveryBoxIsAnOrdinarySelection()
-        aWorkerTabShowsOnlyItsLines()
-        aNewWorkerShowsUnderAllAndItsOwnTab()
-        aGoneWorkerFallsBackToAll()
-        selectingAnUnknownWorkerDoesNothing()
-        filtersAreKeptPerMaster()
-        actionSummaryNamesTheTicksInTheDropdownsOrder()
-        clearingTheActionsKeepsTheWorkerTab()
-        workersListInTrackerOrder()
-        tabsShowFromTwoWorkersOn()
-        theSelectionFallsBackToAllWhenTheRowGoesAway()
-        tabsMoveAndWrapLikeTheSettingsTabs()
-        menuCursorMovesAndClamps()
-        keysDriveTheMenu()
-        tabKeysSwitchTabsWithTheMenuOpenOrClosed()
-        windowTabChordStepsOnlyWhileTheLogShowsItsRow()
-        filterKeysResolveOnlyWhatTheMenuStateAllows()
-        returnAttachesTheOnlyOrSelectedWorkerOutsideTheMenu()
-        sessionKeysActOnTheSelectedWorkerTabOnly()
-        aTabMenuActsOnItsOwnLiveWorker()
-        aWorkersOwnTabDropsTheNameAndTheLogoFromItsLines()
-        returningToTheMasterRestoresItsWorkerTab()
-        hiddenThinkingNeverSplitsACastRun()
-        shownThinkingAndCastLinesAlternateInOrder()
-        ordersStillAbsorbTheirWorkingUnderAStatusFilter()
-        aHiddenOtherWorkerLineNoLongerSplitsARunInItsTab()
-        aFoldedLineKeepsItsIdAsItsRunGrowsThroughHiddenLines()
-        theLineTrimStillCountsHiddenLinesWhenFoldingIgnoresThem()
-        hiddenLinesStillCountTowardsTheLineTrim()
-        filterChangesAreNeitherAppendsNorArrivals()
-        filterHidingEveryLineLeavesNothingToList()
-        print("WorkerLogFilterTests: all tests passed")
-    }
-
     // MARK: - Selection rules
 
-    private static func defaultShowsEverything() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func defaultShowsEverything() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         expect(store.lines.count == 5, "an empty filter should show every line, got \(store.lines.count)")
         expect(!narrows(store.filter) && store.filter.actionSummary == nil && store.filter.workerID == nil, "no selection means no filter, no chip and the All tab")
         expect(store.menu == WorkerLogMenu(), "the dropdown starts closed with its cursor on the first row")
@@ -67,28 +22,28 @@ struct WorkerLogFilterTests {
 
     /// Cast = tool calls; Status = status + report + instructions + guard; Summon = summon + dismiss; Message = say + message;
     /// Possession = mode; Thinking = a worker's thinking. The boxes are alphabetical, in the dropdown and so on the chip.
-    private static func actionBoxesAreAlphabetical() {
+    @Test static func actionBoxesAreAlphabetical() {
         let titles = WorkerLogAction.allCases.map(\.title)
         expect(titles == ["Cast", "Message", "Possession", "Status", "Summon", "Thinking"], "the boxes should be listed Cast, Message, Possession, Status, Summon, Thinking, got \(titles)")
         expect(titles == titles.sorted(), "and in alphabetical order")
     }
 
-    private static func feedKindsMapToTheActionBoxes() {
+    @Test static func feedKindsMapToTheActionBoxes() throws {
         let kinds: [(String, WorkerLogAction)] = [
             ("action", .cast), ("status", .status), ("summon", .summon), ("dismiss", .summon), ("mode", .possession), ("say", .message), ("message", .message), ("report", .status), ("instructions", .status), ("guard", .status), ("thinking", .thinking),
         ]
         for (index, (kind, expected)) in kinds.enumerated() {
             let text = kind == "status" ? "working" : kind == "mode" ? "tui" : "text"
-            let (store, _) = openStore(entries: [entry(TimeInterval(index * 60), "w1", kind, text)])
+            let (store, _) = try openStore(entries: [entry(TimeInterval(index * 60), "w1", kind, text)])
             expect(store.lines.first?.action == expected, "\(kind) should file under \(expected), got \(String(describing: store.lines.first?.action))")
             expect(store.lines.first?.workerID == "w1", "a line should carry its worker id")
         }
     }
 
     /// A blocked call files under Status: the Status box shows it, and the Cast box, which holds tool calls, does not.
-    private static func guardBlocksFileUnderStatus() {
+    @Test static func guardBlocksFileUnderStatus() throws {
         let entries = sampleEntries + [entry(400, "w1", "guard", "pkill node")]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         store.toggleAction(at: row(.status))
         expect(
             store.lines.filter { $0.segments.contains { $0.text == "[Guard]" } }.count == 1,
@@ -102,9 +57,9 @@ struct WorkerLogFilterTests {
         )
     }
 
-    private static func summonBoxShowsSummonAndDismissLines() {
+    @Test static func summonBoxShowsSummonAndDismissLines() throws {
         let entries = sampleEntries + [entry(300, "w1", "summon", "Explore"), entry(360, "w1", "dismiss", "Explore")]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         store.toggleAction(at: row(.summon))
         expect(store.lines.map(\.action) == [.summon, .summon], "Summon alone should show the summon and the dismiss line, got \(store.lines.map(\.action))")
         expect(store.filter.actionSummary == "Summon", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
@@ -112,13 +67,13 @@ struct WorkerLogFilterTests {
 
     /// A worker's switch between headless and a TUI has its own box, apart from the sub-agents' Summon box: Possession
     /// shows the mode lines and only them, any other box hides them, and the worker tab narrows them like every other line.
-    private static func possessionBoxShowsOnlyTheModeLines() {
+    @Test static func possessionBoxShowsOnlyTheModeLines() throws {
         let entries = sampleEntries + [
             entry(300, "w1", "mode", "tui"),
             entry(360, "w2", "mode", "headless"),
             entry(420, "w1", "summon", "Explore"),
         ]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         store.toggleAction(at: row(.possession))
         expect(store.lines.map(\.action) == [.possession, .possession], "Possession alone should show the two mode lines and not the summon line, got \(store.lines.map(\.action))")
         expect(store.filter.actionSummary == "Possession", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
@@ -134,19 +89,19 @@ struct WorkerLogFilterTests {
 
     /// A worker's thinking has its own box, apart from Message (what it says): Thinking shows the thinking lines and only
     /// them, as plain muted text with no verb or tag, and the worker tab narrows them like every other line.
-    private static func thinkingBoxShowsOnlyTheThinkingLines() {
+    @Test static func thinkingBoxShowsOnlyTheThinkingLines() throws {
         let entries = sampleEntries + [
             entry(300, "w1", "thinking", "The test failed on the second case."),
             entry(360, "w2", "thinking", "Reading the diff first."),
             entry(420, "w1", "say", "Reading the failing test."),
         ]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         store.toggleAction(at: row(.thinking))
         expect(store.lines.map(\.action) == [.thinking, .thinking], "Thinking alone should show the two thinking lines and not the say line, got \(store.lines.map(\.action))")
         expect(store.filter.actionSummary == "Thinking", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
         expect(
-            store.lines[0].segments == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" The test failed on the second case.", .thinking)],
-            "a thinking line should be the name and the text in thinking style, with no verb or tag, got \(store.lines[0].segments)"
+            try store.lines.at(0).segments == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" The test failed on the second case.", .thinking)],
+            try "a thinking line should be the name and the text in thinking style, with no verb or tag, got \(store.lines.at(0).segments)"
         )
         store.selectWorker("w2")
         expect(store.lines.map(\.workerID) == ["w2"], "Worker Two's tab should show only its own thinking line, got \(store.lines.map(\.workerID))")
@@ -159,9 +114,9 @@ struct WorkerLogFilterTests {
     }
 
     /// With no box ticked the log shows everything, thinking included; a tick on any other box leaves it out.
-    private static func thinkingShowsByDefaultAndIsHiddenByAnyOtherBox() {
+    @Test static func thinkingShowsByDefaultAndIsHiddenByAnyOtherBox() throws {
         let entries = sampleEntries + [entry(300, "w1", "thinking", "The test failed on the second case.")]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         expect(store.lines.count == 6 && store.lines.contains { $0.action == .thinking }, "an empty filter should show the thinking line with every other line, got \(store.lines.map(\.action))")
         expect(!narrows(store.filter), "and the default is no filter")
         for other in WorkerLogAction.allCases where other != .thinking {
@@ -174,7 +129,7 @@ struct WorkerLogFilterTests {
     /// Status is the one box for status lines, the orders a worker receives and the reports it sends: it shows all three and
     /// nothing else, and an orders line that absorbed its Working status is still one Status line. Worker One's Cast between
     /// its orders and its Working is hidden, so it no longer keeps them apart.
-    private static func statusBoxShowsOrdersReportsAndStatuses() {
+    @Test static func statusBoxShowsOrdersReportsAndStatuses() throws {
         let entries = [
             entry(0, "w1", "instructions", "Write the migration first."),
             entry(1, "w1", "action", "Bash"),
@@ -185,7 +140,7 @@ struct WorkerLogFilterTests {
             entry(6, "w2", "status", "working"),
             entry(7, "w2", "status", "done"),
         ]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         expect(store.lines.count == 7, "the orders and Working of Worker Two should fold into one line, got \(store.lines.count)")
         store.toggleAction(at: row(.status))
         expect(store.lines.allSatisfy { $0.action == .status }, "Status alone should show only Status lines, got \(store.lines.map(\.action))")
@@ -205,8 +160,8 @@ struct WorkerLogFilterTests {
         expect(store.lines.map(\.action) == [.message], "Message alone should not show orders or reports, got \(store.lines.map(\.action))")
     }
 
-    private static func actionsAreORedWithinTheSection() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func actionsAreORedWithinTheSection() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         store.toggleAction(at: row(.cast))
         store.toggleAction(at: row(.status))
         let actions = Set(store.lines.map(\.action))
@@ -215,8 +170,8 @@ struct WorkerLogFilterTests {
     }
 
     /// The Action ticks and the worker tab both have to allow a line.
-    private static func actionAndWorkerTabAreANDed() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func actionAndWorkerTabAreANDed() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         store.toggleAction(at: row(.status))
         store.selectWorker("w1")
         expect(store.lines.allSatisfy { $0.action == .status && $0.workerID == "w1" }, "Status on Worker One's tab should show only Worker One's status lines")
@@ -229,8 +184,8 @@ struct WorkerLogFilterTests {
     }
 
     /// Ticking every box is no clear: the ticks stay, the chip counts them, and only its x ends the selection.
-    private static func tickingEveryBoxIsAnOrdinarySelection() {
-        let (store, _) = openStore(entries: sampleEntries, workers: 3)
+    @Test static func tickingEveryBoxIsAnOrdinarySelection() throws {
+        let (store, _) = try openStore(entries: sampleEntries, workers: 3)
         WorkerLogAction.allCases.indices.forEach(store.toggleAction)
         expect(store.filter.actions == Set(WorkerLogAction.allCases) && narrows(store.filter), "every Action box ticked should keep all six ticks, got \(store.filter.actions)")
         expect(store.filter.actionSummary == "Cast, Message, Possession, Status, Summon, Thinking", "and name them all on the chip, got \(String(describing: store.filter.actionSummary))")
@@ -243,8 +198,8 @@ struct WorkerLogFilterTests {
     }
 
     /// One tab at a time: a worker's tab shows only that worker's lines, a second selection replaces the first, All shows everyone.
-    private static func aWorkerTabShowsOnlyItsLines() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func aWorkerTabShowsOnlyItsLines() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         store.selectWorker("w1")
         expect(store.filter.workerID == "w1" && narrows(store.filter), "Worker One's tab should be selected")
         expect(store.lines.map(\.workerID) == ["w1", "w1", "w1"], "Worker One's tab shows its three lines, got \(store.lines.map(\.workerID))")
@@ -255,8 +210,8 @@ struct WorkerLogFilterTests {
     }
 
     /// A tab selects one worker, so a worker that spawns later is under All and its own tab, and not under another's.
-    private static func aNewWorkerShowsUnderAllAndItsOwnTab() {
-        let (store, request) = openStore(entries: [], workers: 2)
+    @Test static func aNewWorkerShowsUnderAllAndItsOwnTab() throws {
+        let (store, request) = try openStore(entries: [], workers: 2)
         store.selectWorker("w1")
         _ = store.sync(selectedSessionID: "m", sessions: tracker(workers: 3), isVisible: true)
         let cursors = ["w1", "w2", "w3"].reduce(into: [String: WorkerFeedCursor]()) { $0[$1] = WorkerFeedCursor(offset: 10, fileID: "\($1)-file") }
@@ -270,8 +225,8 @@ struct WorkerLogFilterTests {
     }
 
     /// The selected worker going away falls back to All; any other worker going away leaves the tab alone.
-    private static func aGoneWorkerFallsBackToAll() {
-        let (store, _) = openStore(entries: sampleEntries, workers: 3)
+    @Test static func aGoneWorkerFallsBackToAll() throws {
+        let (store, _) = try openStore(entries: sampleEntries, workers: 3)
         store.selectWorker("w2")
         _ = store.sync(selectedSessionID: "m", sessions: tracker(workers: 3).filter { $0.id != "w3" }, isVisible: true)
         expect(store.filter.workerID == "w2", "another worker going away should leave the selected tab, got \(String(describing: store.filter.workerID))")
@@ -279,15 +234,15 @@ struct WorkerLogFilterTests {
         expect(store.filter.workerID == nil && !narrows(store.filter), "the selected worker going away should fall back to All, got \(String(describing: store.filter.workerID))")
         expect(store.lines.map(\.workerID).allSatisfy { $0 == "w1" } && store.lines.count == 3, "and show what is left, got \(store.lines.map(\.workerID))")
 
-        let (ticked, _) = openStore(entries: sampleEntries, workers: 2)
+        let (ticked, _) = try openStore(entries: sampleEntries, workers: 2)
         ticked.toggleAction(at: row(.status))
         ticked.selectWorker("w1")
         _ = ticked.sync(selectedSessionID: "m", sessions: tracker(workers: 2).filter { $0.id != "w1" }, isVisible: true)
         expect(ticked.filter.workerID == nil && ticked.filter.actions == [.status], "falling back to All keeps the Action ticks")
     }
 
-    private static func selectingAnUnknownWorkerDoesNothing() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func selectingAnUnknownWorkerDoesNothing() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         let revision = store.revision
         store.selectWorker("gone")
         expect(store.filter.workerID == nil && store.revision == revision, "a worker that isn't the master's selects nothing")
@@ -299,7 +254,7 @@ struct WorkerLogFilterTests {
 
     /// The Action ticks are app-wide: every master shares one selection, and switching masters keeps it. The worker tab names
     /// one master's workers, so each master has its own.
-    private static func filtersAreKeptPerMaster() {
+    @Test static func filtersAreKeptPerMaster() {
         let store = makeStore()
         let both = tracker(workers: 2) + [
             TrackerSession(id: "m2", title: "Master Two", repoName: "Repo", role: "master"),
@@ -348,7 +303,7 @@ struct WorkerLogFilterTests {
     // MARK: - Chip and tabs
 
     /// The chip names the ticked actions, comma-separated in `WorkerLogAction.allCases` order, whatever order they were ticked in.
-    private static func actionSummaryNamesTheTicksInTheDropdownsOrder() {
+    @Test static func actionSummaryNamesTheTicksInTheDropdownsOrder() {
         var filter = WorkerLogFilter()
         expect(filter.actionSummary == nil, "no ticks, no chip")
         filter.toggle(.status)
@@ -374,8 +329,8 @@ struct WorkerLogFilterTests {
         expect(filter.actionSummary == "Cast", "the worker tab is no part of the chip")
     }
 
-    private static func clearingTheActionsKeepsTheWorkerTab() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func clearingTheActionsKeepsTheWorkerTab() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         store.toggleAction(at: row(.status))
         store.selectWorker("w1")
         store.clearActions()
@@ -385,8 +340,8 @@ struct WorkerLogFilterTests {
         expect(!narrows(store.filter) && store.lines.count == 5, "the All tab ends the filter")
     }
 
-    private static func workersListInTrackerOrder() {
-        let (store, _) = openStore(entries: [], workers: 3)
+    @Test static func workersListInTrackerOrder() throws {
+        let (store, _) = try openStore(entries: [], workers: 3)
         expect(store.workers.map(\.name) == ["Worker One", "Worker Two", "Worker Three"], "the tabs after All should be the workers in tracker order, got \(store.workers.map(\.name))")
         expect(store.workers.map(\.id) == ["w1", "w2", "w3"], "with their ids")
         let alone = makeStore()
@@ -396,12 +351,12 @@ struct WorkerLogFilterTests {
 
     /// All plus one worker's tab adds nothing, so the row shows from two workers on. Below that there is no tab to select or step,
     /// and the keys are not the log's.
-    private static func tabsShowFromTwoWorkersOn() {
+    @Test static func tabsShowFromTwoWorkersOn() throws {
         for (workers, shows) in [(0, false), (1, false), (2, true), (3, true)] {
-            let (store, _) = openStore(entries: sampleEntries, workers: workers)
+            let (store, _) = try openStore(entries: sampleEntries, workers: workers)
             expect(store.showsTabs == shows, "\(workers) workers should \(shows ? "show" : "not show") the tab row")
         }
-        let (one, _) = openStore(entries: sampleEntries, workers: 1)
+        let (one, _) = try openStore(entries: sampleEntries, workers: 1)
         let lines = one.lines
         one.selectWorker("w1")
         expect(one.filter.workerID == nil && one.lines == lines, "the one worker's tab can't be selected: there is no row for it")
@@ -410,7 +365,7 @@ struct WorkerLogFilterTests {
         expect(!one.handle(.nextTab) && !one.handle(.previousTab), "[ and ] are not the log's with one worker, so they pass through")
         expect(one.handle(.toggleMenu) && one.menu.isOpen, "the filter's own keys are unaffected")
 
-        let (two, _) = openStore(entries: sampleEntries, workers: 2)
+        let (two, _) = try openStore(entries: sampleEntries, workers: 2)
         expect(two.handle(.nextTab) && two.filter.workerID == "w1", "with two workers the keys step the tabs")
         expect(two.workers.map(\.id) == ["w1", "w2"], "and the row lists both")
 
@@ -428,8 +383,8 @@ struct WorkerLogFilterTests {
 
     /// When the row goes away (the workers drop to one) the log is back on All, so it never stays narrowed to a worker with no
     /// tab to say so; a master's remembered tab is dropped the same way, and the row coming back doesn't bring it back.
-    private static func theSelectionFallsBackToAllWhenTheRowGoesAway() {
-        let (store, request) = openStore(entries: sampleEntries, workers: 2)
+    @Test static func theSelectionFallsBackToAllWhenTheRowGoesAway() throws {
+        let (store, request) = try openStore(entries: sampleEntries, workers: 2)
         store.toggleAction(at: row(.status))
         store.selectWorker("w1")
         expect(store.lines.count == 1, "Worker One's status line is all the tab shows")
@@ -459,7 +414,7 @@ struct WorkerLogFilterTests {
     }
 
     /// The Settings tabs' `moveTab`: one step, wrapping past either end. All is the first tab.
-    private static func tabsMoveAndWrapLikeTheSettingsTabs() {
+    @Test static func tabsMoveAndWrapLikeTheSettingsTabs() {
         let workers = [WorkerLogWorker(id: "a", name: "Alpha"), WorkerLogWorker(id: "b", name: "Beta")]
         var filter = WorkerLogFilter()
         expect(filter.tabIndex(in: workers) == 0, "nothing selected is the All tab")
@@ -486,7 +441,7 @@ struct WorkerLogFilterTests {
 
     // MARK: - Dropdown
 
-    private static func menuCursorMovesAndClamps() {
+    @Test static func menuCursorMovesAndClamps() {
         var menu = WorkerLogMenu()
         menu.moveCursor(by: -1, rowCount: 5)
         expect(menu.cursor == 0, "the cursor stops at the first row")
@@ -501,8 +456,8 @@ struct WorkerLogFilterTests {
         expect(!menu.isOpen, "close closes")
     }
 
-    private static func keysDriveTheMenu() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func keysDriveTheMenu() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         expect(!store.handle(.moveDown) && !store.handle(.toggleRow) && !store.handle(.close), "a closed dropdown takes no cursor, toggle or close keys")
         expect(store.handle(.toggleMenu) && store.menu.isOpen, "f opens the dropdown")
         expect(store.handle(.moveDown) && store.menu.cursor == 1, "j moves the cursor down")
@@ -528,8 +483,8 @@ struct WorkerLogFilterTests {
 
     /// `[` and `]` step the tabs whether the dropdown is open or not, leaving it as it is; with fewer than two workers there is
     /// no tab row, so they are not the log's keys.
-    private static func tabKeysSwitchTabsWithTheMenuOpenOrClosed() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func tabKeysSwitchTabsWithTheMenuOpenOrClosed() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         expect(store.handle(.nextTab) && store.filter.workerID == "w1", "] selects the first worker with the dropdown closed")
         expect(store.handle(.nextTab) && store.filter.workerID == "w2", "] again selects the next")
         expect(store.lines.map(\.workerID) == ["w2", "w2"], "the log follows the tab, got \(store.lines.map(\.workerID))")
@@ -551,7 +506,7 @@ struct WorkerLogFilterTests {
         expect(!detached.handle(.nextTab), "nothing attached has none either")
     }
 
-    private static func filterKeysResolveOnlyWhatTheMenuStateAllows() {
+    @Test static func filterKeysResolveOnlyWhatTheMenuStateAllows() {
         func resolve(_ keyCode: UInt16, _ character: String?, open: Bool) -> WorkerLogFilterKey? {
             let press = Keymap.KeyPress(keyCode: keyCode, character: character)
             var keys = ListKeyResolver()
@@ -571,8 +526,8 @@ struct WorkerLogFilterTests {
 
     // MARK: - Feed behaviour
 
-    private static func returnAttachesTheOnlyOrSelectedWorkerOutsideTheMenu() {
-        let (store, _) = openStore(entries: [])
+    @Test static func returnAttachesTheOnlyOrSelectedWorkerOutsideTheMenu() throws {
+        let (store, _) = try openStore(entries: [])
         expect(store.workerSessionIDToAttach(for: .open) == nil, "All has no worker to attach")
         store.selectWorker("w2")
         for keyCode: UInt16 in [36, 76] {
@@ -600,13 +555,13 @@ struct WorkerLogFilterTests {
 
     /// e, d and y are the tracker's edit, delete and copy-ID, run on the worker the log shows: the selected tab, or a master's only
     /// worker. The All tab of several workers and an open dropdown have no target, so the press passes on.
-    private static func sessionKeysActOnTheSelectedWorkerTabOnly() {
+    @Test static func sessionKeysActOnTheSelectedWorkerTabOnly() throws {
         func action(_ character: String, _ keyCode: UInt16, in store: WorkerChatStore, capabilities: ListCapabilities = .workerLogFeed) -> String? {
             var keys = ListKeyResolver()
             return store.sessionAction(for: keys.command(for: Keymap.KeyPress(keyCode: keyCode, character: character), in: capabilities))
                 .map { "\($0.action) \($0.sessionID)" }
         }
-        let (store, _) = openStore(entries: [])
+        let (store, _) = try openStore(entries: [])
         expect(action("e", 14, in: store) == nil && action("d", 2, in: store) == nil && action("y", 16, in: store) == nil, "the All tab has no worker to act on")
         store.selectWorker("w2")
         expect(action("e", 14, in: store) == "edit w2", "e edits the selected worker")
@@ -629,14 +584,14 @@ struct WorkerLogFilterTests {
 
     /// On a worker's own tab every line is that worker's, so a line shows its time and its text: no name segment, no logo, and the text's first
     /// run loses the space the name would have been followed by. The All tab keeps both, and so does a lone worker's log (no tab selected).
-    private static func aWorkersOwnTabDropsTheNameAndTheLogoFromItsLines() {
+    @Test static func aWorkersOwnTabDropsTheNameAndTheLogoFromItsLines() throws {
         let entries = [
             entry(0, "w1", "status", "working"),
             entry(60, "w1", "say", "Reading the failing test."),
             entry(120, "w1", "action", "Bash"),
             entry(180, "w2", "say", "Checking the API."),
         ]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         expect(store.lines.allSatisfy(\.showsName), "the All tab shows every line's name and logo")
         expect(store.lines.allSatisfy { $0.segments.first?.style == .name }, "and leads each line with the name, got \(store.lines.map(\.segments))")
         store.selectWorker("w1")
@@ -655,14 +610,14 @@ struct WorkerLogFilterTests {
     }
 
     /// A right-click on a tab acts on that tab's worker, whichever tab is selected; the All tab and a leaving tab have none.
-    private static func aTabMenuActsOnItsOwnLiveWorker() {
+    @Test static func aTabMenuActsOnItsOwnLiveWorker() {
         expect(WorkerLogSessionAction.contextMenuTarget(tabID: "w2", isLeaving: false) == "w2", "a worker's tab targets its worker")
         expect(WorkerLogSessionAction.contextMenuTarget(tabID: nil, isLeaving: false) == nil, "the All tab has no menu")
         expect(WorkerLogSessionAction.contextMenuTarget(tabID: "w2", isLeaving: true) == nil, "a leaving tab has no menu")
     }
 
-    private static func returningToTheMasterRestoresItsWorkerTab() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func returningToTheMasterRestoresItsWorkerTab() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         store.selectWorker("w2")
         store.toggleAction(at: row(.status))
         _ = store.sync(selectedSessionID: "w2", sessions: tracker(workers: 2), isVisible: true)
@@ -675,7 +630,7 @@ struct WorkerLogFilterTests {
     /// The filter cuts the records before they are folded, so a line it hides never splits a fold: Cast, thinking, Cast with
     /// Thinking hidden is one Cast line of two calls, and showing Thinking again splits it. A hidden message cuts nothing
     /// either.
-    private static func hiddenThinkingNeverSplitsACastRun() {
+    @Test static func hiddenThinkingNeverSplitsACastRun() throws {
         let entries = [
             entry(0, "w1", "action", "Bash"),
             entry(1, "w1", "thinking", "The first call failed, so I will try again."),
@@ -683,7 +638,7 @@ struct WorkerLogFilterTests {
             entry(3, "w1", "say", "narration"),
             entry(4, "w1", "action", "Edit"),
         ]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         expect(store.lines.map(\.action) == [.cast, .thinking, .cast, .message, .cast], "unfiltered: a run is cut by each line between its calls, got \(store.lines.map(\.action))")
         store.toggleAction(at: row(.cast))
         let tools = store.lines.compactMap { $0.segments.last?.text }
@@ -691,20 +646,20 @@ struct WorkerLogFilterTests {
         expect(store.lines.map(\.action) == [.cast], "and it is a Cast line, got \(store.lines.map(\.action))")
 
         let bash = [entry(0, "w1", "action", "Bash"), entry(1, "w1", "thinking", "Again."), entry(2, "w1", "action", "Bash")]
-        let (counted, _) = openStore(entries: bash)
+        let (counted, _) = try openStore(entries: bash)
         counted.toggleAction(at: row(.cast))
-        expect(counted.lines.count == 1 && counted.lines[0].segments.last?.text == "[Bash](x2)", "Cast, thinking, Cast with Thinking hidden should be one Cast line with count 2, got \(counted.lines.map(\.segments))")
+        expect(try counted.lines.count == 1 && counted.lines.at(0).segments.last?.text == "[Bash](x2)", "Cast, thinking, Cast with Thinking hidden should be one Cast line with count 2, got \(counted.lines.map(\.segments))")
     }
 
     /// With Thinking shown, Cast and thinking lines alternate in the order they happened, and the Thinking tick alone shows
     /// the thinking lines.
-    private static func shownThinkingAndCastLinesAlternateInOrder() {
+    @Test static func shownThinkingAndCastLinesAlternateInOrder() throws {
         let entries = [
             entry(0, "w1", "action", "Bash"),
             entry(1, "w1", "thinking", "The first call failed, so I will try again."),
             entry(2, "w1", "action", "Bash"),
         ]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         expect(store.lines.map(\.action) == [.cast, .thinking, .cast], "Cast, thinking, Cast with Thinking shown should stay three lines in order, got \(store.lines.map(\.action))")
         expect(store.lines.compactMap { $0.segments.last?.text } == ["[Bash]", " The first call failed, so I will try again.", "[Bash]"], "and each keeps its own text, got \(store.lines.map(\.segments))")
         store.toggleAction(at: row(.cast))
@@ -716,32 +671,32 @@ struct WorkerLogFilterTests {
 
     /// The orders line absorbs the Working status that follows it under a Status-only filter, and also when a hidden line
     /// of the same worker sits between them, which unfiltered cuts the fold.
-    private static func ordersStillAbsorbTheirWorkingUnderAStatusFilter() {
+    @Test static func ordersStillAbsorbTheirWorkingUnderAStatusFilter() throws {
         let plain = [entry(0, "w1", "instructions", "Write the migration first."), entry(1, "w1", "status", "working")]
-        let (store, _) = openStore(entries: plain)
+        let (store, _) = try openStore(entries: plain)
         store.toggleAction(at: row(.status))
         expect(store.lines.count == 1, "orders and Working should still fold into one line under Status, got \(store.lines.count)")
-        expect(store.lines[0].segments.dropFirst().map(\.text).joined() == " Received [Scroll of Orders]", "and read as the orders, got \(store.lines[0].segments)")
+        expect(try store.lines.at(0).segments.dropFirst().map(\.text).joined() == " Received [Scroll of Orders]", try "and read as the orders, got \(store.lines.at(0).segments)")
 
         let between = [entry(0, "w1", "instructions", "Write the migration first."), entry(1, "w1", "thinking", "Start with the schema."), entry(2, "w1", "status", "working")]
-        let (cut, _) = openStore(entries: between)
+        let (cut, _) = try openStore(entries: between)
         expect(cut.lines.count == 3, "unfiltered, a thinking line between the orders and Working keeps them apart, got \(cut.lines.count)")
         cut.toggleAction(at: row(.status))
-        expect(cut.lines.count == 1 && cut.lines[0].id == "e0", "Status alone hides the thinking line and so folds them, keeping the orders' id, got \(cut.lines.map(\.id))")
+        expect(try cut.lines.count == 1 && cut.lines.at(0).id == "e0", "Status alone hides the thinking line and so folds them, keeping the orders' id, got \(cut.lines.map(\.id))")
     }
 
     /// A worker's tab leaves out the other workers' lines before folding, so one of them between this worker's calls no
     /// longer splits its run; on the All tab it still does.
-    private static func aHiddenOtherWorkerLineNoLongerSplitsARunInItsTab() {
+    @Test static func aHiddenOtherWorkerLineNoLongerSplitsARunInItsTab() throws {
         let entries = [
             entry(0, "w1", "action", "Bash"),
             entry(1, "w2", "say", "from the other worker"),
             entry(2, "w1", "action", "Bash"),
         ]
-        let (store, _) = openStore(entries: entries)
+        let (store, _) = try openStore(entries: entries)
         expect(store.lines.map(\.workerID) == ["w1", "w2", "w1"], "on the All tab the other worker's line splits the run, got \(store.lines.map(\.workerID))")
         store.selectWorker("w1")
-        expect(store.lines.count == 1 && store.lines[0].segments.last?.text == "[Bash](x2)", "on Worker One's tab its two calls fold into one line, got \(store.lines.map(\.segments))")
+        expect(try store.lines.count == 1 && store.lines.at(0).segments.last?.text == "[Bash](x2)", "on Worker One's tab its two calls fold into one line, got \(store.lines.map(\.segments))")
         store.selectWorker("w2")
         expect(store.lines.map(\.workerID) == ["w2"], "Worker Two's tab shows its own line, got \(store.lines.map(\.workerID))")
         store.selectWorker(nil)
@@ -750,24 +705,24 @@ struct WorkerLogFilterTests {
 
     /// A folded line's id is the sequence of its first record whether or not the lines between were hidden, and it
     /// keeps that id as later calls join it.
-    private static func aFoldedLineKeepsItsIdAsItsRunGrowsThroughHiddenLines() {
-        let (store, request) = openStore(entries: [entry(0, "w1", "action", "Bash"), entry(1, "w1", "thinking", "Hmm.")])
+    @Test static func aFoldedLineKeepsItsIdAsItsRunGrowsThroughHiddenLines() throws {
+        let (store, request) = try openStore(entries: [entry(0, "w1", "action", "Bash"), entry(1, "w1", "thinking", "Hmm.")])
         store.toggleAction(at: row(.cast))
         expect(store.lines.map(\.id) == ["e0"], "the Cast line is its first record's, got \(store.lines.map(\.id))")
         _ = store.receive(WorkerFeedPayload(entries: [entry(2, "w1", "action", "Bash")]), for: request)
-        expect(store.lines.map(\.id) == ["e0"] && store.lines[0].segments.last?.text == "[Bash](x2)", "a later call should join the same line through the hidden one, got \(store.lines.map(\.id)) \(store.lines.map(\.segments))")
+        expect(try store.lines.map(\.id) == ["e0"] && store.lines.at(0).segments.last?.text == "[Bash](x2)", "a later call should join the same line through the hidden one, got \(store.lines.map(\.id)) \(store.lines.map(\.segments))")
         store.clearActions()
         expect(store.lines.map(\.id) == ["e0", "e1", "e2"], "unfiltered, each record is its own line again, got \(store.lines.map(\.id))")
     }
 
     /// Folding ignores what the filter hides but the line trim does not: thinking between calls still makes lines, so the
     /// history kept is the same with or without a filter, and the Cast tick shows the calls of those kept lines.
-    private static func theLineTrimStillCountsHiddenLinesWhenFoldingIgnoresThem() {
+    @Test static func theLineTrimStillCountsHiddenLinesWhenFoldingIgnoresThem() throws {
         let pairs = WorkerChatStore.maxLines
         let entries = (0..<pairs).flatMap { index in
             [entry(TimeInterval(index * 120), "w1", "action", "Bash"), entry(TimeInterval(index * 120 + 60), "w1", "thinking", "Round \(index).")]
         }
-        let (store, request) = openStore(entries: [], workers: 2)
+        let (store, request) = try openStore(entries: [], workers: 2)
         store.toggleAction(at: row(.cast))
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
         expect(store.lines.count == WorkerChatStore.trimTarget / 2, "the Cast lines of the 150 kept lines are half of them, got \(store.lines.count)")
@@ -778,9 +733,9 @@ struct WorkerLogFilterTests {
 
     /// The line trim counts every built line, shown or not, so a filter never changes what history is kept, and a
     /// trim of hidden lines changes nothing on screen.
-    private static func hiddenLinesStillCountTowardsTheLineTrim() {
+    @Test static func hiddenLinesStillCountTowardsTheLineTrim() throws {
         let entries = (0...WorkerChatStore.maxLines).map { entry(TimeInterval($0 * 60), "w1", "action", "Bash") }
-        let (store, request) = openStore(entries: [], workers: 2)
+        let (store, request) = try openStore(entries: [], workers: 2)
         store.toggleAction(at: row(.status))
         let revision = store.revision
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
@@ -794,8 +749,8 @@ struct WorkerLogFilterTests {
         expect(store.lines.first?.time == oldestKept, "the oldest kept line should be \(oldestKept), got \(String(describing: store.lines.first?.time))")
     }
 
-    private static func filterChangesAreNeitherAppendsNorArrivals() {
-        let (store, request) = openStore(entries: [entry(0, "w1", "say", "one")], workers: 2)
+    @Test static func filterChangesAreNeitherAppendsNorArrivals() throws {
+        let (store, request) = try openStore(entries: [entry(0, "w1", "say", "one")], workers: 2)
         let revision = store.revision
         let trims = store.trimCount
         store.toggleAction(at: row(.status))
@@ -816,8 +771,8 @@ struct WorkerLogFilterTests {
 
     /// The panel draws its empty icon when `isKnownEmpty`: a feed that has lines but none the filter shows is empty to the
     /// reader, while a first read still on its way is blank, filter or not. The tab row stays under the icon either way.
-    private static func filterHidingEveryLineLeavesNothingToList() {
-        let (store, request) = openStore(entries: [entry(0, "w1", "say", "one")])
+    @Test static func filterHidingEveryLineLeavesNothingToList() throws {
+        let (store, request) = try openStore(entries: [entry(0, "w1", "say", "one")])
         expect(!store.isKnownEmpty, "a feed showing a line is not empty")
         store.toggleAction(at: row(.status))
         expect(store.lines.isEmpty && store.isKnownEmpty, "a filter that hides every line leaves nothing to list")
@@ -835,7 +790,7 @@ struct WorkerLogFilterTests {
 
         let partial = makeStore()
         let partialRequest = partial.sync(selectedSessionID: "m", sessions: tracker(workers: 2), isVisible: true)
-        _ = partial.receive(WorkerFeedPayload(entries: [entry(0, "w1", "say", "one")], hasMore: ["w1": true]), for: partialRequest!)
+        _ = try partial.receive(WorkerFeedPayload(entries: [entry(0, "w1", "say", "one")], hasMore: ["w1": true]), for: #require(partialRequest))
         partial.toggleAction(at: row(.status))
         expect(partial.lines.isEmpty && partial.isKnownEmpty, "a feed with lines the filter hides is empty to the reader even with more to read")
 
@@ -851,8 +806,8 @@ struct WorkerLogFilterTests {
 
     /// ⇧⌘[ and ⇧⌘] work from anywhere, so the store decides whether they act: only while the Worker Log is on screen and the
     /// attached master has a tab row. A step is the log's own `[` or `]`, and it wraps the same way.
-    private static func windowTabChordStepsOnlyWhileTheLogShowsItsRow() {
-        let (store, _) = openStore(entries: sampleEntries)
+    @Test static func windowTabChordStepsOnlyWhileTheLogShowsItsRow() throws {
+        let (store, _) = try openStore(entries: sampleEntries)
         expect(store.windowTabStep(for: .next, logShown: true) == 1, "⇧⌘] should step forward with the log on screen")
         expect(store.windowTabStep(for: .previous, logShown: true) == -1, "⇧⌘[ should step back with the log on screen")
         expect(
@@ -864,13 +819,13 @@ struct WorkerLogFilterTests {
         let walk: [(WorkerLogTabChord, String?)] = [(.next, "w1"), (.next, "w2"), (.next, nil), (.previous, "w2")]
         for (chord, workerID) in walk {
             guard let step = store.windowTabStep(for: chord, logShown: true) else {
-                fail("the chord should step with two workers, at \(String(describing: store.filter.workerID))")
+                return fail("the chord should step with two workers, at \(String(describing: store.filter.workerID))")
             }
             store.moveTab(by: step)
             expect(store.filter.workerID == workerID, "\(chord) should select \(workerID ?? "All"), got \(String(describing: store.filter.workerID))")
         }
 
-        let (one, _) = openStore(entries: sampleEntries, workers: 1)
+        let (one, _) = try openStore(entries: sampleEntries, workers: 1)
         expect(one.windowTabStep(for: .next, logShown: true) == nil, "a master with one worker has no tab row to step")
         let alone = makeStore()
         _ = alone.sync(selectedSessionID: "m", sessions: [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")], isVisible: true)
@@ -917,10 +872,10 @@ struct WorkerLogFilterTests {
 
     /// A store attached to master `m` with `workers` workers and `entries` applied. Later payloads can answer the same
     /// request, as the other worker chat tests do.
-    private static func openStore(entries: [WorkerFeedEntry], workers: Int = 2) -> (WorkerChatStore, WorkerFeedRequest) {
+    private static func openStore(entries: [WorkerFeedEntry], workers: Int = 2) throws -> (WorkerChatStore, WorkerFeedRequest) {
         let store = makeStore()
         guard let request = store.sync(selectedSessionID: "m", sessions: tracker(workers: workers), isVisible: true) else {
-            fail("opening the dock should have produced a request")
+            throw TestFailure("opening the dock should have produced a request")
         }
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
         return (store, request)
@@ -940,16 +895,5 @@ struct WorkerLogFilterTests {
             kind: kind,
             text: text
         )
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("WorkerLogFilterTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
     }
 }

@@ -1,17 +1,11 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// A session started from the Battle Report: the cursor waits for its row, then goes there, and the wait is bounded.
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
+@MainActor
 struct DashboardPendingSelectionTests {
-    static func run() {
-        theCursorWaitsForARowThatIsNotListedYet()
-        aListedRowIsSelectedAtOnce()
-        theUsersOwnMoveEndsTheWait()
-        aRowThatNeverComesExpires()
-        aNewerRequestReplacesTheOlder()
-        theStoreSelectsTheStartedSessionOnlyWhileThePageShows()
-    }
-
     private static let t0 = Date(timeIntervalSince1970: 1_796_700_000)
 
     private static func rows(_ ids: [String]) -> [DashboardNavRow] {
@@ -24,7 +18,7 @@ struct DashboardPendingSelectionTests {
         return nav
     }
 
-    private static func theCursorWaitsForARowThatIsNotListedYet() {
+    @Test static func theCursorWaitsForARowThatIsNotListedYet() {
         let nav = navigator(["a", "b"])
         nav.select(whenListed: "new", now: t0)
         expect(nav.cursorID == "a", "the cursor stays while the row is not listed")
@@ -38,13 +32,13 @@ struct DashboardPendingSelectionTests {
         expect(nav.cursorID == "b", "the selection is spent: a later rebuild does not pull the cursor back")
     }
 
-    private static func aListedRowIsSelectedAtOnce() {
+    @Test static func aListedRowIsSelectedAtOnce() {
         let nav = navigator(["a", "b"])
         nav.select(whenListed: "b", now: t0)
         expect(nav.cursorID == "b", "a row already listed is selected at once")
     }
 
-    private static func theUsersOwnMoveEndsTheWait() {
+    @Test static func theUsersOwnMoveEndsTheWait() {
         let nav = navigator(["a", "b"])
         nav.select(whenListed: "new", now: t0)
         nav.select("b")
@@ -63,7 +57,7 @@ struct DashboardPendingSelectionTests {
         expect(nav.cursorID == "a", "the page opening ends the wait")
     }
 
-    private static func aRowThatNeverComesExpires() {
+    @Test static func aRowThatNeverComesExpires() {
         let nav = navigator(["a"])
         nav.select(whenListed: "late", now: t0)
         let inTime = t0.addingTimeInterval(DashboardPendingSelection.lifetime)
@@ -80,7 +74,7 @@ struct DashboardPendingSelectionTests {
         expect(nav2.cursorID == "a", "and the wait is gone")
     }
 
-    private static func aNewerRequestReplacesTheOlder() {
+    @Test static func aNewerRequestReplacesTheOlder() {
         let nav = navigator(["a"])
         nav.select(whenListed: "one", now: t0)
         nav.select(whenListed: "two", now: t0)
@@ -88,7 +82,7 @@ struct DashboardPendingSelectionTests {
         expect(nav.cursorID == "two", "the latest started session wins")
     }
 
-    private static func theStoreSelectsTheStartedSessionOnlyWhileThePageShows() {
+    @Test static func theStoreSelectsTheStartedSessionOnlyWhileThePageShows() {
         var clock = t0
         let store = DashboardStore(calendar: .current, now: { clock })
         func repo(_ ids: [String]) -> [TrackerRepo] {
@@ -106,12 +100,5 @@ struct DashboardPendingSelectionTests {
         store.selectWhenListed("a")
         _ = store.sync(repos: repo(["a", "new"]), isVisible: true, attachedSessionID: "new")
         expect(store.navigator.cursorID == "new", "a hidden page takes no pending selection; opening lands on the attached session")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardPendingSelectionTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

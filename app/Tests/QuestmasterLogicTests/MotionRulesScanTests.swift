@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 
 /// Keeps the app on the motion rules (.agents/skills/app-ui/references/motion.md) by scanning app/Sources/App, beside the spacing scan. A
 /// one-shot transition takes a `Motion` step; a view never states a duration or a curve. Four rules:
@@ -41,14 +42,8 @@ struct MotionRulesScanTests {
     /// Sprite frame players: each loop is a list of frames held in turn already.
     static let steppedByHand: Set = ["Tracker/TrackerAvatar.swift"]
 
-    static func run() {
-        scannerCatchesEachRule()
-        appSourcesFollowTheRules()
-        print("MotionRulesScanTests: all tests passed")
-    }
-
     /// Each rule fires on its deliberate break, and spares comments, steps, the tokens and the token layer.
-    private static func scannerCatchesEachRule() {
+    @Test static func scannerCatchesEachRule() {
         let breaks = """
         .animation(.easeOut(duration: 0.16), value: open)
         static let glideDuration: CFTimeInterval = 0.2
@@ -127,9 +122,9 @@ struct MotionRulesScanTests {
         }
     }
 
-    private static func appSourcesFollowTheRules() {
+    @Test static func appSourcesFollowTheRules() throws {
         var failures: [String] = []
-        for (file, source) in StateRulesScanTests.appSources(except: exempt) {
+        for (file, source) in try StateRulesScanTests.appSources(except: exempt) {
             for (rule, lines) in violations(in: source, file: file).sorted(by: { $0.key < $1.key }) {
                 failures.append("\(rule) \(file): line(s) \(lines.map(String.init).joined(separator: ", "))")
             }
@@ -170,11 +165,5 @@ struct MotionRulesScanTests {
         let name = String(code[nameRange])
         let words = SpacingRulesScanTests.nameWord.matches(in: name, range: NSRange(name.startIndex..., in: name)).compactMap { Range($0.range, in: name).map { name[$0].lowercased() } }
         return words.last.map(timingWords.contains) ?? false
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fatalError(message)
-        }
     }
 }

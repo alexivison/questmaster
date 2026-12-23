@@ -1,27 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerCommandStateTests {
-    static func run() {
-        selectionMovementRecoversFromMissingSelection()
-        selectionJumpsToTheEdges()
-        selectedSessionUsesRenderedSelection()
-        activeSessionBelongsToEachStore()
-        staleSelectionRecoversToPreviousActiveRowAfterDelete()
-        deletePlanSwitchesBeforeDeletingAttachedMaster()
-        deletePlanClearsTerminalWhenNoRecoveryExists()
-        deleteCommandEmitsConfirmationEffect()
-        deletingAWorkerSwitchesToItsMasterWhenAttached()
-        deletePlanSeesAnAttachedWorkerOfTheDeletedMaster()
-        deleteRecoveryNeverLandsOnAWorker()
-        activationCommandEmitsTypedEffects()
-        beginRecolorSelectsTargetAndReportsStatus()
-        recolorCommandsEmitStatusAndMutationEffects()
-        inlineRecolorPreviewsConfirmsAndCancels()
-        print("TrackerCommandStateTests: all tests passed")
-    }
-
-    private static func selectionMovementRecoversFromMissingSelection() {
+    @Test static func selectionMovementRecoversFromMissingSelection() {
         let rows = [
             trackerSession(id: "one"),
             trackerSession(id: "two"),
@@ -37,7 +19,7 @@ struct TrackerCommandStateTests {
     }
 
     /// gg and G select the first and last row, and an empty list has no edge to select.
-    private static func selectionJumpsToTheEdges() {
+    @Test static func selectionJumpsToTheEdges() {
         let rows = [
             trackerSession(id: "one"),
             trackerSession(id: "two"),
@@ -52,7 +34,7 @@ struct TrackerCommandStateTests {
         expect(!state.moveSelectionToEdge(last: true, rows: []), "an empty list has no last row")
     }
 
-    private static func selectedSessionUsesRenderedSelection() {
+    @Test static func selectedSessionUsesRenderedSelection() {
         let rows = [
             trackerSession(id: "qm-one"),
             trackerSession(id: "qm-current"),
@@ -62,7 +44,7 @@ struct TrackerCommandStateTests {
         expect(state.selectedSession(in: rows, currentTerminalSessionID: "qm-current")?.id == "qm-current", "selected session should recover to current row")
     }
 
-    private static func activeSessionBelongsToEachStore() {
+    @Test static func activeSessionBelongsToEachStore() {
         let rows = [trackerSession(id: "qm-a"), trackerSession(id: "qm-b")]
         let first = RuntimeStore(sourceLabel: "first", currentTerminalSessionID: "qm-a")
         let second = RuntimeStore(sourceLabel: "second", currentTerminalSessionID: "qm-b")
@@ -75,7 +57,7 @@ struct TrackerCommandStateTests {
         expect(secondState.effects(for: .activate(openedID: "qm-a"), rows: rows, currentTerminalSessionID: second.currentTerminalSessionID) == [.switchSession("qm-a")], "second store should switch to the other terminal")
     }
 
-    private static func staleSelectionRecoversToPreviousActiveRowAfterDelete() {
+    @Test static func staleSelectionRecoversToPreviousActiveRowAfterDelete() {
         let previousRows = [
             trackerSession(id: "qm-previous"),
             trackerSession(id: "qm-deleted"),
@@ -92,14 +74,14 @@ struct TrackerCommandStateTests {
         expect(state.selectedID == "qm-previous", "stale deleted selection recovered to \(String(describing: state.selectedID))")
     }
 
-    private static func deletePlanSwitchesBeforeDeletingAttachedMaster() {
+    @Test static func deletePlanSwitchesBeforeDeletingAttachedMaster() {
         let rows = [
             trackerSession(id: "qm-master", role: "master"),
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
             trackerSession(id: "qm-next"),
         ]
         guard let plan = TrackerCommandState.deletePlan(sessionID: "qm-master", sessions: rows, currentTerminalSessionID: "qm-worker") else {
-            fail("delete plan was nil")
+            return fail("delete plan was nil")
         }
         expect(plan.sessionID == "qm-master", "delete plan used \(plan.sessionID)")
         expect(plan.mutation.switchToSessionID == "qm-next", "delete should recover to next unaffected session")
@@ -109,13 +91,13 @@ struct TrackerCommandStateTests {
         assertRequest(plan.mutation.request, method: "delete", data: ["session_id": "qm-master"])
     }
 
-    private static func deletePlanClearsTerminalWhenNoRecoveryExists() {
+    @Test static func deletePlanClearsTerminalWhenNoRecoveryExists() {
         let rows = [
             trackerSession(id: "qm-master", role: "master"),
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
         ]
         guard let plan = TrackerCommandState.deletePlan(sessionID: "qm-master", sessions: rows, currentTerminalSessionID: "qm-worker") else {
-            fail("delete plan was nil")
+            return fail("delete plan was nil")
         }
         expect(plan.mutation.switchToSessionID == nil, "delete should have no recovery session")
         expect(!plan.mutation.switchBeforeMutation, "delete without recovery should not switch first")
@@ -123,7 +105,7 @@ struct TrackerCommandStateTests {
         assertRequest(plan.mutation.request, method: "delete", data: ["session_id": "qm-master"])
     }
 
-    private static func deleteCommandEmitsConfirmationEffect() {
+    @Test static func deleteCommandEmitsConfirmationEffect() throws {
         let rows = [
             trackerSession(id: "qm-master", role: "master"),
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
@@ -136,10 +118,10 @@ struct TrackerCommandStateTests {
             rows: rows,
             currentTerminalSessionID: "qm-worker"
         ) else {
-            fail("delete command produced no effects")
+            return fail("delete command produced no effects")
         }
-        guard case .confirmDeleteThenMutation(let plan) = onlyEffect(effects) else {
-            fail("delete command did not request confirmation: \(effects)")
+        guard case .confirmDeleteThenMutation(let plan) = try onlyEffect(effects) else {
+            return fail("delete command did not request confirmation: \(effects)")
         }
         expect(plan.sessionID == "qm-master", "delete confirmation used \(plan.sessionID)")
         expect(plan.mutation.switchBeforeMutation, "delete effect should keep switch-before-mutation plan")
@@ -147,14 +129,14 @@ struct TrackerCommandStateTests {
     }
 
     /// A worker deleted from its Worker Log tab, while attached: the terminal goes to the nearest active session, here its master.
-    private static func deletingAWorkerSwitchesToItsMasterWhenAttached() {
+    @Test static func deletingAWorkerSwitchesToItsMasterWhenAttached() {
         let rows = [
             trackerSession(id: "qm-master", role: "master"),
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
             trackerSession(id: "qm-next"),
         ]
         guard let plan = TrackerCommandState.deletePlan(sessionID: "qm-worker", sessions: rows, currentTerminalSessionID: "qm-worker") else {
-            fail("a worker has a delete plan")
+            return fail("a worker has a delete plan")
         }
         expect(plan.sessionID == "qm-worker", "the plan deletes the worker, not its master")
         expect(plan.mutation.switchToSessionID == "qm-master" && plan.mutation.switchBeforeMutation, "deleting the attached worker switches to its master first")
@@ -166,7 +148,7 @@ struct TrackerCommandStateTests {
 
     /// The tracker has no row for a worker, so a plan over its selectable rows cannot see an attached worker of the master being
     /// deleted: it would leave the terminal on a session that is about to go. Over every session it switches away first.
-    private static func deletePlanSeesAnAttachedWorkerOfTheDeletedMaster() {
+    @Test static func deletePlanSeesAnAttachedWorkerOfTheDeletedMaster() throws {
         let all = [
             trackerSession(id: "qm-master", role: "master"),
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
@@ -178,15 +160,15 @@ struct TrackerCommandStateTests {
         expect(blind?.mutation.switchToSessionID == nil && blind?.mutation.clearTerminalOnSuccess == false, "selectable rows miss the attached worker")
         var state = TrackerCommandState(selectedID: "qm-master")
         guard let effects = state.effects(for: .delete(sessionID: "qm-master"), rows: all, currentTerminalSessionID: "qm-worker"),
-              case .confirmDeleteThenMutation(let plan) = onlyEffect(effects) else {
-            fail("deleting a master produced no confirmation")
+              case .confirmDeleteThenMutation(let plan) = try onlyEffect(effects) else {
+            return fail("deleting a master produced no confirmation")
         }
         expect(plan.mutation.switchToSessionID == "qm-next" && plan.mutation.switchBeforeMutation, "the full list switches away from the attached worker first")
     }
 
     /// Recovery is a master or a shell: attaching a worker would switch a headless one to its TUI, so a worker next in the full list
     /// (another master's, here) is skipped, in the same order rules, and a stopped worker is never continued.
-    private static func deleteRecoveryNeverLandsOnAWorker() {
+    @Test static func deleteRecoveryNeverLandsOnAWorker() {
         let all = [
             trackerSession(id: "a", role: "master"),
             trackerSession(id: "a-w", role: "worker", parentID: "a"),
@@ -221,7 +203,7 @@ struct TrackerCommandStateTests {
         expect(cont?.mutation.switchToSessionID == "m-stopped" && cont?.mutation.switchBeforeMutationIntent == .continueSession, "a stopped master is still a continue target")
     }
 
-    private static func activationCommandEmitsTypedEffects() {
+    @Test static func activationCommandEmitsTypedEffects() throws {
         var focusState = TrackerCommandState(selectedID: "qm-current")
         let focusRows = [
             trackerSession(id: "qm-current"),
@@ -231,10 +213,10 @@ struct TrackerCommandStateTests {
             rows: focusRows,
             currentTerminalSessionID: "qm-current"
         ) else {
-            fail("focus activation produced no effects")
+            return fail("focus activation produced no effects")
         }
-        guard case .focusCurrentTerminal = onlyEffect(focusEffects) else {
-            fail("focus activation effect was \(focusEffects)")
+        guard case .focusCurrentTerminal = try onlyEffect(focusEffects) else {
+            return fail("focus activation effect was \(focusEffects)")
         }
 
         var switchState = TrackerCommandState(selectedID: "qm-next")
@@ -247,10 +229,10 @@ struct TrackerCommandStateTests {
             rows: switchRows,
             currentTerminalSessionID: "qm-current"
         ) else {
-            fail("switch activation produced no effects")
+            return fail("switch activation produced no effects")
         }
-        guard case .switchSession(let sessionID) = onlyEffect(switchEffects) else {
-            fail("switch activation effect was \(switchEffects)")
+        guard case .switchSession(let sessionID) = try onlyEffect(switchEffects) else {
+            return fail("switch activation effect was \(switchEffects)")
         }
         expect(sessionID == "qm-next", "switch activation targeted \(sessionID)")
 
@@ -263,21 +245,21 @@ struct TrackerCommandStateTests {
             rows: continueRows,
             currentTerminalSessionID: nil
         ) else {
-            fail("continue activation produced no effects")
+            return fail("continue activation produced no effects")
         }
         expect(continueEffects.count == 2, "continue activation effect count was \(continueEffects.count)")
-        guard case .continueSession(let mutation) = continueEffects[0] else {
-            fail("continue activation first effect was \(continueEffects)")
+        guard case .continueSession(let mutation) = try continueEffects.at(0) else {
+            return fail("continue activation first effect was \(continueEffects)")
         }
         expect(mutation.label == "continue qm-stopped", "continue label was \(mutation.label)")
         expect(mutation.switchToSessionID == "qm-stopped", "continue should switch to resumed session")
         assertRequest(mutation.request, method: "continue", data: ["session_id": "qm-stopped"])
-        guard case .focusCurrentTerminal = continueEffects[1] else {
-            fail("continue activation second effect was \(continueEffects)")
+        guard case .focusCurrentTerminal = try continueEffects.at(1) else {
+            return fail("continue activation second effect was \(continueEffects)")
         }
     }
 
-    private static func beginRecolorSelectsTargetAndReportsStatus() {
+    @Test static func beginRecolorSelectsTargetAndReportsStatus() {
         let rows = [
             trackerSession(id: "qm-one", displayColor: "magenta", repoColor: "green"),
             trackerSession(id: "qm-two"),
@@ -292,7 +274,7 @@ struct TrackerCommandStateTests {
         expect(state.recolorEdit?.previewColor == "magenta", "begin recolor should preview current session color")
     }
 
-    private static func recolorCommandsEmitStatusAndMutationEffects() {
+    @Test static func recolorCommandsEmitStatusAndMutationEffects() throws {
         let rows = [
             trackerSession(id: "qm-one", repoIdentity: "/repo/.git", displayColor: "magenta", repoColor: "green"),
         ]
@@ -303,10 +285,10 @@ struct TrackerCommandStateTests {
             rows: rows,
             currentTerminalSessionID: nil
         ) else {
-            fail("begin recolor produced no effects")
+            return fail("begin recolor produced no effects")
         }
-        guard case .showStatus(let beginStatus) = onlyEffect(beginEffects) else {
-            fail("begin recolor effect was \(beginEffects)")
+        guard case .showStatus(let beginStatus) = try onlyEffect(beginEffects) else {
+            return fail("begin recolor effect was \(beginEffects)")
         }
         expect(beginStatus == "recolor session qm-one: magenta", "begin status was \(beginStatus)")
 
@@ -315,10 +297,10 @@ struct TrackerCommandStateTests {
             rows: rows,
             currentTerminalSessionID: nil
         ) else {
-            fail("preview recolor produced no effects")
+            return fail("preview recolor produced no effects")
         }
-        guard case .showStatus(let previewStatus) = onlyEffect(previewEffects) else {
-            fail("preview recolor effect was \(previewEffects)")
+        guard case .showStatus(let previewStatus) = try onlyEffect(previewEffects) else {
+            return fail("preview recolor effect was \(previewEffects)")
         }
         expect(previewStatus == "recolor session qm-one: cyan", "preview status was \(previewStatus)")
 
@@ -327,10 +309,10 @@ struct TrackerCommandStateTests {
             rows: rows,
             currentTerminalSessionID: nil
         ) else {
-            fail("confirm recolor produced no effects")
+            return fail("confirm recolor produced no effects")
         }
-        guard case .sendMutation(let mutation) = onlyEffect(confirmEffects) else {
-            fail("confirm recolor effect was \(confirmEffects)")
+        guard case .sendMutation(let mutation) = try onlyEffect(confirmEffects) else {
+            return fail("confirm recolor effect was \(confirmEffects)")
         }
         expect(mutation.label == "recolor session qm-one", "confirm label was \(mutation.label)")
         assertRequest(mutation.request, method: "recolor", data: [
@@ -340,7 +322,7 @@ struct TrackerCommandStateTests {
         ])
     }
 
-    private static func inlineRecolorPreviewsConfirmsAndCancels() {
+    @Test static func inlineRecolorPreviewsConfirmsAndCancels() {
         let rows = [
             trackerSession(id: "qm-one", repoIdentity: "/repo/.git", displayColor: "magenta", repoColor: "green"),
         ]
@@ -348,13 +330,13 @@ struct TrackerCommandStateTests {
         _ = state.beginRecolor(scope: .session, rows: rows, currentTerminalSessionID: nil)
 
         guard case .status(let preview)? = state.applyInlineRecolorCommand(.right) else {
-            fail("right did not produce preview status")
+            return fail("right did not produce preview status")
         }
         expect(preview == "recolor session qm-one: cyan", "right preview status was \(preview)")
         expect(state.recolorEdit?.previewColor == "cyan", "right should update preview color")
 
         guard case .mutation(let mutation)? = state.applyInlineRecolorCommand(.confirm) else {
-            fail("confirm did not produce mutation")
+            return fail("confirm did not produce mutation")
         }
         expect(state.recolorEdit == nil, "confirm should clear inline edit")
         expect(mutation.label == "recolor session qm-one", "confirm label was \(mutation.label)")
@@ -366,7 +348,7 @@ struct TrackerCommandStateTests {
 
         _ = state.beginRecolor(scope: .repo, rows: rows, currentTerminalSessionID: nil)
         guard case .status(let cancel)? = state.applyInlineRecolorCommand(.cancel) else {
-            fail("cancel did not produce status")
+            return fail("cancel did not produce status")
         }
         expect(cancel == "recolor cancelled", "cancel status was \(cancel)")
         expect(state.recolorEdit == nil, "cancel should clear inline edit")
@@ -403,25 +385,14 @@ struct TrackerCommandStateTests {
         data: [String: String]
     ) {
         guard let request else {
-            fail("request was nil")
+            return fail("request was nil")
         }
         expect(request.method == method, "method was \(request.method), want \(method)")
         expect(request.data == data, "data was \(request.data), want \(data)")
     }
 
-    private static func onlyEffect(_ effects: [TrackerEffect]) -> TrackerEffect {
+    private static func onlyEffect(_ effects: [TrackerEffect]) throws -> TrackerEffect {
         expect(effects.count == 1, "effect count was \(effects.count)")
-        return effects[0]
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("TrackerCommandStateTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
+        return try effects.at(0)
     }
 }

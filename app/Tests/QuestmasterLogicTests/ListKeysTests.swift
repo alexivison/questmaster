@@ -1,33 +1,12 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// The shared list keys (`ListKeyResolver`) against each surface's capabilities: the tracker, the artifact list, Version
 /// Control, the Quest Log, the Worker Log's dropdown and feed, and the read surfaces (the artifact viewer takes no list keys).
 struct ListKeysTests {
-    static func run() {
-        sharedMovesAndTheirAliases()
-        ggAndGArePerSurface()
-        returnOpensOnlyWhereTheListOpens()
-        externalOpenBelongsToArtifactsAndWatcher()
-        leftAndRightNeverOpenOrMove()
-        tabsAreBracketsWhereTheSurfaceHasThem()
-        copyKeysAreScopedToTheirSurfaces()
-        surfaceSpecificKeysAreGivenOnlyToTheirSurfaces()
-        scrollKeysAreTheSameOnEveryReadSurface()
-        gPrefixExpiresAndIsCancelledByAnotherKey()
-        navigationChordMovesTheList()
-        print("ListKeysTests: all tests passed")
-    }
-
     private static func press(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
         Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("ListKeysTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 
     /// What a press asks on a fresh resolver, so no `gg` is pending.
@@ -43,7 +22,7 @@ struct ListKeysTests {
         ("quest log", .questLog),
     ]
 
-    private static func sharedMovesAndTheirAliases() {
+    @Test static func sharedMovesAndTheirAliases() {
         for list in lists where !list.capabilities.contains(.modalMoves) {
             expect(command(press(nil, keyCode: 125), list.capabilities) == .move(1), "↓ should move down in the \(list.name)")
             expect(command(press(nil, keyCode: 126), list.capabilities) == .move(-1), "↑ should move up in the \(list.name)")
@@ -65,7 +44,7 @@ struct ListKeysTests {
         expect(command(press("j", [.option], keyCode: 38), .tracker) == nil, "⌥j is not j")
     }
 
-    private static func ggAndGArePerSurface() {
+    @Test static func ggAndGArePerSurface() {
         for list in lists {
             expect(command(press("G", [.shift], keyCode: 5), list.capabilities) == .jumpToBottom, "G should jump to the last row in the \(list.name)")
             expect(command(press("g", keyCode: 5), list.capabilities) == .jumpToTopPrefix, "one g should only arm gg in the \(list.name)")
@@ -73,7 +52,7 @@ struct ListKeysTests {
         expect(command(press("G", [.shift], keyCode: 5), .questLog) == .jumpToBottom, "G jumps to the last quest")
     }
 
-    private static func returnOpensOnlyWhereTheListOpens() {
+    @Test static func returnOpensOnlyWhereTheListOpens() {
         expect(command(press("\r", keyCode: 36), .tracker) == .open, "Return should open the tracker's selection")
         expect(command(press(nil, keyCode: 76), .tracker) == .open, "keypad Enter should open the tracker's selection")
         expect(command(press("\r", keyCode: 36), .artifacts) == .open, "Return should open the artifact")
@@ -85,7 +64,7 @@ struct ListKeysTests {
         expect(command(press("\r", keyCode: 36), .workerLogMenu) == .open, "Return ticks a row in the Worker Log's dropdown")
     }
 
-    private static func externalOpenBelongsToArtifactsAndWatcher() {
+    @Test static func externalOpenBelongsToArtifactsAndWatcher() {
         expect(command(press("o", keyCode: 31), .artifacts) == .openExternal, "o should open the highlighted artifact externally")
         expect(command(press("o", keyCode: 31), .tracker) == nil, "o should pass through the tracker")
         expect(command(press("o", keyCode: 31), .watcher) == .openExternal, "o should open the pull request externally")
@@ -93,7 +72,7 @@ struct ListKeysTests {
     }
 
     /// `l` never opens, and h, l, ← and → move nothing in a list: the tabs are `[` and `]`.
-    private static func leftAndRightNeverOpenOrMove() {
+    @Test static func leftAndRightNeverOpenOrMove() {
         for list in lists {
             expect(command(press("l", keyCode: 37), list.capabilities) == nil, "l should not act in the \(list.name)")
             expect(command(press("h", keyCode: 4), list.capabilities) == nil, "h should not act in the \(list.name)")
@@ -102,7 +81,7 @@ struct ListKeysTests {
         }
     }
 
-    private static func tabsAreBracketsWhereTheSurfaceHasThem() {
+    @Test static func tabsAreBracketsWhereTheSurfaceHasThem() {
         expect(command(press("[", keyCode: 33), .artifacts) == .previousTab, "[ should step the artifact tabs back")
         expect(command(press("]", keyCode: 30), .artifacts) == .nextTab, "] should step the artifact tabs forward")
         expect(command(press("]", keyCode: 30), .workerLogFeed) == .nextTab, "] should step the Worker Log's tabs")
@@ -113,7 +92,7 @@ struct ListKeysTests {
         expect(command(press("[", [.control], keyCode: 33), .artifacts) == nil, "⌃[ is Esc, not a tab")
     }
 
-    private static func copyKeysAreScopedToTheirSurfaces() {
+    @Test static func copyKeysAreScopedToTheirSurfaces() {
         for list in lists {
             expect(command(press("y", keyCode: 16), list.capabilities) == .copyID, "y should copy the ID in \(list.name)")
         }
@@ -131,7 +110,7 @@ struct ListKeysTests {
         expect(command(press("T", [.shift], keyCode: 17), .artifacts) == nil, "T is unbound in Artifacts")
     }
 
-    private static func surfaceSpecificKeysAreGivenOnlyToTheirSurfaces() {
+    @Test static func surfaceSpecificKeysAreGivenOnlyToTheirSurfaces() {
         expect(command(press("e", keyCode: 14), .tracker) == .edit, "e should edit the tracker's session")
         expect(command(press("e", keyCode: 14), .questLog) == .edit, "e should edit the Quest Log's quest")
         expect(command(press("e", keyCode: 14), .artifacts) == nil, "e does nothing in the artifact list")
@@ -176,7 +155,7 @@ struct ListKeysTests {
 
     /// The viewer and the Worker Log's feed scroll alike: a line for j, k and the arrows, a page for PgUp, PgDn, ⌃b and ⌃f,
     /// half a page for ⌃u and ⌃d, and gg and G for the ends. ⌃j and ⌃k do not scroll.
-    private static func scrollKeysAreTheSameOnEveryReadSurface() {
+    @Test static func scrollKeysAreTheSameOnEveryReadSurface() {
         for surface in [ListCapabilities.workerLogFeed, []] {
             expect(command(press("j", keyCode: 38), surface) == .move(1), "j should scroll a line")
             expect(command(press("k", keyCode: 40), surface) == .move(-1), "k should scroll a line")
@@ -197,7 +176,7 @@ struct ListKeysTests {
     }
 
     /// `gg` takes two `g`s within the window; another key between them, or a long pause, cancels the first.
-    private static func gPrefixExpiresAndIsCancelledByAnotherKey() {
+    @Test static func gPrefixExpiresAndIsCancelledByAnotherKey() {
         let start = Date(timeIntervalSinceReferenceDate: 0)
         var keys = ListKeyResolver()
         let g = press("g", keyCode: 5)
@@ -230,7 +209,7 @@ struct ListKeysTests {
         expect(option.command(for: g, in: .tracker, now: start) == .jumpToTopPrefix, "a g after ⌥g only arms gg")
     }
 
-    private static func navigationChordMovesTheList() {
+    @Test static func navigationChordMovesTheList() {
         expect(ListCommand.navigation(for: .down) == .move(1), "⇧⌘J should move down like j")
         expect(ListCommand.navigation(for: .up) == .move(-1), "⇧⌘K should move up like k")
         expect(ListCommand.navigation(for: .left) == nil && ListCommand.navigation(for: .right) == nil, "⇧⌘H and ⇧⌘L have no list meaning")

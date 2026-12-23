@@ -1,5 +1,6 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ShellSplitLayoutTests {
     private static let metrics = ShellSplitLayoutMetrics(
@@ -10,23 +11,8 @@ struct ShellSplitLayoutTests {
         trackerTrailingGap: 0
     )
 
-    static func run() {
-        canonicalLayoutMatchesAppKitFrames()
-        hiddenDockGivesTerminalRemainingWidth()
-        hiddenTrackerKeepsTerminalAtWindowEdge()
-        panelDockUsesThePanelWidth()
-        panelDockKeepsTheMinimumTerminalWidth()
-        dockWidthsAreShareOfTheWindow()
-        dockResizeClampsFromDragDelta()
-        zeroWidthDoesNotProduceLayout()
-        headerSitsLevelWithTheSideCardsOverTheTerminal()
-        terminalToDockGapInsetsTheDockWithoutMovingItsOuterEdge()
-        terminalToDockGapInsetsTheWindowEdgeWhenDockIsHidden()
-        print("ShellSplitLayoutTests: all tests passed")
-    }
-
-    private static func canonicalLayoutMatchesAppKitFrames() {
-        let layout = requireLayout(
+    @Test static func canonicalLayoutMatchesAppKitFrames() throws {
+        let layout = try requireLayout(
             size: ShellSplitSize(width: 1520, height: 900),
             trackerVisible: true,
             dockVisible: true,
@@ -41,8 +27,8 @@ struct ShellSplitLayoutTests {
         expect(layout.dockFrame.isWholePoint, "dock frame should be whole-point aligned")
     }
 
-    private static func hiddenDockGivesTerminalRemainingWidth() {
-        let layout = requireLayout(
+    @Test static func hiddenDockGivesTerminalRemainingWidth() throws {
+        let layout = try requireLayout(
             size: ShellSplitSize(width: 1520, height: 900),
             trackerVisible: true,
             dockVisible: false,
@@ -56,8 +42,8 @@ struct ShellSplitLayoutTests {
         expect(layout.secondDividerFrame == ShellSplitRect(x: 1520, y: 8, width: 0, height: 884), "hidden divider mismatch")
     }
 
-    private static func hiddenTrackerKeepsTerminalAtWindowEdge() {
-        let layout = requireLayout(
+    @Test static func hiddenTrackerKeepsTerminalAtWindowEdge() throws {
+        let layout = try requireLayout(
             size: ShellSplitSize(width: 1520, height: 900),
             trackerVisible: false,
             dockVisible: true,
@@ -70,8 +56,8 @@ struct ShellSplitLayoutTests {
         expect(layout.dockFrame == ShellSplitRect(x: 1056, y: 8, width: 456, height: 884), "hidden-tracker dock should take 30% of the window")
     }
 
-    private static func panelDockUsesThePanelWidth() {
-        let layout = requireLayout(
+    @Test static func panelDockUsesThePanelWidth() throws {
+        let layout = try requireLayout(
             size: ShellSplitSize(width: 1520, height: 900),
             trackerVisible: true,
             dockVisible: true,
@@ -83,8 +69,8 @@ struct ShellSplitLayoutTests {
         expect(layout.terminalFrame.width == 842, "panel dock terminal width mismatch")
     }
 
-    private static func panelDockKeepsTheMinimumTerminalWidth() {
-        let layout = requireLayout(
+    @Test static func panelDockKeepsTheMinimumTerminalWidth() throws {
+        let layout = try requireLayout(
             size: ShellSplitSize(width: 1000, height: 900),
             trackerVisible: true,
             dockVisible: true,
@@ -96,9 +82,9 @@ struct ShellSplitLayoutTests {
         expect(layout.terminalFrame.width == DockWidthPreference.minTerminalWidth, "a narrow window should keep the terminal at its minimum, got \(layout.terminalFrame.width)")
     }
 
-    private static func dockWidthsAreShareOfTheWindow() {
-        func dockWidth(windowWidth: Double, fraction: Double?, mode: RightDockWidthMode) -> Double {
-            requireLayout(
+    @Test static func dockWidthsAreShareOfTheWindow() {
+        func dockWidth(windowWidth: Double, fraction: Double?, mode: RightDockWidthMode) throws -> Double {
+            try requireLayout(
                 size: ShellSplitSize(width: windowWidth, height: 900),
                 trackerVisible: true,
                 dockVisible: true,
@@ -107,14 +93,14 @@ struct ShellSplitLayoutTests {
             ).dockWidth
         }
 
-        expect(dockWidth(windowWidth: 3000, fraction: nil, mode: .panel) == 600, "panels should take 20% of a wide window")
-        expect(dockWidth(windowWidth: 3000, fraction: nil, mode: .standard) == 900, "the viewer should take 30% until resized")
-        expect(dockWidth(windowWidth: 3000, fraction: 0.4, mode: .standard) == 1200, "the viewer should take the user's share")
-        expect(dockWidth(windowWidth: 1500, fraction: nil, mode: .panel) == 360, "panels should stay at the 360 minimum")
-        expect(dockWidth(windowWidth: 3000, fraction: 0.1, mode: .standard) == 600, "the viewer should never be narrower than the panels")
+        expect(try dockWidth(windowWidth: 3000, fraction: nil, mode: .panel) == 600, "panels should take 20% of a wide window")
+        expect(try dockWidth(windowWidth: 3000, fraction: nil, mode: .standard) == 900, "the viewer should take 30% until resized")
+        expect(try dockWidth(windowWidth: 3000, fraction: 0.4, mode: .standard) == 1200, "the viewer should take the user's share")
+        expect(try dockWidth(windowWidth: 1500, fraction: nil, mode: .panel) == 360, "panels should stay at the 360 minimum")
+        expect(try dockWidth(windowWidth: 3000, fraction: 0.1, mode: .standard) == 600, "the viewer should never be narrower than the panels")
     }
 
-    private static func dockResizeClampsFromDragDelta() {
+    @Test static func dockResizeClampsFromDragDelta() {
         func resized(startWidth: Double, deltaX: Double, dockVisible: Bool = true) -> Double? {
             ShellSplitLayoutPlanner.resizedDockFraction(
                 startWidth: startWidth,
@@ -132,7 +118,7 @@ struct ShellSplitLayoutTests {
         expect(resized(startWidth: 641, deltaX: 80, dockVisible: false) == nil, "a hidden dock has no share to resize")
     }
 
-    private static func zeroWidthDoesNotProduceLayout() {
+    @Test static func zeroWidthDoesNotProduceLayout() {
         let layout = ShellSplitLayoutPlanner.layout(
             size: ShellSplitSize(width: 0, height: 900),
             metrics: metrics,
@@ -149,7 +135,7 @@ struct ShellSplitLayoutTests {
     /// past the tracker column. The terminal fills the column under it, `terminalVerticalInset`
     /// from the header and from the window's bottom edge; the tracker and dock keep the full height.
     /// Frames are non-flipped: `y` is a rect's BOTTOM edge.
-    private static func headerSitsLevelWithTheSideCardsOverTheTerminal() {
+    @Test static func headerSitsLevelWithTheSideCardsOverTheTerminal() throws {
         let metricsWithHeader = ShellSplitLayoutMetrics(
             sideCardInset: 20,
             dockDividerHitWidth: 10,
@@ -161,7 +147,7 @@ struct ShellSplitLayoutTests {
             headerHeight: 50,
             headerTrackerGap: 18
         )
-        func layout(trackerVisible: Bool, dockVisible: Bool) -> ShellSplitLayout {
+        func layout(trackerVisible: Bool, dockVisible: Bool) throws -> ShellSplitLayout {
             guard let layout = ShellSplitLayoutPlanner.layout(
                 size: ShellSplitSize(width: 1520, height: 900),
                 metrics: metricsWithHeader,
@@ -170,13 +156,12 @@ struct ShellSplitLayoutTests {
                 preferredDockFraction: 640.0 / 1520,
                 dockWidthMode: .standard
             ) else {
-                fputs("ShellSplitLayoutTests failed: expected layout\n", stderr)
-                Foundation.exit(1)
+                throw TestFailure("expected layout")
             }
             return layout
         }
 
-        let both = layout(trackerVisible: true, dockVisible: true)
+        let both = try layout(trackerVisible: true, dockVisible: true)
         expect(both.headerFrame == ShellSplitRect(x: 318, y: 830, width: 522, height: 50), "header should span the terminal column, got \(both.headerFrame)")
         expect(both.headerFrame.maxY == both.trackerFrame.maxY && both.headerFrame.maxY == both.dockFrame.maxY, "header's top should be level with the tracker's and the dock's")
         expect(both.dockFrame.x - both.headerFrame.maxX == 20, "header should stop sideCardInset short of the dock, got \(both.dockFrame.x - both.headerFrame.maxX)")
@@ -184,18 +169,18 @@ struct ShellSplitLayoutTests {
         expect(both.headerFrame.y - both.terminalFrame.maxY == 10, "terminal's top should sit terminalVerticalInset under the header")
         expect(both.trackerFrame == ShellSplitRect(x: 0, y: 20, width: 300, height: 860), "tracker should keep the full height, got \(both.trackerFrame)")
 
-        let trackerHidden = layout(trackerVisible: false, dockVisible: true)
+        let trackerHidden = try layout(trackerVisible: false, dockVisible: true)
         expect(trackerHidden.headerFrame.x == 20, "with the tracker hidden the header sits sideCardInset from the window's edge, got \(trackerHidden.headerFrame.x)")
         expect(trackerHidden.headerFrame.maxX == trackerHidden.dockFrame.x - 20, "header should still stop short of the dock")
 
-        let dockHidden = layout(trackerVisible: true, dockVisible: false)
+        let dockHidden = try layout(trackerVisible: true, dockVisible: false)
         expect(dockHidden.headerFrame.maxX == 1500, "with the dock hidden the header stops sideCardInset short of the window's edge, got \(dockHidden.headerFrame.maxX)")
     }
 
     /// A nonzero `terminalToDockGap` (the G=20/padding=10 case) should shrink the terminal and
     /// open a gap before the dock, while leaving the dock's own position/width — and so its outer
     /// margin from the window's right edge — exactly as it was with no gap at all.
-    private static func terminalToDockGapInsetsTheDockWithoutMovingItsOuterEdge() {
+    @Test static func terminalToDockGapInsetsTheDockWithoutMovingItsOuterEdge() {
         let metricsWithGap = ShellSplitLayoutMetrics(
             sideCardInset: 8,
             dockDividerHitWidth: 7,
@@ -212,8 +197,7 @@ struct ShellSplitLayoutTests {
             preferredDockFraction: 641.0 / 1520,
             dockWidthMode: .standard
         ) else {
-            fputs("ShellSplitLayoutTests failed: expected layout\n", stderr)
-            Foundation.exit(1)
+            return fail("expected layout")
         }
 
         expect(layout.terminalFrame.width == 551, "terminal should shrink by the gap, got \(layout.terminalFrame.width)")
@@ -224,7 +208,7 @@ struct ShellSplitLayoutTests {
 
     /// With the dock hidden, `terminalToDockGap` reserves the same gap at the window's trailing
     /// edge instead of before the dock.
-    private static func terminalToDockGapInsetsTheWindowEdgeWhenDockIsHidden() {
+    @Test static func terminalToDockGapInsetsTheWindowEdgeWhenDockIsHidden() {
         let metricsWithGap = ShellSplitLayoutMetrics(
             sideCardInset: 8,
             dockDividerHitWidth: 7,
@@ -241,8 +225,7 @@ struct ShellSplitLayoutTests {
             preferredDockFraction: nil,
             dockWidthMode: .standard
         ) else {
-            fputs("ShellSplitLayoutTests failed: expected layout\n", stderr)
-            Foundation.exit(1)
+            return fail("expected layout")
         }
 
         expect(layout.terminalFrame.maxX == 1510, "terminal should stop 10pt short of the window edge, got \(layout.terminalFrame.maxX)")
@@ -254,7 +237,7 @@ struct ShellSplitLayoutTests {
         dockVisible: Bool,
         preferredDockFraction: Double?,
         dockWidthMode: RightDockWidthMode
-    ) -> ShellSplitLayout {
+    ) throws -> ShellSplitLayout {
         guard let layout = ShellSplitLayoutPlanner.layout(
             size: size,
             metrics: metrics,
@@ -263,16 +246,8 @@ struct ShellSplitLayoutTests {
             preferredDockFraction: preferredDockFraction,
             dockWidthMode: dockWidthMode
         ) else {
-            fputs("ShellSplitLayoutTests failed: expected layout\n", stderr)
-            Foundation.exit(1)
+            throw TestFailure("expected layout")
         }
         return layout
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("ShellSplitLayoutTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

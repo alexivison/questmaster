@@ -2,7 +2,8 @@ name: CI
 
 # macOS minutes cost ten times Linux ones, so a pull request runs them only for a change that can
 # affect them (.github/scripts/ci-changes.sh holds the path sets). A push to main runs everything.
-# Linux Go, which includes the tmux integration tests, runs on every change.
+# Linux Go, which includes the tmux integration tests, runs on every change, and the Core tests run on
+# Linux for every change that can affect them.
 
 on:
   push:
@@ -25,6 +26,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       go_os: ${{ steps.flags.outputs.go_os }}
+      core: ${{ steps.flags.outputs.core }}
       swift: ${{ steps.flags.outputs.swift }}
       bundle: ${{ steps.flags.outputs.bundle }}
     steps:
@@ -99,9 +101,26 @@ jobs:
       - name: Test Codex startup benchmark cleanup
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_bench_codex_startup.py'
 
-  # The Swift logic tests and the app bundle are separate jobs so the debug build with its self-tests
-  # and the release build run side by side, each on its own runner and gated by its own flag: a
-  # wire-fixture change needs the tests alone.
+  # On Linux the package holds Core and its tests alone (app/Package.swift), so nothing else is built or
+  # downloaded. The image pins the Swift version.
+  core-tests:
+    name: Core tests (Linux)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    container: swift:6.4.4@sha256:59c13ac6d7906b5e6ce9a8c2173c561ff8e21b9a0da3273a4953d880b3c89b1e
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # --force-resolved-versions keeps SwiftPM from deleting Package.resolved, whose pins are all the app's.
+      - name: Test
+        run: swift test --package-path app --force-resolved-versions
+
+  # The macOS tests and the app bundle are separate jobs so the debug build with its self-tests and the
+  # release build run side by side, each on its own runner and gated by its own flag: a wire-fixture
+  # change needs the tests alone. The Core tests run here too, on the Foundation the app ships with.
   app-tests:
     name: Native App tests
     needs: changes
@@ -137,8 +156,16 @@ jobs:
           done
 
       # The self-tests are DEBUG-only, so this is a debug build and cannot share the bundle's release build.
-      - name: Run app logic tests
-        run: swift run --package-path app QuestmasterLogicTests
+      - name: Build the app and the tests
+        id: build
+        run: swift build --package-path app --build-tests
+
+      - name: Core tests
+        run: swift test --package-path app --skip-build
+
+      - name: App self-tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: app/Scripts/run-self-tests.sh
 
   app-bundle:
     name: Native App bundle

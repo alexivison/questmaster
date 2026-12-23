@@ -1,36 +1,28 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ContractFixtureTests {
-    static func run() {
-        do {
-            try payloadFixturesDecode()
-            try envelopeFixturesDecode()
-            let hookUpdate = try requireUpdate("tmux_hook_notification_event.json").tmuxHooks
-            expect(hookUpdate?.refresh == false, "a named hook should be scoped to its server")
-            expect(hookUpdate?.notifications.first?.server == "questmaster", "tmux hook server did not decode")
-            expect(hookUpdate?.notifications.first?.name == "session-closed", "tmux hook name did not decode")
-            let hookRefresh = try requireUpdate("tmux_hook_refresh_event.json").tmuxHooks
-            expect(hookRefresh?.refresh == true && hookRefresh?.notifications.isEmpty == true, "tmux hook refresh did not decode")
-            try agentAvailabilityFixturesMatch()
-            try instructionsEditFixturesMatch()
-            try projectDeleteFixturesMatch()
-            try sessionSendFixturesMatch()
-            try healthSettingsFixturesMatch()
-            let emptyCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data("{}".utf8))
-            expect(emptyCounts == PullRequestCounts(), "omitted PR counts should default to zero")
-            let sparseCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data(#"{"merged":2,"future":7}"#.utf8))
-            expect(sparseCounts == PullRequestCounts(merged: 2), "sparse PR counts should ignore unknown keys")
-            print("ContractFixtureTests: all tests passed")
-        } catch {
-            fail("contract fixtures threw \(error)")
-        }
+    @Test static func tmuxHookFixturesDecode() throws {
+        let hookUpdate = try requireUpdate("tmux_hook_notification_event.json").tmuxHooks
+        expect(hookUpdate?.refresh == false, "a named hook should be scoped to its server")
+        expect(hookUpdate?.notifications.first?.server == "questmaster", "tmux hook server did not decode")
+        expect(hookUpdate?.notifications.first?.name == "session-closed", "tmux hook name did not decode")
+        let hookRefresh = try requireUpdate("tmux_hook_refresh_event.json").tmuxHooks
+        expect(hookRefresh?.refresh == true && hookRefresh?.notifications.isEmpty == true, "tmux hook refresh did not decode")
     }
 
-    private static func payloadFixturesDecode() throws {
+    @Test static func pullRequestCountsDecodeWhatIsThere() throws {
+        let emptyCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data("{}".utf8))
+        expect(emptyCounts == PullRequestCounts(), "omitted PR counts should default to zero")
+        let sparseCounts = try JSONDecoder().decode(PullRequestCounts.self, from: Data(#"{"merged":2,"future":7}"#.utf8))
+        expect(sparseCounts == PullRequestCounts(merged: 2), "sparse PR counts should ignore unknown keys")
+    }
+
+    @Test static func payloadFixturesDecode() throws {
         let tracker = try decodeFixture(TrackerSnapshot.self, "tracker_payload.json")
         guard let session = tracker.repos.first?.sessions.first else {
-            fail("tracker session missing")
+            return fail("tracker session missing")
         }
         expect(session.id == "qm-demo", "tracker session id did not decode")
         expect(session.repoIdentity == "/tmp/questmaster/.git", "tracker repo identity did not decode")
@@ -64,7 +56,7 @@ struct ContractFixtureTests {
         expect(session.healthScore == 0.52 && session.healthScoreReason == "1.9 of 4 contexts spent, context 183K of 250K", "tracker health score and reason did not decode")
         expect(session.mode == "tui" && session.model.isEmpty && session.reasoningEffort.isEmpty, "a TUI row's mode did not decode, or it gained a model")
         guard let headless = tracker.repos.flatMap(\.sessions).first(where: { $0.id == "qm-claude" }) else {
-            fail("headless tracker session missing")
+            return fail("headless tracker session missing")
         }
         expect(headless.mode == "headless", "tracker mode did not decode")
         expect(headless.state == "working" && headless.compacting == TrackerCompacting(since: ISO8601DateFormatter().date(from: "2026-06-19T04:19:40Z")!, trigger: "auto"), "tracker compacting did not decode, or it changed the row's state")
@@ -75,7 +67,7 @@ struct ContractFixtureTests {
         expect(session.requestedModel.isEmpty && session.requestedReasoningEffort.isEmpty, "a row that took its defaults gained a launch request")
         expect(HeadlessJump.needsTUI(headless) && !HeadlessJump.needsTUI(session), "only the headless golden row needs the TUI")
         guard var pi = tracker.repos.flatMap(\.sessions).first(where: { $0.id == "qm-pi" }) else {
-            fail("Pi tracker session missing")
+            return fail("Pi tracker session missing")
         }
         expect(pi.requestedModel == "example-model" && pi.requestedReasoningEffort.isEmpty, "the Pi row's requested model did not decode on its own")
         expect(TrackerRowText.snippet(for: pi) == "Reviewing index changes", "the active Pi heading should appear on its plate")
@@ -138,7 +130,7 @@ struct ContractFixtureTests {
         expect(effortOptions.allSatisfy { !$0.id.isEmpty }, "resolved effort levels must never carry an empty id")
     }
 
-    private static func envelopeFixturesDecode() throws {
+    @Test static func envelopeFixturesDecode() throws {
         let tracker = try requireUpdate("tracker_event_envelope.json")
         expect(tracker.tracker?.repos.first?.sessions.first?.lastKind == "PreToolUse", "tracker event did not decode")
         expect(tracker.tracker?.quests.count == 2, "tracker event quests did not decode")
@@ -149,15 +141,15 @@ struct ContractFixtureTests {
         let workerFeed = try decodeFixture(WorkerFeedEnvelopeFixture.self, "worker_feed_response_envelope.json").data
         expect(workerFeed.entries.first?.workerID == "qm-worker", "worker_feed worker id did not decode")
         expect(workerFeed.entries.first?.kind == "status" && workerFeed.entries.first?.text == "working", "worker_feed entry did not decode")
-        expect(workerFeed.entries.count == 9 && workerFeed.entries[1].kind == "action" && workerFeed.entries[1].text == "Bash", "worker_feed action did not decode")
-        expect(workerFeed.entries[2].kind == "summon" && workerFeed.entries[2].text == "Explore", "worker_feed summon did not decode")
-        expect(workerFeed.entries[3].kind == "dismiss" && workerFeed.entries[3].text == "Explore", "worker_feed dismiss did not decode")
-        expect(workerFeed.entries[4].kind == "mode" && workerFeed.entries[4].text == "tui" && workerFeed.entries[4].reason == "jump", "worker_feed jump mode entry did not decode")
-        expect(workerFeed.entries[5].kind == "mode" && workerFeed.entries[5].text == "headless" && workerFeed.entries[5].reason == "idle", "worker_feed idle mode entry did not decode")
-        expect(workerFeed.entries[0].reason == nil && workerFeed.entries[3].reason == nil, "worker_feed reason should be absent on other kinds")
-        expect(workerFeed.entries[6].kind == "guard" && workerFeed.entries[6].text == "git push --force origin main" && workerFeed.entries[6].reason == "git-force-push", "worker_feed guard entry did not decode")
-        expect(workerFeed.entries[7].kind == "compact" && workerFeed.entries[7].text == "compacting" && workerFeed.entries[7].reason == "auto" && workerFeed.entries[7].durationMS == nil, "worker_feed compaction start did not decode")
-        expect(workerFeed.entries[8].kind == "compact" && workerFeed.entries[8].text == "compacted" && workerFeed.entries[8].reason == "auto" && workerFeed.entries[8].durationMS == 30_000, "worker_feed compaction finish did not decode, duration_ms included")
+        expect(try workerFeed.entries.count == 9 && workerFeed.entries.at(1).kind == "action" && workerFeed.entries.at(1).text == "Bash", "worker_feed action did not decode")
+        expect(try workerFeed.entries.at(2).kind == "summon" && workerFeed.entries.at(2).text == "Explore", "worker_feed summon did not decode")
+        expect(try workerFeed.entries.at(3).kind == "dismiss" && workerFeed.entries.at(3).text == "Explore", "worker_feed dismiss did not decode")
+        expect(try workerFeed.entries.at(4).kind == "mode" && workerFeed.entries.at(4).text == "tui" && workerFeed.entries.at(4).reason == "jump", "worker_feed jump mode entry did not decode")
+        expect(try workerFeed.entries.at(5).kind == "mode" && workerFeed.entries.at(5).text == "headless" && workerFeed.entries.at(5).reason == "idle", "worker_feed idle mode entry did not decode")
+        expect(try workerFeed.entries.at(0).reason == nil && workerFeed.entries.at(3).reason == nil, "worker_feed reason should be absent on other kinds")
+        expect(try workerFeed.entries.at(6).kind == "guard" && workerFeed.entries.at(6).text == "git push --force origin main" && workerFeed.entries.at(6).reason == "git-force-push", "worker_feed guard entry did not decode")
+        expect(try workerFeed.entries.at(7).kind == "compact" && workerFeed.entries.at(7).text == "compacting" && workerFeed.entries.at(7).reason == "auto" && workerFeed.entries.at(7).durationMS == nil, "worker_feed compaction start did not decode")
+        expect(try workerFeed.entries.at(8).kind == "compact" && workerFeed.entries.at(8).text == "compacted" && workerFeed.entries.at(8).reason == "auto" && workerFeed.entries.at(8).durationMS == 30_000, "worker_feed compaction finish did not decode, duration_ms included")
         // The store draws a line for each golden entry of a kind it knows, the guard entry included.
         let feedStore = WorkerChatStore()
         let feedTracker = [
@@ -168,24 +160,20 @@ struct ContractFixtureTests {
             _ = feedStore.receive(workerFeed, for: request)
         }
         expect(feedStore.lines.count == 9, "the store should build a line for every golden entry it knows, got \(feedStore.lines.count)")
-        expect(feedStore.lines[2...3].map(\.action) == [.summon, .summon], "the golden's summon and dismiss lines should file under Summon, got \(feedStore.lines.map(\.action))")
-        expect(feedStore.lines[4...5].map(\.action) == [.possession, .possession], "the golden's mode lines should file under Possession, got \(feedStore.lines.map(\.action))")
-        let modeLines = feedStore.lines[4...5].map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(feedStore.lines.dropFirst(2).prefix(2).map(\.action) == [.summon, .summon], "the golden's summon and dismiss lines should file under Summon, got \(feedStore.lines.map(\.action))")
+        expect(feedStore.lines.dropFirst(4).prefix(2).map(\.action) == [.possession, .possession], "the golden's mode lines should file under Possession, got \(feedStore.lines.map(\.action))")
+        let modeLines = feedStore.lines.dropFirst(4).prefix(2).map { $0.segments.dropFirst().map(\.text).joined() }
         expect(modeLines == [" Possessed by [Summoner's Will]", " Released from [Summoner's Will] (idle)"], "the golden's mode lines should read as possession and an idle release, got \(modeLines)")
-        let guardLine = feedStore.lines[6]
+        let guardLine = try feedStore.lines.at(6)
         let guardText = guardLine.segments.dropFirst().map(\.text).joined()
         expect(guardLine.action == .status && guardText == " Blocked by [Guard]: git push --force origin main (git-force-push)", "the golden's guard entry should read as a blocked-call status line, got \(guardText)")
-        let compactLines = feedStore.lines[7...8].map { $0.segments.dropFirst().map(\.text).joined() }
-        expect(feedStore.lines[7...8].allSatisfy { $0.action == .status && $0.kind == .uncut }, "the golden's compaction lines file under Status and are never cut")
+        let compactLines = feedStore.lines.dropFirst(7).prefix(2).map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(feedStore.lines.dropFirst(7).prefix(2).allSatisfy { $0.action == .status && $0.kind == .uncut }, "the golden's compaction lines file under Status and are never cut")
         expect(compactLines == [" Started [Compacting] (auto)", " Finished [Compacting] (30s)"], "the golden's compaction entries should read as a start and a finish, got \(compactLines)")
         expect(workerFeed.cursors["qm-worker"]?.offset == 128, "worker_feed cursor did not decode")
         expect(workerFeed.cursors["qm-worker"]?.fileID == "1:42", "worker_feed file identity did not decode")
         expect(workerFeed.hasMore["qm-worker"] == true, "worker_feed has_more did not decode")
         expect(workerFeed.errors?["qm-other"] == "permission denied", "worker_feed errors did not decode")
-
-        try workerFeedThinkingFixturesMatch()
-        try lastMessageFixturesMatch()
-        try conversationFixturesMatch()
 
         let pulls = try decodeFixture(PullRequestsResponse.self, "pull_requests_response_envelope.json")
         expect(pulls.data.first?.key == "github.com/owner/repo#42", "pull_requests key did not decode")
@@ -198,7 +186,7 @@ struct ContractFixtureTests {
         expect(status?.additions == 0 && status?.deletions == 0, "pull_requests counters did not decode")
         expect(status?.review == .approved && status?.ci == .success && status?.stale == false, "pull_requests looks did not decode")
         expect(status?.author == nil, "pull_requests author should be omitted for the viewer's own PR")
-        expect(pulls.data[1].status?.inaccessibleReason == .saml && pulls.data[1].status?.state == nil, "pull_requests inaccessible status did not decode")
+        expect(try pulls.data.at(1).status?.inaccessibleReason == .saml && pulls.data.at(1).status?.state == nil, "pull_requests inaccessible status did not decode")
         let commented = pulls.data.last?.status
         expect(commented?.review == .commented && commented?.author == "example-author" && commented?.ci == .pending, "pull_requests commented review and author did not decode")
         expect(commented?.conflicts == true && status?.conflicts == nil, "pull_requests should decode optional conflicts")
@@ -235,10 +223,11 @@ struct ContractFixtureTests {
     /// The `last_message` read the Battle Report's pane makes for a master's whole message: the app sends exactly the golden request, the
     /// golden response becomes the pane's text when it is the row's own message, and the unknown-session rejection is a coded error the
     /// pane answers with the row's preview.
-    private static func lastMessageFixturesMatch() throws {
+    /// On the main actor: a `DashboardStore` rebuilds on the main queue, and the test holds that queue until it is done.
+    @MainActor @Test static func lastMessageFixturesMatch() throws {
         func object(_ name: String) throws -> [String: Any] {
             guard let object = try JSONSerialization.jsonObject(with: fixtureData(name)) as? [String: Any] else {
-                throw ContractFixtureError("fixture \(name) is not a JSON object")
+                throw TestFailure("fixture \(name) is not a JSON object")
             }
             return object
         }
@@ -274,10 +263,10 @@ struct ContractFixtureTests {
 
     /// The `conversation` read: the app sends exactly the golden request (its limit asked for), the golden reply decodes oldest first with
     /// its truncated flag, an empty conversation decodes with no entries, and the unknown-session rejection is a coded error.
-    private static func conversationFixturesMatch() throws {
+    @Test static func conversationFixturesMatch() throws {
         func object(_ name: String) throws -> [String: Any] {
             guard let object = try JSONSerialization.jsonObject(with: fixtureData(name)) as? [String: Any] else {
-                throw ContractFixtureError("fixture \(name) is not a JSON object")
+                throw TestFailure("fixture \(name) is not a JSON object")
             }
             return object
         }
@@ -297,8 +286,8 @@ struct ContractFixtureTests {
         // took later carries the time. An agent entry carries none.
         let formatter = ISO8601DateFormatter()
         expect(reply.entries.map(\.receipt) == [.taken, nil, .queued, .taken], "conversation receipts did not decode, got \(reply.entries.map(\.receipt))")
-        expect(reply.entries[0].takenAt == formatter.date(from: "2026-06-19T04:18:00Z") && reply.entries[2].takenAt == nil && reply.entries[3].takenAt == formatter.date(from: "2026-06-19T04:20:31Z"), "taken_at did not decode")
-        expect(reply.entries.first?.text == "Fix the flaky test,\nthen open a PR." && reply.entries[1].at == ISO8601DateFormatter().date(from: "2026-06-19T04:19:59Z"), "conversation entries did not decode, newlines and times included")
+        expect(try reply.entries.at(0).takenAt == formatter.date(from: "2026-06-19T04:18:00Z") && reply.entries.at(2).takenAt == nil && reply.entries.at(3).takenAt == formatter.date(from: "2026-06-19T04:20:31Z"), "taken_at did not decode")
+        expect(try reply.entries.first?.text == "Fix the flaky test,\nthen open a PR." && reply.entries.at(1).at == ISO8601DateFormatter().date(from: "2026-06-19T04:19:59Z"), "conversation entries did not decode, newlines and times included")
         cache.receive(reply, for: request)
         expect(cache.isCurrent(master) && cache.entries(for: master).count == 4, "the golden reply should be the held conversation")
 
@@ -311,10 +300,10 @@ struct ContractFixtureTests {
 
     /// The opted-in worker_feed pair: the app's request must send exactly the golden request, and the response's thinking
     /// entry must become a muted Thinking line beside the say that follows it, with its cursor kept apart from the state log's.
-    private static func workerFeedThinkingFixturesMatch() throws {
+    @Test static func workerFeedThinkingFixturesMatch() throws {
         let response = try decodeFixture(WorkerFeedEnvelopeFixture.self, "worker_feed_thinking_response_envelope.json").data
         expect(response.entries.map(\.kind) == ["thinking", "say"], "worker_feed thinking kinds did not decode, got \(response.entries.map(\.kind))")
-        expect(response.entries[0].text == "The test failed on the second case, so I will read it first.", "worker_feed thinking text did not decode")
+        expect(try response.entries.at(0).text == "The test failed on the second case, so I will read it first.", "worker_feed thinking text did not decode")
         expect(response.cursors["qm-worker"]?.offset == 192 && response.cursors["qm-worker"]?.fileID == "1:42", "worker_feed state cursor did not decode beside the thinking one")
         expect(response.thinkingCursors["qm-worker"]?.offset == 160 && response.thinkingCursors["qm-worker"]?.fileID == "1:43", "worker_feed thinking cursor did not decode")
         expect(response.hasMore["qm-worker"] == false, "worker_feed thinking has_more did not decode")
@@ -365,7 +354,7 @@ struct ContractFixtureTests {
         expect((sent["data"] as? NSDictionary)?.isEqual(golden?["data"] as? NSDictionary) == true, "the app's worker_feed request drifted from the golden: \(String(describing: sent["data"]))")
     }
 
-    private static func agentAvailabilityFixturesMatch() throws {
+    @Test static func agentAvailabilityFixturesMatch() throws {
         let response = try decodeFixture(AgentAvailabilityEnvelopeFixture.self, "agent_availability_response_envelope.json")
         expect(response.topic == ServeMutationRequests.agentAvailability().method, "agent availability read method drifted from the golden")
         expect(response.data.enabledNames == ["codex", "pi"], "only enabled agents should be selectable, in catalogue order")
@@ -381,7 +370,7 @@ struct ContractFixtureTests {
         expect(golden?.isEqual(actual) == true, "agent availability mutation drifted from the golden")
     }
 
-    private static func instructionsEditFixturesMatch() throws {
+    @Test static func instructionsEditFixturesMatch() throws {
         let request = try ServeMutationRequests.instructionsEdit(audience: "shared", projectID: "/tmp/questmaster/.git", sessionID: "qm-demo")
         let golden = try decodeFixture(InstructionsEditRequestFixture.self, "instructions_edit_request.json")
         expect(golden.method == request.method, "instructions edit method drifted from the golden")
@@ -394,7 +383,7 @@ struct ContractFixtureTests {
                "instructions edit reply fields drifted from the golden")
     }
 
-    private static func projectDeleteFixturesMatch() throws {
+    @Test static func projectDeleteFixturesMatch() throws {
         let request = try ServeMutationRequests.projectDelete(projectID: "/tmp/questmaster/.git")
         let golden = try decodeFixture(ProjectDeleteRequestFixture.self, "project_delete_request.json")
         expect(golden.method == request.method, "project delete method drifted from the golden")
@@ -407,7 +396,7 @@ struct ContractFixtureTests {
                "project delete reply fields drifted from the golden")
     }
 
-    private static func sessionSendFixturesMatch() throws {
+    @Test static func sessionSendFixturesMatch() throws {
         let request = try ServeMutationRequests.sessionSend(sessionID: "qm-demo", text: "Please rebase on main.")
         let golden = try decodeFixture(SessionSendRequestFixture.self, "session_send_request.json")
         expect(golden.method == request.method, "session send method drifted from the golden")
@@ -424,7 +413,7 @@ struct ContractFixtureTests {
         }
     }
 
-    private static func healthSettingsFixturesMatch() throws {
+    @Test static func healthSettingsFixturesMatch() throws {
         let request = try ServeMutationRequests.healthSettings(contextLimitTokens: 175_000, budgetContexts: 6)
         let sent = request.jsonObject(id: "health-settings-request")
         let golden = try JSONSerialization.jsonObject(with: fixtureData("health_settings_request.json")) as? [String: Any]
@@ -440,47 +429,13 @@ struct ContractFixtureTests {
 
     private static func requireUpdate(_ name: String) throws -> RuntimeUpdate {
         guard let update = try ServeContract.update(fromLine: fixtureData(name)) else {
-            throw ContractFixtureError("fixture \(name) produced no update")
+            throw TestFailure("fixture \(name) produced no update")
         }
         return update
     }
 
     private static func fixtureData(_ name: String) throws -> Data {
-        try Data(contentsOf: contractTestdataDir().appendingPathComponent(name))
-    }
-
-    private static func contractTestdataDir() throws -> URL {
-        var url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-        for _ in 0..<8 {
-            let candidate = url.appendingPathComponent("internal/serve/testdata", isDirectory: true)
-            if FileManager.default.fileExists(atPath: candidate.path) {
-                return candidate
-            }
-            url.deleteLastPathComponent()
-        }
-
-        url = URL(fileURLWithPath: #filePath)
-        url.deleteLastPathComponent()
-        for _ in 0..<8 {
-            let candidate = url.appendingPathComponent("internal/serve/testdata", isDirectory: true)
-            if FileManager.default.fileExists(atPath: candidate.path) {
-                return candidate
-            }
-            url.deleteLastPathComponent()
-        }
-
-        throw ContractFixtureError("could not find internal/serve/testdata")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("ContractFixtureTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
+        try TestFiles.contractFixture(name)
     }
 }
 
@@ -641,12 +596,4 @@ private struct PRRefreshRequestFixture: Decodable {
     }
     var method: String
     var data: Payload
-}
-
-private struct ContractFixtureError: Error, CustomStringConvertible {
-    var description: String
-
-    init(_ description: String) {
-        self.description = description
-    }
 }

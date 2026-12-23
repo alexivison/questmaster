@@ -1,28 +1,16 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct RuntimeStoreTests {
-    static func run() {
-        initialStateReflectsConstructorArguments()
-        applyMergesUpdateAndNotifies()
-        identicalApplyDoesNotNotifyOrTick()
-        terminalSessionNotifiesOnlyOnChange()
-        avatarWorkerLogAndWatcherFollowAPendingSwitchThenTheAttachedSession()
-        returnToMasterFollowsOnlyAnAttachedWorkersExistingMaster()
-        workerLogReturnFollowsOnlyTheWorkerOpenedFromTheLog()
-        acknowledgedDeletionUpdatesSnapshot()
-        cancelledObserverStopsReceivingNotifications()
-        print("RuntimeStoreTests: all tests passed")
-    }
-
-    private static func initialStateReflectsConstructorArguments() {
+    @Test static func initialStateReflectsConstructorArguments() {
         let store = RuntimeStore(sourceLabel: "label", currentTerminalSessionID: "qm-1")
         expect(store.snapshot.sourceLabel == "label", "source label not stored")
         expect(store.currentTerminalSessionID == "qm-1", "terminal id not stored")
         expect(store.snapshot.tick == 0, "fresh snapshot should start at tick 0")
     }
 
-    private static func applyMergesUpdateAndNotifies() {
+    @Test static func applyMergesUpdateAndNotifies() {
         let store = RuntimeStore(sourceLabel: "label")
         var notifications = 0
         let token = store.observe { notifications += 1 }
@@ -33,7 +21,7 @@ struct RuntimeStoreTests {
         token.cancel()
     }
 
-    private static func identicalApplyDoesNotNotifyOrTick() {
+    @Test static func identicalApplyDoesNotNotifyOrTick() {
         let store = RuntimeStore(sourceLabel: "label")
         var notifications = 0
         let token = store.observe { notifications += 1 }
@@ -46,7 +34,7 @@ struct RuntimeStoreTests {
         token.cancel()
     }
 
-    private static func terminalSessionNotifiesOnlyOnChange() {
+    @Test static func terminalSessionNotifiesOnlyOnChange() {
         let store = RuntimeStore(sourceLabel: "label", currentTerminalSessionID: "qm-1")
         var notifications = 0
         let token = store.observe { notifications += 1 }
@@ -58,7 +46,7 @@ struct RuntimeStoreTests {
         token.cancel()
     }
 
-    private static func avatarWorkerLogAndWatcherFollowAPendingSwitchThenTheAttachedSession() {
+    @Test static func avatarWorkerLogAndWatcherFollowAPendingSwitchThenTheAttachedSession() {
         let store = RuntimeStore(sourceLabel: "label", currentTerminalSessionID: "qm-1")
         expect(store.followedSessionID == "qm-1", "with no switch in flight the avatar, the Worker Log and the Watcher show the attached session")
         var notifications = 0
@@ -75,7 +63,7 @@ struct RuntimeStoreTests {
         token.cancel()
     }
 
-    private static func acknowledgedDeletionUpdatesSnapshot() {
+    @Test static func acknowledgedDeletionUpdatesSnapshot() {
         let deletedArtifact = ArtifactReference(kind: "html", path: "/tmp/plan.html", label: "Plan", sessionID: "qm-a", addedAt: "", id: "art-plan", sessionIDs: ["qm-a", "qm-b"])
         let retainedArtifact = ArtifactReference(kind: "html", path: "/tmp/keep.html", label: "Keep", sessionID: "qm-b", addedAt: "", id: "art-keep")
         let deletedQuest = QuestItem(id: "qst-delete", content: "Delete")
@@ -94,12 +82,12 @@ struct RuntimeStoreTests {
         store.removeQuest(id: deletedQuest.id)
 
         expect(store.snapshot.tracker.artifacts == [retainedArtifact], "acknowledged artifact should leave the global list")
-        expect(store.snapshot.tracker.repos[0].sessions[0].artifacts.isEmpty, "acknowledged artifact should leave its session")
-        expect(store.snapshot.tracker.repos[0].sessions[1].artifacts == [retainedArtifact], "shared artifact should leave every session")
+        expect(try store.snapshot.tracker.repos.at(0).sessions.at(0).artifacts.isEmpty, "acknowledged artifact should leave its session")
+        expect(try store.snapshot.tracker.repos.at(0).sessions.at(1).artifacts == [retainedArtifact], "shared artifact should leave every session")
         expect(store.snapshot.tracker.quests == [retainedQuest], "acknowledged quest should leave the list")
     }
 
-    private static func returnToMasterFollowsOnlyAnAttachedWorkersExistingMaster() {
+    @Test static func returnToMasterFollowsOnlyAnAttachedWorkersExistingMaster() {
         let master = TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")
         let worker = TrackerSession(id: "w", title: "Worker", repoName: "Repo", role: "worker", parentID: "m")
         let other = TrackerSession(id: "other", title: "Other", repoName: "Repo", role: "master")
@@ -122,7 +110,7 @@ struct RuntimeStoreTests {
         }
     }
 
-    private static func cancelledObserverStopsReceivingNotifications() {
+    @Test static func cancelledObserverStopsReceivingNotifications() {
         let store = RuntimeStore(sourceLabel: "label")
         var notifications = 0
         let token = store.observe { notifications += 1 }
@@ -132,7 +120,7 @@ struct RuntimeStoreTests {
         expect(notifications == 1, "cancelled observer kept receiving notifications")
     }
 
-    private static func workerLogReturnFollowsOnlyTheWorkerOpenedFromTheLog() {
+    @Test static func workerLogReturnFollowsOnlyTheWorkerOpenedFromTheLog() {
         let master = TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")
         let worker = TrackerSession(id: "w", title: "Worker", repoName: "Repo", role: "worker", parentID: "m")
         let otherWorker = TrackerSession(id: "other", title: "Other worker", repoName: "Repo", role: "worker", parentID: "m")
@@ -162,12 +150,5 @@ struct RuntimeStoreTests {
         store.setCurrentTerminalSessionID("other")
         store.setCurrentTerminalSessionID("w")
         expect(store.workerLogReturnMasterID == nil, "switching away should clear the origin even when coming back to the same worker")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("RuntimeStoreTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

@@ -1,25 +1,13 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// The pane follows the session it was told to show, not the keyboard cursor: the keys move the cursor alone, and a pick (Space, a click, the
 /// page opening, an Attention row, a new session) shows it. The pane is always one session's, a master waiting for its first conversation shows
 /// the skeleton, and the Log's first step is sized to its room.
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
+@MainActor
 struct DashboardShownSessionTests {
-    static func run() {
-        keysMoveTheCursorAndLeaveThePaneAlone()
-        spaceShowsTheCursorsSession()
-        picksMoveTheCursorAndThePaneTogether()
-        rowActionsActOnTheCursorsRow()
-        theMessageFieldAndSendsTargetTheShownSession()
-        aShownSessionThatLeavesTheListHandsThePaneToTheCursor()
-        aSessionStartedFromThePageIsShown()
-        movingIntoThePaneChangesNothing()
-        theLooksMarkTheShownRowAndTheCursor()
-        thePaneNeverMixesTwoSessions()
-        aMastersFirstConversationReadShowsTheSkeletonUntilItLands()
-        theFirstStepFillsTheLogsRoomWithTheNewestEntries()
-    }
-
     private static let t0 = ISO8601DateFormatter().date(from: "2026-12-09T10:00:00Z")!
 
     private static func master(_ id: String, conversation: Bool = true) -> TrackerSession {
@@ -45,7 +33,7 @@ struct DashboardShownSessionTests {
     }
 
     /// A page of masters m1, m2, m3 (m1 with workers w1 and w2) and the reads and sends it was asked for.
-    private final class Fixture {
+    @MainActor private final class Fixture {
         let store: DashboardStore
         var conversationRequests: [ConversationRequest] = []
         var sends: [String] = []
@@ -71,17 +59,10 @@ struct DashboardShownSessionTests {
         }
     }
 
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardShownSessionTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
-    }
-
-    private static func keysMoveTheCursorAndLeaveThePaneAlone() {
+    @Test static func keysMoveTheCursorAndLeaveThePaneAlone() throws {
         let fixture = Fixture()
         expect(fixture.cursor == "m1" && fixture.shown == "m1" && fixture.paneID == "m1", "the page opens with the cursor and the pane on the first master")
-        fixture.store.receive(payload("m1"), for: fixture.conversationRequests[0])
+        try fixture.store.receive(payload("m1"), for: fixture.conversationRequests.at(0))
         fixture.conversationRequests = []
         for (character, cursor) in [("j", "m2"), ("j", "m3"), ("k", "m2"), ("G", "m3")] {
             fixture.press(character)
@@ -105,9 +86,9 @@ struct DashboardShownSessionTests {
         expect(fixture.store.pane?.logPhase == .ready, "the pane's Log stays built: no skeleton while the cursor walks")
     }
 
-    private static func spaceShowsTheCursorsSession() {
+    @Test static func spaceShowsTheCursorsSession() throws {
         let fixture = Fixture()
-        fixture.store.receive(payload("m1"), for: fixture.conversationRequests[0])
+        try fixture.store.receive(payload("m1"), for: fixture.conversationRequests.at(0))
         fixture.conversationRequests = []
         fixture.press("j")
         expect(fixture.shown == "m1", "the cursor is on m2, the pane on m1")
@@ -115,7 +96,7 @@ struct DashboardShownSessionTests {
         expect(fixture.shown == "m2" && fixture.paneID == "m2" && fixture.cursor == "m2", "Space shows the cursor's session in the pane at once")
         expect(fixture.conversationRequests.map(\.sessionID) == ["m2"], "and reads what that session needs, with no wait, got \(fixture.conversationRequests.map(\.sessionID))")
         expect(fixture.phase == .awaitingConversation, "its Log is a skeleton while the first read is out, got \(String(describing: fixture.phase))")
-        fixture.store.receive(payload("m2"), for: fixture.conversationRequests[0])
+        try fixture.store.receive(payload("m2"), for: fixture.conversationRequests.at(0))
         expect(fixture.phase == .ready, "and its entries show when they land")
         fixture.press("j")
         fixture.press("j")
@@ -125,7 +106,7 @@ struct DashboardShownSessionTests {
         expect(fixture.shown == fixture.cursor && fixture.paneID == fixture.cursor, "Space on the shown row changes nothing")
     }
 
-    private static func picksMoveTheCursorAndThePaneTogether() {
+    @Test static func picksMoveTheCursorAndThePaneTogether() {
         let fixture = Fixture()
         expect(fixture.store.navigator.click("m3", count: 1) == .none, "a click selects")
         expect(fixture.cursor == "m3" && fixture.shown == "m3" && fixture.paneID == "m3", "a single click moves the cursor and the pane together")
@@ -142,7 +123,7 @@ struct DashboardShownSessionTests {
         expect(fixture.cursor == "m3" && fixture.shown == "m3", "opening the page puts both on the attached session")
     }
 
-    private static func rowActionsActOnTheCursorsRow() {
+    @Test static func rowActionsActOnTheCursorsRow() {
         let fixture = Fixture()
         fixture.press("j")
         expect(fixture.shown == "m1" && fixture.cursor == "m2", "the cursor is on m2, the pane on m1")
@@ -152,7 +133,7 @@ struct DashboardShownSessionTests {
         expect(fixture.store.handle(key("E")) == .sessionAction(.editRepo, "m2"), "E edits the cursor's repo")
     }
 
-    private static func theMessageFieldAndSendsTargetTheShownSession() {
+    @Test static func theMessageFieldAndSendsTargetTheShownSession() {
         let fixture = Fixture()
         fixture.store.navigator.select("w1")
         fixture.press("j")
@@ -169,7 +150,7 @@ struct DashboardShownSessionTests {
         expect(fixture.store.pane?.showsChat == true, "a master's pane does, while its Log is not drawn too, so the field does not change with it")
     }
 
-    private static func aShownSessionThatLeavesTheListHandsThePaneToTheCursor() {
+    @Test static func aShownSessionThatLeavesTheListHandsThePaneToTheCursor() {
         let fixture = Fixture()
         fixture.press("j")
         expect(fixture.shown == "m1" && fixture.cursor == "m2", "the cursor is on m2, the pane on m1")
@@ -190,7 +171,7 @@ struct DashboardShownSessionTests {
         expect(alone.cursor == alone.shown && alone.shown != nil && alone.shown != "m3", "a cursor on the shown row that leaves hands both to its neighbour, got \(String(describing: alone.shown))")
     }
 
-    private static func aSessionStartedFromThePageIsShown() {
+    @Test static func aSessionStartedFromThePageIsShown() {
         let fixture = Fixture()
         fixture.press("j")
         fixture.store.selectWhenListed("m4")
@@ -201,7 +182,7 @@ struct DashboardShownSessionTests {
         expect(fixture.cursor == "m4" && fixture.shown == "m4" && fixture.paneID == "m4", "a new session's row takes the cursor and the pane, as a deliberate pick")
     }
 
-    private static func movingIntoThePaneChangesNothing() {
+    @Test static func movingIntoThePaneChangesNothing() {
         let fixture = Fixture()
         fixture.press("j")
         fixture.store.navigator.focus(.detail)
@@ -210,7 +191,7 @@ struct DashboardShownSessionTests {
         expect(fixture.store.navigator.area == .sessions && fixture.cursor == "m2" && fixture.shown == "m1", "and back to the list leaves the cursor where it was")
     }
 
-    private static func theLooksMarkTheShownRowAndTheCursor() {
+    @Test static func theLooksMarkTheShownRowAndTheCursor() {
         func look(cursor: Bool, shown: Bool, focused: Bool = true) -> RowLook {
             DashboardLook.row(isCursor: cursor, isShown: shown, areaFocused: focused)
         }
@@ -228,9 +209,9 @@ struct DashboardShownSessionTests {
     }
 
     /// Whatever the pane shows is one session's: its header and its Log never belong to two.
-    private static func thePaneNeverMixesTwoSessions() {
+    @Test static func thePaneNeverMixesTwoSessions() throws {
         let fixture = Fixture()
-        fixture.store.receive(payload("m1"), for: fixture.conversationRequests[0])
+        try fixture.store.receive(payload("m1"), for: fixture.conversationRequests.at(0))
         for step in 0..<6 {
             if step.isMultiple(of: 2) {
                 fixture.press("j")
@@ -248,21 +229,21 @@ struct DashboardShownSessionTests {
         }
     }
 
-    private static func aMastersFirstConversationReadShowsTheSkeletonUntilItLands() {
+    @Test static func aMastersFirstConversationReadShowsTheSkeletonUntilItLands() throws {
         let fixture = Fixture()
         expect(fixture.phase == .awaitingConversation, "the page opens on a master whose first read is out: the Log is a skeleton, got \(String(describing: fixture.phase))")
         expect(fixture.conversationRequests.map(\.sessionID) == ["m1"], "its read was asked for")
-        fixture.store.receive(payload("m1"), for: fixture.conversationRequests[0])
+        try fixture.store.receive(payload("m1"), for: fixture.conversationRequests.at(0))
         expect(fixture.phase == .ready && fixture.store.pane?.showsChat == true, "the Log shows once the conversation lands")
 
         fixture.store.navigator.select("m2")
         expect(fixture.phase == .awaitingConversation, "another master's first read is out")
-        fixture.store.receive(ConversationPayload(sessionID: "m2", entries: []), for: fixture.conversationRequests[1])
+        try fixture.store.receive(ConversationPayload(sessionID: "m2", entries: []), for: fixture.conversationRequests.at(1))
         expect(fixture.phase == .ready, "a conversation that is truly empty is not waited for")
 
         fixture.store.navigator.select("m3")
         expect(fixture.phase == .awaitingConversation, "a third waits")
-        fixture.store.fail(fixture.conversationRequests[2], error: ServeClientError.connect("down"))
+        try fixture.store.fail(fixture.conversationRequests.at(2), error: ServeClientError.connect("down"))
         expect(fixture.phase == .ready, "a failed read shows what the pane has, not a skeleton for ever")
 
         fixture.store.navigator.select("w1")
@@ -272,7 +253,7 @@ struct DashboardShownSessionTests {
         let none = Fixture(conversation: false)
         expect(none.phase == .ready && none.conversationRequests.isEmpty, "a master with no conversation has nothing to wait for")
         let unsupported = Fixture()
-        unsupported.store.fail(unsupported.conversationRequests[0], error: ServeClientError.unknownMethod("conversation"))
+        try unsupported.store.fail(unsupported.conversationRequests.at(0), error: ServeClientError.unknownMethod("conversation"))
         expect(unsupported.phase == .ready, "a daemon that does not know the method falls back to the latest message")
 
         var cache = DashboardConversationCache()
@@ -284,7 +265,7 @@ struct DashboardShownSessionTests {
         expect(!cache.isAwaiting(session), "opening the page again clears it")
     }
 
-    private static func theFirstStepFillsTheLogsRoomWithTheNewestEntries() {
+    @Test static func theFirstStepFillsTheLogsRoomWithTheNewestEntries() {
         func item(_ id: String, lines: Int, width: Int = 40) -> DashboardChatItem {
             DashboardChatItem(id: id, role: .agent, text: Array(repeating: String(repeating: "x", count: width), count: lines).joined(separator: "\n"), time: "")
         }

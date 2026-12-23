@@ -1,44 +1,23 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct SessionClassLogicTests {
-    static func run() {
-        classesAreTheBackendsInItsOrder()
-        classAndFamiliarNamesAreCapitalised()
-        classIDsParseLeniently()
-        classCycleWrapsWithoutRandom()
-        classCycleCountsRandomAsASlot()
-        portraitNamesCarryTheirKindBecauseResourcesFlatten()
-        trackerPortraitsFollowRoleAndClass()
-        newSessionStartsOnRandomAndCyclesThroughEveryClass()
-        newSessionSendsAClassOnlyWhenOneIsChosen()
-        newSessionClassIsFrozenWhileSubmitting()
-        classKeyIsControlEInTheTitleFieldOnly()
-        editPortraitIsEditableForMastersOnly()
-        editPortraitCyclesTheMastersClassAndLeavesTheRestAlone()
-        editSavesAReclassOnlyWhenTheClassChanged()
-        anUnassignedMasterIsEditableAndStartsAtThePaladin()
-        editPortraitNamesItselfForAssistiveTechnology()
-        startRequestEncodesAClassOnlyWhenChosen()
-        reclassRequestEncodesTheSessionAndClass()
-        print("SessionClassLogicTests: all tests passed")
-    }
-
-    private static func classesAreTheBackendsInItsOrder() {
+    @Test static func classesAreTheBackendsInItsOrder() {
         expect(
             SessionClass.allCases.map(\.rawValue) == ["paladin", "wizard", "druid", "barbarian", "rogue", "cleric", "bard", "ranger", "necromancer", "sorcerer", "fighter"],
             "the ids and their order are the backend's (internal/state/session_class.go)"
         )
     }
 
-    private static func classAndFamiliarNamesAreCapitalised() {
+    @Test static func classAndFamiliarNamesAreCapitalised() {
         expect(SessionClass.cleric.displayName == "Cleric", "the display name is the id, capitalised")
         expect(SessionClass.allCases.allSatisfy { $0.displayName.first?.isUppercase == true }, "every display name starts with a capital")
         expect(SessionClass.allCases.map(\.familiarName) == ["Animated Armour", "Fire Elemental", "Treant", "Werebear", "Shadow", "Light Spirit", "Imp", "Hawk", "Skeleton", "Lightning Elemental", "War Hound"], "each class names its familiar")
         expect(SessionClass.randomLabel == "Random", "the default's label")
     }
 
-    private static func classIDsParseLeniently() {
+    @Test static func classIDsParseLeniently() {
         expect(SessionClass(id: "wizard") == .wizard, "an id parses")
         expect(SessionClass(id: " Druid ") == .druid, "case and whitespace don't matter")
         expect(SessionClass(id: "") == nil, "an empty class is no class")
@@ -47,7 +26,7 @@ struct SessionClassLogicTests {
         expect(SessionClass(id: "unknown") == nil, "an unknown class is no class")
     }
 
-    private static func classCycleWrapsWithoutRandom() {
+    @Test static func classCycleWrapsWithoutRandom() {
         expect(SessionClass.paladin.next == .wizard, "paladin is followed by wizard")
         expect(SessionClass.bard.next == .ranger, "ranger follows bard")
         expect(SessionClass.fighter.next == .paladin, "fighter wraps to paladin: an edit has no Random")
@@ -58,7 +37,7 @@ struct SessionClassLogicTests {
         expect(visited == SessionClass.allCases, "cycling forward visits every class in order")
     }
 
-    private static func classCycleCountsRandomAsASlot() {
+    @Test static func classCycleCountsRandomAsASlot() {
         expect(SessionClass.next(after: nil) == .paladin, "Random is followed by paladin")
         expect(SessionClass.next(after: .rogue) == .cleric, "a class is followed by the next")
         expect(SessionClass.next(after: .fighter) == nil, "fighter is followed by Random")
@@ -71,7 +50,7 @@ struct SessionClassLogicTests {
         expect(seen == SessionClass.allCases.map { Optional($0) } + [nil], "one full lap is Random, all classes, Random")
     }
 
-    private static func portraitNamesCarryTheirKindBecauseResourcesFlatten() {
+    @Test static func portraitNamesCarryTheirKindBecauseResourcesFlatten() {
         expect(SessionPortrait.master(.paladin).resourceName == "class-paladin", "a master portrait is class-<id>")
         expect(SessionPortrait.familiar(.paladin).resourceName == "familiar-paladin", "a familiar portrait is named for its class")
         expect(SessionPortrait.familiar(.ranger).resourceName == "familiar-ranger", "ranger uses its familiar portrait")
@@ -84,7 +63,7 @@ struct SessionClassLogicTests {
         expect(Set(names).count == names.count, "no two portraits share a bundle name, or the flattened bundle would keep one")
     }
 
-    private static func trackerPortraitsFollowRoleAndClass() {
+    @Test static func trackerPortraitsFollowRoleAndClass() {
         func session(role: String, sessionClass: String) -> TrackerSession {
             TrackerSession(id: "qm-1", title: "t", repoName: "r", sessionClass: sessionClass, role: role)
         }
@@ -98,7 +77,7 @@ struct SessionClassLogicTests {
         }
     }
 
-    private static func newSessionStartsOnRandomAndCyclesThroughEveryClass() {
+    @Test static func newSessionStartsOnRandomAndCyclesThroughEveryClass() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         expect(model.sessionClass == nil && model.classLabel == "Random", "New Session defaults to Random")
         model.cycleSessionClass()
@@ -111,7 +90,7 @@ struct SessionClassLogicTests {
         expect(model.sessionClass == nil && model.classLabel == "Random", "fighter is followed by Random")
     }
 
-    private static func newSessionSendsAClassOnlyWhenOneIsChosen() {
+    @Test static func newSessionSendsAClassOnlyWhenOneIsChosen() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         expect(model.submitPayload()?.sessionClass == nil, "Random sends no class")
         model.cycleSessionClass()
@@ -119,14 +98,14 @@ struct SessionClassLogicTests {
         expect(model.submitPayload()?.sessionClass == .wizard, "a chosen class is in the payload")
     }
 
-    private static func newSessionClassIsFrozenWhileSubmitting() {
+    @Test static func newSessionClassIsFrozenWhileSubmitting() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         model.setSubmitting(true)
         model.cycleSessionClass()
         expect(model.sessionClass == nil, "the class stays put while Summon is in flight")
     }
 
-    private static func classKeyIsControlEInTheTitleFieldOnly() {
+    @Test static func classKeyIsControlEInTheTitleFieldOnly() {
         func cycles(control: Bool = true, command: Bool = false, option: Bool = false, keyCode: UInt16 = 14, titleFocused: Bool = true) -> Bool {
             var modifiers: Set<Keymap.Modifier> = []
             if control { modifiers.insert(.control) }
@@ -142,7 +121,7 @@ struct SessionClassLogicTests {
         expect(Keymap.chords(for: .cycleClass) == [.code(14, [.control])], "⌃e is the e key with control")
     }
 
-    private static func editPortraitIsEditableForMastersOnly() {
+    @Test static func editPortraitIsEditableForMastersOnly() {
         func portrait(role: String, sessionClass: String = "cleric") -> EditSessionPortrait {
             EditSessionPortrait(session: TrackerSession(id: "qm-1", title: "t", repoName: "r", sessionClass: sessionClass, role: role))
         }
@@ -161,7 +140,7 @@ struct SessionClassLogicTests {
         expect(portrait(role: "worker", sessionClass: "") == .none, "a worker whose master's class is unknown has no familiar to show")
     }
 
-    private static func editPortraitCyclesTheMastersClassAndLeavesTheRestAlone() {
+    @Test static func editPortraitCyclesTheMastersClassAndLeavesTheRestAlone() {
         var master = EditSessionPortrait.choosing(.bard)
         master.cycle()
         expect(master == .choosing(.ranger), "an edit moves from bard to ranger")
@@ -175,7 +154,7 @@ struct SessionClassLogicTests {
         expect(none == .none, "nothing to cycle without a portrait")
     }
 
-    private static func editSavesAReclassOnlyWhenTheClassChanged() {
+    @Test static func editSavesAReclassOnlyWhenTheClassChanged() {
         do {
             let initial = EditSessionPortrait.choosing(.cleric)
             let unchanged = try initial.reclassRequest(sessionID: "qm-1", since: initial)
@@ -200,7 +179,7 @@ struct SessionClassLogicTests {
     }
 
     /// A master the backfill hasn't reached has no class, but it is still a master: its row is decided by its role.
-    private static func anUnassignedMasterIsEditableAndStartsAtThePaladin() {
+    @Test static func anUnassignedMasterIsEditableAndStartsAtThePaladin() {
         for sessionClass in ["", "unknown"] {
             let session = TrackerSession(id: "qm-1", title: "t", repoName: "r", sessionClass: sessionClass, role: "master")
             var portrait = EditSessionPortrait(session: session)
@@ -225,14 +204,14 @@ struct SessionClassLogicTests {
         }
     }
 
-    private static func editPortraitNamesItselfForAssistiveTechnology() {
+    @Test static func editPortraitNamesItselfForAssistiveTechnology() {
         expect(EditSessionPortrait.choosing(.cleric).accessibilityLabel == "Class Cleric", "a master's portrait names its class")
         expect(EditSessionPortrait.choosing(nil).accessibilityLabel == "Class Random", "an unassigned master's portrait says Random")
         expect(EditSessionPortrait.familiar(.druid).accessibilityLabel == "Treant familiar", "a worker's portrait names its familiar")
         expect(EditSessionPortrait.none.accessibilityLabel == nil, "no portrait, no label")
     }
 
-    private static func startRequestEncodesAClassOnlyWhenChosen() {
+    @Test static func startRequestEncodesAClassOnlyWhenChosen() {
         do {
             let random = try ServeMutationRequests.start(title: nil, cwd: "/tmp/project", agent: "claude", color: "", prompt: nil)
             expect(random.data["class"] == nil, "Random sends no class, so the backend picks")
@@ -243,7 +222,7 @@ struct SessionClassLogicTests {
         }
     }
 
-    private static func reclassRequestEncodesTheSessionAndClass() {
+    @Test static func reclassRequestEncodesTheSessionAndClass() {
         do {
             let request = try ServeMutationRequests.reclass(sessionID: " qm-1 ", to: .barbarian)
             let object = request.jsonObject(id: "reclass") as NSDictionary
@@ -258,17 +237,6 @@ struct SessionClassLogicTests {
             }
         } catch {
             fail("reclass request threw \(error)")
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("SessionClassLogicTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
         }
     }
 }

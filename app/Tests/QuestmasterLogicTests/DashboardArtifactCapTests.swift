@@ -1,32 +1,19 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// With no workers a card's artifacts stand in a grid of two rows filled row by row: four cells wide when no pull request column stands beside it (eight
 /// cells; a ninth artifact turns the eighth into a `+N`), two wide when one does (four cells; a fifth turns the fourth into the `+N`). Beside workers
 /// they are four lines in the right column (a fifth turns the fourth into the `+N`). A cell drops its project and date when
 /// they leave the title too little room. A click on the `+N` opens the Artifacts panel on the list.
+/// On the main actor with `DashboardTests`, whose `DashboardGrid.fit` changes the widths these tests read.
+@MainActor
 struct DashboardArtifactCapTests {
-    static func run() {
-        aFullWidthGridHoldsEightCellsAndTheNinthArtifactMakesTheLastOneAPlusN()
-        aGridBesideThePullRequestsHoldsFourCellsAndTheFifthArtifactMakesTheLastOneAPlusN()
-        aColumnHoldsFourLinesAndTheFifthArtifactMakesTheLastOneAPlusN()
-        aCardThatListsNoArtifactsHasNoPlusN()
-        theArtifactsStandInAGridWithNoWorkersAndInTheColumnBesideThem()
-        theGridFillsRowByRow()
-        aGridUsesOnlyAsManyColumnsAsItHasCells()
-        aCellKeepsItsProjectAndDateOnlyWhileTheTitleKeepsItsFloor()
-        theGridsAreaFollowsTheListAndTheRightColumn()
-        theSignatureCountsCellsPastWhichThePlusNAddsNone()
-        thePaneCountsWhatItsSectionDoesNotList()
-        aClickOnPlusNOpensTheListOnTheSessionsArtifacts()
-        theWorkersFramesStandFiveInFromTheCardsEdges()
-    }
-
     private static func columns(_ workers: Int, _ pulls: Int, _ artifacts: Int, shown: Bool = true) -> DashboardGroupColumns {
         DashboardGroupColumns(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: shown)
     }
 
-    private static func aFullWidthGridHoldsEightCellsAndTheNinthArtifactMakesTheLastOneAPlusN() {
+    @Test static func aFullWidthGridHoldsEightCellsAndTheNinthArtifactMakesTheLastOneAPlusN() {
         let eight = columns(0, 0, 8)
         expect(eight.artifactGridColumns == 4 && eight.shownArtifacts == 8 && eight.hiddenArtifacts == 0 && eight.artifactCells == 8, "no workers, no pull requests, 8 artifacts: a grid four wide, all eight, no +N")
         let nine = columns(0, 0, 9)
@@ -37,7 +24,7 @@ struct DashboardArtifactCapTests {
         expect(three.shownArtifacts == 3 && three.hiddenArtifacts == 0 && three.artifactCells == 3, "3 artifacts: three cells")
     }
 
-    private static func aGridBesideThePullRequestsHoldsFourCellsAndTheFifthArtifactMakesTheLastOneAPlusN() {
+    @Test static func aGridBesideThePullRequestsHoldsFourCellsAndTheFifthArtifactMakesTheLastOneAPlusN() {
         let four = columns(0, 3, 4)
         expect(four.artifactGridColumns == 2 && four.shownArtifacts == 4 && four.hiddenArtifacts == 0 && four.artifactCells == 4, "no workers, pull requests, 4 artifacts: a grid two wide, all four, no +N")
         let five = columns(0, 3, 5)
@@ -50,7 +37,7 @@ struct DashboardArtifactCapTests {
         expect(columns(0, 3, 9, shown: false).artifactGridColumns == 0, "no grid when the list is narrow")
     }
 
-    private static func aColumnHoldsFourLinesAndTheFifthArtifactMakesTheLastOneAPlusN() {
+    @Test static func aColumnHoldsFourLinesAndTheFifthArtifactMakesTheLastOneAPlusN() {
         let four = columns(2, 3, 4)
         expect(four.shownArtifacts == 4 && four.hiddenArtifacts == 0 && four.artifactCells == 4, "workers, 4 artifacts: all four lines, no +N")
         let five = columns(2, 3, 5)
@@ -61,7 +48,7 @@ struct DashboardArtifactCapTests {
         expect(DashboardGroupColumns.moreLabel(hidden: 3) == "+3", "the mark reads +N")
     }
 
-    private static func aCardThatListsNoArtifactsHasNoPlusN() {
+    @Test static func aCardThatListsNoArtifactsHasNoPlusN() {
         // A narrow list drops the column, and the pane has the artifacts.
         let narrow = columns(0, 3, 12, shown: false)
         expect(narrow.artifactLayout == nil && narrow.shownArtifacts == 0 && narrow.hiddenArtifacts == 0 && narrow.artifactCells == 0, "a narrow list with no workers lists no artifacts and shows no +N")
@@ -70,14 +57,14 @@ struct DashboardArtifactCapTests {
         expect(columns(2, 3, 0).artifactLayout == nil && columns(0, 3, 0).artifactCells == 0, "no artifacts, no layout and no +N")
     }
 
-    private static func theArtifactsStandInAGridWithNoWorkersAndInTheColumnBesideThem() {
+    @Test static func theArtifactsStandInAGridWithNoWorkersAndInTheColumnBesideThem() {
         expect(columns(0, 3, 4).artifactLayout == .grid, "no workers: the artifacts are a grid, in the left column")
         expect(columns(0, 0, 4).artifactLayout == .grid, "no workers and no pull requests: still the grid")
         expect(columns(1, 3, 4).artifactLayout == .column, "with workers: the single column of the right column, no grid")
         expect(columns(1, 0, 7).artifactLayout == .column, "with workers and no pull requests: the column, alone")
     }
 
-    private static func theGridFillsRowByRow() {
+    @Test static func theGridFillsRowByRow() {
         typealias G = DashboardArtifactGrid
         let four = G.fullWidthColumns
         expect(four == 4 && G.besidePullRequestsColumns == 2 && G.artifactRows == 2 && G.pullRequestColumns == 2, "four columns across the card, two beside the pull requests, always two rows")
@@ -91,7 +78,7 @@ struct DashboardArtifactCapTests {
 
     /// Decided 2026-12-16: a grid draws one column per cell up to its widest layout, so a lone artifact or pull request spans the area; the capacity
     /// and the `+N` still follow the widest layout, and the single column beside workers is untouched.
-    private static func aGridUsesOnlyAsManyColumnsAsItHasCells() {
+    @Test static func aGridUsesOnlyAsManyColumnsAsItHasCells() {
         typealias G = DashboardArtifactGrid
         expect([0, 1, 2, 3, 4, 5, 8].map { G.columns(count: $0, maxColumns: 4) } == [1, 1, 2, 3, 4, 4, 4], "four at most, one per cell, never under one")
         expect([1, 2, 3].map { G.columns(count: $0, maxColumns: 2) } == [1, 2, 2], "two at most: the pull requests' grid, and the artifacts beside them")
@@ -114,7 +101,7 @@ struct DashboardArtifactCapTests {
         expect(columns(0, 0, 0).artifactGridColumns == 0 && columns(1, 3, 3).artifactGridColumns == 0, "no grid with no artifacts or beside workers")
     }
 
-    private static func aCellKeepsItsProjectAndDateOnlyWhileTheTitleKeepsItsFloor() {
+    @Test static func aCellKeepsItsProjectAndDateOnlyWhileTheTitleKeepsItsFloor() {
         typealias G = DashboardArtifactGrid
         let meta = 156.0
         // A line's fixed part is its padding, the icon and the gap after it (35), and 10 more stand before the project.
@@ -135,7 +122,7 @@ struct DashboardArtifactCapTests {
         expect(G.showsMeta(cellWidth: cell(1400, rightColumn: false), metaWidth: 141), "a 1400 list with no pull requests shows them (cell 343)")
     }
 
-    private static func theGridsAreaFollowsTheListAndTheRightColumn() {
+    @Test static func theGridsAreaFollowsTheListAndTheRightColumn() {
         typealias P = DashboardPageGeometry
         typealias G = DashboardArtifactGrid
         expect(P.artifactGridWidth(listWidth: 1002, hasRightColumn: false) == 982, "no right column: the list less the card's padding on both sides")
@@ -147,7 +134,7 @@ struct DashboardArtifactCapTests {
 
     /// The cells a card's artifacts take decide the height signature: a ninth artifact in the grid and a fifth in the column turn a cell into the `+N` and
     /// add none, so the list does not animate for them; one that adds a cell does.
-    private static func theSignatureCountsCellsPastWhichThePlusNAddsNone() {
+    @Test static func theSignatureCountsCellsPastWhichThePlusNAddsNone() {
         func signature(workers: Int, artifacts count: Int) -> [DashboardHeightKey] {
             let artifacts = (0..<count).map { ArtifactReference(kind: "markdown", path: "/tmp/a\($0).md", label: "a\($0)", sessionID: "m1", projectID: "p1", addedAt: String(format: "2026-12-%02dT09:00:00Z", $0 + 1)) }
             let master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working", artifacts: artifacts)
@@ -165,7 +152,7 @@ struct DashboardArtifactCapTests {
         expect(!DashboardHeightMotion.animates(from: signature(workers: 2, artifacts: 5), to: signature(workers: 2, artifacts: 9)), "and the list does not animate it")
     }
 
-    private static func thePaneCountsWhatItsSectionDoesNotList() {
+    @Test static func thePaneCountsWhatItsSectionDoesNotList() {
         func pane(_ total: Int) -> DashboardPaneArtifacts {
             let rows = (0..<total).map {
                 DashboardPaneArtifact(artifact: ArtifactReference(kind: "markdown", path: "/tmp/a\($0).md", label: "a\($0)", addedAt: ""), date: "", projectName: "P")
@@ -176,7 +163,7 @@ struct DashboardArtifactCapTests {
         expect(pane(7).hidden == 2 && pane(6).hidden == 1, "seven: +2; six: +1 (the total less the five the section lists)")
     }
 
-    private static func aClickOnPlusNOpensTheListOnTheSessionsArtifacts() {
+    @Test static func aClickOnPlusNOpensTheListOnTheSessionsArtifacts() {
         func navigator() -> DashboardNavigator {
             let nav = DashboardNavigator()
             nav.update(rows: [
@@ -218,14 +205,7 @@ struct DashboardArtifactCapTests {
 
     /// The one inset is the room at a worker's sides and under the last worker (no separate bottom constant: the rendered gaps are checked by the app's
     /// `testDashboardOutlineStaysInItsOwnFrame`).
-    private static func theWorkersFramesStandFiveInFromTheCardsEdges() {
+    @Test static func theWorkersFramesStandFiveInFromTheCardsEdges() {
         expect(DashboardPageGeometry.workerInset == 5, "the frames stand 5 in from the card's edges, and the last one stands 5 above its bottom")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardArtifactCapTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

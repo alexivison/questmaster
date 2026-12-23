@@ -1,37 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct QuestTagsTests {
-    static func run() {
-        tagTypesAreFixedAndNamedInOrder()
-        sizeCyclesNoneSmallMediumLargeInBothDirections()
-        fieldOpensOnTheQuestsKnownTypes()
-        chipsKeepTheFixedOrder()
-        emptyQueryListsEveryOpenType()
-        queryFiltersTheRowsByName()
-        rankingPutsPrefixMatchesBeforeContainingOnes()
-        acceptAddsAChipAndClearsTheQuery()
-        returnTakesTheHighlightedRowOnlyWhileAQueryMatches()
-        tabAndTheVerticalChordsPassThrough()
-        upAndDownMoveTheHighlightWithWrap()
-        spaceTypesNothing()
-        eTypesAndCtrlEPassesThrough()
-        backspaceRemovesTheLastChipOnlyInAnEmptyQuery()
-        chipRemovalPutsTheTypeBackInTheRows()
-        escClearsTheQueryThenPassesThrough()
-        newQuestHasNoTagsOrSizeField()
-        editFormListsTagsThenSizeBetweenProjectAndContent()
-        sizeSelectTakesTheSelectKeys()
-        editFormSendsNoTagsOrSizeWhenUntouched()
-        editFormSendsTheTypesTheUserChanged()
-        editFormClearsTypesWithAnEmptyList()
-        editFormSendsTheSizeOnlyWhenTheUserChangedIt()
-        editFormClearsTheSizeWithAnEmptyValue()
-        typedTextIsNotATag()
-        requestEncodesTypesAndSizeAsBefore()
-    }
-
-    private static func tagTypesAreFixedAndNamedInOrder() {
+    @Test static func tagTypesAreFixedAndNamedInOrder() {
         expect(
             QuestTagType.allCases.map(\.displayName) == ["Bug", "Improvement", "Feature", "Research", "Decision", "Cleanup"],
             "the type tags should be the six fixed types, named and listed in order"
@@ -39,7 +11,7 @@ struct QuestTagsTests {
         expect(QuestSize.allCases.map(\.rawValue) == ["S", "M", "L"], "the sizes should be S, M and L")
     }
 
-    private static func sizeCyclesNoneSmallMediumLargeInBothDirections() {
+    @Test static func sizeCyclesNoneSmallMediumLargeInBothDirections() {
         var forward: [String] = []
         var size: QuestSize?
         for _ in 0..<4 {
@@ -56,14 +28,14 @@ struct QuestTagsTests {
         expect(backward == ["L", "M", "S", "none"], "stepping back should reverse the order, got \(backward)")
     }
 
-    private static func fieldOpensOnTheQuestsKnownTypes() {
+    @Test static func fieldOpensOnTheQuestsKnownTypes() {
         let field = QuestTagsField(types: ["feature", "bug", "unknown"])
         expect(field.selected == [.bug, .feature], "unknown types should not be shown as chosen")
         expect(field.tokens.map(\.title) == ["Bug", "Feature"], "the chips should name the chosen types, got \(field.tokens.map(\.title))")
         expect(field.query == "", "the field should open with an empty query")
     }
 
-    private static func chipsKeepTheFixedOrder() {
+    @Test static func chipsKeepTheFixedOrder() {
         var field = QuestTagsField()
         field.choose(.research)
         field.choose(.bug)
@@ -71,14 +43,14 @@ struct QuestTagsTests {
         expect(field.tokens.map(\.kind) == [.type, .type] && field.tokens.map(\.value) == ["bug", "research"], "each chip should be a type token")
     }
 
-    private static func emptyQueryListsEveryOpenType() {
+    @Test static func emptyQueryListsEveryOpenType() {
         var field = QuestTagsField()
         expect(field.rows == QuestTagType.allCases, "with no query every type should be listed, got \(field.rows)")
         field.choose(.bug)
         expect(field.rows == Array(QuestTagType.allCases.dropFirst()), "a chosen type should drop out of the rows, got \(field.rows)")
     }
 
-    private static func queryFiltersTheRowsByName() {
+    @Test static func queryFiltersTheRowsByName() {
         var field = QuestTagsField()
         field.typeQuery("clean")
         expect(field.rows == [.cleanup], "the query should match only Cleanup, got \(field.rows)")
@@ -90,13 +62,13 @@ struct QuestTagsTests {
         expect(field.rows.isEmpty && field.highlightedRow == nil, "a query no type matches should leave no rows")
     }
 
-    private static func rankingPutsPrefixMatchesBeforeContainingOnes() {
+    @Test static func rankingPutsPrefixMatchesBeforeContainingOnes() {
         var field = QuestTagsField()
         field.typeQuery("i")
         expect(field.rows == [.improvement, .decision], "a prefix match should rank before one that contains the query, got \(field.rows)")
     }
 
-    private static func acceptAddsAChipAndClearsTheQuery() {
+    @Test static func acceptAddsAChipAndClearsTheQuery() {
         var field = QuestTagsField()
         field.typeQuery("fea")
         expect(field.highlightedRow == .feature, "the best match should be highlighted")
@@ -105,7 +77,7 @@ struct QuestTagsTests {
         expect(field.query == "" && field.rows.count == QuestTagType.allCases.count - 1, "accepting should clear the query and drop the chosen type from the rows")
     }
 
-    private static func returnTakesTheHighlightedRowOnlyWhileAQueryMatches() {
+    @Test static func returnTakesTheHighlightedRowOnlyWhileAQueryMatches() {
         var field = QuestTagsField()
         expect(!field.handle(press(nil, keyCode: 36)) && field.selected.isEmpty, "Return with no query should pass to the form, which submits")
         field.typeQuery("zz")
@@ -115,7 +87,7 @@ struct QuestTagsTests {
         expect(!field.handle(press(nil, [.command], keyCode: 36)), "⌘Return should submit the form")
     }
 
-    private static func tabAndTheVerticalChordsPassThrough() {
+    @Test static func tabAndTheVerticalChordsPassThrough() {
         var field = QuestTagsField()
         field.typeQuery("b")
         expect(!field.handle(press(nil, keyCode: 48)), "Tab should move between fields, not be taken by the tags field")
@@ -125,7 +97,7 @@ struct QuestTagsTests {
         expect(field.selected.isEmpty && field.query == "b", "the passed-through keys should change nothing")
     }
 
-    private static func upAndDownMoveTheHighlightWithWrap() {
+    @Test static func upAndDownMoveTheHighlightWithWrap() {
         var field = QuestTagsField()
         expect(field.handle(press(nil, keyCode: 125)) && field.highlightedIndex == 1, "↓ should move the dropdown's highlight to the next row")
         expect(field.handle(press(nil, keyCode: 126)) && field.handle(press(nil, keyCode: 126)), "↑ should move the highlight back")
@@ -135,21 +107,21 @@ struct QuestTagsTests {
         expect(!field.handle(press(nil, keyCode: 125)), "with no rows ↓ should pass to the text")
     }
 
-    private static func spaceTypesNothing() {
+    @Test static func spaceTypesNothing() {
         var field = QuestTagsField()
         field.typeQuery("bu")
         expect(field.handle(press(" ", keyCode: 49)), "Space should be taken by the tags field")
         expect(field.query == "bu" && field.selected.isEmpty, "Space should type nothing and choose nothing")
     }
 
-    private static func eTypesAndCtrlEPassesThrough() {
+    @Test static func eTypesAndCtrlEPassesThrough() {
         var field = QuestTagsField()
         expect(!field.handle(press("e", keyCode: 14)), "e should type into the field")
         expect(!field.handle(press(nil, [.control], keyCode: 14)), "⌃e should be the text field's own key, not a size cycle")
         expect(field.selected.isEmpty, "neither key should choose a type")
     }
 
-    private static func backspaceRemovesTheLastChipOnlyInAnEmptyQuery() {
+    @Test static func backspaceRemovesTheLastChipOnlyInAnEmptyQuery() {
         var field = QuestTagsField(types: ["bug", "research"])
         field.typeQuery("x")
         expect(!field.handle(press("\u{7F}", keyCode: 51)) && field.selectedTypes == [.bug, .research], "Backspace in a query should edit the text, not a chip")
@@ -160,21 +132,21 @@ struct QuestTagsTests {
         expect(!field.handle(press("\u{7F}", keyCode: 51)), "Backspace with no chips and no query should do nothing")
     }
 
-    private static func chipRemovalPutsTheTypeBackInTheRows() {
+    @Test static func chipRemovalPutsTheTypeBackInTheRows() {
         var field = QuestTagsField(types: ["bug", "research"])
         field.remove(.bug)
         expect(field.selectedTypes == [.research], "removing a chip should remove that type only")
         expect(field.rows.contains(.bug), "a removed type should be listed again")
     }
 
-    private static func escClearsTheQueryThenPassesThrough() {
+    @Test static func escClearsTheQueryThenPassesThrough() {
         var field = QuestTagsField()
         field.typeQuery("b")
         expect(field.handle(press("\u{1B}", keyCode: 53)) && field.query == "", "Esc should clear a typed query")
         expect(!field.handle(press("\u{1B}", keyCode: 53)), "Esc with no query should pass to the sheet, which closes")
     }
 
-    private static func newQuestHasNoTagsOrSizeField() {
+    @Test static func newQuestHasNoTagsOrSizeField() {
         var model = NewQuestFormModel(content: "Loose note", initialProject: projects[0], projects: projects, home: home, types: ["bug"], size: "S")
         expect(model.fields == [.project, .attachments, .content], "New Quest should have no tags or size field, got \(model.fields)")
         model.focusedField = .project
@@ -186,7 +158,7 @@ struct QuestTagsTests {
         expect(payload != nil && payload?.types == nil && payload?.size == nil, "New Quest should send no tags, even when handed some")
     }
 
-    private static func editFormListsTagsThenSizeBetweenProjectAndContent() {
+    @Test static func editFormListsTagsThenSizeBetweenProjectAndContent() {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home)
         expect(model.fields == [.project, .tags, .size, .attachments, .content], "Edit Quest should list tags then size between project and content, got \(model.fields)")
         model.focusedField = .project
@@ -201,7 +173,7 @@ struct QuestTagsTests {
     }
 
     /// The size select has no text, so its focus is `.select`: ←/→ and h/l cycle it, and ↑/↓ do nothing.
-    private static func sizeSelectTakesTheSelectKeys() {
+    @Test static func sizeSelectTakesTheSelectKeys() {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home)
         model.focusedField = .size
         expect(model.modalFocus == .select, "the size field should be a select to the modal keys")
@@ -220,15 +192,15 @@ struct QuestTagsTests {
         expect(model.modalFocus == .line, "the tags field should take typed letters, not the select keys")
     }
 
-    private static func editFormSendsNoTagsOrSizeWhenUntouched() {
+    @Test static func editFormSendsNoTagsOrSizeWhenUntouched() throws {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home, types: ["bug", "feature"], size: "M")
         let payload = model.submitPayload()
         expect(payload?.types == nil && payload?.size == nil, "untouched tags and size should be absent, so the quest keeps them")
-        let request = try? ServeMutationRequests.questEdit(questID: "qst-1", payload: payload!)
-        expect(request?.lists["types"] == nil && request?.data["size"] == nil, "the edit should send neither tag field")
+        let request = try ServeMutationRequests.questEdit(questID: "qst-1", payload: #require(payload))
+        expect(request.lists["types"] == nil && request.data["size"] == nil, "the edit should send neither tag field")
     }
 
-    private static func editFormSendsTheTypesTheUserChanged() {
+    @Test static func editFormSendsTheTypesTheUserChanged() throws {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home, types: ["bug"])
         model.focusedField = .tags
         model.tags.typeQuery("research")
@@ -236,20 +208,20 @@ struct QuestTagsTests {
         let payload = model.submitPayload()
         expect(payload?.types == ["bug", "research"], "the changed types should be sent in order, got \(String(describing: payload?.types))")
         expect(payload?.size == nil, "an untouched size should stay absent")
-        let request = try? ServeMutationRequests.questEdit(questID: "qst-1", payload: payload!)
-        expect(request?.lists["types"] == ["bug", "research"], "the types should go as a JSON list")
+        let request = try ServeMutationRequests.questEdit(questID: "qst-1", payload: #require(payload))
+        expect(request.lists["types"] == ["bug", "research"], "the types should go as a JSON list")
     }
 
-    private static func editFormClearsTypesWithAnEmptyList() {
+    @Test static func editFormClearsTypesWithAnEmptyList() throws {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home, types: ["bug"])
         model.tags.remove(.bug)
         let payload = model.submitPayload()
         expect(payload?.types == [], "removing every chip should send an empty list, which clears the types")
-        let request = try? ServeMutationRequests.questEdit(questID: "qst-1", payload: payload!)
-        expect(request?.lists["types"] == [], "an empty list should be sent, not omitted")
+        let request = try ServeMutationRequests.questEdit(questID: "qst-1", payload: #require(payload))
+        expect(request.lists["types"] == [], "an empty list should be sent, not omitted")
     }
 
-    private static func editFormSendsTheSizeOnlyWhenTheUserChangedIt() {
+    @Test static func editFormSendsTheSizeOnlyWhenTheUserChangedIt() {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home, types: ["bug"])
         model.focusedField = .size
         model.cycleSize(1)
@@ -257,19 +229,19 @@ struct QuestTagsTests {
         expect(payload?.types == nil && payload?.size == "S", "changing only the size should leave the types absent and send S")
     }
 
-    private static func editFormClearsTheSizeWithAnEmptyValue() {
+    @Test static func editFormClearsTheSizeWithAnEmptyValue() throws {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home, size: "M")
         model.cycleSize(1)
         model.cycleSize(1)
         expect(model.size == nil, "stepping past L should return to no size")
         let payload = model.submitPayload()
         expect(payload?.size == "", "stepping back to none should send an empty size, which clears it")
-        let request = try? ServeMutationRequests.questEdit(questID: "qst-1", payload: payload!)
-        expect(request?.data["size"] == "", "an empty size should be sent, not omitted")
+        let request = try ServeMutationRequests.questEdit(questID: "qst-1", payload: #require(payload))
+        expect(request.data["size"] == "", "an empty size should be sent, not omitted")
     }
 
     /// Text in the tags field is a query, not a type: submitting it with nothing chosen sends no types.
-    private static func typedTextIsNotATag() {
+    @Test static func typedTextIsNotATag() {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home)
         model.focusedField = .tags
         model.tags.typeQuery("bu")
@@ -277,14 +249,14 @@ struct QuestTagsTests {
         expect(payload?.types == nil, "a query that was never chosen should not be sent as a type")
     }
 
-    private static func requestEncodesTypesAndSizeAsBefore() {
+    @Test static func requestEncodesTypesAndSizeAsBefore() throws {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home, types: ["bug"], size: "L")
         model.tags.choose(.decision)
         model.cycleSize(1)
         let payload = model.submitPayload()
-        let request = try? ServeMutationRequests.questEdit(questID: "qst-1", payload: payload!)
-        expect(request?.lists["types"] == ["bug", "decision"], "the types should go as ordered rows, got \(String(describing: request?.lists["types"]))")
-        expect(request?.data["size"] == "", "L stepped forward is none, which is sent as an empty size")
+        let request = try ServeMutationRequests.questEdit(questID: "qst-1", payload: #require(payload))
+        expect(request.lists["types"] == ["bug", "decision"], "the types should go as ordered rows, got \(String(describing: request.lists["types"]))")
+        expect(request.data["size"] == "", "L stepped forward is none, which is sent as an empty size")
     }
 
     private static let home = "/Users/me"
@@ -295,16 +267,5 @@ struct QuestTagsTests {
 
     private static func press(_ characters: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16) -> Keymap.KeyPress {
         Keymap.KeyPress(keyCode: keyCode, character: characters, modifiers: modifiers)
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("QuestTagsTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

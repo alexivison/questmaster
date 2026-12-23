@@ -15,7 +15,7 @@ enum AvatarSessionFixture {
         activeSubagents: Int = 0,
         activity: String? = nil,
         lastMessage: (text: String, at: String, final: Bool)? = nil
-    ) -> TrackerSession {
+    ) throws -> TrackerSession {
         var fields: [String: Any] = [
             "id": id,
             "title": id,
@@ -44,8 +44,7 @@ enum AvatarSessionFixture {
         }
         guard let data = try? JSONSerialization.data(withJSONObject: fields),
               let session = try? JSONDecoder().decode(TrackerSession.self, from: data) else {
-            fputs("AvatarSessionFixture: a session should decode\n", stderr)
-            exit(1)
+            throw TestFailure("a session should decode")
         }
         return session
     }

@@ -1,16 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ShellChromeTests {
-    static func run() {
-        dockTopBarArtifactListHasNoBackOrActions()
-        dockTopBarArtifactViewerShowsBackTitleAndActions()
-        dockTopBarWorkerChatShowsItsTitle()
-        dockTopBarWatcherShowsItsTitle()
-        print("ShellChromeTests: all tests passed")
-    }
-
-    private static func dockTopBarArtifactListHasNoBackOrActions() {
+    @Test static func dockTopBarArtifactListHasNoBackOrActions() {
         let model = DockTopBarModel.make(
             mode: .artifacts,
             artifactRoute: .list,
@@ -22,7 +15,7 @@ struct ShellChromeTests {
         expect(!model.showArtifactActions, "artifact list should not show artifact actions")
     }
 
-    private static func dockTopBarArtifactViewerShowsBackTitleAndActions() {
+    @Test static func dockTopBarArtifactViewerShowsBackTitleAndActions() {
         let model = DockTopBarModel.make(
             mode: .artifacts,
             artifactRoute: .viewer,
@@ -42,7 +35,7 @@ struct ShellChromeTests {
         expect(untitled.title == "Artifact", "missing artifact title should fall back to a default")
     }
 
-    private static func dockTopBarWorkerChatShowsItsTitle() {
+    @Test static func dockTopBarWorkerChatShowsItsTitle() {
         let model = DockTopBarModel.make(mode: .workerChat, artifactRoute: .viewer, artifactTitle: "report.html", logAttached: true)
         expect(model.title == "Worker Log", "worker log should show its own title")
         expect(model.back == nil, "worker chat has no back affordance")
@@ -54,16 +47,9 @@ struct ShellChromeTests {
         expect(!artifacts.showsLogFilter, "the artifact dock has no log filter, attached or not")
     }
 
-    private static func dockTopBarWatcherShowsItsTitle() {
+    @Test static func dockTopBarWatcherShowsItsTitle() {
         let model = DockTopBarModel.watcher
         expect(model.title == "Watcher", "watcher should show its own title")
         expect(model.back == nil && !model.showArtifactActions, "watcher has no back affordance or artifact actions")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("ShellChromeTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

@@ -1,74 +1,8 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerAvatarDirectorTests {
-    static func run() {
-        holdsASteadyPoseBeforeAChangeShows()
-        collapsesToTheLatestPose()
-        callingOutSkipsTheHoldOnALoopWithNoFinish()
-        bowsOnceWhenATurnEnds()
-        aShortTurnBowsToo()
-        bowWaitsForTheCurrentPoseHold()
-        bowIsHeldUntilSubagentsStop()
-        resumedWorkCancelsAHeldBow()
-        attachingMidTurnBowsAtItsEnd()
-        aTurnNeverSeenWorkingDoesNotBow()
-        doesNotBowOnAttachOrSwitch()
-        spawnSummonsThenReleases()
-        messageReleases()
-        reportPlaysTheCatchAsItArrives()
-        queueDropsTheNewestPastItsCapacity()
-        reduceMotionPlaysTheCuesPoses()
-        switchingSessionClearsTheQueue()
-        twoQueuedReleasesEachStartANewBeat()
-        steadyChangesStartNoBeat()
-        finishPlaysBeforeLeavingACastPose()
-        inscribingHoldsItsOneFrameForTheWholeFinish()
-        finishWakesOnlyAheadOfNow()
-        finishCountsTowardTheHold()
-        noFinishWithoutFinishArt()
-        noFinishForTheSamePoseAndCallingOutWaitsForOne()
-        noFinishUnderReduceMotion()
-        callingOutWaitsForAFinish()
-        aSteadyPoseWithoutAFinishStillSnaps()
-        aSteadyPosePlaysItsFinishOnLeaving()
-        aFinishLeadsIntoTheNextPosesEnter()
-        aChangeDuringAnEnterWaitsForTheHoldThenFinishes()
-        aChangeWaitsForALongEnterToEnd()
-        aChangeDuringAFinishShowsTheNewestPoseWhenItEnds()
-        thePoseWantedBackDuringItsFinishEntersAgain()
-        callingOutFinishesTheLoopItLeavesAndSkipsTheHold()
-        callingOutWaitsForAnEnterOnScreen()
-        callingOutJumpsAheadOfQueuedCues()
-        callingOutShowsAtOnceUnderReduceMotion()
-        aCueWaitsForAFinishToEnd()
-        aCueWaitsForAnEnterToEnd()
-        aCueWaitsForABowToEnd()
-        aCueLeavesALoopThroughItsFinish()
-        aCueSnapsALoopWithNoFinish()
-        aLoopDoesNotComeBackForItsFinishAfterTheCues()
-        aPoseWithAFinishEntersAgainAfterACue()
-        aCueLeavesCallingOutThroughItsFinishAndItReturnsOnItsEnter()
-        aReportWaitsForAFinishBeforeTheCatch()
-        intermediatePosesAreDroppedAcrossAFinish()
-        aBowWaitsForASteadyPosesFinish()
-        noSteadyFinishUnderReduceMotion()
-        bowPlaysAfterACastFinishes()
-        anEnterPlaysAsThePoseComesOnScreen()
-        aPoseComingOnScreenAfterAnotherPlaysItsEnter()
-        aChangeInsideAnEnterWaitsForTheEnterToEnd()
-        aCastLeftDuringItsEnterFinishesWhenTheEnterEnds()
-        callingOutOpensOnItsOwnEnter()
-        aPoseThatContinuesDoesNotReplayItsEnter()
-        noEnterUnderReduceMotion()
-        aSummoningCastPlaysItsPhasesOnTheCue()
-        aSpawnWaitsForTheSummoningOnScreen()
-        aReleaseWithAnEntranceKeepsItsBeat()
-        aCatchWithAnEntrancePlaysAsTheReportArrives()
-        aLatePollStillPlaysEachBeatInOrder()
-        print("TrackerAvatarDirectorTests: all tests passed")
-    }
-
     /// The bard's art, with its casts' finishes.
     private static let catalog = AvatarAnimationFixture.catalog()
     private static let noFinishCatalog = AvatarAnimationFixture.catalogWithoutFinishes()
@@ -86,18 +20,17 @@ struct TrackerAvatarDirectorTests {
         id: String = "qm-1",
         subagents: Int = 0,
         activity: String? = nil
-    ) -> TrackerSession {
-        AvatarSessionFixture.session(
+    ) throws -> TrackerSession {
+        try AvatarSessionFixture.session(
             id: id, state: state, tool: tool, activeSubagents: subagents, activity: activity
         )
     }
 
-
-    private static func holdsASteadyPoseBeforeAChangeShows() {
+    @Test static func holdsASteadyPoseBeforeAChangeShows() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Read"), at: 0)
         expect(director.frame(at: 0).pose == .studying, "an attached reader should study at once")
-        director.observe(bard(tool: "Bash"), at: 0.5)
+        try director.observe(bard(tool: "Bash"), at: 0.5)
         let early = director.frame(at: 0.5)
         expect(early.pose == .studying, "a new pose should wait out the hold, got \(String(describing: early.pose))")
         expect(early.nextChange == TrackerAvatarTiming.holdSeconds, "the hold should end at \(TrackerAvatarTiming.holdSeconds), got \(String(describing: early.nextChange))")
@@ -105,119 +38,119 @@ struct TrackerAvatarDirectorTests {
         expect(director.frame(at: 3).nextChange == nil, "a settled pose should ask for no further change")
     }
 
-    private static func collapsesToTheLatestPose() {
+    @Test static func collapsesToTheLatestPose() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(tool: "Bash"), at: 0.2)
-        director.observe(bard(tool: "Edit"), at: 0.4)
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Bash"), at: 0.2)
+        try director.observe(bard(tool: "Edit"), at: 0.4)
         expect(director.frame(at: 0.6).pose == .studying, "changes during the hold should not show before it ends")
         expect(director.frame(at: TrackerAvatarTiming.holdSeconds).pose == .inscribing, "the latest pose should show, not the ones it replaced")
     }
 
-    private static func callingOutSkipsTheHoldOnALoopWithNoFinish() {
+    @Test static func callingOutSkipsTheHoldOnALoopWithNoFinish() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(state: "blocked"), at: 0.2)
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(state: "blocked"), at: 0.2)
         expect(director.frame(at: 0.2).pose == .callingOut, "a blocked bard should call out without waiting out the hold, a loop with no finish snapping")
     }
 
-    private static func bowsOnceWhenATurnEnds() {
+    @Test static func bowsOnceWhenATurnEnds() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(state: "done"), at: 61)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(state: "done"), at: 61)
         expect(director.frame(at: 61).pose == .bow, "a turn ending should bow")
         expect(director.frame(at: 61 + bowSeconds - 0.1).pose == .bow, "the bow should hold until its time is up")
         let afterBow = director.frame(at: 61 + bowSeconds)
         expect(afterBow.pose == .idle, "the bow should give way to idle, got \(String(describing: afterBow.pose))")
-        director.observe(bard(state: "done"), at: 65)
+        try director.observe(bard(state: "done"), at: 65)
         expect(director.frame(at: 65).pose == .idle, "a session that stays done should not bow again")
     }
 
-    private static func aShortTurnBowsToo() {
+    @Test static func aShortTurnBowsToo() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(state: "done"), at: 2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(state: "done"), at: 2)
         let frame = director.frame(at: 2)
         expect(frame.pose == .bow, "a turn of a few seconds should bow at its end, got \(String(describing: frame.pose))")
     }
 
-    private static func bowWaitsForTheCurrentPoseHold() {
+    @Test static func bowWaitsForTheCurrentPoseHold() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Edit"), at: 59.5)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Edit"), at: 59.5)
         expect(director.frame(at: 59.5).pose == .inscribing, "an edit should show at once after the hold")
-        director.observe(bard(state: "done"), at: 60.2)
+        try director.observe(bard(state: "done"), at: 60.2)
         let waiting = director.frame(at: 60.2)
         expect(waiting.pose == .inscribing, "the bow should wait for the inscribing pose's hold, got \(String(describing: waiting.pose))")
         expect(waiting.nextChange == 59.5 + TrackerAvatarTiming.holdSeconds, "the bow should be due when the hold ends")
         expect(director.frame(at: 59.5 + TrackerAvatarTiming.holdSeconds).pose == .bow, "the bow should show once the hold has run out")
     }
 
-    private static func bowIsHeldUntilSubagentsStop() {
+    @Test static func bowIsHeldUntilSubagentsStop() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(subagents: 1), at: 0)
+        try director.observe(bard(subagents: 1), at: 0)
         expect(director.frame(at: 0).pose == .spellsong, "a sub-agent running should strum")
-        director.observe(bard(state: "done", subagents: 1), at: 70)
+        try director.observe(bard(state: "done", subagents: 1), at: 70)
         expect(director.frame(at: 70).pose == .spellsong, "a turn that ends with sub-agents running should not bow yet")
         expect(director.frame(at: 75).pose == .spellsong, "the strum should hold while the sub-agents run")
-        director.observe(bard(state: "done", subagents: 0), at: 80)
+        try director.observe(bard(state: "done", subagents: 0), at: 80)
         expect(director.frame(at: 80).pose == .bow, "the bow should play once the last sub-agent stops")
         expect(director.frame(at: 80 + bowSeconds).pose == .idle, "the bow should end after its time")
     }
 
-    private static func resumedWorkCancelsAHeldBow() {
+    @Test static func resumedWorkCancelsAHeldBow() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(subagents: 1), at: 0)
-        director.observe(bard(state: "done", subagents: 1), at: 70)
-        director.observe(bard(subagents: 0), at: 75)
+        try director.observe(bard(subagents: 1), at: 0)
+        try director.observe(bard(state: "done", subagents: 1), at: 70)
+        try director.observe(bard(subagents: 0), at: 75)
         let later = director.frame(at: 80)
         expect(later.pose == .pondering, "work resumed before the sub-agents stopped should not bow, got \(String(describing: later.pose))")
         expect(later.nextChange == nil, "a cancelled bow should queue nothing")
     }
 
-    private static func attachingMidTurnBowsAtItsEnd() {
+    @Test static func attachingMidTurnBowsAtItsEnd() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 100)
-        director.observe(bard(state: "done"), at: 100 + TrackerAvatarTiming.holdSeconds / 2)
+        try director.observe(bard(), at: 100)
+        try director.observe(bard(state: "done"), at: 100 + TrackerAvatarTiming.holdSeconds / 2)
         expect(director.frame(at: 100 + TrackerAvatarTiming.holdSeconds / 2).pose == .pondering, "the bow should wait for the pondering pose's hold from the attach")
         expect(director.frame(at: 100 + TrackerAvatarTiming.holdSeconds).pose == .bow, "a turn attached mid-way should bow at its end")
     }
 
-    private static func aTurnNeverSeenWorkingDoesNotBow() {
+    @Test static func aTurnNeverSeenWorkingDoesNotBow() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(state: "idle"), at: 100)
-        director.observe(bard(state: "done"), at: 105)
+        try director.observe(bard(state: "idle"), at: 100)
+        try director.observe(bard(state: "done"), at: 105)
         expect(director.frame(at: 105).pose == .idle, "a session that goes done without the director seeing it work should not bow")
         expect(director.frame(at: 105).nextChange == nil, "it should queue no bow")
     }
 
-    private static func doesNotBowOnAttachOrSwitch() {
+    @Test static func doesNotBowOnAttachOrSwitch() throws {
         var attached = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        attached.observe(bard(state: "done"), at: 0)
+        try attached.observe(bard(state: "done"), at: 0)
         expect(attached.frame(at: 0).pose == .idle && attached.frame(at: 0).beat == 0, "attaching to a done session should show idle and play no cue")
 
         var switched = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        switched.observe(bard(), at: 0)
-        switched.observe(bard(state: "done", id: "qm-2"), at: 3)
+        try switched.observe(bard(), at: 0)
+        try switched.observe(bard(state: "done", id: "qm-2"), at: 3)
         expect(switched.frame(at: 3).pose == .idle, "switching to a done session should show idle with no bow")
         expect(switched.frame(at: 3.5).nextChange == nil, "switching to a done session should queue no bow")
     }
 
-    private static func spawnSummonsThenReleases() {
+    @Test static func spawnSummonsThenReleases() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.spawned(worker: "qm-2"), at: 10)
         expect(director.frame(at: 10).pose == .summoning, "a spawn should start with the summoning")
         expect(director.frame(at: 10 + summoningCastSeconds - 0.01).pose == .summoning, "the summoning should hold for its whole cast")
         expect(director.frame(at: 10 + summoningCastSeconds + 0.01).pose == .release, "the summoning cast should give way to the release")
-        let releaseEnd = 10 + summoningCastSeconds + AvatarAnimationFixture.bard().onceSeconds(for: .release)
+        let releaseEnd = try 10 + summoningCastSeconds + AvatarAnimationFixture.bard().onceSeconds(for: .release)
         expect(director.frame(at: releaseEnd + 0.01).pose == .pondering, "the release should give way to the steady pose")
     }
 
     /// A spawn's summoning cast plays its enter, one loop cycle and its finish on its own beat, and only then the release.
-    private static func aSummoningCastPlaysItsPhasesOnTheCue() {
+    @Test static func aSummoningCastPlaysItsPhasesOnTheCue() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.spawned(worker: "qm-2"), at: 10)
         expect(near(director.frame(at: 10).enterElapsed, 0), "the cast should open on its enter")
         expect(near(director.frame(at: 10.3).enterElapsed, 0.3), "the enter should run on from the spawn")
@@ -228,23 +161,23 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A spawn while the summoning is on screen doesn't cut it: the release plays once the summoning's finish has played.
-    private static func aSpawnWaitsForTheSummoningOnScreen() {
+    @Test static func aSpawnWaitsForTheSummoningOnScreen() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(tool: "Bash", activity: "Bash: questmaster worker spawn --title x"), at: 0)
+        try director.observe(bard(tool: "Bash", activity: "Bash: questmaster worker spawn --title x"), at: 0)
         expect(director.frame(at: 0).pose == .summoning, "a spawn command should show the summoning at once")
         director.answer(.spawned(worker: "qm-2"), at: 1)
         let running = director.frame(at: 2)
         expect(running.pose == .summoning && running.beat == 0, "a spawn should not cut the running summoning, got \(running)")
-        director.observe(bard(), at: 3)
+        try director.observe(bard(), at: 3)
         let finishing = director.frame(at: 3.3)
         expect(finishing.pose == .summoning && near(finishing.finishElapsed, 0.3), "the summoning should finish first, got \(finishing)")
         let released = director.frame(at: 3.6)
         expect(released.pose == .release && released.beat == 1, "the release should play once the finish has played, got \(released)")
     }
 
-    private static func messageReleases() {
+    @Test static func messageReleases() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 4)
         let frame = director.frame(at: 4)
         expect(frame.pose == .release && frame.beat == 1, "a message should release at once, got \(frame)")
@@ -252,20 +185,20 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A report plays the catch as it arrives: nothing flies first.
-    private static func reportPlaysTheCatchAsItArrives() {
+    @Test static func reportPlaysTheCatchAsItArrives() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.reported(worker: "qm-2"), at: 3)
         let frame = director.frame(at: 3)
         expect(frame.pose == .catching && frame.beat == 1, "a report should play the catch at once, got \(frame)")
-        let catchEnd = 3 + AvatarAnimationFixture.bard().onceSeconds(for: .catching)
+        let catchEnd = try 3 + AvatarAnimationFixture.bard().onceSeconds(for: .catching)
         expect(director.frame(at: catchEnd - 0.01).pose == .catching, "the catch should play to its end")
         expect(director.frame(at: catchEnd + 0.01).pose == .pondering, "the catch should give way to the steady pose")
     }
 
-    private static func queueDropsTheNewestPastItsCapacity() {
+    @Test static func queueDropsTheNewestPastItsCapacity() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         for _ in 0..<(TrackerAvatarDirector.queueCapacity + 3) {
             director.answer(.messaged(worker: "qm-2"), at: 0)
         }
@@ -273,9 +206,9 @@ struct TrackerAvatarDirectorTests {
         expect(played == TrackerAvatarDirector.queueCapacity + 1, "one message plays and \(TrackerAvatarDirector.queueCapacity) wait; the rest drop, got \(played) releases")
     }
 
-    private static func reduceMotionPlaysTheCuesPoses() {
+    @Test static func reduceMotionPlaysTheCuesPoses() throws {
         var director = TrackerAvatarDirector(reducesMotion: true, catalog: catalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.spawned(worker: "qm-2"), at: 10)
         expect(director.frame(at: 10).pose == .summoning && director.frame(at: 10).enterElapsed == nil, "under Reduce Motion the summoning should still play, with no enter")
         expect(director.frame(at: 10 + summoningCastSeconds + 0.01).pose == .release, "under Reduce Motion the release should still play")
@@ -283,13 +216,13 @@ struct TrackerAvatarDirectorTests {
         expect(director.frame(at: 20).pose == .catching, "under Reduce Motion the catch should still play")
     }
 
-    private static func switchingSessionClearsTheQueue() {
+    @Test static func switchingSessionClearsTheQueue() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(id: "qm-1"), at: 0)
+        try director.observe(bard(id: "qm-1"), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 0)
         director.answer(.spawned(worker: "qm-3"), at: 0)
         _ = director.frame(at: 0)
-        director.observe(bard(id: "qm-9"), at: 0.5)
+        try director.observe(bard(id: "qm-9"), at: 0.5)
         for step in 1...10 {
             let frame = director.frame(at: 0.5 + TimeInterval(step) * 0.5)
             expect(frame.pose != .summoning && frame.pose != .release, "a switch should not leave the old session's cues playing")
@@ -299,9 +232,9 @@ struct TrackerAvatarDirectorTests {
 
     /// Two messages to two workers: the second release queues behind the first on the same pose, so the pose never changes
     /// between them. Each release starts its own beat, which is what makes the view replay its lead-in.
-    private static func twoQueuedReleasesEachStartANewBeat() {
+    @Test static func twoQueuedReleasesEachStartANewBeat() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 4)
         director.answer(.messaged(worker: "qm-3"), at: 4.2)
         let first = director.frame(at: 4)
@@ -315,19 +248,19 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A steady pose change is not a cue: it starts no beat, so nothing replays.
-    private static func steadyChangesStartNoBeat() {
+    @Test static func steadyChangesStartNoBeat() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Read"), at: 0)
         let before = director.frame(at: 0).beat
-        director.observe(bard(tool: "Bash"), at: 2)
+        try director.observe(bard(tool: "Bash"), at: 2)
         expect(director.frame(at: 3).beat == before, "a steady pose change should not start a beat")
     }
 
     /// Leaving a cast for another pose: the cast's finish plays f4 (0.25 s) then f5 (0.5 s), then the new pose snaps in.
-    private static func finishPlaysBeforeLeavingACastPose() {
+    @Test static func finishPlaysBeforeLeavingACastPose() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(tool: "Edit"), at: 2)
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Edit"), at: 2)
         let four = director.frame(at: 2)
         expect(four.pose == .studying && four.finishElapsed == 0, "the cast should start its finish at its first frame, got \(four)")
         let five = director.frame(at: 2 + finishFourSeconds)
@@ -339,10 +272,10 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// The finish counts toward the hold: it starts when the hold has run out, and the new pose doesn't wait a second hold.
-    private static func finishCountsTowardTheHold() {
+    @Test static func finishCountsTowardTheHold() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(tool: "Edit"), at: 0.5)
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Edit"), at: 0.5)
         let held = director.frame(at: 0.5)
         expect(held.pose == .studying && held.finishElapsed == nil, "a change inside the hold should wait")
         let start = director.frame(at: TrackerAvatarTiming.holdSeconds)
@@ -351,41 +284,41 @@ struct TrackerAvatarDirectorTests {
         expect(director.frame(at: end).pose == .inscribing, "the new pose should show at the finish's end, with no second hold")
     }
 
-    private static func noFinishWithoutFinishArt() {
+    @Test static func noFinishWithoutFinishArt() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(tool: "Edit"), at: 2)
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Edit"), at: 2)
         let frame = director.frame(at: 2)
         expect(frame.pose == .inscribing && frame.finishElapsed == nil, "a cast without finish frames should skip the finish and snap")
     }
 
-    private static func noFinishForTheSamePoseAndCallingOutWaitsForOne() {
+    @Test static func noFinishForTheSamePoseAndCallingOutWaitsForOne() throws {
         var calling = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        calling.observe(bard(tool: "Read"), at: 0)
-        calling.observe(bard(state: "blocked"), at: 2)
+        try calling.observe(bard(tool: "Read"), at: 0)
+        try calling.observe(bard(state: "blocked"), at: 2)
         expect(calling.frame(at: 2).pose == .studying && calling.frame(at: 2).finishElapsed == 0, "calling out should wait for the loop's finish")
         expect(calling.frame(at: 2 + finishSeconds).pose == .callingOut, "calling out should show when the finish ends")
 
         var same = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        same.observe(bard(tool: "Read"), at: 0)
-        same.observe(bard(tool: "Grep"), at: 2)
+        try same.observe(bard(tool: "Read"), at: 0)
+        try same.observe(bard(tool: "Grep"), at: 2)
         expect(same.frame(at: 2).pose == .studying && same.frame(at: 2).finishElapsed == nil, "a switch to the same cast pose should play no finish")
     }
 
-    private static func noFinishUnderReduceMotion() {
+    @Test static func noFinishUnderReduceMotion() throws {
         var director = TrackerAvatarDirector(reducesMotion: true, catalog: catalog)
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(tool: "Edit"), at: 2)
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Edit"), at: 2)
         let frame = director.frame(at: 2)
         expect(frame.pose == .inscribing && frame.finishElapsed == nil, "under Reduce Motion the switch should snap with no finish")
     }
 
     /// Calling out doesn't cut a finish in progress: it shows when the finish ends.
-    private static func callingOutWaitsForAFinish() {
+    @Test static func callingOutWaitsForAFinish() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(tool: "Edit"), at: 2)
-        director.observe(bard(state: "blocked"), at: 2.1)
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Edit"), at: 2)
+        try director.observe(bard(state: "blocked"), at: 2.1)
         let during = director.frame(at: 2.1)
         expect(during.pose == .studying && near(during.finishElapsed, 0.1), "calling out should wait for the finish, got \(during)")
         let after = director.frame(at: 2 + finishSeconds)
@@ -393,17 +326,17 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A steady pose whose file gives it no finish (the bard's pondering) still snaps, as it did before every loop pose could have one.
-    private static func aSteadyPoseWithoutAFinishStillSnaps() {
+    @Test static func aSteadyPoseWithoutAFinishStillSnaps() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 2)
         let frame = director.frame(at: 2)
         expect(frame.pose == .studying && frame.finishElapsed == nil, "a pose with no finish block should snap, got \(frame)")
     }
 
     /// The bard's art, with each named pose given the blocks in `blocks`: `enter` and `finish` are each one character frame held for
     /// the seconds given.
-    private static func catalogWith(_ blocks: [String: [String: TimeInterval]]) -> TrackerAvatarCatalog {
+    private static func catalogWith(_ blocks: [String: [String: TimeInterval]]) throws -> TrackerAvatarCatalog {
         let edits = blocks.mapValues { seconds in
             { (pose: inout [String: Any]) in
                 for (block, length) in seconds {
@@ -412,18 +345,18 @@ struct TrackerAvatarDirectorTests {
             }
         }
         guard let animation = try? AvatarAnimationFixture.bard(editing: edits) else {
-            fail("the bard's file with \(blocks) should decode")
+            throw TestFailure("the bard's file with \(blocks) should decode")
         }
         return AvatarAnimationFixture.catalog(animation)
     }
 
     /// Pondering is a steady pose with no cast about it. With a finish of its own it plays that finish when it leaves, and the new pose
     /// shows when the finish ends. The finish counts toward the hold, like a cast's.
-    private static func aSteadyPosePlaysItsFinishOnLeaving() {
-        let withFinish = catalogWith(["02-pondering": ["finish": 0.5]])
+    @Test static func aSteadyPosePlaysItsFinishOnLeaving() throws {
+        let withFinish = try catalogWith(["02-pondering": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: withFinish)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 0.5)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 0.5)
         let held = director.frame(at: 0.5)
         expect(held.pose == .pondering && held.finishElapsed == nil, "a change inside the hold should wait, got \(held)")
         let hold = TrackerAvatarTiming.holdSeconds
@@ -441,11 +374,11 @@ struct TrackerAvatarDirectorTests {
 
     /// A finish leads into the next pose's enter: the new pose opens on its own enter from the finish's end, and the enter does not
     /// start under the finish.
-    private static func aFinishLeadsIntoTheNextPosesEnter() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5], "03-studying": ["enter": 1]])
+    @Test static func aFinishLeadsIntoTheNextPosesEnter() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5], "03-studying": ["enter": 1]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 0.1)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 0.1)
         let hold = TrackerAvatarTiming.holdSeconds
         expect(director.frame(at: hold).finishElapsed == 0, "the finish should start when the hold runs out")
         let during = director.frame(at: hold + 0.25)
@@ -463,11 +396,11 @@ struct TrackerAvatarDirectorTests {
 
     /// A pose that has both blocks plays enter, loop and finish in turn. A change that arrives during the enter waits out the hold
     /// (the enter counts toward it), and the finish starts once it has run.
-    private static func aChangeDuringAnEnterWaitsForTheHoldThenFinishes() {
-        let catalog = catalogWith(["02-pondering": ["enter": 0.5, "finish": 0.5]])
+    @Test static func aChangeDuringAnEnterWaitsForTheHoldThenFinishes() throws {
+        let catalog = try catalogWith(["02-pondering": ["enter": 0.5, "finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 0.2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 0.2)
         expect(near(director.frame(at: 0.2).enterElapsed, 0.2), "the enter should be playing when the change arrives")
         let loop = director.frame(at: 0.5)
         expect(loop.pose == .pondering && loop.enterElapsed == nil && loop.finishElapsed == nil, "the enter should end, and the loop play out the hold, got \(loop)")
@@ -477,11 +410,11 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// An enter longer than the hold isn't cut short: the finish starts when the enter has ended, and plays from its first frame.
-    private static func aChangeWaitsForALongEnterToEnd() {
-        let catalog = catalogWith(["02-pondering": ["enter": 2, "finish": 0.5]])
+    @Test static func aChangeWaitsForALongEnterToEnd() throws {
+        let catalog = try catalogWith(["02-pondering": ["enter": 2, "finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 0.5)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 0.5)
         let hold = TrackerAvatarTiming.holdSeconds
         let held = director.frame(at: hold)
         expect(near(held.enterElapsed, hold) && held.finishElapsed == nil, "the enter should play on past the hold, got \(held)")
@@ -494,12 +427,12 @@ struct TrackerAvatarDirectorTests {
 
     /// A change that arrives during a finish doesn't restart it. The finish plays through, and the pose wanted when it ends shows,
     /// so the newest change wins over the one the finish started for.
-    private static func aChangeDuringAFinishShowsTheNewestPoseWhenItEnds() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5]])
+    @Test static func aChangeDuringAFinishShowsTheNewestPoseWhenItEnds() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 2)
-        director.observe(bard(tool: "Edit"), at: 2.2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 2)
+        try director.observe(bard(tool: "Edit"), at: 2.2)
         let during = director.frame(at: 2.4)
         expect(during.pose == .pondering && near(during.finishElapsed, 0.4), "the finish should play on through the change, got \(during)")
         let after = director.frame(at: 2.5)
@@ -508,13 +441,13 @@ struct TrackerAvatarDirectorTests {
 
     /// If the pose that is finishing is wanted again before the finish ends, it still finishes (the figure is halfway back to rest),
     /// and then opens on its enter again from rest instead of restarting its loop with no lead-in.
-    private static func thePoseWantedBackDuringItsFinishEntersAgain() {
-        let catalog = catalogWith(["02-pondering": ["enter": 1, "finish": 0.5]])
+    @Test static func thePoseWantedBackDuringItsFinishEntersAgain() throws {
+        let catalog = try catalogWith(["02-pondering": ["enter": 1, "finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 2)
         expect(director.frame(at: 2).finishElapsed == 0, "the finish should start for the change")
-        director.observe(bard(), at: 2.2)
+        try director.observe(bard(), at: 2.2)
         expect(near(director.frame(at: 2.4).finishElapsed, 0.4), "the finish should play through when the pose is wanted back")
         let again = director.frame(at: 2.5)
         expect(again.pose == .pondering && again.finishElapsed == nil && again.enterElapsed == 0,
@@ -524,16 +457,16 @@ struct TrackerAvatarDirectorTests {
 
     /// Calling out skips the hold but not the finish of the loop it leaves, and its own finish plays when it leaves, like any steady
     /// pose's.
-    private static func callingOutFinishesTheLoopItLeavesAndSkipsTheHold() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5], "11-calling-out": ["finish": 0.5]])
+    @Test static func callingOutFinishesTheLoopItLeavesAndSkipsTheHold() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5], "11-calling-out": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(state: "blocked"), at: 0.2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(state: "blocked"), at: 0.2)
         let start = director.frame(at: 0.2)
         expect(start.pose == .pondering && start.finishElapsed == 0, "calling out should not wait out the hold, but the loop should finish, got \(start)")
         let shown = director.frame(at: 0.7)
         expect(shown.pose == .callingOut && shown.finishElapsed == nil, "calling out should show when the finish ends, got \(shown)")
-        director.observe(bard(), at: 1)
+        try director.observe(bard(), at: 1)
         let waiting = director.frame(at: 1)
         expect(waiting.pose == .callingOut && waiting.finishElapsed == nil, "the change should wait out calling out's hold, got \(waiting)")
         let hold = 0.7 + TrackerAvatarTiming.holdSeconds
@@ -543,10 +476,10 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// Calling out waits for an enter on screen, but not for the hold: it shows the moment the enter ends.
-    private static func callingOutWaitsForAnEnterOnScreen() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 0.5))
-        director.observe(bard(), at: 0)
-        director.observe(bard(state: "blocked"), at: 0.2)
+    @Test static func callingOutWaitsForAnEnterOnScreen() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 0.5))
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(state: "blocked"), at: 0.2)
         let during = director.frame(at: 0.3)
         expect(during.pose == .pondering && near(during.enterElapsed, 0.3), "calling out should not cut the enter, got \(during)")
         let after = director.frame(at: 0.5)
@@ -554,14 +487,14 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// Calling out waits only for the beat on screen: it shows before the cues queued behind it, and they play after its enter.
-    private static func callingOutJumpsAheadOfQueuedCues() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("11-calling-out", seconds: 0.5))
-        director.observe(bard(), at: 0)
+    @Test static func callingOutJumpsAheadOfQueuedCues() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("11-calling-out", seconds: 0.5))
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 0)
         director.answer(.messaged(worker: "qm-3"), at: 0)
         director.answer(.messaged(worker: "qm-4"), at: 0)
-        let release = AvatarAnimationFixture.bard().onceSeconds(for: .release)
-        director.observe(bard(state: "blocked"), at: 0.3)
+        let release = try AvatarAnimationFixture.bard().onceSeconds(for: .release)
+        try director.observe(bard(state: "blocked"), at: 0.3)
         expect(director.frame(at: 0.3).pose == .release, "calling out should not cut the release on screen")
         expect(director.frame(at: release - 0.01).pose == .release, "the release should play to its end")
         let calling = director.frame(at: release)
@@ -573,36 +506,36 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// Under Reduce Motion nothing finishes or enters, so calling out shows at once.
-    private static func callingOutShowsAtOnceUnderReduceMotion() {
-        let catalog = catalogWith(["02-pondering": ["enter": 1, "finish": 0.5]])
+    @Test static func callingOutShowsAtOnceUnderReduceMotion() throws {
+        let catalog = try catalogWith(["02-pondering": ["enter": 1, "finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: true, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(state: "blocked"), at: 0.2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(state: "blocked"), at: 0.2)
         let frame = director.frame(at: 0.2)
         expect(frame.pose == .callingOut && frame.finishElapsed == nil && frame.enterElapsed == nil, "under Reduce Motion calling out should show at once, got \(frame)")
     }
 
     /// A cue doesn't cut a finish: it waits for it, then leaves the pose the finish led to through that pose's own finish.
-    private static func aCueWaitsForAFinishToEnd() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5]])
+    @Test static func aCueWaitsForAFinishToEnd() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 2)
         director.answer(.messaged(worker: "qm-2"), at: 2.2)
         let during = director.frame(at: 2.4)
         expect(during.pose == .pondering && near(during.finishElapsed, 0.4) && during.beat == 0, "the cue should wait for the finish, got \(during)")
         let next = director.frame(at: 2.5)
         expect(next.pose == .studying && next.finishElapsed == 0 && next.beat == 0, "the pose the finish led to should finish before the cue, got \(next)")
-        let release = AvatarAnimationFixture.bard().onceSeconds(for: .release)
+        let release = try AvatarAnimationFixture.bard().onceSeconds(for: .release)
         let cue = director.frame(at: 2.5 + finishSeconds)
         expect(cue.pose == .release && cue.finishElapsed == nil && cue.beat == 1, "the cue should play when that finish ends, got \(cue)")
         expect(director.frame(at: 2.5 + finishSeconds + release).pose == .studying, "the pose wanted should show when the cue ends")
     }
 
     /// A cue waits for an enter on screen, whatever the hold.
-    private static func aCueWaitsForAnEnterToEnd() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 1.5))
-        director.observe(bard(), at: 0)
+    @Test static func aCueWaitsForAnEnterToEnd() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 1.5))
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 0.3)
         let during = director.frame(at: 1.4)
         expect(during.pose == .pondering && near(during.enterElapsed, 1.4) && during.beat == 0, "the cue should wait for the enter, got \(during)")
@@ -612,10 +545,10 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// The bow is a one-shot, so a cue waits for it too.
-    private static func aCueWaitsForABowToEnd() {
+    @Test static func aCueWaitsForABowToEnd() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(state: "done"), at: 61)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(state: "done"), at: 61)
         director.answer(.messaged(worker: "qm-2"), at: 61.5)
         let during = director.frame(at: 61 + bowSeconds - 0.1)
         expect(during.pose == .bow && during.beat == 0, "the cue should wait for the bow, got \(during)")
@@ -624,10 +557,10 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A cue that leaves a loop plays that loop's finish first, and its beat starts when the finish ends.
-    private static func aCueLeavesALoopThroughItsFinish() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5]])
+    @Test static func aCueLeavesALoopThroughItsFinish() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 3)
         let finish = director.frame(at: 3)
         expect(finish.pose == .pondering && finish.finishElapsed == 0 && finish.beat == 0, "the loop should finish before the cue, got \(finish)")
@@ -638,23 +571,23 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A loop whose file gives it no finish is left at once, as before.
-    private static func aCueSnapsALoopWithNoFinish() {
+    @Test static func aCueSnapsALoopWithNoFinish() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 3)
         let cue = director.frame(at: 3)
         expect(cue.pose == .release && cue.finishElapsed == nil, "a loop with no finish should be cut at once, got \(cue)")
     }
 
     /// The loop a cue left has finished, so a pose wanted during the cues shows when they run out, with no finish of the loop first.
-    private static func aLoopDoesNotComeBackForItsFinishAfterTheCues() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5]])
+    @Test static func aLoopDoesNotComeBackForItsFinishAfterTheCues() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 2)
         director.answer(.messaged(worker: "qm-3"), at: 2)
-        director.observe(bard(tool: "Read"), at: 2.2)
-        let release = AvatarAnimationFixture.bard().onceSeconds(for: .release)
+        try director.observe(bard(tool: "Read"), at: 2.2)
+        let release = try AvatarAnimationFixture.bard().onceSeconds(for: .release)
         expect(director.frame(at: 2.5).pose == .release, "the first cue should follow the finish")
         let second = director.frame(at: 2.5 + release)
         expect(second.pose == .release && second.finishElapsed == nil, "the second cue should follow the first with no finish between, got \(second)")
@@ -664,86 +597,86 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// The same pose wanted after the cues opens on its enter again: the loop it left had finished.
-    private static func aPoseWithAFinishEntersAgainAfterACue() {
-        let catalog = catalogWith(["02-pondering": ["enter": 0.3, "finish": 0.5]])
+    @Test static func aPoseWithAFinishEntersAgainAfterACue() throws {
+        let catalog = try catalogWith(["02-pondering": ["enter": 0.3, "finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 3)
-        let release = AvatarAnimationFixture.bard().onceSeconds(for: .release)
+        let release = try AvatarAnimationFixture.bard().onceSeconds(for: .release)
         let after = director.frame(at: 3.5 + release)
         expect(after.pose == .pondering && after.finishElapsed == nil && near(after.enterElapsed, 0), "the pose should open on its enter after the cue, got \(after)")
         expect(director.frame(at: 3.5 + release + 0.31).enterElapsed == nil, "the enter should end at its length")
     }
 
     /// A cue that comes while the master is blocked leaves calling out through its finish, and calling out returns on its enter.
-    private static func aCueLeavesCallingOutThroughItsFinishAndItReturnsOnItsEnter() {
-        let catalog = catalogWith(["11-calling-out": ["enter": 0.3, "finish": 0.5]])
+    @Test static func aCueLeavesCallingOutThroughItsFinishAndItReturnsOnItsEnter() throws {
+        let catalog = try catalogWith(["11-calling-out": ["enter": 0.3, "finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(state: "blocked"), at: 0)
+        try director.observe(bard(state: "blocked"), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 3)
         let finish = director.frame(at: 3)
         expect(finish.pose == .callingOut && finish.finishElapsed == 0 && finish.beat == 0, "calling out should finish before the cue, got \(finish)")
         let beat = director.frame(at: 3.5)
         expect(beat.pose == .release && beat.beat == 1, "the cue should play when the finish ends, got \(beat)")
-        let release = AvatarAnimationFixture.bard().onceSeconds(for: .release)
+        let release = try AvatarAnimationFixture.bard().onceSeconds(for: .release)
         let back = director.frame(at: 3.5 + release)
         expect(back.pose == .callingOut && near(back.enterElapsed, 0) && back.finishElapsed == nil, "calling out should return on its enter, got \(back)")
     }
 
     /// A report leaves the loop through its finish too: the catch plays when the finish ends, and the pose enters again after it.
-    private static func aReportWaitsForAFinishBeforeTheCatch() {
-        let catalog = catalogWith(["02-pondering": ["enter": 0.3, "finish": 0.5]])
+    @Test static func aReportWaitsForAFinishBeforeTheCatch() throws {
+        let catalog = try catalogWith(["02-pondering": ["enter": 0.3, "finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 0)
         director.answer(.reported(worker: "qm-2"), at: 2)
         let finishing = director.frame(at: 2.4)
         expect(finishing.pose == .pondering && near(finishing.finishElapsed, 0.4) && finishing.beat == 0, "the catch should wait for the finish, got \(finishing)")
         let catching = director.frame(at: 2.5)
         expect(catching.pose == .catching && catching.beat == 1, "the catch should play when the finish ends, got \(catching)")
-        let catchEnd = 2.5 + AvatarAnimationFixture.bard().onceSeconds(for: .catching)
+        let catchEnd = try 2.5 + AvatarAnimationFixture.bard().onceSeconds(for: .catching)
         let after = director.frame(at: catchEnd)
         expect(after.pose == .pondering && near(after.enterElapsed, 0), "the pose should enter again after the catch, got \(after)")
     }
 
     /// Poses wanted while a finish plays are dropped: only the newest shows when it ends.
-    private static func intermediatePosesAreDroppedAcrossAFinish() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5]])
+    @Test static func intermediatePosesAreDroppedAcrossAFinish() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 1)
-        director.observe(bard(tool: "Bash"), at: 1.1)
-        director.observe(bard(tool: "Edit"), at: 1.2)
-        director.observe(bard(tool: "WebSearch"), at: 1.3)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 1)
+        try director.observe(bard(tool: "Bash"), at: 1.1)
+        try director.observe(bard(tool: "Edit"), at: 1.2)
+        try director.observe(bard(tool: "WebSearch"), at: 1.3)
         let after = director.frame(at: 1.5)
         expect(after.pose == .scrying && after.finishElapsed == nil, "only the newest pose should show, got \(after)")
         expect(director.frame(at: 1.5).nextChange == nil, "no dropped pose should follow, got \(String(describing: director.frame(at: 1.5).nextChange))")
     }
 
     /// A bow is a steady change, so it waits for a steady pose's finish too.
-    private static func aBowWaitsForASteadyPosesFinish() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5]])
+    @Test static func aBowWaitsForASteadyPosesFinish() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(state: "done"), at: 61)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(state: "done"), at: 61)
         let first = director.frame(at: 61)
         expect(first.pose == .pondering && first.finishElapsed == 0, "the bow should wait while the pose's finish plays, got \(first)")
         let bow = director.frame(at: 61.5)
         expect(bow.pose == .bow && bow.finishElapsed == nil, "the bow should show when the finish ends, got \(bow)")
     }
 
-    private static func noSteadyFinishUnderReduceMotion() {
-        let catalog = catalogWith(["02-pondering": ["finish": 0.5]])
+    @Test static func noSteadyFinishUnderReduceMotion() throws {
+        let catalog = try catalogWith(["02-pondering": ["finish": 0.5]])
         var director = TrackerAvatarDirector(reducesMotion: true, catalog: catalog)
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 2)
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 2)
         let frame = director.frame(at: 2)
         expect(frame.pose == .studying && frame.finishElapsed == nil, "under Reduce Motion a steady pose should snap with no finish, got \(frame)")
     }
 
-    private static func bowPlaysAfterACastFinishes() {
+    @Test static func bowPlaysAfterACastFinishes() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(tool: "Bash"), at: 0)
-        director.observe(bard(state: "done"), at: 61)
+        try director.observe(bard(tool: "Bash"), at: 0)
+        try director.observe(bard(state: "done"), at: 61)
         let first = director.frame(at: 61)
         expect(first.pose == .channelling && first.finishElapsed == 0, "a bow should wait while the cast's finish plays its first frame")
         expect(near(director.frame(at: 61 + finishFourSeconds + 0.01).finishElapsed, finishFourSeconds + 0.01), "the cast's finish should run on past its first frame")
@@ -754,19 +687,19 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// The bard's art, with `name` given an enter of `seconds` on one frame.
-    private static func catalogWithAnEnter(_ name: String, seconds: TimeInterval) -> TrackerAvatarCatalog {
+    private static func catalogWithAnEnter(_ name: String, seconds: TimeInterval) throws -> TrackerAvatarCatalog {
         guard let animation = try? AvatarAnimationFixture.bard(editing: name, { pose in
             pose["enter"] = ["character": [[4, seconds]]]
         }) else {
-            fail("the bard's file with an enter on \(name) should decode")
+            throw TestFailure("the bard's file with an enter on \(name) should decode")
         }
         return AvatarAnimationFixture.catalog(animation)
     }
 
     /// A pose's enter plays from the moment the pose comes on screen, and the loop takes over when the enter has run.
-    private static func anEnterPlaysAsThePoseComesOnScreen() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 1))
-        director.observe(bard(), at: 0)
+    @Test static func anEnterPlaysAsThePoseComesOnScreen() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 1))
+        try director.observe(bard(), at: 0)
         let start = director.frame(at: 0)
         expect(start.pose == .pondering && start.enterElapsed == 0, "a pose should open on its enter, got \(start)")
         expect(near(director.frame(at: 0.25).enterElapsed, 0.25), "the enter should run on from its start")
@@ -775,20 +708,20 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A change to a pose with an enter opens on that enter, from the moment the change shows.
-    private static func aPoseComingOnScreenAfterAnotherPlaysItsEnter() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 1))
-        director.observe(bard(state: "blocked"), at: 0)
-        director.observe(bard(), at: 2)
+    @Test static func aPoseComingOnScreenAfterAnotherPlaysItsEnter() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 1))
+        try director.observe(bard(state: "blocked"), at: 0)
+        try director.observe(bard(), at: 2)
         let arrival = director.frame(at: 2)
         expect(arrival.pose == .pondering && arrival.enterElapsed == 0, "a change should open on the new pose's enter, got \(arrival)")
         expect(near(director.frame(at: 2.5).enterElapsed, 0.5), "the enter should run on from the change")
     }
 
     /// The enter counts toward the hold, but the hold doesn't cut it: a change inside a longer enter waits for its end.
-    private static func aChangeInsideAnEnterWaitsForTheEnterToEnd() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 2))
-        director.observe(bard(), at: 0)
-        director.observe(bard(tool: "Read"), at: 0.5)
+    @Test static func aChangeInsideAnEnterWaitsForTheEnterToEnd() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 2))
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(tool: "Read"), at: 0.5)
         let past = TrackerAvatarTiming.holdSeconds + 0.5
         expect(near(director.frame(at: past).enterElapsed, past) && director.frame(at: past).pose == .pondering, "a change should wait for the enter to end")
         let changed = director.frame(at: 2)
@@ -796,10 +729,10 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A cast that changes during its enter plays its finish when the enter has ended.
-    private static func aCastLeftDuringItsEnterFinishesWhenTheEnterEnds() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("03-studying", seconds: 2))
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(tool: "Edit"), at: 0.5)
+    @Test static func aCastLeftDuringItsEnterFinishesWhenTheEnterEnds() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("03-studying", seconds: 2))
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Edit"), at: 0.5)
         let waiting = 1.9
         let during = director.frame(at: waiting)
         expect(during.pose == .studying && near(during.enterElapsed, waiting) && during.finishElapsed == nil, "the cast should still be in its enter, got \(during)")
@@ -810,52 +743,52 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// Calling out on a loop with no finish opens on its own enter at once, and that enter ends at its length.
-    private static func callingOutOpensOnItsOwnEnter() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("11-calling-out", seconds: 0.5))
-        director.observe(bard(), at: 0)
-        director.observe(bard(state: "blocked"), at: 0.25)
+    @Test static func callingOutOpensOnItsOwnEnter() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("11-calling-out", seconds: 0.5))
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(state: "blocked"), at: 0.25)
         let cut = director.frame(at: 0.25)
         expect(cut.pose == .callingOut && cut.enterElapsed == 0, "calling out should open on its own enter, got \(cut)")
         expect(director.frame(at: 0.25 + 0.5).enterElapsed == nil, "calling out's enter should end at its length")
     }
 
     /// A turn that carries on the same pose, or a cue that comes and goes, doesn't replay the pose's enter.
-    private static func aPoseThatContinuesDoesNotReplayItsEnter() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 1))
-        director.observe(bard(), at: 0)
-        director.observe(bard(), at: 3)
+    @Test static func aPoseThatContinuesDoesNotReplayItsEnter() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithAnEnter("02-pondering", seconds: 1))
+        try director.observe(bard(), at: 0)
+        try director.observe(bard(), at: 3)
         expect(director.frame(at: 3).enterElapsed == nil, "a turn that continues the same pose should not replay its enter")
         director.answer(.messaged(worker: "qm-2"), at: 5)
         let release = director.frame(at: 5)
         expect(release.pose == .release && release.enterElapsed == nil, "a cue should take the frame, got \(release)")
-        let after = 5 + AvatarAnimationFixture.bard().onceSeconds(for: .release)
+        let after = try 5 + AvatarAnimationFixture.bard().onceSeconds(for: .release)
         expect(director.frame(at: after).pose == .pondering && director.frame(at: after).enterElapsed == nil,
                "the pose should come back without replaying its enter")
     }
 
-    private static func noEnterUnderReduceMotion() {
-        var director = TrackerAvatarDirector(reducesMotion: true, catalog: catalogWithAnEnter("02-pondering", seconds: 1))
-        director.observe(bard(), at: 0)
+    @Test static func noEnterUnderReduceMotion() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: true, catalog: catalogWithAnEnter("02-pondering", seconds: 1))
+        try director.observe(bard(), at: 0)
         let frame = director.frame(at: 0)
         expect(frame.pose == .pondering && frame.enterElapsed == nil, "under Reduce Motion the pose should show with no enter, got \(frame)")
     }
 
     /// The finish's steps are wake-ups in the future only. A step already past is not offered again, so the stage doesn't wake
     /// over and over while the second frame shows.
-    private static func finishWakesOnlyAheadOfNow() {
+    @Test static func finishWakesOnlyAheadOfNow() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(tool: "Read"), at: 0)
-        director.observe(bard(tool: "Edit"), at: 2)
+        try director.observe(bard(tool: "Read"), at: 0)
+        try director.observe(bard(tool: "Edit"), at: 2)
         let during = director.frame(at: 2 + finishFourSeconds + 0.1)
         expect(during.finishElapsed != nil, "the finish should be playing its second frame")
         expect(during.nextChange == 2 + finishSeconds, "the next change should be the finish's end, got \(String(describing: during.nextChange))")
     }
 
     /// Inscribing has one finish frame, which holds for the whole finish (0.75 s). The new pose snaps in when the finish ends.
-    private static func inscribingHoldsItsOneFrameForTheWholeFinish() {
+    @Test static func inscribingHoldsItsOneFrameForTheWholeFinish() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
-        director.observe(bard(tool: "Edit"), at: 0)
-        director.observe(bard(tool: "Read"), at: 2)
+        try director.observe(bard(tool: "Edit"), at: 0)
+        try director.observe(bard(tool: "Read"), at: 2)
         for offset in [0, finishFourSeconds + 0.01, finishSeconds - 0.01] {
             let frame = director.frame(at: 2 + offset)
             expect(frame.pose == .inscribing && near(frame.finishElapsed, offset), "inscribing should play its finish through, got \(frame)")
@@ -873,7 +806,7 @@ struct TrackerAvatarDirectorTests {
     private static let catchSeconds: TimeInterval = 0.8
 
     /// The bard with a release and a catch that enter before they strike, naming their strike frames (nil names none).
-    private static func catalogWithEntrances(releaseStrike: Int?, catchStrike: Int?) -> TrackerAvatarCatalog {
+    private static func catalogWithEntrances(releaseStrike: Int?, catchStrike: Int?) throws -> TrackerAvatarCatalog {
         func edit(_ track: [[Any]], _ strike: Int?) -> (inout [String: Any]) -> Void {
             { pose in
                 pose["once"] = ["character": track]
@@ -884,16 +817,16 @@ struct TrackerAvatarDirectorTests {
             "08-release": edit(entranceRelease, releaseStrike),
             "10-catching": edit(entranceCatch, catchStrike),
         ]) else {
-            fail("the bard with entrances before his strikes should decode")
+            throw TestFailure("the bard with entrances before his strikes should decode")
         }
         return AvatarAnimationFixture.catalog(animation)
     }
 
     /// A release that names its strike frame plays its entrance inside its beat, which keeps its length: nothing else is due before
     /// the beat ends.
-    private static func aReleaseWithAnEntranceKeepsItsBeat() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithEntrances(releaseStrike: 4, catchStrike: 5))
-        director.observe(bard(), at: 0)
+    @Test static func aReleaseWithAnEntranceKeepsItsBeat() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithEntrances(releaseStrike: 4, catchStrike: 5))
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 10)
         let start = director.frame(at: 10)
         expect(start.pose == .release && start.beat == 1, "the release should start at once, got \(start)")
@@ -903,9 +836,9 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A catch that names its strike frame plays as the report arrives, its entrance inside its own beat.
-    private static func aCatchWithAnEntrancePlaysAsTheReportArrives() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithEntrances(releaseStrike: 4, catchStrike: 5))
-        director.observe(bard(), at: 0)
+    @Test static func aCatchWithAnEntrancePlaysAsTheReportArrives() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithEntrances(releaseStrike: 4, catchStrike: 5))
+        try director.observe(bard(), at: 0)
         director.answer(.reported(worker: "qm-2"), at: 10)
         let catching = director.frame(at: 10)
         expect(catching.pose == .catching && catching.beat == 1, "the catch should start as the report arrives, got \(catching)")
@@ -915,9 +848,9 @@ struct TrackerAvatarDirectorTests {
     }
 
     /// A frame asked for long after the beats ended still plays them all, in order.
-    private static func aLatePollStillPlaysEachBeatInOrder() {
-        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithEntrances(releaseStrike: 4, catchStrike: 5))
-        director.observe(bard(), at: 0)
+    @Test static func aLatePollStillPlaysEachBeatInOrder() throws {
+        var director = try TrackerAvatarDirector(reducesMotion: false, catalog: catalogWithEntrances(releaseStrike: 4, catchStrike: 5))
+        try director.observe(bard(), at: 0)
         director.answer(.messaged(worker: "qm-2"), at: 10)
         director.answer(.messaged(worker: "qm-3"), at: 10)
         let late = director.frame(at: 20)
@@ -929,16 +862,5 @@ struct TrackerAvatarDirectorTests {
             return false
         }
         return abs(value - expected) < 1e-9
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("TrackerAvatarDirectorTests failed: \(message)\n", stderr)
-        exit(1)
     }
 }

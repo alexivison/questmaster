@@ -1,49 +1,13 @@
-import CoreGraphics
+#if canImport(CoreGraphics)
+import CoreGraphics // CGPoint's ==, which Foundation has on Linux
+#endif
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// The Worker Log's familiars: which art size each place draws, the tabs' widths, the dim, the band's height, and the selected familiar's slide.
 struct WorkerLogSpritesTests {
-    static func run() {
-        theTabDrawsTheSmallestSizeAndTheFocusTheLargest()
-        everyClassHasThreeSizesAtTheirScales()
-        aTabHoldsItsLabelAndNeverIsNarrowerThanItsFamiliar()
-        headroomIsWhatTheArtDrawsAboveTheBand()
-        aFamiliarSelectsOnlyFromItsRestingBoxOnItsTab()
-        theBandIsAsTallAsTheHighestThingInIt()
-        theFocusedWorkerIsTheSelectedOneOrTheOnlyOne()
-        familiarsStandOnTheirTabsOnAllAndTheSelectedOneBesideTheTag()
-        selectingATabSlidesTheFamiliarToTheTag()
-        returningToAllSlidesNothing()
-        onAllEveryFamiliarIsOnItsTabAtEveryTime()
-        movingBetweenWorkersSlidesNothing()
-        nothingSlidesAtStartupOrUnderReduceMotion()
-        aMasterSwitchSlidesNothing()
-        aSlideNeedsADifferentFocusedWorker()
-        aSlideStepsThroughTheDesignedSizes()
-        tabsShowFamiliarsOnAllOnly()
-        theMarkerStandsOverAllOnAllOnly()
-        aSlideEasesOutAndSnapsToTheDeviceGrid()
-        theBandGrowsWithTheSlide()
-        theFirstRowAndAMasterSwitchAreTheBaseline()
-        staggeredLeaversKeepTheirPlaces()
-        aJoinFadesInItsTabThenPlaysItsEntrance()
-        aJoinedFamiliarWithoutEntranceArtPopsInOnceItsTabLands()
-        aLeaverFadesOutWhereItStood()
-        aLeaverThatWasStillFadingInLeavesFromWhereItGot()
-        reduceMotionAndAnEmptyRowPlayNothing()
-        observingAgainChangesNothing()
-        aFirstWorkerSlidesNothing()
-        aLoneJoinPlaysItsEntranceBesideItsPlateAtOnce()
-        aLoneWorkerAlreadyThereOnFirstSightPlaysNothing()
-        aSecondWorkerMidEntranceTakesTheRestOfItToTheTab()
-        theRestOfAnEntranceIsPlayedWhereTheFamiliarStands()
-        aWorkerLeavingNeverReplaysTheSurvivorsEntrance()
-        aReplacedLoneWorkerPlaysItsEntrance()
-        print("WorkerLogSpritesTests: all tests passed")
-    }
-
-    private static func theTabDrawsTheSmallestSizeAndTheFocusTheLargest() {
+    @Test static func theTabDrawsTheSmallestSizeAndTheFocusTheLargest() {
         // The sizes come largest first: 1.5x, 1.25x, 1x.
         expect(WorkerLogSpriteSize.tab.artIndex(sizeCount: 3) == 2, "a familiar on its tab should draw at 1x, the last size")
         expect(WorkerLogSpriteSize.focus.artIndex(sizeCount: 3) == 0, "a familiar beside the tag should draw at 1.5x, the first size")
@@ -57,13 +21,13 @@ struct WorkerLogSpritesTests {
 
     /// Each class's three small sizes come from their files: the 1.5x size draws at 1.5 times the designed scale, the 1.25x at 1.25 times, and the 1x
     /// at the designed one.
-    private static func everyClassHasThreeSizesAtTheirScales() {
+    @Test static func everyClassHasThreeSizesAtTheirScales() throws {
         let multipliers = [("1.5x", 1.5), ("1.25x", 1.25), ("1x", 1.0)]
         for classID in classes {
-            let designed = AvatarAnimationFixture.familiar(classID)
+            let designed = try AvatarAnimationFixture.familiar(classID)
             for (size, multiplier) in multipliers {
                 guard let animation = try? AvatarAnimationFixture.decodeFamiliar(AvatarAnimationFixture.companySizeJSON(classID, size)) else {
-                    fail("the \(classID)'s \(size) size should read")
+                    return fail("the \(classID)'s \(size) size should read")
                 }
                 expect(abs(animation.scalePercent - designed.scalePercent * multiplier) < 1e-6,
                        "the \(classID)'s \(size) size should draw at \(designed.scalePercent * multiplier)%, got \(animation.scalePercent)%")
@@ -71,23 +35,23 @@ struct WorkerLogSpritesTests {
         }
     }
 
-    private static func aTabHoldsItsLabelAndNeverIsNarrowerThanItsFamiliar() {
+    @Test static func aTabHoldsItsLabelAndNeverIsNarrowerThanItsFamiliar() throws {
         let tabs = WorkerLogTabLayout.tabs(labelWidths: [18, 60, 60], minimumWidths: [20, 26, 100], gap: 10)
         expect(tabs.map(\.width) == [20, 60, 100], "a tab is its label, or what stands on it if that is wider; got \(tabs.map(\.width))")
         expect(tabs.map(\.x) == [0, 30, 100], "tabs stand a gap apart; got \(tabs.map(\.x))")
-        expect(tabs[1].centre == 60, "a tab's centre is its middle")
+        expect(try tabs.at(1).centre == 60, "a tab's centre is its middle")
         expect(WorkerLogTabLayout.contentWidth(of: tabs) == 200, "the row ends at its last tab")
         let wide = WorkerLogTabLayout.tabs(labelWidths: [10], minimumWidths: [75.5], gap: 10)
         expect(wide.first?.width == 76, "a width rounds up to a whole point, so it still holds the familiar")
         expect(WorkerLogTabLayout.tabs(labelWidths: [], minimumWidths: [], gap: 10).isEmpty, "no labels, no tabs")
         expect(WorkerLogTabLayout.contentWidth(of: []) == 0, "an empty row has no width")
         for (index, tab) in tabs.dropFirst().enumerated() {
-            let previous = tabs[index]
+            let previous = try tabs.at(index)
             expect(tab.x - (previous.x + previous.width) == 10, "neighbouring tabs never overlap")
         }
     }
 
-    private static func headroomIsWhatTheArtDrawsAboveTheBand() {
+    @Test static func headroomIsWhatTheArtDrawsAboveTheBand() {
         expect(WorkerLogSprite.headroom(reach: 120, band: 70) == 50, "the art that reaches 120 over a 70-high band needs 50 above it")
         expect(WorkerLogSprite.headroom(reach: 60, band: 70) == 0, "art inside the band needs no headroom")
         // Every bundled familiar's animation names its highest row, at least as high as its canvas, and higher with an effect canvas or an entrance above it.
@@ -95,7 +59,7 @@ struct WorkerLogSpritesTests {
             for size in ["1.5x", "1.25x", "1x"] {
                 let name = "\(classID) \(size)"
                 guard let fixture = try? AvatarAnimationFixture.decodeFamiliar(AvatarAnimationFixture.companySizeJSON(classID, size)) else {
-                    fail("the \(name) size should read")
+                    return fail("the \(name) size should read")
                 }
                 let highest = fixture.highestDrawnRow(bubbleHeight: 10)
                 expect(highest <= 0, "\(name): no frame draws below the canvas's top row, got \(highest)")
@@ -116,7 +80,7 @@ struct WorkerLogSpritesTests {
         }
     }
 
-    private static func aFamiliarSelectsOnlyFromItsRestingBoxOnItsTab() {
+    @Test static func aFamiliarSelectsOnlyFromItsRestingBoxOnItsTab() {
         expect(WorkerLogSprite.takesClick(place: .tab, isLeaving: false), "a familiar on its tab takes a click")
         for place in [WorkerLogSpritePlace.focus, .moving, .hidden] {
             expect(!WorkerLogSprite.takesClick(place: place, isLeaving: false), "\(place) is no click target")
@@ -124,7 +88,7 @@ struct WorkerLogSpritesTests {
         expect(!WorkerLogSprite.takesClick(place: .tab, isLeaving: true), "a familiar on a fading tab is no click target")
     }
 
-    private static func theBandIsAsTallAsTheHighestThingInIt() {
+    @Test static func theBandIsAsTallAsTheHighestThingInIt() {
         // A worker's tab: the plate's disc or the familiar beside it, whichever is higher; the All tab's figures and marker do not count.
         func tab(figure: Double?, tag: Double = 40) -> Double {
             WorkerLogSprite.bandHeight(showsTag: true, tagHeight: tag, focusFigureHeight: figure, tabFigureHeight: 44, markerHeight: 40)
@@ -145,14 +109,14 @@ struct WorkerLogSpritesTests {
 
     private static let ids = ["a", "b", "c"]
 
-    private static func theFocusedWorkerIsTheSelectedOneOrTheOnlyOne() {
+    @Test static func theFocusedWorkerIsTheSelectedOneOrTheOnlyOne() {
         expect(WorkerLogSpriteMotion.focusedID(selectedID: "b", workerIDs: ids) == "b", "a selected tab names its worker")
         expect(WorkerLogSpriteMotion.focusedID(selectedID: nil, workerIDs: ids) == nil, "All has no focused worker")
         expect(WorkerLogSpriteMotion.focusedID(selectedID: nil, workerIDs: ["a"]) == "a", "a lone worker is focused, as its tag shows")
         expect(WorkerLogSpriteMotion.focusedID(selectedID: nil, workerIDs: []) == nil, "no workers, no focus")
     }
 
-    private static func familiarsStandOnTheirTabsOnAllAndTheSelectedOneBesideTheTag() {
+    @Test static func familiarsStandOnTheirTabsOnAllAndTheSelectedOneBesideTheTag() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         expect(ids.allSatisfy { motion.place(of: $0, workerIDs: ids, at: 0) == .tab }, "on All every familiar stands on its tab")
@@ -165,12 +129,12 @@ struct WorkerLogSpritesTests {
         expect(lone.place(of: "a", workerIDs: ["a"], at: 0) == .focus, "a lone worker stands beside its tag")
     }
 
-    private static func selectingATabSlidesTheFamiliarToTheTag() {
+    @Test static func selectingATabSlidesTheFamiliarToTheTag() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
         guard let slide = motion.activeSlide(at: 10) else {
-            fail("selecting a tab should start a slide")
+            return fail("selecting a tab should start a slide")
         }
         expect(slide.workerID == "b", "the selected worker's familiar slides to the tag")
         expect(motion.place(of: "b", workerIDs: ids, at: 10.05) == .moving, "it is moving while the slide runs")
@@ -179,7 +143,7 @@ struct WorkerLogSpritesTests {
         expect(motion.activeSlide(at: end) == nil && motion.place(of: "b", workerIDs: ids, at: end) == .focus, "it rests beside the tag when the slide ends")
     }
 
-    private static func returningToAllSlidesNothing() {
+    @Test static func returningToAllSlidesNothing() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
@@ -199,7 +163,7 @@ struct WorkerLogSpritesTests {
     /// The vanishing familiar: after a worker's tab, back on All, its familiar was drawn nowhere, because the tab's decision read a clock
     /// taken when the row last drew, still inside the slide back, and the moving familiar had gone with the slide. Now the decision on All
     /// is the same at every time, so a stale or late clock cannot hide it.
-    private static func onAllEveryFamiliarIsOnItsTabAtEveryTime() {
+    @Test static func onAllEveryFamiliarIsOnItsTabAtEveryTime() {
         let times = [0.0, 9.99, 10, 10.05, 10.12, 10.3, 11, 20, 1000]
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
@@ -232,7 +196,7 @@ struct WorkerLogSpritesTests {
                "a move from one worker to another is no slide: the new one stands beside the tag at once")
     }
 
-    private static func movingBetweenWorkersSlidesNothing() {
+    @Test static func movingBetweenWorkersSlidesNothing() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         motion.observe(master: "m", selectedID: "a", workerIDs: ids, animated: true, at: 10)
@@ -244,7 +208,7 @@ struct WorkerLogSpritesTests {
         expect(motion.activeSlide(at: 20.05) == nil, "so does the next one")
     }
 
-    private static func nothingSlidesAtStartupOrUnderReduceMotion() {
+    @Test static func nothingSlidesAtStartupOrUnderReduceMotion() {
         var startup = WorkerLogSpriteMotion()
         startup.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 0)
         expect(startup.activeSlide(at: 0) == nil, "the first selection seen is the baseline, so opening the log slides nothing")
@@ -260,12 +224,12 @@ struct WorkerLogSpritesTests {
         expect(same.activeSlide(at: 5) == nil, "a selection that did not change slides nothing")
     }
 
-    private static func aSlideEasesOutAndSnapsToTheDeviceGrid() {
+    @Test static func aSlideEasesOutAndSnapsToTheDeviceGrid() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
         guard let toFocus = motion.activeSlide(at: 10) else {
-            fail("a slide should start")
+            return fail("a slide should start")
         }
         let tab = CGPoint(x: 100, y: 40), focus = CGPoint(x: 20, y: 0)
         let step = WorkerLogSpriteMotion.Slide.step.seconds
@@ -279,12 +243,12 @@ struct WorkerLogSpritesTests {
         }
     }
 
-    private static func theBandGrowsWithTheSlide() {
+    @Test static func theBandGrowsWithTheSlide() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
         guard let slide = motion.activeSlide(at: 10) else {
-            fail("a slide should start")
+            return fail("a slide should start")
         }
         let step = WorkerLogSpriteMotion.Slide.step.seconds
         expect(slide.bandHeight(allTab: 44, focused: 74, at: 10, displayScale: 2) == 44, "the band starts at the All tab's height")
@@ -295,7 +259,7 @@ struct WorkerLogSpritesTests {
         expect(slide.bandHeight(allTab: 44, focused: 40, at: 10 + step / 2, displayScale: 2) < 44, "a worker band lower than the All band shrinks with the slide")
     }
 
-    private static func aMasterSwitchSlidesNothing() {
+    @Test static func aMasterSwitchSlidesNothing() {
         // Master A on All, then master B whose saved tab is b2: its restored selection is a baseline, not a selection.
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "A", selectedID: nil, workerIDs: ["a1", "a2"], animated: true, at: 0)
@@ -320,7 +284,7 @@ struct WorkerLogSpritesTests {
         expect(flight.activeSlide(at: 20)?.workerID == "b1", "a tab chosen on the new master slides")
     }
 
-    private static func aSlideNeedsADifferentFocusedWorker() {
+    @Test static func aSlideNeedsADifferentFocusedWorker() {
         // Two workers, a's tab selected, b deleted: the selection falls to All, but a is still the worker whose tag shows (the lone worker).
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: "a", workerIDs: ["a", "b"], animated: true, at: 0)
@@ -351,12 +315,12 @@ struct WorkerLogSpritesTests {
         expect(allSteady.activeSlide(at: 10) == nil, "a worker joining on All slides nothing")
     }
 
-    private static func aSlideStepsThroughTheDesignedSizes() {
+    @Test static func aSlideStepsThroughTheDesignedSizes() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         motion.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
         guard let toFocus = motion.activeSlide(at: 10) else {
-            fail("a slide should start")
+            return fail("a slide should start")
         }
         let length = WorkerLogSpriteMotion.Slide.step.seconds
         // Three sizes, largest first (1.5x, 1.25x, 1x): the slide to the tag runs 1x, 1.25x, 1.5x.
@@ -374,7 +338,7 @@ struct WorkerLogSpritesTests {
                "a stepped size names a designed one, kept inside the sizes")
     }
 
-    private static func tabsShowFamiliarsOnAllOnly() {
+    @Test static func tabsShowFamiliarsOnAllOnly() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         func shown(_ id: String, leaving: Bool = false, phase: WorkerLogTabsMotion.Phase? = nil, at now: TimeInterval = 0) -> WorkerLogFamiliarDraw {
@@ -395,12 +359,12 @@ struct WorkerLogSpritesTests {
         expect(lone.tabFamiliar(of: "a", isLeaving: false, phase: nil, workerIDs: ["a"], at: 0) == .hidden, "a lone worker's familiar stands beside its tag")
     }
 
-    private static func theMarkerStandsOverAllOnAllOnly() {
+    @Test static func theMarkerStandsOverAllOnAllOnly() {
         expect(WorkerLogSpriteMotion.showsAllMarker(selectedID: nil), "the count and portrait stand over All on the All tab")
         expect(!WorkerLogSpriteMotion.showsAllMarker(selectedID: "a"), "and not on a worker's tab")
     }
 
-    private static func staggeredLeaversKeepTheirPlaces() {
+    @Test static func staggeredLeaversKeepTheirPlaces() {
         var motion = seeded(["a", "b", "c", "d"])
         motion.observe(master: "m", live: ["a", "b", "d"], entranceSeconds: [:], at: 10, animated: true)
         motion.observe(master: "m", live: ["a", "d"], entranceSeconds: [:], at: 10.05, animated: true)
@@ -425,7 +389,7 @@ struct WorkerLogSpritesTests {
         return motion
     }
 
-    private static func theFirstRowAndAMasterSwitchAreTheBaseline() {
+    @Test static func theFirstRowAndAMasterSwitchAreTheBaseline() {
         var motion = WorkerLogTabsMotion()
         motion.observe(master: "m", live: ["a", "b"], entranceSeconds: ["a": 1, "b": 1], at: 5, animated: true)
         expect(motion.presence(of: "a", at: 5) == 1 && motion.phase(of: "b", at: 5) == nil && !motion.isActive(at: 5),
@@ -436,7 +400,7 @@ struct WorkerLogSpritesTests {
         expect(motion.row(at: 6) == ["x", "y", "z"], "the row is the new master's workers")
     }
 
-    private static func aJoinFadesInItsTabThenPlaysItsEntrance() {
+    @Test static func aJoinFadesInItsTabThenPlaysItsEntrance() {
         var motion = seeded()
         motion.observe(master: "m", live: ["a", "b", "c"], entranceSeconds: ["c": 0.6], at: 10, animated: true)
         expect(motion.presence(of: "c", at: 10) == 0, "the new tab starts with no room")
@@ -457,7 +421,7 @@ struct WorkerLogSpritesTests {
         expect(motion.endTime == 10 + step + 0.6, "the motion ends with the entrance")
     }
 
-    private static func aJoinedFamiliarWithoutEntranceArtPopsInOnceItsTabLands() {
+    @Test static func aJoinedFamiliarWithoutEntranceArtPopsInOnceItsTabLands() {
         var motion = seeded()
         motion.observe(master: "m", live: ["a", "b", "c"], entranceSeconds: [:], at: 10, animated: true)
         expect(motion.phase(of: "c", at: 10 + step / 2) == .waiting, "even a familiar with no entrance waits for its tab")
@@ -465,7 +429,7 @@ struct WorkerLogSpritesTests {
         expect(!motion.isActive(at: 10 + step), "the row is still once the tab has landed")
     }
 
-    private static func aLeaverFadesOutWhereItStood() {
+    @Test static func aLeaverFadesOutWhereItStood() {
         var motion = seeded(["a", "b", "c"])
         motion.observe(master: "m", live: ["a", "c"], entranceSeconds: [:], at: 10, animated: true)
         expect(motion.presence(of: "b", at: 10) == 1, "the leaving tab starts with all its room")
@@ -485,7 +449,7 @@ struct WorkerLogSpritesTests {
         expect(several.row(at: 10 + step / 2) == ["a", "b", "c", "d"], "workers leaving together keep their order")
     }
 
-    private static func aLeaverThatWasStillFadingInLeavesFromWhereItGot() {
+    @Test static func aLeaverThatWasStillFadingInLeavesFromWhereItGot() {
         var motion = seeded()
         motion.observe(master: "m", live: ["a", "b", "c"], entranceSeconds: [:], at: 10, animated: true)
         let got = motion.presence(of: "c", at: 10 + step / 2)
@@ -494,7 +458,7 @@ struct WorkerLogSpritesTests {
         expect(motion.phase(of: "c", at: 10 + step) == nil, "and plays no entrance")
     }
 
-    private static func reduceMotionAndAnEmptyRowPlayNothing() {
+    @Test static func reduceMotionAndAnEmptyRowPlayNothing() {
         var motion = seeded()
         motion.observe(master: "m", live: ["a", "b", "c"], entranceSeconds: ["c": 1], at: 10, animated: false)
         expect(motion.presence(of: "c", at: 10) == 1 && motion.phase(of: "c", at: 10) == nil && !motion.isActive(at: 10), "Reduce Motion keeps no join")
@@ -506,7 +470,7 @@ struct WorkerLogSpritesTests {
     }
 
     /// A master's first worker has no tab to slide from: its familiar stands beside the plate at once, for its entrance to play there.
-    private static func aFirstWorkerSlidesNothing() {
+    @Test static func aFirstWorkerSlidesNothing() {
         var motion = WorkerLogSpriteMotion()
         motion.observe(master: "m", selectedID: nil, workerIDs: [], animated: true, at: 0)
         motion.observe(master: "m", selectedID: nil, workerIDs: ["a"], animated: true, at: 10)
@@ -518,7 +482,7 @@ struct WorkerLogSpritesTests {
         expect(replaced.activeSlide(at: 20) == nil, "nor does one that arrives after the last one left")
     }
 
-    private static func aLoneJoinPlaysItsEntranceBesideItsPlateAtOnce() {
+    @Test static func aLoneJoinPlaysItsEntranceBesideItsPlateAtOnce() {
         var tabs = seeded([])
         tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
         expect(tabs.presence(of: "a", at: 10) == 1, "a lone worker has no tab to fade in")
@@ -546,7 +510,7 @@ struct WorkerLogSpritesTests {
         expect(reduced.phase(of: "a", at: 10) == nil && !reduced.isActive(at: 10), "Reduce Motion skips it")
     }
 
-    private static func aLoneWorkerAlreadyThereOnFirstSightPlaysNothing() {
+    @Test static func aLoneWorkerAlreadyThereOnFirstSightPlaysNothing() {
         var tabs = WorkerLogTabsMotion()
         tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 5, animated: true)
         expect(tabs.phase(of: "a", at: 5) == nil && !tabs.isActive(at: 5), "a lone worker present when the log is first seen (or shown again) plays nothing")
@@ -558,7 +522,7 @@ struct WorkerLogSpritesTests {
 
     /// The first worker's entrance is the join's, not a place's: a second worker arriving mid-entrance moves the familiar to its tab, where the
     /// rest plays out (the same seconds, the same clock), instead of cutting it. The tab itself does not fade: the worker was already there.
-    private static func aSecondWorkerMidEntranceTakesTheRestOfItToTheTab() {
+    @Test static func aSecondWorkerMidEntranceTakesTheRestOfItToTheTab() {
         var tabs = seeded([])
         tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
         tabs.observe(master: "m", live: ["a", "b"], entranceSeconds: ["b": 0.6], at: 10.2, animated: true)
@@ -580,7 +544,7 @@ struct WorkerLogSpritesTests {
 
     /// An entrance plays wherever the familiar stands: with the first worker's tab selected, a second worker's arrival leaves its familiar beside
     /// the plate, and it plays the rest there; and a survivor that was still entering on its tab plays the rest beside the plate.
-    private static func theRestOfAnEntranceIsPlayedWhereTheFamiliarStands() {
+    @Test static func theRestOfAnEntranceIsPlayedWhereTheFamiliarStands() {
         var tabs = seeded([])
         tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
         tabs.observe(master: "m", live: ["a", "b"], entranceSeconds: ["b": 0.6], at: 10.2, animated: true)
@@ -604,7 +568,7 @@ struct WorkerLogSpritesTests {
         }
     }
 
-    private static func aWorkerLeavingNeverReplaysTheSurvivorsEntrance() {
+    @Test static func aWorkerLeavingNeverReplaysTheSurvivorsEntrance() {
         var tabs = seeded(["a", "b"])
         tabs.observe(master: "m", live: ["a"], entranceSeconds: ["a": 0.6], at: 10, animated: true)
         expect(tabs.phase(of: "a", at: 10) == nil && !tabs.isActive(at: 10.3), "the survivor plays no entrance")
@@ -620,7 +584,7 @@ struct WorkerLogSpritesTests {
         expect(again.phase(of: "a", at: 30) == nil, "a settled entrance is not replayed when a worker joins and leaves")
     }
 
-    private static func aReplacedLoneWorkerPlaysItsEntrance() {
+    @Test static func aReplacedLoneWorkerPlaysItsEntrance() {
         var swapped = seeded(["a"])
         swapped.observe(master: "m", live: ["b"], entranceSeconds: ["b": 0.6], at: 10, animated: true)
         expect(swapped.phase(of: "b", at: 10) == .entering(elapsed: 0) && swapped.presence(of: "b", at: 10) == 1, "a lone worker replaced by a new id plays at once")
@@ -635,22 +599,10 @@ struct WorkerLogSpritesTests {
         expect(motion.activeSlide(at: 10) == nil && motion.place(of: "b", workerIDs: ["b"], at: 10) == .focus, "it stands beside the plate with no slide")
     }
 
-    private static func observingAgainChangesNothing() {
+    @Test static func observingAgainChangesNothing() {
         var motion = seeded()
         let before = motion
         motion.observe(master: "m", live: ["a", "b"], entranceSeconds: [:], at: 10, animated: true)
         expect(motion == before, "the same row observed again changes nothing")
-    }
-
-    private static func expect(_ condition: Bool, _ message: String) {
-        if !condition {
-            fputs("WorkerLogSpritesTests failed: \(message)\n", stderr)
-            exit(1)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("WorkerLogSpritesTests failed: \(message)\n", stderr)
-        exit(1)
     }
 }

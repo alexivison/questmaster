@@ -1,45 +1,22 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ProjectSettingsTests {
-    static func run() {
-        projectPageTitleIsTheBreadcrumbToProjects()
-        cursorMovesAndHoldsAtTheEnds()
-        arrangementMovesTheHighlightedRowAndHoldsAtTheEnds()
-        arrangementIsDirtyOnlyWhileTheOrderDiffers()
-        arrangementSendsTheWholeOrderOnlyWhenDirty()
-        arrangementClampsItsStartingHighlight()
-        arrangementReturnsTheSnapshotsProjectsInArrangedOrder()
-        projectRowsKeepTheirCursorLook()
-        editingAProjectWithoutAnOverrideShowsNoName()
-        editingSendsOnlyTheFieldsThatChanged()
-        editingClearsTheNameAndColourWithEmptyStrings()
-        editingWithNoChangeSendsNothing()
-        addingRequiresAPath()
-        addingSendsThePathAndOnlyTheNameAndColourGiven()
-        pathShortensTheHomeDirectoryAtAComponentBoundary()
-        folderListFollowsTheProjectsAndHidesWhileArranging()
-        projectRowIsFoundInTheListOrder()
-        folderRowAddsWithItsPathFilled()
-        folderSessionLabelCountsSessions()
-        folderRowsDimUntilHighlighted()
-        print("ProjectSettingsTests: all tests passed")
-    }
-
     private static let projects = [
         TrackerProject(id: "repo-a", name: "alpha", defaultName: "alpha", path: "/Users/dev/Code/alpha", color: "blue"),
         TrackerProject(id: "repo-b", name: "beta", defaultName: "beta", path: "/Users/dev/Code/beta", color: ""),
         TrackerProject(id: "repo-c", name: "Gamma", defaultName: "gamma", path: "/Users/dev/Code/gamma", color: "green"),
     ]
 
-    private static func projectPageTitleIsTheBreadcrumbToProjects() {
+    @Test static func projectPageTitleIsTheBreadcrumbToProjects() {
         let title = ProjectPageTitle(projectName: "Questmaster")
         expect(ProjectPageTitle.backLabel == "Projects", "the breadcrumb should link back to Projects")
         expect(title.projectName == "Questmaster", "the breadcrumb should carry the project's name")
         expect(title.text == "Projects / Questmaster", "the breadcrumb should read Projects / <name>, got \(title.text)")
     }
 
-    private static func cursorMovesAndHoldsAtTheEnds() {
+    @Test static func cursorMovesAndHoldsAtTheEnds() {
         expect(ProjectListCursor.moved(from: 0, by: 1, count: 3) == 1, "down should move one row")
         expect(ProjectListCursor.moved(from: 2, by: 1, count: 3) == 2, "down should hold at the last row")
         expect(ProjectListCursor.moved(from: 0, by: -1, count: 3) == 0, "up should hold at the first row")
@@ -47,7 +24,7 @@ struct ProjectSettingsTests {
         expect(ProjectListCursor.moved(from: 1, by: 1, count: 0) == 0, "an empty list should hold at zero")
     }
 
-    private static func arrangementMovesTheHighlightedRowAndHoldsAtTheEnds() {
+    @Test static func arrangementMovesTheHighlightedRowAndHoldsAtTheEnds() {
         var arrangement = ProjectArrangement(projectIDs: ["a", "b", "c"], highlight: 0)
         arrangement.moveHighlightedRow(by: 1)
         expect(arrangement.projectIDs == ["b", "a", "c"], "moving down should swap the row with the one below")
@@ -62,7 +39,7 @@ struct ProjectSettingsTests {
         expect(arrangement.projectIDs == ["a", "b", "c"], "moving the last row down should do nothing")
     }
 
-    private static func arrangementIsDirtyOnlyWhileTheOrderDiffers() {
+    @Test static func arrangementIsDirtyOnlyWhileTheOrderDiffers() {
         var arrangement = ProjectArrangement(projectIDs: ["a", "b"], highlight: 0)
         expect(!arrangement.isDirty, "a fresh arrangement should be clean")
         arrangement.moveHighlightedRow(by: 1)
@@ -71,7 +48,7 @@ struct ProjectSettingsTests {
         expect(!arrangement.isDirty, "moving the row back should make the arrangement clean again")
     }
 
-    private static func arrangementSendsTheWholeOrderOnlyWhenDirty() {
+    @Test static func arrangementSendsTheWholeOrderOnlyWhenDirty() {
         var arrangement = ProjectArrangement(projectIDs: ["a", "b", "c"], highlight: 2)
         do {
             let clean = try arrangement.reorderRequest()
@@ -85,13 +62,13 @@ struct ProjectSettingsTests {
         }
     }
 
-    private static func arrangementClampsItsStartingHighlight() {
+    @Test static func arrangementClampsItsStartingHighlight() {
         let arrangement = ProjectArrangement(projectIDs: ["a", "b"], highlight: 9)
         expect(arrangement.highlight == 1, "a starting highlight past the end should clamp to the last row")
         expect(ProjectArrangement(projectIDs: [], highlight: 3).highlight == 0, "an empty arrangement should keep the highlight at zero")
     }
 
-    private static func arrangementReturnsTheSnapshotsProjectsInArrangedOrder() {
+    @Test static func arrangementReturnsTheSnapshotsProjectsInArrangedOrder() {
         var arrangement = ProjectArrangement(projectIDs: ["repo-a", "repo-b", "repo-c"], highlight: 0)
         arrangement.moveHighlightedRow(by: 1)
         expect(arrangement.projects(from: projects).map(\.id) == ["repo-b", "repo-a", "repo-c"], "the arranged rows should follow the arranged order")
@@ -101,7 +78,7 @@ struct ProjectSettingsTests {
         expect(arrangement.highlight == 2, "setHighlight should clamp into the rows")
     }
 
-    private static func editingAProjectWithoutAnOverrideShowsNoName() {
+    @Test static func editingAProjectWithoutAnOverrideShowsNoName() {
         let draft = ProjectEditDraft.editing(projects[0])
         expect(draft.name.isEmpty && draft.initialName.isEmpty, "a project named after its folder should show the placeholder, not a name")
         expect(draft.defaultName == "alpha", "the placeholder should be the folder's name")
@@ -110,7 +87,7 @@ struct ProjectSettingsTests {
         expect(overridden.name == "Gamma" && overridden.initialName == "Gamma", "a renamed project should show its override")
     }
 
-    private static func editingSendsOnlyTheFieldsThatChanged() {
+    @Test static func editingSendsOnlyTheFieldsThatChanged() {
         var draft = ProjectEditDraft.editing(projects[0])
         draft.color = "red"
         do {
@@ -132,7 +109,7 @@ struct ProjectSettingsTests {
         }
     }
 
-    private static func editingClearsTheNameAndColourWithEmptyStrings() {
+    @Test static func editingClearsTheNameAndColourWithEmptyStrings() {
         var draft = ProjectEditDraft.editing(projects[2])
         draft.name = "   "
         draft.color = ""
@@ -145,7 +122,7 @@ struct ProjectSettingsTests {
         }
     }
 
-    private static func editingWithNoChangeSendsNothing() {
+    @Test static func editingWithNoChangeSendsNothing() {
         do {
             let first = try ProjectEditDraft.editing(projects[0]).saveRequest()
             let second = try ProjectEditDraft.editing(projects[2]).saveRequest()
@@ -156,7 +133,7 @@ struct ProjectSettingsTests {
         }
     }
 
-    private static func addingRequiresAPath() {
+    @Test static func addingRequiresAPath() {
         var draft = ProjectEditDraft.adding()
         draft.name = "Scratch"
         do {
@@ -169,7 +146,7 @@ struct ProjectSettingsTests {
         }
     }
 
-    private static func addingSendsThePathAndOnlyTheNameAndColourGiven() {
+    @Test static func addingSendsThePathAndOnlyTheNameAndColourGiven() {
         do {
             var draft = ProjectEditDraft.adding()
             draft.path = "~/Code/scratch"
@@ -185,7 +162,7 @@ struct ProjectSettingsTests {
         }
     }
 
-    private static func pathShortensTheHomeDirectoryAtAComponentBoundary() {
+    @Test static func pathShortensTheHomeDirectoryAtAComponentBoundary() {
         let home = "/Users/dev"
         expect(ProjectPathDisplay.shortened("/Users/dev", homeDirectory: home) == "~", "the home directory itself should show as ~")
         expect(ProjectPathDisplay.shortened("/Users/dev/Code/alpha", homeDirectory: home) == "~/Code/alpha", "a path under home should show from ~")
@@ -199,7 +176,7 @@ struct ProjectSettingsTests {
         TrackerUnlistedFolder(path: "/opt/notes", sessionCount: 1),
     ]
 
-    private static func folderListFollowsTheProjectsAndHidesWhileArranging() {
+    @Test static func folderListFollowsTheProjectsAndHidesWhileArranging() {
         let entries = ProjectListEntry.list(projects: projects, folders: folders)
         expect(
             entries.map(\.id) == ["project:repo-a", "project:repo-b", "project:repo-c", "folder:/Users/dev/scratch", "folder:/opt/notes"],
@@ -211,7 +188,7 @@ struct ProjectSettingsTests {
 
     /// Going back from a project's page finds that project's row: its place in the order, never a folder, and nothing for a
     /// project the list no longer shows.
-    private static func projectRowIsFoundInTheListOrder() {
+    @Test static func projectRowIsFoundInTheListOrder() {
         let entries = ProjectListEntry.list(projects: projects, folders: folders)
         expect(ProjectListEntry.index(ofProject: "repo-b", in: entries) == 1, "beta's row should sit at its place in the order")
         expect(ProjectListEntry.index(ofProject: "repo-c", in: entries) == 2, "gamma's row should sit at its place in the order")
@@ -220,7 +197,7 @@ struct ProjectSettingsTests {
         expect(ProjectListEntry.index(ofProject: "repo-b", in: []) == nil, "an empty list should have no row")
     }
 
-    private static func folderRowAddsWithItsPathFilled() {
+    @Test static func folderRowAddsWithItsPathFilled() {
         let entry = ProjectListEntry.folder(folders[0])
         let draft = entry.addDraft
         expect(draft.target == .add, "editing a folder row should open Add Project")
@@ -237,31 +214,20 @@ struct ProjectSettingsTests {
         expect(ProjectListEntry.project(projects[0]).addDraft.path.isEmpty, "the add key on a project row should open a blank Add Project")
     }
 
-    private static func folderSessionLabelCountsSessions() {
+    @Test static func folderSessionLabelCountsSessions() {
         expect(TrackerUnlistedFolder(path: "/opt/notes", sessionCount: 1).sessionLabel == "1 session", "one session should read singular")
         expect(folders[0].sessionLabel == "2 sessions", "several sessions should read plural")
     }
 
-    private static func folderRowsDimUntilHighlighted() {
+    @Test static func folderRowsDimUntilHighlighted() {
         expect(RowLook.folder(highlighted: false) == .folderRest, "a resting folder row should take the dimmed look")
         expect(RowLook.folderRest.text == .textMeta && RowLook.folderRest.fill == nil, "a folder row's text should be meta, with no fill")
         expect(RowLook.folder(highlighted: true) == .projectCursor, "the highlighted folder row should take the project cursor")
     }
 
-    private static func projectRowsKeepTheirCursorLook() {
+    @Test static func projectRowsKeepTheirCursorLook() {
         expect(RowLook.project(highlighted: false) == .projectRest, "a resting project row should take the resting interaction look")
         expect(RowLook.project(highlighted: true) == .projectCursor, "the highlighted project row should take the cursor look")
         expect(RowLook.projectCursor.outline == .controlBorder && RowLook.projectCursor.fill == .item, "the cursor look should be filled and outlined in controlBorder")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("ProjectSettingsTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

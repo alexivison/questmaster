@@ -1,22 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TerminalCellSnappingTests {
-    static func run() {
-        unavailableCellIsANoOp()
-        tooSmallForPaddingIsANoOp()
-        exactMultipleLeavesNoLeftover()
-        remainderBecomesLeftover()
-        widthAndHeightSnapIndependently()
-        applyingShiftsTerminalUpWithoutTouchingTheTracker()
-        snappedContentHeightAccountsForTheConstantReservation()
-        applyingWidensDockByHorizontalLeftoverAndMovesItLeft()
-        applyingLeavesLeftoverAtWindowEdgeWhenDockHidden()
-        applyingIsANoOpWhenAlreadySnapped()
-        print("TerminalCellSnappingTests: all tests passed")
-    }
-
-    private static func unavailableCellIsANoOp() {
+    @Test static func unavailableCellIsANoOp() {
         let snapped = TerminalCellSnapping.snap(availableWidth: 743, availableHeight: 812, cell: .unavailable)
         expect(snapped.width == 743, "unavailable width should pass through, got \(snapped.width)")
         expect(snapped.height == 812, "unavailable height should pass through, got \(snapped.height)")
@@ -24,14 +11,14 @@ struct TerminalCellSnappingTests {
         expect(snapped.verticalLeftover == 0, "unavailable should report no vertical leftover")
     }
 
-    private static func tooSmallForPaddingIsANoOp() {
+    @Test static func tooSmallForPaddingIsANoOp() {
         let cell = TerminalCellMetrics(cellWidth: 8, cellHeight: 18, paddingX: 10, paddingY: 10)
         let snapped = TerminalCellSnapping.snap(availableWidth: 15, availableHeight: 900, cell: cell)
         expect(snapped.width == 15, "too-small-for-padding width should pass through, got \(snapped.width)")
         expect(snapped.horizontalLeftover == 0, "too-small-for-padding should report no leftover")
     }
 
-    private static func exactMultipleLeavesNoLeftover() {
+    @Test static func exactMultipleLeavesNoLeftover() {
         let cell = TerminalCellMetrics(cellWidth: 8, cellHeight: 18, paddingX: 10, paddingY: 10)
         // 20 + 2*10 padding = 180 exactly.
         let snapped = TerminalCellSnapping.snap(availableWidth: 180, availableHeight: 900, cell: cell)
@@ -39,7 +26,7 @@ struct TerminalCellSnappingTests {
         expect(snapped.horizontalLeftover == 0, "exact multiple should leave no leftover")
     }
 
-    private static func remainderBecomesLeftover() {
+    @Test static func remainderBecomesLeftover() {
         let cell = TerminalCellMetrics(cellWidth: 8, cellHeight: 18, paddingX: 10, paddingY: 10)
         // 20 whole columns (160) + 20 padding + a 5pt remainder = 185.
         let snapped = TerminalCellSnapping.snap(availableWidth: 185, availableHeight: 900, cell: cell)
@@ -47,7 +34,7 @@ struct TerminalCellSnappingTests {
         expect(snapped.horizontalLeftover == 5, "remainder should report the leftover, got \(snapped.horizontalLeftover)")
     }
 
-    private static func widthAndHeightSnapIndependently() {
+    @Test static func widthAndHeightSnapIndependently() {
         let cell = TerminalCellMetrics(cellWidth: 8, cellHeight: 18, paddingX: 10, paddingY: 10)
         // Height: 44 whole rows (792) + 20 padding + 3pt remainder = 815.
         let snapped = TerminalCellSnapping.snap(availableWidth: 185, availableHeight: 815, cell: cell)
@@ -56,7 +43,7 @@ struct TerminalCellSnappingTests {
         expect(snapped.verticalLeftover == 3, "vertical leftover mismatch, got \(snapped.verticalLeftover)")
     }
 
-    private static func applyingShiftsTerminalUpWithoutTouchingTheTracker() {
+    @Test static func applyingShiftsTerminalUpWithoutTouchingTheTracker() {
         let layout = ShellSplitLayout(
             trackerFrame: ShellSplitRect(x: 10, y: 8, width: 280, height: 884),
             headerFrame: ShellSplitRect(x: 300, y: 830, width: 531, height: 50),
@@ -81,7 +68,7 @@ struct TerminalCellSnappingTests {
         expect(adjusted.headerFrame.y == layout.headerFrame.y && adjusted.headerFrame.height == layout.headerFrame.height, "a vertical snap should leave the header where it is, got \(adjusted.headerFrame)")
     }
 
-    private static func snappedContentHeightAccountsForTheConstantReservation() {
+    @Test static func snappedContentHeightAccountsForTheConstantReservation() {
         let cell = TerminalCellMetrics(cellWidth: 8, cellHeight: 18, paddingX: 10, paddingY: 10)
         // constantReservedHeight 123 (header band + bottom inset) leaves 797 for the terminal, which is
         // 43 rows (774) + 20 padding + a 3pt remainder, same as the case above.
@@ -95,7 +82,7 @@ struct TerminalCellSnappingTests {
         expect(noCell == 920, "no cell metrics should leave the content height unchanged, got \(noCell)")
     }
 
-    private static func applyingWidensDockByHorizontalLeftoverAndMovesItLeft() {
+    @Test static func applyingWidensDockByHorizontalLeftoverAndMovesItLeft() {
         let layout = ShellSplitLayout(
             trackerFrame: ShellSplitRect(x: 10, y: 111, width: 280, height: 781),
             headerFrame: ShellSplitRect(x: 300, y: 830, width: 535, height: 50),
@@ -119,7 +106,7 @@ struct TerminalCellSnappingTests {
         expect(adjusted.headerFrame.x == layout.headerFrame.x, "the header's leading edge must not move, got \(adjusted.headerFrame.x)")
     }
 
-    private static func applyingLeavesLeftoverAtWindowEdgeWhenDockHidden() {
+    @Test static func applyingLeavesLeftoverAtWindowEdgeWhenDockHidden() {
         let layout = ShellSplitLayout(
             trackerFrame: ShellSplitRect(x: 10, y: 111, width: 280, height: 781),
             headerFrame: ShellSplitRect(x: 300, y: 830, width: 535, height: 50),
@@ -138,7 +125,7 @@ struct TerminalCellSnappingTests {
         expect(adjusted.headerFrame == layout.headerFrame, "with the dock hidden the header keeps its gap to the window's edge, got \(adjusted.headerFrame)")
     }
 
-    private static func applyingIsANoOpWhenAlreadySnapped() {
+    @Test static func applyingIsANoOpWhenAlreadySnapped() {
         let layout = ShellSplitLayout(
             trackerFrame: ShellSplitRect(x: 10, y: 111, width: 280, height: 781),
             headerFrame: ShellSplitRect(x: 300, y: 830, width: 535, height: 50),
@@ -151,12 +138,5 @@ struct TerminalCellSnappingTests {
         let cell = TerminalCellMetrics(cellWidth: 8, cellHeight: 18, paddingX: 10, paddingY: 10)
         let adjusted = TerminalCellSnapping.applying(to: layout, cell: cell, dockVisible: true)
         expect(adjusted == layout, "an already-snapped layout should come back unchanged")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("TerminalCellSnappingTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

@@ -1,41 +1,8 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ModalKeysTests {
-    static func run() {
-        returnSubmitsFromALineAndASelect()
-        returnIsThePromptsOwnAndCommandReturnSubmitsFromAnywhere()
-        settingsSubmitsNothing()
-        escAndControlBracketCancel()
-        submitInFlightHoldsEveryKeyButEsc()
-        tabAndBackTabMoveBetweenFields()
-        tabWithOneFieldOrNoFieldDoesNothing()
-        promptKeepsTabAsText()
-        arrowsAndHLCycleASelect()
-        cyclingIsOnlyForSelects()
-        plainLettersBelongToTheText()
-        editRepoAndDeleteConfirmationSubmit()
-        tabAndControlJKMoveFromASelectInAFormWithTextFields()
-        jAndKTypeInAFormWithTextFields()
-        jAndKMoveAListOrASelectOnlyModal()
-        tabAndControlJKTakeNothingInAListOrASelectOnlyModal()
-        arrowsNeverMoveAModal()
-        theRemovedOptionKAliasIsNoFieldKey()
-        everyModalsMovementKeys()
-        print("ModalKeysTests: all tests passed")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("ModalKeysTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
-    }
-
     private static func press(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
         Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
     }
@@ -51,7 +18,7 @@ struct ModalKeysTests {
         ModalKeyContext(focus: focus, fieldCount: fields, hasTextFields: text, submitting: submitting, submits: submits)
     }
 
-    private static func returnSubmitsFromALineAndASelect() {
+    @Test static func returnSubmitsFromALineAndASelect() {
         let enter = press("\r", keyCode: 36)
         expect(ModalKeys.command(for: enter, in: context(.line)) == .submit, "Return should submit from a line")
         expect(ModalKeys.command(for: enter, in: context(.select)) == .submit, "Return should submit from a select")
@@ -60,7 +27,7 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press("\r", [.control], keyCode: 36), in: context(.line)) == nil, "⌃Return should not submit")
     }
 
-    private static func returnIsThePromptsOwnAndCommandReturnSubmitsFromAnywhere() {
+    @Test static func returnIsThePromptsOwnAndCommandReturnSubmitsFromAnywhere() {
         let enter = press("\r", keyCode: 36)
         let prompt = context(.prompt)
         expect(ModalKeys.command(for: enter, in: prompt) == nil, "the prompt's editor creates on Return, so the modal passes it")
@@ -71,14 +38,14 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press("\r", [.command], keyCode: 36), in: context(nil, fields: 0)) == .submit, "⌘Return should confirm with no field")
     }
 
-    private static func settingsSubmitsNothing() {
+    @Test static func settingsSubmitsNothing() {
         let settings = context(.select, fields: 4, submits: false)
         expect(ModalKeys.command(for: press("\r", keyCode: 36), in: settings) == nil, "Settings' Return should do nothing")
         expect(ModalKeys.command(for: press("\r", [.command], keyCode: 36), in: settings) == nil, "Settings' ⌘Return should do nothing")
         expect(ModalKeys.command(for: press(nil, keyCode: 53), in: settings) == .cancel, "Settings should still close on Esc")
     }
 
-    private static func escAndControlBracketCancel() {
+    @Test static func escAndControlBracketCancel() {
         let controlBracket = press("[", [.control], keyCode: 33)
         for focus in [ModalKeyContext.Focus.line, .select, .prompt, nil] {
             let modal = context(focus, fields: focus == nil ? 0 : 3)
@@ -88,7 +55,7 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press(nil, [.command], keyCode: 53), in: context()) == nil, "⌘Esc should not cancel")
     }
 
-    private static func submitInFlightHoldsEveryKeyButEsc() {
+    @Test static func submitInFlightHoldsEveryKeyButEsc() {
         let inFlight = context(.line, submitting: true)
         expect(ModalKeys.command(for: press(nil, keyCode: 53), in: inFlight) == .cancel, "Esc should still close while a submit is in flight")
         expect(ModalKeys.command(for: press("[", [.control], keyCode: 33), in: inFlight) == .cancel, "⌃[ should still close while a submit is in flight")
@@ -98,7 +65,7 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press("J", [.command, .shift], keyCode: 38), in: inFlight) == .consume, "⇧⌘J should be held while a submit is in flight")
     }
 
-    private static func tabAndBackTabMoveBetweenFields() {
+    @Test static func tabAndBackTabMoveBetweenFields() {
         let form = context(.line, fields: 3)
         expect(ModalKeys.command(for: press(nil, keyCode: 48), in: form) == .nextField, "Tab should move to the next field")
         expect(ModalKeys.command(for: press(nil, [.shift], keyCode: 48), in: form) == .previousField, "⇧Tab should move back")
@@ -108,7 +75,7 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press("K", [.command, .shift], keyCode: 40), in: form) == .previousField, "⇧⌘K should move back")
     }
 
-    private static func tabWithOneFieldOrNoFieldDoesNothing() {
+    @Test static func tabWithOneFieldOrNoFieldDoesNothing() {
         let editRepo = context(.select, fields: 1, text: false)
         expect(ModalKeys.command(for: press(nil, keyCode: 48), in: editRepo) == .consume, "Tab with one field should be taken and do nothing")
         expect(ModalKeys.command(for: press(nil, [.shift], keyCode: 48), in: editRepo) == .consume, "⇧Tab with one field should be taken and do nothing")
@@ -118,13 +85,13 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press(nil, keyCode: 48), in: confirmation) == .consume, "Tab with no field should be taken and do nothing")
     }
 
-    private static func promptKeepsTabAsText() {
+    @Test static func promptKeepsTabAsText() {
         let prompt = context(.prompt)
         expect(ModalKeys.command(for: press(nil, keyCode: 48), in: prompt) == nil, "Tab should type a tab in the prompt")
         expect(ModalKeys.command(for: press(nil, [.shift], keyCode: 48), in: prompt) == .previousField, "⇧Tab should move back from the prompt")
     }
 
-    private static func arrowsAndHLCycleASelect() {
+    @Test static func arrowsAndHLCycleASelect() {
         let select = context(.select)
         expect(ModalKeys.command(for: press(nil, keyCode: 123), in: select) == .cycle(-1), "← should cycle a select back")
         expect(ModalKeys.command(for: press(nil, keyCode: 124), in: select) == .cycle(1), "→ should cycle a select forward")
@@ -136,7 +103,7 @@ struct ModalKeysTests {
         expect(ModalKeys.cycleStep(press("a")) == nil, "a letter is no cycle step")
     }
 
-    private static func cyclingIsOnlyForSelects() {
+    @Test static func cyclingIsOnlyForSelects() {
         for focus in [ModalKeyContext.Focus.line, .prompt] {
             let modal = context(focus)
             expect(ModalKeys.command(for: press(nil, keyCode: 123), in: modal) == nil, "← should not cycle \(focus): the text takes the caret")
@@ -145,13 +112,13 @@ struct ModalKeysTests {
         }
     }
 
-    private static func plainLettersBelongToTheText() {
+    @Test static func plainLettersBelongToTheText() {
         expect(ModalKeys.command(for: press("a"), in: context(.line)) == nil, "a letter should be typed into a line")
         expect(ModalKeys.command(for: press("b"), in: context(.select)) == nil, "a letter is the picker's to start a search with, not the modal's")
         expect(ModalKeys.command(for: press(nil, keyCode: 51), in: context(.line)) == nil, "Delete should reach the text")
     }
 
-    private static func editRepoAndDeleteConfirmationSubmit() {
+    @Test static func editRepoAndDeleteConfirmationSubmit() {
         let editRepo = context(.select, fields: 1, text: false)
         expect(ModalKeys.command(for: press("\r", keyCode: 36), in: editRepo) == .submit, "Edit Repo's Return should submit")
         let confirmation = context(nil, fields: 0, text: false)
@@ -160,7 +127,7 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press("a"), in: confirmation) == nil, "typing should pass the confirmation by")
     }
 
-    private static func tabAndControlJKMoveFromASelectInAFormWithTextFields() {
+    @Test static func tabAndControlJKMoveFromASelectInAFormWithTextFields() {
         let form = context(.select, fields: 3, text: true)
         expect(ModalKeys.command(for: press(nil, keyCode: 48), in: form) == .nextField, "Tab should move on from a select in a form with text fields")
         expect(ModalKeys.command(for: press(nil, [.shift], keyCode: 48), in: form) == .previousField, "⇧Tab should move back from a select in a form with text fields")
@@ -170,7 +137,7 @@ struct ModalKeysTests {
 
     /// The letters belong to the text: a field types them, and a select in a form passes them on (a picker starts its
     /// search with them), so a form's j and k never move.
-    private static func jAndKTypeInAFormWithTextFields() {
+    @Test static func jAndKTypeInAFormWithTextFields() {
         for focus in [ModalKeyContext.Focus.line, .prompt, .select] {
             let form = context(focus, fields: 3, text: true)
             expect(ModalKeys.command(for: press("j", keyCode: 38), in: form) == nil, "j should type in a form with text fields, focus \(focus)")
@@ -180,7 +147,7 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press("j", keyCode: 38), in: colourSearch) == nil, "j should type into a colour's search, which is a line even in a modal with no text field")
     }
 
-    private static func jAndKMoveAListOrASelectOnlyModal() {
+    @Test static func jAndKMoveAListOrASelectOnlyModal() {
         for modal in [context(nil, fields: 3, text: false), context(.select, fields: 4, text: false)] {
             expect(ModalKeys.command(for: press("j", keyCode: 38), in: modal) == .nextField, "j should move down a list or a select-only modal")
             expect(ModalKeys.command(for: press("k", keyCode: 40), in: modal) == .previousField, "k should move up a list or a select-only modal")
@@ -191,7 +158,7 @@ struct ModalKeysTests {
         expect(ModalKeys.command(for: press("j", keyCode: 38), in: context(nil, fields: 0, text: false)) == .consume, "j with no rows is taken")
     }
 
-    private static func tabAndControlJKTakeNothingInAListOrASelectOnlyModal() {
+    @Test static func tabAndControlJKTakeNothingInAListOrASelectOnlyModal() {
         for modal in [context(nil, fields: 3, text: false), context(.select, fields: 4, text: false)] {
             expect(ModalKeys.command(for: press(nil, keyCode: 48), in: modal) == .consume, "Tab should take the press and do nothing in a list or a select-only modal")
             expect(ModalKeys.command(for: press(nil, [.shift], keyCode: 48), in: modal) == .consume, "⇧Tab should take the press and do nothing in a list or a select-only modal")
@@ -201,7 +168,7 @@ struct ModalKeysTests {
     }
 
     /// ↑ and ↓ never move a modal. A text field's caret takes them; anywhere else they are taken and do nothing.
-    private static func arrowsNeverMoveAModal() {
+    @Test static func arrowsNeverMoveAModal() {
         for modal in [context(nil, fields: 3, text: false), context(.select, fields: 4, text: false), context(.select, fields: 4, text: true)] {
             expect(ModalKeys.command(for: press(nil, keyCode: 126), in: modal) == .consume, "↑ should be taken and do nothing in a modal with no text field caret")
             expect(ModalKeys.command(for: press(nil, keyCode: 125), in: modal) == .consume, "↓ should be taken and do nothing in a modal with no text field caret")
@@ -215,14 +182,14 @@ struct ModalKeysTests {
     }
 
     /// ⌥k is no field key, in a form or a list: the stray alias was removed.
-    private static func theRemovedOptionKAliasIsNoFieldKey() {
+    @Test static func theRemovedOptionKAliasIsNoFieldKey() {
         expect(ModalKeys.command(for: press(nil, [.option], keyCode: 40), in: context(.line, fields: 3, text: true)) == nil, "⌥k in a form should pass, not step a field")
         expect(ModalKeys.command(for: press(nil, [.option], keyCode: 40), in: context(nil, fields: 3, text: false)) == nil, "⌥k in a list should pass, not step a row")
     }
 
     /// The rule per modal, as the sheets build their contexts. Each row: the context, what Tab does, what j does and
     /// what ↑ does. Nil is "the press goes on to the text" (typed letters, the caret).
-    private static func everyModalsMovementKeys() {
+    @Test static func everyModalsMovementKeys() {
         let tab = press(nil, keyCode: 48)
         let j = press("j", keyCode: 38)
         let up = press(nil, keyCode: 126)

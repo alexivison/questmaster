@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 
 /// Keeps the app on the interaction-state rules (.agents/skills/app-ui/references/interaction-states.md) by scanning app/Sources/App. A
 /// source scan can't see everything; each rule is a pattern precise enough to have no false positives on the tree.
@@ -43,15 +44,8 @@ struct StateRulesScanTests {
         ),
     ]
 
-
-    static func run() {
-        scannerCatchesEachRule()
-        appSourcesFollowTheRules()
-        print("StateRulesScanTests: all tests passed")
-    }
-
     /// Each rule fires on a deliberate break, skips comments and spares the files it allows.
-    private static func scannerCatchesEachRule() {
+    @Test static func scannerCatchesEachRule() {
         let breaks = """
         let tint = NSColor(hex: 0x123456)
         let label = StateColor.textSelected
@@ -103,9 +97,9 @@ struct StateRulesScanTests {
         expect(violations(in: clean, file: "Quest/Example.swift").isEmpty, "asking for a state look is no break")
     }
 
-    private static func appSourcesFollowTheRules() {
+    @Test static func appSourcesFollowTheRules() throws {
         var failures: [String] = []
-        for (file, source) in appSources(except: exempt) {
+        for (file, source) in try appSources(except: exempt) {
             for (rule, count) in violations(in: source, file: file).sorted(by: { $0.key < $1.key }) {
                 failures.append("\(rule) \(file): \(count) break(s) of the interaction-state rules")
             }
@@ -114,18 +108,13 @@ struct StateRulesScanTests {
     }
 
     /// Every Swift file under app/Sources/App, by its path there, with its source.
-    static func appSources(except exempt: [String]) -> [(file: String, source: String)] {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/App")
+    static func appSources(except exempt: [String]) throws -> [(file: String, source: String)] {
+        let root = TestFiles.repositoryRoot.appendingPathComponent("app/Sources/App")
         guard let files = FileManager.default.enumerator(atPath: root.path)?.compactMap({ $0 as? String }) else {
-            fatalError("could not list \(root.path)")
+            throw TestFailure("could not list \(root.path)")
         }
-        return files.sorted().filter { $0.hasSuffix(".swift") && !exempt.contains($0) }.map { file in
-            guard let source = try? String(contentsOf: root.appendingPathComponent(file), encoding: .utf8) else {
-                fatalError("could not read \(file)")
-            }
-            return (file, source)
+        return try files.sorted().filter { $0.hasSuffix(".swift") && !exempt.contains($0) }.map { file in
+            (file, try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8))
         }
     }
 
@@ -134,20 +123,12 @@ struct StateRulesScanTests {
         var counts: [String: Int] = [:]
         let lines = source.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
         for rule in rules where !rule.allowedIn.contains(where: { file.hasPrefix($0) }) {
-            guard let regex = try? NSRegularExpression(pattern: rule.pattern) else {
-                fatalError("bad pattern for \(rule.name)")
-            }
+            let regex = SpacingRulesScanTests.regex(rule.pattern)
             let hits = lines.filter { regex.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }.count
             if hits > 0 {
                 counts[rule.name] = hits
             }
         }
         return counts
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fatalError(message)
-        }
     }
 }

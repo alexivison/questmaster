@@ -1,29 +1,14 @@
 import Foundation
 import Observation
 import QuestmasterCore
+import Testing
 
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
+@MainActor
 struct DashboardChatTests {
-    static func run() {
-        chatKeepsTheNewestEntriesOldestFirst()
-        chatTimesAreInTheCalendarsZoneOldestFirst()
-        paneShowsTheConversationElseTheLatestMessage()
-        storeReadsTheConversationAndFallsBackOnAnOldDaemon()
-        entriesCarryTheirReceipt()
-        sendsAreBubblesUntilTheConversationHoldsThem()
-        composeTracksASendThroughItsStates()
-        composeTellsItsObserversWhenASendClearsOrRestoresTheDraft()
-        composeDisablesTheFieldWhileItsSendIsInFlight()
-        storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt()
-        thinkingIsTheMidTurnMessageWhileTheTurnRuns()
-        thinkingEntryIsLastAndReplacedInPlace()
-        liveEntryStandsWhileTheTurnRunsAndNamesThePose()
-        rowSnippetKnowsATurnEndReplyFromAMidTurnMessage()
-        bubblesStandInByTheAvatarsRadiusAndGrowToTheContent()
-    }
-
     /// Decided 2026-12-16: a bubble's outer edge is level with the centre of the avatar under it, 10 in from its own side, and a bubble grows no
     /// wider than the content less that margin.
-    private static func bubblesStandInByTheAvatarsRadiusAndGrowToTheContent() {
+    @Test static func bubblesStandInByTheAvatarsRadiusAndGrowToTheContent() {
         let width = 640.0
         expect(DashboardChatGeometry.bubbleMargin == 10, "the margin is 10, the avatar's radius of a 20 disc")
         for isUser in [false, true] {
@@ -53,7 +38,7 @@ struct DashboardChatTests {
         chat?.items.map(\.text) ?? []
     }
 
-    private static func chatKeepsTheNewestEntriesOldestFirst() {
+    @Test static func chatKeepsTheNewestEntriesOldestFirst() {
         expect(DashboardChat.make(entries: [], calendar: tokyo) == nil, "no entries is no chat")
         let many = (0..<30).map { entry($0 % 2 == 0 ? .user : .agent, "m\($0)", $0) }
         let kept = chatEntries(DashboardChat.make(entries: many, calendar: tokyo))
@@ -63,7 +48,7 @@ struct DashboardChatTests {
         expect(chatEntries(DashboardChat.make(entries: [entry(.user, "a"), entry(.agent, long)], calendar: tokyo)) == ["a", long], "an entry is never cut")
     }
 
-    private static func chatTimesAreInTheCalendarsZoneOldestFirst() {
+    @Test static func chatTimesAreInTheCalendarsZoneOldestFirst() {
         let chat = DashboardChat.make(entries: [entry(.user, "hi", 0), entry(.agent, "hello", 5)], calendar: tokyo)
         expect(chat?.items.map(\.time) == ["10:00", "10:05"], "times are the entries' own in the calendar's zone, got \(String(describing: chat?.items.map(\.time)))")
         expect(chat?.items.map(\.role) == [.user, .agent], "the order is oldest first")
@@ -78,7 +63,7 @@ struct DashboardChatTests {
         DashboardModel.build(repos: [TrackerRepo(id: "r", name: "Repo", sessions: sessions)], pullRequests: [], workerLines: [:], calendar: tokyo)
     }
 
-    private static func paneShowsTheConversationElseTheLatestMessage() {
+    @Test static func paneShowsTheConversationElseTheLatestMessage() {
         let master = masterRow("m", message: TrackerMessage(text: "preview", at: t0))
         guard let entry = page([master]).entries.first else {
             expect(false, "the page lists the master")
@@ -98,7 +83,7 @@ struct DashboardChatTests {
         }
     }
 
-    private static func storeReadsTheConversationAndFallsBackOnAnOldDaemon() {
+    @Test static func storeReadsTheConversationAndFallsBackOnAnOldDaemon() throws {
         let store = DashboardStore(calendar: tokyo)
         var conversations: [ConversationRequest] = []
         var messages: [LastMessageRequest] = []
@@ -120,7 +105,7 @@ struct DashboardChatTests {
         _ = store.sync(repos: repos, isVisible: true)
         expect(conversations.count == 1, "a pending read is not asked twice")
         let payload = ConversationPayload(sessionID: "m", entries: [entry(.user, "hi"), entry(.agent, "hello")])
-        store.receive(payload, for: conversations[0])
+        try store.receive(payload, for: conversations.at(0))
         expect(shown() == "chat:hi|hello", "then the pane shows the chat, got \(shown())")
 
         // A daemon that does not know the method: the latest message is read instead.
@@ -131,9 +116,9 @@ struct DashboardChatTests {
         old.onConversationRequest = { oldConversations.append($0) }
         _ = old.sync(repos: repos, isVisible: true)
         expect(oldConversations.count == 1 && oldMessages.isEmpty, "the conversation is tried first")
-        old.fail(oldConversations[0], error: ServeClientError.unknownMethod("conversation"))
+        try old.fail(oldConversations.at(0), error: ServeClientError.unknownMethod("conversation"))
         expect(oldMessages.map(\.sessionID) == ["m"], "an unknown method falls back to reading the latest message, got \(oldMessages.map(\.sessionID))")
-        old.receive(LastMessagePayload(sessionID: "m", text: "The whole.", at: ISO8601DateFormatter().string(from: t0)), for: oldMessages[0])
+        try old.receive(LastMessagePayload(sessionID: "m", text: "The whole.", at: ISO8601DateFormatter().string(from: t0)), for: oldMessages.at(0))
         if case .message(let message?)? = old.pane?.body {
             expect(message.paragraphs == ["The whole."], "the pane shows the whole latest message, got \(message.paragraphs)")
         } else {
@@ -148,13 +133,6 @@ struct DashboardChatTests {
         expect(quietMessages.count == 1, "a master without a conversation reads its latest message")
     }
 
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardChatTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
-    }
-
     // MARK: - Receipts
 
     private static func userEntry(_ text: String, _ seconds: Double, queued: Bool = false, takenAfter: Double? = nil) -> ConversationEntry {
@@ -162,7 +140,7 @@ struct DashboardChatTests {
         return ConversationEntry(role: .user, text: text, at: at, queued: queued, takenAt: takenAfter.map { at.addingTimeInterval($0) })
     }
 
-    private static func entriesCarryTheirReceipt() {
+    @Test static func entriesCarryTheirReceipt() {
         expect(userEntry("a", 0, takenAfter: 0).receipt == .taken, "an idle message is taken")
         expect(userEntry("a", 0, queued: true).receipt == .queued, "a queued message waits")
         expect(userEntry("a", 0, queued: true, takenAfter: 4).receipt == .taken, "a queued message the agent took is taken")
@@ -179,7 +157,7 @@ struct DashboardChatTests {
         expect([DashboardReceipt.sending, .sent, .queued, .held("x"), .failed("x")].allSatisfy(\.showsMark), "every other state says its word")
     }
 
-    private static func sendsAreBubblesUntilTheConversationHoldsThem() {
+    @Test static func sendsAreBubblesUntilTheConversationHoldsThem() {
         let sent = DashboardPendingSend(id: 1, text: "ship it", at: t0.addingTimeInterval(30), state: .sent)
         let sending = DashboardPendingSend(id: 2, text: "and tag it", at: t0.addingTimeInterval(40), state: .sending)
         let held = DashboardPendingSend(id: 3, text: "retry", at: t0.addingTimeInterval(50), state: .held("a dialog is open"))
@@ -198,7 +176,7 @@ struct DashboardChatTests {
         expect(DashboardChat.unmatched([held], entries: [userEntry("retry", 55)]).count == 1, "a refused send stays")
     }
 
-    private static func composeTracksASendThroughItsStates() {
+    @Test static func composeTracksASendThroughItsStates() {
         var clock = t0
         let compose = DashboardCompose(now: { clock })
         compose.setDraft("deploy it", for: "m")
@@ -248,7 +226,7 @@ struct DashboardChatTests {
 
     /// The field's view reads `draft(for:)` and is rebuilt only when the store tells it, so the clearing at `begin` and a refused send's
     /// restoring must be observed.
-    private static func composeTellsItsObserversWhenASendClearsOrRestoresTheDraft() {
+    @Test static func composeTellsItsObserversWhenASendClearsOrRestoresTheDraft() {
         for delivery in ["accepted", "submitted"] {
             let compose = DashboardCompose()
             compose.setDraft("deploy it", for: "m")
@@ -294,7 +272,7 @@ struct DashboardChatTests {
     }
 
     /// The field takes no input while its own session's send waits for the daemon, and takes it again on any reply, a failure included.
-    private static func composeDisablesTheFieldWhileItsSendIsInFlight() {
+    @Test static func composeDisablesTheFieldWhileItsSendIsInFlight() {
         let compose = DashboardCompose()
         compose.setDraft("deploy it", for: "m")
         compose.setDraft("other", for: "n")
@@ -320,7 +298,7 @@ struct DashboardChatTests {
         expect(!compose.isInputDisabled(for: "n"), "a session that left the page has no disabled field")
     }
 
-    private static func storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt() {
+    @Test static func storeKeepsTheBubbleAndDropsItWhenTheConversationHoldsIt() {
         let master = masterRow("m", conversationAt: t0)
         let store = DashboardStore(calendar: tokyo)
         var conversations: [ConversationRequest] = []
@@ -357,7 +335,7 @@ struct DashboardChatTests {
         TrackerSession(id: "m", title: "Master", repoName: "Repo", agent: "claude", role: "master", state: state, elapsedSince: since, lastMessage: message)
     }
 
-    private static func thinkingIsTheMidTurnMessageWhileTheTurnRuns() {
+    @Test static func thinkingIsTheMidTurnMessageWhileTheTurnRuns() {
         let mid = TrackerMessage(text: "Checking the links.", at: t0, isFinal: false)
         let final = TrackerMessage(text: "All done.", at: t0, isFinal: true)
         expect(DashboardChat.thinking(of: running(message: mid))?.text == "Checking the links.", "a working master's mid-turn message is its thinking entry")
@@ -373,7 +351,7 @@ struct DashboardChatTests {
         expect(DashboardChat.thinking(of: running(message: mid), full: whole)?.text == whole.text, "the whole message replaces the preview's text")
     }
 
-    private static func thinkingEntryIsLastAndReplacedInPlace() {
+    @Test static func thinkingEntryIsLastAndReplacedInPlace() {
         let entries = [entry(.user, "go", 0), entry(.agent, "first reply", 1)]
         let pending = [DashboardPendingSend(id: 0, text: "and more", at: t0.addingTimeInterval(600), state: .sending)]
         func chat(_ text: String) -> [DashboardChatItem] {
@@ -402,33 +380,33 @@ struct DashboardChatTests {
 
     /// The user's decision of 2026-12-16: the live entry stands whenever the master's turn runs, with or without a mid-turn message, and its word
     /// is the sprite's pose in words.
-    private static func liveEntryStandsWhileTheTurnRunsAndNamesThePose() {
-        func master(state: String = "working", tool: String? = nil, activity: String? = nil, subagents: Int = 0, sessionClass: String? = "bard", message: Bool = false) -> TrackerSession {
-            AvatarSessionFixture.session(
+    @Test static func liveEntryStandsWhileTheTurnRunsAndNamesThePose() throws {
+        func master(state: String = "working", tool: String? = nil, activity: String? = nil, subagents: Int = 0, sessionClass: String? = "bard", message: Bool = false) throws -> TrackerSession {
+            try AvatarSessionFixture.session(
                 sessionClass: sessionClass, state: state, tool: tool, activeSubagents: subagents, activity: activity,
                 lastMessage: message ? (text: "Checking the links.", at: "2026-10-28T09:00:00Z", final: false) : nil
             )
         }
         let mid = true
-        let silent = DashboardChat.live(of: master())
+        let silent = try DashboardChat.live(of: master())
         expect(silent == DashboardLiveEntry(text: "", word: "Pondering"), "a working master that has said nothing has the line alone, pondering, got \(String(describing: silent))")
-        expect(DashboardChat.live(of: master(message: mid)) == DashboardLiveEntry(text: "Checking the links.", word: "Pondering"), "with a message: its text and the word")
+        expect(try DashboardChat.live(of: master(message: mid)) == DashboardLiveEntry(text: "Checking the links.", word: "Pondering"), "with a message: its text and the word")
         let table: [(String?, String)] = [("Read", "Studying"), ("Edit", "Inscribing"), ("Bash", "Channelling"), ("WebFetch", "Scrying"), ("Task", "Invoking")]
         for (tool, word) in table {
-            expect(DashboardChat.live(of: master(tool: tool))?.word == word, "\(tool ?? "") reads \(word), got \(String(describing: DashboardChat.live(of: master(tool: tool))?.word))")
+            expect(try DashboardChat.live(of: master(tool: tool))?.word == word, try "\(tool ?? "") reads \(word), got \(String(describing: DashboardChat.live(of: master(tool: tool))?.word))")
         }
-        expect(DashboardChat.live(of: master(tool: "Bash", activity: "Bash: questmaster worker spawn x"))?.word == "Summoning", "a worker spawn summons")
-        expect(DashboardChat.live(of: master(subagents: 2))?.word == "Invoking", "sub-agents running is spellsong")
-        expect(DashboardChat.live(of: master(tool: "Read", sessionClass: nil))?.word == "Studying", "a master with no class art still names its activity")
+        expect(try DashboardChat.live(of: master(tool: "Bash", activity: "Bash: questmaster worker spawn x"))?.word == "Summoning", "a worker spawn summons")
+        expect(try DashboardChat.live(of: master(subagents: 2))?.word == "Invoking", "sub-agents running is spellsong")
+        expect(try DashboardChat.live(of: master(tool: "Read", sessionClass: nil))?.word == "Studying", "a master with no class art still names its activity")
         // The word is the sprite's pose, from the one derivation.
-        let session = master(tool: "Edit")
+        let session = try master(tool: "Edit")
         expect(TrackerAvatarPose.masterPose(of: session) == .inscribing, "the shared derivation")
         expect(TrackerAvatarPose.pose(for: session, catalog: AvatarAnimationFixture.catalog()) == TrackerAvatarPose.masterPose(of: session), "the sprite shows that pose")
         // Blocked: a message keeps its entry, calling out; with none the chat shows nothing more than it does for an idle master.
-        expect(DashboardChat.live(of: master(state: "blocked", message: mid))?.word == "Calling out", "a blocked master with a message calls out")
-        expect(DashboardChat.live(of: master(state: "blocked")) == nil, "a blocked master with no message has no live entry")
+        expect(try DashboardChat.live(of: master(state: "blocked", message: mid))?.word == "Calling out", "a blocked master with a message calls out")
+        expect(try DashboardChat.live(of: master(state: "blocked")) == nil, "a blocked master with no message has no live entry")
         for state in ["done", "idle", "stopped", "error"] {
-            expect(DashboardChat.live(of: master(state: state)) == nil, "no live entry once the turn is \(state)")
+            expect(try DashboardChat.live(of: master(state: state)) == nil, "no live entry once the turn is \(state)")
         }
         // The line alone with nothing else is not a chat: the pane keeps its message fallback.
         expect(DashboardChat.make(entries: [], live: DashboardLiveEntry(text: "", word: "Pondering"), calendar: tokyo) == nil, "an empty live entry alone is no chat")
@@ -436,7 +414,7 @@ struct DashboardChatTests {
         expect(items.count == 2 && items.last?.isThinking == true && items.last?.text == "" && items.last?.time == "Studying...", "after a message the line stands alone under it, got \(items)")
     }
 
-    private static func rowSnippetKnowsATurnEndReplyFromAMidTurnMessage() {
+    @Test static func rowSnippetKnowsATurnEndReplyFromAMidTurnMessage() {
         func row(_ session: TrackerSession) -> DashboardRow? { page([session]).entries.first?.row }
         expect(row(running(message: TrackerMessage(text: "mid", at: t0, isFinal: true)))?.messageIsFinal == true, "a turn-end reply is an upright snippet")
         expect(row(running(message: TrackerMessage(text: "mid", at: t0, isFinal: false)))?.messageIsFinal == false, "a mid-turn message is an italic, dim snippet")
