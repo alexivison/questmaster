@@ -46,6 +46,7 @@ final class MenuController {
         viewMenu.addItem(commandMenuItem(Keymap.Command.focusTerminal, action: actions.focusTerminal, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleDock, action: actions.toggleDock, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleRightColumn, action: actions.toggleRightColumn, target: target))
+        viewMenu.addItem(commandMenuItem(Keymap.Command.toggleDashboardTerminal, action: actions.toggleDashboardTerminal, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleQuestLog, action: actions.toggleQuestLog, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.toggleWorkerChatDock, action: actions.toggleWorkerChatDock, target: target))
         viewMenu.addItem(commandMenuItem(Keymap.Command.previousWorkerTab, action: actions.previousWorkerTab, target: target))
@@ -166,6 +167,7 @@ struct CommandKeyActions {
     let returnToMaster: CommandKeyAction
     let previousWorkerTab: CommandKeyAction
     let nextWorkerTab: CommandKeyAction
+    let toggleDashboardTerminal: CommandKeyAction
 
     var table: [(binding: Keymap.CommandBinding, action: CommandKeyAction)] {
         [
@@ -179,6 +181,7 @@ struct CommandKeyActions {
             (Keymap.Command.returnToMaster, returnToMaster),
             (Keymap.Command.previousWorkerTab, previousWorkerTab),
             (Keymap.Command.nextWorkerTab, nextWorkerTab),
+            (Keymap.Command.toggleDashboardTerminal, toggleDashboardTerminal),
         ]
     }
 }
@@ -201,6 +204,7 @@ struct MenuActions {
     let focusTerminal: Selector
     let toggleDock: Selector
     let toggleRightColumn: Selector
+    let toggleDashboardTerminal: Selector
     let toggleQuestLog: Selector
     let toggleWorkerChatDock: Selector
     let previousWorkerTab: Selector

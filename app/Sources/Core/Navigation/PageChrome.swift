@@ -15,6 +15,8 @@ public enum HeaderButton: Hashable, Sendable, CaseIterable {
     case sidebar
     /// The Battle Report's right column: opens and closes it.
     case rightColumn
+    /// The Battle Report's terminal column: opens and closes it.
+    case dashboardTerminal
     case caffeinate
 }
 
@@ -40,10 +42,10 @@ public struct HeaderButtons: Equatable, Sendable {
             )
         case .battleReport:
             // The tracker, the Worker Log and the Watcher are covered by the page and come back with the terminal. The sidebar has its own button,
-            // Artifacts opens the column's panel, and the column has its own button.
+            // Artifacts opens the column's panel, and the terminal column and the right column have their own buttons.
             return HeaderButtons(
                 leading: [],
-                groups: [[.newSession, .questLog, .newQuest, .settings], [.sidebar, .artifacts, .rightColumn]],
+                groups: [[.newSession, .questLog, .newQuest, .settings], [.sidebar, .artifacts, .dashboardTerminal, .rightColumn]],
                 trailing: [.caffeinate]
             )
         }
@@ -61,6 +63,7 @@ public enum PageChord: Equatable, Sendable, CaseIterable {
     case widenDock
     case narrowDock
     case toggleRightColumn
+    case toggleDashboardTerminal
 }
 
 /// What a chord does on a page.
@@ -80,7 +83,7 @@ public enum PageChordAction: Equatable, Sendable {
 public enum PageChordPolicy {
     public static func action(for chord: PageChord, on page: HeaderPageSwitch.Page) -> PageChordAction {
         switch (page, chord) {
-        case (.terminal, .toggleRightColumn):
+        case (.terminal, .toggleRightColumn), (.terminal, .toggleDashboardTerminal):
             return .ignore
         case (.terminal, _):
             return .run
@@ -88,6 +91,8 @@ public enum PageChordPolicy {
             return .artifactsColumn
         case (.battleReport, .toggleRightColumn):
             return .rightColumn
+        case (.battleReport, .toggleDashboardTerminal):
+            return .run
         // ⌘\ is "the left panel" on both pages: the tracker in the terminal view, the sidebar here.
         case (.battleReport, .toggleTracker):
             return .sidebar

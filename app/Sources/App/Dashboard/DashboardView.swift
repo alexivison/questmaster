@@ -689,8 +689,14 @@ private struct DashboardColumnWidthKey: Equatable {
     let columnOpen: Bool
 }
 
+/// What the right column's coming and going is decided on.
+private struct DashboardColumnOpenKey: Equatable {
+    let columnOpen: Bool
+    let terminalOpen: Bool
+}
+
 /// The Battle Report page (the Dashboard): the sidebar (projects and Attention) at the left, a summary bar over every master's group in the
-/// tracker's order, scrolling, and the detail pane at the right. Which columns show and how wide is `DashboardPageGeometry.plan`'s: the sidebar shows
+/// tracker's order, scrolling, the terminal column while it is open, and the detail pane at the right. Which columns show and how wide is `DashboardPageGeometry.plan`'s: the sidebar shows
 /// while the user wants it and the page is wide enough.
 struct DashboardRootView: View {
     let navigation: NavigationStore
@@ -715,6 +721,11 @@ struct DashboardRootView: View {
     var slide: DashboardSlideState?
     /// The list's scroller, which the page switch reads the list's scroll view from (`PageRise`); the list makes its own when none is given.
     var scroller: DashboardListScroller?
+    /// What the terminal column shows (`DashboardTerminalController.containerView`); a page built without one draws no column.
+    var terminalView: NSView?
+    var onCloseTerminal: () -> Void = {}
+    /// Whether the terminal column is on a page that shows, so a covered terminal stops drawing.
+    var onTerminalVisible: (Bool) -> Void = { _ in }
     /// The right column coming and going; it keeps the room while the column moves.
     @State private var columnState = DashboardColumnState()
 
@@ -725,25 +736,48 @@ struct DashboardRootView: View {
             // An open artifact widens the column. The list stands in the room the column has at its widest while the width moves (`layoutWidth`); the
             // column's drawn width is read by the panel's own leaf modifier, so no page body runs for a frame of it.
             let viewerOpen = store.column.viewerArtifactID != nil
+            let terminalOpen = store.terminalOpen && terminalView != nil
             let plan = DashboardPageGeometry.plan(
-                pageWidth: proxy.size.width, sidebarWanted: store.sidebarWanted, terminalOpen: false,
+                pageWidth: proxy.size.width, sidebarWanted: store.sidebarWanted, terminalOpen: terminalOpen,
                 columnOpen: columnOpen, viewerOpen: viewerOpen, columnLayoutWidth: columnState.layoutWidth
             )
             let columnWidth = CGFloat(plan.columnWidth)
-            page(plan: plan, layoutWidth: columnState.layoutWidth.map { CGFloat($0) } ?? columnWidth)
+            // A page laid out at no width (hidden under Zen Mode) says nothing about what fits.
+            let fits: Bool? = proxy.size.width > 0 ? plan.columnFitsBesideTerminal : nil
+            // Beside a terminal the column never moves, so it takes its own width and no room held for a move.
+            page(plan: plan, layoutWidth: terminalOpen ? columnWidth : columnState.layoutWidth.map { CGFloat($0) } ?? columnWidth)
             .onChange(of: DashboardColumnWidthKey(width: columnWidth, viewerOpen: viewerOpen, columnOpen: store.column.isOpen), initial: true) { old, new in
                 // Only an artifact opening or closing in a column that stays open, on a page that shows, moves the width; a resize or an opening column snaps.
                 columnState.request(
                     width: Double(new.width),
                     animated: self.page.isShowing && old.viewerOpen != new.viewerOpen && old.columnOpen == new.columnOpen && new.columnOpen
+                        && !store.terminalOpen
                 )
+            }
+            .onChange(of: fits, initial: true) { _, fits in
+                guard let fits else {
+                    return
+                }
+                let before = store.navigator.area
+                store.setColumnFits(fits)
+                // The column gave way under the keys (the message field, the pane): they went to the list, so the page's view takes the keyboard.
+                if store.navigator.area != before {
+                    onFocusPage()
+                }
+            }
+            .onChange(of: store.terminalOpen && self.page.isShowing, initial: true) { _, visible in
+                onTerminalVisible(visible)
             }
         }
         .environment(\.pageVisibility, self.page)
         .environment(\.dashboardSlide, slide)
         .environment(\.dashboardColumn, columnState)
-        .onChange(of: store.column.isOpen, initial: true) { wasOpen, open in
-            columnState.request(open: open, animated: self.page.isShowing && wasOpen != open)
+        .onChange(of: DashboardColumnOpenKey(columnOpen: store.column.isOpen, terminalOpen: store.terminalOpen), initial: true) { old, new in
+            // While a terminal shows, and in the step one opens or closes, the column snaps.
+            columnState.request(
+                open: new.columnOpen,
+                animated: self.page.isShowing && old.columnOpen != new.columnOpen && !old.terminalOpen && !new.terminalOpen
+            )
         }
     }
 
@@ -751,6 +785,7 @@ struct DashboardRootView: View {
     private func page(plan: DashboardPagePlan, layoutWidth: CGFloat) -> some View {
         let sidebarShown = plan.sidebarShown
         let columnShown = plan.columnShown
+        let terminalWidth = plan.terminalWidth.map { CGFloat($0) }
         return ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
                 if sidebarShown {
@@ -761,6 +796,14 @@ struct DashboardRootView: View {
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
                     DashboardSummaryBar(store: store)
                     list(listWidth: CGFloat(plan.listWidth))
+                }
+                if let terminalView, let terminalWidth {
+                    DashboardTerminalColumn(
+                        terminal: terminalView,
+                        hasKeys: store.navigator.hasKeys(.terminal, modalDrawn: navigation.isModalDrawn),
+                        width: terminalWidth,
+                        onClose: onCloseTerminal
+                    )
                 }
                 if columnShown, store.column.panel == .detail {
                     DashboardPaneView(
@@ -791,7 +834,7 @@ struct DashboardRootView: View {
                 }
             }
             .padding(DashboardLayout.inset)
-            menus(sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: layoutWidth)
+            menus(sidebarShown: sidebarShown, terminalWidth: terminalWidth, columnShown: columnShown, columnWidth: layoutWidth)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppPalette.window.swiftUI)
@@ -825,9 +868,9 @@ struct DashboardRootView: View {
     /// The open menu under its button, at the list column's right end: the Action dropdown under the funnel, the View menu under the button beside it. A click
     /// anywhere else closes it (only one is open at a time). The column beside it stands in for the pane, so the dropdown's column is as wide as the list's.
     @ViewBuilder
-    private func menus(sidebarShown: Bool, columnShown: Bool, columnWidth: CGFloat) -> some View {
+    private func menus(sidebarShown: Bool, terminalWidth: CGFloat?, columnShown: Bool, columnWidth: CGFloat) -> some View {
         if store.filterMenu.isOpen {
-            menu(sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: columnWidth, onClose: store.closeFilterMenu) {
+            menu(sidebarShown: sidebarShown, terminalWidth: terminalWidth, columnShown: columnShown, columnWidth: columnWidth, onClose: store.closeFilterMenu) {
                 WorkerLogFilterPanel(
                     filter: store.filter,
                     cursor: store.filterMenu.cursor,
@@ -835,7 +878,7 @@ struct DashboardRootView: View {
                 )
             }
         } else if store.viewMenu.isOpen {
-            menu(sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: columnWidth, onClose: store.closeViewMenu) {
+            menu(sidebarShown: sidebarShown, terminalWidth: terminalWidth, columnShown: columnShown, columnWidth: columnWidth, onClose: store.closeViewMenu) {
                 DashboardViewPanel(
                     shown: store.cardContent,
                     cursor: store.viewMenu.cursor,
@@ -846,7 +889,8 @@ struct DashboardRootView: View {
     }
 
     private func menu<Panel: View>(
-        sidebarShown: Bool, columnShown: Bool, columnWidth: CGFloat, onClose: @escaping () -> Void, @ViewBuilder panel: () -> Panel
+        sidebarShown: Bool, terminalWidth: CGFloat?, columnShown: Bool, columnWidth: CGFloat, onClose: @escaping () -> Void,
+        @ViewBuilder panel: () -> Panel
     ) -> some View {
         ZStack(alignment: .topLeading) {
             Color.clear
@@ -860,6 +904,9 @@ struct DashboardRootView: View {
                     .padding(.top, DashboardLayout.summaryBarHeight + DashboardLayout.summaryBarGap)
                     .padding(.trailing, DashboardLayout.rowPadding)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
+                if let terminalWidth {
+                    Color.clear.frame(width: terminalWidth)
+                }
                 if columnShown {
                     Color.clear.frame(width: columnWidth)
                 }
@@ -1010,6 +1057,9 @@ struct DashboardWiring {
     let onShowArtifacts: (String) -> Void
     let onArtifactAction: (DashboardArtifactAction, String) -> Void
     let onFocusPage: () -> Void
+    let terminalView: NSView
+    let onCloseTerminal: () -> Void
+    let onTerminalVisible: (Bool) -> Void
 }
 
 /// Hosts the page. It takes the keys while it shows and hands each plain press to `onPress` (the navigator decides what it means); the

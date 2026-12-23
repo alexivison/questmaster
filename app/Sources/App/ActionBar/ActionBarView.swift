@@ -50,6 +50,7 @@ struct ActionBarView: View {
     let onOpenWatcher: () -> Void
     let onToggleSidebar: () -> Void
     let onToggleRightColumn: () -> Void
+    let onToggleDashboardTerminal: () -> Void
     let onToggleCaffeine: () -> Void
     let onOpenSettings: () -> Void
 
@@ -156,6 +157,14 @@ struct ActionBarView: View {
                 tooltip: tooltip(shown ? "Hide Sidebar" : "Show Sidebar", Keymap.Command.toggleTracker),
                 isActive: shown,
                 action: onToggleSidebar
+            )
+        case .dashboardTerminal:
+            let open = model.dashboard?.terminalOpen ?? false
+            return ActionBarButtonSpec(
+                icon: .terminalPanel,
+                tooltip: tooltip(open ? "Hide Terminal" : "Show Terminal", Keymap.Command.toggleDashboardTerminal),
+                isActive: open,
+                action: onToggleDashboardTerminal
             )
         case .rightColumn:
             return ActionBarButtonSpec(

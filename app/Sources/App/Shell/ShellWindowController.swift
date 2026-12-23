@@ -143,7 +143,10 @@ final class ShellWindowController {
             onFocusPage: dashboard.onFocusPage,
             page: pages.dashboard,
             slide: dashboardSlide,
-            scroller: listScroller
+            scroller: listScroller,
+            terminalView: dashboard.terminalView,
+            onCloseTerminal: dashboard.onCloseTerminal,
+            onTerminalVisible: dashboard.onTerminalVisible
         ))
         // The split view sets the page's frame; its content mustn't push back on it.
         dashboardHosting.sizingOptions = []

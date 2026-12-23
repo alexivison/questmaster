@@ -342,6 +342,7 @@ struct KeymapTests {
             Keymap.Command.focusTerminal,
             Keymap.Command.toggleDock,
             Keymap.Command.toggleRightColumn,
+            Keymap.Command.toggleDashboardTerminal,
             Keymap.Command.toggleQuestLog,
             Keymap.Command.toggleWorkerChatDock,
             Keymap.Command.previousWorkerTab,

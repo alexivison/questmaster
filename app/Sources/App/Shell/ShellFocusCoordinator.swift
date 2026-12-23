@@ -18,6 +18,8 @@ final class ShellFocusCoordinator {
     private let terminalHost: () -> TerminalPaneHosting?
     private let modalHost: () -> InWindowModalHost?
     private let dashboardHosting: () -> DashboardHostingView?
+    /// Focuses the Battle Report's terminal and returns true when the page's keys are its own.
+    private let dashboardTerminalFocus: (NSWindow?) -> Bool
     private let updateDockTabs: () -> Void
 
     init(
@@ -36,6 +38,7 @@ final class ShellFocusCoordinator {
         terminalHost: @escaping () -> TerminalPaneHosting?,
         modalHost: @escaping () -> InWindowModalHost?,
         dashboardHosting: @escaping () -> DashboardHostingView? = { nil },
+        dashboardTerminalFocus: @escaping (NSWindow?) -> Bool = { _ in false },
         updateDockTabs: @escaping () -> Void
     ) {
         self.navigation = navigation
@@ -53,6 +56,7 @@ final class ShellFocusCoordinator {
         self.terminalHost = terminalHost
         self.modalHost = modalHost
         self.dashboardHosting = dashboardHosting
+        self.dashboardTerminalFocus = dashboardTerminalFocus
         self.updateDockTabs = updateDockTabs
     }
 
@@ -99,7 +103,9 @@ final class ShellFocusCoordinator {
             window?.makeFirstResponder(trackerHosting())
         case .terminal:
             if navigation.isDashboardMode {
-                dashboardHosting()?.focus(in: window)
+                if !dashboardTerminalFocus(window) {
+                    dashboardHosting()?.focus(in: window)
+                }
             } else {
                 terminalHost()?.focus(in: window)
             }

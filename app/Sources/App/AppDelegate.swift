@@ -66,6 +66,16 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         store: dashboardStore,
         client: { [weak self] in self?.workerFeedClient }
     )
+    private lazy var dashboardTerminal = DashboardTerminalController(
+        store: dashboardStore,
+        pageView: { [weak self] in self?.shellHandles?.dashboardHosting },
+        mutationClient: { [weak self] in self?.mutationClient },
+        // The terminal page's host (a `DeferredTerminalHost` until the engine is up), whose engine the second host shares.
+        primaryHost: { [weak self] in self?.terminalSessionController.terminalHost },
+        startDirectory: { [weak self] in self?.dashboardTerminalDirectory() ?? NSHomeDirectory() },
+        focusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() },
+        showError: { [weak self] label, message in self?.errorPresenter.showMutationFailure(label: label, errorDescription: message) }
+    )
     /// Which page shows. While the Battle Report covers the terminal page, the tracker, the Worker Log and the Watcher read nothing and
     /// catch up when it shows again (`catchUpTerminalPage`).
     private let shellPages = ShellPages()
@@ -89,7 +99,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onOpenArtifact: { [weak self] in self?.openArtifactInColumn($0) },
             onShowArtifacts: { [weak self] in self?.showArtifactsInColumn(of: $0) },
             onArtifactAction: { [weak self] in self?.runArtifactAction($0, artifactID: $1) },
-            onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
+            onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() },
+            terminalView: dashboardTerminal.containerView,
+            onCloseTerminal: { [weak self] in self?.dashboardTerminal.close() },
+            onTerminalVisible: { [weak self] in self?.dashboardTerminal.setVisible($0) }
         ),
         pages: shellPages
     )
@@ -165,6 +178,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             terminalHost: { [weak self] in self?.terminalSessionController.terminalHost },
             modalHost: { [weak self] in self?.shellHandles?.modalHost },
             dashboardHosting: { [weak self] in self?.shellHandles?.dashboardHosting },
+            dashboardTerminalFocus: { [weak self] in self?.dashboardTerminal.focusIfItHasTheKeys(in: $0) ?? false },
             updateDockTabs: { [weak self] in self?.updateDockTabs() }
         )
         runtimeConnectionController = RuntimeConnectionController(
@@ -218,6 +232,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                 focusTerminal: #selector(focusTerminal),
                 toggleDock: #selector(toggleDock),
                 toggleRightColumn: #selector(toggleRightColumn),
+                toggleDashboardTerminal: #selector(toggleDashboardTerminal),
                 toggleQuestLog: #selector(toggleQuestLog),
                 toggleWorkerChatDock: #selector(toggleWorkerChatDock),
                 previousWorkerTab: #selector(previousWorkerTab),
@@ -249,7 +264,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             toggleWatcherDock: .anywhere { [weak self] in self?.toggleWatcherDock() },
             returnToMaster: .anywhere { [weak self] in self?.returnToMaster() },
             previousWorkerTab: workerTabAction(.previous),
-            nextWorkerTab: workerTabAction(.next)
+            nextWorkerTab: workerTabAction(.next),
+            toggleDashboardTerminal: CommandKeyAction(
+                handles: { [weak self] in self?.chordAction(.toggleDashboardTerminal) == .run },
+                run: { [weak self] in self?.toggleDashboardTerminal() }
+            )
         ))
         let serveMutationClient = UnixSocketMutationClient(connection: daemonConnection)
         terminalSessionController.setRouteClient(serveMutationClient)
@@ -329,6 +348,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         runtimeConnectionController.stop()
         caffeineController.stop()
         terminalSessionController.stop()
+        dashboardTerminal.stop()
         cleanupTmuxStartupDirectories()
         menuController.stop()
         signalHandler.stop()
@@ -378,6 +398,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.openArtifactsFromHeader() }
         handles.actionBar.onToggleSidebar = { [weak self] in self?.toggleDashboardSidebar() }
         handles.actionBar.onToggleRightColumn = { [weak self] in self?.toggleRightColumn() }
+        handles.actionBar.onToggleDashboardTerminal = { [weak self] in self?.toggleDashboardTerminal() }
         handles.actionBar.onOpenQuests = { [weak self] in self?.toggleQuestLog() }
         handles.actionBar.onOpenNewQuest = { [weak self] in self?.openNewQuest() }
         questLogFilter.onChange = { [weak self] in self?.syncQuestLog() }
@@ -669,6 +690,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         }
         dashboardStore.navigator.toggleColumn()
         focusCoordinator.focusCurrentRegion()
+    }
+
+    /// ⇧⌘S and the header's Terminal button: the Battle Report's own terminal opens, with the keys, or closes. Only the page has one.
+    @objc private func toggleDashboardTerminal() {
+        guard chordAction(.toggleDashboardTerminal) == .run, InWindowModalStack.shared.isEmpty else {
+            return
+        }
+        dashboardTerminal.toggle()
     }
 
     /// A click on a row of the pane's Artifacts section: its viewer opens in the column's Artifacts panel, which takes the keys.
@@ -1305,6 +1334,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         focusCoordinator.focusCurrentRegion()
     }
 
+    /// Where the page's shell starts: as ⌘S (`SessionCoordinator.startShellSession`), with the page's shown session in place of the tracker's selection.
+    private func dashboardTerminalDirectory() -> String {
+        NewTerminalLogic.plan(
+            selectedWorktreePath: dashboardStore.navigator.shownID.flatMap { dashboardStore.session(for: $0)?.worktreePath },
+            configWorkingDirectory: config.workingDirectory,
+            homeDirectory: NSHomeDirectory()
+        ).cwd
+    }
+
     @objc private func selectTrackerSession(_ sender: NSMenuItem) {
         let rows = TrackerSessionShortcuts.selectableSessions(
             TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
@@ -1809,6 +1847,7 @@ extension AppDelegate: NSMenuItemValidation {
         case #selector(widenDock): return .widenDock
         case #selector(narrowDock): return .narrowDock
         case #selector(toggleRightColumn): return .toggleRightColumn
+        case #selector(toggleDashboardTerminal): return .toggleDashboardTerminal
         default: return nil
         }
     }
@@ -1832,7 +1871,7 @@ extension AppDelegate: NSMenuItemValidation {
              #selector(previousWorkerTab), #selector(nextWorkerTab),
              #selector(toggleWatcherDock), #selector(widenDock), #selector(narrowDock):
             return .shellChrome
-        case #selector(toggleRightColumn):
+        case #selector(toggleRightColumn), #selector(toggleDashboardTerminal):
             return .app
         default:
             return .app

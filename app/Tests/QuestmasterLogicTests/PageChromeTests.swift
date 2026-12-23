@@ -9,18 +9,18 @@ struct PageChromeTests {
         expect(terminal.leading == [.trackerToggle], "the tracker toggle leads")
         expect(terminal.groups == [[.newSession, .questLog, .newQuest, .settings], [.artifacts, .workerLog, .watcher]], "the two groups, as before")
         expect(terminal.trailing == [.caffeinate], "caffeinate trails")
-        expect(!terminal.all.contains(.rightColumn) && !terminal.all.contains(.sidebar), "no column or sidebar button: the terminal view has neither")
+        expect(!terminal.all.contains(.rightColumn) && !terminal.all.contains(.sidebar) && !terminal.all.contains(.dashboardTerminal), "no column or sidebar button: the terminal view has none of them")
     }
 
     @Test static func theBattleReportHeaderShowsOnlyWhatWorksOnIt() {
         let page = HeaderButtons.on(.battleReport)
         expect(page.leading.isEmpty, "no tracker toggle on the page")
-        expect(page.groups == [[.newSession, .questLog, .newQuest, .settings], [.sidebar, .artifacts, .rightColumn]], "the sidebar's toggle, Artifacts and the column's")
+        expect(page.groups == [[.newSession, .questLog, .newQuest, .settings], [.sidebar, .artifacts, .dashboardTerminal, .rightColumn]], "the sidebar's toggle, Artifacts and the two columns'")
         expect(page.trailing == [.caffeinate], "caffeinate stays")
         for hidden in [HeaderButton.trackerToggle, .workerLog, .watcher] {
             expect(!page.all.contains(hidden), "\(hidden) is covered by the page and not shown")
         }
-        for kept in [HeaderButton.newSession, .questLog, .newQuest, .settings, .sidebar, .artifacts, .caffeinate, .rightColumn] {
+        for kept in [HeaderButton.newSession, .questLog, .newQuest, .settings, .sidebar, .artifacts, .caffeinate, .rightColumn, .dashboardTerminal] {
             expect(page.all.contains(kept), "\(kept) works on the page and shows")
         }
     }
@@ -39,6 +39,11 @@ struct PageChromeTests {
     @Test static func theRightColumnIsThePagesAlone() {
         expect(PageChordPolicy.action(for: .toggleRightColumn, on: .battleReport) == .rightColumn, "⇧⌘I toggles the column on the page")
         expect(PageChordPolicy.action(for: .toggleRightColumn, on: .terminal) == .ignore, "and is ignored in the terminal view")
+    }
+
+    @Test static func theDashboardTerminalIsThePagesAlone() {
+        expect(PageChordPolicy.action(for: .toggleDashboardTerminal, on: .battleReport) == .run, "⇧⌘S toggles the terminal column on the page")
+        expect(PageChordPolicy.action(for: .toggleDashboardTerminal, on: .terminal) == .ignore, "and is ignored in the terminal view")
     }
 
     /// A button that is covered must have a chord that does nothing, so the two never disagree.
