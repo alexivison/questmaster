@@ -28,18 +28,33 @@ set -- "${args[@]}"
 case "$1 $2" in
   "api repos/example/app/commits/main") jq -r "$filter" <<<"{\"sha\":\"$(cat "$T/head")\"}" ;;
   api\ repos/example/app/actions/runs/*/jobs*) jq -r "$filter" "$T/jobs.json" ;;
+  api\ repos/example/app/check-runs/*/annotations)
+    id="${2%/annotations}"
+    jq -r "$filter" "$T/annotations-${id##*/}.json" ;;
   "run rerun") ;;
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 EOF
 chmod +x "$T/bin/gh"
 
-# job NAME CONCLUSION [dropped]: one job record; "dropped" has no runner and no started step.
+# job NAME CONCLUSION [dropped|queued-cancel]: one job record. Both kinds have no runner and no started step;
+# only "dropped" carries GitHub's no-runner annotation.
+# job runs in a command substitution, so its ID counter lives in a file.
+echo 1000 >"$T/next-id"
 job() {
-  if [ "${3:-}" = dropped ]; then
-    printf '{"name":"%s","conclusion":"%s","runner_name":"","steps":[]}' "$1" "$2"
+  local id
+  id="$(cat "$T/next-id")"
+  echo $((id + 1)) >"$T/next-id"
+  case "${3:-}" in
+    dropped) note='[{"message":"The job was not acquired by Runner of type hosted even after multiple attempts"},{"message":"Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]' ;;
+    queued-cancel) note='[{"message":"The run was canceled by @example-user."},{"message":"Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]' ;;
+    *) note='[]' ;;
+  esac
+  echo "$note" >"$T/annotations-$id.json"
+  if [ -n "${3:-}" ]; then
+    printf '{"id":%s,"name":"%s","conclusion":"%s","runner_name":"","steps":[]}' "$id" "$1" "$2"
   else
-    printf '{"name":"%s","conclusion":"%s","runner_name":"GitHub Actions 1","steps":[{"name":"Set up job","started_at":"2026-12-23T00:00:00Z"}]}' "$1" "$2"
+    printf '{"id":%s,"name":"%s","conclusion":"%s","runner_name":"GitHub Actions 1","steps":[{"name":"Set up job","started_at":"2026-12-23T00:00:00Z"}]}' "$id" "$1" "$2"
   fi
 }
 
@@ -93,6 +108,12 @@ expect_left "leaves a run with a real failure" "Not every one was dropped"
 
 jobs "$(job "Native App bundle" cancelled)" "$(job "Native App tests" success)"
 expect_left "leaves a job cancelled after it started" "Not every one was dropped"
+
+jobs "$(job "Native App bundle" cancelled queued-cancel)" "$(job "Native App tests" cancelled queued-cancel)"
+expect_left "leaves a queued run cancelled by hand" "Not every one was dropped"
+
+jobs "$(job "Native App bundle" cancelled dropped)" "$(job "Native App tests" cancelled queued-cancel)"
+expect_left "leaves a run with one job dropped and one cancelled by hand" "Not every one was dropped"
 
 jobs "$(job "Go (macos-latest)" cancelled dropped)" "$(job "Native App bundle" success)" "$(job "Native App tests" success)"
 expect_left "leaves a run whose app jobs ran" "No app job was dropped"

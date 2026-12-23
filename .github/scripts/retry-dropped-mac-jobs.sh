@@ -5,7 +5,8 @@
 #
 # It re-runs only when every job that did not pass was dropped, at least one of them is an app job, the run is
 # still the head of main (an older run's retry would take a scarce runner from the newest), and the run has
-# not used up MAX_RETRIES. A real failure, a job cancelled by hand or a superseded run is left alone.
+# not used up MAX_RETRIES. A real failure, a job cancelled by hand (even while queued) or a superseded run is left
+# alone: a dropped job is told from those by GitHub's "not acquired by Runner" annotation.
 #
 # Env: GH_TOKEN, REPO (owner/name), RUN_ID, ATTEMPT (the finished attempt), HEAD_SHA, MAX_RETRIES (default 1).
 set -euo pipefail
@@ -25,17 +26,29 @@ if [ "$head" != "$HEAD_SHA" ]; then
   exit 0
 fi
 
-# One line per job that did not pass: "dropped" or "other", then its name. A dropped job was cancelled with no
-# runner and no step started.
+# One line per job that did not pass: "dropped" or "other", its ID, then its name. A job cancelled with no runner
+# and no step started is dropped only if GitHub's annotation says no runner took it: a queued job cancelled by hand
+# or by a newer run's concurrency group has the same shape. Only that phrase counts; "Due to capacity constraints"
+# also appears on superseded jobs.
 # shellcheck disable=SC2016 # $job is jq's variable, not the shell's
-verdicts="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" --jq '
+candidates="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" --jq '
   .jobs[]
   | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")
   | . as $job
   | (if $job.conclusion == "cancelled"
         and (($job.runner_name // "") == "")
         and ((($job.steps // []) | map(select(.started_at != null)) | length) == 0)
-      then "dropped" else "other" end) + "\t" + $job.name')"
+      then "unstarted" else "other" end) + "\t" + ($job.id | tostring) + "\t" + $job.name')"
+
+verdicts=""
+while IFS=$'\t' read -r kind id name; do
+  [ -n "$kind" ] || continue
+  if [ "$kind" = unstarted ]; then
+    notes="$(gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message')"
+    if printf '%s\n' "$notes" | grep -Fq "not acquired by Runner"; then kind=dropped; else kind=other; fi
+  fi
+  verdicts="$verdicts${verdicts:+$'\n'}$kind"$'\t'"$name"
+done <<<"$candidates"
 
 if [ -z "$verdicts" ]; then
   echo "Run $RUN_ID: no job to retry."

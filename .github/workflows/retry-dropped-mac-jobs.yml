@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read # the annotation that says no runner took a job
       contents: read
     steps:
       - name: Checkout
