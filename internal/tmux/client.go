@@ -19,8 +19,8 @@ const (
 	// every window, and launch targets the pane ID new-session reports.
 	WindowWorkspace = 0
 
-	// DefaultSendTimeout bounds one whole Send, lock wait to Enter.
-	DefaultSendTimeout = 2 * time.Second
+	// DefaultSendTimeout bounds one whole Send, lock wait to the look after Enter.
+	DefaultSendTimeout = 3 * time.Second
 	// commandPipeWait bounds waits for output pipes inherited by a detached
 	// tmux server or pane process after the tmux client has exited.
 	commandPipeWait = 500 * time.Millisecond
@@ -66,11 +66,13 @@ func (p Pane) Target() string {
 }
 
 // SendResult represents the outcome of a send-keys attempt. Submitted is true once
-// the text and Enter were typed into the pane.
+// the text and Enter were typed into the pane. Unconfirmed is then why the look at the
+// input box could not show that the text went, or "" when it did (or no look was asked for).
 type SendResult struct {
-	Submitted bool
-	Target    string
-	Err       error
+	Submitted   bool
+	Unconfirmed string
+	Target      string
+	Err         error
 }
 
 // Runner runs tmux commands on one server and returns stdout. Server is the

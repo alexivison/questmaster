@@ -663,7 +663,7 @@ func TestSendWithPaneCheck_RefusalTypesNothing(t *testing.T) {
 	result := c.SendWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "hello", func(_ context.Context, pane string) error {
 		checked = append(checked, pane)
 		return refused
-	})
+	}, nil)
 	if !errors.Is(result.Err, refused) || result.Submitted {
 		t.Fatalf("result = submitted %v, err %v; want the refusal and nothing submitted", result.Submitted, result.Err)
 	}
@@ -1337,7 +1337,7 @@ func TestPasteWithPaneCheck_LoadsABufferPastesAndSubmits(t *testing.T) {
 	m := &inputMock{mockRunner: paneMock(nil)}
 	c := NewClient(m)
 	text := "line one\nline two"
-	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", text, nil)
+	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", text, nil, nil)
 	if !result.Submitted || result.Err != nil {
 		t.Fatalf("result = %+v", result)
 	}
@@ -1377,7 +1377,7 @@ func TestPasteWithPaneCheck_RefusalPastesNothing(t *testing.T) {
 	m := &inputMock{mockRunner: paneMock(nil)}
 	c := NewClient(m)
 	refused := errors.New("not at its prompt")
-	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "hi", func(context.Context, string) error { return refused })
+	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "hi", func(context.Context, string) error { return refused }, nil)
 	if !errors.Is(result.Err, refused) || len(m.stdin) != 0 {
 		t.Fatalf("result = %+v, stdin %q; want the refusal and no buffer", result, m.stdin)
 	}
@@ -1396,7 +1396,7 @@ func TestPasteWithPaneCheck_FailedPasteDeletesTheBuffer(t *testing.T) {
 		return "", nil, false
 	})}
 	c := NewClient(m)
-	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil)
+	result := c.PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil, nil)
 	if result.Err == nil || result.Submitted {
 		t.Fatalf("result = %+v, want an error", result)
 	}
@@ -1414,7 +1414,7 @@ func TestPasteWithPaneCheck_FailedLoadStops(t *testing.T) {
 		}
 		return "", nil, false
 	})}
-	result := NewClient(m).PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil)
+	result := NewClient(m).PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil, nil)
 	if result.Err == nil {
 		t.Fatal("want an error")
 	}
@@ -1427,7 +1427,7 @@ func TestPasteWithPaneCheck_FailedLoadStops(t *testing.T) {
 func TestPasteWithPaneCheck_RunnerWithoutStdinFails(t *testing.T) {
 	t.Parallel()
 	m := paneMock(nil)
-	result := NewClient(m).PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil)
+	result := NewClient(m).PasteWithPaneCheck(t.Context(), t.TempDir(), "=qm-s:0.1", "a\nb", nil, nil)
 	if result.Err == nil || result.Submitted {
 		t.Fatalf("result = %+v, want an error", result)
 	}

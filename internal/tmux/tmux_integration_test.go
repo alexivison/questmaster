@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
+	"github.com/alexivison/questmaster/internal/tuiscreen"
 )
 
 const (
@@ -631,7 +633,7 @@ func TestIntegrationPasteLandsIntactAsABracketedPaste(t *testing.T) {
 	waitForFile(t, ready, 0)
 
 	text := "first line\n\n  indented, with $vars and 'quotes'\nlast line"
-	result := client.PasteWithPaneCheck(t.Context(), t.TempDir(), tmux.SessionTarget("qm-paste")+"0.0", text, nil)
+	result := client.PasteWithPaneCheck(t.Context(), t.TempDir(), tmux.SessionTarget("qm-paste")+"0.0", text, nil, nil)
 	if result.Err != nil || !result.Submitted {
 		t.Fatalf("PasteWithPaneCheck = %+v", result)
 	}
@@ -649,6 +651,82 @@ func TestIntegrationPasteLandsIntactAsABracketedPaste(t *testing.T) {
 	got := waitForFile(t, out, len(want))
 	if got != want {
 		t.Fatalf("pane read %q, want %q", got, want)
+	}
+}
+
+// inputBoxScript is a small fake of Claude's input box: it draws what is typed between two
+// rules, ignores the first swallow Enters, and appends each submitted text to a file.
+const inputBoxScript = `
+use strict; use warnings;
+my ($out, $ready, $swallow) = @ARGV;
+system("stty", "raw", "-echo"); $| = 1;
+my ($text, $rule) = ("", "\xe2\x94\x80" x 40);
+sub draw { print "\e[2J\e[HDone.\r\n$rule\r\n\xe2\x9d\xaf $text\r\n$rule\r\n  ? for shortcuts" }
+draw();
+open(my $r, ">", $ready) or die; close $r;
+while (sysread(STDIN, my $c, 1)) {
+	if ($c eq "\r") {
+		if ($swallow > 0) { $swallow--; next }
+		open(my $o, ">>", $out) or die; print $o "$text\n"; close $o;
+		$text = "";
+	} else { $text .= $c }
+	draw();
+}
+`
+
+// An input box that swallows Enters: one lost Enter is made up for, and the text goes in
+// exactly once; when every Enter is lost, the text stays typed once and is reported so.
+func TestIntegrationSendIsSubmittedOnceWhenTheBoxSwallowsAnEnter(t *testing.T) {
+	t.Parallel()
+	tmuxtest.RequireIntegration(t)
+	perl, err := exec.LookPath("perl")
+	if err != nil {
+		t.Skip("perl draws the fake input box; not installed")
+	}
+	for _, tc := range []struct {
+		name      string
+		swallow   int
+		submitted string
+	}{
+		{"none", 0, "hello there\n"},
+		{"the first", 1, "hello there\n"},
+		{"every one", 1000, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := tmuxtest.NewRunner(t)
+			client := tmux.NewClient(runner)
+			// Room for a loaded machine: a send that starts must have its whole look.
+			client.SendTimeout = 10 * time.Second
+			dir := t.TempDir()
+			out, ready, script := filepath.Join(dir, "out.txt"), filepath.Join(dir, "ready"), filepath.Join(dir, "box.pl")
+			if err := os.WriteFile(script, []byte(inputBoxScript), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			pane := mustRun(t, runner, "new-session", "-d", "-P", "-F", "#{pane_id}", "-s", "qm-box", "-x", "100", "-y", "20", perl, script, out, ready, strconv.Itoa(tc.swallow))
+			waitForFile(t, ready, 0)
+
+			const text = "hello there"
+			read := func(screen string) tuiscreen.Box { return tuiscreen.InputBox("claude", screen, text) }
+			result := client.SendWithPaneCheck(t.Context(), t.TempDir(), pane, text, nil, read)
+
+			got, _ := os.ReadFile(out)
+			if string(got) != tc.submitted {
+				t.Fatalf("submitted %q, want %q (result %+v)", got, tc.submitted, result)
+			}
+			if tc.submitted != "" {
+				if result.Err != nil || !result.Submitted || result.Unconfirmed != "" {
+					t.Fatalf("result = %+v, want submitted and confirmed", result)
+				}
+				return
+			}
+			if !errors.Is(result.Err, tmux.ErrTypedNotSent) {
+				t.Fatalf("result = %+v, want ErrTypedNotSent", result)
+			}
+			if screen := mustRun(t, runner, "capture-pane", "-p", "-t", pane); strings.Count(screen, text) != 1 {
+				t.Fatalf("the box holds more than one copy:\n%s", screen)
+			}
+		})
 	}
 }
 

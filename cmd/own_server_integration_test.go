@@ -185,10 +185,10 @@ func TestIntegrationMixedRollout(t *testing.T) {
 		t.Fatalf("worker environment = %q, %v", childEnv, err)
 	}
 	msg := message.NewServiceWithRouter(f.store, f.router)
-	if got, err := msg.Report(t.Context(), worker.SessionID, "worker-report-marker"); err != nil || got != message.DeliverySubmitted {
+	if got, err := msg.Report(t.Context(), worker.SessionID, "worker-report-marker"); err != nil || got.Delivery != message.DeliverySubmitted {
 		t.Fatalf("worker report = %q, %v", got, err)
 	}
-	if got, err := msg.RelayFrom(t.Context(), "qm-old-master", worker.SessionID, "master-send-marker"); err != nil || got != message.DeliverySubmitted {
+	if got, err := msg.RelayFrom(t.Context(), "qm-old-master", worker.SessionID, "master-send-marker"); err != nil || got.Delivery != message.DeliverySubmitted {
 		t.Fatalf("master send = %q, %v", got, err)
 	}
 	waitForCapture(t, f.old, "qm-old-master", "worker-report-marker")
@@ -329,7 +329,7 @@ func TestIntegrationFlipBackKeepsNamedReachable(t *testing.T) {
 		t.Fatalf("reattach named session = %+v, %v", got, err)
 	}
 	msg := message.NewServiceWithRouter(f.store, f.router)
-	if got, err := msg.Relay(t.Context(), named.SessionID, "flip-back-marker"); err != nil || got != message.DeliverySubmitted {
+	if got, err := msg.Relay(t.Context(), named.SessionID, "flip-back-marker"); err != nil || got.Delivery != message.DeliverySubmitted {
 		t.Fatalf("message to named session = %q, %v", got, err)
 	}
 	waitForCapture(t, f.new, named.SessionID, "flip-back-marker")

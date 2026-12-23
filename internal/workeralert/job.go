@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync/atomic"
 	"time"
 
@@ -18,7 +19,11 @@ import (
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
-const inactivityThreshold = 30 * time.Minute
+const (
+	inactivityThreshold = 30 * time.Minute
+	// sendTimeout bounds one alert, its reads of the master included.
+	sendTimeout = tmux.DefaultSendTimeout
+)
 
 var errAlertObsolete = errors.New("worker alert no longer pending")
 
@@ -196,7 +201,7 @@ func (j *Job) step(ctx context.Context) error {
 			if heldMasters[parent] {
 				continue
 			}
-			call, cancel := context.WithTimeout(ctx, 2*time.Second)
+			call, cancel := context.WithTimeout(ctx, sendTimeout)
 			delivery, err := j.send(call, parent, alertText(worker, pane, episode), func() error {
 				return j.checkPendingAlert(worker.SessionID, episode, now)
 			})
@@ -205,14 +210,19 @@ func (j *Job) step(ctx context.Context) error {
 				delete(j.delivered, worker.SessionID)
 				continue
 			}
-			if err != nil {
+			// The alert's text is in the master's input box, so the alert is done:
+			// another pass would type a second copy.
+			typed := errors.Is(err, tmux.ErrTypedNotSent)
+			if typed {
+				fmt.Fprintf(os.Stderr, "daemon job worker-attention: alert about %s to %s: %v\n", worker.SessionID, parent, err)
+			} else if err != nil {
 				errs = append(errs, fmt.Errorf("notify %s about %s: %w", parent, worker.SessionID, err))
 				continue
 			}
 			if delivery == "" {
 				heldMasters[parent] = true
 			}
-			if delivery != message.DeliveryAccepted && delivery != message.DeliverySubmitted {
+			if !typed && delivery != message.DeliveryAccepted && delivery != message.DeliverySubmitted {
 				continue
 			}
 			j.delivered[worker.SessionID] = episode

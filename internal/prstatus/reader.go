@@ -10,7 +10,8 @@
 // state owns watches, event source IDs, events, and per-watcher cursors. Commit
 // source IDs with newly recorded events and keep read and alert cursors
 // independent. For relevant pending alerts, advance alerted_seq only after a
-// non-empty delivery; leave held or failed sends pending. CI events
+// non-empty delivery, or once its text is typed but unsent
+// (tmux.ErrTypedNotSent); leave held or failed sends pending. CI events
 // superseded by a newer head may be advanced without sending. Production
 // sends go through message.Service.Notify, which gates alerts on session
 // liveness, idle/done state, and recent tmux input.

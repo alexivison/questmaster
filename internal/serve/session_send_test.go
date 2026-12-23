@@ -13,12 +13,12 @@ import (
 )
 
 type fakeSessionSender struct {
-	sent  message.UserSend
+	sent  message.Sent
 	err   error
 	calls []string
 }
 
-func (f *fakeSessionSender) SendUser(_ context.Context, id, text string) (message.UserSend, error) {
+func (f *fakeSessionSender) SendUser(_ context.Context, id, text string) (message.Sent, error) {
 	f.calls = append(f.calls, id+"|"+text)
 	return f.sent, f.err
 }
@@ -30,12 +30,15 @@ func sessionSendRequest(data string) Request {
 func TestSessionSendReplyNamesWhatHappened(t *testing.T) {
 	cases := []struct {
 		name string
-		sent message.UserSend
+		sent message.Sent
 		want string
 	}{
-		{"accepted", message.UserSend{Delivery: message.DeliveryAccepted}, `{"session_id":"qm-demo","delivery":"accepted"}`},
-		{"submitted", message.UserSend{Delivery: message.DeliverySubmitted}, `{"session_id":"qm-demo","delivery":"submitted"}`},
-		{"held with the screen's reason", message.UserSend{Reason: "no input box is on the screen, so a dialog may be up"},
+		{"accepted", message.Sent{Delivery: message.DeliveryAccepted}, `{"session_id":"qm-demo","delivery":"accepted"}`},
+		{"submitted", message.Sent{Delivery: message.DeliverySubmitted}, `{"session_id":"qm-demo","delivery":"submitted"}`},
+		{"submitted but not confirmed", message.Sent{Delivery: message.DeliverySubmitted, Reason: "the screen could not be read"},
+			`{"session_id":"qm-demo","delivery":"submitted","reason":"the screen could not be read"}`},
+		{"typed but not sent", message.Sent{Reason: message.TypedNotSent}, `{"session_id":"qm-demo","delivery":"","reason":"` + message.TypedNotSent + `"}`},
+		{"held with the screen's reason", message.Sent{Reason: "no input box is on the screen, so a dialog may be up"},
 			`{"session_id":"qm-demo","delivery":"","reason":"no input box is on the screen, so a dialog may be up"}`},
 	}
 	for _, tc := range cases {

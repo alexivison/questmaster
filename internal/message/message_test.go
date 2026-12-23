@@ -221,23 +221,29 @@ var idleClaudePrompt = "● Renamed the helper.\n\n" + promptRule + "\n❯ \n" +
 // idlePromptScreen answers the visible-screen query a keystroke send makes
 // (capture-pane -e) with idleClaudePrompt, and passes every other command to runner.
 // A Claude pane is typed into only at its prompt (keystrokeCheck), so a test whose
-// runner does not model the screen gets an ordinary pane.
+// runner does not model the screen gets an ordinary pane, whose box holds what a send
+// types until Enter.
 func idlePromptScreen(runner tmux.Runner) tmux.Runner {
-	return promptScreenRunner{inner: runner}
+	return promptScreenRunner{inner: runner, box: &fakeBox{}}
 }
 
-type promptScreenRunner struct{ inner tmux.Runner }
+type promptScreenRunner struct {
+	inner tmux.Runner
+	box   *fakeBox
+}
 
 func (r promptScreenRunner) Run(ctx context.Context, args ...string) (string, error) {
 	if len(args) > 0 && args[0] == "capture-pane" && slices.Contains(args, "-e") {
-		return idleClaudePrompt, nil
+		return r.box.draw(idleClaudePrompt), nil
 	}
+	r.box.see(args)
 	return r.inner.Run(ctx, args...)
 }
 
 // RunInput passes a command with stdin to the wrapped runner, as a paste needs.
 func (r promptScreenRunner) RunInput(ctx context.Context, stdin string, args ...string) (string, error) {
 	if in, ok := r.inner.(tmux.InputRunner); ok {
+		r.box.paste(stdin)
 		return in.RunInput(ctx, stdin, args...)
 	}
 	return "", errors.New("wrapped runner takes no stdin")
@@ -457,7 +463,7 @@ func TestRelay_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("relay: %v", err)
 	}
-	if delivery != DeliverySubmitted {
+	if delivery.Delivery != DeliverySubmitted {
 		t.Fatalf("relay delivery = %q, want %q", delivery, DeliverySubmitted)
 	}
 	if len(sent) == 0 {

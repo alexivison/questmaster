@@ -33,12 +33,12 @@ func appVersion() string {
 	return info.Main.Version
 }
 
-// cliSendTimeout bounds one CLI send to a pane, lock wait to Enter. A send holds
-// the pane's lock for 230-270 ms (measured on tmux 3.8), so 5s lets about 18
-// queued senders through where tmux.DefaultSendTimeout lets six or seven. The
+// cliSendTimeout bounds one CLI send to a pane, lock wait to the look after Enter. A
+// send holds the pane's lock for 290-370 ms (measured on tmux 3.8), so 7s lets about
+// 17 queued senders through where tmux.DefaultSendTimeout lets about five. The
 // daemon keeps the default: an alert that fails to send is retried on the next
 // tick.
-const cliSendTimeout = 5 * time.Second
+const cliSendTimeout = 7 * time.Second
 
 // newCLITmuxClient is the tmux client CLI commands use.
 func newCLITmuxClient(root string) *tmux.Client {

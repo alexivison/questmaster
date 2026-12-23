@@ -2,8 +2,8 @@
 
 A send to a TUI agent first tries its native inbox (`Runtime.Send`). When the native send is
 unavailable (`agent.ErrInboxUnavailable`), `message.deliverToPane` (direct sends, reports and
-broadcasts) and `message.notifyPane` (alerts) fall back to tmux keystrokes: the text, a pause, then
-Enter.
+broadcasts) and `message.notifyPane` (alerts) fall back to tmux keystrokes: the text, a pause, Enter,
+then a look at the input box ("The look after Enter").
 
 A Claude TUI with no session record has no native inbox. It is still starting, or it is held at a
 dialog such as Claude's workspace-trust prompt for a folder it has not trusted. Enter in a dialog
@@ -21,7 +21,41 @@ box, empty, between two rules. These fail it: a dialog (one that prints a hint s
 cancel`, or numbered choices, like the workspace-trust prompt), a busy screen (`esc to interrupt`),
 typed text in the box, and a screen with no input box yet.
 
-Pi and Codex keep their fallback as it was, with no screen read, except for `session.send` (below).
+Pi and Codex keep their fallback as it was, with no screen read before typing, except for `session.send` (below).
+
+## The look after Enter
+
+Enter can be lost: the text then sits in the input box while the send says `submitted` (seen 2026-12-10).
+So every keystroke send, on Claude, Pi and Codex, reads the screen after Enter, still under the pane's send
+lock (`tmux.Client.confirmSubmit`, with `tuiscreen.InputBox(harness, screen, text)` as its reader). It looks
+every 40 ms for up to 400 ms (`boxWindow`); live Claude and Pi TUIs emptied the box within 60 ms.
+
+1. The box is empty, having held the text: `submitted`.
+2. The box holds exactly the text (`BoxHolds`): one more Enter, alone, and a second look. The text is never typed again.
+   No second Enter goes to a pane in copy mode, where it would not reach the agent.
+3. It still holds the text: `tmux.ErrTypedNotSent`, not `submitted`. `qm send` prints an empty `delivery` with a
+   `note` (and the warning on stderr) that says the message is typed but not sent and must not be sent again;
+   `session.send` replies an empty `delivery` with that as its `reason` (`message.TypedNotSent`). It is not logged in
+   the Worker Log. `send all` names those workers in `note` only: `held` stays the list where nothing was typed.
+4. Anything else, a screen that cannot be read included (`BoxUnknown`): no second Enter, since Enter in a dialog picks an
+   option. The label stays `submitted`, and the `note` or `reason` says it was not confirmed. A box that is empty but
+   was never seen to hold the text (a TUI that draws late) is not confirmed either.
+
+`InputBox` compares without white space, so a wrapped or many-lined text counts as held. Claude shows a long paste as a
+chip, `[Pasted text #1 +4 lines]`, which counts when its number is the text's count of line breaks. A slash command
+is never held (it opens a menu, and may open a picker), nor is the text beside a draft, a part of it, or a box with a
+dialog hint. The working screens count: Claude queues the text and empties the box, and a working Pi draws
+`── ⠦ Working ───` as the box's upper rule, which `Refusal` does not take for a rule. Claude's and Pi's screens were read
+live (2026-12-23, idle and working); Codex's layout is from its source and one idle pane.
+
+The look is inside the send's deadline: `sendSubmitReserve` keeps room for both Enters and both looks, and a
+deadline that ends during a look is case 3 or 4, never a transport error. The lock is held for about
+0.3 s, 0.7 s with a second Enter and 1.1 s for case 3.
+
+An alert that comes back as `ErrTypedNotSent` is done: `worker-attention` acknowledges the episode and `pr-status`
+moves its cursor, each with a line in the daemon's log. Were it left pending, the next pass would type a second copy
+into a Pi or Codex box. A launcher's report is an error instead, so the question is not marked reported and
+`worker-attention` still alerts about it.
 
 ## A send from the user (`session.send`)
 
@@ -62,7 +96,8 @@ tmux session is gone are errors. Tests: `internal/message/send_user_test.go`,
 
 ## Outcomes
 
-- At its prompt: the text and Enter are typed, and the send is `submitted`. For an alert, its own
+- At its prompt: the text and Enter are typed, and the send is `submitted` unless the look after Enter
+  still finds the text in the box. For an alert, its own
   `beforeSend` check runs after the prompt check, still under the lock.
 - Not at its prompt: nothing is typed, and the send is held (empty label). An alert stays pending, and
   its job tries again on the next pass (`worker-attention`, and `pr-status`). A direct send (`send
@@ -88,8 +123,11 @@ A jump to a TUI in an untrusted folder releases the delivery lock after its 10 s
 
 ## Where the code and its tests are
 
-`internal/tuiscreen` (`Refusal`, `UserRefusal`) holds the screen layouts. A switch back to headless
+`internal/tuiscreen` (`Refusal`, `UserRefusal`, `InputBox`) holds the screen layouts. A switch back to headless
 (`session.requireQuietTUI`) and the keystroke check both ask it. Tests: `internal/tuiscreen/screen_test.go`
 for the layouts, `internal/message/dialog_test.go` for the sends, `cmd/send_held_test.go` for the CLI
 output and the launcher report, and `TestSendWithPaneCheck_RefusalTypesNothing` and the `TestPasteWithPaneCheck…` tests in
-`internal/tmux/tmux_test.go`; `TestIntegrationPasteLandsIntactAsABracketedPaste` runs a real pane.
+`internal/tmux/tmux_test.go`; `TestIntegrationPasteLandsIntactAsABracketedPaste` runs a real pane. The look after
+Enter: `internal/tuiscreen/box_test.go`, `internal/tmux/send_box_test.go`, `internal/message/submit_check_test.go`, the
+`not_sent_test.go` of `workeralert` and `prstatus`, and
+`TestIntegrationSendIsSubmittedOnceWhenTheBoxSwallowsAnEnter` on a real pane.

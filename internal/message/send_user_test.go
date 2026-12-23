@@ -61,11 +61,11 @@ func TestSendUserReadsTheScreenOfEveryHarnessBeforeTyping(t *testing.T) {
 				if err != nil {
 					t.Fatalf("SendUser: %v", err)
 				}
-				if len(pane.screenTargets) != 1 || pane.screenTargets[0] != "%1" {
-					t.Fatalf("screen read from %q, want once from pane %%1", pane.screenTargets)
+				if len(pane.screenTargets) == 0 || slices.ContainsFunc(pane.screenTargets, func(target string) bool { return target != "%1" }) {
+					t.Fatalf("screen read from %q, want only pane %%1", pane.screenTargets)
 				}
 				if tc.reason == "" {
-					if got != (UserSend{Delivery: DeliverySubmitted}) {
+					if got != (Sent{Delivery: DeliverySubmitted}) {
 						t.Fatalf("SendUser = %+v, want submitted", got)
 					}
 					if c.harness == "claude" {
@@ -119,7 +119,7 @@ func TestSendUserToAClaudeTUIPastesLongAndMultiLineText(t *testing.T) {
 			createJumpedWorker(t, store)
 			pane := &claudePane{screen: idleClaudePrompt}
 			got, err := paneService(store, pane).SendUser(t.Context(), "qm-jumped", tc.text)
-			if err != nil || got != (UserSend{Delivery: DeliverySubmitted}) {
+			if err != nil || got != (Sent{Delivery: DeliverySubmitted}) {
 				t.Fatalf("SendUser = %+v, %v; want submitted", got, err)
 			}
 			// The text goes as typed, less its trailing blank space.
@@ -245,7 +245,7 @@ func TestSendUserRefusals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := svc.SendUser(t.Context(), tc.id, tc.text)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || got != (UserSend{}) {
+			if err == nil || !strings.Contains(err.Error(), tc.want) || got != (Sent{}) {
 				t.Fatalf("SendUser = %+v, %v; want an error containing %q", got, err, tc.want)
 			}
 			requireNoKeys(t, pane)
@@ -290,8 +290,6 @@ func claudeSocketFixture(t *testing.T, store *state.Store, id string) (runner *m
 			if strings.Contains(args[len(args)-1], "#{pane_pid}") {
 				return strconv.Itoa(pid) + "\t" + canonical, nil
 			}
-		case "capture-pane":
-			return idleClaudePrompt, nil
 		}
 		return base.Run(ctx, args...)
 	}}
@@ -325,7 +323,7 @@ func TestSendUserToAHeadlessClaudeWorkerUsesTheNativeSocket(t *testing.T) {
 	}
 	runner, frames, sent := claudeSocketFixture(t, store, "qm-claude-headless")
 	got, err := newService(store, runner).SendUser(t.Context(), "qm-claude-headless", "hello")
-	if err != nil || got != (UserSend{Delivery: DeliveryAccepted}) {
+	if err != nil || got != (Sent{Delivery: DeliveryAccepted}) {
 		t.Fatalf("SendUser = %+v, %v; want accepted", got, err)
 	}
 	frame := <-frames
@@ -356,7 +354,7 @@ func TestSendUserToAClaudeTUISkipsTheNativeSocket(t *testing.T) {
 				}
 			}
 			got, err := newService(store, runner).SendUser(t.Context(), id, "hello")
-			if err != nil || got != (UserSend{Delivery: DeliverySubmitted}) {
+			if err != nil || got != (Sent{Delivery: DeliverySubmitted}) {
 				t.Fatalf("SendUser = %+v, %v; want submitted", got, err)
 			}
 			if len(*sent) != 0 || len(*pasted) != 1 || (*pasted)[0] != "hello" {
@@ -393,7 +391,7 @@ func TestSendUserToAHeadlessPiWorkerCarriesNoTag(t *testing.T) {
 	})
 	got := f.acknowledge("accepted")
 	sent, err := f.svc.SendUser(t.Context(), f.id, "hello")
-	if err != nil || sent != (UserSend{Delivery: DeliveryAccepted}) {
+	if err != nil || sent != (Sent{Delivery: DeliveryAccepted}) {
 		t.Fatalf("SendUser = %+v, %v; want accepted", sent, err)
 	}
 	if msg := <-got; msg != "hello" {
@@ -412,7 +410,7 @@ func TestSendUserAnswersAnOpenQuestion(t *testing.T) {
 	})
 	frames := f.acknowledge("accepted")
 	sent, err := f.svc.SendUser(t.Context(), f.id, "green")
-	if err != nil || sent != (UserSend{Delivery: DeliveryAccepted}) {
+	if err != nil || sent != (Sent{Delivery: DeliveryAccepted}) {
 		t.Fatalf("SendUser = %+v, %v; want accepted", sent, err)
 	}
 	if len(*texts) != 1 || (*texts)[0] != "answer:green" {
@@ -459,7 +457,7 @@ func TestSendUserWhileTheAgentWorks(t *testing.T) {
 		store := setupStore(t)
 		createJumpedWorker(t, store)
 		pane := &claudePane{screen: working}
-		if got, err := paneService(store, pane).Relay(t.Context(), "qm-jumped", "hello"); err != nil || got != "" {
+		if got, err := paneService(store, pane).Relay(t.Context(), "qm-jumped", "hello"); err != nil || got.Delivery != "" {
 			t.Fatalf("Relay = %q, %v; want held", got, err)
 		}
 		requireNoKeys(t, pane)

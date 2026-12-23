@@ -43,16 +43,15 @@ Example:
 				return err
 			}
 			svc := message.NewServiceWithRouter(store, router)
-			var delivery message.Delivery
+			var sent message.Sent
+			var sendErr error
 			switch recipient {
 			case "master":
 				sender, err := discoverSessionRouted(ctx, store, router)
 				if err != nil {
 					return err
 				}
-				if delivery, err = svc.Report(ctx, sender, text); err != nil {
-					return err
-				}
+				sent, sendErr = svc.Report(ctx, sender, text)
 			case "all":
 				master, err := discoverMasterSessionRouted(ctx, store, router)
 				if err != nil {
@@ -70,34 +69,46 @@ Example:
 					Held       []string `json:"held,omitempty"`
 					Note       string   `json:"note,omitempty"`
 				}{recipient, result.Registered, result.Accepted, result.Submitted, result.Held, ""}
+				var notes []string
 				if len(result.Held) > 0 {
-					out.Note = heldNote(result.Held)
-					warnHeld(cmd, out.Note)
+					notes = append(notes, heldNote(result.Held))
 				}
+				if len(result.NotSent) > 0 {
+					notes = append(notes, notSentNote(result.NotSent))
+				}
+				if len(result.Unconfirmed) > 0 {
+					notes = append(notes, unconfirmedNote(result.Unconfirmed, ""))
+				}
+				out.Note = strings.Join(notes, " ")
+				warnSend(cmd, out.Note)
 				return writeJSON(cmd.OutOrStdout(), out)
 			default:
 				sender, err := discoverSessionRouted(ctx, store, router)
 				if err != nil {
-					delivery, err = svc.Relay(ctx, recipient, text)
+					sent, sendErr = svc.Relay(ctx, recipient, text)
 				} else if source, readErr := store.Read(sender); readErr == nil && source.ExtraString("parent_session") == recipient {
-					delivery, err = svc.Report(ctx, sender, text)
+					sent, sendErr = svc.Report(ctx, sender, text)
 				} else {
-					delivery, err = svc.RelayFrom(ctx, sender, recipient, text)
-				}
-				if err != nil {
-					return err
+					sent, sendErr = svc.RelayFrom(ctx, sender, recipient, text)
 				}
 			}
 			var note string
-			if delivery == "" {
+			switch {
+			case errors.Is(sendErr, tmux.ErrTypedNotSent):
+				note = notSentNote([]string{recipient})
+			case sendErr != nil:
+				return sendErr
+			case sent.Delivery == "":
 				note = heldNote([]string{recipient})
-				warnHeld(cmd, note)
+			case sent.Reason != "":
+				note = unconfirmedNote([]string{recipient}, sent.Reason)
 			}
+			warnSend(cmd, note)
 			return writeJSON(cmd.OutOrStdout(), struct {
 				Recipient string           `json:"recipient"`
 				Delivery  message.Delivery `json:"delivery"`
 				Note      string           `json:"note,omitempty"`
-			}{recipient, delivery, note})
+			}{recipient, sent.Delivery, note})
 		},
 	}
 	cmd.Flags().StringVar(&messageFile, "message-file", "", "read message from a file, or '-' for stdin")
@@ -111,11 +122,11 @@ var errReportHeld = errors.New("report not delivered: the master's pane is not a
 // reportToMaster is a launcher's report to its master. A held report is an error, so
 // the launcher logs it instead of dropping it.
 func reportToMaster(ctx context.Context, store *state.Store, router *tmuxroute.Router, sessionID, text string) error {
-	delivery, err := message.NewServiceWithRouter(store, router).Report(ctx, sessionID, text)
+	sent, err := message.NewServiceWithRouter(store, router).Report(ctx, sessionID, text)
 	if err != nil {
 		return err
 	}
-	if delivery == "" {
+	if sent.Delivery == "" {
 		return errReportHeld
 	}
 	return nil
@@ -130,7 +141,24 @@ func heldNote(recipients []string) string {
 	return fmt.Sprintf("Nothing was delivered to %s: their panes are not at their prompt (they may be showing a dialog), so nothing was typed into them. Send the message again later.", strings.Join(recipients, ", "))
 }
 
-// warnHeld repeats a held note on stderr, where a sender reads it as plain text.
-func warnHeld(cmd *cobra.Command, note string) {
-	fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", note)
+// notSentNote says a message is typed in the recipients' input boxes and went no
+// further, so a sender does not send it again (tmux.ErrTypedNotSent).
+func notSentNote(recipients []string) string {
+	return fmt.Sprintf("The message is typed in the input box of %s but was not sent: Enter did not submit it. Do not send it again, which would add a second copy; it goes once Enter is pressed there.", strings.Join(recipients, ", "))
+}
+
+// unconfirmedNote says a submitted message was not seen to leave the input box.
+func unconfirmedNote(recipients []string, reason string) string {
+	note := fmt.Sprintf("The message was typed into %s and Enter pressed, but not confirmed as sent", strings.Join(recipients, ", "))
+	if reason != "" {
+		note += ": " + reason
+	}
+	return note + "."
+}
+
+// warnSend repeats a note on stderr, where a sender reads it as plain text.
+func warnSend(cmd *cobra.Command, note string) {
+	if note != "" {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", note)
+	}
 }

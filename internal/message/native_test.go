@@ -99,7 +99,7 @@ func TestClaudeNativeWritesFrameWithoutTmux(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery != DeliveryAccepted {
+	if delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("Claude native delivery = %q, want %q", delivery, DeliveryAccepted)
 	}
 	frame := <-received
@@ -176,7 +176,7 @@ func TestClaudeParkedSessionDeliversToJob(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if delivery != tc.want {
+			if delivery.Delivery != tc.want {
 				t.Fatalf("parked Claude delivery = %q, want %q (tmux = %v)", delivery, tc.want, sent)
 			}
 			accepted := func(listener *net.UnixListener) bool {
@@ -234,7 +234,7 @@ func TestClaudeInboundProjectRestriction(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if probedNativeInbox || delivery != DeliverySubmitted || len(sent) != 1 || sent[0] != "[FROM:external] hello" {
+			if probedNativeInbox || delivery.Delivery != DeliverySubmitted || len(sent) != 1 || sent[0] != "[FROM:external] hello" {
 				t.Fatalf("restricted Claude delivery = %q, probed native inbox = %v, tmux fallback = %v", delivery, probedNativeInbox, sent)
 			}
 		})
@@ -268,7 +268,7 @@ func TestClaudeUndecidableSettingsUseTmux(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if delivery != DeliverySubmitted {
+			if delivery.Delivery != DeliverySubmitted {
 				t.Fatalf("undecidable Claude delivery = %q, want %q", delivery, DeliverySubmitted)
 			}
 			if len(sent) != 1 || sent[0] != "[FROM:external] hello" {
@@ -319,7 +319,7 @@ func TestPiReceiptIsUnconfirmedAndNeverRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery != DeliveryAccepted {
+	if delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("Pi unconfirmed acknowledgment delivery = %q, want %q", delivery, DeliveryAccepted)
 	}
 	if <-got != "[FROM:external] "+message || len(sent) != 0 {
@@ -368,7 +368,7 @@ func TestPiAcknowledgmentDecidesDelivery(t *testing.T) {
 			} else if err != nil {
 				t.Fatal(err)
 			}
-			if delivery != tc.want || len(*typed) != tc.wantTyped {
+			if delivery.Delivery != tc.want || len(*typed) != tc.wantTyped {
 				t.Fatalf("delivery = %q, typed fallback = %v; want %q with %d typed", delivery, *typed, tc.want, tc.wantTyped)
 			}
 		})
@@ -470,7 +470,7 @@ func TestPiDeliveryUsesTheRecordedRuntimeDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery != DeliveryAccepted || len(sent) != 0 {
+	if delivery.Delivery != DeliveryAccepted || len(sent) != 0 {
 		t.Fatalf("delivery = %q, tmux fallback = %v; want the recorded socket to accept it", delivery, sent)
 	}
 	if _, err := os.Lstat(filepath.Join("/tmp", id)); !errors.Is(err, os.ErrNotExist) {
@@ -583,7 +583,7 @@ func TestClaudeHeadlessDeliversToLauncherChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery != DeliveryAccepted {
+	if delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("delivery = %q, want %q", delivery, DeliveryAccepted)
 	}
 	if frame := <-received; !strings.Contains(frame.Message.Content, "[FROM:external] hello") {
@@ -657,7 +657,7 @@ func TestClaudeHeadlessSendWaitsForAClaudeThatIsStillStarting(t *testing.T) {
 		_ = launcher.WriteChildPID(f.runtimeDir, f.childPID)
 	}()
 	delivery, err := f.svc.Relay(t.Context(), "qm-claude-starting", "early")
-	if err != nil || delivery != DeliveryAccepted {
+	if err != nil || delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("send during startup = %q, %v; want it to wait and be accepted", delivery, err)
 	}
 	if frame := <-received; !strings.Contains(frame.Message.Content, "early") {
@@ -730,7 +730,7 @@ func TestClaudeHeadlessSendWaitResolvesThePaneOnce(t *testing.T) {
 		_ = launcher.WriteChildPID(f.runtimeDir, f.childPID)
 	}()
 	delivery, err := f.svc.Relay(t.Context(), "qm-claude-pinned", "early")
-	if err != nil || delivery != DeliveryAccepted {
+	if err != nil || delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("send during startup = %q, %v; want it to wait and be accepted", delivery, err)
 	}
 	if f.identityQueries != 1 {
@@ -749,7 +749,7 @@ func TestClaudeTUIWorkerStillFallsBackToTmux(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery != DeliverySubmitted || len(*f.sent) == 0 {
+	if delivery.Delivery != DeliverySubmitted || len(*f.sent) == 0 {
 		t.Fatalf("delivery = %q, sent = %v", delivery, *f.sent)
 	}
 }
@@ -808,7 +808,7 @@ func TestClaudeHeadlessMessageIsNeverOfferedToItsLauncher(t *testing.T) {
 		}
 	}()
 	delivery, err := f.svc.Relay(t.Context(), "qm-claude-noquestion", "Blue")
-	if err != nil || delivery != DeliveryAccepted {
+	if err != nil || delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("delivery = %q, %v", delivery, err)
 	}
 	if frame := <-received; !strings.Contains(frame.Message.Content, "Blue") {
@@ -924,7 +924,7 @@ func TestPiHeadlessDeliversThroughTheExtensionSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery != DeliveryAccepted {
+	if delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("delivery = %q, want %q", delivery, DeliveryAccepted)
 	}
 	if msg := <-got; msg != "[FROM:external] hello" {
@@ -1007,7 +1007,7 @@ func TestPiHeadlessSendWaitsForAPiThatIsStillStarting(t *testing.T) {
 		}
 	}()
 	delivery, err := f.svc.Relay(t.Context(), f.id, "early")
-	if err != nil || delivery != DeliveryAccepted {
+	if err != nil || delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("send during startup = %q, %v; want it to wait and be accepted", delivery, err)
 	}
 	if msg := <-got; msg != "[FROM:external] early" {
@@ -1027,7 +1027,7 @@ func TestPiTUIWorkerStillFallsBackToTmux(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery != DeliverySubmitted || len(*f.sent) == 0 {
+	if delivery.Delivery != DeliverySubmitted || len(*f.sent) == 0 {
 		t.Fatalf("delivery = %q, sent = %v", delivery, *f.sent)
 	}
 }
@@ -1042,7 +1042,7 @@ func TestPiHeadlessMessageAnswersAnOpenDialog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delivery != DeliveryAccepted {
+	if delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("delivery = %q, want %q", delivery, DeliveryAccepted)
 	}
 	if len(*texts) != 1 || (*texts)[0] != "answer:green" {
