@@ -212,7 +212,7 @@ try {
 	}, { expanded: false }, {});
 	const rows = worker.render(40);
 	assert.ok(rows[0].includes("worker report qm-worker-1"));
-	assert.ok(rows[0].includes("\x1b[38;2;188;140;255m"), "worker cards use workerRole");
+	assert.ok(rows[0].includes("\x1b[38;2;188;140;255m"), "worker cards use the worker role colour");
 	assert.ok(rows.some((row) => row.includes("second line")));
 	assert.ok(!rows.some((row) => row.includes("[WORKER:")), "the routing tag is shown in the heading only");
 
