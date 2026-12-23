@@ -1,3 +1,8 @@
+// CGFloat comes from CoreGraphics on Apple platforms. Without this import, a release build with the Command Line Tools'
+// macOS 26.5 SDK crashes deserializing this file's CGFloat functions into the app (#876 dropped it for Linux).
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 /// The size a worker's familiar draws at in the Worker Log. A familiar's small art comes in sizes (`company/1.5x`, `1.25x`, `1x`), ordered
