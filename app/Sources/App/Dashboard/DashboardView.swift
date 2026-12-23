@@ -216,6 +216,7 @@ struct DashboardRowView: View, Equatable {
                     .truncationMode(.tail)
                     .frame(height: DashboardLayout.svgBlockTitleRowHeight, alignment: .top)
                 DashboardHeaderHealthBar(score: drawn.healthScore, width: DashboardLayout.blockTextWidth)
+                    .padding(.top, DashboardLayout.blockTitleToBar)
                 masterFacts
                     .padding(.top, Space.item)
             }

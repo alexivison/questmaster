@@ -80,6 +80,7 @@ struct DashboardGroupView: View, Equatable {
             rowView(entries[0], flushBottom: !columns.hasLower)
             if columns.hasLower {
                 lower(columns, entries: entries)
+                    .padding(.top, DashboardLayout.masterToLower)
             }
         }
         .environment(\.surfaceLevel, surface)
@@ -145,16 +146,29 @@ struct DashboardGroupView: View, Equatable {
                 .padding(.leading, DashboardLayout.itemsInset)
                 .padding(.bottom, DashboardLayout.collapsedBottomInset)
         } else {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(workers) { entry in
-                    rowView(entry, flushBottom: false)
-                        .transition(.opacity)
-                }
-            }
+            expandedRows(workers, columns: columns)
             .onHover { overWorkers = $0 }
             .padding(.leading, DashboardLayout.workerInset)
             .padding(.trailing, columns.besideColumn ? DashboardLayout.groupColumnGap : DashboardLayout.workerInset)
             .padding(.bottom, DashboardLayout.workerInset)
+        }
+    }
+
+    /// The expanded workers' rows, side by side in as many columns as fit (`DashboardExpandedWorkers`), filled row by row.
+    private func expandedRows(_ workers: [DashboardRowEntry], columns: DashboardGroupColumns) -> some View {
+        // The list's answer, not the card's, as for the collapsed items.
+        let perRow = DashboardExpandedWorkers.columns(listWidth: Double(listWidth), besideColumn: columns.besideColumn)
+        let width = CGFloat(DashboardExpandedWorkers.rowWidth(listWidth: Double(listWidth), besideColumn: columns.besideColumn))
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(DashboardCollapsedItems.rows(count: workers.count, columns: perRow), id: \.self) { indexes in
+                HStack(alignment: .top, spacing: DashboardLayout.expandedWorkerGap) {
+                    ForEach(indexes, id: \.self) { index in
+                        rowView(workers[index], flushBottom: false)
+                            .frame(width: width, alignment: .topLeading)
+                            .transition(.opacity)
+                    }
+                }
+            }
         }
     }
 
