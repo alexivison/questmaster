@@ -1844,6 +1844,12 @@ enum DockContentRouting {
 private enum QuestmasterMain {
     @MainActor
     static func main() {
+        // A removed flag, refused by name in every build: an ignored flag opens the real app on the real state root,
+        // and agents and older checkouts still pass this one.
+        if CommandLine.arguments.contains("--run-logic-tests") {
+            fputs("Questmaster: the app self-tests were removed; use swift test --package-path app, or --run-benchmarks for the benchmarks\n", stderr)
+            exit(64)
+        }
         let headlessModes = ["--run-benchmarks", "--render-preview", "--render-ring-preview"]
         let headlessMode = CommandLine.arguments.first(where: headlessModes.contains)
         #if !DEBUG
