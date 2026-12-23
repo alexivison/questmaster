@@ -1,0 +1,59 @@
+name: Retry dropped Mac jobs
+
+# When a CI run of a push to main finishes with its app jobs dropped (macOS runners are often short, and GitHub
+# cancels a job no runner picks up), re-run them, so the commit gets the build app/Scripts/install-ci-build.sh
+# installs. The decision is in .github/scripts/retry-dropped-mac-jobs.sh; a pull request that changes it runs
+# its tests.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/retry-dropped-mac-jobs.yml
+      - .github/scripts/retry-dropped-mac-jobs.sh
+      - .github/scripts/test-retry-dropped-mac-jobs.sh
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Retry dropped Mac jobs
+    # Only a finished run of a push to main that did not pass; the script decides the rest.
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read # the annotation that says no runner took a job
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Re-run dropped app jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          MAX_RETRIES: '1'
+        run: .github/scripts/retry-dropped-mac-jobs.sh
+
+  test:
+    name: Retry script tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Retry script tests
+        run: .github/scripts/test-retry-dropped-mac-jobs.sh
