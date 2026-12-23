@@ -278,8 +278,7 @@ enum TerminalTmuxClientProcess {
         key: String,
         url: URL,
         command: String,
-        environment: [String: String],
-        runCommand: (String, [String], [String: String]?) throws -> String = run
+        environment: [String: String]
     ) throws {
         let session = "\(exactSessionTarget(route.sessionID)):"
         let option = "@questmaster_review"
@@ -287,7 +286,7 @@ enum TerminalTmuxClientProcess {
         let reviewID = digest.map { String(format: "%02x", $0) }.joined()
         let paneFormat = "#{pane_id}\t#{window_id}"
         func tmux(_ arguments: [String]) throws -> String {
-            try runCommand(tmuxPath, route.arguments(for: arguments), environment)
+            try run(executable: tmuxPath, arguments: route.arguments(for: arguments), environment: environment)
         }
 
         var reviewerArguments: [String] = []

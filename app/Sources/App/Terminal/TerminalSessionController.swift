@@ -46,7 +46,6 @@ final class TerminalSessionController {
     init(
         config: LaunchConfiguration,
         runtimeStore: RuntimeStore,
-        routeClient: ServeTmuxRouting? = nil,
         terminalShell: @escaping () -> TerminalShellView?,
         updateWindowTitle: @escaping (String) -> Void,
         focusTerminal: @escaping () -> Void,
@@ -58,7 +57,6 @@ final class TerminalSessionController {
     ) {
         self.config = config
         self.runtimeStore = runtimeStore
-        self.routeClient = routeClient
         self.terminalShell = terminalShell
         self.updateWindowTitle = updateWindowTitle
         self.focusTerminal = focusTerminal

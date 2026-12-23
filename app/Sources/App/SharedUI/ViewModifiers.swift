@@ -4,7 +4,7 @@ import SwiftUI
 extension View {
     /// Casts `level`'s shadow in the silhouette of `shape`, which is this view's own shape, from behind the view. Apply it
     /// outside any clip: a clip cuts the shadow at its edge. Drawn with Core Graphics, not `.shadow`, whose layer shadow
-    /// an NSHostingView snapshot (the renders, the self-tests) draws with its y offset flipped.
+    /// an NSHostingView snapshot (the renders) draws with its y offset flipped.
     func elevation<S: Shape>(_ level: Elevation, of shape: S) -> some View {
         background(ElevationShadow(level: level, shape: shape))
     }

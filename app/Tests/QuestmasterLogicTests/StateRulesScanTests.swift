@@ -12,8 +12,8 @@ struct StateRulesScanTests {
     }
 
     static let tokenLayer = "SharedUI/Theme.swift"
-    /// Render fixtures and self-tests, not views.
-    static let exempt = ["Runtime/RenderPreview.swift", "Runtime/LogicSelfTests.swift"]
+    /// Render fixtures, not views.
+    static let exempt = ["Runtime/RenderPreview.swift"]
 
     static let rules = [
         Rule(

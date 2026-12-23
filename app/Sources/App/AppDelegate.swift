@@ -1844,10 +1844,10 @@ enum DockContentRouting {
 private enum QuestmasterMain {
     @MainActor
     static func main() {
-        let headlessModes = ["--run-logic-tests", "--render-preview", "--render-ring-preview"]
+        let headlessModes = ["--run-benchmarks", "--render-preview", "--render-ring-preview"]
         let headlessMode = CommandLine.arguments.first(where: headlessModes.contains)
         #if !DEBUG
-        // The self-tests and renders are DEBUG-only. A build without them stops here: carrying on would open the
+        // The benchmarks and renders are DEBUG-only. A build without them stops here: carrying on would open the
         // real app, on the real state root, for a caller that asked for a headless run.
         if let headlessMode {
             fputs("Questmaster: \(headlessMode) needs a DEBUG build (swift build, or -c release -Xswiftc -DDEBUG)\n", stderr)
@@ -1859,17 +1859,17 @@ private enum QuestmasterMain {
         // The shared application first, on every path: the headless runners below host SwiftUI views.
         let app = NSApplication.shared
         #if DEBUG
-        // A self-test run measures the same widths on every machine, whatever Ghostty config it reads (the CI runner has none): the system mono.
-        if headlessMode == "--run-logic-tests" {
-            GhosttyFontFamily.pinnedForTests = .init(family: nil)
+        // A benchmark measures the same widths on every machine, whatever Ghostty config it reads: the system mono.
+        if headlessMode == "--run-benchmarks" {
+            GhosttyFontFamily.pinnedForBenchmarks = .init(family: nil)
         }
-        // Self-tests and renders draw in off-screen HeadlessWindows: no Dock icon, never the active app.
+        // Benchmarks and renders draw in off-screen HeadlessWindows: no Dock icon, never the active app.
         if headlessMode != nil {
             app.setActivationPolicy(.prohibited)
         }
         #endif
         #if DEBUG
-        _ = LogicSelfTests.runIfRequested()
+        BenchmarkRunner.runIfRequested()
         _ = RenderPreview.runIfRequested()
         _ = RingPreview.runIfRequested()
         // A headless run ends here, whatever its runner returned: going on would open the real app, as a regular app on the real

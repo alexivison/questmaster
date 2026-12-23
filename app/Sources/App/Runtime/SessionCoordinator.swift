@@ -24,15 +24,6 @@ final class SessionCoordinator {
         var hideTerminalVeil: () -> Void = {}
         /// Moves the keys to the terminal.
         var focusTerminal: () -> Void = {}
-        /// Runs the block on the main queue after the delay: the veil's timeout.
-        var after: (_ delay: TimeInterval, _ block: @escaping @MainActor () -> Void) -> Void = { delay, block in
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
-                block()
-            }
-        }
-        /// Records a switch that did not reach the TUI.
-        var logFailure: (String) -> Void = { NSLog("Questmaster: %@", $0) }
     }
 
     /// An explicit jump to a headless worker, between sending its `tui` mutation and showing the worker.
@@ -187,7 +178,9 @@ final class SessionCoordinator {
         pendingSwitch?.observation = store.observe { [weak self] in self?.evaluateSwitch(token) }
         veilOwner = token
         dependencies.showTerminalVeil()
-        dependencies.after(HeadlessJumpGate.timeout) { [weak self] in
+        // The veil's timeout.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(HeadlessJumpGate.timeout))
             guard self?.pendingSwitch?.token == token else {
                 return
             }
@@ -239,7 +232,7 @@ final class SessionCoordinator {
         pendingSwitch = nil
         let sessionID = pending.gate.sessionID
         if let failure = outcome.failureDescription {
-            dependencies.logFailure("switching \(sessionID) to its TUI: \(failure)")
+            NSLog("Questmaster: %@", "switching \(sessionID) to its TUI: \(failure)")
         }
         guard outcome.showsSession else {
             lowerVeil(of: token)

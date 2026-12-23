@@ -30,8 +30,8 @@ final class DashboardListScroller {
     private var movingItself = false
     private weak var observedScroll: NSScrollView?
     private var observers: [NSObjectProtocol] = []
-    /// How long after a move the list settles once more, and the clock the user's scrolling is measured on. A self-test shortens the first
-    /// and runs the second itself, so it waits out neither.
+    /// How long after a move the list settles once more, and the clock the user's scrolling is measured on. A render fixture shortens the
+    /// first and holds the second still, so it waits out neither.
     private let settleDelay: TimeInterval
     private let clock: () -> Date
 
@@ -40,11 +40,11 @@ final class DashboardListScroller {
         self.clock = clock
     }
 
-    /// Whether every scroll this list has scheduled has run: a self-test waits for it instead of for a fixed time.
+    /// Whether every scroll this list has scheduled has run: a render fixture waits for it instead of for a fixed time.
     var isSettled: Bool { !settleScheduled && !growthCheckScheduled }
 
     /// When the list's own move of its rows ends (`motionStarted`). The rows' places are read from layout, so a settle reads them only once it is over;
-    /// the real time is used, never `clock`, which a self-test holds still.
+    /// the real time is used, never `clock`, which a render fixture holds still.
     private var motionEnd = Date.distantPast
     /// How long past the motion's end the last settle waits, for the layout pass that lands the final frame.
     private static let motionSlack: TimeInterval = 0.02

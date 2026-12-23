@@ -11,7 +11,7 @@ import SwiftUI
 /// changing every few seconds, the rows fed to the store as the tracker's pushes would be). The figure in the message field is hosted
 /// alone in an off-screen window with the page's visibility injected, so each number is the process's retired instructions (millions) over
 /// the step.
-/// Run: `QUESTMASTER_DASHBOARD_FIGURE_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-logic-tests`
+/// Run: `QUESTMASTER_DASHBOARD_FIGURE_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-benchmarks`
 /// (`QUESTMASTER_DASHBOARD_FIGURE_SECONDS` sets the span, 60 by default). Prints a table and asserts nothing.
 @MainActor
 enum DashboardFigureBenchmark {

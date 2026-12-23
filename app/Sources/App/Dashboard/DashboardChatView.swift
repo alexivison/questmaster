@@ -448,15 +448,6 @@ final class DashboardThinkingLineView: NSView {
         return field
     }
 
-    /// The dot's animation while it runs, nil when it does not. Tests read it.
-    func dotAnimation(_ index: Int) -> CAKeyframeAnimation? {
-        dots[index].layer?.animation(forKey: Self.animationKey) as? CAKeyframeAnimation
-    }
-
-    func dotOpacity(_ index: Int) -> Float {
-        dots[index].layer?.opacity ?? 0
-    }
-
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// The word and the dots side by side, each label at its own whole size (rounded up, so no glyph is cut at an edge).

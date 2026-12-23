@@ -200,8 +200,6 @@ final class TrackerCastFillNSView: NSView {
     private let band = CAGradientLayer()
     private let flash = CALayer()
     private let pulse = CALayer()
-    // Tests provide a fixed instant for elapsed-time animation decisions.
-    var now: () -> Date = { Date() }
     private var applied: (cast: TrackerCast, isFinishing: Bool, reduceMotion: Bool, size: CGSize)?
 
     override init(frame frameRect: NSRect) {
@@ -231,12 +229,6 @@ final class TrackerCastFillNSView: NSView {
 
     /// Clicks go through to the row's tap gesture.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    /// The fill's animation while it runs, the overrun pulse, and the shimmer, nil or false when absent. Tests read
-    /// them to check what animates when.
-    var fillAnimation: CAKeyframeAnimation? { fill.animation(forKey: Self.fillKey) as? CAKeyframeAnimation }
-    var pulseAnimation: CAKeyframeAnimation? { pulse.animation(forKey: Self.pulseKey) as? CAKeyframeAnimation }
-    var isShimmering: Bool { band.animation(forKey: Self.shimmerKey) != nil }
 
     func configure(cast: TrackerCast, isFinishing: Bool, reduceMotion: Bool) {
         if let applied, applied.cast == cast, applied.isFinishing == isFinishing, applied.reduceMotion == reduceMotion, applied.size == bounds.size {
@@ -292,7 +284,7 @@ final class TrackerCastFillNSView: NSView {
         wash.isHidden = !shimmers
         band.isHidden = !shimmers || applied.reduceMotion
         fill.isHidden = shimmers
-        let elapsed = now().timeIntervalSince(applied.cast.startedAt)
+        let elapsed = Date().timeIntervalSince(applied.cast.startedAt)
         let fraction = applied.isFinishing ? 1 : typical.map { TrackerCastFill.fraction(elapsed: elapsed, typical: $0) } ?? 0
         fill.position.x = fillCenter(fraction: fraction, width: size.width)
         CATransaction.commit()

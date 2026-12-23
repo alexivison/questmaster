@@ -23,30 +23,6 @@ struct SelectedSessionPanelContent {
         }
         return isShell ? "\(id)|shell" : ""
     }
-
-    static func make(currentTerminalSessionID: String?, tracker: TrackerRenderedTracker) -> SelectedSessionPanelContent {
-        let id = TerminalSessionChipResolver.cleanSessionID(currentTerminalSessionID) ?? ""
-        guard let match = matchingRow(id: id, tracker: tracker) else {
-            return SelectedSessionPanelContent(title: "Terminal", id: id, projectName: "", projectColor: AppPalette.muted)
-        }
-        let title = match.rendered.session.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return SelectedSessionPanelContent(
-            title: title.isEmpty ? match.rendered.session.id : title,
-            id: match.rendered.session.id,
-            projectName: match.repoName.isEmpty ? "ungrouped" : match.repoName,
-            projectColor: TrackerNameplateColor.barLightness(match.rendered.groupColor),
-            portrait: SessionPortrait(session: match.rendered.session),
-            isShell: TrackerShellSection.isShellRow(match.rendered.session)
-        )
-    }
-
-    private static func matchingRow(id: String, tracker: TrackerRenderedTracker) -> (repoName: String, rendered: TrackerRenderedSession)? {
-        let plates = tracker.repos.flatMap { repo in
-            repo.groups.flatMap { [$0.root] + $0.workers }.map { (repoName: repo.repo.name, rendered: $0) }
-        }
-        let shells = tracker.shells.map { (repoName: $0.repoName, rendered: $0.rendered) }
-        return (plates + shells).first { $0.rendered.session.id == id }
-    }
 }
 
 /// The attached session's portrait panel, retained for standalone previews: its disc icon (the class portrait, a shell's terminal glyph, or
@@ -221,9 +197,6 @@ final class IconFadeView: NSView {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-
-    /// The fade while it runs, nil when it doesn't. Tests read it.
-    var fadeAnimation: CABasicAnimation? { layer?.animation(forKey: IconFadeMotion.animationKey) as? CABasicAnimation }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 

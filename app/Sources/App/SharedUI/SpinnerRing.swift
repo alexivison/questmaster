@@ -28,9 +28,6 @@ final class SpinnerRing {
     /// Every layer of the ring, for the owner to give the window's scale.
     var layers: [CALayer] { [layer, gradient, mask] }
 
-    /// The turn while it runs, nil when it doesn't. Tests read it.
-    var spinAnimation: CAKeyframeAnimation? { gradient.animation(forKey: Self.spinKey) as? CAKeyframeAnimation }
-
     /// How far the arc has turned right now, in radians (counterclockwise positive, as Core Animation's z rotation).
     var currentTurn: CGFloat {
         let transform = (gradient.presentation() ?? gradient).transform

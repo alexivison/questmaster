@@ -97,22 +97,15 @@ final class UnixSocketServeClient: @unchecked Sendable {
     private let connect: () throws -> Int32
     private let invalidate: () -> Void
     private let includeTmuxHooks: Bool
-    // A self-test can synchronize on a partial socket read without sleeping.
-    private let onRead: (() -> Void)?
-    // A self-test can stop after the client has entered its condition wait.
-    private let onRetryWait: (() -> Void)?
     private let cancellation: ServeConnectionCancellation
-    /// Runs the connection loop. Internal so a self-test can tell when the loop has returned.
-    let queue = DispatchQueue(label: "Questmaster.UnixSocketServeClient")
-    private static let defaultRetryDelays: [TimeInterval] = [0.15, 0.3, 0.6, 1.0]
-    private let retryDelays: [TimeInterval]
+    /// Runs the connection loop.
+    private let queue = DispatchQueue(label: "Questmaster.UnixSocketServeClient")
+    private static let retryDelays: [TimeInterval] = [0.15, 0.3, 0.6, 1.0]
     /// About 490 bytes per session row, so a tracker line this size holds roughly 30,000 sessions.
-    static let defaultMaxBufferedLineBytes = 16 * 1_048_576
+    private static let maxBufferedLineBytes = 16 * 1_048_576
     /// The wait before connecting again after a line outgrew the cap: the daemon builds a full snapshot per connect
     /// and its first line would be the same one, so a fast retry only repeats the failure.
-    static let defaultOversizedRetryInterval: TimeInterval = 30
-    private let maxBufferedLineBytes: Int
-    private let oversizedRetryInterval: TimeInterval
+    private static let oversizedRetryInterval: TimeInterval = 30
     private static let pendingCompactionThreshold = 64 * 1024
     /// `stop()` runs on its caller's thread while the loop may be blocked in a read, a connect or a retry wait, so the
     /// stop flag and the open socket are shared under this condition, which also wakes the retry wait.
@@ -124,36 +117,11 @@ final class UnixSocketServeClient: @unchecked Sendable {
     private var reportedState: ConnectionState?
     private var onUpdate: ((RuntimeUpdate) -> Void)?
 
-    convenience init(connection: DaemonConnection, includeTmuxHooks: Bool = false) {
+    init(connection: DaemonConnection, includeTmuxHooks: Bool = false) {
         let cancellation = ServeConnectionCancellation()
-        self.init(
-            connect: { try connection.connect(cancellation: cancellation) },
-            invalidate: { connection.invalidate() },
-            includeTmuxHooks: includeTmuxHooks,
-            cancellation: cancellation
-        )
-    }
-
-    /// `connect` hands over a connected socket; a self-test passes one end of a socket pair.
-    init(
-        connect: @escaping () throws -> Int32,
-        invalidate: @escaping () -> Void,
-        includeTmuxHooks: Bool = false,
-        onRead: (() -> Void)? = nil,
-        onRetryWait: (() -> Void)? = nil,
-        retryDelays: [TimeInterval]? = nil,
-        maxBufferedLineBytes: Int = UnixSocketServeClient.defaultMaxBufferedLineBytes,
-        oversizedRetryInterval: TimeInterval = UnixSocketServeClient.defaultOversizedRetryInterval,
-        cancellation: ServeConnectionCancellation = ServeConnectionCancellation()
-    ) {
-        self.connect = connect
-        self.invalidate = invalidate
+        connect = { try connection.connect(cancellation: cancellation) }
+        invalidate = { connection.invalidate() }
         self.includeTmuxHooks = includeTmuxHooks
-        self.onRead = onRead
-        self.onRetryWait = onRetryWait
-        self.retryDelays = retryDelays ?? Self.defaultRetryDelays
-        self.maxBufferedLineBytes = maxBufferedLineBytes
-        self.oversizedRetryInterval = oversizedRetryInterval
         self.cancellation = cancellation
     }
 
@@ -221,7 +189,7 @@ final class UnixSocketServeClient: @unchecked Sendable {
                     reportConnectionState()
                     NSLog(
                         "Questmaster: a serve line outgrew the %d-byte cap (%d bytes buffered, no newline); retrying in %g s",
-                        maxBufferedLineBytes, bytes, oversizedRetryInterval
+                        Self.maxBufferedLineBytes, bytes, Self.oversizedRetryInterval
                     )
                 case .incompatible:
                     break
@@ -240,9 +208,9 @@ final class UnixSocketServeClient: @unchecked Sendable {
             closeCurrentSocket()
             let delay: TimeInterval
             if lineTooLarge {
-                delay = oversizedRetryInterval
+                delay = Self.oversizedRetryInterval
             } else {
-                delay = retryDelays[min(attempt, retryDelays.count - 1)]
+                delay = Self.retryDelays[min(attempt, Self.retryDelays.count - 1)]
                 attempt += 1
             }
             waitBeforeRetry(seconds: delay)
@@ -288,8 +256,6 @@ final class UnixSocketServeClient: @unchecked Sendable {
         let deadline = Date(timeIntervalSinceNow: seconds)
         control.lock()
         defer { control.unlock() }
-        // Stop waits for this lock, so the test notification cannot race ahead of the condition wait.
-        onRetryWait?()
         while !stopped, control.wait(until: deadline) {}
     }
 
@@ -347,10 +313,9 @@ final class UnixSocketServeClient: @unchecked Sendable {
             }
             compactPendingBuffer(&pending, parseOffset: &parseOffset)
             let buffered = pending.distance(from: parseOffset, to: pending.endIndex)
-            if buffered > maxBufferedLineBytes {
+            if buffered > Self.maxBufferedLineBytes {
                 return .lineTooLarge(bytes: buffered)
             }
-            onRead?()
         }
         return .stopped
     }

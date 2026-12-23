@@ -31,8 +31,6 @@ struct DashboardPaneLog: View {
     let content: DashboardLogContent
     /// The scroll the pane's keys last asked of the Log (`DashboardNavigator.logScroll`).
     var scroll: DashboardPaneScroll?
-    /// Runs the second step: the next run-loop turn; a self-test holds it to look at the first.
-    var scheduleSecondStep: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     @State private var showsAll = false
 
     var body: some View {
@@ -56,7 +54,7 @@ struct DashboardPaneLog: View {
             }
             .onAppear {
                 if count < items.count, !showsAll {
-                    scheduleSecondStep { showsAll = true }
+                    DispatchQueue.main.async { showsAll = true }
                 }
             }
         case .workerLines(let lines):

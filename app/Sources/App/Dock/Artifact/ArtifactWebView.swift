@@ -2,7 +2,7 @@ import QuestmasterCore
 import SwiftUI
 import WebKit
 
-/// Compiles the remote-content blocker. The app uses WebKit's store; a self-test injects one that fails.
+/// Compiles the remote-content blocker. The app uses WebKit's store; a render preview injects one that fails.
 protocol ArtifactRuleListCompiling {
     func compileRuleList(
         identifier: String,

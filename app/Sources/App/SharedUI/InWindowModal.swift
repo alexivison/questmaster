@@ -45,8 +45,8 @@ final class InWindowModalStack: ObservableObject {
         entries.append(Entry(id: id, kind: kind, view: view))
     }
 
-    /// Calls `onDismissed` after the closing duration has elapsed and the entry is removed.
-    func dismiss(id: AnyHashable, onDismissed: (() -> Void)? = nil) {
+    /// Closes the entry: it is removed after the closing duration.
+    func dismiss(id: AnyHashable) {
         guard let index = entries.firstIndex(where: { $0.id == id && !$0.closing }) else {
             return
         }
@@ -54,7 +54,6 @@ final class InWindowModalStack: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.duration(.fast)) { [weak self] in
             guard let self else { return }
             self.entries.removeAll { $0.id == id && $0.closing }
-            onDismissed?()
         }
     }
 }

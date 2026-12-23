@@ -7,15 +7,15 @@ import QuestmasterCore
 enum GhosttyFontFamily {
     static var resolved: String? {
         #if DEBUG
-        if let pinned = pinnedForTests { return pinned.family }
+        if let pinned = pinnedForBenchmarks { return pinned.family }
         #endif
         return discovered
     }
 
     #if DEBUG
-    /// The self-tests pin the family so a width they measure is the same on every machine, whatever Ghostty config it reads: the run
-    /// sets it once, before any `AppFonts` token is first read. A pin of nil is the system mono, the fallback.
-    nonisolated(unsafe) static var pinnedForTests: Pin?
+    /// `--run-benchmarks` pins the family so a width it measures is the same on every machine, whatever Ghostty config it reads:
+    /// the run sets it once, before any `AppFonts` token is first read. A pin of nil is the system mono, the fallback.
+    nonisolated(unsafe) static var pinnedForBenchmarks: Pin?
     struct Pin { let family: String? }
     #endif
 

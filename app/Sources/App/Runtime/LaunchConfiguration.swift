@@ -12,12 +12,10 @@ struct LaunchConfiguration {
         "daemon \(daemonSocketOverride ?? backend.stateRoot)"
     }
 
-    static func load(
-        arguments: [String] = Array(CommandLine.arguments.dropFirst()),
-        environment: [String: String] = appChildProcessEnvironment(),
-        workingDirectory: String = FileManager.default.currentDirectoryPath,
-        bundle: AppBackendResolver.BundleInfo = .main
-    ) -> LaunchConfiguration {
+    static func load() -> LaunchConfiguration {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        let environment = appChildProcessEnvironment()
+        let workingDirectory = FileManager.default.currentDirectoryPath
         let disableTmux = arguments.contains("--no-tmux")
         let socket = value(after: "--daemon-socket", in: arguments) ?? environment["QUESTMASTER_DAEMON_SOCKET"]
         let startDaemon = !arguments.contains("--no-daemon-start") && socket == nil
@@ -25,7 +23,7 @@ struct LaunchConfiguration {
             arguments: arguments,
             environment: environment,
             workingDirectory: workingDirectory,
-            bundle: bundle
+            bundle: .main
         )
         let tmuxSession = value(after: "--session", in: arguments)
             ?? environment["QUESTMASTER_SESSION"]

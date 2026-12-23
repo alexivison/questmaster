@@ -121,9 +121,6 @@ final class TerminalShellView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// Whether the ended-session icon is up.
-    var showsEnded: Bool { !messageOverlay.isHidden }
-
     func showEnded() {
         messageOverlay.isHidden = false
     }
@@ -131,9 +128,6 @@ final class TerminalShellView: NSView {
     func clearEnded() {
         messageOverlay.isHidden = true
     }
-
-    /// Whether the switch veil is up.
-    var showsSwitchVeil: Bool { switchVeil != nil }
 
     /// Covers the terminal with the attach skeleton while a headless worker switches to its TUI, above the ended icon and
     /// below the Return To Master button.
@@ -288,11 +282,8 @@ final class DockShellView: NSView {
         chrome.contains(convert(point, from: superview)) ? super.hitTest(point) : nil
     }
 
-    private(set) var isFocused = false
-
     /// The 2pt frame lifts one step while the dock has keyboard focus.
     func setFocused(_ focused: Bool) {
-        isFocused = focused
         chrome.setBorderColor(OutlineLook.frame(focused: focused).border.color)
     }
 
@@ -349,10 +340,6 @@ final class DockColumnView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-
-    var isTransitioning: Bool {
-        transition != nil
     }
 
     func setPanels(_ next: DockPanels, animated: Bool = false) {

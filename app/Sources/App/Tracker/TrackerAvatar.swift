@@ -165,20 +165,12 @@ final class TrackerAvatarFrameCache {
         return entry.image
     }
 
-    func frameCount(ownerID: UUID) -> Int {
-        entries.keys.reduce(0) { $0 + ($1.ownerID == ownerID ? 1 : 0) }
-    }
-
     func byteCount(ownerID: UUID) -> Int {
         entries.reduce(0) { $0 + ($1.key.ownerID == ownerID ? $1.value.byteCount : 0) }
     }
 
     func isPrepared(ownerID: UUID, pose: TrackerAvatarPose) -> Bool {
         preparedPoses.contains(PoseKey(ownerID: ownerID, pose: pose))
-    }
-
-    func setPriority(ownerID: UUID, priority: TrackerAvatarCachePriority) {
-        setPriorities(ownerID: ownerID) { _ in priority }
     }
 
     func setPosePriorities(ownerID: UUID, priorities: [TrackerAvatarPose: TrackerAvatarCachePriority]) {
@@ -333,13 +325,6 @@ final class TrackerAvatarSprites {
     static var outstandingPrefetchWork: Int {
         prefetchQueue.count + activePrefetchWork
     }
-
-    #if DEBUG
-    static var queuedPrefetchForTesting: [(TrackerAvatarSprites, [TrackerAvatarPose], TrackerAvatarCachePriority)] {
-        prefetchQueue.map { ($0.owner, $0.poses, $0.priority) }
-    }
-    static var prefetchAdoptedForTesting: ((TrackerAvatarSprites, TrackerAvatarPose) -> Void)?
-    #endif
 
     /// The art from its parsed file, with its idle figure measured from the art beside it.
     init(classID: String, animation: TrackerAvatarAnimation, folder: URL, bubbleFolder: URL? = nil, outline: TrackerAvatarOutlineInk? = nil,
@@ -830,11 +815,6 @@ final class TrackerAvatarSprites {
         return nil
     }
 
-    /// How many frames the cache holds, from a prefetch. The self-tests and the switch timing wait on it.
-    var cachedFrameCount: Int {
-        TrackerAvatarFrameCache.shared.frameCount(ownerID: cacheID)
-    }
-
     /// The decoded size of the cached frames, in bytes (width × height × 4 each).
     var cachedByteCount: Int {
         TrackerAvatarFrameCache.shared.byteCount(ownerID: cacheID)
@@ -988,7 +968,7 @@ final class TrackerAvatarSprites {
         let outline: TrackerAvatarOutlineInk?
         let candidate: TrackerCompanyCrop?
         let masks: Data?
-        /// The most a pose may decode to; the self-tests lift it so a full-canvas reference pose can be read.
+        /// The most a pose may decode to; decoding on demand (the render previews) lifts it so a full-canvas reference pose can be read.
         let byteLimit: Int
     }
 
@@ -1066,7 +1046,7 @@ final class TrackerAvatarSprites {
 
     #if DEBUG
     /// Whether a frame the cache lacks is decoded where it is asked for, on the calling thread, through the same decode the prefetch runs. The
-    /// self-tests and the render previews turn it on so they need not wait on the queue; the switch checks leave it off.
+    /// render previews turn it on so they need not wait on the queue.
     static var decodesOnDemandForTesting = false
 
     private func decodeForTesting(frameNamed name: String) -> CGImage? {
@@ -1099,9 +1079,6 @@ final class TrackerAvatarSprites {
             frames, ownerID: cacheID, priority: priority(for: pose), pose: pose
         )
         NotificationCenter.default.post(name: .trackerAvatarArtReady, object: self)
-        #if DEBUG
-        Self.prefetchAdoptedForTesting?(self, pose)
-        #endif
     }
 
     /// The priority a pose a view wants on screen is held at: the attached avatar's, or the attached company's for a Worker Log familiar.
@@ -1318,7 +1295,7 @@ struct TrackerAvatarOutlineInk: Sendable {
 }
 
 #if DEBUG
-/// Dev-only count of PNG decodes, by thread. The switch must decode none on the main thread: the self-tests and the switch timing read it.
+/// Dev-only count of PNG decodes, by thread. The switch must decode none on the main thread: the switch timing reads it.
 enum TrackerAvatarDecodeProbe {
     private static let lock = NSLock()
     private static var mainThread = 0
@@ -1326,18 +1303,11 @@ enum TrackerAvatarDecodeProbe {
     private(set) static var prefetchedFrameCount = 0
     private(set) static var prefetchedByteCount = 0
 
-    /// Decodes that ran on the main thread, and on any other, since the last `reset`.
+    /// Decodes that ran on the main thread, and on any other.
     static var counts: (main: Int, background: Int) {
         lock.lock()
         defer { lock.unlock() }
         return (mainThread, background)
-    }
-
-    static func reset() {
-        lock.lock()
-        mainThread = 0
-        background = 0
-        lock.unlock()
     }
 
     static func recordDecode() {
@@ -2281,11 +2251,6 @@ final class TrackerAvatarView: NSView {
             return nil
         }
         return rig
-    }
-
-    /// Whether a blink is scheduled. The self-tests use it: an idle with no eyes schedules none.
-    var isBlinkScheduled: Bool {
-        blinkTimer != nil
     }
 
     #if DEBUG
