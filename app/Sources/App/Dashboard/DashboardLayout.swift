@@ -79,6 +79,9 @@ enum DashboardLayout {
     static let svgBlockTitleRowHeight: CGFloat = 20
     /// Extra room between the master's row and the workers and right column under it, in both forms (decided 2026-12-23, the user: it was too tight).
     static let masterToLower = Space.item
+    /// Between two collapsed worker items side by side, and between their rows (`DashboardCollapsedItems`).
+    static let collapsedItemGap = CGFloat(DashboardCollapsedItems.gap)
+    static let collapsedItemRowGap = CGFloat(DashboardCollapsedItems.rowGap)
     /// Between two expanded workers' rows side by side (`DashboardExpandedWorkers`).
     static let expandedWorkerGap = CGFloat(DashboardExpandedWorkers.gap)
     /// The room between the title's row and the health bar.

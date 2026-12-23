@@ -106,10 +106,11 @@ struct DashboardCollapsedCardTests {
         func beside(_ list: Double) -> Int { I.columns(listWidth: list, besideColumn: true) }
         func alone(_ list: Double) -> Int { I.columns(listWidth: list, besideColumn: false) }
         expect(beside(1200) == 3 && beside(1002) == 3, "three at the design's width and the page's")
+        expect(I.gap == DashboardExpandedWorkers.gap && I.gap == 10 && I.rowGap == 0, "frames stand 10 apart across, as expanded rows do, and rows sit on each other")
         expect(beside(2000) == 6, "as many as fit in the 70% left of the column on a wide list, with no cap")
-        expect(beside(960) == 3 && beside(959) == 2, "the third frame only while the column keeps 300")
+        expect(beside(980) == 3 && beside(979) == 2, "the third frame, with its two gaps, only while the column keeps 300")
         expect(beside(DashboardPageGeometry.groupColumnMinListWidth) == 2, "two at the narrowest list with the column")
-        expect(alone(650) == 3 && alone(649) == 2 && alone(440) == 2 && alone(439) == 1, "with no column the frames take the card less its inset each side")
+        expect(alone(670) == 3 && alone(669) == 2 && alone(450) == 2 && alone(449) == 1, "with no column the frames take the card less its inset each side")
         expect(alone(100) == 1, "a card narrower than a frame still draws one to a row")
         expect(alone(2000) == 9, "with no column they take the whole card")
         expect(I.rows(count: 8, columns: 3) == [[0, 1, 2], [3, 4, 5], [6, 7]], "eight workers are three rows, filled row by row, as the design's")
