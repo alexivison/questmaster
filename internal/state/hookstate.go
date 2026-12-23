@@ -97,30 +97,44 @@ type ClaudeOpenChatAction struct {
 // overlay on State, not a State: the harness's pre-compaction hook sets them and
 // its completion or the next event clears them (cmd/hook_compact.go).
 type PaneState struct {
-	Role                    string               `json:"role"`
-	Agent                   string               `json:"agent"`
-	State                   string               `json:"state"`
-	Activity                string               `json:"activity"`
-	Tool                    string               `json:"tool,omitempty"`
-	RunningTools            []RunningTool        `json:"running_tools,omitempty"`
-	Narration               string               `json:"narration,omitempty"`
-	NarrationAt             time.Time            `json:"narration_at,omitempty"`
-	LastMessage             string               `json:"last_message,omitempty"`
-	LastMessageAt           time.Time            `json:"last_message_at,omitempty"`
-	LastMessageFinal        bool                 `json:"last_message_final,omitempty"` // a turn-end reply, not a mid-turn say
-	ConversationAt          time.Time            `json:"conversation_at,omitempty"`
-	ConversationQueued      []QueuedMessage      `json:"conversation_queued,omitempty"`
-	PiProgress              string               `json:"pi_progress,omitempty"`
-	CompactingSince         time.Time            `json:"compacting_since,omitempty"`
-	CompactingTrigger       string               `json:"compacting_trigger,omitempty"`
-	Seq                     int64                `json:"seq"`
-	LastEvent               time.Time            `json:"last_event"`
-	LastKind                string               `json:"last_kind"`
-	WorkingSince            time.Time            `json:"working_since,omitempty"`
-	BlockedSince            time.Time            `json:"blocked_since,omitempty"`
-	BlockedAlerted          bool                 `json:"blocked_alerted,omitempty"`
-	LastWorkActivity        time.Time            `json:"last_work_activity,omitzero"`
-	InactivityAlerted       bool                 `json:"inactivity_alerted,omitempty"`
+	Role               string          `json:"role"`
+	Agent              string          `json:"agent"`
+	State              string          `json:"state"`
+	Activity           string          `json:"activity"`
+	Tool               string          `json:"tool,omitempty"`
+	RunningTools       []RunningTool   `json:"running_tools,omitempty"`
+	Narration          string          `json:"narration,omitempty"`
+	NarrationAt        time.Time       `json:"narration_at,omitempty"`
+	LastMessage        string          `json:"last_message,omitempty"`
+	LastMessageAt      time.Time       `json:"last_message_at,omitempty"`
+	LastMessageFinal   bool            `json:"last_message_final,omitempty"` // a turn-end reply, not a mid-turn say
+	ConversationAt     time.Time       `json:"conversation_at,omitempty"`
+	ConversationQueued []QueuedMessage `json:"conversation_queued,omitempty"`
+	PiProgress         string          `json:"pi_progress,omitempty"`
+	CompactingSince    time.Time       `json:"compacting_since,omitempty"`
+	CompactingTrigger  string          `json:"compacting_trigger,omitempty"`
+	Seq                int64           `json:"seq"`
+	LastEvent          time.Time       `json:"last_event"`
+	LastKind           string          `json:"last_kind"`
+	WorkingSince       time.Time       `json:"working_since,omitempty"`
+	BlockedSince       time.Time       `json:"blocked_since,omitempty"`
+	BlockedAlerted     bool            `json:"blocked_alerted,omitempty"`
+	LastWorkActivity   time.Time       `json:"last_work_activity,omitzero"`
+	InactivityAlerted  bool            `json:"inactivity_alerted,omitempty"`
+	// What tells a master that a worker finished without reporting, or died
+	// (worker_alert.go). BriefedAt is when the worker was given its spawn prompt,
+	// TurnEndedAt when its own turn last ended (TurnInterrupted: cut short, not
+	// replied to), WorkEndedAt when the last work left running past a turn ended.
+	// SilentAlertedFor holds the instructions the master was already told about.
+	// DiedAt is set by whatever records a process that stopped by itself, and
+	// DeathAlertedFor holds the one the master was told about.
+	BriefedAt               time.Time            `json:"briefed_at,omitzero"`
+	TurnEndedAt             time.Time            `json:"turn_ended_at,omitzero"`
+	TurnInterrupted         bool                 `json:"turn_interrupted,omitempty"`
+	WorkEndedAt             time.Time            `json:"work_ended_at,omitzero"`
+	SilentAlertedFor        time.Time            `json:"silent_alerted_for,omitzero"`
+	DiedAt                  time.Time            `json:"died_at,omitzero"`
+	DeathAlertedFor         time.Time            `json:"death_alerted_for,omitzero"`
 	LastChatAt              time.Time            `json:"last_chat_at,omitempty"`
 	LastExchangeKind        string               `json:"last_exchange_kind,omitempty"`
 	LastExchangeAt          time.Time            `json:"last_exchange_at,omitempty"`

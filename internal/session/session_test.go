@@ -1773,6 +1773,35 @@ func TestSpawn_FromMaster(t *testing.T) {
 	}
 }
 
+// A spawn prompt is the worker's first instructions; a worker spawned without one has
+// none to answer.
+func TestSpawn_RecordsWhenTheWorkerWasBriefed(t *testing.T) {
+	t.Parallel()
+	svc, _ := setupService(t)
+	counter := int64(5100)
+	svc.Now = func() int64 { counter++; return counter }
+	createTestManifest(t, svc.Store, "qm-master", "orch", t.TempDir(), "")
+
+	for title, prompt := range map[string]string{"briefed": "fix the parser", "unbriefed": ""} {
+		before := time.Now().UTC()
+		result, err := svc.Spawn(t.Context(), "qm-master", SpawnOpts{Title: title, Prompt: prompt})
+		if err != nil {
+			t.Fatalf("spawn: %v", err)
+		}
+		ss, err := state.LoadSessionStateAt(svc.Store.Root(), result.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var briefed time.Time
+		if ss != nil {
+			briefed = ss.Panes["agent"].BriefedAt
+		}
+		if briefed.IsZero() != (prompt == "") || prompt != "" && briefed.Before(before) {
+			t.Fatalf("prompt %q: briefed %v, spawned from %v", prompt, briefed, before)
+		}
+	}
+}
+
 func TestSpawn_InheritsMasterDisplayColor(t *testing.T) {
 	t.Parallel()
 	svc, _ := setupService(t)

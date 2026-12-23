@@ -43,7 +43,10 @@ const (
 // not report its death time.
 //
 // A row is marked only when all of these hold:
-//   - its agent pane is dead and its row is not already stopped;
+//   - its agent pane is dead and its row is not already stopped, or says stopped
+//     only because a harness's exit hook did while the pane's process was killed or
+//     failed: a killed headless launcher's harness reads the end of its input and
+//     exits as if it were quit;
 //   - the pane has been dead for deadPaneGrace;
 //   - the manifest carries no live switching flag (a jump or return is replacing
 //     the process: state.TUISwitching) and no pending handoff holds the session;
@@ -181,7 +184,7 @@ func (j *DeadPaneJob) step(ctx context.Context) error {
 				since = first
 			}
 			if now.Sub(since) >= j.grace {
-				due = append(due, deadPane{manifest: m, pane: p.PaneStatus, client: handle.Client()})
+				due = append(due, deadPane{manifest: m, pane: p.PaneStatus, since: since, client: handle.Client()})
 			}
 		}
 	}
@@ -205,6 +208,7 @@ func (j *DeadPaneJob) step(ctx context.Context) error {
 type deadPane struct {
 	manifest state.Manifest
 	pane     tmux.PaneStatus
+	since    time.Time // when the pane died, or was first seen dead
 	client   *tmux.Client
 }
 
@@ -236,8 +240,13 @@ func (j *DeadPaneJob) reconcile(ctx context.Context, d deadPane) error {
 		if err != nil {
 			return err
 		}
+		hookStopped := false
 		if ss != nil && ss.Panes["agent"].State == "stopped" {
-			return nil
+			row := ss.Panes["agent"]
+			hookStopped = row.DiedAt.IsZero() && (row.LastKind == "SessionEnd" || row.LastKind == "session_shutdown")
+			if !hookStopped || d.pane.Exit == "exit 0" {
+				return nil // already said, or quit as its hook said
+			}
 		}
 		// The pane may have been respawned since the listing.
 		pane, err := d.client.RolePane(lockCtx, id, tmux.RoleAgent)
@@ -250,8 +259,12 @@ func (j *DeadPaneJob) reconcile(ctx context.Context, d deadPane) error {
 		if !pane.Dead || pane.ID != d.pane.ID {
 			return nil
 		}
+		diedAt := d.since
+		if pane.Exit == "exit 0" {
+			diedAt = time.Time{}
+		}
 		activity := "the agent process ended without reporting (" + pane.Exit + ")"
-		return state.MarkAgentPaneDiedAt(j.store.Root(), id, m.AgentName(), activity, j.now())
+		return state.MarkAgentPaneDiedAt(j.store.Root(), id, m.AgentName(), activity, diedAt, j.now())
 	})
 	if err != nil && lockCtx.Err() != nil && ctx.Err() == nil {
 		return nil // the lock stayed busy; try again next pass

@@ -251,6 +251,8 @@ func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState)
 	}
 	return func(ss *state.SessionState) bool {
 		previous := ss.Panes["agent"]
+		// Read before mutate, which edits the sub-agent map previous shares.
+		hadWork := previous.WorkRunning()
 		changed := mutate(ss)
 		pane, ok := ss.Panes["agent"]
 		if !ok {
@@ -276,10 +278,33 @@ func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState)
 			pane.BlockedSince, pane.BlockedAlerted = previous.BlockedSince, previous.BlockedAlerted
 		}
 		trackWorkActivity(ev, previous, &pane, changed)
+		trackTurnEnd(ev, hadWork, &pane)
 		ss.Panes["agent"] = pane
 		return changed ||
+			!pane.TurnEndedAt.Equal(previous.TurnEndedAt) || !pane.WorkEndedAt.Equal(previous.WorkEndedAt) ||
+			!pane.DiedAt.Equal(previous.DiedAt) ||
 			!pane.BlockedSince.Equal(previous.BlockedSince) || pane.BlockedAlerted != previous.BlockedAlerted ||
 			!pane.LastWorkActivity.Equal(previous.LastWorkActivity) || pane.InactivityAlerted != previous.InactivityAlerted
+	}
+}
+
+// trackTurnEnd records when the agent's own turn ended and when the last work it
+// left running did, for the alert about a worker that finished without reporting.
+// A row that is running again, or that its harness's exit hook stopped, is not a
+// dead one.
+func trackTurnEnd(ev *state.StateEvent, hadWork bool, pane *state.PaneState) {
+	switch ev.Action {
+	case "done", "interrupted", "agent_end", "agent_settled":
+		if ev.AgentID == "" && ev.Fields["overtaken"] != true {
+			pane.TurnEndedAt = ev.Ts
+			pane.TurnInterrupted = ev.Action == "interrupted" || ev.Fields["aborted"] == true
+		}
+	}
+	if hadWork && !pane.WorkRunning() {
+		pane.WorkEndedAt = ev.Ts
+	}
+	if pane.State != "stopped" || ev.Action == "stopped" || ev.Action == "session_shutdown" {
+		pane.DiedAt = time.Time{}
 	}
 }
 
@@ -3504,6 +3529,12 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	}
 	turnBoundary := opts.action == "session_start" || opts.action == "before_agent_start" || opts.action == "agent_start" ||
 		opts.action == "turn_end" || piRunEnded(opts.action) || opts.action == "session_shutdown"
+	if piRunEnded(opts.action) && piAgentEndAborted(payload) {
+		if ev.Fields == nil {
+			ev.Fields = map[string]interface{}{}
+		}
+		ev.Fields["aborted"] = true
+	}
 	mutate := func(ss *state.SessionState) bool {
 		role := "agent"
 		pane, exists := ss.Panes[role]

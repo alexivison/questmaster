@@ -232,7 +232,7 @@ func TestMarkAgentPaneDiedStopsAWorkingRowAndLabelsItsKind(t *testing.T) {
 		LastEvent: then, WorkingSince: then, LastWorkActivity: then,
 	})
 	now := time.Now().UTC()
-	if err := MarkAgentPaneDiedAt(root, id, "codex", "the agent process ended without reporting (signal 9)", now); err != nil {
+	if err := MarkAgentPaneDiedAt(root, id, "codex", "the agent process ended without reporting (signal 9)", now, now); err != nil {
 		t.Fatalf("MarkAgentPaneDiedAt: %v", err)
 	}
 	ss, err := LoadSessionState(id)

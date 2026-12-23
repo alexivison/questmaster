@@ -57,6 +57,7 @@ func recordWorkerFailure(store *state.Store, sessionID, agentName, text string, 
 		if ended {
 			clearActiveSubagents(&pane)
 			pane.BackgroundTasks, pane.SessionCrons = nil, nil
+			pane.DiedAt = at
 		}
 		// The next turn's own status entry must not be skipped as a repeat.
 		pane.LastChatStatus = ""

@@ -68,6 +68,8 @@ func (s *Service) Spawn(ctx context.Context, masterID string, opts SpawnOpts) (S
 	child := *s
 	child.Registry = registry
 
+	// Taken before the start, so that no report the worker makes can be older.
+	briefedAt := time.Now().UTC()
 	result, err := child.Start(ctx, StartOpts{
 		Title:           opts.Title,
 		Cwd:             cwd,
@@ -86,6 +88,7 @@ func (s *Service) Spawn(ctx context.Context, masterID string, opts SpawnOpts) (S
 		return StartResult{}, err
 	}
 	if opts.Prompt != "" {
+		_ = state.SetBriefedAt(ctx, s.Store.Root(), result.SessionID, briefedAt)
 		_ = workerfeed.RecordSpawnPromptAt(s.Store.Root(), result.SessionID, opts.Prompt, time.Now().UTC())
 	}
 	return result, nil

@@ -200,6 +200,30 @@ func TestCapConversationText(t *testing.T) {
 	}
 }
 
+// A handoff does not answer the master's instructions, so what says whether it was
+// told about them carries over.
+func TestHandoffResetKeepsTheSilentAlert(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	id := "qm-conv"
+	if err := SetBriefedAt(t.Context(), root, id, conversationAt(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkSilentAlerted(t.Context(), root, id, conversationAt(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := OpenStore(root).ResetHandoffActivity(t.Context(), id, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := LoadSessionStateAt(root, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pane := ss.Panes["agent"]; !pane.BriefedAt.Equal(conversationAt(1)) || !pane.SilentAlertedFor.Equal(conversationAt(1)) {
+		t.Fatalf("after the reset: briefed %v alerted %v", pane.BriefedAt, pane.SilentAlertedFor)
+	}
+}
+
 func TestHandoffResetKeepsTheConversationSignal(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

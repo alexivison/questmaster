@@ -80,6 +80,7 @@ func SeedAgentStartingAt(root, id, agentName string, now time.Time) error {
 		pane.WorkingSince, pane.LastWorkActivity, pane.InactivityAlerted = time.Time{}, time.Time{}, false
 		pane.ActiveSubagents, pane.ActiveSubagentStartedAt = nil, nil
 		pane.BackgroundTasks, pane.SessionCrons = nil, nil
+		pane.DiedAt = time.Time{}
 		pane.CompactingSince, pane.CompactingTrigger = time.Time{}, ""
 		pane.LastEvent, pane.Seq = now, now.UnixNano()
 		// The next turn's own status entry must not be skipped as a repeat.
@@ -106,17 +107,19 @@ const LastKindPaneDied = "PaneDied"
 // bookkeeping, as a stop does, and logs one "stopped" event. The next hook from a
 // process that does start (a Continue) overwrites it.
 func MarkAgentStoppedAt(root, id, agentName, activity string, now time.Time) error {
-	return markAgentStoppedAt(root, id, agentName, activity, LastKindRelaunchFailed, now)
+	return markAgentStoppedAt(root, id, agentName, activity, LastKindRelaunchFailed, now, now)
 }
 
 // MarkAgentPaneDiedAt is MarkAgentStoppedAt for an agent whose pane is dead and
 // whose row no hook marked stopped (a SIGKILL, a crash, a Codex TUI that quit:
-// none has an exit hook). activity says how the process ended.
-func MarkAgentPaneDiedAt(root, id, agentName, activity string, now time.Time) error {
-	return markAgentStoppedAt(root, id, agentName, activity, LastKindPaneDied, now)
+// none has an exit hook). activity says how the process ended. diedAt is when the
+// pane died, or zero for a process that left cleanly, as a TUI the user quit does:
+// its master is not told.
+func MarkAgentPaneDiedAt(root, id, agentName, activity string, diedAt, now time.Time) error {
+	return markAgentStoppedAt(root, id, agentName, activity, LastKindPaneDied, diedAt, now)
 }
 
-func markAgentStoppedAt(root, id, agentName, activity, kind string, now time.Time) error {
+func markAgentStoppedAt(root, id, agentName, activity, kind string, diedAt, now time.Time) error {
 	if !IsValidSessionID(id) {
 		return fmt.Errorf("invalid session id: %q", id)
 	}
@@ -133,6 +136,7 @@ func markAgentStoppedAt(root, id, agentName, activity, kind string, now time.Tim
 		ClearRunningTools(&pane)
 		pane.Role, pane.Agent = "agent", agentName
 		pane.State, pane.Activity, pane.Tool, pane.LastKind = "stopped", activity, "", kind
+		pane.DiedAt = diedAt.UTC()
 		pane.BlockedSince, pane.BlockedAlerted = time.Time{}, false
 		pane.WorkingSince, pane.LastWorkActivity, pane.InactivityAlerted = time.Time{}, time.Time{}, false
 		pane.ActiveSubagents, pane.ActiveSubagentStartedAt = nil, nil
