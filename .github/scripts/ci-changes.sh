@@ -3,7 +3,7 @@
 #
 #   go_os   JSON list of Go job runners: Linux always, macOS only when Go code or its inputs change
 #   swift   "true" when the Swift logic tests can be affected
-#   bundle  "true" when the app bundle (Swift build, build-app.sh, the bundled qm) can be affected
+#   bundle  "true" when the packaging of the app bundle (build-app.sh, its inputs, the bundled qm) can be affected
 #
 # usage: ci-changes.sh --all            every job (a push to main)
 #        ci-changes.sh BASE [HEAD]      the files that differ between BASE and HEAD (default HEAD)
@@ -11,9 +11,11 @@
 # The path sets come from the code, so keep them in step with it:
 #   - the Swift tests decode internal/serve/testdata and the palette is generated into app/ from
 #     internal/palette, so both can break a Swift test without touching app/;
-#   - the bundle builds app/ and a stamped qm from the Go module, then checks the qm version
-#     (cmd/root.go) and the bundled skills (cmd/skills.go, internal/skills); a plain Go change is
-#     covered by the macOS Go job, so it does not need a second ten-minute Swift build;
+#   - the bundle packages app/ and a stamped qm from the Go module, then checks the qm version
+#     (cmd/root.go), the bundled skills (cmd/skills.go, internal/skills) and an agent logo; a plain Go
+#     change is covered by the macOS Go job, and a plain Swift one by the logic tests' debug build, so
+#     neither needs a release build too. A break only a release build shows, such as DEBUG-only code
+#     used outside #if DEBUG, is caught by the push to main;
 #   - the Go tests read nothing from app/ except docs and Swift source paths (internal/agentdocs),
 #     which the always-on Linux job covers.
 set -euo pipefail
@@ -39,8 +41,10 @@ else
     case "$f" in
       .github/workflows/ci.yml | .github/scripts/ci-changes.sh)
         go_mac=true swift=true bundle=true ;;
-      app/*)
+      app/Package.swift | app/Package.resolved | app/Resources/* | app/Scripts/* | app/Vendor/* | app/Sources/App/Resources/AgentLogos/*)
         swift=true bundle=true ;;
+      app/*)
+        swift=true ;;
       internal/serve/testdata/* | internal/palette/*)
         swift=true go_mac=true ;;
       go.mod | go.sum | main.go | cmd/root.go | cmd/skills.go | internal/skills/*)

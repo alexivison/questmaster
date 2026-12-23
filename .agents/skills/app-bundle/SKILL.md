@@ -67,11 +67,15 @@ a push to `main` runs everything.
 | Go (ubuntu-latest): tidy check, build, vet, all tests with the tmux integration tests, Python benchmark test | always |
 | Go (macos-latest), same steps | `*.go`, `go.mod`, `go.sum`, `cmd/`, `internal/` (embedded prompts, assets and `testdata` included), `scripts/` |
 | Native App tests (macos-26): `swift run QuestmasterLogicTests`, a debug build | `app/`, `internal/serve/testdata/`, `internal/palette/` |
-| Native App bundle (macos-26): install-script and prerequisite tests, `build-app.sh`, installed-bundle checks | `app/`, `go.mod`, `go.sum`, `main.go`, `cmd/root.go` (version stamp), `cmd/skills.go` and `internal/skills/` (the skills check) |
+| Native App bundle (macos-26): install-script and prerequisite tests, `build-app.sh`, installed-bundle checks | `app/Package.swift`, `app/Package.resolved`, `app/Resources/`, `app/Scripts/`, `app/Vendor/`, `app/Sources/App/Resources/AgentLogos/`, `go.mod`, `go.sum`, `main.go`, `cmd/root.go` (version stamp), `cmd/skills.go` and `internal/skills/` (the skills check) |
 
 The workflow and `ci-changes.sh` themselves trigger every job. Keep the path sets in step with the
 code: a new input the Swift tests read, or a new thing the bundle embeds or checks, belongs in
 `ci-changes.sh`. Check a change with `.github/scripts/ci-changes.sh <base> <head>`.
+
+A plain Swift change therefore gets no release build on its PR. A break that only a release build shows, such as
+DEBUG-only code used outside `#if DEBUG`, appears on the push to `main`: for a change near `#if DEBUG`, run
+`swift build -c release --package-path app --product Questmaster` first.
 
 Superseded runs of a PR are cancelled; a push to `main` is never cancelled. The tmux integration
 tests run inside the Go job (`QUESTMASTER_TMUX_INTEGRATION=1`), not as a separate job. The Swift
