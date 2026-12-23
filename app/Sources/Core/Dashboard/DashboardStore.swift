@@ -283,6 +283,10 @@ public final class DashboardStore {
     /// the navigator decides it, and this adds what touches the filter menu: `f` opens it. What is left for the App comes back (`none`
     /// for those).
     public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if navigator.awaitsTerminal {
+            // Typed for the terminal, so no open menu takes it either.
+            return .none
+        }
         if filterMenu.isOpen, handleFilterMenuKey(press) {
             return .none
         }

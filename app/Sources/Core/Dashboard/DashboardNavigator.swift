@@ -204,6 +204,11 @@ public final class DashboardNavigator {
     public private(set) var column = DashboardColumn()
     /// Whether the page's terminal column is open. Kept across page opens, as the right column is.
     public private(set) var terminalOpen = false
+    /// Whether the open terminal can take the keyboard, as its controller last reported it: attached, with its view on screen.
+    public private(set) var terminalReady = false
+    /// The terminal has the keys but cannot take the keyboard yet, so the page's view still has it: a press that reaches the page was
+    /// typed for the terminal and does nothing.
+    public var awaitsTerminal: Bool { area == .terminal && !terminalReady }
     /// Whether the page has room for the right column beside the terminal (`DashboardPagePlan.columnFitsBesideTerminal`), as the page last reported it.
     public private(set) var columnFits = true
     /// The row of the Artifacts panel's list the cursor is on, nil while the list is empty.
@@ -557,6 +562,10 @@ public final class DashboardNavigator {
 
     /// Handles a plain key on the page. Esc steps back within it and never leaves it; the rest is the focused area's keys.
     public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if awaitsTerminal {
+            // Read as the list's, `d` and Return typed for a terminal that is still starting would delete a session.
+            return .none
+        }
         if area == .terminal {
             // A plain key reached the page, so the page has the keys.
             pageTookKeys()
@@ -910,6 +919,11 @@ public final class DashboardNavigator {
         reopenYieldedColumn()
     }
 
+    /// The controller's report, whenever it may have changed. A closed terminal is never ready, and the next one starts as not.
+    public func setTerminalReady(_ ready: Bool) {
+        terminalReady = ready && terminalOpen
+    }
+
     public func focusTerminal() {
         guard terminalOpen else {
             return
@@ -939,6 +953,7 @@ public final class DashboardNavigator {
 
     private func shutTerminal() {
         terminalOpen = false
+        terminalReady = false
         if area == .terminal {
             keys.reset()
             area = .sessions

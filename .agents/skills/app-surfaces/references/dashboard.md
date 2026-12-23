@@ -376,7 +376,10 @@ left, a list of groups beside it, the page's own terminal while its column is op
     animates while a terminal shows or in the step one opens or closes.
   - *Keys and focus.* The navigator's area and AppKit's first responder are kept the same: a click in the terminal gives it the keys (the host's click monitor), a click on the page outside it takes them back (the
     controller's monitor), `ShellFocusCoordinator` focuses the terminal only while the area is `.terminal`, and a plain key that reaches the page's view hands the area back to the list. A click on the header's buttons
-    leaves the terminal's keys. The message field entered from the terminal returns them to the list on Esc. During the first open the keys stay on the list until the attach lands.
+    leaves the terminal's keys. The message field entered from the terminal returns them to the list on Esc.
+  - *Keys during a start.* ⇧⌘S and the header button move the area to `.terminal` at once. Until the terminal can take the keyboard (attached, its view on screen; the controller reports it, `setTerminalReady`)
+    the page's view has it, and **a plain key there, Esc included, is swallowed** (`awaitsTerminal`): read as the list's, `d` then Return would delete a session. A click elsewhere on the page, ⇧⌘H or the message
+    field moves the keys away, and the attach leaves them there. A failed start or an ended session closes the column and the list has the keys again.
     What the controller does with no gesture behind it (the attach, a failed start, the session ending, the column coming back on screen) calls `focusCurrentRegion()` only while the app is active and the window key, so it does not bring the app forward.
   - *The controller* touches nothing of the terminal page's: not `TerminalSessionController`, `RuntimeStore`'s current session or the window title. Each callback of a host acts only while that host is current, and a
     reply counts only for the start still running (`DashboardTerminalLifecycle`'s generation). The page tells it whether the column shows, so a covered terminal stops drawing.

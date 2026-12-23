@@ -3,14 +3,12 @@ import QuestmasterCore
 
 /// What the page shows for the terminal (`DashboardTerminalSurface`). It lives as long as the app; the host's view comes and goes inside it.
 final class DashboardTerminalContainerView: NSView {
-    /// SwiftUI put the column back on screen: the controller gives the terminal the keys if the navigator says it has them.
-    var onEnteredWindow: (() -> Void)?
+    /// SwiftUI put the column on screen or took it off.
+    var onWindowChanged: (() -> Void)?
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil {
-            onEnteredWindow?()
-        }
+        onWindowChanged?()
     }
 }
 
@@ -38,8 +36,6 @@ final class DashboardTerminalController {
     private(set) var route: TmuxRoute?
     /// Callers waiting for the start that is running (`open(focus:then:)`).
     private var waiting: [(Result<TmuxRoute, Error>) -> Void] = []
-    /// Whether the start that is running was asked to give the terminal the keys.
-    private var focusWhenReady = false
     private var visible = false
     private var clickMonitor: Any?
 
@@ -59,7 +55,7 @@ final class DashboardTerminalController {
         self.startDirectory = startDirectory
         self.focusPage = focusPage
         self.showError = showError
-        containerView.onEnteredWindow = { [weak self] in self?.containerEnteredWindow() }
+        containerView.onWindowChanged = { [weak self] in self?.containerWindowChanged() }
         installPageClickMonitor()
     }
 
@@ -74,24 +70,26 @@ final class DashboardTerminalController {
     }
 
     /// Opens the column and attaches the terminal if it is not attached. `then` gets the session's route once it is, or the failure.
+    /// `focus` gives the terminal the keys now, attached or not: what is typed during a start is meant for it (`awaitsTerminal`).
     func open(focus: Bool, then: ((Result<TmuxRoute, Error>) -> Void)? = nil) {
         store.navigator.openTerminal()
-        switch lifecycle.requestOpen() {
+        let step = lifecycle.requestOpen()
+        // A column closed and opened again before SwiftUI removed it has no window change to report it by.
+        reportReady()
+        if focus {
+            takeKeys()
+        }
+        switch step {
         case .ready:
             guard let route else {
                 return
             }
-            if focus {
-                takeKeys()
-            }
             then?(.success(route))
         case .wait:
-            focusWhenReady = focusWhenReady || focus
             if let then {
                 waiting.append(then)
             }
         case .start(let generation):
-            focusWhenReady = focus
             if let then {
                 waiting.append(then)
             }
@@ -101,7 +99,6 @@ final class DashboardTerminalController {
 
     /// Hides the column. The host stays attached and the session keeps running.
     func close() {
-        focusWhenReady = false
         store.navigator.closeTerminal()
         focusPage()
     }
@@ -112,9 +109,10 @@ final class DashboardTerminalController {
         focusPage()
     }
 
-    /// For `ShellFocusCoordinator`: focuses the terminal and returns true only when the navigator says it has the keys and its view is on screen.
+    /// For `ShellFocusCoordinator`: focuses the terminal and returns true only when the navigator says it has the keys and it can take the keyboard.
+    /// Else the page's view takes it, and swallows what is typed while the terminal is not ready.
     func focusIfItHasTheKeys(in window: NSWindow?) -> Bool {
-        guard store.navigator.area == .terminal, let host, let window, containerView.window === window else {
+        guard store.navigator.area == .terminal, store.navigator.terminalReady, let host, let window, containerView.window === window else {
             return false
         }
         host.focus(in: window)
@@ -138,6 +136,7 @@ final class DashboardTerminalController {
     func stop() {
         lifecycle.detached()
         tearDownHost()
+        store.navigator.closeTerminal()
         if let clickMonitor {
             NSEvent.removeMonitor(clickMonitor)
             self.clickMonitor = nil
@@ -219,11 +218,8 @@ final class DashboardTerminalController {
             return
         }
         self.route = route
-        let focus = focusWhenReady
         let waiters = takeWaiters()
-        if focus {
-            store.navigator.focusTerminal()
-        }
+        reportReady()
         settleKeys()
         waiters.forEach { $0(.success(route)) }
     }
@@ -255,7 +251,6 @@ final class DashboardTerminalController {
     private func takeWaiters() -> [(Result<TmuxRoute, Error>) -> Void] {
         let waiters = waiting
         waiting = []
-        focusWhenReady = false
         return waiters
     }
 
@@ -272,6 +267,11 @@ final class DashboardTerminalController {
     }
 
     // MARK: Keys
+
+    /// The navigator swallows the page's keys while the terminal has them and cannot take the keyboard, so it is told when that may change.
+    private func reportReady() {
+        store.navigator.setTerminalReady(lifecycle.phase == .attached && containerView.window != nil)
+    }
 
     /// After a change that no user gesture made just now (a reply, the session ending, the column coming back on screen): the keyboard goes
     /// where the navigator says. `focusPage` brings the app and the window forward, so it runs only when they already are; otherwise only the
@@ -291,12 +291,20 @@ final class DashboardTerminalController {
 
     /// SwiftUI removes the container when the column closes and puts it back when it opens. A reopen asks for the keys before the container is
     /// back, so the request is honoured here, once it is.
-    private func containerEnteredWindow() {
-        guard store.navigator.area == .terminal else {
+    private func containerWindowChanged() {
+        guard containerView.window != nil else {
+            reportReady()
             return
         }
+        // A turn later, when the surface can be made first responder: ready and the keyboard move together.
         DispatchQueue.main.async { [weak self] in
-            self?.settleKeys()
+            guard let self else {
+                return
+            }
+            self.reportReady()
+            if self.store.navigator.area == .terminal {
+                self.settleKeys()
+            }
         }
     }
 

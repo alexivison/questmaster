@@ -3,9 +3,13 @@ import Testing
 
 /// The Battle Report's terminal column in the navigator: opening and closing it, the right column giving way to it on a narrow page and taking its
 /// room back, the swap, and where the keys go.
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
+@MainActor
 struct DashboardTerminalNavigationTests {
     private static let esc = Keymap.KeyPress(keyCode: 53, character: nil, modifiers: [])
     private static let down = Keymap.KeyPress(keyCode: 0, character: "j", modifiers: [])
+    private static let delete = Keymap.KeyPress(keyCode: 2, character: "d", modifiers: [])
+    private static let enter = Keymap.KeyPress(keyCode: 36, character: "\r", modifiers: [])
 
     private static func navigator(columnFits: Bool = true) -> DashboardNavigator {
         let navigator = DashboardNavigator()
@@ -127,6 +131,7 @@ struct DashboardTerminalNavigationTests {
         nav.pageTookKeys()
         expect(nav.area == .detail, "the page taking the keyboard moves no other area")
         nav.openTerminal()
+        nav.setTerminalReady(true)
         nav.focusTerminal()
         nav.pageTookKeys()
         expect(nav.area == .sessions, "but takes them from the terminal")
@@ -142,6 +147,76 @@ struct DashboardTerminalNavigationTests {
         expect(nav.enterCompose(), "the field takes the keys")
         _ = nav.composeKey(esc)
         expect(nav.area == .sessions, "Esc gives them to the list, not the terminal, got \(nav.area)")
+    }
+
+    /// ⇧⌘S gives the terminal the keys at once; until it is ready the page's view has the keyboard.
+    private static func starting(columnFits: Bool = true) -> DashboardNavigator {
+        let nav = navigator(columnFits: columnFits)
+        nav.openTerminal()
+        nav.focusTerminal()
+        return nav
+    }
+
+    @Test static func keysTypedBeforeTheTerminalIsReadyDoNothing() {
+        let nav = starting()
+        for press in [down, delete, enter, esc] {
+            expect(nav.handle(press) == .none && nav.area == .terminal && nav.cursorID == "m1", "\(press.character ?? "key \(press.keyCode)") is swallowed, got \(nav.area)")
+        }
+        nav.setTerminalReady(true)
+        expect(nav.handle(down) == .none && nav.area == .sessions && nav.cursorID == "m2", "once ready, a stray key hands the keys to the list and acts there")
+    }
+
+    @Test static func leavingTheTerminalDuringTheStartKeepsTheKeysThereAfterTheAttach() {
+        let leaves: [(String, (DashboardNavigator) -> Void)] = [
+            ("a click on the page", { $0.pageTookKeys() }),
+            ("⇧⌘H", { $0.moveArea(.left) }),
+            ("the page opening again", { $0.open(attachedSessionID: nil) }),
+        ]
+        for (name, leave) in leaves {
+            let nav = starting()
+            leave(nav)
+            nav.setTerminalReady(true)
+            expect(nav.area == .sessions && nav.handle(delete) == .sessionAction(.delete, "m1"), "\(name): the list has the keys, got \(nav.area)")
+        }
+
+        let composing = starting()
+        expect(composing.enterCompose(), "the field takes the keys")
+        composing.setTerminalReady(true)
+        expect(composing.area == .compose, "and keeps them after the attach, got \(composing.area)")
+    }
+
+    @Test static func aStartThatEndsGivesTheListItsKeysBack() {
+        let ends: [(String, Bool, (DashboardNavigator) -> Void)] = [
+            ("closed: a failed start, an ended session, ⇧⌘S", true, { $0.closeTerminal() }),
+            ("swapped for the right column", false, { $0.toggleColumn() }),
+        ]
+        for (name, columnFits, end) in ends {
+            let nav = starting(columnFits: columnFits)
+            end(nav)
+            expect(!nav.awaitsTerminal && nav.area == .sessions, "\(name): nothing is swallowed, got \(nav.area)")
+            expect(nav.handle(delete) == .sessionAction(.delete, "m1"), "\(name): d works on the list")
+        }
+    }
+
+    @Test static func aClosedTerminalIsNotReadyAndNeitherIsTheNextOne() {
+        let nav = starting()
+        nav.setTerminalReady(true)
+        nav.closeTerminal()
+        nav.setTerminalReady(true)
+        expect(!nav.terminalReady, "a late report about a closed terminal is ignored")
+        nav.openTerminal()
+        nav.focusTerminal()
+        expect(nav.awaitsTerminal, "reopened, it waits to be reported ready again")
+    }
+
+    @Test static func anOpenMenuTakesNoKeysTypedForAStartingTerminal() {
+        let store = DashboardStore()
+        let master = TrackerSession(id: "m", title: "m", repoName: "A", agent: "claude", role: "master", state: "working")
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [master])], isVisible: true)
+        store.toggleViewMenu()
+        store.navigator.openTerminal()
+        store.navigator.focusTerminal()
+        expect(store.handle(down) == .none && store.viewMenu.cursor == 0, "j does not move the menu's cursor")
     }
 
     @Test static func thePageOpeningAgainKeepsTheTerminal() {
