@@ -132,6 +132,8 @@ public enum DashboardCollapsedItems {
 public enum DashboardExpandedWorkers {
     /// The narrowest a row gets before the rows drop a column.
     public static let minRowWidth = 330.0
+    /// The most rows side by side, however wide the card (decided 2026-12-23, the user).
+    public static let maxColumns = 2
     /// Between two rows side by side.
     public static let gap = DashboardPageGeometry.groupColumnGap
 
@@ -141,9 +143,9 @@ public enum DashboardExpandedWorkers {
             : listWidth - 2 * DashboardPageGeometry.workerInset
     }
 
-    /// How many rows stand side by side: at least one.
+    /// How many rows stand side by side: at least one, at most `maxColumns`.
     public static func columns(listWidth: Double, besideColumn: Bool) -> Int {
-        max(1, Int(((room(listWidth: listWidth, besideColumn: besideColumn) + gap) / (minRowWidth + gap)).rounded(.down)))
+        min(maxColumns, max(1, Int(((room(listWidth: listWidth, besideColumn: besideColumn) + gap) / (minRowWidth + gap)).rounded(.down))))
     }
 
     /// Each row's width, whole points, the columns sharing the room.

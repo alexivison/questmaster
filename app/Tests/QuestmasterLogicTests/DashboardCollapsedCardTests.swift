@@ -119,10 +119,12 @@ struct DashboardCollapsedCardTests {
     /// An expanded card's workers stand side by side in as many columns as fit a 330 row, in the room left of the right column, sharing it 10 apart.
     @Test static func expandedWorkersStandSideBySideWhereTwoFit() {
         typealias E = DashboardExpandedWorkers
-        expect(E.minRowWidth == 330 && E.gap == 10, "a row keeps 330, and two stand 10 apart")
+        expect(E.minRowWidth == 330 && E.gap == 10 && E.maxColumns == 2, "a row keeps 330, two stand 10 apart, and never more than two")
         expect(E.room(listWidth: 1022, besideColumn: true) == 692 && E.columns(listWidth: 1022, besideColumn: true) == 2, "two on the design page's list")
         expect(E.rowWidth(listWidth: 1022, besideColumn: true) == 341, "each takes half the room less the gap")
-        expect(E.columns(listWidth: 1200, besideColumn: true) == 2 && E.columns(listWidth: 2000, besideColumn: true) == 4, "more as the card widens")
+        expect(E.columns(listWidth: 1200, besideColumn: true) == 2 && E.columns(listWidth: 2000, besideColumn: true) == 2, "two on a wide card too")
+        expect(E.rowWidth(listWidth: 2000, besideColumn: true) == 683, "where two stand, they share the room")
+        expect(E.columns(listWidth: 2000, besideColumn: false) == 2, "and two with no column")
         expect(E.columns(listWidth: 805, besideColumn: true) == 1, "one in the narrowest list with the column")
         expect(E.columns(listWidth: 700, besideColumn: false) == 2 && E.columns(listWidth: 689, besideColumn: false) == 1, "with no column the rows take the card less the inset each side")
         expect(E.columns(listWidth: 100, besideColumn: false) == 1, "a card narrower than a row still draws one")
