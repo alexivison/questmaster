@@ -40,7 +40,6 @@ enum DashboardLayout {
     static let masterPortraitDiameter: CGFloat = 50
     static let workerPortraitDiameter: CGFloat = 30
     static let itemPortraitDiameter = CGFloat(DashboardCollapsedItems.portrait)
-    static let portraitOverhang = TrackerPlateDesign.badgeOverhang
     static let portraitToText = Space.item
     /// An expanded worker's head (the v2 design `Type=Worker v2`): the header line's height, the gap under it to the health bar, and the gap under
     /// the head (the portrait, the line and the bar) to the log lines.
@@ -106,7 +105,6 @@ enum DashboardLayout {
     static let pullRequestLineHeight: CGFloat = 20
     static let pullRequestPadding = Space.row
     static let pullRequestIconSide = Space.item
-    static let pullRequestIconGap = Space.row
     static let pullRequestChecksGap = Space.row
     static let pullRequestChecksLabelGap = Space.row
     static let pullRequestTitleGap = Space.item

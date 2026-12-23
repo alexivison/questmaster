@@ -22,14 +22,10 @@ public enum DashboardPageGeometry {
     /// An expanded worker's row frame stands this far in from the group panel's edge on the left, and the panel has this under its last worker (the v2
     /// `Dashboard View`: the worker's portrait, 30 across, is centred under the master's, 50 across; it was 5).
     public static let workerInset = 10.0
-    /// The time column of a log entry (the Dashboard style's `timeColumnWidth` is at most this).
-    public static let logTimeColumn = 40.0
 
     /// Between the workers' frames and the group's right column.
     public static let groupColumnGap = 10.0
 
-    /// The gap between the items of a worker's header line (the title, its facts, the rule).
-    public static let headerItemGap = 10.0
     /// A line of the group's artifacts (`DashboardArtifactRow(shape: .group)`): its padding on each side, the icon's column, and the gap after the icon and
     /// between the title, the project and the date.
     public static let groupLinePadding = 5.0

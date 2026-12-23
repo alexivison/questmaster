@@ -477,11 +477,6 @@ public enum DashboardModel {
         (master.lastMessage?.at ?? master.lastChatAt).map { timeLabel($0, calendar: calendar) } ?? ""
     }
 
-    /// One text line's pitch and the gap between entries in a worker's log, as `WorkerChatLineStyle.dashboard` sets them (an entry is one
-    /// `linePitch` tall, entries `entryGap` apart). The App's styles take their numbers from here.
-    public static let linePitch = 15.0
-    public static let entryGap = 5.0
-
     static func timeLabel(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)

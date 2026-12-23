@@ -23,7 +23,6 @@ struct TerminalLaunchConfig {
 @MainActor
 protocol TerminalPaneHosting: AnyObject {
     var view: NSView { get }
-    var tmuxSessionID: String? { get }
     var onFocusRequested: (() -> Void)? { get set }
     var onDetach: (() -> Void)? { get set }
     /// The attached surface's current cell geometry — `.unavailable` before any surface has
@@ -59,7 +58,6 @@ func makeTerminalHost(
 @MainActor
 final class UnavailableTerminalHost: TerminalPaneHosting {
     let view: NSView
-    var tmuxSessionID: String? { nil }
     var onFocusRequested: (() -> Void)? {
         didSet {
             terminalView.onFocusRequested = onFocusRequested
@@ -92,7 +90,6 @@ final class UnavailableTerminalHost: TerminalPaneHosting {
 @MainActor
 final class DeferredTerminalHost: TerminalPaneHosting {
     let view: NSView
-    var tmuxSessionID: String? { host?.tmuxSessionID }
     var isInstalled: Bool { host != nil }
     var onFocusRequested: (() -> Void)? {
         didSet {
@@ -284,7 +281,6 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
     private static let surfaceAttachPollAttempts = 10
     private static let maxSurfaceAttachRetries = 10
 
-    private(set) var tmuxSessionID: String?
     /// The current surface's own cell pixel size, as last reported by `GHOSTTY_ACTION_CELL_SIZE`
     /// — reset on every new surface, since a fresh one hasn't reported its own yet.
     private var latestCellSizePx: GhosttyTerminalGridSize?
@@ -490,7 +486,6 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
             embeddedClientTarget = key
             attachedRoute = route
             if didSync { syncedTmuxSessions.insert(TmuxSessionKey(label: route.label, sessionID: route.sessionID)) }
-            tmuxSessionID = route.sessionID
             currentTitle = "tmux session \(route.sessionID)"
             hideAttachVeil()
             if isStarted { onTitle(currentTitle) }
@@ -529,7 +524,6 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
         self.session = session
         self.terminalView = terminalView
         currentTitle = title
-        tmuxSessionID = sessionID
         attachedRoute = config.route
         syncedTmuxSessions = Set(config.route.map { [TmuxSessionKey(label: $0.label, sessionID: $0.sessionID)] } ?? [])
         trackEmbeddedClient(
@@ -580,7 +574,6 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
         attachedRoute = nil
         embeddedClientBaselineNames = []
         embeddedClientTarget = nil
-        tmuxSessionID = nil
         hideAttachVeil()
         self.onDetach?()
         onTitle("detached")

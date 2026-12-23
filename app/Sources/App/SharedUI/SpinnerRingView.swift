@@ -1,5 +1,4 @@
 import AppKit
-import QuestmasterCore
 import SwiftUI
 
 /// The working spinner for SwiftUI chrome, at the size SwiftUI gives it: a `SpinnerRing` that turns while the view is in

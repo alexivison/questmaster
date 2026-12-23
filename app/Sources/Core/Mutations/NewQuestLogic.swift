@@ -423,10 +423,6 @@ public struct NewQuestFormModel: Equatable {
         }
     }
 
-    public mutating func dismissProjectSuggestions() {
-        projectSuggestionsDismissed = true
-    }
-
     /// The best match, or the chosen project while the list browses.
     private mutating func resetProjectHighlight() {
         let matches = projectMatches
@@ -486,10 +482,6 @@ public struct NewQuestFormModel: Equatable {
             return
         }
         focusedField = fields[wrapped(index + delta, count: fields.count)]
-    }
-
-    public mutating func setSubmitting(_ submitting: Bool) {
-        self.submitting = submitting
     }
 
     public mutating func setError(_ message: String?) {

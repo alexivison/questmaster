@@ -1,4 +1,3 @@
-import QuestmasterCore
 import SwiftUI
 
 /// The Settings switch: a capsule track with a thumb, drawn in the on and off looks `AppPalette.settingsSwitch` gives. Every

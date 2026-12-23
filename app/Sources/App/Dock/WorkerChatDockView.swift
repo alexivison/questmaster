@@ -16,23 +16,10 @@ enum WorkerChatMetrics {
     static let blockLines = 20
     /// The HH:MM time's five 7.2pt character advances.
     static let timeAdvance: CGFloat = 36
-    static let timeColumnWidth = timeAdvance + Space.row
     static let logoColumnWidth: CGFloat = 20
     static let logoSide: CGFloat = 15
     /// Wrapped lines start this far in from the item's left edge, under the time.
     static let wrapIndent = Space.item
-    /// Where the text starts on the first line of a line with no name (a worker's own tab), measured from the wrapped lines' left edge:
-    /// the column the logo stands in when there is one.
-    static let textLead: CGFloat = timeColumnWidth - wrapIndent
-    /// Where the name starts on the first line, measured from the wrapped lines' left edge: past the logo.
-    static let nameLead: CGFloat = textLead + logoColumnWidth
-
-    /// SwiftUI sizes a text line at the font's ceiled height (JetBrains Mono 12: 15.84 → 16). Any
-    /// shortfall to `lineHeight` (a smaller fallback font) is added between wrapped lines and
-    /// under each entry, so every row is a whole number of 16pt lines.
-    static var lineSlack: CGFloat {
-        lineHeight - (AppFonts.chat.ascender - AppFonts.chat.descender + AppFonts.chat.leading).rounded(.up)
-    }
 
     /// Design `#D8DEE9` and `#9DA7B1` land on the nearest palette tokens by RGB; `#768390` is exact, and
     /// `#E8B34A` has its own `chatWorking` token. Worker free text (say, message and report text) is the body grey, `muted`, a step under

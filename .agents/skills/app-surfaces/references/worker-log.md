@@ -10,7 +10,7 @@
   and only its x clears it). The Action ticks are app-wide: one selection shared by
   every master, kept when the attached master changes (`WorkerChatStore`, in
   memory only, so not across restarts). The Dashboard's filter ticks the same set (`dashboard.md`). The dropdown is as tall as its rows, up to the panel's height less the room under the bar and the
-  bottom reserve (`WorkerChatMetrics.inset`, or `WorkerLogTabMetrics.reserved` when the tab row shows), and scrolls past that with the
+  bottom reserve (`WorkerChatMetrics.inset`, or the bottom block's height and the inset under it when that block shows), and scrolls past that with the
   cursor kept in view: with Watcher above, the bottom panel is shorter
   and it scrolls sooner, never reaching behind it. The filter belongs to the
   bottom panel: its icon sits in that panel's top bar, shows only while the log
@@ -124,7 +124,7 @@
   not, thinking included), so the history kept is the same with or without a filter, and the shown lines are then built
   from the records that survive. With nothing narrowed the shown lines are those built lines, built once.
 - **A worker's own tab drops the agent logo and the name** (2026-12-07, the v3 design): every line there is that worker's, so a line is its time
-  and its text, which starts where the logo stood (`WorkerChatMetrics.textLead`), and a line's first run loses the space the name would have been
+  and its text, which starts where the logo stood (`WorkerChatLineStyle.textLead`), and a line's first run loses the space the name would have been
   followed by. The All tab, and a lone worker's log (no tab selected), keep the logo and the name. Core decides it (`WorkerChatLineBuilder.build`'s
   `showsNames`, off when `filter.workerID` is set, and `WorkerChatLine.showsName`); wrapped lines are unchanged.
 - Each line opens with its HH:MM time in `AppPalette.chatTime` (a step dimmer than `controlBorder`, 2026-12-07), on the text's own baseline (the

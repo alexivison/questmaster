@@ -20,11 +20,8 @@ enum AppPalette {
     /// The label before a value: the Edit Quest sheet's "Size:", the Worker Log chip's "Action:", a filter chip's kind
     /// ("@type"). The meta step, highlighted.
     static let metaHighlighted = StateColor.textMetaHighlighted.color
-    /// "On", for toggles only (the action bar). Never selected or focused.
-    static let brassActive = StateColor.brassActive.color
 
     // Ported from internal/palette/palette.go and TUI ANSI semantics.
-    static let added = NSColor(hex: 0x7ee787)
     static let deleted = NSColor(hex: 0xff7b72)
     /// Watcher (Session Detail Dock.svg): one green, red and amber, shared by the git state, the review ring, the CI
     /// label and the diff counter, and the indigo of a merged pull request.
@@ -54,10 +51,6 @@ enum AppPalette {
         isOn ? (accent, accent, panel) : (terminal, controlBorder, textBody)
     }
 
-    static let masterRole = NSColor(hex: 0xf2cc60)
-    static let workerRole = NSColor(hex: 0xbc8cff)
-    static let claude = NSColor(hex: 0xcc785c)
-    static let codex = NSColor(hex: 0x1a73e8)
     static let pi = NSColor(hex: 0xa371f7)
     static let trackerWorking = accent
     /// An Attention row's ring and tag (the Battle Report's sidebar): the Blocked, Needs input and Error states' colours, and the gold of a master running low on health.
@@ -138,44 +131,6 @@ enum AppPalette {
 
     static let displayColorNames = ThemePalette.displayColors.mapValues { NSColor(hex: $0) }
 
-    static func agent(_ name: String) -> NSColor {
-        agent(AgentKind(name: name))
-    }
-
-    static func agent(_ kind: AgentKind) -> NSColor {
-        switch kind {
-        case .claude:
-            return claude
-        case .codex:
-            return codex
-        case .pi:
-            return pi
-        case .shell:
-            return muted
-        case .unknown:
-            return muted
-        }
-    }
-
-    static func status(_ state: String) -> NSColor {
-        status(SessionActivityStatusKind(status: state))
-    }
-
-    static func status(_ kind: SessionActivityStatusKind) -> NSColor {
-        switch kind {
-        case .working:
-            return masterRole
-        case .blocked:
-            return deleted
-        case .done:
-            return added
-        case .stopped:
-            return dim
-        case .other:
-            return muted
-        }
-    }
-
     static func displayColor(_ value: String) -> NSColor? {
         if let color = NSColor(cssHex: value) {
             return color
@@ -242,7 +197,6 @@ enum AppFonts {
     // and style. A family that lacks the requested weight or italic falls back to the system monospaced font
     // at that weight and style, so a missing face never renders as the wrong one. Serif and proportional system
     // fonts are not used for UI text.
-    static let mono = monospaced(size: 12.5)
     static let monoSmall = monospaced(size: 11)
     static let monoBold = monospaced(size: 12.5, weight: .semibold)
 
@@ -270,18 +224,8 @@ enum AppFonts {
     static let bodyBold = monospaced(size: 13, weight: .semibold)
     /// Every dock and modal title (`PanelTitle`), as artifacts.svg sets the dock's: 14pt bold, title case, in the one gold.
     static let panelTitle = monospaced(size: 14, weight: .bold)
-    /// Small caps-style modal field labels (e.g. "Path", "Agent").
-    static let modalLabel = monospaced(size: 10, weight: .semibold)
-    /// Italic flavor/helper text next to modal fields.
-    static let modalHelper = monospaced(size: 11.5, italic: true)
-    /// Card-style list row titles (Tracker sessions, quests, artifacts).
-    static let itemTitle = monospaced(size: 12.5, weight: .semibold)
     /// Artifact row titles at 12pt, as artifact-item-v2.svg sets them; never bold (bold means selected).
     static let artifactTitle = monospaced(size: 12)
-    static let dockTabTitle = monospaced(size: 12, weight: .semibold)
-    static let modalButtonLabel = monospaced(size: 12.5, weight: .semibold)
-    /// Sectioned-list group titles (e.g. the repo name above a Tracker group).
-    static let sectionTitle = monospaced(size: 11, weight: .semibold)
     /// Settings' type: a 14pt bold page title in the selected text colour; 12pt regular row labels and slot names in `textBody`; a
     /// 12pt semibold group label in the accent (the tracker's title weight); 11pt for descriptions, a page's subtitle, a group's
     /// scope and captions in `textMeta`; 11pt semibold for its buttons; and 10pt semibold for the sidebar's group labels.
@@ -322,8 +266,6 @@ enum AppFonts {
     static let workerStrip = monospaced(size: 11)
     /// The elapsed time on the plates: the snippets' size, upright (2026-10-23).
     static let trackerTime = monospaced(size: 11)
-    /// Tracker section titles.
-    static let trackerSectionTitle = monospaced(size: 12, weight: .semibold)
 
     /// The Quest Log design's sizes: 12pt list rows (bold when selected), page text and buttons, a 14pt bold
     /// page title. The filter, section titles and the footer use `monoSmall`.
@@ -391,9 +333,4 @@ extension NSColor {
         }
         self.init(hex: hex)
     }
-}
-
-extension TrackerAvatarColour {
-    /// A class's lid colour, read from its `animation.json`, as Core Animation takes it.
-    var cgColor: CGColor { NSColor(hex: rgb).cgColor }
 }

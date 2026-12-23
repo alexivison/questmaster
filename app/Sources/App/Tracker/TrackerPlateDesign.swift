@@ -119,9 +119,6 @@ enum TrackerPlateDesign {
         }
         return artwork
     }
-
-    /// The project name's and id's baseline in that plate's taller tab (14 inside its border): their 8.5 of ink centred in it.
-    static let dockedProjectBaseline: CGFloat = 12.5
 }
 
 extension TrackerPlateDesign {

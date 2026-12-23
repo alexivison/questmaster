@@ -287,24 +287,3 @@ struct ListRow<Content: View, LeadingDecoration: View, Background: View>: View {
             }
     }
 }
-
-extension ListRow where LeadingDecoration == EmptyView {
-    init(
-        selected: Bool,
-        leadingInset: CGFloat = 0,
-        onTap: (() -> Void)? = nil,
-        onHighlight: (() -> Void)? = nil,
-        @ViewBuilder background: @escaping (_ selected: Bool, _ pointerOver: Bool) -> Background,
-        @ViewBuilder content: @escaping () -> Content
-    ) {
-        self.init(
-            selected: selected,
-            leadingInset: leadingInset,
-            onTap: onTap,
-            onHighlight: onHighlight,
-            leadingDecoration: { EmptyView() },
-            background: background,
-            content: content
-        )
-    }
-}
