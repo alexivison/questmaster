@@ -3,7 +3,7 @@
 The user sees this page as **Battle Report**: the View menu item (`Keymap.Command.toggleDashboard`) and the header switch's second segment. Code names stay Dashboard.
 
 A full-window page the user toggles to, for watching every master and its workers at once: a sidebar (Project, Status, Attention and Unrated Quests) at the
-left, a list of groups beside it and a detail pane at the right. Not a region: the page keeps its own keyboard state (below).
+left, a list of groups beside it, the page's own terminal while its column is open, and a detail pane at the right. Not a region: the page keeps its own keyboard state (below).
 
 - **Toggle.** The header's page switch (Terminal | Battle Report, leading end, after the tracker toggle; `dock-and-action-bar.md`) and `Keymap.Command.toggleDashboard` (⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no other ⇧⌘B in `Keymap` or the
   menus; View menu, and a `CommandKeyActions` entry because the terminal eats the chord). `NavigationStore.isDashboardMode` is a mode flag like Zen
@@ -52,8 +52,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   The wait ends on the move, on any move of the user's (key, click, the page opening, a newer request) and after `DashboardPendingSelection.lifetime`
   (30 s: a row hidden by the project filter (a set of projects, below), or never created, leaves nothing behind). A hidden page takes none; opening lands on the attached session.
 - **Keys.** The page takes the keys while it shows (`DashboardHostingView.keyDown`); every plain press goes to `DashboardNavigator.handle`
-  (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal. **The cursor and the pane's session are two things** (decided 2026-12-14, the user's call: walking the list to check on other sessions must not change the one they are watching): the keys move the cursor (`cursorID`) and nothing else; the pane shows `shownID`, which follows the cursor only on a deliberate pick, below. Three areas, left to right: the sidebar
-  (`DashboardArea.sidebar`), the sessions list, and the right column, a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
+  (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal page's terminal (the page's own terminal takes its keys itself while it is first responder; below). **The cursor and the pane's session are two things** (decided 2026-12-14, the user's call: walking the list to check on other sessions must not change the one they are watching): the keys move the cursor (`cursorID`) and nothing else; the pane shows `shownID`, which follows the cursor only on a deliberate pick, below. Four areas, left to right: the sidebar
+  (`DashboardArea.sidebar`), the sessions list, the terminal column while it is open (`DashboardArea.terminal`), and the right column, a stack of panels (`DashboardArea.column`, today the detail pane alone). The list has the keys when the page opens
   (`DashboardNavigator.open`), with the cursor on the attached session's row (a worker's too), else the first row; a rebuild keeps the
   cursor on its row while it is listed, else it lands again; the shown session lands with it. The cursor is one row. A row's pull request lines are not stops: j/k still walk sessions only, and a click on a line opens the pull request in the browser (below). **The key map:**
 
@@ -95,9 +95,11 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | h, l | nothing (⇧⌘H, or Esc, goes back to the row) |
   | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
   | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor (not the pane) to the next / previous master's row (`moveMaster`; stops at the ends; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
-  | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the right column's Artifacts panel (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list while the column is closed or shows the detail pane: **the pane takes the keys only through `i`, `a` or `p`**, decided 2026-12-16), as the terminal view's region chords step regions. ⇧⌘H from the pane still returns to the list |
+  | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the terminal column while it is open, the right column's Artifacts panel (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list while the column is closed or shows the detail pane: **the pane takes the keys only through `i`, `a` or `p`**, decided 2026-12-16), as the terminal view's region chords step regions. ⇧⌘H from the pane still returns to the list |
   | | ⇧⌘A | the right column's Artifacts panel: open on it (a closed column opens), or back to the detail pane (`DashboardColumn.toggleArtifacts`) |
   | | ⇧⌘I | open or close the right column (`DashboardColumn.toggleOpen`; the page only, the terminal view ignores it) |
+  | | ⇧⌘S | open the terminal column and give it the keys, or close it (`Keymap.Command.toggleDashboardTerminal`; the page only) |
+  | terminal | Esc and every plain key | the shell's own; only a chord or a click on the page leaves |
   | | ⌘\ | hide or show the sidebar (`DashboardStore.toggleSidebar`; the tracker's chord on the terminal page) |
   | | Esc | on the list or the sidebar: closes an open menu, or clears the sidebar's filters; never leaves the page (decided 2026-12-23, the user). In the pane: back to the list |
   | Artifacts panel, list | j / k, `gg`, `G` | move the Artifacts cursor over the shown session's group's artifacts, wrapping |
@@ -108,7 +110,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | `o` / `y` / `Y` / `r` | external app / copy ID / copy path / load again |
   | | Esc, `h` | back to the list |
 
-  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows are the same. *Between the three areas the keys move only with ⇧⌘H / ⇧⌘L (and into the detail pane by `i`, `a` and `p`, out of it by Esc)*
+  h and l are the app's `cycleLeft` / `cycleRight` keys, so the left and right arrows are the same. *Between the areas the keys move only with ⇧⌘H / ⇧⌘L (and into the detail pane by `i`, `a` and `p`, out of it by Esc; into the terminal by a click or ⇧⌘S too)*
   (`moveArea`, decided 2026-12-10, as in the terminal view): h, l and the arrows never cross an area, and where they used to (l on a worker or a master with no workers, h on a master, h in the pane,
   l in the sidebar) they do nothing. *The list is a two-level tree* (decided
   2026-12-10): masters, and under each its workers. j/k walk the level the cursor is on; l steps into a group's workers, h steps back out to the master
@@ -360,6 +362,24 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     so only the panel's frame animates. Only an artifact opening or closing in a column that stays open, on a page that shows, animates; a resize, a column that opens or closes, Reduce Motion and a hidden page snap. The panel
     lays its content out at each frame's width, the viewer's web view included: not measured headless.
   - *Kept like the dock's state*: whether the column is open, which panel shows and the viewer's artifact stay across page opens (in memory only, app-wide, as `DockState` is): the navigator outlives each opening and `open` resets the area, not the column.
+- **The terminal column** (Core `DashboardNavigator` and `DashboardTerminalLifecycle`, both tested; App `DashboardTerminalController`, `DashboardTerminalColumn`). A second embedded terminal, between the list and the
+  right column, on the engine of the terminal page's host (one Ghostty app, two surfaces; `makeSecondaryTerminalHost`). ⇧⌘S or the header's Terminal button (`AppIcon.terminalPanel`) opens it with the keys, or closes it; the
+  close cross in its header closes it.
+  - *Session.* One per tmux server, with no manifest (`tmux-lifecycle` `references/dashboard-shell.md`): `dashboard.terminal {cwd}` makes it if it is not there and replies with its route, the only way to reach it.
+    It starts in the shown session's worktree, else the configured directory, else home (as ⌘S). Closing the column keeps the host attached and the shell running. `exit` in its last window ends the session: the column
+    closes and the next open starts afresh. A start that fails closes the column and shows the error; a stopped host is never reused.
+  - *Look.* A section header ("Terminal", a hairline, a close cross) over a hairline rounded frame, which takes the focused colour while the terminal has the keys. All of it is in `DashboardTerminalColumn.swift`.
+    It has no entrance and no motion: it appears and goes at once, so tmux reflows once.
+  - *Width* (`DashboardPageGeometry.plan`): what the list leaves above its 780, at most 45% of the page, at least 640. The right column stays beside it only on a page with room for list 780, terminal 640 and column 640
+    (2400 with the sidebar, 2140 without). On a narrower page **the column gives way**: opening the terminal closes it and closing the terminal brings it back, as does widening the page (one closed by hand stays closed).
+    Asking for the column there (its button or chord, Artifacts, a `+N`, a click on an artifact) **swaps** them: the terminal closes. Beside the terminal the viewer never widens the column, and the column never
+    animates while a terminal shows or in the step one opens or closes.
+  - *Keys and focus.* The navigator's area and AppKit's first responder are kept the same: a click in the terminal gives it the keys (the host's click monitor), a click on the page outside it takes them back (the
+    controller's monitor), `ShellFocusCoordinator` focuses the terminal only while the area is `.terminal`, and a plain key that reaches the page's view hands the area back to the list. A click on the header's buttons
+    leaves the terminal's keys. The message field entered from the terminal returns them to the list on Esc. During the first open the keys stay on the list until the attach lands.
+    What the controller does with no gesture behind it (the attach, a failed start, the session ending, the column coming back on screen) calls `focusCurrentRegion()` only while the app is active and the window key, so it does not bring the app forward.
+  - *The controller* touches nothing of the terminal page's: not `TerminalSessionController`, `RuntimeStore`'s current session or the window title. Each callback of a host acts only while that host is current, and a
+    reply counts only for the start still running (`DashboardTerminalLifecycle`'s generation). The page tells it whether the column shows, so a covered terminal stops drawing.
 - **Pull request rows** (the pane's section) are the Watcher dock's own rows (`WatcherRow`, `WatcherRowStyle.dock`; decided 2026-12-16, qst-1797393295: they were a smaller 37-high 12pt style of their own). The pane draws them with no horizontal inset, the look being `DashboardLook.paneItem` over the row's own, and a master's pane keeps each row's session-name tag at the right (`watcherLayout`). `WatcherRowStyle.dashboard` stays for the artifact lines only (12pt, line 16 high, baseline 12.3).
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one
   watcher on the page it goes to the newest `added_at` (ties to the first listed). A row draws its PRs as lines (above); the pane lists the whole group's. The author shows only
@@ -380,7 +400,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   state tag, age clock), so a view cannot read a field that is not in `Drawn`; adding one is a step through `Drawn` and that list. A view that needs the whole session
   (a click, a store call) takes the id and resolves it with `DashboardStore.session(for:)` at use time.
 - **Column plan.** Which columns show at a page width and how wide each is comes from one pure function, `DashboardPageGeometry.plan` (Core, tested in `DashboardPagePlanTests`): sidebar, list, terminal, right column, left to right.
-  The view, its menus' shadow layout and `DashboardPreview` read the same plan, so a change of the page's columns goes there. The page has no terminal yet: every caller passes `terminalOpen: false`.
+  The view, its menus' shadow layout and `DashboardPreview` read the same plan, so a change of the page's columns goes there. The preview has no terminal and passes `terminalOpen: false`.
 - **Geometry** is `DashboardLayout`; pieces in `DashboardPieces.swift`. The design frames are the v6 set (full view, master and worker items,
   master and worker detail views); the visuals are still being polished, so change numbers in `DashboardLayout` only.
 - **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). At the left the **filter chips**, one for each
